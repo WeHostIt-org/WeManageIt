@@ -1,0 +1,533 @@
+import { useEffect, useState } from "react";
+import {
+  LayoutDashboard,
+  Server,
+  Box,
+  Layers3,
+  Settings as SettingsIcon,
+  History,
+  LogOut,
+  ChevronRight,
+  ArrowUpRight,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Activity,
+  Menu,
+  X,
+} from "lucide-react";
+import {
+  api,
+  message,
+  type User,
+  type Environment,
+  type Health,
+  type Settings as General,
+} from "./lib/api";
+import { Brand, Badge, SectionTitle, Empty, ErrorBox } from "./components/ui";
+import Auth from "./modules/auth/Auth";
+import Environments, {
+  EnvironmentForm,
+} from "./modules/environments/Environments";
+import Containers from "./modules/containers/Containers";
+import Stacks from "./modules/stacks/Stacks";
+import Settings from "./modules/settings/Settings";
+import Audit from "./modules/settings/Audit";
+type Page =
+  | "Overview"
+  | "Environments"
+  | "Containers"
+  | "Compose stacks"
+  | "Activity"
+  | "Settings";
+export default function App() {
+  const [user, setUser] = useState<User | null>(null),
+    [setup, setSetup] = useState(false),
+    [ready, setReady] = useState(false),
+    [page, setPage] = useState<Page>("Overview"),
+    [environments, setEnvironments] = useState<Environment[]>([]),
+    [health, setHealth] = useState<Record<string, Health>>({}),
+    [failures, setFailures] = useState<Record<string, string>>({}),
+    [selected, setSelected] = useState(""),
+    [settings, setSettings] = useState<General>({
+      instanceName: "WeManageIt",
+      refreshSeconds: 15,
+      allowContainerRemoval: false,
+    }),
+    [error, setError] = useState(""),
+    [connect, setConnect] = useState(false),
+    [mobile, setMobile] = useState(false),
+    [narrow, setNarrow] = useState(
+      () => window.matchMedia("(max-width: 800px)").matches,
+    ),
+    [refreshing, setRefreshing] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 800px)");
+    const update = () => setNarrow(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  async function initialise() {
+    setError("");
+    try {
+      const status = await api<{ setupRequired: boolean }>("/auth/status");
+      setSetup(status.setupRequired);
+      if (!status.setupRequired) {
+        try {
+          setUser(await api<User>("/me"));
+        } catch {
+          setUser(null);
+        }
+      }
+      setReady(true);
+    } catch (e) {
+      setError(message(e));
+      setReady(true);
+    }
+  }
+  useEffect(() => {
+    void initialise();
+    const expired = () => {
+      setUser(null);
+      setSetup(false);
+      setEnvironments([]);
+      setHealth({});
+      setFailures({});
+      setSelected("");
+      setPage("Overview");
+    };
+    window.addEventListener("session-expired", expired);
+    return () => window.removeEventListener("session-expired", expired);
+  }, []);
+  async function refresh() {
+    setRefreshing(true);
+    try {
+      const [envs, s] = await Promise.all([
+        api<Environment[]>("/environments"),
+        api<General>("/settings"),
+      ]);
+      setEnvironments(envs);
+      setSettings(s);
+      setSelected((old) =>
+        envs.some((e) => e.id === old) ? old : envs[0]?.id || "",
+      );
+      const results = await Promise.all(
+        envs.map(async (e) => {
+          try {
+            return {
+              id: e.id,
+              data: await api<Health>("/environments/" + e.id + "/health"),
+            };
+          } catch (error) {
+            return { id: e.id, error: message(error) };
+          }
+        }),
+      );
+      const healthy: Record<string, Health> = {},
+        failed: Record<string, string> = {};
+      results.forEach((r) => {
+        if (r.data) healthy[r.id] = r.data;
+        else failed[r.id] = r.error || "Connection failed";
+      });
+      setHealth(healthy);
+      setFailures(failed);
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setRefreshing(false);
+    }
+  }
+  useEffect(() => {
+    if (!user) return;
+    void refresh();
+    const timer = setInterval(refresh, settings.refreshSeconds * 1000);
+    return () => clearInterval(timer);
+  }, [user?.id, settings.refreshSeconds]);
+  function go(p: Page) {
+    setPage(p);
+    setMobile(false);
+  }
+  function containers(id: string) {
+    setSelected(id);
+    go("Containers");
+  }
+  async function logout() {
+    try {
+      await api("/auth/logout", "POST");
+      window.dispatchEvent(new Event("session-expired"));
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  if (!ready)
+    return (
+      <div className="boot">
+        <Brand />
+        <p>Opening your workspace…</p>
+      </div>
+    );
+  if (!user)
+    return error ? (
+      <div className="boot">
+        <Brand />
+        <ErrorBox error={error} />
+        <button onClick={initialise}>Try again</button>
+      </div>
+    ) : (
+      <Auth
+        setup={setup}
+        onLogin={(u) => {
+          setUser(u);
+          setSetup(false);
+        }}
+      />
+    );
+  const admin = user.role === "admin",
+    connected = Object.keys(health).length,
+    running = Object.values(health).reduce((n, h) => n + h.running, 0),
+    total = Object.values(health).reduce((n, h) => n + h.containers, 0);
+  const nav: [Page, typeof Server][] = [
+    ["Overview", LayoutDashboard],
+    ["Environments", Server],
+    ["Containers", Box],
+    ...(admin ? [["Compose stacks", Layers3] as [Page, typeof Server]] : []),
+  ];
+  return (
+    <div className="app-shell">
+      <aside
+        className={"sidebar " + (mobile ? "open" : "")}
+        inert={narrow && !mobile}
+      >
+        <Brand />
+        <button
+          className="mobile-close icon-button"
+          aria-label="Close navigation"
+          onClick={() => setMobile(false)}
+        >
+          <X />
+        </button>
+        <div className="workspace-label">
+          <span className="workspace-avatar">W</span>
+          <div>
+            <strong>{settings.instanceName}</strong>
+            <small>Infrastructure workspace</small>
+          </div>
+        </div>
+        <div className="nav-label">WORKSPACE</div>
+        <nav aria-label="Main navigation">
+          {nav.map(([label, Icon]) => (
+            <button
+              key={label}
+              className={page === label ? "active" : ""}
+              onClick={() => go(label)}
+            >
+              <Icon size={19} />
+              {label}
+              {label === "Environments" && (
+                <span className="nav-count">{environments.length}</span>
+              )}
+            </button>
+          ))}
+        </nav>
+        <div className="nav-label lower">ADMINISTRATION</div>
+        <nav aria-label="Administration">
+          {admin && (
+            <button
+              className={page === "Activity" ? "active" : ""}
+              onClick={() => go("Activity")}
+            >
+              <History size={19} />
+              Activity
+            </button>
+          )}
+          <button
+            className={page === "Settings" ? "active" : ""}
+            onClick={() => go("Settings")}
+          >
+            <SettingsIcon size={19} />
+            Settings
+          </button>
+        </nav>
+        <div className="sidebar-note">
+          <ShieldCheck size={20} />
+          <strong>Built to be yours.</strong>
+          <p>
+            Open source. Self-hosted.
+            <br />
+            No seat limits.
+          </p>
+          <span>v0.1 · FIRST MILESTONE</span>
+        </div>
+        <div className="profile">
+          <span className="avatar">{user.username[0].toUpperCase()}</span>
+          <div>
+            <strong>{user.username}</strong>
+            <small>{user.role}</small>
+          </div>
+          <button
+            className="icon-button"
+            aria-label="Sign out"
+            title="Sign out"
+            onClick={logout}
+          >
+            <LogOut size={18} />
+          </button>
+        </div>
+      </aside>
+      <div className="main-shell">
+        <header className="topbar">
+          <div>
+            <button
+              className="mobile-menu icon-button"
+              aria-label="Open navigation"
+              onClick={() => setMobile(true)}
+            >
+              <Menu />
+            </button>
+            <span>Workspace</span>
+            <ChevronRight size={14} />
+            <strong>{page}</strong>
+          </div>
+          <div>
+            <span className="live-indicator" />
+            {connected}/{environments.length} connected
+            <button
+              className="icon-button"
+              aria-label="Refresh workspace"
+              disabled={refreshing}
+              onClick={refresh}
+            >
+              <RefreshCw size={16} className={refreshing ? "spin" : ""} />
+            </button>
+          </div>
+        </header>
+        <main>
+          <ErrorBox error={error} />
+          {page === "Overview" && (
+            <>
+              <SectionTitle
+                eyebrow="THE BIG PICTURE"
+                title="A little more in control"
+                description="Your infrastructure at a glance. Less noise, more clarity."
+                action={
+                  admin && (
+                    <button
+                      className="primary"
+                      onClick={() => setConnect(true)}
+                    >
+                      <Plus size={18} />
+                      Connect environment
+                    </button>
+                  )
+                }
+              />
+              <section className="welcome-strip">
+                <div className="welcome-mark">
+                  <Activity size={27} />
+                </div>
+                <div>
+                  <strong>
+                    {environments.length === 0
+                      ? "Let’s give your infrastructure a home."
+                      : Object.keys(failures).length
+                        ? "A connection needs your attention."
+                        : connected === environments.length
+                          ? "Your connected engines are reporting in."
+                          : "Getting a read on your infrastructure."}
+                  </strong>
+                  <p>
+                    {environments.length === 0
+                      ? "Connect your first Docker engine. We’ll take it from there."
+                      : Object.keys(failures).length
+                        ? "Open Environments to review connection details."
+                        : "Manage your workloads, check their status, and keep moving."}
+                  </p>
+                </div>
+                <span className="strip-label">YOUR WORKSPACE</span>
+              </section>
+              <section className="stats-grid">
+                <article>
+                  <span>Environments</span>
+                  <Server size={20} />
+                  <strong>
+                    {environments.length.toString().padStart(2, "0")}
+                  </strong>
+                  <small>
+                    {connected} connected
+                    {Object.keys(failures).length
+                      ? ` · ${Object.keys(failures).length} unreachable`
+                      : ""}
+                  </small>
+                </article>
+                <article>
+                  <span>Running containers</span>
+                  <Box size={20} />
+                  <strong>{running.toString().padStart(2, "0")}</strong>
+                  <small>Across connected engines</small>
+                </article>
+                <article>
+                  <span>Other containers</span>
+                  <Layers3 size={20} />
+                  <strong>
+                    {Math.max(0, total - running)
+                      .toString()
+                      .padStart(2, "0")}
+                  </strong>
+                  <small>Stopped, paused, or created</small>
+                </article>
+                <article className="accent-stat">
+                  <span>Your access</span>
+                  <ShieldCheck size={20} />
+                  <strong className="role-stat">
+                    {user.role === "admin"
+                      ? "Admin"
+                      : user.role === "operator"
+                        ? "Operator"
+                        : "Viewer"}
+                  </strong>
+                  <small>Workspace-wide role</small>
+                </article>
+              </section>
+              <div className="overview-columns">
+                <section className="panel fleet-panel">
+                  <div className="panel-heading">
+                    <h2>
+                      Your environments <span>{environments.length}</span>
+                    </h2>
+                    <button
+                      className="text-button"
+                      onClick={() => go("Environments")}
+                    >
+                      View all
+                      <ArrowUpRight size={16} />
+                    </button>
+                  </div>
+                  {environments.length === 0 ? (
+                    <Empty
+                      title="Every fleet starts with one"
+                      action={
+                        admin && (
+                          <button onClick={() => setConnect(true)}>
+                            Connect your first engine
+                            <ArrowUpRight size={16} />
+                          </button>
+                        )
+                      }
+                    >
+                      Add a local or remote Docker engine to start managing your
+                      containers.
+                    </Empty>
+                  ) : (
+                    environments.slice(0, 6).map((e) => (
+                      <button
+                        className="fleet-row"
+                        key={e.id}
+                        onClick={() => containers(e.id)}
+                      >
+                        <span className="tile-icon">
+                          <Server size={20} />
+                        </span>
+                        <div>
+                          <strong>{e.name}</strong>
+                          <small>
+                            {e.tags.join(" · ") || "Docker environment"}
+                          </small>
+                        </div>
+                        <Badge
+                          tone={
+                            health[e.id]
+                              ? "good"
+                              : failures[e.id]
+                                ? "bad"
+                                : "neutral"
+                          }
+                        >
+                          {health[e.id]
+                            ? "Connected"
+                            : failures[e.id]
+                              ? "Unreachable"
+                              : "Checking"}
+                        </Badge>
+                        <ChevronRight size={17} />
+                      </button>
+                    ))
+                  )}
+                </section>
+                <aside className="getting-started">
+                  <div className="eyebrow">A GOOD PLACE TO START</div>
+                  <h2>
+                    From connection
+                    <br />
+                    to confidence.
+                  </h2>
+                  <p>A few small steps to make this workspace your own.</p>
+                  <button onClick={() => go("Environments")}>
+                    <span>01</span>
+                    <div>
+                      <strong>Connect an environment</strong>
+                      <small>Bring your Docker engines together</small>
+                    </div>
+                    <ArrowUpRight size={16} />
+                  </button>
+                  <button onClick={() => go("Containers")}>
+                    <span>02</span>
+                    <div>
+                      <strong>Get to know your workloads</strong>
+                      <small>Containers, status, and logs</small>
+                    </div>
+                    <ArrowUpRight size={16} />
+                  </button>
+                  <button onClick={() => go("Settings")}>
+                    <span>03</span>
+                    <div>
+                      <strong>Make room for your team</strong>
+                      <small>People and clear access boundaries</small>
+                    </div>
+                    <ArrowUpRight size={16} />
+                  </button>
+                </aside>
+              </div>
+            </>
+          )}
+          {page === "Environments" && (
+            <Environments
+              environments={environments}
+              health={health}
+              failures={failures}
+              admin={admin}
+              onRefresh={refresh}
+              onSelect={containers}
+            />
+          )}
+          {page === "Containers" && (
+            <Containers
+              environments={environments}
+              selected={selected}
+              onSelect={setSelected}
+              user={user}
+              refreshSeconds={settings.refreshSeconds}
+              allowRemoval={settings.allowContainerRemoval}
+            />
+          )}
+          {page === "Compose stacks" && admin && (
+            <Stacks environments={environments} />
+          )}
+          {page === "Settings" && (
+            <Settings settings={settings} onSaved={setSettings} user={user} />
+          )}
+          {page === "Activity" && admin && <Audit />}
+          <footer className="main-footer">
+            <span>
+              WeManageIt <b> / </b> Infrastructure, together.
+            </span>
+            <span>Self-hosted · MIT licensed</span>
+          </footer>
+        </main>
+      </div>
+      {connect && (
+        <EnvironmentForm onClose={() => setConnect(false)} onSaved={refresh} />
+      )}
+    </div>
+  );
+}

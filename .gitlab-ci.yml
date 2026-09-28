@@ -1,0 +1,24 @@
+stages: [test, build]
+go-test:
+  stage: test
+  image: golang:1.26
+  services:
+    - name: postgres:18-alpine
+      alias: postgres
+  variables:
+    POSTGRES_USER: wmi
+    POSTGRES_PASSWORD: ci-test-only
+    POSTGRES_DB: wmi_test
+    TEST_DATABASE_URL: postgres://wmi:ci-test-only@postgres:5432/wmi_test?sslmode=disable
+  script:
+    - go test -race ./...
+    - go vet ./...
+web-build:
+  stage: build
+  image: node:24-alpine
+  script:
+    - cd web
+    - npm ci
+    - npm run build
+  artifacts:
+    paths: [web/dist/]

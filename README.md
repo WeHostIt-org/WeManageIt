@@ -1,0 +1,111 @@
+# WeManageIt
+
+**Infrastructure, together.** An MIT-licensed, self-hosted container management platform built with Go, React/TypeScript, and PostgreSQL.
+
+This repository is the first Docker/Compose milestone, not full Komodo or Portainer parity. The original requirements and an explicit coverage checklist live in [docs](docs/). There are no paid feature tiers.
+
+## Start with Docker
+
+Requires Docker Engine and the Docker Compose plugin, or Docker Desktop using Linux containers.
+
+Linux / macOS:
+
+```sh
+sh scripts/start.sh
+```
+
+Windows PowerShell:
+
+```powershell
+.\scripts\start.ps1
+```
+
+The script generates a random database password locally and starts the application and PostgreSQL. Open **http://localhost:8080**. Get the first-run setup token from `docker compose logs app`, create your administrator account, then connect `unix:///var/run/docker.sock` in **Environments**. The setup token changes on restart until setup is complete.
+
+The app listens on localhost by default. To share it with other people, use an HTTPS reverse proxy, preserve the original Host header, and set `SECURE_COOKIES=true` in the application service. Publishing ports, mounting storage, and the initial database connection are installation concerns; supported day-to-day settings are in the UI.
+
+## Implemented
+
+- One-time protected setup, local login/logout, 12-hour sessions, password changes and session revocation.
+- Administrators, operators, viewers; UI-based user creation and server-enforced role checks.
+- Environment creation/editing/removal, tags, local socket and remote mutual-TLS Docker connections.
+- Engine health and inventory, searchable container list and state filters.
+- Container creation with image, restart policy, ports, named volumes, environment variables; create then explicitly start.
+- Start, stop, restart, pause/unpause, and guarded removal without deleting volumes.
+- Public image pulls, last 500 log lines, administrator-only inspection.
+- Saved and encrypted Compose definitions; validate, deploy, start, stop, tear down, and forget definitions.
+- Workspace name, refresh interval, and container-removal setting in the UI.
+- Activity history for successful configuration changes and recorded engine/Compose operations.
+- Docker deployment, MIT license, modular feature directories, GitLab CI.
+
+## Deliberate first-release boundaries
+
+This is an early implementation for evaluation on non-critical environments. Outbound agents, Kubernetes, Swarm, Podman-specific compatibility, host metric history, private registry credentials, terminals, GitOps, builds, schedules, SSO/MFA, backups, granular resource permissions, and the broader requirements remain planned. A compatible Docker API does not establish Podman support.
+
+All environments are visible to all workspace users. Only administrators create workloads or change configuration; operators may operate existing containers and read logs; viewers see inventory and health. Inspect data and Compose definitions can contain secrets and are administrator-only. Container inventory can still expose names, image names, ports and labels. There is no per-environment tenancy yet.
+
+Compose operates through the Docker CLI in the application container. Use image-based services and named volumes. Relative build contexts, host-side `.env` files, external Compose files, Git sources, interpolation from shared variables, and file-backed secrets are not implemented. Define values explicitly in the browser editor. Absolute bind paths, if used by an administrator, refer to the managed engine's host. Compose deployments use the entered project name and may adopt existing projects with that name. `down` preserves named volumes. `forget` only deletes the saved definition.
+
+Compose operations are synchronous, limited to three minutes and one operation per stack per server process. Closing the connection or timing out can leave partially applied engine changes. Verify the environment before retrying. Durable jobs, distributed locks, cancellation UI, and high availability are future work. Run one server replica.
+
+The default installation mounts the Docker socket and runs the application as root to access it. This grants host-level Docker control. Only connect engines you intend this workspace to administer. Remote Docker endpoints require HTTPS and client certificates; private keys are encrypted in PostgreSQL and never returned by environment APIs.
+
+## Data and recovery
+
+Persist **both** the PostgreSQL volume and the application `/data` volume. `/data/master.key` encrypts TLS credentials and Compose definitions. Losing it makes these values unrecoverable. Keep `.secrets/db_password` with installation backups. Do not commit any of these files. Automated backup/restore is not yet implemented.
+
+Audit storage is currently best-effort; it is not a tamper-evident compliance log. Failed authentication and rejected authorization attempts are not yet included. Retention, exports and exhaustive failure logging remain planned.
+
+## Development
+
+Use Go 1.26+, Node.js 24+, PostgreSQL 18, and Docker CLI with Compose for stack operations.
+
+```sh
+export DATABASE_URL='postgres://USER:PASSWORD@localhost:5432/wemanageit?sslmode=disable'
+go run ./cmd/server
+```
+
+In a second terminal:
+
+```sh
+cd web
+npm ci
+npm run dev
+```
+
+Vite proxies API requests to localhost:8080. For a production web build, run `npm run build` from `web`. On Windows sandboxes that block esbuild's parent-directory lookup, `npm run build -- --configLoader native` uses Node's configuration loader.
+
+```sh
+go test ./...
+go vet ./...
+# Include real PostgreSQL integration tests:
+TEST_DATABASE_URL='postgres://USER:PASSWORD@localhost:5432/TEST_DB?sslmode=disable' go test ./...
+```
+
+Integration tests create and clean up an isolated schema. Use a dedicated test database with schema-creation permission. Never point tests at production. Linux CI also runs Go's race detector.
+
+## Module layout
+
+```text
+cmd/server/                  Application entry point
+internal/platform/           Database schema, encryption, HTTP helpers
+internal/server/             Routing, request protection, integration tests
+internal/modules/auth/       Setup, sessions, roles, users, passwords
+internal/modules/environments/  Connections and encrypted TLS credentials
+internal/modules/containers/    Docker API, lifecycle, image pulls, logs
+internal/modules/stacks/        Encrypted definitions and Compose execution
+internal/modules/settings/      Workspace settings and activity history
+web/src/modules/             Corresponding feature UI
+web/src/components/          Shared accessible UI components
+docs/                        Requirements, roadmap, API and verification
+```
+
+Modules register their own routes. Shared platform code does not know individual feature behavior. Docker operations use a bounded, negotiated version of the Engine HTTP API rather than exposing an unrestricted proxy.
+
+## Move to GitLab
+
+This directory is a standalone Git repository. Move the entire directory, including `.git`, to your preferred location, create a GitLab project, add its URL as the `origin` remote and push `main`. No remote, publication, or push is configured automatically.
+
+## License
+
+MIT. Original implementation; no Komodo or Portainer source was copied. Third-party dependencies retain their own licenses.

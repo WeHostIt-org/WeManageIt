@@ -1,0 +1,837 @@
+# Feature acceptance checklist
+
+This preserves every feature from the supplied brief. Checkboxes represent full acceptance, including live-runtime verification, not merely code presence. The first-release implemented subset is described in README.md; unchecked items can be partly implemented. No full-parity claim is made.
+
+
+## Komodo — comprehensive feature list
+
+### Multi-server management
+- [ ] WMI-0001 — Connect an unlimited number of Linux servers through the lightweight **Periphery** agent.
+- [ ] WMI-0002 — Central Core server provides the web UI and API.
+- [ ] WMI-0003 — Servers can be organized using tags.
+- [ ] WMI-0004 — Periphery can connect outbound toward Core, useful when the managed host is behind NAT/firewalls.
+- [ ] WMI-0005 — Automatic Core↔Periphery PKI authentication with generated keys and rotation.
+- [ ] WMI-0006 — Reusable onboarding keys simplify adding new servers.
+- [ ] WMI-0007 — Docker is the primary engine; Podman can also be used through Docker-compatible command aliasing.
+
+### Host/server monitoring
+- [ ] WMI-0008 — CPU monitoring.
+- [ ] WMI-0009 — RAM monitoring.
+- [ ] WMI-0010 — Disk utilization monitoring.
+- [ ] WMI-0011 — Historical system metrics.
+- [ ] WMI-0012 — Configurable retention/pruning of historical statistics.
+- [ ] WMI-0013 — Per-server warning and critical alert thresholds.
+- [ ] WMI-0014 — Top-level statistics view with multi-server charts.
+- [ ] WMI-0015 — Server online/offline state monitoring.
+
+### Docker container management
+- [ ] WMI-0016 — Create containers through Komodo **Deployment** resources.
+- [ ] WMI-0017 — Start containers.
+- [ ] WMI-0018 — Stop containers.
+- [ ] WMI-0019 — Remove containers.
+- [ ] WMI-0020 — Redeploy containers.
+- [ ] WMI-0021 — View container state.
+- [ ] WMI-0022 — View container logs.
+- [ ] WMI-0023 — Exec into containers.
+- [ ] WMI-0024 — Inspect containers.
+- [ ] WMI-0025 — Configure restart policies.
+- [ ] WMI-0026 — Configure environment variables.
+- [ ] WMI-0027 — Configure port mappings.
+- [ ] WMI-0028 — Configure bind mounts/volumes.
+- [ ] WMI-0029 — Configure Docker networks.
+- [ ] WMI-0030 — Configure labels.
+- [ ] WMI-0031 — Override container commands.
+- [ ] WMI-0032 — Pass arbitrary additional `docker run` arguments.
+- [ ] WMI-0033 — Deploy from a normal registry image.
+- [ ] WMI-0034 — Deploy directly from a Komodo Build resource.
+- [ ] WMI-0035 — Use private registry credentials.
+
+### Docker Compose stack management
+- [ ] WMI-0036 — Create and deploy Compose stacks.
+- [ ] WMI-0037 — Edit Compose YAML directly in Komodo.
+- [ ] WMI-0038 — Deploy Compose files already stored on the host.
+- [ ] WMI-0039 — Deploy Compose projects from Git repositories.
+- [ ] WMI-0040 — Use more than one Compose file together with multiple `-f` files.
+- [ ] WMI-0041 — Set a custom Compose project name.
+- [ ] WMI-0042 — Define stack-level environment variables / `.env` contents.
+- [ ] WMI-0043 — Interpolate Komodo variables and secrets into Compose configuration.
+- [ ] WMI-0044 — Pass additional Compose CLI arguments.
+- [ ] WMI-0045 — Ignore selected services during stack health evaluation.
+- [ ] WMI-0046 — View individual services within stacks.
+- [ ] WMI-0047 — Deploy individual stack services.
+- [ ] WMI-0048 — Import/manage existing Compose projects by matching project name.
+- [ ] WMI-0049 — Automatically pull Git changes and redeploy through webhooks.
+
+### Docker image update monitoring
+- [ ] WMI-0050 — Poll registries for changed image digests even when the tag is unchanged.
+- [ ] WMI-0051 — Show update-available indicators.
+- [ ] WMI-0052 — Send alerts when newer images are detected.
+- [ ] WMI-0053 — Automatically redeploy containers when an updated image digest is found.
+- [ ] WMI-0054 — Automatically redeploy Compose stacks when images change.
+- [ ] WMI-0055 — Exclude individual Compose services from automatic updates.
+- [ ] WMI-0056 — Global scheduled automatic-update procedure is provided by default.
+- [ ] WMI-0057 — Automatic update checks can be incorporated into your own procedures.
+
+### Docker resource management
+- [ ] WMI-0058 — View/manage Docker images.
+- [ ] WMI-0059 — View/manage Docker networks.
+- [ ] WMI-0060 — View/manage Docker volumes.
+- [ ] WMI-0061 — Search and paginate large container/resource inventories.
+- [ ] WMI-0062 — Server-side sorting for large installations.
+
+### Docker Swarm management
+- [ ] WMI-0063 — Connect multiple Docker Swarms.
+- [ ] WMI-0064 — Configure one or more manager nodes used to manage each Swarm.
+- [ ] WMI-0065 — View Swarm health.
+- [ ] WMI-0066 — View/manage Swarm nodes.
+- [ ] WMI-0067 — View/manage Swarm services.
+- [ ] WMI-0068 — View task counts and task state.
+- [ ] WMI-0069 — View desired/running/completed tasks.
+- [ ] WMI-0070 — Inspect service configuration.
+- [ ] WMI-0071 — View/search service logs.
+- [ ] WMI-0072 — Grep service logs.
+- [ ] WMI-0073 — Deploy normal Komodo Deployment resources as Swarm services.
+- [ ] WMI-0074 — Deploy Compose-based stacks through `docker stack deploy`.
+- [ ] WMI-0075 — View services/tasks belonging to a Swarm stack.
+- [ ] WMI-0076 — Manage Swarm configs.
+- [ ] WMI-0077 — Manage Swarm secrets.
+- [ ] WMI-0078 — Create configs and secrets with labels.
+- [ ] WMI-0079 — Use optional template drivers.
+- [ ] WMI-0080 — Rotate immutable Swarm configs/secrets automatically while updating dependent services.
+- [ ] WMI-0081 — Attach Swarm configs/secrets to services.
+- [ ] WMI-0082 — Alert when Swarm health becomes unhealthy/down.
+
+### Integrated Docker image builds
+- [ ] WMI-0083 — Build Docker images directly from Komodo.
+- [ ] WMI-0084 — Build from Git repositories.
+- [ ] WMI-0085 — Define a Dockerfile directly in the Komodo UI.
+- [ ] WMI-0086 — Build using Dockerfiles and contexts already stored on a server.
+- [ ] WMI-0087 — Select Git branch.
+- [ ] WMI-0088 — Pin a specific Git commit.
+- [ ] WMI-0089 — Configure build context.
+- [ ] WMI-0090 — Configure Dockerfile path.
+- [ ] WMI-0091 — Docker Buildx support.
+- [ ] WMI-0092 — Standard `docker build` support.
+- [ ] WMI-0093 — Configure regular build arguments.
+- [ ] WMI-0094 — Configure Docker build secrets.
+- [ ] WMI-0095 — Run pre-build commands.
+- [ ] WMI-0096 — Add image labels.
+- [ ] WMI-0097 — Add arbitrary Docker build flags.
+- [ ] WMI-0098 — Cancel running builds.
+- [ ] WMI-0099 — Automatically cancel/restart builds when rapid consecutive webhooks arrive.
+- [ ] WMI-0100 — Push produced images to configured registries.
+
+### Build workers / Builders
+- [ ] WMI-0101 — Use an existing managed Komodo server as a Builder.
+- [ ] WMI-0102 — Assign multiple servers to a Builder pool.
+- [ ] WMI-0103 — Distribute simultaneous builds across multiple attached build servers.
+- [ ] WMI-0104 — Launch temporary AWS EC2 build instances.
+- [ ] WMI-0105 — AWS Spot Instance support for elastic build capacity.
+- [ ] WMI-0106 — Tear down temporary builders after builds complete.
+
+### Container registry support
+- [ ] WMI-0107 — Push builds to registries.
+- [ ] WMI-0108 — Pull private images.
+- [ ] WMI-0109 — Centrally store registry account credentials.
+- [ ] WMI-0110 — Configure credentials globally or per Periphery server.
+- [ ] WMI-0111 — Custom/self-hosted registry domains.
+- [ ] WMI-0112 — Credentials can be consumed by Builds, Deployments and Stacks.
+- [ ] WMI-0113 — Tokens configured in files cannot be retrieved through the UI/API.
+
+### Git provider integration
+- [ ] WMI-0114 — GitHub.
+- [ ] WMI-0115 — GitLab.
+- [ ] WMI-0116 — Bitbucket.
+- [ ] WMI-0117 — Gitea.
+- [ ] WMI-0118 — Forgejo.
+- [ ] WMI-0119 — Other Git providers supporting compatible HTTP/S cloning.
+- [ ] WMI-0120 — Private repositories through stored account/token credentials.
+- [ ] WMI-0121 — Branch selection.
+- [ ] WMI-0122 — Commit pinning.
+- [ ] WMI-0123 — Clone/pull repositories.
+- [ ] WMI-0124 — Git-based configuration/deployment workflows.
+
+### Repository resources
+- [ ] WMI-0125 — Clone repositories onto managed servers.
+- [ ] WMI-0126 — Pull repository updates.
+- [ ] WMI-0127 — Store scripts/tools in repositories.
+- [ ] WMI-0128 — Execute repository-based scripts.
+- [ ] WMI-0129 — Execute scripts on a selected server.
+- [ ] WMI-0130 — Execute them via Builder infrastructure.
+- [ ] WMI-0131 — Use repos for arbitrary automation, compilation or binary generation in addition to Docker images.
+
+### Git webhooks / continuous deployment
+- [ ] WMI-0132 — GitHub-compatible signed webhooks.
+- [ ] WMI-0133 — GitLab-compatible token webhooks.
+- [ ] WMI-0134 — Gitea/Forgejo compatibility.
+- [ ] WMI-0135 — Branch filtering.
+- [ ] WMI-0136 — Trigger image Builds.
+- [ ] WMI-0137 — Trigger Repo pull.
+- [ ] WMI-0138 — Trigger Repo clone.
+- [ ] WMI-0139 — Trigger Repo build.
+- [ ] WMI-0140 — Trigger Stack deployment.
+- [ ] WMI-0141 — Trigger Stack refresh.
+- [ ] WMI-0142 — Trigger Resource Sync.
+- [ ] WMI-0143 — Trigger Resource Sync refresh.
+- [ ] WMI-0144 — Trigger Procedures.
+- [ ] WMI-0145 — Trigger Actions.
+- [ ] WMI-0146 — Auto-deploy stacks when Git changes.
+
+### Declarative infrastructure configuration / GitOps
+- [ ] WMI-0147 — **Resource Sync** lets you define Komodo infrastructure in TOML.
+- [ ] WMI-0148 — Store the resource definitions in Git.
+- [ ] WMI-0149 — Compare Git definitions against current Komodo configuration.
+- [ ] WMI-0150 — Apply configuration changes.
+- [ ] WMI-0151 — Create/update resources from Git.
+- [ ] WMI-0152 — Deploy Stacks when configuration changes.
+- [ ] WMI-0153 — Deploy Deployments when configuration changes.
+- [ ] WMI-0154 — Define cross-server dependency/deployment ordering using `after`.
+- [ ] WMI-0155 — Sync repositories before dependent resources.
+- [ ] WMI-0156 — JSON schema is available for TOML editor autocomplete/documentation.
+- [ ] WMI-0157 — Essentially allows the Komodo configuration itself to be Infrastructure as Code.
+
+### Procedures / workflow automation
+- [ ] WMI-0158 — Combine many Komodo actions into one workflow.
+- [ ] WMI-0159 — Examples include build, deploy, stack deploy, repo operations, backups, etc.
+- [ ] WMI-0160 — Organize executions into stages.
+- [ ] WMI-0161 — Executions within a stage run in parallel.
+- [ ] WMI-0162 — Stages execute sequentially.
+- [ ] WMI-0163 — Wait for a stage to finish before moving to the next.
+- [ ] WMI-0164 — Batch execution against multiple resources.
+- [ ] WMI-0165 — Filter batch targets by tags.
+- [ ] WMI-0166 — Run from the UI.
+- [ ] WMI-0167 — Run through the API.
+- [ ] WMI-0168 — Trigger through webhooks.
+- [ ] WMI-0169 — Cancel a running Procedure between stages.
+
+### Scheduled automation
+- [ ] WMI-0170 — Procedures can run on schedules.
+- [ ] WMI-0171 — Actions can run on schedules.
+- [ ] WMI-0172 — Cron-like recurring execution.
+- [ ] WMI-0173 — Used internally for such tasks as image update checks and Komodo database backup.
+- [ ] WMI-0174 — Timezone configurable.
+
+### Actions / scripting
+- [ ] WMI-0175 — Write custom automation in TypeScript.
+- [ ] WMI-0176 — Runs using Deno.
+- [ ] WMI-0177 — Built-in Komodo API client already authenticated for the script.
+- [ ] WMI-0178 — No need to manually embed API keys in Actions.
+- [ ] WMI-0179 — Browser TypeScript editor.
+- [ ] WMI-0180 — Type-aware autocomplete.
+- [ ] WMI-0181 — Inline API documentation.
+- [ ] WMI-0182 — Call essentially any supported Komodo API operation.
+- [ ] WMI-0183 — Execute terminal commands from Actions.
+- [ ] WMI-0184 — Capture command output.
+- [ ] WMI-0185 — Cancel running Actions.
+
+### Browser terminals
+- [ ] WMI-0186 — Persistent interactive server terminals.
+- [ ] WMI-0187 — Container exec terminals.
+- [ ] WMI-0188 — Stack service terminals.
+- [ ] WMI-0189 — Deployment terminals.
+- [ ] WMI-0190 — Multiple named terminal sessions.
+- [ ] WMI-0191 — Reconnect to existing sessions.
+- [ ] WMI-0192 — Shared access where permissions permit.
+- [ ] WMI-0193 — Configure default shell.
+- [ ] WMI-0194 — Execute commands programmatically through the API.
+- [ ] WMI-0195 — Execute through the TypeScript client.
+- [ ] WMI-0196 — CLI `km ssh`.
+- [ ] WMI-0197 — CLI container exec/attach.
+- [ ] WMI-0198 — Globally disable server or container terminals when desired.
+
+### Logs and inspection
+- [ ] WMI-0199 — Docker container logs.
+- [ ] WMI-0200 — Compose service logs.
+- [ ] WMI-0201 — Swarm service logs.
+- [ ] WMI-0202 — Search/grep support in applicable log views.
+- [ ] WMI-0203 — Docker inspect support.
+- [ ] WMI-0204 — Permission controls specifically for logs and inspect data.
+- [ ] WMI-0205 — Important because Docker inspection can expose container environment/secrets.
+
+### Shared configuration variables and secrets
+- [ ] WMI-0206 — Global variables.
+- [ ] WMI-0207 — Global secrets.
+- [ ] WMI-0208 — Interpolate values into Deployment configurations.
+- [ ] WMI-0209 — Interpolate into Compose files/environments.
+- [ ] WMI-0210 — Interpolate into Dockerfiles/build configuration.
+- [ ] WMI-0211 — Centralized management so values do not need to be duplicated across resources.
+- [ ] WMI-0212 — CLI can update variables programmatically.
+
+### Alerting
+- [ ] WMI-0213 — **Alerter** resource type.
+- [ ] WMI-0214 — Server resource usage alerts.
+- [ ] WMI-0215 — Server connectivity/health alerts.
+- [ ] WMI-0216 — Deployment/container state change alerts.
+- [ ] WMI-0217 — Stack state alerts.
+- [ ] WMI-0218 — Swarm unhealthy alerts.
+- [ ] WMI-0219 — Docker image update alerts.
+- [ ] WMI-0220 — Rules per Alerter.
+- [ ] WMI-0221 — Resource allowlists.
+- [ ] WMI-0222 — Resource blocklists.
+- [ ] WMI-0223 — Alert-type filtering.
+- [ ] WMI-0224 — Custom Alerter implementations.
+- [ ] WMI-0225 — Community integrations include Discord, Telegram, ntfy, Gotify, Apprise and email.
+
+### Audit trail
+- [ ] WMI-0226 — Records configuration changes.
+- [ ] WMI-0227 — Records operations/executions.
+- [ ] WMI-0228 — Records who performed an action.
+- [ ] WMI-0229 — Records when it happened.
+- [ ] WMI-0230 — Audit history is stored in the Core database.
+
+### Granular RBAC
+- [ ] WMI-0231 — Users.
+- [ ] WMI-0232 — User groups.
+- [ ] WMI-0233 — Super Administrators.
+- [ ] WMI-0234 — Administrators.
+- [ ] WMI-0235 — Resource-specific permissions.
+- [ ] WMI-0236 — Resource-type-wide permissions.
+- [ ] WMI-0237 — Regex-based resource permissions.
+- [ ] WMI-0238 — Permission levels including Read, Execute and Write.
+- [ ] WMI-0239 — Additional feature-specific rights.
+- [ ] WMI-0240 — Separate Logs permission.
+- [ ] WMI-0241 — Separate Inspect permission.
+- [ ] WMI-0242 — Separate Terminal permission.
+- [ ] WMI-0243 — Separate Attach permission.
+- [ ] WMI-0244 — Separate process-list permission.
+- [ ] WMI-0245 — Control who may create servers.
+- [ ] WMI-0246 — Control who may create builds.
+- [ ] WMI-0247 — Default group permissions.
+- [ ] WMI-0248 — Users can be disabled without deleting them.
+- [ ] WMI-0249 — Optional transparent/read-access mode.
+
+### Authentication
+- [ ] WMI-0250 — Local username/password.
+- [ ] WMI-0251 — GitHub OAuth.
+- [ ] WMI-0252 — Google OAuth.
+- [ ] WMI-0253 — Generic OIDC.
+- [ ] WMI-0254 — Self-hosted OIDC providers are supported.
+- [ ] WMI-0255 — TOTP two-factor authentication.
+- [ ] WMI-0256 — Passkey/WebAuthn-based second factor.
+- [ ] WMI-0257 — Link multiple login methods to a single account.
+- [ ] WMI-0258 — API keys for programmatic access.
+- [ ] WMI-0259 — User registration can be enabled/disabled.
+- [ ] WMI-0260 — Administrators approve/enable users depending on configuration.
+
+### API
+- [ ] WMI-0261 — Full REST-style/RPC HTTP API.
+- [ ] WMI-0262 — WebSocket API.
+- [ ] WMI-0263 — Full OpenAPI 3.x specification.
+- [ ] WMI-0264 — Interactive API documentation.
+- [ ] WMI-0265 — API authentication.
+- [ ] WMI-0266 — API-key support.
+- [ ] WMI-0267 — Most UI operations available programmatically.
+
+### CLI
+- [ ] WMI-0268 — Dedicated `km` command.
+- [ ] WMI-0269 — Deploy stacks.
+- [ ] WMI-0270 — Run Actions.
+- [ ] WMI-0271 — Run Procedures/executions.
+- [ ] WMI-0272 — Modify resources.
+- [ ] WMI-0273 — Update variables.
+- [ ] WMI-0274 — Back up database.
+- [ ] WMI-0275 — Restore database.
+- [ ] WMI-0276 — Copy databases.
+- [ ] WMI-0277 — Reset user passwords.
+- [ ] WMI-0278 — Promote users to Super Admin.
+- [ ] WMI-0279 — SSH/open terminals through Komodo.
+- [ ] WMI-0280 — Exec into containers.
+
+### Client libraries / integrations
+- [ ] WMI-0281 — Official Rust library.
+- [ ] WMI-0282 — Official TypeScript/NPM client.
+- [ ] WMI-0283 — OpenAPI spec usable for other language generators.
+- [ ] WMI-0284 — Community Terraform provider.
+- [ ] WMI-0285 — Community Ansible role.
+- [ ] WMI-0286 — Third-party import/migration tooling.
+
+### Database backup and restore
+- [ ] WMI-0287 — Scheduled Core database backups.
+- [ ] WMI-0288 — Default daily backup Procedure on newer installations.
+- [ ] WMI-0289 — Gzip-compressed database snapshots.
+- [ ] WMI-0290 — Local backup storage.
+- [ ] WMI-0291 — Backup from remote systems through the CLI.
+- [ ] WMI-0292 — Configurable number of retained backups.
+- [ ] WMI-0293 — Automatic pruning of old backup snapshots.
+- [ ] WMI-0294 — Restore latest snapshot.
+- [ ] WMI-0295 — Restore a selected dated snapshot.
+- [ ] WMI-0296 — Database copy functionality through CLI.
+- [ ] WMI-0297 — Backup action can be placed inside larger Procedures, such as before an application backup job.
+
+### Database choices
+- [ ] WMI-0298 — MongoDB as the recommended native backend.
+- [ ] WMI-0299 — FerretDB backed by PostgreSQL for systems where current MongoDB is not suitable.
+
+### Resource organization/UI
+- [ ] WMI-0300 — Resource tags.
+- [ ] WMI-0301 — Resource descriptions.
+- [ ] WMI-0302 — Quick links associated with resources.
+- [ ] WMI-0303 — Global/omni search.
+- [ ] WMI-0304 — Search stack services.
+- [ ] WMI-0305 — Pagination for very large installations.
+- [ ] WMI-0306 — Server-side sorting.
+- [ ] WMI-0307 — Dashboard health/status summaries.
+- [ ] WMI-0308 — Breadcrumb navigation.
+- [ ] WMI-0309 — Dark/high-contrast modern UI.
+
+## Portainer — comprehensive feature list
+
+### Centralized multi-environment management
+- [ ] WMI-0310 — Manage multiple container environments from one Portainer Server.
+- [ ] WMI-0311 — Docker Standalone.
+- [ ] WMI-0312 — Docker Swarm.
+- [ ] WMI-0313 — Kubernetes.
+- [ ] WMI-0314 — Podman in supported configurations.
+- [ ] WMI-0315 — Azure Container Instances support.
+- [ ] WMI-0316 — Mix different environment types in the same UI.
+- [ ] WMI-0317 — Organize environments with tags/groups.
+- [ ] WMI-0318 — Central dashboard/inventory. [Portainer Docs](https://docs.portainer.io/?utm_source=chatgpt.com)
+
+### Multiple connection methods
+- [ ] WMI-0319 — Portainer Agent.
+- [ ] WMI-0320 — Edge Agent Standard.
+- [ ] WMI-0321 — Edge Agent Async.
+- [ ] WMI-0322 — Direct Docker API.
+- [ ] WMI-0323 — Local Docker socket.
+- [ ] WMI-0324 — Kubernetes Agent.
+- [ ] WMI-0325 — kubeconfig-based Kubernetes import.
+- [ ] WMI-0326 — Async Edge mode for intermittently connected or outbound-only environments. [Portainer Docs](https://docs.portainer.io/admin/environments/add/docker?utm_source=chatgpt.com)
+
+### Docker container management
+- [ ] WMI-0327 — Create containers.
+- [ ] WMI-0328 — Start.
+- [ ] WMI-0329 — Stop.
+- [ ] WMI-0330 — Restart.
+- [ ] WMI-0331 — Pause/unpause.
+- [ ] WMI-0332 — Kill.
+- [ ] WMI-0333 — Remove.
+- [ ] WMI-0334 — Duplicate/edit containers.
+- [ ] WMI-0335 — Recreate containers.
+- [ ] WMI-0336 — Inspect container configuration.
+- [ ] WMI-0337 — View logs.
+- [ ] WMI-0338 — Live/interactive console access.
+- [ ] WMI-0339 — View container statistics.
+- [ ] WMI-0340 — Attach volumes.
+- [ ] WMI-0341 — Configure bind mounts.
+- [ ] WMI-0342 — Configure networks.
+- [ ] WMI-0343 — Map ports.
+- [ ] WMI-0344 — Configure environment variables.
+- [ ] WMI-0345 — Configure labels.
+- [ ] WMI-0346 — Configure restart policies.
+- [ ] WMI-0347 — Set commands/entrypoints.
+- [ ] WMI-0348 — Configure runtime/resource limits.
+- [ ] WMI-0349 — Pull images as part of deployment.
+
+### Docker Compose / Stack management
+- [ ] WMI-0350 — Deploy stacks through the web editor.
+- [ ] WMI-0351 — Upload Compose definitions.
+- [ ] WMI-0352 — Deploy from Git.
+- [ ] WMI-0353 — Deploy using custom templates.
+- [ ] WMI-0354 — Environment variables.
+- [ ] WMI-0355 — `.env` support.
+- [ ] WMI-0356 — Stack lifecycle management.
+- [ ] WMI-0357 — Start/stop services.
+- [ ] WMI-0358 — Edit/update stack Compose configuration.
+- [ ] WMI-0359 — Remove stacks.
+- [ ] WMI-0360 — View services/containers belonging to stacks.
+- [ ] WMI-0361 — Git-backed stack synchronization.
+- [ ] WMI-0362 — Webhook-triggered deployment.
+- [ ] WMI-0363 — Relative-path support in Git-backed stacks where supported.
+- [ ] WMI-0364 — Multiple Compose/manifest files for applicable workflows. [Portainer Docs](https://docs.portainer.io/user/edge/stacks/add?utm_source=chatgpt.com)
+
+### GitOps deployment
+- [ ] WMI-0365 — Deploy workloads from Git repositories.
+- [ ] WMI-0366 — Poll repositories periodically for changes.
+- [ ] WMI-0367 — Webhook-triggered updates.
+- [ ] WMI-0368 — Git credentials storage.
+- [ ] WMI-0369 — Branch/reference selection.
+- [ ] WMI-0370 — Path selection inside repository.
+- [ ] WMI-0371 — Git-based Docker stacks.
+- [ ] WMI-0372 — Git-based Kubernetes manifests.
+- [ ] WMI-0373 — Git-based Helm deployments.
+- [ ] WMI-0374 — Continuous synchronization/redeploy.
+- [ ] WMI-0375 — BE: enhanced GitOps functionality.
+- [ ] WMI-0376 — BE: change windows limiting when changes can be applied.
+- [ ] WMI-0377 — BE: deployment governance/code-only deployment options.
+- [ ] WMI-0378 — BE: device-specific configuration with Edge GitOps. [Portainer](https://www.portainer.io/features?utm_source=chatgpt.com)
+
+### Docker image management
+- [ ] WMI-0379 — Browse local images.
+- [ ] WMI-0380 — Pull images.
+- [ ] WMI-0381 — Remove images.
+- [ ] WMI-0382 — Inspect image details.
+- [ ] WMI-0383 — View image layers/history.
+- [ ] WMI-0384 — Search/pull from configured registries.
+- [ ] WMI-0385 — Identify newer-image availability in supported workflows.
+- [ ] WMI-0386 — Image-pruning/cleanup operations through Docker management.
+
+### Docker network management
+- [ ] WMI-0387 — View networks.
+- [ ] WMI-0388 — Create networks.
+- [ ] WMI-0389 — Remove networks.
+- [ ] WMI-0390 — Inspect network configuration.
+- [ ] WMI-0391 — Connect containers to networks.
+- [ ] WMI-0392 — Configure Docker network drivers and options where supported.
+
+### Docker volume management
+- [ ] WMI-0393 — View volumes.
+- [ ] WMI-0394 — Create volumes.
+- [ ] WMI-0395 — Remove volumes.
+- [ ] WMI-0396 — Inspect volume information.
+- [ ] WMI-0397 — Attach volumes to workloads.
+- [ ] WMI-0398 — Restrict volume management for non-admin users.
+- [ ] WMI-0399 — Browse applicable host storage when Host Management is enabled. [Portainer Docs](https://docs.portainer.io/user/docker/host/setup?utm_source=chatgpt.com)
+
+### Host management
+- [ ] WMI-0400 — View hostname.
+- [ ] WMI-0401 — OS/kernel information.
+- [ ] WMI-0402 — CPU count.
+- [ ] WMI-0403 — RAM capacity.
+- [ ] WMI-0404 — Docker/Podman engine version.
+- [ ] WMI-0405 — Storage driver.
+- [ ] WMI-0406 — Logging driver.
+- [ ] WMI-0407 — Docker root directory.
+- [ ] WMI-0408 — Installed volume/network plugins.
+- [ ] WMI-0409 — Browse host filesystem when Agent and `/host` are configured.
+- [ ] WMI-0410 — View PCI devices.
+- [ ] WMI-0411 — View physical disks.
+- [ ] WMI-0412 — Host-management features can be disabled for security. [Portainer Docs](https://docs.portainer.io/user/docker/host/details?utm_source=chatgpt.com)
+
+### Docker security controls
+- [ ] WMI-0413 — Disable/restrict bind mounts for non-admin users.
+- [ ] WMI-0414 — Restrict privileged-mode use.
+- [ ] WMI-0415 — Restrict host namespace access and other high-risk Docker capabilities in supported policy/configuration surfaces.
+- [ ] WMI-0416 — Restrict volume management.
+- [ ] WMI-0417 — Environment-level setup/security options. [Portainer Docs](https://docs.portainer.io/user/docker/host/setup?utm_source=chatgpt.com)
+
+### Docker Swarm management
+- [ ] WMI-0418 — Connect existing Swarms.
+- [ ] WMI-0419 — View managers/workers.
+- [ ] WMI-0420 — Manage Swarm services.
+- [ ] WMI-0421 — Create/update/remove services.
+- [ ] WMI-0422 — Scale replica counts.
+- [ ] WMI-0423 — View service tasks.
+- [ ] WMI-0424 — Manage Swarm stacks.
+- [ ] WMI-0425 — Manage overlay networks.
+- [ ] WMI-0426 — Manage volumes.
+- [ ] WMI-0427 — Manage Docker configs.
+- [ ] WMI-0428 — Manage Docker secrets.
+- [ ] WMI-0429 — View cluster/node details.
+- [ ] WMI-0430 — Manage service placement/resource configuration.
+
+### Container registries
+- [ ] WMI-0431 — Configure Docker Hub.
+- [ ] WMI-0432 — Private Docker registries.
+- [ ] WMI-0433 — GitHub Container Registry and other OCI-compatible services where supported.
+- [ ] WMI-0434 — Cloud registries.
+- [ ] WMI-0435 — Associate credentials with registries.
+- [ ] WMI-0436 — Use registry credentials during deployments.
+- [ ] WMI-0437 — Registry browsing/pulling.
+- [ ] WMI-0438 — BE: private registry management/governance.
+- [ ] WMI-0439 — BE: centralized registry access control.
+- [ ] WMI-0440 — BE: registry governance policies across fleets. [Portainer](https://www.portainer.io/take-3?hsLang=en&utm_source=chatgpt.com)
+
+### Application templates
+- [ ] WMI-0441 — Built-in/community application templates.
+- [ ] WMI-0442 — Custom templates.
+- [ ] WMI-0443 — Docker/Compose templates.
+- [ ] WMI-0444 — Kubernetes application templates.
+- [ ] WMI-0445 — Predefined parameters for users.
+- [ ] WMI-0446 — Publish internal application catalogs.
+- [ ] WMI-0447 — Self-service app deployment.
+- [ ] WMI-0448 — BE adds stronger catalog/governance capabilities. [Portainer](https://portainer.io/solutions/enterprise-kubernetes-platform?utm_source=chatgpt.com)
+
+### Kubernetes environment management
+- [ ] WMI-0449 — Connect existing Kubernetes clusters.
+- [ ] WMI-0450 — Import through kubeconfig.
+- [ ] WMI-0451 — Manage managed-cloud and on-prem Kubernetes environments.
+- [ ] WMI-0452 — Support EKS, AKS, GKE and other distributions.
+- [ ] WMI-0453 — Manage multiple Kubernetes clusters from one UI.
+- [ ] WMI-0454 — BE: provision Talos Kubernetes via Sidero Omni integration.
+- [ ] WMI-0455 — Cluster-level dashboard. [Portainer](https://www.portainer.io/features?utm_source=chatgpt.com)
+
+### Kubernetes dashboard
+- [ ] WMI-0456 — Namespace count/status.
+- [ ] WMI-0457 — Application/workload overview.
+- [ ] WMI-0458 — Service overview.
+- [ ] WMI-0459 — Ingress overview.
+- [ ] WMI-0460 — ConfigMap overview.
+- [ ] WMI-0461 — Secret overview.
+- [ ] WMI-0462 — Volume overview.
+- [ ] WMI-0463 — Environment metadata. [Portainer Docs](https://docs.portainer.io/user/kubernetes/dashboard?utm_source=chatgpt.com)
+
+### Kubernetes application/workload deployment
+- [ ] WMI-0464 — Create applications using guided forms.
+- [ ] WMI-0465 — Deploy raw YAML manifests.
+- [ ] WMI-0466 — Web-based manifest editor.
+- [ ] WMI-0467 — Deploy from Git.
+- [ ] WMI-0468 — Deploy via Helm.
+- [ ] WMI-0469 — Edit applications.
+- [ ] WMI-0470 — Inspect applications.
+- [ ] WMI-0471 — Inspect Helm releases.
+- [ ] WMI-0472 — Remove applications.
+- [ ] WMI-0473 — Group multiple applications into a stack.
+- [ ] WMI-0474 — Configure environment variables.
+- [ ] WMI-0475 — Attach ConfigMaps.
+- [ ] WMI-0476 — Attach Secrets.
+- [ ] WMI-0477 — Persist folders through volumes.
+- [ ] WMI-0478 — Webhook-triggered application operations. [Portainer Docs](https://docs.portainer.io/user/kubernetes/applications?utm_source=chatgpt.com)
+
+### Helm support
+- [ ] WMI-0479 — Browse configured Helm repositories.
+- [ ] WMI-0480 — Search charts.
+- [ ] WMI-0481 — Select chart versions.
+- [ ] WMI-0482 — View default `values.yaml`.
+- [ ] WMI-0483 — Override Helm values.
+- [ ] WMI-0484 — Preview generated manifest.
+- [ ] WMI-0485 — Install releases.
+- [ ] WMI-0486 — Inspect Helm releases.
+- [ ] WMI-0487 — Upgrade/update releases.
+- [ ] WMI-0488 — BE: deploy Helm charts sourced directly from Git.
+- [ ] WMI-0489 — BE: OCI-based Helm registries where configured.
+- [ ] WMI-0490 — BE: GitOps polling/webhook updates for Helm.
+- [ ] WMI-0491 — BE: enforce Helm release compliance with source. [Portainer Docs](https://docs.portainer.io/user/kubernetes/applications/manifest?utm_source=chatgpt.com)
+
+### Kubernetes namespaces
+- [ ] WMI-0492 — Create namespaces.
+- [ ] WMI-0493 — View namespaces.
+- [ ] WMI-0494 — Delete namespaces.
+- [ ] WMI-0495 — Assign user/team access.
+- [ ] WMI-0496 — Apply resource quotas.
+- [ ] WMI-0497 — Control ingress availability per namespace.
+- [ ] WMI-0498 — Restrict access to default namespace.
+- [ ] WMI-0499 — Namespace-level tenancy/RBAC.
+
+### Kubernetes networking
+- [ ] WMI-0500 — Manage Services.
+- [ ] WMI-0501 — Manage Ingress resources.
+- [ ] WMI-0502 — Configure allowed ingress controllers/classes.
+- [ ] WMI-0503 — Permit/block external load balancers.
+- [ ] WMI-0504 — Restrict ingress creation to administrators.
+- [ ] WMI-0505 — Configure ingress availability per namespace.
+- [ ] WMI-0506 — Create Ingress resources through forms or manifests. [Portainer Docs](https://docs.portainer.io/user/kubernetes/cluster/setup?utm_source=chatgpt.com)
+
+### Kubernetes storage
+- [ ] WMI-0507 — View storage classes.
+- [ ] WMI-0508 — Enable/disable available storage options.
+- [ ] WMI-0509 — Create persistent volumes/claims through application workflows.
+- [ ] WMI-0510 — Attach/detach storage.
+- [ ] WMI-0511 — Configure volume sizing.
+- [ ] WMI-0512 — Respect expansion/access-mode capabilities exposed by storage classes.
+- [ ] WMI-0513 — Resource overcommit controls. [Portainer Docs](https://docs.portainer.io/user/kubernetes/cluster/setup?utm_source=chatgpt.com)
+
+### Kubernetes ConfigMaps
+- [ ] WMI-0514 — View ConfigMaps.
+- [ ] WMI-0515 — Filter by namespace.
+- [ ] WMI-0516 — Create via forms.
+- [ ] WMI-0517 — Create via YAML manifests.
+- [ ] WMI-0518 — Edit/manage them.
+- [ ] WMI-0519 — Attach them to applications.
+- [ ] WMI-0520 — Expose values as environment variables.
+- [ ] WMI-0521 — Mount values into the filesystem. [Portainer Docs](https://docs.portainer.io/user/kubernetes/configurations?utm_source=chatgpt.com)
+
+### Kubernetes Secrets
+- [ ] WMI-0522 — View/manage Secrets.
+- [ ] WMI-0523 — Create via forms.
+- [ ] WMI-0524 — Create through manifests.
+- [ ] WMI-0525 — Filter by namespace.
+- [ ] WMI-0526 — Attach to applications.
+- [ ] WMI-0527 — Expose as environment variables.
+- [ ] WMI-0528 — Mount as files.
+- [ ] WMI-0529 — Optionally hide secret contents from non-admins in the Portainer UI. [Portainer Docs](https://docs.portainer.io/user/kubernetes/configurations?utm_source=chatgpt.com)
+
+### Kubernetes metrics
+- [ ] WMI-0530 — CPU charts.
+- [ ] WMI-0531 — Memory charts.
+- [ ] WMI-0532 — Cluster/node resource information.
+- [ ] WMI-0533 — Integrates with Kubernetes Metrics API / metrics-server.
+- [ ] WMI-0534 — Prometheus-aware metrics functionality in supported configurations. [Portainer Docs](https://docs.portainer.io/user/kubernetes/cluster/setup?utm_source=chatgpt.com)
+
+### kubectl access
+- [ ] WMI-0535 — Browser-accessible Kubernetes shell.
+- [ ] WMI-0536 — Portainer acts as an authenticated Kubernetes API proxy in supported configurations.
+- [ ] WMI-0537 — User permissions applied through the Portainer/Kubernetes authorization layer. [Portainer Learn](https://learn.portainer.io/?utm_source=chatgpt.com)
+
+### Kubernetes RBAC / tenancy
+- [ ] WMI-0538 — CE provides basic Admin/User Kubernetes access models.
+- [ ] WMI-0539 — BE provides granular Portainer RBAC.
+- [ ] WMI-0540 — Environment Administrator role.
+- [ ] WMI-0541 — Operator role.
+- [ ] WMI-0542 — User role.
+- [ ] WMI-0543 — Helpdesk role.
+- [ ] WMI-0544 — Roles mapped to appropriate Kubernetes cluster/namespace bindings.
+- [ ] WMI-0545 — Different users/teams can receive different roles per environment.
+- [ ] WMI-0546 — Namespace access control.
+- [ ] WMI-0547 — Cluster-level and environment-level tenancy. [Portainer Docs](https://docs.portainer.io/advanced/kubernetes-roles-and-bindings?utm_source=chatgpt.com)
+
+### User and team management
+- [ ] WMI-0548 — Local users.
+- [ ] WMI-0549 — Teams.
+- [ ] WMI-0550 — Associate users with teams.
+- [ ] WMI-0551 — Assign environment access.
+- [ ] WMI-0552 — Assign namespace access.
+- [ ] WMI-0553 — Centralized user management.
+- [ ] WMI-0554 — BE: granular role-based access controls across resources/environments. [Portainer Docs](https://docs.portainer.io/admin/user/roles?utm_source=chatgpt.com)
+
+### Authentication / SSO
+- [ ] WMI-0555 — Local authentication.
+- [ ] WMI-0556 — OAuth/OIDC providers.
+- [ ] WMI-0557 — LDAP.
+- [ ] WMI-0558 — BE: Active Directory integration.
+- [ ] WMI-0559 — BE: automatic AD user synchronization.
+- [ ] WMI-0560 — BE: preconfigured SSO provider templates.
+- [ ] WMI-0561 — Centralized enterprise authentication options. [Portainer](https://www.portainer.io/features?utm_source=chatgpt.com)
+
+### RBAC — Business Edition
+- [ ] WMI-0562 — Fine-grained roles.
+- [ ] WMI-0563 — Roles applied per environment.
+- [ ] WMI-0564 — Users and teams.
+- [ ] WMI-0565 — Environment Administrator.
+- [ ] WMI-0566 — Operator.
+- [ ] WMI-0567 — Helpdesk.
+- [ ] WMI-0568 — User roles.
+- [ ] WMI-0569 — Same person can hold different roles on different environments.
+- [ ] WMI-0570 — Central RBAC over Docker/Kubernetes resources.
+- [ ] WMI-0571 — Kubernetes bindings generated/managed by Portainer. [Portainer Docs](https://docs.portainer.io/admin/user/roles?utm_source=chatgpt.com)
+
+### Activity/audit logs — Business Edition
+- [ ] WMI-0572 — Authentication logging.
+- [ ] WMI-0573 — User activity logging.
+- [ ] WMI-0574 — Administrative activity trail.
+- [ ] WMI-0575 — Export logs externally.
+- [ ] WMI-0576 — Syslog/SIEM integration. [Portainer Docs](https://docs.portainer.io/admin/logs?utm_source=chatgpt.com)
+
+### Fleet management — Business Edition
+- [ ] WMI-0577 — Manage large groups of clusters/hosts from one control plane.
+- [ ] WMI-0578 — Environment groups.
+- [ ] WMI-0579 — Edge groups.
+- [ ] WMI-0580 — Tags.
+- [ ] WMI-0581 — Apply configuration/policy across multiple environments.
+- [ ] WMI-0582 — Docker, Kubernetes and edge fleet management.
+- [ ] WMI-0583 — Governance at fleet/group scope. [Portainer](https://portainer.io/solutions/enterprise-kubernetes-platform?utm_source=chatgpt.com)
+
+### Policy management — Business Edition
+- [ ] WMI-0584 — Fleet governance policies.
+- [ ] WMI-0585 — Apply policies to environment groups.
+- [ ] WMI-0586 — Automatic reconciliation/remediation of policy drift.
+- [ ] WMI-0587 — Docker setup policies.
+- [ ] WMI-0588 — Kubernetes setup policies.
+- [ ] WMI-0589 — Registry policies/governance.
+- [ ] WMI-0590 — Resource/access policies.
+- [ ] WMI-0591 — Consistent configuration across large fleets. [Portainer](https://www.portainer.io/features?utm_source=chatgpt.com)
+
+### Kubernetes admission/security policies — Business Edition
+- [ ] WMI-0592 — Pod Security Standards.
+- [ ] WMI-0593 — Admission controls.
+- [ ] WMI-0594 — Portainer can deploy/manage OPA Gatekeeper for policy enforcement.
+- [ ] WMI-0595 — Portainer manages policy definitions/reconciliation for administrators. [Portainer](https://portainer.io/solutions/enterprise-kubernetes-platform?utm_source=chatgpt.com)
+
+### Resource quotas — Business Edition
+- [ ] WMI-0596 — Kubernetes resource quotas.
+- [ ] WMI-0597 — Limit CPU/memory/resources per namespace/team.
+- [ ] WMI-0598 — Quota enforcement.
+- [ ] WMI-0599 — Guardrails for self-service deployments. [Portainer](https://www.portainer.io/features?utm_source=chatgpt.com)
+
+### Code-based deployment enforcement — Business/advanced environments
+- [ ] WMI-0600 — Enforce deployment from declarative code.
+- [ ] WMI-0601 — Hide form-based application creation.
+- [ ] WMI-0602 — Optionally retain the web editor.
+- [ ] WMI-0603 — Optionally allow custom templates.
+- [ ] WMI-0604 — Optionally permit manifest URLs.
+- [ ] WMI-0605 — Helps establish Git/IaC as source of truth. [Portainer Docs](https://docs.portainer.io/user/kubernetes/cluster/setup?utm_source=chatgpt.com)
+
+### Change windows — Business Edition
+- [ ] WMI-0606 — Define time periods when GitOps changes may be applied.
+- [ ] WMI-0607 — Changes detected outside the permitted window wait until the window.
+- [ ] WMI-0608 — Can align deployments with ITSM/change-management processes. [Portainer Docs](https://docs.portainer.io/user/docker/host/setup?utm_source=chatgpt.com)
+
+### Edge computing
+- [ ] WMI-0609 — Edge Agent Standard.
+- [ ] WMI-0610 — Edge Agent Async.
+- [ ] WMI-0611 — Useful for NAT/firewall-restricted sites.
+- [ ] WMI-0612 — Remote Docker environments.
+- [ ] WMI-0613 — Intermittently connected environments.
+- [ ] WMI-0614 — Edge groups.
+- [ ] WMI-0615 — Edge Stacks.
+- [ ] WMI-0616 — Edge Jobs.
+- [ ] WMI-0617 — Edge Configurations.
+- [ ] WMI-0618 — GitOps-based Edge stacks.
+- [ ] WMI-0619 — Per-device/per-group Git-managed configuration in BE. [Portainer Docs](https://docs.portainer.io/user/edge/stacks/add?utm_source=chatgpt.com)
+
+### Edge Stacks
+- [ ] WMI-0620 — Deploy Compose/stack definitions to many Edge environments.
+- [ ] WMI-0621 — Target environment/edge groups.
+- [ ] WMI-0622 — Git-based source.
+- [ ] WMI-0623 — GitOps synchronization in BE.
+- [ ] WMI-0624 — Environment-specific configuration.
+- [ ] WMI-0625 — Apply workloads across a distributed fleet. [Portainer Docs](https://docs.portainer.io/user/edge/stacks/add?utm_source=chatgpt.com)
+
+### Edge Jobs
+- [ ] WMI-0626 — Execute jobs/scripts across selected Edge nodes.
+- [ ] WMI-0627 — Centralized execution over remote infrastructure.
+- [ ] WMI-0628 — Scheduling/management features depending on edition.
+
+### Templates / self-service
+- [ ] WMI-0629 — Allow non-platform teams to deploy pre-approved applications.
+- [ ] WMI-0630 — Parameterized templates.
+- [ ] WMI-0631 — Central app catalog.
+- [ ] WMI-0632 — Helm catalog.
+- [ ] WMI-0633 — Governance through quotas and access controls.
+- [ ] WMI-0634 — Particularly extensive in BE. [Portainer](https://portainer.io/solutions/enterprise-kubernetes-platform?utm_source=chatgpt.com)
+
+### Environment grouping
+- [ ] WMI-0635 — Environment groups.
+- [ ] WMI-0636 — Tags.
+- [ ] WMI-0637 — Group-wide access.
+- [ ] WMI-0638 — Group-wide policy application.
+- [ ] WMI-0639 — Group-wide Edge workload targeting.
+- [ ] WMI-0640 — Useful for dev/staging/prod, customer, location, or business-unit segmentation.
+
+### Backups
+- [ ] WMI-0641 — Portainer data backup.
+- [ ] WMI-0642 — Restore Portainer configuration.
+- [ ] WMI-0643 — BE: scheduled backups.
+- [ ] WMI-0644 — BE: automatic remote backup to supported object stores such as S3/Azure Blob depending on current configuration.
+- [ ] WMI-0645 — Disaster recovery workflows. [Portainer Learn](https://learn.portainer.io/?utm_source=chatgpt.com)
+
+### Observability / day-2 operations
+- [ ] WMI-0646 — Container logs.
+- [ ] WMI-0647 — Pod logs.
+- [ ] WMI-0648 — Exec/console sessions.
+- [ ] WMI-0649 — Container statistics.
+- [ ] WMI-0650 — Kubernetes metrics.
+- [ ] WMI-0651 — Environment status.
+- [ ] WMI-0652 — Workload/application status.
+- [ ] WMI-0653 — New-image indicators.
+- [ ] WMI-0654 — Current enterprise product line includes integrated monitoring/alerting capabilities around Prometheus/Alertmanager. [Portainer Learn](https://learn.portainer.io/?utm_source=chatgpt.com)
+
+### API
+- [ ] WMI-0655 — Portainer HTTP API.
+- [ ] WMI-0656 — Automate environment/container/stack administration.
+- [ ] WMI-0657 — Integrate Portainer into external systems.
+- [ ] WMI-0658 — Kubernetes API proxy functionality.
+- [ ] WMI-0659 — Machine-oriented management integration capabilities.
+
+### TLS/security
+- [ ] WMI-0660 — HTTPS for Portainer server.
+- [ ] WMI-0661 — Custom certificates.
+- [ ] WMI-0662 — Self-signed certificate support.
+- [ ] WMI-0663 — TLS to Docker endpoints.
+- [ ] WMI-0664 — Secure Agent communication.
+- [ ] WMI-0665 — Environment-specific security restrictions.
+- [ ] WMI-0666 — Edge connections designed for remote/NAT environments. [Portainer Docs](https://docs.portainer.io/start/install/server/kubernetes/baremetal?utm_source=chatgpt.com)
+
+### Deployment methods for Portainer itself
+- [ ] WMI-0667 — Docker Standalone.
+- [ ] WMI-0668 — Docker Swarm.
+- [ ] WMI-0669 — Kubernetes.
+- [ ] WMI-0670 — Helm.
+- [ ] WMI-0671 — Kubernetes YAML manifests.
+- [ ] WMI-0672 — Linux/Windows deployment options depending on runtime.
+- [ ] WMI-0673 — Agent and Server can both run containerized. [Portainer Docs](https://docs.portainer.io/start/install/server/kubernetes/baremetal?utm_source=chatgpt.com)
+
+### Business support / commercial features
+- [ ] WMI-0674 — Commercial support.
+- [ ] WMI-0675 — Business Edition licensing.
+- [ ] WMI-0676 — First three BE nodes currently available under Portainer's free three-node offering.
+- [ ] WMI-0677 — CE remains open-source and community-oriented. [Portainer](https://www.portainer.io/install?utm_source=chatgpt.com)

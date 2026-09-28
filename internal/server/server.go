@@ -1,0 +1,81 @@
+package server
+
+import (
+	"github.com/jackc/pgx/v5/pgxpool"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"wemanageit/internal/modules/auth"
+	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/settings"
+	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/platform"
+)
+
+func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) http.Handler {
+	public := http.NewServeMux()
+	private := http.NewServeMux()
+	a := &auth.Module{DB: db, SetupToken: setupToken, SecureCookie: secure}
+	a.Register(public)
+	a.RegisterUsers(private)
+	env := &environments.Module{DB: db, Vault: vault}
+	env.Register(private)
+	(&containers.Module{DB: db, Environments: env}).Register(private)
+	(&stacks.Module{DB: db, Vault: vault, Environments: env}).Register(private)
+	(&settings.Module{DB: db}).Register(private)
+	public.Handle("/api/", a.Protect(private))
+	public.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		if err := db.Ping(r.Context()); err != nil {
+			platform.Error(w, 503, "Database unavailable")
+			return
+		}
+		platform.JSON(w, 200, map[string]string{"status": "ok"})
+	})
+	files := http.FileServer(http.Dir(webDir))
+	public.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" && r.Method != "HEAD" {
+			platform.Error(w, 405, "Method not allowed")
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			platform.Error(w, 404, "Route not found")
+			return
+		}
+		clean := filepath.Clean("/" + r.URL.Path)
+		p := filepath.Join(webDir, clean)
+		if _, err := os.Stat(p); err != nil {
+			http.ServeFile(w, r, filepath.Join(webDir, "index.html"))
+			return
+		}
+		files.ServeHTTP(w, r)
+	})
+	return Security(public)
+}
+func Security(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			w.Header().Set("Cache-Control", "no-store")
+			if r.Method != "GET" && r.Method != "HEAD" && r.Method != "OPTIONS" {
+				if r.Header.Get("X-WMI-Request") != "1" {
+					platform.Error(w, 403, "Missing request protection header")
+					return
+				}
+				if origin := r.Header.Get("Origin"); origin != "" {
+					u, err := url.Parse(origin)
+					if err != nil || !strings.EqualFold(u.Host, r.Host) {
+						platform.Error(w, 403, "Cross-origin request rejected")
+						return
+					}
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}

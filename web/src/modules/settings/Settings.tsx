@@ -1,0 +1,259 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { ShieldCheck, Users, SlidersHorizontal, KeyRound } from "lucide-react";
+import {
+  api,
+  message,
+  type Settings as General,
+  type User,
+} from "../../lib/api";
+import { SectionTitle, Field, ErrorBox, Badge } from "../../components/ui";
+export default function Settings({
+  settings,
+  onSaved,
+  user,
+}: {
+  settings: General;
+  onSaved: (s: General) => void;
+  user: User;
+}) {
+  const [form, setForm] = useState(settings),
+    [users, setUsers] = useState<User[]>([]),
+    [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+  const admin = user.role === "admin";
+  async function loadUsers() {
+    try {
+      setUsers(await api<User[]>("/users"));
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  useEffect(() => {
+    if (admin) void loadUsers();
+  }, [admin]);
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      onSaved(await api<General>("/settings", "PUT", form));
+      setNotice("Workspace settings saved.");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function createUser(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const target = e.currentTarget,
+      f = new FormData(target);
+    setBusy(true);
+    setError("");
+    try {
+      await api("/users", "POST", {
+        username: f.get("username"),
+        password: f.get("password"),
+        role: f.get("role"),
+      });
+      target.reset();
+      await loadUsers();
+      setNotice("User created.");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function password(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    setError("");
+    try {
+      await api("/me/password", "POST", {
+        current: f.get("current"),
+        password: f.get("new"),
+      });
+      window.dispatchEvent(new Event("session-expired"));
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <SectionTitle
+        eyebrow="MAKE IT YOURS"
+        title="Settings"
+        description="Your workspace, your people, and the boundaries that keep it all in order."
+      />
+      <ErrorBox error={error} />
+      {notice && (
+        <div className="success" role="status">
+          {notice}
+        </div>
+      )}
+      <div className="settings-grid">
+        {admin && (
+          <section className="panel">
+            <h3>
+              <SlidersHorizontal size={20} />
+              Workspace
+            </h3>
+            <form onSubmit={save}>
+              <Field label="Workspace name">
+                <input
+                  value={form.instanceName}
+                  onChange={(e) =>
+                    setForm({ ...form, instanceName: e.target.value })
+                  }
+                  required
+                  maxLength={80}
+                />
+              </Field>
+              <Field label="Refresh interval (seconds)">
+                <input
+                  type="number"
+                  min={5}
+                  max={300}
+                  value={form.refreshSeconds}
+                  onChange={(e) =>
+                    setForm({ ...form, refreshSeconds: Number(e.target.value) })
+                  }
+                />
+              </Field>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={form.allowContainerRemoval}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      allowContainerRemoval: e.target.checked,
+                    })
+                  }
+                />
+                Allow administrators to remove containers
+              </label>
+              <p className="muted small">
+                Removal still requires confirmation. Running containers must be
+                stopped first.
+              </p>
+              <button className="primary" disabled={busy}>
+                Save settings
+              </button>
+            </form>
+          </section>
+        )}
+        <section className="panel">
+          <h3>
+            <ShieldCheck size={20} />
+            Access boundaries
+          </h3>
+          <div className="role-info">
+            <strong>Administrator</strong>
+            <p>
+              Manage all environments, users, configuration, containers, and
+              Compose stacks.
+            </p>
+            <strong>Operator</strong>
+            <p>
+              View inventory, read container logs, and start, stop, restart,
+              pause, or unpause containers.
+            </p>
+            <strong>Viewer</strong>
+            <p>
+              Read environment health and container inventory. No logs,
+              inspection, or changes.
+            </p>
+          </div>
+          <div className="notice">
+            Roles apply across this workspace. Per-environment and per-resource
+            permissions are planned.
+          </div>
+        </section>
+        {admin && (
+          <section className="panel">
+            <h3>
+              <Users size={20} />
+              People
+            </h3>
+            <div className="user-list">
+              {users.map((u) => (
+                <div key={u.id}>
+                  <strong>{u.username}</strong>
+                  <Badge>{u.role}</Badge>
+                </div>
+              ))}
+            </div>
+            <form onSubmit={createUser}>
+              <Field label="New username">
+                <input
+                  name="username"
+                  required
+                  minLength={3}
+                  maxLength={64}
+                  autoComplete="off"
+                />
+              </Field>
+              <Field label="Initial password">
+                <input
+                  name="password"
+                  type="password"
+                  required
+                  minLength={12}
+                  maxLength={72}
+                  autoComplete="new-password"
+                />
+              </Field>
+              <Field label="Role">
+                <select name="role" defaultValue="viewer">
+                  <option value="viewer">Viewer</option>
+                  <option value="operator">Operator</option>
+                  <option value="admin">Administrator</option>
+                </select>
+              </Field>
+              <button className="primary" disabled={busy}>
+                Add user
+              </button>
+            </form>
+          </section>
+        )}
+        <section className="panel">
+          <h3>
+            <KeyRound size={20} />
+            Your password
+          </h3>
+          <p className="muted">
+            Changing your password signs you out on all devices.
+          </p>
+          <form onSubmit={password}>
+            <Field label="Current password">
+              <input
+                type="password"
+                name="current"
+                autoComplete="current-password"
+                required
+              />
+            </Field>
+            <Field label="New password">
+              <input
+                type="password"
+                name="new"
+                minLength={12}
+                maxLength={72}
+                autoComplete="new-password"
+                required
+              />
+            </Field>
+            <button disabled={busy}>Change password</button>
+          </form>
+        </section>
+      </div>
+    </>
+  );
+}

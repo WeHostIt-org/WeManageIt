@@ -1,0 +1,75 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+	"wemanageit/internal/platform"
+	"wemanageit/internal/server"
+)
+
+func get(k, d string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return d
+}
+func main() {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" {
+		password, err := os.ReadFile(get("DATABASE_PASSWORD_FILE", "/run/secrets/db_password"))
+		if err != nil {
+			log.Fatal("Provide DATABASE_URL or a readable DATABASE_PASSWORD_FILE")
+		}
+		u := &url.URL{Scheme: "postgres", User: url.UserPassword("wmi", strings.TrimSpace(string(password))), Host: get("DATABASE_HOST", "db:5432"), Path: "/wemanageit", RawQuery: "sslmode=disable"}
+		databaseURL = u.String()
+	}
+	db, err := platform.OpenDatabase(ctx, databaseURL)
+	cancel()
+	if err != nil {
+		log.Fatal("Database startup failed: ", err)
+	}
+	defer db.Close()
+	key, err := platform.LoadKey(get("DATA_DIR", "data"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	vault, err := platform.NewVault(key)
+	if err != nil {
+		log.Fatal(err)
+	}
+	b := make([]byte, 24)
+	if _, err = rand.Read(b); err != nil {
+		log.Fatal(err)
+	}
+	token := hex.EncodeToString(b)
+	var count int
+	if err = db.QueryRow(context.Background(), "SELECT count(*) FROM users").Scan(&count); err != nil {
+		log.Fatal(err)
+	}
+	if count == 0 {
+		log.Printf("First-run setup token (required only once): %s", token)
+	}
+	srv := &http.Server{Addr: get("LISTEN_ADDR", "127.0.0.1:8080"), Handler: server.New(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", "false") == "true"), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 4 * time.Minute, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-quit
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(ctx)
+	}()
+	log.Printf("WeManageIt listening on %s", srv.Addr)
+	if err = srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		log.Fatal(err)
+	}
+}

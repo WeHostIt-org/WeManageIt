@@ -1,0 +1,10 @@
+node_modules/
+web/dist/
+.env
+*.exe
+coverage.out
+data/
+.secrets/
+playwright-report/
+test-results/
+*.tsbuildinfo

@@ -1,0 +1,109 @@
+package auth
+
+import (
+	"golang.org/x/crypto/bcrypt"
+	"net/http"
+	"strings"
+	"wemanageit/internal/platform"
+)
+
+func (m *Module) RegisterUsers(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/me", func(w http.ResponseWriter, r *http.Request) { platform.JSON(w, 200, platform.CurrentUser(r)) })
+	mux.HandleFunc("GET /api/users", m.users)
+	mux.HandleFunc("POST /api/users", m.createUser)
+	mux.HandleFunc("POST /api/me/password", m.password)
+}
+func (m *Module) users(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	rows, err := m.DB.Query(r.Context(), "SELECT id,username,role FROM users ORDER BY username")
+	if err != nil {
+		platform.Error(w, 500, "Could not load users")
+		return
+	}
+	defer rows.Close()
+	out := []platform.User{}
+	for rows.Next() {
+		var u platform.User
+		if rows.Scan(&u.ID, &u.Username, &u.Role) != nil {
+			platform.Error(w, 500, "Could not read users")
+			return
+		}
+		out = append(out, u)
+	}
+	platform.JSON(w, 200, out)
+}
+func (m *Module) createUser(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+		Role     string `json:"role"`
+	}
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if !validCredentials(credentials{Username: in.Username, Password: in.Password}) || (in.Role != "admin" && in.Role != "operator" && in.Role != "viewer") {
+		platform.Error(w, 400, "Use a username of 3–64 characters, password of 12–72 bytes, and a valid role")
+		return
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), 12)
+	if err != nil {
+		platform.Error(w, 500, "Could not secure password")
+		return
+	}
+	u := platform.User{ID: platform.ID(), Username: strings.TrimSpace(in.Username), Role: in.Role}
+	_, err = m.DB.Exec(r.Context(), "INSERT INTO users(id,username,password_hash,role) VALUES($1,$2,$3,$4)", u.ID, u.Username, string(hash), u.Role)
+	if err != nil {
+		platform.Error(w, 409, "Could not create user. Username may already exist.")
+		return
+	}
+	platform.Audit(m.DB, r, "user.create", u.ID, "success")
+	platform.JSON(w, 201, u)
+}
+func (m *Module) password(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Current  string `json:"current"`
+		Password string `json:"password"`
+	}
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if len(in.Password) < 12 || len(in.Password) > 72 {
+		platform.Error(w, 400, "Password must contain 12–72 bytes")
+		return
+	}
+	u := platform.CurrentUser(r)
+	var hash string
+	if err := m.DB.QueryRow(r.Context(), "SELECT password_hash FROM users WHERE id=$1", u.ID).Scan(&hash); err != nil || bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Current)) != nil {
+		platform.Error(w, 403, "Current password is incorrect")
+		return
+	}
+	b, err := bcrypt.GenerateFromPassword([]byte(in.Password), 12)
+	if err != nil {
+		platform.Error(w, 500, "Could not secure password")
+		return
+	}
+	tx, err := m.DB.Begin(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not update password")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	if _, err = tx.Exec(r.Context(), "UPDATE users SET password_hash=$1 WHERE id=$2", string(b), u.ID); err == nil {
+		_, err = tx.Exec(r.Context(), "DELETE FROM sessions WHERE user_id=$1", u.ID)
+	}
+	if err != nil {
+		platform.Error(w, 500, "Could not update password")
+		return
+	}
+	if err = tx.Commit(r.Context()); err != nil {
+		platform.Error(w, 500, "Could not update password")
+		return
+	}
+	platform.Audit(m.DB, r, "user.password", u.ID, "success")
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}

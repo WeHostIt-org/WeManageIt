@@ -1,0 +1,117 @@
+package containers
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strings"
+	"time"
+	"wemanageit/internal/modules/environments"
+)
+
+// Engine uses Docker's versioned HTTP API. No arbitrary proxy routes are exposed.
+type Engine struct {
+	HTTP   *http.Client
+	Base   string
+	Prefix string
+}
+
+func NewEngine(ctx context.Context, e environments.Environment, c *environments.TLSCredentials) (*Engine, error) {
+	transport := &http.Transport{ResponseHeaderTimeout: 20 * time.Second}
+	base := strings.TrimRight(e.Endpoint, "/")
+	if strings.HasPrefix(e.Endpoint, "unix:") {
+		socket := strings.TrimPrefix(e.Endpoint, "unix://")
+		transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", socket)
+		}
+		base = "http://docker"
+	} else {
+		if c == nil {
+			return nil, fmt.Errorf("TLS credentials required")
+		}
+		cfg, err := environments.TLSConfig(*c)
+		if err != nil {
+			return nil, err
+		}
+		transport.TLSClientConfig = cfg
+	}
+	client := &http.Client{Transport: transport, Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	engine := &Engine{HTTP: client, Base: base}
+	var version struct {
+		APIVersion string `json:"ApiVersion"`
+	}
+	b, err := engine.Call(ctx, "GET", "/version", nil)
+	if err != nil {
+		return nil, err
+	}
+	if err = json.Unmarshal(b, &version); err != nil {
+		return nil, err
+	}
+	var major, minor int
+	if _, err = fmt.Sscanf(version.APIVersion, "%d.%d", &major, &minor); err != nil || major != 1 || minor < 41 {
+		return nil, fmt.Errorf("Docker API 1.41 or later is required")
+	}
+	if minor > 47 {
+		minor = 47
+	}
+	engine.Prefix = fmt.Sprintf("/v1.%d", minor)
+	return engine, nil
+}
+func (e *Engine) Close() { e.HTTP.CloseIdleConnections() }
+func (e *Engine) Call(ctx context.Context, method, path string, body any) ([]byte, error) {
+	var input io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		input = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, e.Base+e.Prefix+path, input)
+	if err != nil {
+		return nil, err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	res, err := e.HTTP.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("Cannot connect to Docker: %w", err)
+	}
+	defer res.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		var msg struct {
+			Message string `json:"message"`
+		}
+		_ = json.Unmarshal(b, &msg)
+		if msg.Message == "" {
+			msg.Message = http.StatusText(res.StatusCode)
+		}
+		return nil, fmt.Errorf("Docker: %s", msg.Message)
+	}
+	return b, nil
+}
+
+// Docker multiplexes stdout/stderr for non-TTY containers in 8-byte frames.
+func DecodeLogs(b []byte) string {
+	var out bytes.Buffer
+	for len(b) >= 8 && (b[0] == 1 || b[0] == 2) && b[1] == 0 && b[2] == 0 && b[3] == 0 {
+		n := int(binary.BigEndian.Uint32(b[4:8]))
+		if n > len(b)-8 {
+			return out.String() + "\n[truncated log frame]"
+		}
+		out.Write(b[8 : 8+n])
+		b = b[8+n:]
+	}
+	out.Write(b)
+	return out.String()
+}

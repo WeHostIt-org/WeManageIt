@@ -1,0 +1,31 @@
+# Verification — first milestone
+
+Verified locally on Windows on 2026-09-28. Tests used isolated PostgreSQL 18.4 databases/schemas, a local Go toolchain, Node.js 24, and headless Microsoft Edge. No existing user containers were changed.
+
+## Passed
+
+- Go build and `go vet ./...`.
+- Docker Compose deployment configuration validation (`docker compose config --quiet`).
+- Go unit tests: authenticated encryption round trip, wrong-key rejection, nonce uniqueness, master-key persistence, Docker endpoint restrictions, container configuration validation, Docker log demultiplexing/truncation, Docker API errors, mutual-TLS connection and bounded version negotiation, cross-origin request protection.
+- Real PostgreSQL integration test: first-admin setup and duplicate prevention, password hashing, sessions, all three roles, forbidden mutations/logs/inspect access, settings validation, environment lifecycle, encrypted TLS/Compose storage, stack references preventing environment deletion, audit creation, password-change session revocation, old-password rejection, login/logout.
+- Docker API fixture integration over HTTPS: health, inventory, logs, create, start/stop/restart/pause/unpause, removal disabled by default, image pulls and registry-error propagation. This fixture is not a live Docker engine.
+- TypeScript check and Vite production build. The Windows sandbox required Vite's `--configLoader native`; normal `npm run build` is configured for standard development/CI.
+- Browser smoke test: administrator setup, environment create/edit/forget, Compose save/forget, workspace settings, user creation, activity, sign-out/login, viewer UI restrictions and server-side authorization. Mobile width 390px and desktop width 1440px.
+- Desktop and mobile screenshots visually inspected. Screenshots show a disposable test workspace, not a running deployment or live fleet.
+- npm dependency audit: no reported vulnerabilities at installation time.
+
+## Not verified here
+
+- Docker image build, startup under Docker Compose, real Docker socket/container operations, or live Compose lifecycle: the local Docker daemon was not running.
+- Go race detector on Windows (the local compiler toolchain for it was not configured). GitLab CI includes `go test -race` on Linux but that pipeline has not yet run.
+- Production reverse proxy/TLS deployment, high availability, restore testing, and large-fleet performance.
+
+## Browser test reproduction
+
+Build and start the app against a **fresh disposable PostgreSQL database**. From `web`, run `npm ci` and `npx playwright install chromium`, then set `WMI_BASE_URL` to that app and `WMI_SETUP_TOKEN` to its startup token. Run `npm run test:e2e`. Optionally set `WMI_BROWSER_EXECUTABLE` to an installed Chromium-family browser and `WMI_SCREENSHOT_DIR` to a directory for screenshots.
+
+The browser test intentionally creates administrator/viewer test accounts and temporary environment/stack records. Never run it against a production workspace.
+
+## Remaining release gate
+
+On a disposable Linux Docker host: run `scripts/start.sh`, complete setup, connect the local socket, pull a small public image, create/start/log/stop/remove a test container, validate/deploy/stop/start/tear down an image-based Compose stack with a named volume, restart WeManageIt and verify persistence, then test a remote mutual-TLS engine. Record actual results before declaring the Docker milestone production-ready.
