@@ -51,7 +51,21 @@ func TestWorkspaceLifecycle(t *testing.T) {
 	}
 	defer db.Close()
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{4}, 32))
-	srv := httptest.NewServer(New(db, vault, "setup-token", t.TempDir(), false))
+	app, err := New(db, vault, "setup-token", t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workerCtx, stopWorker := context.WithCancel(context.Background())
+	workerDone := make(chan error, 1)
+	app.Jobs.PollInterval = 20 * time.Millisecond
+	go func() { workerDone <- app.Jobs.Run(workerCtx) }()
+	defer func() {
+		stopWorker()
+		if err := <-workerDone; err != nil {
+			t.Error(err)
+		}
+	}()
+	srv := httptest.NewServer(app)
 	defer srv.Close()
 	jar, _ := cookiejar.New(nil)
 	admin := &http.Client{Jar: jar}
@@ -155,8 +169,21 @@ func TestWorkspaceLifecycle(t *testing.T) {
 		call(admin, "POST", base+"/containers/aaaaaaaaaaaa/"+action, nil, 200)
 	}
 	call(admin, "POST", base+"/containers/aaaaaaaaaaaa/remove", nil, 403)
-	call(admin, "POST", base+"/images/pull", map[string]string{"image": "nginx:alpine"}, 200)
-	call(admin, "POST", base+"/images/pull", map[string]string{"image": "bad:image"}, 502)
+	for image, want := range map[string]string{"nginx:alpine": "succeeded", "bad:image": "failed"} {
+		job := call(admin, "POST", base+"/images/pull", map[string]string{"image": image}, 202)
+		jobID := job["id"].(string)
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			result := call(admin, "GET", "/api/jobs/"+jobID, nil, 200)
+			if result["state"] == want {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("job never became %s: %v", want, result)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
 	call(admin, "DELETE", base, nil, 200)
 	call(admin, "PUT", "/api/settings", map[string]any{"instanceName": "Our fleet", "refreshSeconds": 10, "allowContainerRemoval": true}, 200)
 	call(admin, "PUT", "/api/settings", map[string]any{"instanceName": "Our fleet", "refreshSeconds": 0, "allowContainerRemoval": true}, 400)
@@ -175,6 +202,9 @@ func TestWorkspaceLifecycle(t *testing.T) {
 		call(client, "PUT", "/api/settings", map[string]string{}, 403)
 		call(client, "GET", "/api/stacks", nil, 403)
 		call(client, "GET", "/api/audit", nil, 403)
+		call(client, "GET", "/api/jobs", nil, 403)
+		call(client, "GET", "/api/jobs/settings", nil, 403)
+		call(client, "POST", base+"/images/pull", map[string]string{"image": "denied"}, 403)
 		call(client, "GET", fmt.Sprintf("/api/environments/%s/containers/%s/inspect", id, strings.Repeat("a", 64)), nil, 403)
 		if role == "viewer" {
 			call(client, "POST", fmt.Sprintf("/api/environments/%s/containers/%s/stop", id, strings.Repeat("a", 64)), nil, 403)

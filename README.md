@@ -34,6 +34,7 @@ The app listens on localhost by default. To share it with other people, use an H
 - Start, stop, restart, pause/unpause, and guarded removal without deleting volumes.
 - Public image pulls, last 500 log lines, administrator-only inspection.
 - Saved and encrypted Compose definitions; validate, deploy, start, stop, tear down, and forget definitions.
+- Persistent Jobs & Executions: queued Compose operations and image pulls, encrypted live output, history, cancellation, resource locks, restart recovery, and browser-managed worker settings.
 - Workspace name, refresh interval, and container-removal setting in the UI.
 - Activity history for successful configuration changes and recorded engine/Compose operations.
 - Docker deployment, MIT license, modular feature directories, GitLab CI.
@@ -46,7 +47,11 @@ All environments are visible to all workspace users. Only administrators create 
 
 Compose operates through the Docker CLI in the application container. Use image-based services and named volumes. Relative build contexts, host-side `.env` files, external Compose files, Git sources, interpolation from shared variables, and file-backed secrets are not implemented. Define values explicitly in the browser editor. Absolute bind paths, if used by an administrator, refer to the managed engine's host. Compose deployments use the entered project name and may adopt existing projects with that name. `down` preserves named volumes. `forget` only deletes the saved definition.
 
-Compose operations are synchronous, limited to three minutes and one operation per stack per server process. Closing the connection or timing out can leave partially applied engine changes. Verify the environment before retrying. Durable jobs, distributed locks, cancellation UI, and high availability are future work. Run one server replica.
+Compose operations and image pulls return HTTP 202 with a persistent job ID. They continue after the browser disconnects. Open **Executions** to inspect progress/history, cancel work, pause the queue, configure 1–4 concurrent workers, and set a 1–120 minute execution timeout (default 30). Running jobs keep their original time limit.
+
+Each job captures an encrypted snapshot of its input and connection credentials. Editing or forgetting a saved definition/environment does not modify or cancel an accepted job; cancel it explicitly in Executions. A database-enforced lock rejects another pending/running job for the same Compose endpoint/project or image endpoint/reference. Other direct container actions are outside this job-lock scope.
+
+Pending work resumes on startup. Work that was running when the server stopped becomes failed/interrupted and is never automatically replayed. Cancellation and timeout stop local work but cannot roll back changes or guarantee that an engine-side operation has stopped. Inspect the engine before retrying. Run one server replica; a database advisory lock rejects a second dispatcher, but this is not a high-availability or exactly-once execution design. See [Jobs & Executions](docs/JOBS.md).
 
 The default installation mounts the Docker socket and runs the application as root to access it. This grants host-level Docker control. Only connect engines you intend this workspace to administer. Remote Docker endpoints require HTTPS and client certificates; private keys are encrypted in PostgreSQL and never returned by environment APIs.
 
@@ -54,7 +59,7 @@ The default installation mounts the Docker socket and runs the application as ro
 
 Persist **both** the PostgreSQL volume and the application `/data` volume. `/data/master.key` encrypts TLS credentials and Compose definitions. Losing it makes these values unrecoverable. Keep `.secrets/db_password` with installation backups. Do not commit any of these files. Automated backup/restore is not yet implemented.
 
-Audit storage is currently best-effort; it is not a tamper-evident compliance log. Failed authentication and rejected authorization attempts are not yet included. Retention, exports and exhaustive failure logging remain planned.
+Job transitions and cancellation requests are recorded in the same database transaction as their state changes. Other audit storage is currently best-effort; this is not a tamper-evident compliance log. Failed authentication and rejected authorization attempts are not yet included. Retention, exports and exhaustive failure logging remain planned.
 
 ## Development
 
@@ -94,6 +99,7 @@ internal/modules/auth/       Setup, sessions, roles, users, passwords
 internal/modules/environments/  Connections and encrypted TLS credentials
 internal/modules/containers/    Docker API, lifecycle, image pulls, logs
 internal/modules/stacks/        Encrypted definitions and Compose execution
+internal/modules/jobs/          Durable queue, workers, history, cancellation, migrations
 internal/modules/settings/      Workspace settings and activity history
 web/src/modules/             Corresponding feature UI
 web/src/components/          Shared accessible UI components

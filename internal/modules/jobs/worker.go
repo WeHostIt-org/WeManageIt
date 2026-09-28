@@ -1,0 +1,260 @@
+package jobs
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"io"
+	"log"
+	"sync"
+	"time"
+	"wemanageit/internal/platform"
+)
+
+type Handler func(context.Context, json.RawMessage, io.Writer) error
+type Module struct {
+	DB           *pgxpool.Pool
+	Vault        *platform.Vault
+	handlers     map[string]Handler
+	PollInterval time.Duration
+}
+
+func (m *Module) Handle(kind string, h Handler) { m.handlers[kind] = h }
+
+// Run owns the worker lifetime. Only one dispatcher per database/schema may run.
+// An advisory session lock protects startup recovery from a second dispatcher.
+func (m *Module) Run(ctx context.Context) error {
+	conn, err := m.DB.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Release()
+	var acquired bool
+	if err = conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtext(current_schema() || ':wmi.jobs.worker'))`).Scan(&acquired); err != nil {
+		return err
+	}
+	if !acquired {
+		return errors.New("Another jobs worker is already running")
+	}
+	defer func() {
+		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, _ = conn.Exec(c, `SELECT pg_advisory_unlock(hashtext(current_schema() || ':wmi.jobs.worker'))`)
+	}()
+	if err = m.recover(ctx); err != nil {
+		return err
+	}
+	runCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	var workers sync.WaitGroup
+	defer workers.Wait()
+	defer stop()
+	workerID := platform.ID()
+	ticker := time.NewTicker(m.PollInterval)
+	defer ticker.Stop()
+	for {
+		if ctx.Err() != nil {
+			return nil
+		}
+		// If the lock-owning connection fails, cancel local work and stop dispatching.
+		pingCtx, pingCancel := context.WithTimeout(runCtx, 3*time.Second)
+		err = conn.Ping(pingCtx)
+		pingCancel()
+		if err != nil {
+			return fmt.Errorf("jobs worker lost database connection: %w", err)
+		}
+		config, err := m.Configuration(runCtx)
+		if err != nil {
+			return err
+		}
+		if !config.Paused {
+			for i := 0; i < config.Concurrency; i++ {
+				id, payload, kind, err := m.claim(runCtx, workerID, config.Concurrency)
+				if errors.Is(err, pgx.ErrNoRows) {
+					break
+				}
+				if err != nil {
+					return err
+				}
+				workers.Add(1)
+				go func() {
+					defer workers.Done()
+					m.execute(runCtx, workerID, id, kind, payload, time.Duration(config.TimeoutMinutes)*time.Minute)
+				}()
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
+	}
+}
+func (m *Module) recover(ctx context.Context) error {
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	rows, err := tx.Query(ctx, `SELECT id,actor,output FROM jobs WHERE state='running' FOR UPDATE`)
+	if err != nil {
+		return err
+	}
+	type entry struct{ id, actor, output string }
+	entries := []entry{}
+	for rows.Next() {
+		var e entry
+		if err = rows.Scan(&e.id, &e.actor, &e.output); err != nil {
+			rows.Close()
+			return err
+		}
+		entries = append(entries, e)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		var output Output
+		if e.output != "" {
+			previous, openErr := m.Vault.Open(e.output)
+			if openErr == nil {
+				fmt.Fprint(&output, previous)
+			} else {
+				fmt.Fprintln(&output, "Earlier output could not be decrypted.")
+			}
+		}
+		fmt.Fprintln(&output, "\nInterrupted by server restart or worker loss. The engine may have changed. Inspect the resource before submitting a new execution; this job will not be retried automatically.")
+		if _, err = tx.Exec(ctx, `UPDATE jobs SET state='failed',interrupted=true,finished_at=now(),output=$1 WHERE id=$2`, m.Vault.Seal(output.String()), e.id); err != nil {
+			return err
+		}
+		if err = audit(ctx, tx, e.actor, "job.recovered", e.id, "failed"); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+func (m *Module) claim(ctx context.Context, owner string, limit int) (id, payload, kind string, err error) {
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return "", "", "", err
+	}
+	defer tx.Rollback(ctx)
+	var running int
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM jobs WHERE state='running'`).Scan(&running); err != nil {
+		return
+	}
+	if running >= limit {
+		return "", "", "", pgx.ErrNoRows
+	}
+	var actor string
+	err = tx.QueryRow(ctx, `WITH next AS (SELECT id FROM jobs WHERE state='pending' ORDER BY sequence FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE jobs j SET state='running',worker_id=$1,started_at=now() FROM next WHERE j.id=next.id RETURNING j.id,j.payload,j.kind,j.actor`, owner).Scan(&id, &payload, &kind, &actor)
+	if err != nil {
+		return
+	}
+	if err = audit(ctx, tx, actor, "job.started", id, "running"); err != nil {
+		return
+	}
+	err = tx.Commit(ctx)
+	return
+}
+func (m *Module) execute(parent context.Context, owner, id, kind, encrypted string, timeout time.Duration) {
+	ctx, cancel := context.WithTimeout(parent, timeout)
+	defer cancel()
+	var output Output
+	fmt.Fprintln(&output, "Execution started. You may leave this page.")
+	done := make(chan error, 1)
+	go func() {
+		defer func() {
+			if recover() != nil {
+				done <- errors.New("Execution handler failed unexpectedly")
+			}
+		}()
+		var permitted bool
+		err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM jobs j JOIN users u ON u.id=j.actor_id WHERE j.id=$1 AND u.role='admin' AND NOT j.cancel_requested)`, id).Scan(&permitted)
+		if err != nil || !permitted {
+			done <- errors.New("Execution authorization could not be confirmed; no operation was started")
+			return
+		}
+		payload, err := m.Vault.Open(encrypted)
+		if err != nil {
+			done <- errors.New("Execution payload could not be decrypted")
+			return
+		}
+		handler, ok := m.handlers[kind]
+		if !ok {
+			done <- errors.New("Execution type is no longer available")
+			return
+		}
+		done <- handler(ctx, json.RawMessage(payload), &output)
+	}()
+	ticker := time.NewTicker(m.PollInterval)
+	defer ticker.Stop()
+	var result error
+wait:
+	for {
+		select {
+		case result = <-done:
+			break wait
+		case <-ticker.C:
+			checkCtx, checkCancel := context.WithTimeout(context.Background(), 3*time.Second)
+			var requested bool
+			err := m.DB.QueryRow(checkCtx, `UPDATE jobs SET output=$1 WHERE id=$2 AND state='running' AND worker_id=$3 RETURNING cancel_requested`, m.Vault.Seal(output.String()), id, owner).Scan(&requested)
+			checkCancel()
+			if err != nil || requested {
+				cancel()
+			}
+		case <-ctx.Done():
+			// Handlers must honor context cancellation; don't release the resource lock before they exit.
+			result = <-done
+			break wait
+		}
+	}
+	if result != nil {
+		fmt.Fprintln(&output, "\n"+result.Error())
+	}
+	state := "succeeded"
+	interrupted := false
+	if result != nil {
+		state = "failed"
+	}
+	if ctx.Err() != nil {
+		state = "failed"
+		fmt.Fprintln(&output, "Execution stopped or timed out. Inspect the engine before retrying; some changes may already have been applied.")
+	}
+	if parent.Err() != nil {
+		interrupted = true
+	}
+	finishCtx, finishCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer finishCancel()
+	tx, err := m.DB.Begin(finishCtx)
+	if err != nil {
+		log.Printf("Execution %s final state could not be saved", id)
+		return
+	}
+	defer tx.Rollback(finishCtx)
+	var requested bool
+	var actor string
+	err = tx.QueryRow(finishCtx, `SELECT cancel_requested,actor FROM jobs WHERE id=$1 AND state='running' AND worker_id=$2 FOR UPDATE`, id, owner).Scan(&requested, &actor)
+	if err != nil {
+		return
+	}
+	if requested {
+		state = "cancelled"
+		fmt.Fprintln(&output, "Cancellation requested. External engine changes are not rolled back; verify the resource before retrying.")
+	}
+	fmt.Fprintln(&output, "\nExecution "+state+".")
+	if _, err = tx.Exec(finishCtx, `UPDATE jobs SET state=$1,output=$2,interrupted=$3,finished_at=now() WHERE id=$4`, state, m.Vault.Seal(output.String()), interrupted, id); err != nil {
+		return
+	}
+	if err = audit(finishCtx, tx, actor, "job.finished", id, state); err != nil {
+		return
+	}
+	if err = tx.Commit(finishCtx); err != nil {
+		log.Printf("Execution %s final state could not be committed", id)
+	}
+}

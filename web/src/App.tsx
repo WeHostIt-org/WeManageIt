@@ -33,11 +33,13 @@ import Containers from "./modules/containers/Containers";
 import Stacks from "./modules/stacks/Stacks";
 import Settings from "./modules/settings/Settings";
 import Audit from "./modules/settings/Audit";
+import Executions from "./modules/jobs/Executions";
 type Page =
   | "Overview"
   | "Environments"
   | "Containers"
   | "Compose stacks"
+  | "Executions"
   | "Activity"
   | "Settings";
 export default function App() {
@@ -191,7 +193,12 @@ export default function App() {
     ["Overview", LayoutDashboard],
     ["Environments", Server],
     ["Containers", Box],
-    ...(admin ? [["Compose stacks", Layers3] as [Page, typeof Server]] : []),
+    ...(admin
+      ? [
+          ["Compose stacks", Layers3] as [Page, typeof Server],
+          ["Executions", History] as [Page, typeof Server],
+        ]
+      : []),
   ];
   return (
     <div className="app-shell">
@@ -516,6 +523,7 @@ export default function App() {
           {page === "Settings" && (
             <Settings settings={settings} onSaved={setSettings} user={user} />
           )}
+          {page === "Executions" && admin && <Executions />}
           {page === "Activity" && admin && <Audit />}
           <footer className="main-footer">
             <span>

@@ -286,6 +286,8 @@ export default function Environments({
           <p>
             This removes <strong>{remove.name}</strong> from WeManageIt. Its
             containers remain on the engine. Saved stacks must be removed first.
+            Accepted executions keep their connection snapshot; cancel them in
+            Executions first if you do not want them to run.
           </p>
           <ErrorBox error={error} />
           <div className="form-actions">

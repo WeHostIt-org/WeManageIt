@@ -2,17 +2,12 @@ package stacks
 
 import (
 	"context"
-	"fmt"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"net/http"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
-	"strings"
-	"sync"
-	"time"
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 )
 
@@ -20,7 +15,8 @@ type Module struct {
 	DB           *pgxpool.Pool
 	Vault        *platform.Vault
 	Environments *environments.Module
-	active       sync.Map
+	Jobs         *jobs.Module
+	command      func(context.Context, string, ...string) *exec.Cmd
 }
 type Stack struct {
 	ID            string `json:"id"`
@@ -31,6 +27,9 @@ type Stack struct {
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
+	for _, action := range []string{"validate", "deploy", "start", "stop", "down"} {
+		m.Jobs.Handle("compose."+action, m.execute)
+	}
 	mux.HandleFunc("GET /api/stacks", m.list)
 	mux.HandleFunc("POST /api/stacks", m.save)
 	mux.HandleFunc("PUT /api/stacks/{id}", m.save)
@@ -107,11 +106,6 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	if _, loaded := m.active.LoadOrStore(id, true); loaded {
-		platform.Error(w, 409, "An operation is already running for this stack")
-		return
-	}
-	defer m.active.Delete(id)
 	tag, err := m.DB.Exec(r.Context(), "DELETE FROM stacks WHERE id=$1", id)
 	if err != nil {
 		platform.Error(w, 500, "Could not remove saved definition")
@@ -123,112 +117,4 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.Audit(m.DB, r, "stack.forget", id, "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
-}
-
-type cappedOutput struct{ b []byte }
-
-func (o *cappedOutput) Write(p []byte) (int, error) {
-	n := len(p)
-	remaining := (1 << 20) - len(o.b)
-	if remaining > 0 {
-		if len(p) > remaining {
-			p = p[:remaining]
-		}
-		o.b = append(o.b, p...)
-	}
-	return n, nil
-}
-func (m *Module) run(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
-		return
-	}
-	action := r.PathValue("action")
-	args := []string{}
-	switch action {
-	case "validate":
-		args = []string{"config", "--quiet"}
-	case "deploy":
-		args = []string{"up", "-d", "--remove-orphans"}
-	case "stop":
-		args = []string{"stop"}
-	case "start":
-		args = []string{"start"}
-	case "down":
-		args = []string{"down"}
-	default:
-		platform.Error(w, 400, "Unsupported stack operation")
-		return
-	}
-	id := r.PathValue("id")
-	if _, loaded := m.active.LoadOrStore(id, true); loaded {
-		platform.Error(w, 409, "An operation is already running for this stack")
-		return
-	}
-	defer m.active.Delete(id)
-	var s Stack
-	if err := m.DB.QueryRow(r.Context(), "SELECT id,environment_id,name,definition FROM stacks WHERE id=$1", id).Scan(&s.ID, &s.EnvironmentID, &s.Name, &s.Definition); err != nil {
-		platform.Error(w, 404, "Stack not found")
-		return
-	}
-	definition, err := m.Vault.Open(s.Definition)
-	if err != nil {
-		platform.Error(w, 500, "Could not decrypt stack")
-		return
-	}
-	e, c, err := m.Environments.Get(r.Context(), s.EnvironmentID)
-	if err != nil {
-		platform.Error(w, 404, "Environment unavailable")
-		return
-	}
-	dir, err := os.MkdirTemp("", "wmi-compose-")
-	if err != nil {
-		platform.Error(w, 500, "Could not prepare stack")
-		return
-	}
-	defer os.RemoveAll(dir)
-	file := filepath.Join(dir, "compose.yaml")
-	if err = os.WriteFile(file, []byte(definition), 0600); err != nil {
-		platform.Error(w, 500, "Could not write stack")
-		return
-	}
-	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "DOCKER_CONFIG=" + dir, "DOCKER_HOST=" + e.Endpoint, "COMPOSE_DISABLE_ENV_FILE=1"}
-	if strings.HasPrefix(e.Endpoint, "https://") {
-		env[3] = "DOCKER_HOST=tcp://" + strings.TrimPrefix(e.Endpoint, "https://")
-	}
-	if c != nil {
-		for name, value := range map[string]string{"ca.pem": c.CA, "cert.pem": c.Certificate, "key.pem": c.Key} {
-			if err = os.WriteFile(filepath.Join(dir, name), []byte(value), 0600); err != nil {
-				platform.Error(w, 500, "Could not prepare TLS credentials")
-				return
-			}
-		}
-		env = append(env, "DOCKER_TLS_VERIFY=1", "DOCKER_CERT_PATH="+dir)
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
-	defer cancel()
-	base := []string{"compose", "--ansi", "never", "--project-name", s.Name, "--file", file}
-	cmd := exec.CommandContext(ctx, "docker", append(base, args...)...)
-	cmd.Dir = dir
-	cmd.Env = env
-	var output cappedOutput
-	cmd.Stdout = &output
-	cmd.Stderr = &output
-	err = cmd.Run()
-	outcome := "success"
-	if err != nil {
-		outcome = "failed"
-	}
-	platform.Audit(m.DB, r, "stack."+action, id, outcome)
-	if err != nil {
-		message := fmt.Sprintf("Compose %s failed: %s", action, string(output.b))
-		if len(output.b) == 0 {
-			message = "Compose could not run. Ensure the Docker CLI and Compose plugin are installed in the server image."
-		}
-		if ctx.Err() != nil {
-			message = "Compose timed out or was cancelled. Check the engine before retrying; some resources may have changed."
-		}
-		platform.Error(w, 502, message)
-		return
-	}
-	platform.JSON(w, 200, map[string]string{"output": string(output.b), "status": "success"})
 }

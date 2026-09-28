@@ -59,17 +59,37 @@ func main() {
 	if count == 0 {
 		log.Printf("First-run setup token (required only once): %s", token)
 	}
-	srv := &http.Server{Addr: get("LISTEN_ADDR", "127.0.0.1:8080"), Handler: server.New(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", "false") == "true"), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 4 * time.Minute, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}
+	app, err := server.New(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", "false") == "true")
+	if err != nil {
+		log.Fatal(err)
+	}
+	workerCtx, stopWorker := context.WithCancel(context.Background())
+	defer stopWorker()
+	srv := &http.Server{Addr: get("LISTEN_ADDR", "127.0.0.1:8080"), Handler: app, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 4 * time.Minute, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
+	workerDone := make(chan struct{})
+	go func() {
+		defer close(workerDone)
+		if err := app.Jobs.Run(workerCtx); err != nil {
+			log.Printf("Background worker stopped: %v", err)
+			select {
+			case quit <- syscall.SIGTERM:
+			default:
+			}
+		}
+	}()
 	go func() {
 		<-quit
+		stopWorker()
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(ctx)
 	}()
 	log.Printf("WeManageIt listening on %s", srv.Addr)
 	if err = srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		log.Fatal(err)
+		log.Printf("HTTP server stopped: %v", err)
 	}
+	stopWorker()
+	<-workerDone
 }

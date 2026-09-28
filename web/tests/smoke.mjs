@@ -55,6 +55,21 @@ try {
   await page.getByRole("heading", { name: "Renamed engine" }).waitFor();
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("button", { name: "Executions", exact: true })
+    .click();
+  await page
+    .locator("summary")
+    .filter({ hasText: "Execution settings" })
+    .click();
+  await page.getByLabel("Pause the queue; let running jobs finish").check();
+  await page.getByRole("button", { name: "Save execution settings" }).click();
+  await page
+    .getByText(
+      "Execution settings saved. Running jobs keep their existing time limit.",
+    )
+    .waitFor();
+  await page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", { name: "Compose stacks" })
     .click();
   await page.getByLabel("Project name").fill("browser-stack");
@@ -62,6 +77,55 @@ try {
   await page
     .getByText("Definition saved. Validate it before deploying.")
     .waitFor();
+  await page.getByRole("button", { name: "Validate", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByText("pending", { exact: true })
+    .waitFor();
+  await page.getByRole("button", { name: "Close dialog", exact: true }).click();
+  // Leaving/reloading the page must not cancel accepted work.
+  await page.reload();
+  await page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("button", { name: "Executions", exact: true })
+    .click();
+  await page.getByRole("cell", { name: "pending", exact: true }).waitFor();
+  await page
+    .getByRole("button", { name: "View execution", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Cancel execution", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Confirm cancellation", exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByText("cancelled", { exact: true })
+    .waitFor();
+  await page.getByRole("button", { name: "Close dialog", exact: true }).click();
+  await page
+    .locator("summary")
+    .filter({ hasText: "Execution settings" })
+    .click();
+  await page.getByLabel("Pause the queue; let running jobs finish").uncheck();
+  await page.getByRole("button", { name: "Save execution settings" }).click();
+  await page
+    .getByText(
+      "Execution settings saved. Running jobs keep their existing time limit.",
+    )
+    .waitFor();
+  await page.getByRole("cell", { name: "cancelled", exact: true }).waitFor();
+  if (process.env.WMI_SCREENSHOT_DIR)
+    await page.screenshot({
+      path: path.join(process.env.WMI_SCREENSHOT_DIR, "executions.png"),
+      fullPage: true,
+    });
+  await page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("button", { name: "Compose stacks", exact: true })
+    .click();
+  await page.getByRole("button", { name: /browser-stack/ }).click();
   await page.getByRole("button", { name: "Forget stack" }).click();
   await page.getByRole("button", { name: "Confirm forget" }).click();
   await page
@@ -149,9 +213,13 @@ try {
     return r.status;
   });
   assert.equal(denied, 403);
+  const deniedJobs = await page.evaluate(
+    async () => (await fetch("/api/jobs")).status,
+  );
+  assert.equal(deniedJobs, 403);
   assert.deepEqual(errors, []);
   console.log(
-    "Browser smoke passed: setup, environment CRUD, Compose save/forget, settings, users, audit, mobile layout, sign-out, viewer authorization.",
+    "Browser smoke passed: setup, environment CRUD, Compose save/forget, persistent executions after reload, queue pause/resume, cancellation, settings, users, audit, mobile layout, sign-out, viewer authorization.",
   );
 } finally {
   await browser.close();

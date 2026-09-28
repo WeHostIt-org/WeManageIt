@@ -1,13 +1,25 @@
 package containers
 
 import (
+	"bufio"
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
+	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 )
+
+type imageExecution struct {
+	Image       string
+	Environment environments.Environment
+	TLS         *environments.TLSCredentials
+}
 
 func (m *Module) pull(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
@@ -23,36 +35,63 @@ func (m *Module) pull(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Provide a valid image reference")
 		return
 	}
-	e := m.engine(w, r)
-	if e == nil {
+	e, c, err := m.Environments.Get(r.Context(), r.PathValue("id"))
+	if err != nil {
+		platform.Error(w, 404, "Environment unavailable")
 		return
+	}
+	j, err := m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), "image.pull", "image:"+strings.TrimRight(e.Endpoint, "/")+":"+in.Image, in.Image+" · "+e.Name, imageExecution{in.Image, e, c})
+	jobs.Accepted(w, j, err)
+}
+func (m *Module) executePull(ctx context.Context, raw json.RawMessage, output io.Writer) error {
+	var in imageExecution
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return errors.New("Invalid saved image execution")
+	}
+	fmt.Fprintf(output, "Connecting to %s to pull %s.\n", in.Environment.Name, in.Image)
+	e, err := NewEngine(ctx, in.Environment, in.TLS)
+	if err != nil {
+		return err
 	}
 	defer e.Close()
-	e.HTTP.Timeout = 150 * time.Second
-	b, err := e.Call(r.Context(), "POST", "/images/create?fromImage="+url.QueryEscape(in.Image), nil)
-	if err == nil {
-		decoder := json.NewDecoder(strings.NewReader(string(b)))
-		for decoder.More() {
-			var event struct {
-				Error string `json:"error"`
-			}
-			if decodeErr := decoder.Decode(&event); decodeErr != nil {
-				platform.Audit(m.DB, r, "image.pull", in.Image, "failed")
-				platform.Error(w, 502, "Could not read image pull result; check the engine before retrying")
-				return
-			}
-			if event.Error != "" {
-				platform.Audit(m.DB, r, "image.pull", in.Image, "failed")
-				platform.Error(w, 502, event.Error)
-				return
-			}
-		}
-	}
+	e.HTTP.Timeout = 0
+	req, err := http.NewRequestWithContext(ctx, "POST", e.Base+e.Prefix+"/images/create?fromImage="+url.QueryEscape(in.Image), nil)
 	if err != nil {
-		platform.Audit(m.DB, r, "image.pull", in.Image, "failed")
-		platform.Error(w, 502, err.Error())
-		return
+		return err
 	}
-	platform.Audit(m.DB, r, "image.pull", in.Image, "success")
-	platform.JSON(w, 200, map[string]bool{"ok": true})
+	response, err := e.HTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		b, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
+		return fmt.Errorf("Image pull failed (%d): %s", response.StatusCode, b)
+	}
+	scanner := bufio.NewScanner(response.Body)
+	scanner.Buffer(make([]byte, 4096), 1024*1024)
+	events := 0
+	for scanner.Scan() {
+		var event struct {
+			ID       string `json:"id"`
+			Status   string `json:"status"`
+			Progress string `json:"progress"`
+			Error    string `json:"error"`
+		}
+		if err = json.Unmarshal(scanner.Bytes(), &event); err != nil {
+			return errors.New("Invalid image pull response; inspect the engine before retrying")
+		}
+		events++
+		if event.Error != "" {
+			return errors.New(event.Error)
+		}
+		fmt.Fprintf(output, "%s %s %s\n", event.ID, event.Status, event.Progress)
+	}
+	if err = scanner.Err(); err != nil {
+		return fmt.Errorf("Image pull stream interrupted: %w", err)
+	}
+	if events == 0 {
+		return errors.New("Empty image pull result; inspect the engine before retrying")
+	}
+	return nil
 }

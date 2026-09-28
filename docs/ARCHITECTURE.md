@@ -8,12 +8,14 @@ HTTP routes are registered explicitly per module. Authentication middleware read
 
 Docker connections use an isolated transport per operation. Local access is restricted to the standard mounted socket; remote connections require mutual TLS. The API negotiates Docker API versions from 1.41 through 1.47. Compose uses a private temporary directory, a restricted process environment, argument arrays rather than shell interpolation, and temporary TLS files cleaned up after execution. Compose files are intentionally administrator-authored infrastructure instructions, not a sandbox for untrusted tenants.
 
-The built-in database schema is idempotent for the initial release. Before the first schema-changing release, introduce versioned, transactional migrations. Do not scale this release to multiple server replicas.
+The initial platform schema remains idempotent. The Jobs module owns a versioned, transactional migration recorded in module_migrations and serialized by a PostgreSQL advisory transaction lock. Workers use a dedicated advisory-lock connection so a second dispatcher cannot recover or execute the first dispatcher’s work. Run a single server replica; full application migration coverage and high availability remain future work.
+
+Jobs use a PostgreSQL queue, a partial unique index to exclude overlapping pending/running work on each resource key, immutable encrypted payload snapshots, encrypted bounded output tails, and transactional execution audit records. At startup, pending jobs remain eligible and previously running jobs become failed/interrupted without automatic retries. Admin permission is checked both at submission and execution. See JOBS.md for semantics and limits.
 
 ## Milestones
 
 1. **Docker/Compose core (current):** protected setup, roles, environment connections, inventory, lifecycle, logs, Compose editor, settings, audit foundation. Validate on live Linux Docker before a production pilot.
-2. **Complete Docker operations and remote agents:** per-resource permission checks, user disable/edit/remove, full container editing/recreation, networks/images/volumes, streaming logs/stats, interactive terminals; outbound authenticated agents, enrollment, PKI rotation, heartbeats, host metrics and retention. Introduce durable jobs first.
+2. **Complete Docker operations and remote agents:** per-resource permission checks, user disable/edit/remove, full container editing/recreation, networks/images/volumes, streaming logs/stats, interactive terminals; outbound authenticated agents, enrollment, PKI rotation, heartbeats, host metrics and retention. The durable Jobs & Executions foundation is implemented.
 3. **Delivery and automation:** registry and Git credentials, builds and builder pools, GitOps, signed webhooks, update detection, procedures, scheduling, secrets/variables, TypeScript actions, templates, notifications, backups, CLI and OpenAPI-generated clients.
 4. **Swarm and Kubernetes:** cluster adapters, Swarm services/tasks/secrets/configs, kubeconfig enrollment, Kubernetes workloads, namespaces, RBAC, ConfigMaps/secrets, storage/networking, metrics and Helm.
 5. **Fleet and governance:** edge/offline queues, device configuration, change windows, catalog policies, quotas/admission integration, fleet reconciliation, SSO/LDAP/AD, MFA, audit export, disaster recovery, migration tooling and documented deployment alternatives.
@@ -22,4 +24,4 @@ Every original requirement remains in REQUIREMENTS.md and FEATURE-CHECKLIST.md. 
 
 ## Before production
 
-Complete live Docker and Compose smoke tests, add recovery/backup procedures with restore verification, perform a focused security review, implement versioned migrations and durable jobs, test secret handling in error/log output, and test the exact reverse-proxy/TLS deployment. The current test evidence is listed in VERIFICATION.md.
+Complete live Docker and Compose smoke tests, add recovery/backup procedures with restore verification, perform a focused security review, extend versioned migrations to future modules, test secret handling in error/log output, and test the exact reverse-proxy/TLS deployment. The current test evidence is listed in VERIFICATION.md.
