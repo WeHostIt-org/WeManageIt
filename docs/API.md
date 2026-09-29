@@ -42,3 +42,9 @@ Errors are `{ "error": "message" }`. Typical statuses: 400 invalid input, 401 un
 An OpenAPI specification, stable API versioning, API keys, WebSockets, pagination, and generated clients are planned; this document does not claim those are implemented.
 
 Container input, revision/confirmation semantics, replacement recovery and supported scope are documented in [CONTAINERS.md](CONTAINERS.md). Container creation changed from synchronous 201 to asynchronous 202.
+
+## Git integration
+
+Administrator routes under `/api/git`: GET/POST accounts and repositories; PUT/DELETE each by ID; GET repository snapshot; POST repository sync, deploy and webhook-secret. Sync/deploy return 202 Job. Repository updates require the current version. Credentials and webhook secrets are never listed; newly generated webhook secrets are returned once. See [GIT.md](GIT.md) for input fields and limits.
+
+`POST /hooks/git/{id}` is a separate provider-authenticated route, outside browser session/CSRF protection. It validates provider signatures/tokens, branch and owner, then transactionally deduplicates and enqueues a job. Normal `/api` protection is unchanged.

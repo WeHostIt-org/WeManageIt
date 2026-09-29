@@ -70,6 +70,152 @@ try {
     .waitFor();
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("button", { name: "Git repositories", exact: true })
+    .click();
+  await page.getByRole("button", { name: /^Accounts/ }).click();
+  for (const [name, address] of [
+    ["Work account", "https://git.example.org"],
+    ["Other account", "https://other.example.org"],
+  ]) {
+    await page
+      .getByRole("button", { name: "Add account", exact: true })
+      .click();
+    await page.getByLabel("Account name", { exact: true }).fill(name);
+    await page.getByLabel("Account address", { exact: true }).fill(address);
+    await page.getByLabel("Git username", { exact: true }).fill("reader");
+    await page
+      .getByLabel("Access token", { exact: true })
+      .fill("browser-test-token");
+    await page
+      .getByRole("button", { name: "Save account", exact: true })
+      .click();
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+  }
+  await page.getByRole("button", { name: /^Repositories/ }).click();
+  for (const [name, address, account] of [
+    ["Work repository", "https://git.example.org/team/app.git", "Work account"],
+    [
+      "Other repository",
+      "https://other.example.org/team/app.git",
+      "Other account",
+    ],
+  ]) {
+    await page
+      .getByRole("button", { name: "Add repository", exact: true })
+      .click();
+    await page.getByLabel("Repository name", { exact: true }).fill(name);
+    await page.getByLabel("Repository URL", { exact: true }).fill(address);
+    await page
+      .getByLabel("Git account", { exact: true })
+      .selectOption({ label: account + " \u00b7 " + new URL(address).origin });
+    await page
+      .getByLabel("Compose file path", { exact: true })
+      .fill("compose.yaml");
+    if (name === "Work repository")
+      await page.getByLabel("Enable push webhooks", { exact: true }).check();
+    else
+      await page
+        .getByLabel("Pinned commit", { exact: true })
+        .fill("a".repeat(40));
+    await page
+      .getByRole("button", { name: "Save repository", exact: true })
+      .click();
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+  }
+  const workRepo = page.locator(".git-card").filter({
+    has: page.getByRole("heading", { name: "Work repository", exact: true }),
+  });
+  await workRepo.getByRole("button", { name: "Sync", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByText("pending", { exact: true })
+    .waitFor();
+  await page
+    .getByRole("button", { name: "Cancel execution", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Confirm cancellation", exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByText("cancelled", { exact: true })
+    .waitFor();
+  await page.getByRole("button", { name: "Close dialog", exact: true }).click();
+  await workRepo.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByLabel("Branch", { exact: true }).fill("release/stable");
+  await page
+    .getByRole("button", { name: "Save repository", exact: true })
+    .click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await workRepo
+    .getByRole("button", { name: "Webhook secret", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Confirm", exact: true }).click();
+  await page
+    .getByRole("heading", {
+      name: "Webhook setup \u2014 copy the secret now",
+      exact: true,
+    })
+    .waitFor();
+  await page.getByRole("button", { name: "Close dialog", exact: true }).click();
+  if (process.env.WMI_SCREENSHOT_DIR)
+    await page.screenshot({
+      path: path.join(process.env.WMI_SCREENSHOT_DIR, "git-repositories.png"),
+      fullPage: true,
+    });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(
+    () => document.querySelector(".sidebar").getBoundingClientRect().right <= 0,
+  );
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
+  if (process.env.WMI_SCREENSHOT_DIR)
+    await page.screenshot({
+      path: path.join(
+        process.env.WMI_SCREENSHOT_DIR,
+        "git-repositories-mobile.png",
+      ),
+      fullPage: true,
+    });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  for (const name of ["Work repository", "Other repository"]) {
+    await page
+      .locator(".git-card")
+      .filter({ has: page.getByRole("heading", { name, exact: true }) })
+      .getByRole("button", { name: "Forget", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Confirm", exact: true }).click();
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+  }
+  await page.getByRole("button", { name: /^Accounts/ }).click();
+  await page
+    .locator(".git-card")
+    .filter({
+      has: page.getByRole("heading", { name: "Work account", exact: true }),
+    })
+    .getByRole("button", { name: "Edit account", exact: true })
+    .click();
+  assert.equal(
+    await page.getByLabel("Access token", { exact: true }).inputValue(),
+    "",
+  );
+  await page.getByRole("button", { name: "Save account", exact: true }).click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  for (const name of ["Work account", "Other account"]) {
+    await page
+      .locator(".git-card")
+      .filter({ has: page.getByRole("heading", { name, exact: true }) })
+      .getByRole("button", { name: "Remove account", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Confirm", exact: true }).click();
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+  }
+  await page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", { name: "Containers", exact: true })
     .click();
   await page
@@ -368,9 +514,20 @@ try {
     async () => (await fetch("/api/jobs")).status,
   );
   assert.equal(deniedJobs, 403);
+  assert.equal(
+    await page.evaluate(async () => (await fetch("/api/git/accounts")).status),
+    403,
+  );
+  assert.equal(
+    await page
+      .getByRole("navigation", { name: "Main navigation", exact: true })
+      .getByRole("button", { name: "Git repositories", exact: true })
+      .count(),
+    0,
+  );
   assert.deepEqual(errors, []);
   console.log(
-    "Browser smoke passed: setup, environment CRUD, Compose save/forget, container create/cancel and editor replacement/conflict checks, persistent executions after reload, queue pause/resume, cancellation, settings, users, audit, mobile layout, sign-out, viewer authorization.",
+    "Browser smoke passed: setup, environment CRUD, Compose save/forget, Git accounts/repositories/webhook setup and queued sync, container create/cancel and editor replacement/conflict checks, persistent executions after reload, queue pause/resume, cancellation, settings, users, audit, mobile layout, sign-out, viewer authorization.",
   );
 } finally {
   await browser.close();

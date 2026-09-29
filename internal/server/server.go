@@ -12,6 +12,7 @@ import (
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
+	gitmodule "wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
@@ -38,7 +39,13 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	env := &environments.Module{DB: db, Vault: vault}
 	env.Register(private)
 	(&containers.Module{DB: db, Environments: env, Jobs: queue}).Register(private)
-	(&stacks.Module{DB: db, Vault: vault, Environments: env, Jobs: queue}).Register(private)
+	stackModule := &stacks.Module{DB: db, Vault: vault, Environments: env, Jobs: queue}
+	stackModule.Register(private)
+	gitModule, err := gitmodule.New(migrationCtx, db, vault, queue, env, stackModule)
+	if err != nil {
+		return nil, err
+	}
+	gitModule.Register(private, public)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
 	public.Handle("/api/", a.Protect(private))

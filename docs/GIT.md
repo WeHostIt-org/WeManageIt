@@ -1,0 +1,69 @@
+# Git integration
+
+Implemented on 2026-09-29. The module supports multiple repositories, accounts and HTTPS provider addresses concurrently. Accounts are selected per repository, so two repositories on the same server can use different identities. GitHub, GitLab, Bitbucket, Gitea, Forgejo and generic/self-hosted Git servers use their standard HTTPS Git transport. Provider-specific OAuth, account discovery and SSH are not implemented.
+
+## Accounts and repositories
+
+In **Git repositories**, use **Accounts** to add a named account with its HTTPS server address, optional group path, username and read-access token. A custom PEM CA certificate is optional for self-hosted servers. Certificate verification remains enabled. An account's address is immutable; add a new account for another address. Tokens/CA material are encrypted at rest and never returned by list/edit APIs. Omit token/CA on update to retain them; explicit empty values clear them. Account removal is blocked while repositories reference it.
+
+Add each repository with its direct HTTPS clone URL, provider, selected account (or public access), short branch name, and optional full 40-character commit SHA. A pin overrides the branch. Credentials cannot be embedded in URLs; HTTP, SSH, file transports and redirects are rejected. The repository URL must remain inside its account's exact host/port and optional path scope. Use the username/token convention required by your provider. No provider account is created or changed by this module.
+
+**Sync** queues a fetch, resolves the exact commit and optionally reads a selected Compose file. The latest commit and encrypted file snapshot are saved. **Snapshot** shows the saved revision and file to administrators. Saving repository settings increments their version and clears the previous snapshot. Jobs reject obsolete/deleted configurations before fetching and recheck after fetch; a deployment already underway may still finish after an edit or deletion.
+
+The worker uses temporary bare Git repositories, an isolated Git environment, verified HTTPS and disabled redirects. It does not check out files or run repository hooks, filters, submodules or LFS helpers. Credentials are supplied through the child process environment, not URL arguments or persisted Git config. Remote Git output is suppressed so credentials cannot be echoed into progress/errors. Temp repositories are removed on normal completion/cancellation; abrupt process termination may leave temporary files for operator cleanup. Repository objects are temporary plaintext disk data; PostgreSQL credentials, job payloads and saved Compose snapshots are encrypted. Git objects fetched from configured servers should be trusted; there is no repository transfer/disk quota yet.
+
+## Deploying Compose from Git
+
+Set a repository-relative Compose file path, Docker environment and project name. **Deploy** fetches the configured branch/pin and passes that exact fetched file to the existing Compose worker. It runs `up -d --remove-orphans`; the UI asks for confirmation. A saved snapshot alone does not deploy anything. A configured project may adopt/update an existing project with the same name.
+
+Supported scope is a single self-contained, image-based Compose file up to 256 KiB. Regular files only: symlinks, directories and submodules are rejected. Companion files, `.env`, relative build contexts, includes, multiple Compose files, LFS and submodule content are not supplied. Absolute bind paths still refer to the Docker host. Use the existing Compose configuration conventions and verify your workload during deployment testing.
+
+Repository jobs with a deployment target use the existing endpoint/project resource lock, including sync-only jobs for that repository. They conflict with ordinary Compose jobs targeting that same project. Repositories without deployment targets use a repository-ID lock. Different endpoints/projects can run concurrently. Locks do not coordinate external Docker/Git clients or endpoint aliases.
+
+## Push webhooks
+
+Enable webhooks on a repository, save, then use **Webhook secret** to generate a secret. The UI displays the secret once and shows `/hooks/git/{repository-id}`. Configure a publicly reachable HTTPS URL, JSON payloads and push events in your provider. Generating a replacement secret immediately invalidates the old one. Saving a repository does not automatically register a webhook at the provider.
+
+- GitHub: HMAC-SHA256 in `X-Hub-Signature-256`.
+- GitLab: secret token in `X-Gitlab-Token`.
+- Gitea: HMAC-SHA256 in `X-Gitea-Signature`.
+- Forgejo: HMAC-SHA256 in `X-Forgejo-Signature`, with Gitea-compatible headers also accepted.
+
+Only push events for the configured branch are accepted. Deleted branches, other event types/branches and pinned repositories are ignored. Events trigger sync by default. Enabling **Automatically deploy** authorizes matching pushes to deploy the selected project, including replacing/removing orphan services. People who can push that branch can thereby change its Docker workloads.
+
+Authentication is checked before processing payload content. Payloads are limited to 1 MiB. A hash of each accepted body is deduplicated transactionally with queue insertion; replaying it returns the original job ID without scheduling again, even after completion. Conflicting active jobs return 409 and are not recorded as delivered. There is no automatic coalescing, polling, provider retry management or catch-up: check delivery results and manually sync/redeploy after a conflict if needed. Jobs fetch the branch's current head when executed, rather than promising the exact commit in a webhook body. The repository's last-saving administrator owns webhook jobs; role revocation prevents new webhook jobs and queued jobs are rechecked by the worker.
+
+Webhook routes are outside `/api` and use webhook authentication instead of browser session/CSRF headers. All account, repository, snapshot, manual action and secret-management APIs require administrator access. Job transitions are transactionally audited; other configuration actions follow the existing audit model. Deduplication/history retention and audit export remain future work.
+
+## API
+
+All paths below start with `/api/git` and require the normal authenticated session and mutation protection header:
+
+| Route | Purpose |
+|---|---|
+| GET, POST /accounts | List metadata or add account |
+| PUT, DELETE /accounts/{id} | Edit/rotate credentials or remove unused account |
+| GET, POST /repositories | List repositories or create configuration |
+| PUT, DELETE /repositories/{id} | Version-checked edit or forget configuration |
+| GET /repositories/{id}/snapshot | Decrypted saved Compose snapshot and commit |
+| POST /repositories/{id}/sync | Queue fetch and snapshot; 202 Job + Location |
+| POST /repositories/{id}/deploy | Queue fetch and Compose deployment; 202 Job + Location |
+| POST /repositories/{id}/webhook-secret | Generate/rotate secret; returned once |
+
+Repository fields: `name`, `url`, `provider`, `accountId`, `branch`, `commit`, `composePath`, `environmentId`, `project`, `webhook`, `autoDeploy`. Updates also require the current `version`. Empty account ID means public access; empty deployment environment/project means sync only. Lists include `lastCommit` and `syncedAt`. Snapshot success means fetch success, not deployment health; use execution history for deployment status.
+
+`POST /hooks/git/{id}` requires provider authentication headers, not a session. Responses: 202 accepted Job or ignored event, 200 duplicate with jobId, 401 invalid secret/signature, 403 revoked owner, 404 disabled/unknown webhook, 409 active resource conflict, 413 oversized payload. Do not blindly retry manual job submission after a lost response; inspect history first.
+
+## Verification and deployment acceptance
+
+Automated tests cover account/repository multiplicity, address scoping, secret retention/encryption, role checks, optimistic edits, stale job rejection, snapshots, deployment handoff/project locking, provider signature checks, concurrent delivery deduplication, secret rotation, owner revocation, cancellation, and an actual Git HTTPS fetch with Basic authentication and custom CA trust. Browser tests cover management, queued sync/cancellation, webhook setup, secret hiding and responsive layout.
+
+Live-provider and Docker deployment verification remains pending. On your test deployment:
+
+1. Configure at least two accounts and repositories, including your self-hosted GitLab address. Sync a public and private repository; confirm credentials never appear in lists or execution logs.
+2. Change branches and pin a commit; verify the recorded SHA and snapshot. Rotate a token and test the next sync.
+3. Deploy a self-contained image-based Compose file to a disposable project; verify the resulting services and persistent volume data.
+4. Configure provider push webhooks; test a matching branch, an ignored branch, duplicate delivery and secret rotation. Enable automatic deployment only after manual deployment passes.
+5. Test cancellation, server restart with queued work, and busy-project conflicts. Record results before marking original WMI provider/deployment acceptance complete.
+
+Protocol references: [Git configuration](https://git-scm.com/docs/git-config), [GitHub signature validation](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries), [GitLab webhook events](https://docs.gitlab.com/user/project/integrations/webhook_events/), [Gitea webhooks](https://docs.gitea.com/usage/repository/webhooks).

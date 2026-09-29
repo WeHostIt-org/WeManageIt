@@ -20,22 +20,40 @@ Requested foundational module, implemented and verified on 2026-09-28. Evidence:
 - [ ] RELEASE-GATE â€” Verify the complete deployment against a live Docker engine and real Compose workloads. No Docker daemon was available locally.
 
 
-## Container Create, Edit & Redeploy — implementation complete
+## Container Create, Edit & Redeploy â€” implementation complete
 
 Implemented on 2026-09-29. Scoped checks use Go/Docker API fixtures, PostgreSQL integration tests and browser checks; live functionality will be verified during the user's deployment testing. See [CONTAINERS.md](CONTAINERS.md).
 
-- [x] CD-001 — Queue container creation with optional public-image pull and startup through Jobs & Executions.
-- [x] CD-002 — Configure restart policy, environment, TCP/UDP ports and host address, named/bind mounts, read-only storage, one existing network, labels and command arguments in the UI.
-- [x] CD-003 — Load and review existing standalone configuration with revision checks and explicit replacement confirmation.
-- [x] CD-004 — Preserve unedited advanced configuration and reuse existing anonymous/named volumes.
-- [x] CD-005 — Stage replacement, retain the original as a stopped backup with restart disabled, and report container identities in progress output.
-- [x] CD-006 — Attempt bounded recovery on handled failure/cancellation; surface manual recovery needs and preserve volumes.
-- [x] CD-007 — Exclude overlapping container deployments and direct lifecycle actions on the same endpoint within the single-server architecture.
-- [x] CD-008 — Enforce admin access, encrypted job snapshots, transactional job audits and stale-configuration rejection.
-- [x] CD-009 — Cover configuration preservation, recovery, cancellation, conflicts, permissions, encryption, UI creation/editing and mobile layout with automated tests.
-- [ ] CD-LIVE — Verify live Docker create/edit/redeploy, storage persistence, backup behavior, cancellation and recovery during deployment testing.
+- [x] CD-001 â€” Queue container creation with optional public-image pull and startup through Jobs & Executions.
+- [x] CD-002 â€” Configure restart policy, environment, TCP/UDP ports and host address, named/bind mounts, read-only storage, one existing network, labels and command arguments in the UI.
+- [x] CD-003 â€” Load and review existing standalone configuration with revision checks and explicit replacement confirmation.
+- [x] CD-004 â€” Preserve unedited advanced configuration and reuse existing anonymous/named volumes.
+- [x] CD-005 â€” Stage replacement, retain the original as a stopped backup with restart disabled, and report container identities in progress output.
+- [x] CD-006 â€” Attempt bounded recovery on handled failure/cancellation; surface manual recovery needs and preserve volumes.
+- [x] CD-007 â€” Exclude overlapping container deployments and direct lifecycle actions on the same endpoint within the single-server architecture.
+- [x] CD-008 â€” Enforce admin access, encrypted job snapshots, transactional job audits and stale-configuration rejection.
+- [x] CD-009 â€” Cover configuration preservation, recovery, cancellation, conflicts, permissions, encryption, UI creation/editing and mobile layout with automated tests.
+- [ ] CD-LIVE â€” Verify live Docker create/edit/redeploy, storage persistence, backup behavior, cancellation and recovery during deployment testing.
 
-These advance WMI-0016, WMI-0020, WMI-0025–0031 and WMI-0033. Original WMI acceptance boxes remain pending live-runtime verification and any broader requirement scope.
+These advance WMI-0016, WMI-0020, WMI-0025â€“0031 and WMI-0033. Original WMI acceptance boxes remain pending live-runtime verification and any broader requirement scope.
+
+## Git integration - implementation complete
+
+Implemented on 2026-09-29. Scoped automated checks cover the module; live-provider and Docker deployment acceptance remains for the user's deployment testing. See [GIT.md](GIT.md).
+
+- [x] GI-001 - Manage multiple repositories and named accounts across multiple HTTPS server addresses, with a selected account per repository.
+- [x] GI-002 - Encrypt access tokens and custom CA material; retain/rotate/clear credentials without exposing them in listing/edit responses.
+- [x] GI-003 - Scope credentials to the configured host/port/path, verify TLS and disallow URL credentials, insecure/file/SSH transport and redirects.
+- [x] GI-004 - Configure a branch or full commit pin and run cancellable Git sync through Jobs & Executions.
+- [x] GI-005 - Save the resolved commit and encrypted optional Compose-file snapshot; reject stale repository configurations.
+- [x] GI-006 - Deploy a fetched single-file Compose snapshot to a selected environment/project using the shared Compose execution lock.
+- [x] GI-007 - Authenticate GitHub, GitLab, Gitea/Forgejo push webhooks, filter branches, ignore pinned/deleted branches and rotate per-repository secrets.
+- [x] GI-008 - Atomically deduplicate accepted deliveries with queue insertion; enforce administrator ownership and optional automatic deployment.
+- [x] GI-009 - Provide account/repository management, snapshots, execution progress, webhook setup and responsive UI.
+- [x] GI-010 - Test PostgreSQL/API behavior, actual authenticated HTTPS Git fetches, signatures, concurrency, cancellation, deployment handoff and browser workflows.
+- [ ] GI-LIVE - Verify real provider integrations and Git-backed Docker deployments in the deployed test environment.
+
+This advances WMI-0039, WMI-0049, WMI-0114 through WMI-0124, WMI-0132 through WMI-0134, WMI-0146 and related Git-backed stack requirements within the documented scope. Original full acceptance boxes remain pending live checks and broader provider/build/agent capabilities.
 
 ## Komodo â€” comprehensive feature list
 

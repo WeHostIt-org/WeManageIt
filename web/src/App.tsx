@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  GitBranch,
   LayoutDashboard,
   Server,
   Box,
@@ -33,12 +34,14 @@ import Containers from "./modules/containers/Containers";
 import Stacks from "./modules/stacks/Stacks";
 import Settings from "./modules/settings/Settings";
 import Audit from "./modules/settings/Audit";
+import GitIntegration from "./modules/git/GitIntegration";
 import Executions from "./modules/jobs/Executions";
 type Page =
   | "Overview"
   | "Environments"
   | "Containers"
   | "Compose stacks"
+  | "Git repositories"
   | "Executions"
   | "Activity"
   | "Settings";
@@ -197,6 +200,7 @@ export default function App() {
       ? [
           ["Compose stacks", Layers3] as [Page, typeof Server],
           ["Executions", History] as [Page, typeof Server],
+          ["Git repositories", GitBranch] as [Page, typeof Server],
         ]
       : []),
   ];
@@ -524,6 +528,9 @@ export default function App() {
             <Settings settings={settings} onSaved={setSettings} user={user} />
           )}
           {page === "Executions" && admin && <Executions />}
+          {page === "Git repositories" && admin && (
+            <GitIntegration environments={environments} />
+          )}
           {page === "Activity" && admin && <Audit />}
           <footer className="main-footer">
             <span>

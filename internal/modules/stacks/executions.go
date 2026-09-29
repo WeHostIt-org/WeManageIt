@@ -117,3 +117,12 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 	}
 	return nil
 }
+
+// ExecuteDefinition runs an already-authorized, job-locked immutable Git snapshot.
+func (m *Module) ExecuteDefinition(ctx context.Context, action, name, definition string, environment environments.Environment, tls *environments.TLSCredentials, out io.Writer) error {
+	raw, err := json.Marshal(execution{action, name, definition, environment, tls})
+	if err != nil {
+		return err
+	}
+	return m.execute(ctx, raw, out)
+}
