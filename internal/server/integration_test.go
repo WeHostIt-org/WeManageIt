@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 	"wemanageit/internal/platform"
@@ -111,6 +112,7 @@ func TestWorkspaceLifecycle(t *testing.T) {
 	env := call(admin, "POST", "/api/environments", map[string]any{"name": "local", "endpoint": "unix:///var/run/docker.sock", "tags": []string{"test"}}, 200)
 	id := env["id"].(string)
 	call(admin, "POST", "/api/environments", map[string]any{"name": "insecure", "endpoint": "http://127.0.0.1:2375"}, 400)
+	var configurationChanged atomic.Bool
 	engine := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
@@ -120,6 +122,12 @@ func TestWorkspaceLifecycle(t *testing.T) {
 			fmt.Fprint(w, `{"Name":"fixture","ServerVersion":"28","NCPU":4,"MemTotal":4294967296,"Containers":1,"ContainersRunning":1}`)
 		case r.URL.Path == "/v1.47/containers/json":
 			fmt.Fprint(w, `[{"Id":"aaaaaaaaaaaa","Names":["/fixture"],"Image":"nginx:alpine","State":"running"}]`)
+		case r.URL.Path == "/v1.47/containers/aaaaaaaaaaaa/json":
+			image := "nginx:alpine"
+			if configurationChanged.Load() {
+				image = "nginx:changed"
+			}
+			fmt.Fprintf(w, `{"Id":"aaaaaaaaaaaa","Name":"/fixture","Image":"sha256:old","Config":{"Image":%q,"Env":["SECRET=fixture-secret"],"Labels":{}},"HostConfig":{"RestartPolicy":{"Name":"no"},"NetworkMode":"bridge"},"State":{"Running":false},"NetworkSettings":{"Networks":{"bridge":{}}}}`, image)
 		case strings.HasSuffix(r.URL.Path, "/logs"):
 			fmt.Fprint(w, "fixture log line")
 		case r.URL.Path == "/v1.47/containers/create":
@@ -164,11 +172,57 @@ func TestWorkspaceLifecycle(t *testing.T) {
 	if logs["logs"] != "fixture log line" {
 		t.Fatal("missing log output")
 	}
-	call(admin, "POST", base+"/containers", map[string]any{"name": "example", "image": "nginx:alpine", "restart": "unless-stopped"}, 201)
+	creation := call(admin, "POST", base+"/containers", map[string]any{"name": "example", "image": "nginx:alpine", "restart": "unless-stopped"}, 202)
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		result := call(admin, "GET", "/api/jobs/"+creation["id"].(string), nil, 200)
+		if result["state"] == "succeeded" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("create did not succeed: %v", result)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 	for _, action := range []string{"start", "stop", "restart", "pause", "unpause"} {
 		call(admin, "POST", base+"/containers/aaaaaaaaaaaa/"+action, nil, 200)
 	}
 	call(admin, "POST", base+"/containers/aaaaaaaaaaaa/remove", nil, 403)
+	call(admin, "PUT", "/api/jobs/settings", map[string]any{"concurrency": 2, "timeoutMinutes": 30, "paused": true}, 200)
+	reviewed := call(admin, "GET", base+"/containers/aaaaaaaaaaaa/definition", nil, 200)
+	replacement := reviewed["input"].(map[string]any)
+	replacement["revision"] = "stale"
+	replacement["confirm"] = true
+	call(admin, "POST", base+"/containers/aaaaaaaaaaaa/replace", replacement, 409)
+	replacement["revision"] = reviewed["revision"]
+	replacement["confirm"] = false
+	call(admin, "POST", base+"/containers/aaaaaaaaaaaa/replace", replacement, 400)
+	replacement["confirm"] = true
+	queued := call(admin, "POST", base+"/containers/aaaaaaaaaaaa/replace", replacement, 202)
+	call(admin, "POST", base+"/containers/aaaaaaaaaaaa/replace", replacement, 409)
+	call(admin, "POST", base+"/containers/aaaaaaaaaaaa/stop", nil, 409)
+	var payload string
+	if err = db.QueryRow(ctx, "SELECT payload FROM jobs WHERE id=$1", queued["id"]).Scan(&payload); err != nil || strings.Contains(payload, "fixture-secret") {
+		t.Fatal("container execution not encrypted")
+	}
+	call(admin, "POST", "/api/jobs/"+queued["id"].(string)+"/cancel", nil, 200)
+	stale := call(admin, "POST", base+"/containers/aaaaaaaaaaaa/replace", replacement, 202)
+	configurationChanged.Store(true)
+	call(admin, "PUT", "/api/jobs/settings", map[string]any{"concurrency": 2, "timeoutMinutes": 30, "paused": false}, 200)
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		result := call(admin, "GET", "/api/jobs/"+stale["id"].(string), nil, 200)
+		if result["state"] == "failed" {
+			if !strings.Contains(result["output"].(string), "Container changed after submission") {
+				t.Fatal("wrong execution failure", result)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("stale job did not fail: %v", result)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	configurationChanged.Store(false)
+
 	for image, want := range map[string]string{"nginx:alpine": "succeeded", "bad:image": "failed"} {
 		job := call(admin, "POST", base+"/images/pull", map[string]string{"image": image}, 202)
 		jobID := job["id"].(string)
@@ -204,6 +258,9 @@ func TestWorkspaceLifecycle(t *testing.T) {
 		call(client, "GET", "/api/audit", nil, 403)
 		call(client, "GET", "/api/jobs", nil, 403)
 		call(client, "GET", "/api/jobs/settings", nil, 403)
+		call(client, "POST", base+"/containers", map[string]any{}, 403)
+		call(client, "GET", base+"/containers/aaaaaaaaaaaa/definition", nil, 403)
+		call(client, "POST", base+"/containers/aaaaaaaaaaaa/replace", map[string]any{}, 403)
 		call(client, "POST", base+"/images/pull", map[string]string{"image": "denied"}, 403)
 		call(client, "GET", fmt.Sprintf("/api/environments/%s/containers/%s/inspect", id, strings.Repeat("a", 64)), nil, 403)
 		if role == "viewer" {

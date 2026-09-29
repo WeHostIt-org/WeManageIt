@@ -1,0 +1,52 @@
+# Container Create, Edit & Redeploy
+
+Implemented on 2026-09-29. Automated verification uses Docker API fixtures and disposable PostgreSQL workspaces. Live Docker acceptance is deferred to deployment testing.
+
+## Using the module
+
+Administrators can create standalone containers from **Containers → Create container**. The editor supports image selection, optional public-image pull, optional startup, restart policy, TCP/UDP port bindings with IPv4/IPv6 host addresses, named volumes and Linux host bind paths with read-only access, one existing Docker network, environment variables, labels, and command arguments. Arguments use one argument per line without shell interpolation. Private registry credentials remain a future module.
+
+Use **Edit / redeploy** on a container to load its current configuration. Change fields or submit the unchanged form to redeploy. The name is immutable during replacement. Explicit replacement confirmation is required. Both create and replacement return a persistent execution; leaving the browser does not cancel it.
+
+The editor retains unmodified settings it does not expose, including entrypoint, user, healthcheck, resource limits, capabilities, and restart retry limits. Runtime hostname/IP/endpoint IDs are not copied. Existing network aliases and explicit IPAM configuration are retained. Existing anonymous volume names are pinned so an unchanged deployment reuses its data. Editing storage rows rewrites bind/volume options; review those changes. Removing a mount never deletes its Docker volume, but image-declared volumes may cause Docker to allocate a new anonymous volume on the replacement.
+
+## Replacement and recovery
+
+1. Capture an encrypted snapshot of the reviewed configuration and connection credentials. Compare its revision again when the worker starts (and after an optional image pull).
+2. Create a stopped replacement under a unique `wmi-new-*` name before changing the original. A create failure leaves the original untouched; an ambiguous response requires inspecting the staging name.
+3. Disable the original's restart policy, stop it when running, and rename it to `wmi-backup-*`.
+4. Give the replacement the original name and start it if selected. Keep the original stopped with restart policy `no` so it cannot restart alongside the replacement after an engine restart.
+5. On a handled failure/cancellation, attempt bounded recovery: stop/remove only the known replacement without deleting volumes, restore the original name and restart policy, and restart the original if it was running. Recovery errors and container IDs are written to execution output for manual follow-up.
+
+A successful start response is not an application-health guarantee. Verify the application before manually removing the backup through the normal removal controls. Do not start both containers against shared writable data. The old writable container layer is retained only in the backup; it is not copied to the new container. Recovery cannot undo application writes to shared storage. A server crash does not run recovery automatically: the interrupted job fails without replay, and its output plus `wmi-new-*` / `wmi-backup-*` containers must be reviewed on the engine.
+
+New creation that succeeds but fails to start leaves the created container available for inspection rather than deleting it. Inspect history and the engine before retrying ambiguous submissions.
+
+## Concurrency, permissions and scope
+
+- Administrator-only definition access, creation and replacement. Definition access is audited; job submissions and state transitions use the transactional job audit.
+- One queued/running container deployment per normalized endpoint, conservatively across all containers on that endpoint. Existing direct lifecycle/removal actions return a conflict while one is queued/running. In-process locks also prevent immediate actions overlapping submission/execution. This follows the application's single-server-replica requirement.
+- Locks do not coordinate external Docker clients, endpoint aliases for the same engine, or Compose jobs. Revision checks reduce stale edits; they are not engine-level transactions. Avoid concurrent external changes during deployment.
+- Compose/Swarm-owned containers, auto-remove containers, paused/restarting/dead states, multiple networks, host/container networking, and configurations the guided form cannot represent are rejected for editing. Multiline field values, empty command arguments and label keys containing `=` require the original deployment definition. Linux Docker hosts are the target; Windows-container mount paths are not supported.
+- No automatic retries, backup pruning, rollback after process crashes, application-health monitoring, or private-registry support is claimed.
+
+## API
+
+- `POST /api/environments/{id}/containers` → `202 Job` and `Location`.
+- `GET /api/environments/{id}/containers/{container}/definition` → `{input, revision}`.
+- `POST /api/environments/{id}/containers/{container}/replace` → `202 Job` and `Location`. Body is the complete edited input plus `revision` and `confirm: true`. Missing confirmation is 400; stale revision or overlapping deployment is 409.
+
+Input fields: `name`, `image`, `restart`, `network`, `env` (array of `KEY=value`), `command` (argument array), `labels` (string map), `ports` (`host`, `container`, `protocol`, `bind`), `mounts` (`type: volume|bind`, `source`, `target`, `readOnly`), `start` and `pull` (booleans, default false). Existing clients that expected synchronous 201 creation must now poll the returned job.
+
+Docker behavior is implemented against the [Engine API v1.47 reference](https://docs.docker.com/reference/api/engine/version/v1.47/), with the existing 1.41–1.47 version negotiation.
+
+## Deployment acceptance (pending)
+
+On a disposable Linux Docker engine:
+
+- Create/pull/start a small public image with each supported configuration field. Check TCP/UDP binding, read-only mounts, command arguments and labels.
+- Write a marker to a named volume, edit/redeploy the container, and verify the marker survives. Repeat with an existing anonymous volume.
+- Verify the original remains stopped under its backup name and does not restart after restarting Docker. Verify new application health before deleting the backup.
+- Trigger a replacement startup error and a cancellation, checking recovery of the original name, restart policy and running state. Review recovery messages when the engine is unavailable.
+- Stop the WeManageIt server during a replacement, then inspect the failed/interrupted job and reconcile staging/backup containers manually.
+- Repeat on a mutual-TLS remote engine. Record actual results before checking the original WMI acceptance items.

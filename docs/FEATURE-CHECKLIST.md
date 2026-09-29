@@ -20,6 +20,23 @@ Requested foundational module, implemented and verified on 2026-09-28. Evidence:
 - [ ] RELEASE-GATE â€” Verify the complete deployment against a live Docker engine and real Compose workloads. No Docker daemon was available locally.
 
 
+## Container Create, Edit & Redeploy — implementation complete
+
+Implemented on 2026-09-29. Scoped checks use Go/Docker API fixtures, PostgreSQL integration tests and browser checks; live functionality will be verified during the user's deployment testing. See [CONTAINERS.md](CONTAINERS.md).
+
+- [x] CD-001 — Queue container creation with optional public-image pull and startup through Jobs & Executions.
+- [x] CD-002 — Configure restart policy, environment, TCP/UDP ports and host address, named/bind mounts, read-only storage, one existing network, labels and command arguments in the UI.
+- [x] CD-003 — Load and review existing standalone configuration with revision checks and explicit replacement confirmation.
+- [x] CD-004 — Preserve unedited advanced configuration and reuse existing anonymous/named volumes.
+- [x] CD-005 — Stage replacement, retain the original as a stopped backup with restart disabled, and report container identities in progress output.
+- [x] CD-006 — Attempt bounded recovery on handled failure/cancellation; surface manual recovery needs and preserve volumes.
+- [x] CD-007 — Exclude overlapping container deployments and direct lifecycle actions on the same endpoint within the single-server architecture.
+- [x] CD-008 — Enforce admin access, encrypted job snapshots, transactional job audits and stale-configuration rejection.
+- [x] CD-009 — Cover configuration preservation, recovery, cancellation, conflicts, permissions, encryption, UI creation/editing and mobile layout with automated tests.
+- [ ] CD-LIVE — Verify live Docker create/edit/redeploy, storage persistence, backup behavior, cancellation and recovery during deployment testing.
+
+These advance WMI-0016, WMI-0020, WMI-0025–0031 and WMI-0033. Original WMI acceptance boxes remain pending live-runtime verification and any broader requirement scope.
+
 ## Komodo â€” comprehensive feature list
 
 ### Multi-server management

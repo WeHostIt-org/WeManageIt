@@ -1,0 +1,431 @@
+import { useState, type FormEvent } from "react";
+import { api, message } from "../../lib/api";
+import { Modal, Field, ErrorBox } from "../../components/ui";
+import type { Job } from "../jobs/Executions";
+
+type Port = { host: number; container: number; protocol: string; bind: string };
+type Mount = {
+  type: string;
+  source: string;
+  target: string;
+  readOnly: boolean;
+};
+export type ContainerInput = {
+  name: string;
+  image: string;
+  restart: string;
+  network: string;
+  env: string[] | null;
+  command: string[] | null;
+  labels: Record<string, string> | null;
+  ports: Port[] | null;
+  mounts: Mount[] | null;
+  start: boolean;
+  pull: boolean;
+};
+export type Definition = { input: ContainerInput; revision: string };
+export default function ContainerEditor({
+  environment,
+  containerId,
+  definition,
+  onClose,
+  onQueued,
+}: {
+  environment: string;
+  containerId?: string;
+  definition?: Definition;
+  onClose: () => void;
+  onQueued: (id: string) => void;
+}) {
+  const initial = definition?.input;
+  const [ports, setPorts] = useState<Port[]>(initial?.ports ?? []);
+  const [mounts, setMounts] = useState<Mount[]>(initial?.mounts ?? []);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    const form = new FormData(event.currentTarget);
+    const lines = (key: string) =>
+      String(form.get(key) ?? "")
+        .split("\n")
+        .filter((x) => x.length > 0);
+    const labels: Record<string, string> = Object.create(null);
+    for (const line of lines("labels")) {
+      const index = line.indexOf("=");
+      if (index < 1) {
+        setError("Labels must use KEY=value, one per line.");
+        return;
+      }
+      const key = line.slice(0, index);
+      if (Object.hasOwn(labels, key)) {
+        setError("Each label key must be unique.");
+        return;
+      }
+      labels[key] = line.slice(index + 1);
+    }
+    const command = lines("command");
+    const input: ContainerInput = {
+      name: String(form.get("name")),
+      image: String(form.get("image")),
+      restart: String(form.get("restart")),
+      network: String(form.get("network")).trim(),
+      env: lines("env"),
+      command,
+      labels,
+      ports,
+      mounts,
+      start: form.get("start") === "on",
+      pull: form.get("pull") === "on",
+    };
+    // Preserve null inherited command/env values when the form has not changed them.
+    if (initial && command.length === 0 && initial.command === null)
+      input.command = null;
+    if (initial && input.env?.length === 0 && initial.env === null)
+      input.env = null;
+    if (initial && ports.length === 0 && initial.ports === null)
+      input.ports = null;
+    if (initial && mounts.length === 0 && initial.mounts === null)
+      input.mounts = null;
+    setBusy(true);
+    try {
+      const job = await api<Job>(
+        "/environments/" +
+          environment +
+          "/containers" +
+          (containerId ? "/" + containerId + "/replace" : ""),
+        "POST",
+        {
+          ...input,
+          ...(definition
+            ? {
+                revision: definition.revision,
+                confirm: form.get("confirm") === "on",
+              }
+            : {}),
+        },
+      );
+      onQueued(job.id);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal
+      title={definition ? "Edit & redeploy container" : "Create a container"}
+      onClose={onClose}
+      wide
+    >
+      <form onSubmit={submit} className="container-editor">
+        <ErrorBox error={error} />
+        <div className="notice">
+          {definition
+            ? "Replacement creates a new container. The old container is retained as a stopped backup. Its writable layer is not copied; attached volumes are preserved. Unchanged advanced settings are carried forward."
+            : "Configure a standalone container. Creation runs in the background with progress saved in Executions."}
+        </div>
+        <fieldset disabled={busy}>
+          <legend>Identity & startup</legend>
+          <div className="editor-grid">
+            <Field label="Name">
+              <input
+                name="name"
+                required
+                maxLength={63}
+                defaultValue={initial?.name}
+                readOnly={!!definition}
+                placeholder="my-service"
+              />
+            </Field>
+            <Field label="Image">
+              <input
+                name="image"
+                required
+                maxLength={512}
+                defaultValue={initial?.image}
+                placeholder="nginx:alpine"
+              />
+            </Field>
+          </div>
+          <div className="editor-grid">
+            <Field label="Restart policy">
+              <select
+                name="restart"
+                defaultValue={initial?.restart ?? "unless-stopped"}
+              >
+                {["no", "unless-stopped", "always", "on-failure"].map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </Field>
+            <Field
+              label="Network"
+              hint="An existing Docker network name. Blank uses the default bridge."
+            >
+              <input
+                name="network"
+                defaultValue={initial?.network ?? ""}
+                placeholder="bridge"
+              />
+            </Field>
+          </div>
+          <label className="check-row">
+            <input type="checkbox" name="pull" />
+            Pull public image before creating the container
+          </label>
+          <label className="check-row">
+            <input
+              type="checkbox"
+              name="start"
+              defaultChecked={initial?.start ?? false}
+            />
+            Start the new container
+          </label>
+          <p className="editor-hint">
+            Without a pull, the image must already exist on the engine. Private
+            registry credentials are not supported yet.
+          </p>
+        </fieldset>
+        <fieldset disabled={busy}>
+          <legend>Published ports</legend>
+          <p className="editor-hint">
+            Use 127.0.0.1 for local access or 0.0.0.0 to listen on all IPv4
+            interfaces.
+          </p>
+          {ports.map((p, i) => (
+            <div className="editor-port-row" key={i}>
+              <Field label={`Host address ${i + 1}`}>
+                <input
+                  required
+                  value={p.bind}
+                  onChange={(e) =>
+                    setPorts(
+                      ports.map((v, j) =>
+                        i === j ? { ...v, bind: e.target.value } : v,
+                      ),
+                    )
+                  }
+                />
+              </Field>
+              <Field label={`Host port ${i + 1}`}>
+                <input
+                  type="number"
+                  min={1}
+                  max={65535}
+                  required
+                  value={p.host || ""}
+                  onChange={(e) =>
+                    setPorts(
+                      ports.map((v, j) =>
+                        i === j ? { ...v, host: Number(e.target.value) } : v,
+                      ),
+                    )
+                  }
+                />
+              </Field>
+              <Field label={`Container port ${i + 1}`}>
+                <input
+                  type="number"
+                  min={1}
+                  max={65535}
+                  required
+                  value={p.container || ""}
+                  onChange={(e) =>
+                    setPorts(
+                      ports.map((v, j) =>
+                        i === j
+                          ? { ...v, container: Number(e.target.value) }
+                          : v,
+                      ),
+                    )
+                  }
+                />
+              </Field>
+              <Field label={`Protocol ${i + 1}`}>
+                <select
+                  value={p.protocol}
+                  onChange={(e) =>
+                    setPorts(
+                      ports.map((v, j) =>
+                        i === j ? { ...v, protocol: e.target.value } : v,
+                      ),
+                    )
+                  }
+                >
+                  <option>tcp</option>
+                  <option>udp</option>
+                </select>
+              </Field>
+              <button
+                type="button"
+                aria-label={`Remove port ${i + 1}`}
+                onClick={() => setPorts(ports.filter((_, j) => i !== j))}
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={() =>
+              setPorts([
+                ...ports,
+                {
+                  bind: "127.0.0.1",
+                  host: 8080,
+                  container: 80,
+                  protocol: "tcp",
+                },
+              ])
+            }
+          >
+            Add port
+          </button>
+        </fieldset>
+        <fieldset disabled={busy}>
+          <legend>Storage</legend>
+          <p className="editor-hint">
+            Bind paths refer to the Linux Docker host. Changing mount rows
+            replaces their mount options; review paths and access carefully.
+          </p>
+          {mounts.map((m, i) => (
+            <div className="editor-mount-row" key={i}>
+              <Field label={`Mount type ${i + 1}`}>
+                <select
+                  value={m.type || "volume"}
+                  onChange={(e) =>
+                    setMounts(
+                      mounts.map((v, j) =>
+                        i === j ? { ...v, type: e.target.value } : v,
+                      ),
+                    )
+                  }
+                >
+                  <option value="volume">Named volume</option>
+                  <option value="bind">Host directory</option>
+                </select>
+              </Field>
+              <Field label={`Source ${i + 1}`}>
+                <input
+                  required
+                  value={m.source}
+                  onChange={(e) =>
+                    setMounts(
+                      mounts.map((v, j) =>
+                        i === j ? { ...v, source: e.target.value } : v,
+                      ),
+                    )
+                  }
+                />
+              </Field>
+              <Field label={`Container path ${i + 1}`}>
+                <input
+                  required
+                  value={m.target}
+                  onChange={(e) =>
+                    setMounts(
+                      mounts.map((v, j) =>
+                        i === j ? { ...v, target: e.target.value } : v,
+                      ),
+                    )
+                  }
+                />
+              </Field>
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={m.readOnly}
+                  onChange={(e) =>
+                    setMounts(
+                      mounts.map((v, j) =>
+                        i === j ? { ...v, readOnly: e.target.checked } : v,
+                      ),
+                    )
+                  }
+                />
+                Read only
+              </label>
+              <button
+                type="button"
+                aria-label={`Remove mount ${i + 1}`}
+                onClick={() => setMounts(mounts.filter((_, j) => i !== j))}
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={() =>
+              setMounts([
+                ...mounts,
+                { type: "volume", source: "", target: "", readOnly: false },
+              ])
+            }
+          >
+            Add mount
+          </button>
+        </fieldset>
+        <fieldset disabled={busy}>
+          <legend>Environment & configuration</legend>
+          <Field
+            label="Environment variables"
+            hint="One KEY=value per line. Values are stored encrypted in execution snapshots."
+          >
+            <textarea
+              name="env"
+              rows={3}
+              defaultValue={initial?.env?.join("\n") ?? ""}
+              spellCheck={false}
+            />
+          </Field>
+          <Field
+            label="Command arguments"
+            hint="One argument per line, including the executable when needed. No shell quoting. Blank uses the image default; the existing entrypoint is preserved."
+          >
+            <textarea
+              name="command"
+              rows={3}
+              defaultValue={initial?.command?.join("\n") ?? ""}
+              spellCheck={false}
+            />
+          </Field>
+          <Field
+            label="Labels"
+            hint="One KEY=value per line. Compose and Swarm labels are reserved."
+          >
+            <textarea
+              name="labels"
+              rows={3}
+              defaultValue={Object.entries(initial?.labels ?? {})
+                .filter(([k]) => k !== "io.wemanageit.managed")
+                .map(([k, v]) => k + "=" + v)
+                .join("\n")}
+              spellCheck={false}
+            />
+          </Field>
+        </fieldset>
+        {definition && (
+          <label className="check-row replacement-confirm">
+            <input type="checkbox" name="confirm" required />I understand this
+            replaces the container and may interrupt service. I will verify the
+            application before removing the backup.
+          </label>
+        )}
+        <div className="form-actions">
+          <button type="button" disabled={busy} onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" disabled={busy}>
+            {busy
+              ? "Queueing…"
+              : definition
+                ? "Queue replacement"
+                : "Create container"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
