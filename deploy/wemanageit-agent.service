@@ -1,0 +1,23 @@
+[Unit]
+Description=WeManageIt outbound server agent
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+UMask=0077
+StateDirectory=wemanageit-agent
+EnvironmentFile=/etc/wemanageit/agent.env
+ExecStart=/usr/local/bin/wemanageit-agent -core ${WMI_CORE} -name ${WMI_NAME}
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=40
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/wemanageit-agent
+
+[Install]
+WantedBy=multi-user.target

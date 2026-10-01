@@ -48,3 +48,12 @@ On a disposable Linux Docker host: run `scripts/start.sh`, complete setup, conne
 Automated verification covers PostgreSQL-backed account/repository lifecycle, credentials and snapshots encrypted at rest, role restrictions, stale edits/executions, deployment snapshot handoff and shared project locks, provider signature validation, concurrent delivery deduplication, secret rotation and owner revocation. An actual Git client fetches from a local HTTPS smart-Git server with Basic authentication and custom CA trust, including commit pins and failed credentials. Browser tests cover multiple accounts/server addresses/repositories, editing, queued sync/cancellation, one-time webhook setup, hidden stored tokens and responsive layout. Go tests/vet, frontend build and Windows/Linux server builds are checked.
 
 These tests use disposable databases, local Git repositories and API/Compose fixtures. Live Git provider delivery, real private-provider authorization and Git-backed Docker workloads remain pending user deployment testing; follow GIT.md.
+
+## Multi-server agent module — 2026-10-01
+
+- PostgreSQL tests: distinct identities, reusable-key use limits under concurrent enrollment, transactional rollback, secret hashing/non-disclosure, tag edits, endpoint spoof prevention, role restrictions, expiry, renewal overlap, revocation and cascading identity deletion.
+- Protocol tests: signature tampering/replay rejection, cross-host routing isolation, response ordering, streaming Docker output, Compose snapshot delegation/progress/error propagation and canceled leases.
+- Actual outbound agent client over an `httptest` HTTPS Core: enroll, save/reload identity, remove onboarding secret and execute negotiated Docker API requests through a mock engine.
+- Browser: create a key, enroll two hosts with valid CSRs, edit/search tags, revoke a key/server, and verify responsive desktop/mobile layouts alongside the existing smoke suite. Screenshots: `screenshots/servers.png` and `screenshots/servers-mobile.png`.
+- Validation: `go test ./...` with PostgreSQL, `go vet ./...`, TypeScript/Vite production build and Linux amd64/arm64 agent cross-compilation. Race checks remain configured in Linux CI; this Windows environment lacks a race-compatible C compiler.
+- Not verified: live Linux systemd installation, Docker/Compose/Git execution on real hosts, NAT/proxy interruption, timed leaf renewal, long-term/root CA migration, Podman compatibility. These remain explicit checklist acceptance gates.

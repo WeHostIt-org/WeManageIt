@@ -1,0 +1,387 @@
+// Package agent implements the Linux host's outbound connection to Core.
+package agent
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/stacks"
+)
+
+type Config struct{ Core, Name, KeyFile, StateFile, Socket, CAFile string }
+type storedIdentity struct {
+	Core string
+	agentprotocol.Identity
+}
+type Client struct {
+	config   Config
+	http     *http.Client
+	docker   *http.Client
+	mu       sync.RWMutex
+	identity agentprotocol.Identity
+}
+
+func New(config Config) (*Client, error) {
+	u, err := url.Parse(config.Core)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		return nil, errors.New("Core must be an HTTPS origin")
+	}
+	if !filepath.IsAbs(config.Socket) || !filepath.IsAbs(config.StateFile) {
+		return nil, errors.New("Socket and identity file must be absolute paths")
+	}
+	config.Core = strings.TrimRight(config.Core, "/")
+	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
+	if config.CAFile != "" {
+		pem, err := os.ReadFile(config.CAFile)
+		if err != nil {
+			return nil, err
+		}
+		pool, err := x509.SystemCertPool()
+		if err != nil {
+			pool = x509.NewCertPool()
+		}
+		if !pool.AppendCertsFromPEM(pem) {
+			return nil, errors.New("Invalid Core CA file")
+		}
+		tlsConfig.RootCAs = pool
+	}
+	c := &Client{config: config, http: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: tlsConfig}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, docker: &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", config.Socket)
+	}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	raw, err := os.ReadFile(config.StateFile)
+	if err == nil {
+		var saved storedIdentity
+		if json.Unmarshal(raw, &saved) != nil || saved.Core != config.Core {
+			return nil, errors.New("Identity belongs to another Core or is invalid")
+		}
+		if _, err = privateKey(saved.Identity); err != nil {
+			return nil, err
+		}
+		c.identity = saved.Identity
+	} else if !os.IsNotExist(err) {
+		return nil, err
+	}
+	return c, nil
+}
+func privateKey(identity agentprotocol.Identity) (ed25519.PrivateKey, error) {
+	raw, err := base64.StdEncoding.DecodeString(identity.PrivateKey)
+	if err != nil || len(raw) != ed25519.PrivateKeySize {
+		return nil, errors.New("Invalid agent private key")
+	}
+	certDER, err := base64.StdEncoding.DecodeString(identity.Certificate)
+	if err != nil {
+		return nil, err
+	}
+	cert, err := x509.ParseCertificate(certDER)
+	if err != nil {
+		return nil, err
+	}
+	pub, ok := cert.PublicKey.(ed25519.PublicKey)
+	key := ed25519.PrivateKey(raw)
+	if !ok || !bytes.Equal(pub, key.Public().(ed25519.PublicKey)) || cert.Subject.CommonName != identity.ID {
+		return nil, errors.New("Agent identity does not match its private key")
+	}
+	return key, nil
+}
+func makeCSR() (string, ed25519.PrivateKey, error) {
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return "", nil, err
+	}
+	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{}, key)
+	return base64.StdEncoding.EncodeToString(der), key, err
+}
+func (c *Client) save(identity agentprotocol.Identity) error {
+	if _, err := privateKey(identity); err != nil {
+		return err
+	}
+	dir := filepath.Dir(c.config.StateFile)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(storedIdentity{c.config.Core, identity})
+	if err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(dir, ".identity-*")
+	if err != nil {
+		return err
+	}
+	temp := file.Name()
+	defer os.Remove(temp)
+	if err = file.Chmod(0600); err == nil {
+		_, err = file.Write(raw)
+	}
+	if err == nil {
+		err = file.Sync()
+	}
+	closeErr := file.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if err = os.Rename(temp, c.config.StateFile); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	c.identity = identity
+	c.mu.Unlock()
+	return nil
+}
+func (c *Client) post(ctx context.Context, path string, in, out any, signed bool) (int, error) {
+	body, err := json.Marshal(in)
+	if err != nil {
+		return 0, err
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", c.config.Core+"/agent/v1/"+path, bytes.NewReader(body))
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if signed {
+		c.mu.RLock()
+		identity := c.identity
+		c.mu.RUnlock()
+		key, err := privateKey(identity)
+		if err != nil {
+			return 0, err
+		}
+		agentprotocol.Sign(req, body, identity.Certificate, key)
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		return res.StatusCode, fmt.Errorf("Core rejected %s (HTTP %d)", path, res.StatusCode)
+	}
+	if out != nil && res.StatusCode != 204 {
+		err = json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(out)
+	}
+	return res.StatusCode, err
+}
+func (c *Client) enroll(ctx context.Context) error {
+	raw, err := os.ReadFile(c.config.KeyFile)
+	if err != nil {
+		return fmt.Errorf("read enrollment key file: %w", err)
+	}
+	csr, key, err := makeCSR()
+	if err != nil {
+		return err
+	}
+	var identity agentprotocol.Identity
+	_, err = c.post(ctx, "enroll", agentprotocol.Enrollment{Key: strings.TrimSpace(string(raw)), Name: c.config.Name, CSR: csr}, &identity, false)
+	if err != nil {
+		return err
+	}
+	identity.PrivateKey = base64.StdEncoding.EncodeToString(key)
+	if err = c.save(identity); err != nil {
+		return fmt.Errorf("enrolled but could not persist identity: %w; revoke this server in Core before enrolling again", err)
+	}
+	return nil
+}
+func (c *Client) renew(ctx context.Context) error {
+	c.mu.RLock()
+	encoded := c.identity.Certificate
+	c.mu.RUnlock()
+	der, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return err
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		return err
+	}
+	if time.Until(cert.NotAfter) > 7*24*time.Hour {
+		return nil
+	}
+	csr, key, err := makeCSR()
+	if err != nil {
+		return err
+	}
+	var identity agentprotocol.Identity
+	if _, err = c.post(ctx, "renew", struct{ CSR string }{csr}, &identity, true); err != nil {
+		return err
+	}
+	identity.PrivateKey = base64.StdEncoding.EncodeToString(key)
+	return c.save(identity)
+}
+func (c *Client) Run(ctx context.Context) error {
+	if c.identity.ID == "" {
+		if err := c.enroll(ctx); err != nil {
+			return err
+		}
+		log.Print("Server enrolled; identity saved")
+	}
+	slots := make(chan struct{}, 4)
+	var workers sync.WaitGroup
+	defer workers.Wait()
+	retry := time.Second
+	for ctx.Err() == nil {
+		if err := c.renew(ctx); err != nil {
+			log.Printf("Certificate renewal: %v", err)
+		}
+		select {
+		case slots <- struct{}{}:
+		case <-ctx.Done():
+			return nil
+		}
+		var task agentprotocol.Task
+		status, err := c.post(ctx, "poll", struct{}{}, &task, true)
+		if err != nil {
+			<-slots
+			if ctx.Err() != nil {
+				return nil
+			}
+			log.Printf("Agent connection: %v", err)
+			select {
+			case <-time.After(retry):
+			case <-ctx.Done():
+				return nil
+			}
+			if retry < 30*time.Second {
+				retry *= 2
+			}
+			continue
+		}
+		retry = time.Second
+		if status == 204 {
+			<-slots
+			continue
+		}
+		workers.Add(1)
+		go func() { defer workers.Done(); defer func() { <-slots }(); c.execute(ctx, task) }()
+	}
+	return nil
+}
+
+type resultWriter struct {
+	c        *Client
+	ctx      context.Context
+	id       string
+	sequence int
+	status   int
+	header   http.Header
+	mu       sync.Mutex
+}
+
+func (w *resultWriter) send(body []byte, done bool, operationErr error) error {
+	result := agentprotocol.Result{ID: w.id, Sequence: w.sequence, Status: w.status, Header: w.header, Body: body, Done: done}
+	if operationErr != nil {
+		result.Error = operationErr.Error()
+	}
+	_, err := w.c.post(w.ctx, "result", result, nil, true)
+	if err == nil {
+		w.sequence++
+	}
+	return err
+}
+func (w *resultWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	written := 0
+	for len(p) > 0 {
+		n := len(p)
+		if n > 64<<10 {
+			n = 64 << 10
+		}
+		if err := w.send(p[:n], false, nil); err != nil {
+			return written, err
+		}
+		written += n
+		p = p[n:]
+	}
+	return written, nil
+}
+func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
+	deadline := task.Deadline
+	if deadline.IsZero() || time.Until(deadline) > 2*time.Hour {
+		deadline = time.Now().Add(2 * time.Hour)
+	}
+	ctx, cancel := context.WithDeadline(parent, deadline)
+	defer cancel()
+	// No replay after reconnect. Losing the Core lease cancels the local client;
+	// an engine mutation already accepted by Docker may still finish.
+	go func() {
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				leaseCtx, stop := context.WithTimeout(ctx, 5*time.Second)
+				_, err := c.post(leaseCtx, "lease", struct{ ID string }{task.ID}, nil, true)
+				stop()
+				if err != nil {
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	out := &resultWriter{c: c, ctx: ctx, id: task.ID, status: 200, header: http.Header{}}
+	var err error
+	switch task.Kind {
+	case "docker":
+		var target *url.URL
+		target, err = url.Parse(task.Path)
+		if err == nil && (target.IsAbs() || target.Host != "" || !strings.HasPrefix(task.Path, "/") || strings.HasPrefix(task.Path, "//")) {
+			err = errors.New("Invalid local engine path")
+		}
+		if err == nil {
+			var req *http.Request
+			req, err = http.NewRequestWithContext(ctx, task.Method, "http://docker"+task.Path, bytes.NewReader(task.Body))
+			if err == nil {
+				req.Header.Set("Content-Type", task.Header.Get("Content-Type"))
+				var res *http.Response
+				res, err = c.docker.Do(req)
+				if err == nil {
+					out.status = res.StatusCode
+					out.header.Set("Content-Type", res.Header.Get("Content-Type"))
+					err = out.send(nil, false, nil)
+					if err == nil {
+						_, err = io.Copy(out, res.Body)
+					}
+					res.Body.Close()
+				}
+			}
+		}
+	case "compose":
+		if len(task.Definition) > 1<<20 {
+			err = errors.New("Compose definition too large")
+		} else {
+			err = (&stacks.Module{}).ExecuteDefinition(ctx, task.Action, task.Project, task.Definition, environments.Environment{Endpoint: "unix://" + c.config.Socket}, nil, out)
+		}
+	default:
+		err = errors.New("Unknown agent operation")
+	}
+	out.mu.Lock()
+	defer out.mu.Unlock()
+	if sendErr := out.send(nil, true, err); sendErr != nil && ctx.Err() == nil {
+		log.Printf("Operation response interrupted: %v", sendErr)
+	}
+}

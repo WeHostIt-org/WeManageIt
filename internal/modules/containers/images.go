@@ -49,7 +49,7 @@ func (m *Module) executePull(ctx context.Context, raw json.RawMessage, output io
 		return errors.New("Invalid saved image execution")
 	}
 	fmt.Fprintf(output, "Connecting to %s to pull %s.\n", in.Environment.Name, in.Image)
-	e, err := NewEngine(ctx, in.Environment, in.TLS)
+	e, err := NewEngine(ctx, in.Environment, in.TLS, m.agentTransport())
 	if err != nil {
 		return err
 	}

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"wemanageit/internal/modules/agents"
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
@@ -37,6 +38,13 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	a.Register(public)
 	a.RegisterUsers(private)
 	env := &environments.Module{DB: db, Vault: vault}
+	agentModule, err := agents.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	agentModule.Register(private, public)
+	env.AgentTransport = agentModule
+	env.AgentCompose = agentModule.Compose
 	env.Register(private)
 	(&containers.Module{DB: db, Environments: env, Jobs: queue}).Register(private)
 	stackModule := &stacks.Module{DB: db, Vault: vault, Environments: env, Jobs: queue}

@@ -1,4 +1,5 @@
 import { chromium } from "@playwright/test";
+import { generateKeyPairSync, sign } from "node:crypto";
 import assert from "node:assert/strict";
 import path from "node:path";
 
@@ -53,6 +54,127 @@ try {
   await page.getByLabel("Environment name").fill("Renamed engine");
   await page.getByRole("button", { name: "Save environment" }).click();
   await page.getByRole("heading", { name: "Renamed engine" }).waitFor();
+  await page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("button", { name: "Servers", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Create onboarding key", exact: true })
+    .click();
+  await page.getByLabel("Key name", { exact: true }).fill("Fleet onboarding");
+  await page.getByLabel("Default tags").fill("production, toronto");
+  await page.getByLabel("Maximum enrolments").fill("2");
+  await page.getByRole("button", { name: "Create key", exact: true }).click();
+  const enrollmentKey = await page
+    .getByLabel("Onboarding key", { exact: true })
+    .inputValue();
+  assert.equal(enrollmentKey.length, 43);
+  await page.getByRole("button", { name: "I saved the key" }).click();
+  // Generate an Ed25519 PKCS#10 CSR, without persisting a private test key.
+  const der = (tag, b) =>
+    Buffer.concat([
+      Buffer.from(b.length < 128 ? [tag, b.length] : [tag, 0x81, b.length]),
+      b,
+    ]);
+  const csr = () => {
+    const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+    const info = der(
+      0x30,
+      Buffer.concat([
+        Buffer.from("0201003000", "hex"),
+        publicKey.export({ format: "der", type: "spki" }),
+        Buffer.from("a000", "hex"),
+      ]),
+    );
+    return der(
+      0x30,
+      Buffer.concat([
+        info,
+        Buffer.from("300506032b6570", "hex"),
+        der(3, Buffer.concat([Buffer.from([0]), sign(null, info, privateKey)])),
+      ]),
+    ).toString("base64");
+  };
+  for (const name of ["Toronto host", "London host"]) {
+    const response = await context.request.post(base + "/agent/v1/enroll", {
+      data: { Key: enrollmentKey, Name: name, CSR: csr() },
+    });
+    assert.equal(response.status(), 201, await response.text());
+  }
+  await page
+    .getByRole("button", { name: "Refresh servers", exact: true })
+    .click();
+  await page
+    .getByRole("heading", { name: "Toronto host", exact: true })
+    .waitFor();
+  await page.getByRole("button", { name: "Edit server Toronto host" }).click();
+  await page
+    .getByLabel("Server name", { exact: true })
+    .fill("Toronto production");
+  await page.getByLabel("Tags", { exact: true }).fill("production, canada");
+  await page.getByRole("button", { name: "Save server", exact: true }).click();
+  await page
+    .getByRole("heading", { name: "Toronto production", exact: true })
+    .waitFor();
+  await page.getByLabel("Find a server").fill("canada");
+  assert.equal(
+    await page
+      .getByRole("heading", { name: "London host", exact: true })
+      .count(),
+    0,
+  );
+  await page.getByLabel("Find a server").fill("");
+  if (process.env.WMI_SCREENSHOT_DIR)
+    await page.screenshot({
+      path: path.join(process.env.WMI_SCREENSHOT_DIR, "servers.png"),
+      fullPage: true,
+    });
+  await page.getByRole("button", { name: "Revoke key", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Revoke key", exact: true })
+    .click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  const hostCard = page.locator("article").filter({
+    has: page.getByRole("heading", { name: "London host", exact: true }),
+  });
+  await hostCard.getByRole("button", { name: "Revoke", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Revoke server", exact: true })
+    .click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await hostCard.getByText("Revoked", { exact: true }).waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(
+    () => document.querySelector(".sidebar").getBoundingClientRect().right <= 0,
+  );
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    "Server mobile layout overflow",
+  );
+  if (process.env.WMI_SCREENSHOT_DIR)
+    await page.screenshot({
+      path: path.join(process.env.WMI_SCREENSHOT_DIR, "servers-mobile.png"),
+      fullPage: true,
+    });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const enrolled = await (
+    await context.request.get(base + "/api/agents")
+  ).json();
+  for (const host of enrolled) {
+    const removed = await context.request.delete(
+      base + "/api/environments/" + host.id,
+      { headers: { "X-WMI-Request": "1" } },
+    );
+    assert.equal(removed.status(), 200);
+  }
+  await page.reload();
+  await page
+    .getByRole("heading", { name: "A little more in control." })
+    .waitFor();
+
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", { name: "Executions", exact: true })
@@ -527,7 +649,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Browser smoke passed: setup, environment CRUD, Compose save/forget, Git accounts/repositories/webhook setup and queued sync, container create/cancel and editor replacement/conflict checks, persistent executions after reload, queue pause/resume, cancellation, settings, users, audit, mobile layout, sign-out, viewer authorization.",
+    "Browser smoke passed: server enrollment/key/tag/revocation workflows and mobile layout, setup, environment CRUD, Compose save/forget, Git accounts/repositories/webhook setup and queued sync, container create/cancel and editor replacement/conflict checks, persistent executions after reload, queue pause/resume, cancellation, settings, users, audit, mobile layout, sign-out, viewer authorization.",
   );
 } finally {
   await browser.close();

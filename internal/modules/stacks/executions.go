@@ -71,6 +71,12 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return errors.New("Invalid saved Compose execution")
 	}
+	if strings.HasPrefix(in.Environment.Endpoint, "agent://") {
+		if m.Environments == nil || m.Environments.AgentCompose == nil {
+			return errors.New("Agent transport unavailable")
+		}
+		return m.Environments.AgentCompose(ctx, strings.TrimPrefix(in.Environment.Endpoint, "agent://"), in.Action, in.Name, in.Definition, output)
+	}
 	args, err := composeArgs(in.Action)
 	if err != nil {
 		return err

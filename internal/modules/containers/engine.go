@@ -21,10 +21,17 @@ type Engine struct {
 	Prefix string
 }
 
-func NewEngine(ctx context.Context, e environments.Environment, c *environments.TLSCredentials) (*Engine, error) {
+func NewEngine(ctx context.Context, e environments.Environment, c *environments.TLSCredentials, agents ...http.RoundTripper) (*Engine, error) {
 	transport := &http.Transport{ResponseHeaderTimeout: 20 * time.Second}
 	base := strings.TrimRight(e.Endpoint, "/")
-	if strings.HasPrefix(e.Endpoint, "unix:") {
+	var roundTripper http.RoundTripper = transport
+	if strings.HasPrefix(e.Endpoint, "agent://") {
+		if len(agents) == 0 || agents[0] == nil {
+			return nil, fmt.Errorf("Agent transport unavailable")
+		}
+		roundTripper = agents[0]
+		base = "http://" + strings.TrimPrefix(e.Endpoint, "agent://")
+	} else if strings.HasPrefix(e.Endpoint, "unix:") {
 		socket := strings.TrimPrefix(e.Endpoint, "unix://")
 		transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", socket)
@@ -40,7 +47,7 @@ func NewEngine(ctx context.Context, e environments.Environment, c *environments.
 		}
 		transport.TLSClientConfig = cfg
 	}
-	client := &http.Client{Transport: transport, Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := &http.Client{Transport: roundTripper, Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	engine := &Engine{HTTP: client, Base: base}
 	var version struct {
 		APIVersion string `json:"ApiVersion"`
@@ -119,4 +126,11 @@ func DecodeLogs(b []byte) string {
 	}
 	out.Write(b)
 	return out.String()
+}
+
+func (m *Module) agentTransport() http.RoundTripper {
+	if m.Environments == nil {
+		return nil
+	}
+	return m.Environments.AgentTransport
 }

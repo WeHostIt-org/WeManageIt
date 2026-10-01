@@ -1,0 +1,58 @@
+# Multi-server management
+
+The **Servers** screen manages Linux hosts that connect outbound to Core over HTTPS. Each enrolment creates an environment, so existing container operations, image pulls, container deployments, Compose and Git deployments use the selected server. There is no configured host-count limit. Names must be unique; tags can be edited and searched. All users see inventory; only administrators manage identities and onboarding keys.
+
+## Linux installation
+
+1. Expose Core through a trusted HTTPS reverse proxy. Forward `/agent/v1/` unchanged, preserve Host and allow requests of at least 35 seconds. Do not put a browser-only login challenge on agent routes. No inbound port is needed on managed hosts. Both machines need accurate system clocks.
+2. Install Docker Engine and its Compose plugin on the host. Build with Go 1.26+:
+
+   ```sh
+   CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o wemanageit-agent ./cmd/agent
+   # Use GOARCH=arm64 for ARM64 Linux.
+   ```
+
+   The GitLab `agent-build` job also produces both binaries and SHA256 checksums. Install the matching binary at `/usr/local/bin/wemanageit-agent`, mode 0755.
+3. In **Servers → Create onboarding key**, choose default tags, expiry (1–365 days) and maximum enrolments (0 means unlimited). The secret appears once. Place it in `/etc/wemanageit/enrollment.key`, owned by the service user, mode 0600. Do not pass secrets on the command line.
+4. Create `/etc/wemanageit/agent.env`, mode 0600:
+
+   ```ini
+   WMI_CORE=https://manage.example.org
+   WMI_NAME=production-toronto-01
+   ```
+
+5. Install `deploy/wemanageit-agent.service` in `/etc/systemd/system/`, then run:
+
+   ```sh
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now wemanageit-agent
+   sudo journalctl -u wemanageit-agent -f
+   ```
+
+6. Wait for the server to appear online, then open its containers. Remove the host's copy of the enrollment key after success; retain the reusable key securely if needed for other hosts.
+
+For a private HTTPS CA, add `-ca /etc/wemanageit/core-ca.pem` to ExecStart in a systemd override (clear ExecStart first). TLS verification cannot be disabled. This CA establishes trust in Core's HTTPS certificate, separate from the agent identity CA.
+
+The service runs as root to control Docker. Socket access grants host-level control regardless of Unix account name. Agent-host Compose jobs invoke the installed `docker compose` plugin. Existing single-file, image-based Compose restrictions apply; bind paths refer to that host.
+
+## Identity lifecycle
+
+- Hosts generate distinct Ed25519 keys and send CSRs with the onboarding key. Core issues 30-day certificates. Onboarding secrets are stored only as SHA256 hashes; default tags, expiry and usage counts stay visible.
+- The agent automatically rotates its key and certificate when fewer than seven days remain; old certificates overlap for 15 minutes. The identity file `/var/lib/wemanageit-agent/identity.json` is atomically persisted with mode 0600 and bound to the Core address. Persist it; do not clone it between hosts. Core's CA key is encrypted in PostgreSQL with the existing master key. Back up these identities, database and master key securely.
+- Key revocation prevents new enrolments without disconnecting existing hosts. Server revocation rejects certificates and cancels active requests; workloads keep running. It is irreversible. To reconnect, stop the agent, back up and remove its active identity file, and enrol under a new unique name. Reassign saved stack/Git targets as needed, then forget the old environment after removing its references.
+- If an initial enrolment response is lost, inspect Servers before retrying; a server record may already exist. Revoke/forget it before fresh enrolment. Duplicate names and failed transactions do not consume key uses.
+- Hosts offline past certificate expiry need fresh enrolment. The signing CA lasts ten years; root CA replacement requires an operator migration and re-enrolment. Automatic rotation covers agent leaf keys/certificates, not the root.
+
+## Protocol and limits
+
+Requests carry certificate-verified signatures over method, path, timestamp, nonce and body hash inside verified HTTPS. This is application-level certificate authentication, not TLS-layer mutual authentication at the proxy. Replay nonces persist across Core restarts. Agent routes need no browser session or CSRF header; every route except enrolment requires a valid signature. Do not log enrollment bodies or identity headers at the proxy.
+
+Long polls last up to 20 seconds. Online means an authenticated request within 60 seconds, not necessarily a healthy Docker engine. Agents execute up to four requests concurrently; Core bounds outstanding work to 16 per host. Output streams in bounded chunks. Existing job timeouts apply, capped at two hours. Core cancels requests after heartbeat expiry; agents check leases every five seconds and cancel local clients if Core disappears. Engine mutations already accepted can still finish: inspect before retrying.
+
+Use one Core replica. Pending jobs persist, but active agent requests are in memory and never replayed after disconnect or restart. Existing job recovery reports interrupted work. This is not HA or exactly-once execution. Revocation/deleting an agent environment invalidates access even for old job snapshots.
+
+The adapter requires Docker API 1.41–1.47. `-socket /absolute/path.sock` can target another Docker-compatible local socket, including Podman for evaluation, but advertised API versions/features may be incompatible. Compose also requires a Docker-compatible `docker compose` executable. Podman parity remains unverified; no full Podman-support claim is made.
+
+## Live acceptance
+
+Before production, verify Linux amd64/arm64 installation, Docker create/redeploy/pull/logs, Compose and Git deployments on two real hosts, NAT/proxy reconnect, Core restart during work, timed renewal and any desired Podman configuration. Automated tests use a mock Docker engine. Host metric history and alerting are separate future modules.
