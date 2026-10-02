@@ -1,104 +1,24 @@
-# Feature acceptance checklist
+# Remaining feature checklist
 
-This preserves every feature from the supplied brief. Original WMI checkboxes represent full acceptance, including live-runtime verification, not merely code presence. The implemented subset is described in README.md; unchecked items can be partly implemented. No full-parity claim is made. Additional requested modules have their own scoped acceptance items below.
+This file lists work still to implement and deployment checks still to perform. Completed implementations have been removed, including their duplicates in the source feature lists. Existing WMI IDs are preserved, so gaps are intentional. Partially implemented requirements describe the remaining work where practical. Product names below identify the source requirements; they do not imply upstream protocol compatibility.
 
-## Jobs & Executions — completed
+Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), and [Authentication](AUTHENTICATION.md). Git history retains the original checklist and completed acceptance items.
 
-Requested foundational module, implemented and verified on 2026-09-28. Evidence: [JOBS.md](JOBS.md), [VERIFICATION.md](VERIFICATION.md), PostgreSQL integration tests, CLI/HTTPS fixtures, and browser smoke tests. These checks cover the execution system; they do not claim live Docker deployment verification or completion of future workflow/agent/build modules.
+## Deployment verification still required
 
-- [x] JE-001 — Persist jobs and pending/running/succeeded/failed/cancelled states in PostgreSQL.
-- [x] JE-002 — Run accepted work independently of the submitting browser request.
-- [x] JE-003 — Queue Compose validate/deploy/start/stop/down and public image pulls through the execution system.
-- [x] JE-004 — Save bounded encrypted progress output, timestamps, actor, and paginated execution history; show these in the UI.
-- [x] JE-005 — Cancel pending jobs and request cancellation of running handlers, keeping resource locks until finalization.
-- [x] JE-006 — Reject overlapping queued/running operations on the same execution resource with a database-enforced lock.
-- [x] JE-007 — Resume pending work after restart; mark interrupted running work failed, retain saved progress, and never replay it automatically.
-- [x] JE-008 — Enforce administrator access, recheck the submitting account before execution, and audit job transitions transactionally.
-- [x] JE-009 — Configure concurrency, execution deadlines, and queue pause/resume in the UI.
-- [x] JE-010 — Test database races/recovery, permissions, cancellation, handler integration, browser reload persistence, and backward compatibility with existing modules.
+Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
 - [ ] RELEASE-GATE — Verify the complete deployment against a live Docker engine and real Compose workloads. No Docker daemon was available locally.
-
-
-## Container Create, Edit & Redeploy — implementation complete
-
-Implemented on 2026-09-29. Scoped checks use Go/Docker API fixtures, PostgreSQL integration tests and browser checks; live functionality will be verified during the user's deployment testing. See [CONTAINERS.md](CONTAINERS.md).
-
-- [x] CD-001 — Queue container creation with optional public-image pull and startup through Jobs & Executions.
-- [x] CD-002 — Configure restart policy, environment, TCP/UDP ports and host address, named/bind mounts, read-only storage, one existing network, labels and command arguments in the UI.
-- [x] CD-003 — Load and review existing standalone configuration with revision checks and explicit replacement confirmation.
-- [x] CD-004 — Preserve unedited advanced configuration and reuse existing anonymous/named volumes.
-- [x] CD-005 — Stage replacement, retain the original as a stopped backup with restart disabled, and report container identities in progress output.
-- [x] CD-006 — Attempt bounded recovery on handled failure/cancellation; surface manual recovery needs and preserve volumes.
-- [x] CD-007 — Exclude overlapping container deployments and direct lifecycle actions on the same endpoint within the single-server architecture.
-- [x] CD-008 — Enforce admin access, encrypted job snapshots, transactional job audits and stale-configuration rejection.
-- [x] CD-009 — Cover configuration preservation, recovery, cancellation, conflicts, permissions, encryption, UI creation/editing and mobile layout with automated tests.
 - [ ] CD-LIVE — Verify live Docker create/edit/redeploy, storage persistence, backup behavior, cancellation and recovery during deployment testing.
-
-These advance WMI-0016, WMI-0020, WMI-0025–0031 and WMI-0033. Original WMI acceptance boxes remain pending live-runtime verification and any broader requirement scope.
-
-## Git integration - implementation complete
-
-Implemented on 2026-09-29. Scoped automated checks cover the module; live-provider and Docker deployment acceptance remains for the user's deployment testing. See [GIT.md](GIT.md).
-
-- [x] GI-001 - Manage multiple repositories and named accounts across multiple HTTPS server addresses, with a selected account per repository.
-- [x] GI-002 - Encrypt access tokens and custom CA material; retain/rotate/clear credentials without exposing them in listing/edit responses.
-- [x] GI-003 - Scope credentials to the configured host/port/path, verify TLS and disallow URL credentials, insecure/file/SSH transport and redirects.
-- [x] GI-004 - Configure a branch or full commit pin and run cancellable Git sync through Jobs & Executions.
-- [x] GI-005 - Save the resolved commit and encrypted optional Compose-file snapshot; reject stale repository configurations.
-- [x] GI-006 - Deploy a fetched single-file Compose snapshot to a selected environment/project using the shared Compose execution lock.
-- [x] GI-007 - Authenticate GitHub, GitLab, Gitea/Forgejo push webhooks, filter branches, ignore pinned/deleted branches and rotate per-repository secrets.
-- [x] GI-008 - Atomically deduplicate accepted deliveries with queue insertion; enforce administrator ownership and optional automatic deployment.
-- [x] GI-009 - Provide account/repository management, snapshots, execution progress, webhook setup and responsive UI.
-- [x] GI-010 - Test PostgreSQL/API behavior, actual authenticated HTTPS Git fetches, signatures, concurrency, cancellation, deployment handoff and browser workflows.
 - [ ] GI-LIVE - Verify real provider integrations and Git-backed Docker deployments in the deployed test environment.
-
-This advances WMI-0039, WMI-0049, WMI-0114 through WMI-0124, WMI-0132 through WMI-0134, WMI-0146 and related Git-backed stack requirements within the documented scope. Original full acceptance boxes remain pending live checks and broader provider/build/agent capabilities.
-
-## Multi-server management — implementation complete
-
-Implemented on 2026-10-01. Scoped automated checks cover the outbound agent module; deployment acceptance remains for real Linux/Docker hosts. See [AGENT-SETUP.md](AGENT-SETUP.md).
-
-- [x] MS-001 — Enrol multiple Linux hosts over outbound HTTPS without inbound host ports or a configured host-count limit.
-- [x] MS-002 — Manage reusable onboarding keys with default tags, expiry, transactional use limits, one-time secret display and revocation.
-- [x] MS-003 — Issue separate Ed25519 certificate identities, persist host keys, rotate leaf keys/certificates automatically and revoke server access.
-- [x] MS-004 — Verify request signatures, expiry and persisted replay nonces inside verified HTTPS; encrypt the Core CA key at rest.
-- [x] MS-005 — Display online/offline/revoked servers, timestamps, names and searchable/editable tags with server-enforced role checks.
-- [x] MS-006 — Route existing Docker and Compose/Git deployment workflows through the selected agent with bounded streaming, concurrency and cancellation.
-- [x] MS-007 — Provide Linux amd64/arm64 builds, a systemd service and installation/recovery documentation.
-- [x] MS-008 — Test outbound TLS enrolment, identity persistence, concurrent key limits, renewal/revocation, routing, streaming failures, permissions and desktop/mobile browser workflows.
 - [ ] MS-LIVE — Verify two real Linux hosts, live Docker/Compose/Git operations, NAT/proxy reconnect, restart recovery and timed certificate renewal.
 - [ ] MS-PODMAN — Verify and extend Podman API/Compose compatibility; a configurable socket alone does not establish support.
-
-These advance WMI-0001–0006 with a WeManageIt-native agent, not the upstream Periphery protocol. Original acceptance boxes retain their live-runtime gates. Automatic PKI rotation covers leaf identities; ten-year root CA replacement is an operator migration.
-
-## Authentication and Authentication / SSO — implementation complete
-
-Implemented on 2026-10-01 for both requested sections (WMI-0250–0260 and WMI-0555–0561). See [AUTHENTICATION.md](AUTHENTICATION.md) for configuration, supported protocols and deployment acceptance.
-
-- [x] AU-001 — Local password authentication, registration policy and administrator approval/disablement.
-- [x] AU-002 — GitHub OAuth, Google and generic/self-hosted OIDC with encrypted client credentials, PKCE, state and nonce validation.
-- [x] AU-003 — Explicitly link multiple primary login methods to one account without automatic email matching.
-- [x] AU-004 — TOTP and verified WebAuthn passkeys as second factors, with one-time recovery codes.
-- [x] AU-005 — Expiring, revocable, hashed API keys with permissions capped by account and key roles.
-- [x] AU-006 — Verified LDAPS authentication for LDAP/Active Directory, configurable immutable identities and explicit account linking.
-- [x] AU-007 — Manual and scheduled directory synchronization, provisioning and disablement with approval and last-administrator safeguards.
-- [x] AU-008 — Provider templates and centralized enterprise authentication without a licensing gate.
-- [x] AU-009 — PostgreSQL/OIDC/LDAPS integration tests and desktop/mobile browser workflows, including virtual passkey ceremonies.
 - [ ] AU-LIVE — Verify real OAuth/OIDC providers, LDAP/AD synchronization, physical/platform passkeys and HTTPS deployment/recovery.
 
-Original WMI full-acceptance boxes remain pending the live checks above; the requested implementation is checked off here.
-
-## Komodo — comprehensive feature list
+## Komodo — remaining features
 
 ### Multi-server management
-- [ ] WMI-0001 — Connect an unlimited number of Linux servers through the lightweight **Periphery** agent.
-- [ ] WMI-0002 — Central Core server provides the web UI and API.
-- [ ] WMI-0003 — Servers can be organized using tags.
-- [ ] WMI-0004 — Periphery can connect outbound toward Core, useful when the managed host is behind NAT/firewalls.
-- [ ] WMI-0005 — Automatic Core↔Periphery PKI authentication with generated keys and rotation.
-- [ ] WMI-0006 — Reusable onboarding keys simplify adding new servers.
-- [ ] WMI-0007 — Docker is the primary engine; Podman can also be used through Docker-compatible command aliasing.
+- [ ] WMI-0007 — Verify and extend Podman compatibility (Docker management is implemented).
 
 ### Host/server monitoring
 - [ ] WMI-0008 — CPU monitoring.
@@ -108,37 +28,16 @@ Original WMI full-acceptance boxes remain pending the live checks above; the req
 - [ ] WMI-0012 — Configurable retention/pruning of historical statistics.
 - [ ] WMI-0013 — Per-server warning and critical alert thresholds.
 - [ ] WMI-0014 — Top-level statistics view with multi-server charts.
-- [ ] WMI-0015 — Server online/offline state monitoring.
 
 ### Docker container management
-- [ ] WMI-0016 — Create containers through Komodo **Deployment** resources.
-- [ ] WMI-0017 — Start containers.
-- [ ] WMI-0018 — Stop containers.
-- [ ] WMI-0019 — Remove containers.
-- [ ] WMI-0020 — Redeploy containers.
-- [ ] WMI-0021 — View container state.
-- [ ] WMI-0022 — View container logs.
 - [ ] WMI-0023 — Exec into containers.
-- [ ] WMI-0024 — Inspect containers.
-- [ ] WMI-0025 — Configure restart policies.
-- [ ] WMI-0026 — Configure environment variables.
-- [ ] WMI-0027 — Configure port mappings.
-- [ ] WMI-0028 — Configure bind mounts/volumes.
-- [ ] WMI-0029 — Configure Docker networks.
-- [ ] WMI-0030 — Configure labels.
-- [ ] WMI-0031 — Override container commands.
 - [ ] WMI-0032 — Pass arbitrary additional `docker run` arguments.
-- [ ] WMI-0033 — Deploy from a normal registry image.
 - [ ] WMI-0034 — Deploy directly from a Komodo Build resource.
 - [ ] WMI-0035 — Use private registry credentials.
 
 ### Docker Compose stack management
-- [ ] WMI-0036 — Create and deploy Compose stacks.
-- [ ] WMI-0037 — Edit Compose YAML directly in Komodo.
 - [ ] WMI-0038 — Deploy Compose files already stored on the host.
-- [ ] WMI-0039 — Deploy Compose projects from Git repositories.
 - [ ] WMI-0040 — Use more than one Compose file together with multiple `-f` files.
-- [ ] WMI-0041 — Set a custom Compose project name.
 - [ ] WMI-0042 — Define stack-level environment variables / `.env` contents.
 - [ ] WMI-0043 — Interpolate Komodo variables and secrets into Compose configuration.
 - [ ] WMI-0044 — Pass additional Compose CLI arguments.
@@ -146,7 +45,6 @@ Original WMI full-acceptance boxes remain pending the live checks above; the req
 - [ ] WMI-0046 — View individual services within stacks.
 - [ ] WMI-0047 — Deploy individual stack services.
 - [ ] WMI-0048 — Import/manage existing Compose projects by matching project name.
-- [ ] WMI-0049 — Automatically pull Git changes and redeploy through webhooks.
 
 ### Docker image update monitoring
 - [ ] WMI-0050 — Poll registries for changed image digests even when the tag is unchanged.
@@ -162,7 +60,7 @@ Original WMI full-acceptance boxes remain pending the live checks above; the req
 - [ ] WMI-0058 — View/manage Docker images.
 - [ ] WMI-0059 — View/manage Docker networks.
 - [ ] WMI-0060 — View/manage Docker volumes.
-- [ ] WMI-0061 — Search and paginate large container/resource inventories.
+- [ ] WMI-0061 — Add pagination for large container/resource inventories (container search is implemented).
 - [ ] WMI-0062 — Server-side sorting for large installations.
 
 ### Docker Swarm management
@@ -224,19 +122,6 @@ Original WMI full-acceptance boxes remain pending the live checks above; the req
 - [ ] WMI-0112 — Credentials can be consumed by Builds, Deployments and Stacks.
 - [ ] WMI-0113 — Tokens configured in files cannot be retrieved through the UI/API.
 
-### Git provider integration
-- [ ] WMI-0114 — GitHub.
-- [ ] WMI-0115 — GitLab.
-- [ ] WMI-0116 — Bitbucket.
-- [ ] WMI-0117 — Gitea.
-- [ ] WMI-0118 — Forgejo.
-- [ ] WMI-0119 — Other Git providers supporting compatible HTTP/S cloning.
-- [ ] WMI-0120 — Private repositories through stored account/token credentials.
-- [ ] WMI-0121 — Branch selection.
-- [ ] WMI-0122 — Commit pinning.
-- [ ] WMI-0123 — Clone/pull repositories.
-- [ ] WMI-0124 — Git-based configuration/deployment workflows.
-
 ### Repository resources
 - [ ] WMI-0125 — Clone repositories onto managed servers.
 - [ ] WMI-0126 — Pull repository updates.
@@ -247,21 +132,15 @@ Original WMI full-acceptance boxes remain pending the live checks above; the req
 - [ ] WMI-0131 — Use repos for arbitrary automation, compilation or binary generation in addition to Docker images.
 
 ### Git webhooks / continuous deployment
-- [ ] WMI-0132 — GitHub-compatible signed webhooks.
-- [ ] WMI-0133 — GitLab-compatible token webhooks.
-- [ ] WMI-0134 — Gitea/Forgejo compatibility.
-- [ ] WMI-0135 — Branch filtering.
 - [ ] WMI-0136 — Trigger image Builds.
 - [ ] WMI-0137 — Trigger Repo pull.
 - [ ] WMI-0138 — Trigger Repo clone.
 - [ ] WMI-0139 — Trigger Repo build.
-- [ ] WMI-0140 — Trigger Stack deployment.
 - [ ] WMI-0141 — Trigger Stack refresh.
 - [ ] WMI-0142 — Trigger Resource Sync.
 - [ ] WMI-0143 — Trigger Resource Sync refresh.
 - [ ] WMI-0144 — Trigger Procedures.
 - [ ] WMI-0145 — Trigger Actions.
-- [ ] WMI-0146 — Auto-deploy stacks when Git changes.
 
 ### Declarative infrastructure configuration / GitOps
 - [ ] WMI-0147 — **Resource Sync** lets you define Komodo infrastructure in TOML.
@@ -359,17 +238,12 @@ Original WMI full-acceptance boxes remain pending the live checks above; the req
 - [ ] WMI-0225 — Community integrations include Discord, Telegram, ntfy, Gotify, Apprise and email.
 
 ### Audit trail
-- [ ] WMI-0226 — Records configuration changes.
-- [ ] WMI-0227 — Records operations/executions.
-- [ ] WMI-0228 — Records who performed an action.
-- [ ] WMI-0229 — Records when it happened.
-- [ ] WMI-0230 — Audit history is stored in the Core database.
+- [ ] WMI-0226 — Make configuration-change auditing comprehensive and transactional (best-effort activity history exists).
+- [ ] WMI-0227 — Extend transactional execution auditing beyond jobs to all operations.
 
 ### Granular RBAC
-- [ ] WMI-0231 — Users.
 - [ ] WMI-0232 — User groups.
 - [ ] WMI-0233 — Super Administrators.
-- [ ] WMI-0234 — Administrators.
 - [ ] WMI-0235 — Resource-specific permissions.
 - [ ] WMI-0236 — Resource-type-wide permissions.
 - [ ] WMI-0237 — Regex-based resource permissions.
@@ -383,30 +257,13 @@ Original WMI full-acceptance boxes remain pending the live checks above; the req
 - [ ] WMI-0245 — Control who may create servers.
 - [ ] WMI-0246 — Control who may create builds.
 - [ ] WMI-0247 — Default group permissions.
-- [ ] WMI-0248 — Users can be disabled without deleting them.
 - [ ] WMI-0249 — Optional transparent/read-access mode.
-
-### Authentication
-- [ ] WMI-0250 — Local username/password.
-- [ ] WMI-0251 — GitHub OAuth.
-- [ ] WMI-0252 — Google OAuth.
-- [ ] WMI-0253 — Generic OIDC.
-- [ ] WMI-0254 — Self-hosted OIDC providers are supported.
-- [ ] WMI-0255 — TOTP two-factor authentication.
-- [ ] WMI-0256 — Passkey/WebAuthn-based second factor.
-- [ ] WMI-0257 — Link multiple login methods to a single account.
-- [ ] WMI-0258 — API keys for programmatic access.
-- [ ] WMI-0259 — User registration can be enabled/disabled.
-- [ ] WMI-0260 — Administrators approve/enable users depending on configuration.
 
 ### API
 - [ ] WMI-0261 — Full REST-style/RPC HTTP API.
 - [ ] WMI-0262 — WebSocket API.
 - [ ] WMI-0263 — Full OpenAPI 3.x specification.
 - [ ] WMI-0264 — Interactive API documentation.
-- [ ] WMI-0265 — API authentication.
-- [ ] WMI-0266 — API-key support.
-- [ ] WMI-0267 — Most UI operations available programmatically.
 
 ### CLI
 - [ ] WMI-0268 — Dedicated `km` command.
@@ -449,7 +306,7 @@ Original WMI full-acceptance boxes remain pending the live checks above; the req
 - [ ] WMI-0299 — FerretDB backed by PostgreSQL for systems where current MongoDB is not suitable.
 
 ### Resource organization/UI
-- [ ] WMI-0300 — Resource tags.
+- [ ] WMI-0300 — Extend tags beyond servers/environments to other resource types.
 - [ ] WMI-0301 — Resource descriptions.
 - [ ] WMI-0302 — Quick links associated with resources.
 - [ ] WMI-0303 — Global/omni search.
@@ -457,85 +314,48 @@ Original WMI full-acceptance boxes remain pending the live checks above; the req
 - [ ] WMI-0305 — Pagination for very large installations.
 - [ ] WMI-0306 — Server-side sorting.
 - [ ] WMI-0307 — Dashboard health/status summaries.
-- [ ] WMI-0308 — Breadcrumb navigation.
 - [ ] WMI-0309 — Dark/high-contrast modern UI.
 
-## Portainer — comprehensive feature list
+## Portainer — remaining features
 
 ### Centralized multi-environment management
-- [ ] WMI-0310 — Manage multiple container environments from one Portainer Server.
-- [ ] WMI-0311 — Docker Standalone.
 - [ ] WMI-0312 — Docker Swarm.
 - [ ] WMI-0313 — Kubernetes.
 - [ ] WMI-0314 — Podman in supported configurations.
 - [ ] WMI-0315 — Azure Container Instances support.
 - [ ] WMI-0316 — Mix different environment types in the same UI.
-- [ ] WMI-0317 — Organize environments with tags/groups.
-- [ ] WMI-0318 — Central dashboard/inventory. [Portainer Docs](https://docs.portainer.io/?utm_source=chatgpt.com)
+- [ ] WMI-0317 — Add environment groups (environment tags are implemented).
 
 ### Multiple connection methods
-- [ ] WMI-0319 — Portainer Agent.
+- [ ] WMI-0319 — Add upstream Portainer Agent protocol compatibility, if required (WeManageIt-native outbound agents are implemented).
 - [ ] WMI-0320 — Edge Agent Standard.
 - [ ] WMI-0321 — Edge Agent Async.
-- [ ] WMI-0322 — Direct Docker API.
-- [ ] WMI-0323 — Local Docker socket.
 - [ ] WMI-0324 — Kubernetes Agent.
 - [ ] WMI-0325 — kubeconfig-based Kubernetes import.
 - [ ] WMI-0326 — Async Edge mode for intermittently connected or outbound-only environments. [Portainer Docs](https://docs.portainer.io/admin/environments/add/docker?utm_source=chatgpt.com)
 
 ### Docker container management
-- [ ] WMI-0327 — Create containers.
-- [ ] WMI-0328 — Start.
-- [ ] WMI-0329 — Stop.
-- [ ] WMI-0330 — Restart.
-- [ ] WMI-0331 — Pause/unpause.
 - [ ] WMI-0332 — Kill.
-- [ ] WMI-0333 — Remove.
-- [ ] WMI-0334 — Duplicate/edit containers.
-- [ ] WMI-0335 — Recreate containers.
-- [ ] WMI-0336 — Inspect container configuration.
-- [ ] WMI-0337 — View logs.
+- [ ] WMI-0334 — Add a duplicate-container workflow (editing/redeployment is implemented).
 - [ ] WMI-0338 — Live/interactive console access.
 - [ ] WMI-0339 — View container statistics.
-- [ ] WMI-0340 — Attach volumes.
-- [ ] WMI-0341 — Configure bind mounts.
-- [ ] WMI-0342 — Configure networks.
-- [ ] WMI-0343 — Map ports.
-- [ ] WMI-0344 — Configure environment variables.
-- [ ] WMI-0345 — Configure labels.
-- [ ] WMI-0346 — Configure restart policies.
-- [ ] WMI-0347 — Set commands/entrypoints.
 - [ ] WMI-0348 — Configure runtime/resource limits.
-- [ ] WMI-0349 — Pull images as part of deployment.
 
 ### Docker Compose / Stack management
-- [ ] WMI-0350 — Deploy stacks through the web editor.
 - [ ] WMI-0351 — Upload Compose definitions.
-- [ ] WMI-0352 — Deploy from Git.
 - [ ] WMI-0353 — Deploy using custom templates.
 - [ ] WMI-0354 — Environment variables.
 - [ ] WMI-0355 — `.env` support.
-- [ ] WMI-0356 — Stack lifecycle management.
 - [ ] WMI-0357 — Start/stop services.
-- [ ] WMI-0358 — Edit/update stack Compose configuration.
-- [ ] WMI-0359 — Remove stacks.
 - [ ] WMI-0360 — View services/containers belonging to stacks.
-- [ ] WMI-0361 — Git-backed stack synchronization.
-- [ ] WMI-0362 — Webhook-triggered deployment.
 - [ ] WMI-0363 — Relative-path support in Git-backed stacks where supported.
 - [ ] WMI-0364 — Multiple Compose/manifest files for applicable workflows. [Portainer Docs](https://docs.portainer.io/user/edge/stacks/add?utm_source=chatgpt.com)
 
 ### GitOps deployment
-- [ ] WMI-0365 — Deploy workloads from Git repositories.
 - [ ] WMI-0366 — Poll repositories periodically for changes.
-- [ ] WMI-0367 — Webhook-triggered updates.
-- [ ] WMI-0368 — Git credentials storage.
-- [ ] WMI-0369 — Branch/reference selection.
-- [ ] WMI-0370 — Path selection inside repository.
-- [ ] WMI-0371 — Git-based Docker stacks.
 - [ ] WMI-0372 — Git-based Kubernetes manifests.
 - [ ] WMI-0373 — Git-based Helm deployments.
-- [ ] WMI-0374 — Continuous synchronization/redeploy.
+- [ ] WMI-0374 — Add continuous reconciliation beyond webhook-triggered Git synchronization/redeployment.
 - [ ] WMI-0375 — BE: enhanced GitOps functionality.
 - [ ] WMI-0376 — BE: change windows limiting when changes can be applied.
 - [ ] WMI-0377 — BE: deployment governance/code-only deployment options.
@@ -543,7 +363,6 @@ Original WMI full-acceptance boxes remain pending the live checks above; the req
 
 ### Docker image management
 - [ ] WMI-0379 — Browse local images.
-- [ ] WMI-0380 — Pull images.
 - [ ] WMI-0381 — Remove images.
 - [ ] WMI-0382 — Inspect image details.
 - [ ] WMI-0383 — View image layers/history.
@@ -759,31 +578,22 @@ Original WMI full-acceptance boxes remain pending the live checks above; the req
 - [ ] WMI-0553 — Centralized user management.
 - [ ] WMI-0554 — BE: granular role-based access controls across resources/environments. [Portainer Docs](https://docs.portainer.io/admin/user/roles?utm_source=chatgpt.com)
 
-### Authentication / SSO
-- [ ] WMI-0555 — Local authentication.
-- [ ] WMI-0556 — OAuth/OIDC providers.
-- [ ] WMI-0557 — LDAP.
-- [ ] WMI-0558 — BE: Active Directory integration.
-- [ ] WMI-0559 — BE: automatic AD user synchronization.
-- [ ] WMI-0560 — BE: preconfigured SSO provider templates.
-- [ ] WMI-0561 — Centralized enterprise authentication options. [Portainer](https://www.portainer.io/features?utm_source=chatgpt.com)
-
 ### RBAC — Business Edition
 - [ ] WMI-0562 — Fine-grained roles.
 - [ ] WMI-0563 — Roles applied per environment.
-- [ ] WMI-0564 — Users and teams.
+- [ ] WMI-0564 — Add teams and team membership (individual users are implemented).
 - [ ] WMI-0565 — Environment Administrator.
-- [ ] WMI-0566 — Operator.
+- [ ] WMI-0566 — Add environment-scoped Operator roles (a workspace-wide operator role exists).
 - [ ] WMI-0567 — Helpdesk.
-- [ ] WMI-0568 — User roles.
+- [ ] WMI-0568 — Add environment-scoped user roles (workspace roles are implemented).
 - [ ] WMI-0569 — Same person can hold different roles on different environments.
 - [ ] WMI-0570 — Central RBAC over Docker/Kubernetes resources.
 - [ ] WMI-0571 — Kubernetes bindings generated/managed by Portainer. [Portainer Docs](https://docs.portainer.io/admin/user/roles?utm_source=chatgpt.com)
 
 ### Activity/audit logs — Business Edition
-- [ ] WMI-0572 — Authentication logging.
-- [ ] WMI-0573 — User activity logging.
-- [ ] WMI-0574 — Administrative activity trail.
+- [ ] WMI-0572 — Add comprehensive failed-authentication and rejected-authorization logging (successful sign-ins are recorded).
+- [ ] WMI-0573 — Extend activity logging to exhaustive user actions and failures.
+- [ ] WMI-0574 — Make the administrative audit trail comprehensive and tamper-evident.
 - [ ] WMI-0575 — Export logs externally.
 - [ ] WMI-0576 — Syslog/SIEM integration. [Portainer Docs](https://docs.portainer.io/admin/logs?utm_source=chatgpt.com)
 
@@ -881,19 +691,16 @@ Original WMI full-acceptance boxes remain pending the live checks above; the req
 - [ ] WMI-0645 — Disaster recovery workflows. [Portainer Learn](https://learn.portainer.io/?utm_source=chatgpt.com)
 
 ### Observability / day-2 operations
-- [ ] WMI-0646 — Container logs.
 - [ ] WMI-0647 — Pod logs.
 - [ ] WMI-0648 — Exec/console sessions.
 - [ ] WMI-0649 — Container statistics.
 - [ ] WMI-0650 — Kubernetes metrics.
-- [ ] WMI-0651 — Environment status.
 - [ ] WMI-0652 — Workload/application status.
 - [ ] WMI-0653 — New-image indicators.
 - [ ] WMI-0654 — Current enterprise product line includes integrated monitoring/alerting capabilities around Prometheus/Alertmanager. [Portainer Learn](https://learn.portainer.io/?utm_source=chatgpt.com)
 
 ### API
 - [ ] WMI-0655 — Portainer HTTP API.
-- [ ] WMI-0656 — Automate environment/container/stack administration.
 - [ ] WMI-0657 — Integrate Portainer into external systems.
 - [ ] WMI-0658 — Kubernetes API proxy functionality.
 - [ ] WMI-0659 — Machine-oriented management integration capabilities.
@@ -902,8 +709,6 @@ Original WMI full-acceptance boxes remain pending the live checks above; the req
 - [ ] WMI-0660 — HTTPS for Portainer server.
 - [ ] WMI-0661 — Custom certificates.
 - [ ] WMI-0662 — Self-signed certificate support.
-- [ ] WMI-0663 — TLS to Docker endpoints.
-- [ ] WMI-0664 — Secure Agent communication.
 - [ ] WMI-0665 — Environment-specific security restrictions.
 - [ ] WMI-0666 — Edge connections designed for remote/NAT environments. [Portainer Docs](https://docs.portainer.io/start/install/server/kubernetes/baremetal?utm_source=chatgpt.com)
 
