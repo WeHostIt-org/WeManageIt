@@ -36,6 +36,7 @@ The app listens on localhost by default. To share it with other people, use an H
 - Public image pulls, last 500 log lines, administrator-only inspection.
 - Saved and encrypted Compose definitions; validate, deploy, start, stop, tear down, and forget definitions.
 - Persistent Jobs & Executions: queued Compose operations and image pulls, encrypted live output, history, cancellation, resource locks, restart recovery, and browser-managed worker settings.
+- Authentication: local accounts, OAuth/OIDC, LDAP/Active Directory with scheduled synchronization, TOTP/passkey second factors, linked identities, API keys and registration approval. See [Authentication setup](docs/AUTHENTICATION.md).
 - Git integration: multiple HTTPS repositories/accounts/server addresses, encrypted tokens/custom CA trust, branches and commit pins, queued sync and single-file Compose deployment, authenticated push webhooks and optional automatic deployment. See [Git integration](docs/GIT.md).
 - Workspace name, refresh interval, and container-removal setting in the UI.
 - Activity history for successful configuration changes and recorded engine/Compose operations.
@@ -43,7 +44,7 @@ The app listens on localhost by default. To share it with other people, use an H
 
 ## Deliberate first-release boundaries
 
-This is an early implementation for evaluation on non-critical environments. Kubernetes, Swarm, Podman-specific compatibility, host metric history, private registry credentials, terminals, broader GitOps reconciliation, builds, schedules, SSO/MFA, backups, granular resource permissions, and the broader requirements remain planned. A compatible Docker API does not establish Podman support.
+This is an early implementation for evaluation on non-critical environments. Kubernetes, Swarm, Podman-specific compatibility, host metric history, private registry credentials, terminals, broader GitOps reconciliation, builds, schedules, backups, granular resource permissions, and the broader requirements remain planned. A compatible Docker API does not establish Podman support.
 
 All environments are visible to all workspace users. Only administrators create workloads or change configuration; operators may operate existing containers and read logs; viewers see inventory and health. Inspect data and Compose definitions can contain secrets and are administrator-only. Container inventory can still expose names, image names, ports and labels. There is no per-environment tenancy yet.
 
@@ -97,7 +98,7 @@ Integration tests create and clean up an isolated schema. Use a dedicated test d
 cmd/server/                  Application entry point
 internal/platform/           Database schema, encryption, HTTP helpers
 internal/server/             Routing, request protection, integration tests
-internal/modules/auth/       Setup, sessions, roles, users, passwords
+internal/modules/auth/       Accounts, sessions, MFA, API keys, OIDC and directory sync
 internal/modules/environments/  Connections and encrypted TLS credentials
 internal/modules/containers/    Docker API, lifecycle, image pulls, logs
 internal/modules/stacks/        Encrypted definitions and Compose execution

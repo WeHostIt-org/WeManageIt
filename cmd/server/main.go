@@ -68,6 +68,8 @@ func main() {
 	srv := &http.Server{Addr: get("LISTEN_ADDR", "127.0.0.1:8080"), Handler: app, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 4 * time.Minute, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
+	directoryDone := make(chan struct{})
+	go func() { defer close(directoryDone); app.Auth.RunDirectorySync(workerCtx) }()
 	workerDone := make(chan struct{})
 	go func() {
 		defer close(workerDone)
@@ -92,4 +94,5 @@ func main() {
 	}
 	stopWorker()
 	<-workerDone
+	<-directoryDone
 }

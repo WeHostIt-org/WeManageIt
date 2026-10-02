@@ -72,6 +72,23 @@ Implemented on 2026-10-01. Scoped automated checks cover the outbound agent modu
 
 These advance WMI-0001–0006 with a WeManageIt-native agent, not the upstream Periphery protocol. Original acceptance boxes retain their live-runtime gates. Automatic PKI rotation covers leaf identities; ten-year root CA replacement is an operator migration.
 
+## Authentication and Authentication / SSO — implementation complete
+
+Implemented on 2026-10-01 for both requested sections (WMI-0250–0260 and WMI-0555–0561). See [AUTHENTICATION.md](AUTHENTICATION.md) for configuration, supported protocols and deployment acceptance.
+
+- [x] AU-001 — Local password authentication, registration policy and administrator approval/disablement.
+- [x] AU-002 — GitHub OAuth, Google and generic/self-hosted OIDC with encrypted client credentials, PKCE, state and nonce validation.
+- [x] AU-003 — Explicitly link multiple primary login methods to one account without automatic email matching.
+- [x] AU-004 — TOTP and verified WebAuthn passkeys as second factors, with one-time recovery codes.
+- [x] AU-005 — Expiring, revocable, hashed API keys with permissions capped by account and key roles.
+- [x] AU-006 — Verified LDAPS authentication for LDAP/Active Directory, configurable immutable identities and explicit account linking.
+- [x] AU-007 — Manual and scheduled directory synchronization, provisioning and disablement with approval and last-administrator safeguards.
+- [x] AU-008 — Provider templates and centralized enterprise authentication without a licensing gate.
+- [x] AU-009 — PostgreSQL/OIDC/LDAPS integration tests and desktop/mobile browser workflows, including virtual passkey ceremonies.
+- [ ] AU-LIVE — Verify real OAuth/OIDC providers, LDAP/AD synchronization, physical/platform passkeys and HTTPS deployment/recovery.
+
+Original WMI full-acceptance boxes remain pending the live checks above; the requested implementation is checked off here.
+
 ## Komodo — comprehensive feature list
 
 ### Multi-server management

@@ -134,7 +134,7 @@ func (m *Module) webhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var user platform.User
-	if tx.QueryRow(r.Context(), `SELECT id,username,role FROM users WHERE id=$1`, owner).Scan(&user.ID, &user.Username, &user.Role) != nil || user.Role != "admin" {
+	if tx.QueryRow(r.Context(), `SELECT id,username,role FROM users WHERE id=$1 AND status='active'`, owner).Scan(&user.ID, &user.Username, &user.Role) != nil || user.Role != "admin" {
 		platform.Error(w, 403, "Webhook owner is no longer an administrator")
 		return
 	}

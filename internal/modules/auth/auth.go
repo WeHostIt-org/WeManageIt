@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -17,6 +18,7 @@ import (
 
 type Module struct {
 	DB           *pgxpool.Pool
+	Vault        *platform.Vault
 	SetupToken   string
 	SecureCookie bool
 	mu           sync.Mutex
@@ -40,7 +42,17 @@ func (m *Module) status(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 503, "Database unavailable")
 		return
 	}
-	platform.JSON(w, 200, map[string]bool{"setupRequired": n == 0})
+	settings, err := m.settings(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Authentication configuration unavailable")
+		return
+	}
+	providers, err := m.publicProviders(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Authentication providers unavailable")
+		return
+	}
+	platform.JSON(w, 200, map[string]any{"setupRequired": n == 0, "registration": settings.Registration && n > 0, "providers": providers})
 }
 func (m *Module) setup(w http.ResponseWriter, r *http.Request) {
 	var c credentials
@@ -138,34 +150,71 @@ func (m *Module) login(w http.ResponseWriter, r *http.Request) {
 	}
 	var u platform.User
 	var hash string
-	err := m.DB.QueryRow(r.Context(), "SELECT id,username,password_hash,role FROM users WHERE username=$1", strings.TrimSpace(c.Username)).Scan(&u.ID, &u.Username, &hash, &u.Role)
-	if err != nil {
+	var epoch int64
+	err := m.DB.QueryRow(r.Context(), "SELECT id,username,password_hash,role,auth_epoch FROM users WHERE username=$1 AND status='active'", strings.TrimSpace(c.Username)).Scan(&u.ID, &u.Username, &hash, &u.Role, &epoch)
+	found := err == nil && hash != ""
+	if !found {
 		hash = "$2a$12$9klj1r1hQnKPXGLRUBQNweJZnIwwlc6fJSJKGiGlGEPmqlhbwfVj2"
 	}
-	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(c.Password)) != nil || err != nil {
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(c.Password)) != nil || !found {
+		platform.Audit(m.DB, r, "auth.login", "local", "failed")
 		platform.Error(w, 401, "Invalid username or password")
 		return
 	}
 	r = r.WithContext(platform.WithUser(r.Context(), u))
-	platform.Audit(m.DB, r, "auth.login", u.ID, "success")
-	m.session(w, r, u)
+	m.primary(w, r.WithContext(context.WithValue(r.Context(), epochProof{}, epoch)), u, false)
 }
 func digest(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
 func (m *Module) session(w http.ResponseWriter, r *http.Request, u platform.User) {
+	if m.issueSession(w, r, u) {
+		platform.JSON(w, 200, u)
+	}
+}
+func (m *Module) issueSession(w http.ResponseWriter, r *http.Request, u platform.User) bool {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		platform.Error(w, 500, "Session creation failed")
-		return
+		return false
 	}
 	token := hex.EncodeToString(b)
-	_, err := m.DB.Exec(r.Context(), "INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,$3)", digest(token), u.ID, time.Now().Add(12*time.Hour))
+	tx, err := m.DB.Begin(r.Context())
 	if err != nil {
 		platform.Error(w, 500, "Session creation failed")
-		return
+		return false
+	}
+	defer tx.Rollback(r.Context())
+	var activeID string
+	var epoch int64
+	if err = tx.QueryRow(r.Context(), "SELECT id,auth_epoch FROM users WHERE id=$1 AND status='active' FOR SHARE", u.ID).Scan(&activeID, &epoch); err != nil {
+		platform.Error(w, 401, "Account unavailable")
+		return false
+	}
+	expected, _ := r.Context().Value(epochProof{}).(int64)
+	if expected != epoch {
+		platform.Error(w, 401, "Account security changed; sign in again")
+		return false
+	}
+	var factors bool
+	if err = tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM auth_totp WHERE user_id=$1) OR EXISTS(SELECT 1 FROM auth_passkeys WHERE user_id=$1)", u.ID).Scan(&factors); err != nil {
+		platform.Error(w, 500, "Session creation failed")
+		return false
+	}
+	if factors && r.Context().Value(factorProof{}) != true {
+		platform.Error(w, 401, "Account security changed; sign in again")
+		return false
+	}
+	_, err = tx.Exec(r.Context(), "INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,$3)", digest(token), u.ID, time.Now().Add(12*time.Hour))
+	if err != nil {
+		platform.Error(w, 500, "Session creation failed")
+		return false
+	}
+	if err = tx.Commit(r.Context()); err != nil {
+		platform.Error(w, 500, "Session creation failed")
+		return false
 	}
 	_, _ = m.DB.Exec(r.Context(), "DELETE FROM sessions WHERE expires_at < now()")
 	http.SetCookie(w, &http.Cookie{Name: "wmi_session", Value: token, Path: "/", HttpOnly: true, Secure: m.SecureCookie, SameSite: http.SameSiteStrictMode, MaxAge: 43200})
-	platform.JSON(w, 200, u)
+	return true
 }
 func (m *Module) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie("wmi_session"); err == nil {
@@ -176,13 +225,17 @@ func (m *Module) logout(w http.ResponseWriter, r *http.Request) {
 }
 func (m *Module) Protect(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if authorization := r.Header.Get("Authorization"); authorization != "" {
+			m.protectAPI(next, w, r)
+			return
+		}
 		c, err := r.Cookie("wmi_session")
 		if err != nil {
 			platform.Error(w, 401, "Please sign in")
 			return
 		}
 		var u platform.User
-		err = m.DB.QueryRow(r.Context(), "SELECT u.id,u.username,u.role FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now()", digest(c.Value)).Scan(&u.ID, &u.Username, &u.Role)
+		err = m.DB.QueryRow(r.Context(), "SELECT u.id,u.username,u.role FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.status='active'", digest(c.Value)).Scan(&u.ID, &u.Username, &u.Role)
 		if err != nil {
 			platform.Error(w, 401, "Session expired. Please sign in.")
 			return

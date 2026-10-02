@@ -1,6 +1,6 @@
 # API, first milestone
 
-JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Request: 1` and JSON content type. Browser Origin, when present, must match Host. Authentication uses the `wmi_session` HttpOnly cookie. All routes except setup/login/status require authentication (logout is harmless without a session).
+JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Request: 1` and JSON content type. Browser Origin, when present, must match Host. Authentication uses the `wmi_session` HttpOnly cookie. Public authentication routes are listed below; all other API routes require an active account. Bearer API keys can access resource routes but cannot manage identity/security. Logout is harmless without a session.
 
 | Method and path | Access | Purpose |
 |---|---|---|
@@ -65,3 +65,29 @@ Browser routes use existing sessions and mutation protection. All users can list
 Deleting the corresponding environment removes the server identity after existing stack/Git references are removed. Key `days` is 1–365; `maxUses=0` means unlimited. Names are 1–80 characters; at most 20 tags, each up to 40 characters.
 
 Agent-only POST routes under `/agent/v1/`: `enroll` accepts `{Key,Name,CSR}` (base64 DER Ed25519 CSR) and returns `{ID,Certificate}`; `poll` returns a task or 204 after 20 seconds; `result` accepts sequenced bounded output; `lease` checks whether a task is still active (410 if gone); `renew` accepts a fresh CSR. Except enrolment, requests require `X-WMI-Certificate`, `X-WMI-Time`, `X-WMI-Nonce` and `X-WMI-Signature` from `internal/agentprotocol`. The protocol is internal and versioned as v1, not a general-purpose Docker proxy or public automation API. See [Agent setup](AGENT-SETUP.md) for TLS, replay and recovery behavior.
+
+## Authentication and SSO
+
+Local or directory login returns 202 with `mfaRequired`, `totp` and `passkey` when a second factor is needed. The HttpOnly `wmi_challenge` cookie binds subsequent factor calls. A completed login sets the session cookie. Security mutations require a browser authentication within five minutes. Public mutations still require the standard request header.
+
+| Method and path (API prefix) | Access | Purpose |
+|---|---|---|
+| POST /auth/register | Public, policy controlled | Register username/password; new viewer, optionally pending |
+| POST /auth/directory/{id}/login | Public | Verify directory username/password |
+| GET /auth/challenge | Challenge cookie | Available second factors |
+| POST /auth/factor/totp | Challenge cookie | Verify authenticator or recovery code |
+| POST /auth/factor/passkey/begin, /finish | Challenge cookie | WebAuthn assertion ceremony |
+| POST /auth/providers/{id}/start | Public | Return authorization URL |
+| GET /me/security | Browser | Factor and identity metadata |
+| POST /me/totp/begin, /finish; DELETE /me/totp | Recent browser | Enroll/remove authenticator |
+| POST /me/passkeys/begin, /finish; DELETE /me/passkeys/{id} | Recent browser | Enroll/remove passkey |
+| POST /me/recovery | Recent browser | Replace recovery codes; shown once |
+| GET, POST /me/api-keys; DELETE /me/api-keys/{id} | Browser; recent for changes | List/create/revoke API keys |
+| POST /me/identities/{id}/link; DELETE /me/identities/{id} | Recent browser | Link/unlink provider identity |
+| POST /me/directory/{id}/link | Recent browser | Link with directory credentials |
+| GET, PUT /authentication/settings | Admin; recent for changes | Public origin, registration and approval |
+| GET, POST /authentication/providers; PUT /authentication/providers/{id} | Admin; recent for changes | Provider configuration; secrets redacted |
+| POST /authentication/providers/{id}/sync | Recent admin browser | Apply a directory snapshot |
+| GET /authentication/users; PUT /authentication/users/{id} | Admin; recent for changes | List accounts; set active/disabled status |
+
+`GET /auth/callback/{id}` is outside `/api`: it validates the provider response and one-time browser-bound OAuth state, then redirects to sign-in/MFA or the workspace. See AUTHENTICATION.md for provider setup and API-key headers.

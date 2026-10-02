@@ -26,6 +26,7 @@ import {
   type Settings as General,
 } from "./lib/api";
 import { Brand, Badge, SectionTitle, Empty, ErrorBox } from "./components/ui";
+import Security from "./modules/auth/Security";
 import Auth from "./modules/auth/Auth";
 import Environments, {
   EnvironmentForm,
@@ -46,12 +47,17 @@ type Page =
   | "Git repositories"
   | "Executions"
   | "Activity"
-  | "Settings";
+  | "Settings"
+  | "Security";
 export default function App() {
   const [user, setUser] = useState<User | null>(null),
     [setup, setSetup] = useState(false),
     [ready, setReady] = useState(false),
-    [page, setPage] = useState<Page>("Overview"),
+    [page, setPage] = useState<Page>(
+      new URLSearchParams(location.search).get("auth") === "linked"
+        ? "Security"
+        : "Overview",
+    ),
     [environments, setEnvironments] = useState<Environment[]>([]),
     [health, setHealth] = useState<Record<string, Health>>({}),
     [failures, setFailures] = useState<Record<string, string>>({}),
@@ -198,6 +204,7 @@ export default function App() {
     ["Overview", LayoutDashboard],
     ["Environments", Server],
     ["Servers", Server],
+    ["Security", ShieldCheck],
     ["Containers", Box],
     ...(admin
       ? [
@@ -531,6 +538,7 @@ export default function App() {
             <Settings settings={settings} onSaved={setSettings} user={user} />
           )}
           {page === "Executions" && admin && <Executions />}
+          {page === "Security" && <Security user={user} />}
           {page === "Servers" && (
             <Servers admin={admin} onChanged={refresh} onSelect={containers} />
           )}

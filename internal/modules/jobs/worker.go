@@ -175,7 +175,7 @@ func (m *Module) execute(parent context.Context, owner, id, kind, encrypted stri
 			}
 		}()
 		var permitted bool
-		err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM jobs j JOIN users u ON u.id=j.actor_id WHERE j.id=$1 AND u.role='admin' AND NOT j.cancel_requested)`, id).Scan(&permitted)
+		err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM jobs j JOIN users u ON u.id=j.actor_id WHERE j.id=$1 AND u.role='admin' AND u.status='active' AND NOT j.cancel_requested)`, id).Scan(&permitted)
 		if err != nil || !permitted {
 			done <- errors.New("Execution authorization could not be confirmed; no operation was started")
 			return

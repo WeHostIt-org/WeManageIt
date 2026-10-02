@@ -1550,3 +1550,48 @@ td.mono {
     flex-basis: 100%;
   }
 }
+
+.auth-providers {
+  display: grid;
+  gap: 0.6rem;
+  margin: 1rem 0;
+}
+.security-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--border, #dce1d8);
+  overflow-wrap: anywhere;
+}
+.security-row small {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--muted, #647166);
+  margin-top: 0.3rem;
+}
+.security-row button {
+  flex-shrink: 0;
+}
+.security-notice {
+  padding: 1rem;
+  background: #eaf1e5;
+  border-radius: 10px;
+  margin-bottom: 1.5rem;
+}
+.security-list {
+  max-height: 26rem;
+  overflow-y: auto;
+}
+.authentication-admin {
+  margin-top: 2.5rem;
+}
+.authentication-admin .card-grid {
+  margin-top: 1.5rem;
+}
+@media (max-width: 500px) {
+  .security-row {
+    flex-wrap: wrap;
+  }
+}
