@@ -1,8 +1,79 @@
-# Remaining feature checklist
+# Feature checklist
 
-This file lists work still to implement and deployment checks still to perform. Completed implementations have been removed, including their duplicates in the source feature lists. Existing WMI IDs are preserved, so gaps are intentional. Partially implemented requirements describe the remaining work where practical. Product names below identify the source requirements; they do not imply upstream protocol compatibility.
+Completed module checklists appear first. The remaining-features sections contain only unfinished implementation work; completed features are not repeated there. Existing WMI IDs are preserved, so gaps are intentional. Deployment verification remains tracked separately and is not implied by implementation completion. Product names identify the source requirements, not upstream protocol compatibility.
 
-Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), and [Authentication](AUTHENTICATION.md). Git history retains the original checklist and completed acceptance items.
+Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), and [Authentication](AUTHENTICATION.md). Git history retains the original comprehensive checklist.
+
+## Jobs & Executions — completed
+
+Requested foundational module, implemented and verified on 2026-09-28. Evidence: [JOBS.md](JOBS.md), [VERIFICATION.md](VERIFICATION.md), PostgreSQL integration tests, CLI/HTTPS fixtures, and browser smoke tests. These checks cover the execution system; they do not claim live Docker deployment verification or completion of future workflow/agent/build modules.
+
+- [x] JE-001 — Persist jobs and pending/running/succeeded/failed/cancelled states in PostgreSQL.
+- [x] JE-002 — Run accepted work independently of the submitting browser request.
+- [x] JE-003 — Queue Compose validate/deploy/start/stop/down and public image pulls through the execution system.
+- [x] JE-004 — Save bounded encrypted progress output, timestamps, actor, and paginated execution history; show these in the UI.
+- [x] JE-005 — Cancel pending jobs and request cancellation of running handlers, keeping resource locks until finalization.
+- [x] JE-006 — Reject overlapping queued/running operations on the same execution resource with a database-enforced lock.
+- [x] JE-007 — Resume pending work after restart; mark interrupted running work failed, retain saved progress, and never replay it automatically.
+- [x] JE-008 — Enforce administrator access, recheck the submitting account before execution, and audit job transitions transactionally.
+- [x] JE-009 — Configure concurrency, execution deadlines, and queue pause/resume in the UI.
+- [x] JE-010 — Test database races/recovery, permissions, cancellation, handler integration, browser reload persistence, and backward compatibility with existing modules.
+
+## Container Create, Edit & Redeploy — implementation complete
+
+Implemented on 2026-09-29. Scoped checks use Go/Docker API fixtures, PostgreSQL integration tests and browser checks; live functionality will be verified during the user's deployment testing. See [CONTAINERS.md](CONTAINERS.md).
+
+- [x] CD-001 — Queue container creation with optional public-image pull and startup through Jobs & Executions.
+- [x] CD-002 — Configure restart policy, environment, TCP/UDP ports and host address, named/bind mounts, read-only storage, one existing network, labels and command arguments in the UI.
+- [x] CD-003 — Load and review existing standalone configuration with revision checks and explicit replacement confirmation.
+- [x] CD-004 — Preserve unedited advanced configuration and reuse existing anonymous/named volumes.
+- [x] CD-005 — Stage replacement, retain the original as a stopped backup with restart disabled, and report container identities in progress output.
+- [x] CD-006 — Attempt bounded recovery on handled failure/cancellation; surface manual recovery needs and preserve volumes.
+- [x] CD-007 — Exclude overlapping container deployments and direct lifecycle actions on the same endpoint within the single-server architecture.
+- [x] CD-008 — Enforce admin access, encrypted job snapshots, transactional job audits and stale-configuration rejection.
+- [x] CD-009 — Cover configuration preservation, recovery, cancellation, conflicts, permissions, encryption, UI creation/editing and mobile layout with automated tests.
+
+## Git integration - implementation complete
+
+Implemented on 2026-09-29. Scoped automated checks cover the module; live-provider and Docker deployment acceptance remains for the user's deployment testing. See [GIT.md](GIT.md).
+
+- [x] GI-001 - Manage multiple repositories and named accounts across multiple HTTPS server addresses, with a selected account per repository.
+- [x] GI-002 - Encrypt access tokens and custom CA material; retain/rotate/clear credentials without exposing them in listing/edit responses.
+- [x] GI-003 - Scope credentials to the configured host/port/path, verify TLS and disallow URL credentials, insecure/file/SSH transport and redirects.
+- [x] GI-004 - Configure a branch or full commit pin and run cancellable Git sync through Jobs & Executions.
+- [x] GI-005 - Save the resolved commit and encrypted optional Compose-file snapshot; reject stale repository configurations.
+- [x] GI-006 - Deploy a fetched single-file Compose snapshot to a selected environment/project using the shared Compose execution lock.
+- [x] GI-007 - Authenticate GitHub, GitLab, Gitea/Forgejo push webhooks, filter branches, ignore pinned/deleted branches and rotate per-repository secrets.
+- [x] GI-008 - Atomically deduplicate accepted deliveries with queue insertion; enforce administrator ownership and optional automatic deployment.
+- [x] GI-009 - Provide account/repository management, snapshots, execution progress, webhook setup and responsive UI.
+- [x] GI-010 - Test PostgreSQL/API behavior, actual authenticated HTTPS Git fetches, signatures, concurrency, cancellation, deployment handoff and browser workflows.
+
+## Multi-server management — implementation complete
+
+Implemented on 2026-10-01. Scoped automated checks cover the outbound agent module; deployment acceptance remains for real Linux/Docker hosts. See [AGENT-SETUP.md](AGENT-SETUP.md).
+
+- [x] MS-001 — Enrol multiple Linux hosts over outbound HTTPS without inbound host ports or a configured host-count limit.
+- [x] MS-002 — Manage reusable onboarding keys with default tags, expiry, transactional use limits, one-time secret display and revocation.
+- [x] MS-003 — Issue separate Ed25519 certificate identities, persist host keys, rotate leaf keys/certificates automatically and revoke server access.
+- [x] MS-004 — Verify request signatures, expiry and persisted replay nonces inside verified HTTPS; encrypt the Core CA key at rest.
+- [x] MS-005 — Display online/offline/revoked servers, timestamps, names and searchable/editable tags with server-enforced role checks.
+- [x] MS-006 — Route existing Docker and Compose/Git deployment workflows through the selected agent with bounded streaming, concurrency and cancellation.
+- [x] MS-007 — Provide Linux amd64/arm64 builds, a systemd service and installation/recovery documentation.
+- [x] MS-008 — Test outbound TLS enrolment, identity persistence, concurrent key limits, renewal/revocation, routing, streaming failures, permissions and desktop/mobile browser workflows.
+
+## Authentication and Authentication / SSO — implementation complete
+
+Implemented on 2026-10-01 for both requested sections (WMI-0250–0260 and WMI-0555–0561). See [AUTHENTICATION.md](AUTHENTICATION.md) for configuration, supported protocols and deployment acceptance.
+
+- [x] AU-001 — Local password authentication, registration policy and administrator approval/disablement.
+- [x] AU-002 — GitHub OAuth, Google and generic/self-hosted OIDC with encrypted client credentials, PKCE, state and nonce validation.
+- [x] AU-003 — Explicitly link multiple primary login methods to one account without automatic email matching.
+- [x] AU-004 — TOTP and verified WebAuthn passkeys as second factors, with one-time recovery codes.
+- [x] AU-005 — Expiring, revocable, hashed API keys with permissions capped by account and key roles.
+- [x] AU-006 — Verified LDAPS authentication for LDAP/Active Directory, configurable immutable identities and explicit account linking.
+- [x] AU-007 — Manual and scheduled directory synchronization, provisioning and disablement with approval and last-administrator safeguards.
+- [x] AU-008 — Provider templates and centralized enterprise authentication without a licensing gate.
+- [x] AU-009 — PostgreSQL/OIDC/LDAPS integration tests and desktop/mobile browser workflows, including virtual passkey ceremonies.
 
 ## Deployment verification still required
 
