@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   GitBranch,
   Workflow,
+  CalendarClock,
   LayoutDashboard,
   Server,
   Box,
@@ -40,6 +41,7 @@ import GitIntegration from "./modules/git/GitIntegration";
 import Servers from "./modules/agents/Servers";
 import Executions from "./modules/jobs/Executions";
 import Procedures from "./modules/procedures/Procedures";
+import Schedules from "./modules/schedules/Schedules";
 type Page =
   | "Overview"
   | "Environments"
@@ -48,6 +50,7 @@ type Page =
   | "Compose stacks"
   | "Git repositories"
   | "Procedures"
+  | "Schedules"
   | "Executions"
   | "Activity"
   | "Settings"
@@ -215,6 +218,7 @@ export default function App() {
           ["Executions", History] as [Page, typeof Server],
           ["Git repositories", GitBranch] as [Page, typeof Server],
           ["Procedures", Workflow] as [Page, typeof Server],
+          ["Schedules", CalendarClock] as [Page, typeof Server],
         ]
       : []),
   ];
@@ -543,6 +547,7 @@ export default function App() {
           )}
           {page === "Executions" && admin && <Executions />}
           {page === "Procedures" && admin && <Procedures />}
+          {page === "Schedules" && admin && <Schedules />}
           {page === "Security" && <Security user={user} />}
           {page === "Servers" && (
             <Servers admin={admin} onChanged={refresh} onSelect={containers} />

@@ -9,7 +9,8 @@
     "preview": "vite preview --host 127.0.0.1",
     "format": "prettier --write src tests vite.config.ts",
     "test:e2e": "node tests/smoke.mjs",
-    "test:procedures": "node tests/procedures.mjs"
+    "test:procedures": "node tests/procedures.mjs",
+    "test:schedules": "node tests/schedules.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.577.0",

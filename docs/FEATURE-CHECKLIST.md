@@ -100,10 +100,19 @@ Implemented on 2026-10-03. See [PROCEDURES.md](PROCEDURES.md) for supported acti
 - [x] WMI-0168 — Trigger through webhooks.
 - [x] WMI-0169 — Cancel a running Procedure between stages.
 
+## Scheduled automation — implementation complete
+
+Implemented on 2026-10-03. See [SCHEDULES.md](SCHEDULES.md) for cron/timezone behavior, missed-run and overlap policies, ownership and acceptance checks.
+
+- [x] WMI-0170 — Run Procedures on persistent schedules.
+- [x] WMI-0172 — Five-field cron recurrence, next-run previews, enable/disable, atomic submission and linked history.
+- [x] WMI-0174 — Configurable IANA timezone with embedded timezone data and DST tests.
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] SA-LIVE — Verify scheduled multi-host Procedures, restart recovery, pause/resume and configured timezones in the deployed environment.
 - [ ] PR-LIVE — Verify multi-host Procedures against real Docker/Compose/Git workloads, stage failures, cancellation, restart recovery and deployed signed-webhook callers.
 - [ ] RELEASE-GATE — Verify the complete deployment against a live Docker engine and real Compose workloads. No Docker daemon was available locally.
 - [ ] CD-LIVE — Verify live Docker create/edit/redeploy, storage persistence, backup behavior, cancellation and recovery during deployment testing.
@@ -253,11 +262,8 @@ Removing a completed implementation from the backlog does not mark live deployme
 - [ ] WMI-0157 — Essentially allows the Komodo configuration itself to be Infrastructure as Code.
 
 ### Scheduled automation
-- [ ] WMI-0170 — Procedures can run on schedules.
 - [ ] WMI-0171 — Actions can run on schedules.
-- [ ] WMI-0172 — Cron-like recurring execution.
 - [ ] WMI-0173 — Used internally for such tasks as image update checks and Komodo database backup.
-- [ ] WMI-0174 — Timezone configurable.
 
 ### Actions / scripting
 - [ ] WMI-0175 — Write custom automation in TypeScript.

@@ -97,3 +97,6 @@ Local or directory login returns 202 with `mfaRequired`, `totp` and `passkey` wh
 Administrator-only routes: `GET/POST /procedures`, `PUT/DELETE /procedures/{id}`, `GET /procedures/targets`, `POST /procedures/{id}/run`, `POST /procedures/{id}/webhook-secret`, and `GET /procedures/runs/{job-id}/children`. Updates, deletion and manual runs require the current definition version. Run responses are ordinary 202 Jobs; child jobs expose `parentId` and zero-based `stageIndex`. Use the existing job APIs for status/output/cancellation.
 
 `POST /hooks/procedures/{id}` is outside `/api` and requires timestamped HMAC-SHA256 authentication with a deduplicated delivery UUID. See [PROCEDURES.md](PROCEDURES.md) for exact headers, schemas, target semantics and examples.
+## Scheduled automation
+
+Administrator-only schedule CRUD is available at `/api/schedules`; `POST /api/schedules/preview` returns upcoming cron occurrences and `GET /api/schedules/{id}/history` returns the latest 100 occurrence records with linked jobs. Updates/deletes use optimistic versions. See [SCHEDULES.md](SCHEDULES.md) for request bodies, ownership, pause/restart semantics and timezone behavior.

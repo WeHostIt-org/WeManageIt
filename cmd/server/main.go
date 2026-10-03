@@ -70,6 +70,8 @@ func main() {
 	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
 	directoryDone := make(chan struct{})
 	go func() { defer close(directoryDone); app.Auth.RunDirectorySync(workerCtx) }()
+	schedulesDone := make(chan struct{})
+	go func() { defer close(schedulesDone); app.Schedules.Run(workerCtx) }()
 	workerDone := make(chan struct{})
 	go func() {
 		defer close(workerDone)
@@ -95,4 +97,5 @@ func main() {
 	stopWorker()
 	<-workerDone
 	<-directoryDone
+	<-schedulesDone
 }

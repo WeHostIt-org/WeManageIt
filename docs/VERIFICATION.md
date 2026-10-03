@@ -71,3 +71,10 @@ Real provider interoperability, actual AD/LDAP deployment and timed synchronizat
 - TypeScript and Vite production build passed using `npm run build -- --configLoader runner` (the sandbox blocked esbuild's default config bundling directory traversal).
 - `web/tests/procedures.mjs` passed against the real API in headless Edge: create/edit/reorder, explicit and tag targets, queued runs, cancellation, signed webhook deduplication, secret hiding, reload persistence, deletion, and desktop/390px mobile layout. Screenshots were visually inspected. The queue remained paused; no real engine operations were performed by these browser tests.
 - Native Windows and Linux/amd64 server builds passed. Live multi-host Docker/Compose/Git operations and deployed webhook callers remain PR-LIVE acceptance work; see PROCEDURES.md. Race checks remain a Linux CI responsibility.
+## Scheduled automation — 2026-10-03
+
+- Complete Go test suite passed against a fresh disposable PostgreSQL instance; `go vet ./...` passed. Native Windows and Linux/amd64 server builds passed.
+- Schedule tests cover cron parsing, lists/ranges/steps, IANA timezones, spring/fall DST and leap days; concurrent dispatch, restart persistence, catch-up/skip, queue pause/resume, disabled schedules, overlapping Procedures, revoked/demoted owners, encryption, transactional rollback, stale snapshots, stale edits and administrator-only APIs.
+- TypeScript and Vite production build passed with `npm run build -- --configLoader runner`.
+- `web/tests/schedules.mjs` passed against the real server API in headless Edge: preview validation, creation/editing, enable/disable, history, reload persistence, deletion and desktop/390px mobile layout. Screenshots were visually inspected. Its queue remained paused; it performed no live engine operations.
+- Live scheduled multi-host execution remains SA-LIVE. Race-detector coverage remains configured in Linux CI; no local race-detector or deployed pipeline success is claimed.

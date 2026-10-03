@@ -494,6 +494,28 @@ func TestSignatureAndDefinitionValidation(t *testing.T) {
 	}
 }
 
+func TestScheduledPreparationUsesCurrentDefinition(t *testing.T) {
+	m, mux, u, ids := fixture(t)
+	p := save(t, mux, u, Stage{Name: "Pull", Steps: []Step{{Action: "image.pull", Targets: ids[:1], Image: "alpine:latest"}}})
+	prepared, version, err := m.PrepareSchedule(context.Background(), p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prepared.Kind != "procedure.run" || prepared.Resource != "procedure:"+p.ID || version != p.Version {
+		t.Fatal("invalid scheduled preparation")
+	}
+	var snapshot plan
+	if err = json.Unmarshal(prepared.Payload, &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.ProcedureID != p.ID || len(snapshot.Stages) != 1 || len(snapshot.Stages[0].Actions) != 1 {
+		t.Fatal("missing scheduled snapshot")
+	}
+	if _, _, err = m.PrepareSchedule(context.Background(), platform.ID()); err == nil {
+		t.Fatal("prepared missing procedure")
+	}
+}
+
 func TestConcurrentWebhookDelivery(t *testing.T) {
 	_, mux, u, ids := fixture(t)
 	p := save(t, mux, u, stage("First", ids[0]))
