@@ -1,0 +1,236 @@
+// Package procedures coordinates existing operations without bypassing their job locks.
+package procedures
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"regexp"
+	"strings"
+	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/platform"
+)
+
+type Step struct {
+	Action  string   `json:"action"`
+	Targets []string `json:"targets"`
+	Tags    []string `json:"tags"`
+	Image   string   `json:"image,omitempty"`
+}
+type Stage struct {
+	Name  string `json:"name"`
+	Steps []Step `json:"steps"`
+}
+type Procedure struct {
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Description string  `json:"description"`
+	Version     int     `json:"version"`
+	Stages      []Stage `json:"stages"`
+	Webhook     bool    `json:"webhook"`
+	HasSecret   bool    `json:"hasSecret"`
+}
+type Target struct {
+	ID   string   `json:"id"`
+	Name string   `json:"name"`
+	Kind string   `json:"kind"`
+	Tags []string `json:"tags"`
+}
+type Preparer func(context.Context, string, string, string) (jobs.Prepared, error)
+type Module struct {
+	DB      *pgxpool.Pool
+	Vault   *platform.Vault
+	Jobs    *jobs.Module
+	Prepare Preparer
+}
+
+var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module, prepare Preparer) (*Module, error) {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.procedures.schema'))`); err != nil {
+		return nil, err
+	}
+	var exists bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='procedures' AND version=1)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, `CREATE TABLE procedures(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,description text NOT NULL,version integer NOT NULL DEFAULT 1,definition jsonb NOT NULL,webhook boolean NOT NULL DEFAULT false,webhook_secret text NOT NULL DEFAULT '',owner_id uuid NOT NULL REFERENCES users(id));
+ CREATE TABLE procedure_deliveries(procedure_id uuid REFERENCES procedures(id) ON DELETE CASCADE,delivery text NOT NULL,digest text NOT NULL,job_id uuid NOT NULL REFERENCES jobs(id),PRIMARY KEY(procedure_id,delivery));
+ INSERT INTO module_migrations VALUES('procedures',1);`); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &Module{db, vault, queue, prepare}, nil
+}
+
+func actionKind(action string) string {
+	switch action {
+	case "git.sync", "git.deploy":
+		return "git"
+	case "compose.validate", "compose.deploy", "compose.start", "compose.stop", "compose.down":
+		return "stack"
+	case "image.pull":
+		return "environment"
+	}
+	return ""
+}
+func validate(p Procedure) error {
+	if strings.TrimSpace(p.Name) == "" || len(p.Name) > 80 || len(p.Description) > 1000 {
+		return errors.New("Use a name up to 80 characters and a description up to 1000 characters")
+	}
+	if len(p.Stages) < 1 || len(p.Stages) > 16 {
+		return errors.New("A procedure needs 1–16 stages")
+	}
+	total := 0
+	for _, s := range p.Stages {
+		if strings.TrimSpace(s.Name) == "" || len(s.Name) > 80 || len(s.Steps) < 1 || len(s.Steps) > 16 {
+			return errors.New("Each stage needs a name and 1–16 actions")
+		}
+		for _, a := range s.Steps {
+			total++
+			if actionKind(a.Action) == "" {
+				return errors.New("Unsupported procedure action")
+			}
+			if (len(a.Targets) == 0) == (len(a.Tags) == 0) || len(a.Targets) > 64 || len(a.Tags) > 16 {
+				return errors.New("Choose explicit targets or an environment tag filter, not both")
+			}
+			seen := map[string]bool{}
+			for _, id := range a.Targets {
+				if !uuidPattern.MatchString(id) || seen[strings.ToLower(id)] {
+					return errors.New("Target IDs must be unique UUIDs")
+				}
+				seen[strings.ToLower(id)] = true
+			}
+			for _, tag := range a.Tags {
+				if strings.TrimSpace(tag) == "" || len(tag) > 80 {
+					return errors.New("Tags must contain 1–80 characters")
+				}
+			}
+			if a.Action == "image.pull" {
+				if a.Image == "" || len(a.Image) > 512 || strings.ContainsAny(a.Image, " \r\n\t") {
+					return errors.New("Image pull requires a valid public image reference")
+				}
+			} else if a.Image != "" {
+				return errors.New("Only image pulls accept an image reference")
+			}
+		}
+	}
+	if total > 64 {
+		return errors.New("A procedure supports at most 64 actions")
+	}
+	return nil
+}
+
+func (m *Module) targets(ctx context.Context) ([]Target, error) {
+	rows, err := m.DB.Query(ctx, `SELECT id,name,'environment',tags FROM environments
+ UNION ALL SELECT s.id,s.name || ' · ' || e.name,'stack',e.tags FROM stacks s JOIN environments e ON e.id=s.environment_id
+ UNION ALL SELECT r.id,r.name,'git',COALESCE(e.tags,'{}'::text[]) FROM git_repositories r LEFT JOIN environments e ON e.id=r.environment_id ORDER BY 3,2,1`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Target{}
+	for rows.Next() {
+		var t Target
+		if err = rows.Scan(&t.ID, &t.Name, &t.Kind, &t.Tags); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+type plannedStage struct {
+	Name    string          `json:"name"`
+	Actions []jobs.Prepared `json:"actions"`
+}
+type plan struct {
+	ProcedureID string         `json:"procedureId"`
+	Version     int            `json:"version"`
+	Stages      []plannedStage `json:"stages"`
+}
+
+func (m *Module) buildPlan(ctx context.Context, p Procedure) (plan, error) {
+	out := plan{ProcedureID: p.ID, Version: p.Version, Stages: []plannedStage{}}
+	if err := validate(p); err != nil {
+		return out, err
+	}
+	targets, err := m.targets(ctx)
+	if err != nil {
+		return out, err
+	}
+	total := 0
+	for _, s := range p.Stages {
+		stage := plannedStage{Name: s.Name, Actions: []jobs.Prepared{}}
+		resources := map[string]bool{}
+		for _, step := range s.Steps {
+			ids := []string{}
+			for _, t := range targets {
+				if t.Kind != actionKind(step.Action) {
+					continue
+				}
+				match := false
+				for _, id := range step.Targets {
+					if strings.EqualFold(id, t.ID) {
+						match = true
+					}
+				}
+				if len(step.Tags) > 0 {
+					match = true
+					for _, tag := range step.Tags {
+						found := false
+						for _, actual := range t.Tags {
+							if tag == actual {
+								found = true
+							}
+						}
+						if !found {
+							match = false
+						}
+					}
+				}
+				if match {
+					ids = append(ids, t.ID)
+				}
+			}
+			if len(ids) == 0 || (len(step.Targets) > 0 && len(ids) != len(step.Targets)) {
+				return out, fmt.Errorf("Stage %s: targets are missing or the tag filter matches nothing", s.Name)
+			}
+			for _, id := range ids {
+				total++
+				if total > 64 {
+					return out, errors.New("Expanded procedure exceeds 64 operations; narrow the tag filters")
+				}
+				prepared, err := m.Prepare(ctx, step.Action, id, step.Image)
+				if err != nil {
+					return out, fmt.Errorf("Stage %s: %w", s.Name, err)
+				}
+				if resources[prepared.Resource] {
+					return out, fmt.Errorf("Stage %s targets the same execution resource more than once; put dependent operations in separate stages", s.Name)
+				}
+				resources[prepared.Resource] = true
+				stage.Actions = append(stage.Actions, prepared)
+			}
+		}
+		out.Stages = append(out.Stages, stage)
+	}
+	raw, err := json.Marshal(out)
+	if err != nil {
+		return out, err
+	}
+	if len(raw) > 8*1024*1024 {
+		return out, errors.New("Procedure snapshots exceed 8 MiB; split this workflow")
+	}
+	return out, nil
+}

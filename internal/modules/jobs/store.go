@@ -30,6 +30,8 @@ type Job struct {
 	StartedAt       *time.Time `json:"startedAt"`
 	FinishedAt      *time.Time `json:"finishedAt"`
 	Output          string     `json:"output,omitempty"`
+	ParentID        string     `json:"parentId,omitempty"`
+	StageIndex      *int       `json:"stageIndex,omitempty"`
 }
 type Settings struct {
 	Concurrency    int  `json:"concurrency"`
@@ -37,11 +39,11 @@ type Settings struct {
 	Paused         bool `json:"paused"`
 }
 
-const columns = `id,sequence,kind,resource,label,actor,state,cancel_requested,interrupted,created_at,started_at,finished_at`
+const columns = `id,sequence,kind,resource,label,actor,state,cancel_requested,interrupted,created_at,started_at,finished_at,COALESCE(parent_id::text,''),stage_index`
 
 func scan(row pgx.Row) (Job, error) {
 	var j Job
-	err := row.Scan(&j.ID, &j.Sequence, &j.Kind, &j.Resource, &j.Label, &j.Actor, &j.State, &j.CancelRequested, &j.Interrupted, &j.CreatedAt, &j.StartedAt, &j.FinishedAt)
+	err := row.Scan(&j.ID, &j.Sequence, &j.Kind, &j.Resource, &j.Label, &j.Actor, &j.State, &j.CancelRequested, &j.Interrupted, &j.CreatedAt, &j.StartedAt, &j.FinishedAt, &j.ParentID, &j.StageIndex)
 	return j, err
 }
 
@@ -69,6 +71,9 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 		if _, err = tx.Exec(ctx, `INSERT INTO module_migrations VALUES('jobs',1)`); err != nil {
 			return nil, err
 		}
+	}
+	if _, err = tx.Exec(ctx, `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS parent_id uuid REFERENCES jobs(id); ALTER TABLE jobs ADD COLUMN IF NOT EXISTS stage_index integer; CREATE INDEX IF NOT EXISTS jobs_parent ON jobs(parent_id); INSERT INTO module_migrations VALUES('jobs',2) ON CONFLICT DO NOTHING;`); err != nil {
+		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
@@ -171,6 +176,9 @@ func (m *Module) Cancel(ctx context.Context, u platform.User, id string) (Job, e
 		_, err = tx.Exec(ctx, `UPDATE jobs SET cancel_requested=true WHERE id=$1`, id)
 	}
 	if err != nil {
+		return j, err
+	}
+	if err = cancelChildren(ctx, tx, id); err != nil {
 		return j, err
 	}
 	j.CancelRequested = true

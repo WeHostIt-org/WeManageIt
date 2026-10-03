@@ -71,7 +71,7 @@ func (m *Module) Run(ctx context.Context) error {
 			return err
 		}
 		if !config.Paused {
-			for i := 0; i < config.Concurrency; i++ {
+			for i := 0; i < config.Concurrency+4; i++ {
 				id, payload, kind, err := m.claim(runCtx, workerID, config.Concurrency)
 				if errors.Is(err, pgx.ErrNoRows) {
 					break
@@ -119,6 +119,9 @@ func (m *Module) recover(ctx context.Context) error {
 		return err
 	}
 	for _, e := range entries {
+		if err = cancelChildren(ctx, tx, e.id); err != nil {
+			return err
+		}
 		var output Output
 		if e.output != "" {
 			previous, openErr := m.Vault.Open(e.output)
@@ -144,15 +147,14 @@ func (m *Module) claim(ctx context.Context, owner string, limit int) (id, payloa
 		return "", "", "", err
 	}
 	defer tx.Rollback(ctx)
-	var running int
-	if err = tx.QueryRow(ctx, `SELECT count(*) FROM jobs WHERE state='running'`).Scan(&running); err != nil {
-		return
-	}
-	if running >= limit {
-		return "", "", "", pgx.ErrNoRows
-	}
 	var actor string
-	err = tx.QueryRow(ctx, `WITH next AS (SELECT id FROM jobs WHERE state='pending' ORDER BY sequence FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE jobs j SET state='running',worker_id=$1,started_at=now() FROM next WHERE j.id=next.id RETURNING j.id,j.payload,j.kind,j.actor`, owner).Scan(&id, &payload, &kind, &actor)
+	err = tx.QueryRow(ctx, `WITH next AS (
+ SELECT id FROM jobs j WHERE state='pending'
+ AND (parent_id IS NULL OR EXISTS(SELECT 1 FROM jobs p WHERE p.id=j.parent_id AND p.state='running' AND NOT p.cancel_requested))
+ AND ((kind='procedure.run' AND (SELECT count(*) FROM jobs WHERE state='running' AND kind='procedure.run') < 4)
+ OR (kind<>'procedure.run' AND (SELECT count(*) FROM jobs WHERE state='running' AND kind<>'procedure.run') < $2))
+ ORDER BY sequence FOR UPDATE SKIP LOCKED LIMIT 1)
+ UPDATE jobs j SET state='running',worker_id=$1,started_at=now() FROM next WHERE j.id=next.id RETURNING j.id,j.payload,j.kind,j.actor`, owner, limit).Scan(&id, &payload, &kind, &actor)
 	if err != nil {
 		return
 	}
@@ -175,7 +177,7 @@ func (m *Module) execute(parent context.Context, owner, id, kind, encrypted stri
 			}
 		}()
 		var permitted bool
-		err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM jobs j JOIN users u ON u.id=j.actor_id WHERE j.id=$1 AND u.role='admin' AND u.status='active' AND NOT j.cancel_requested)`, id).Scan(&permitted)
+		err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM jobs j JOIN users u ON u.id=j.actor_id WHERE j.id=$1 AND u.role='admin' AND u.status='active' AND NOT j.cancel_requested AND (j.parent_id IS NULL OR EXISTS(SELECT 1 FROM jobs p WHERE p.id=j.parent_id AND p.state='running' AND NOT p.cancel_requested)))`, id).Scan(&permitted)
 		if err != nil || !permitted {
 			done <- errors.New("Execution authorization could not be confirmed; no operation was started")
 			return
@@ -190,7 +192,7 @@ func (m *Module) execute(parent context.Context, owner, id, kind, encrypted stri
 			done <- errors.New("Execution type is no longer available")
 			return
 		}
-		done <- handler(ctx, json.RawMessage(payload), &output)
+		done <- handler(context.WithValue(ctx, executionKey{}, id), json.RawMessage(payload), &output)
 	}()
 	ticker := time.NewTicker(m.PollInterval)
 	defer ticker.Stop()
@@ -250,6 +252,11 @@ wait:
 	fmt.Fprintln(&output, "\nExecution "+state+".")
 	if _, err = tx.Exec(finishCtx, `UPDATE jobs SET state=$1,output=$2,interrupted=$3,finished_at=now() WHERE id=$4`, state, m.Vault.Seal(output.String()), interrupted, id); err != nil {
 		return
+	}
+	if state != "succeeded" {
+		if err = cancelChildren(finishCtx, tx, id); err != nil {
+			return
+		}
 	}
 	if err = audit(finishCtx, tx, actor, "job.finished", id, state); err != nil {
 		return

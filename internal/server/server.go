@@ -15,6 +15,7 @@ import (
 	"wemanageit/internal/modules/environments"
 	gitmodule "wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/platform"
@@ -51,7 +52,8 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	env.AgentTransport = agentModule
 	env.AgentCompose = agentModule.Compose
 	env.Register(private)
-	(&containers.Module{DB: db, Environments: env, Jobs: queue}).Register(private)
+	containerModule := &containers.Module{DB: db, Environments: env, Jobs: queue}
+	containerModule.Register(private)
 	stackModule := &stacks.Module{DB: db, Vault: vault, Environments: env, Jobs: queue}
 	stackModule.Register(private)
 	gitModule, err := gitmodule.New(migrationCtx, db, vault, queue, env, stackModule)
@@ -59,6 +61,20 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	gitModule.Register(private, public)
+	procedureModule, err := procedures.New(migrationCtx, db, vault, queue, func(ctx context.Context, action, id, image string) (jobs.Prepared, error) {
+		switch {
+		case strings.HasPrefix(action, "git."):
+			return gitModule.PrepareProcedure(ctx, id, strings.TrimPrefix(action, "git."))
+		case strings.HasPrefix(action, "compose."):
+			return stackModule.PrepareProcedure(ctx, id, strings.TrimPrefix(action, "compose."))
+		default:
+			return containerModule.PrepareProcedurePull(ctx, id, image)
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	procedureModule.Register(private, public)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
 	public.Handle("/api/", a.Protect(private))

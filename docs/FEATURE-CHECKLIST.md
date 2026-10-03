@@ -2,7 +2,7 @@
 
 Completed module checklists appear first. The remaining-features sections contain only unfinished implementation work; completed features are not repeated there. Existing WMI IDs are preserved, so gaps are intentional. Deployment verification remains tracked separately and is not implied by implementation completion. Product names identify the source requirements, not upstream protocol compatibility.
 
-Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), and [Authentication](AUTHENTICATION.md). Git history retains the original comprehensive checklist.
+Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), and [Procedures](PROCEDURES.md). Git history retains the original comprehensive checklist.
 
 ## Jobs & Executions — completed
 
@@ -33,7 +33,7 @@ Implemented on 2026-09-29. Scoped checks use Go/Docker API fixtures, PostgreSQL 
 - [x] CD-008 — Enforce admin access, encrypted job snapshots, transactional job audits and stale-configuration rejection.
 - [x] CD-009 — Cover configuration preservation, recovery, cancellation, conflicts, permissions, encryption, UI creation/editing and mobile layout with automated tests.
 
-## Git integration - implementation complete
+## Git integration and webhook-driven GitOps - implementation complete
 
 Implemented on 2026-09-29. Scoped automated checks cover the module; live-provider and Docker deployment acceptance remains for the user's deployment testing. See [GIT.md](GIT.md).
 
@@ -47,6 +47,14 @@ Implemented on 2026-09-29. Scoped automated checks cover the module; live-provid
 - [x] GI-008 - Atomically deduplicate accepted deliveries with queue insertion; enforce administrator ownership and optional automatic deployment.
 - [x] GI-009 - Provide account/repository management, snapshots, execution progress, webhook setup and responsive UI.
 - [x] GI-010 - Test PostgreSQL/API behavior, actual authenticated HTTPS Git fetches, signatures, concurrency, cancellation, deployment handoff and browser workflows.
+
+Reviewed against the current source on 2026-10-03: `internal/modules/git`, its server registration, and `web/src/modules/git/GitIntegration.tsx` implement the Git-backed Compose workflow below. Existing automated evidence is recorded in [VERIFICATION.md](VERIFICATION.md); tests could not be rerun during this review because `go` was unavailable on PATH.
+
+- [x] GO-001 - Deploy a configured branch or pinned commit as a single-file Compose stack through Jobs & Executions.
+- [x] GO-002 - Authenticate matching push webhooks and optionally synchronize/redeploy automatically, with delivery deduplication and shared Compose project locking.
+- [x] GO-003 - Expose repository configuration, saved snapshots, manual sync/deploy and webhook controls in the UI.
+
+This completed scope is webhook-driven GitOps. Declarative Resource Sync (WMI-0147–0157), periodic polling (WMI-0366), and continuous reconciliation (WMI-0374) remain unimplemented in this checkout. Live-provider and Docker acceptance remains tracked by GI-LIVE.
 
 ## Multi-server management — implementation complete
 
@@ -75,10 +83,28 @@ Implemented on 2026-10-01 for both requested sections (WMI-0250–0260 and WMI-0
 - [x] AU-008 — Provider templates and centralized enterprise authentication without a licensing gate.
 - [x] AU-009 — PostgreSQL/OIDC/LDAPS integration tests and desktop/mobile browser workflows, including virtual passkey ceremonies.
 
+## Procedures / workflow automation — implementation complete
+
+Implemented on 2026-10-03. See [PROCEDURES.md](PROCEDURES.md) for supported actions, stage semantics, signed webhooks, limits and deployment acceptance. PostgreSQL tests cover orchestration and failure/recovery paths; browser checks cover desktop/mobile workflows. Live Docker/Compose acceptance remains PR-LIVE.
+
+- [x] WMI-0158 — Combine many Komodo actions into one workflow.
+- [x] WMI-0159 — Compose deploy/lifecycle, Git sync/deploy and public-image pull workflows; build and backup actions depend on their separate unfinished modules.
+- [x] WMI-0160 — Organize executions into stages.
+- [x] WMI-0161 — Executions within a stage run in parallel.
+- [x] WMI-0162 — Stages execute sequentially.
+- [x] WMI-0163 — Wait for a stage to finish before moving to the next.
+- [x] WMI-0164 — Batch execution against multiple resources.
+- [x] WMI-0165 — Filter batch targets by environment tags (inherited by stacks and deployment-linked repositories).
+- [x] WMI-0166 — Run from the UI.
+- [x] WMI-0167 — Run through the API.
+- [x] WMI-0168 — Trigger through webhooks.
+- [x] WMI-0169 — Cancel a running Procedure between stages.
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] PR-LIVE — Verify multi-host Procedures against real Docker/Compose/Git workloads, stage failures, cancellation, restart recovery and deployed signed-webhook callers.
 - [ ] RELEASE-GATE — Verify the complete deployment against a live Docker engine and real Compose workloads. No Docker daemon was available locally.
 - [ ] CD-LIVE — Verify live Docker create/edit/redeploy, storage persistence, backup behavior, cancellation and recovery during deployment testing.
 - [ ] GI-LIVE - Verify real provider integrations and Git-backed Docker deployments in the deployed test environment.
@@ -225,20 +251,6 @@ Removing a completed implementation from the backlog does not mark live deployme
 - [ ] WMI-0155 — Sync repositories before dependent resources.
 - [ ] WMI-0156 — JSON schema is available for TOML editor autocomplete/documentation.
 - [ ] WMI-0157 — Essentially allows the Komodo configuration itself to be Infrastructure as Code.
-
-### Procedures / workflow automation
-- [ ] WMI-0158 — Combine many Komodo actions into one workflow.
-- [ ] WMI-0159 — Examples include build, deploy, stack deploy, repo operations, backups, etc.
-- [ ] WMI-0160 — Organize executions into stages.
-- [ ] WMI-0161 — Executions within a stage run in parallel.
-- [ ] WMI-0162 — Stages execute sequentially.
-- [ ] WMI-0163 — Wait for a stage to finish before moving to the next.
-- [ ] WMI-0164 — Batch execution against multiple resources.
-- [ ] WMI-0165 — Filter batch targets by tags.
-- [ ] WMI-0166 — Run from the UI.
-- [ ] WMI-0167 — Run through the API.
-- [ ] WMI-0168 — Trigger through webhooks.
-- [ ] WMI-0169 — Cancel a running Procedure between stages.
 
 ### Scheduled automation
 - [ ] WMI-0170 — Procedures can run on schedules.

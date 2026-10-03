@@ -10,7 +10,7 @@ Container creation/replacement, Compose validate/deploy/start/stop/down and publ
 - `failed`: the operation, timeout, permission recheck, or handler failed. `interrupted=true` marks worker shutdown/startup recovery.
 - `cancelled`: cancelled while pending, or a running cancellation request was observed when finalizing. Container replacement attempts bounded recovery; shared data changes cannot be undone. Other engine changes are not rolled back.
 
-On startup, previously running jobs are marked failed/interrupted, keeping saved output and adding a review warning. They are **never automatically retried**. Pending jobs remain queued. A graceful shutdown cancels local handlers, waits for them to exit, and persists their final status. An abrupt process loss is handled on the next startup. Missing/corrupt encryption keys fail closed.
+On startup, previously running jobs are marked failed/interrupted, keeping saved output and adding a review warning. They are **never automatically retried**. Pending standalone jobs and procedures remain queued; pending children of interrupted procedures are cancelled. A graceful shutdown cancels local handlers, waits for them to exit, and persists their final status. An abrupt process loss is handled on the next startup. Missing/corrupt encryption keys fail closed.
 
 ## Execution controls
 
@@ -38,7 +38,7 @@ The worker holds a PostgreSQL session advisory lock for its lifetime and stops d
 
 Compose runs without shell interpolation, with private temporary files and a restricted environment. Cancellation targets the process group on Unix and the process tree on Windows; remote engine operations may continue after the local client exits. Image pulls stream bounded JSON events under the worker context. Always inspect the managed resource after cancellation, interruption, or timeout before retrying.
 
-History has no automatic pruning yet. Scheduling, procedures, action scripts, outbound agents, and build orchestration remain separate future modules.
+History has no automatic pruning yet. Scheduling, action scripts and build orchestration remain separate future modules. Procedures and outbound agents are implemented; see [Procedures](PROCEDURES.md) and [Agent setup](AGENT-SETUP.md).
 
 ## Verification
 
@@ -49,3 +49,7 @@ Actual Docker deployment/image builds and live Compose changes still need a runn
 Container replacement and manual crash-recovery boundaries are documented in [CONTAINERS.md](CONTAINERS.md).
 
 Git sync/deploy jobs use repository-ID locks for sync-only repositories or the shared Compose endpoint/project lock for deployment targets. Git settings are version-checked before and after fetching. Provider webhook deduplication commits atomically with queue insertion. See [GIT.md](GIT.md).
+
+## Procedure coordinators and child jobs
+
+Procedure runs use up to four coordinator slots separate from the configured operation-worker limit. Children share the ordinary worker pool and resource locks, so a one-worker setting cannot deadlock a procedure. Stages are inserted atomically; failure stops later stages. Parent cancellation cancels pending children and requests running-child cancellation. Each child retains its resource lock until its handler exits. Parent and zero-based stage IDs are included in child job responses. See [PROCEDURES.md](PROCEDURES.md) for snapshots, restart recovery and webhook semantics.

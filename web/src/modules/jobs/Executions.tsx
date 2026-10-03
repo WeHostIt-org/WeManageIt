@@ -23,6 +23,8 @@ export type Job = {
   startedAt: string | null;
   finishedAt: string | null;
   output?: string;
+  parentId?: string;
+  stageIndex?: number;
 };
 type Configuration = {
   concurrency: number;
@@ -46,6 +48,8 @@ export function JobDialog({
   onClose: () => void;
 }) {
   const [job, setJob] = useState<Job | null>(null),
+    [children, setChildren] = useState<Job[]>([]),
+    [child, setChild] = useState(""),
     [error, setError] = useState(""),
     [confirm, setConfirm] = useState(false),
     [busy, setBusy] = useState(false);
@@ -55,8 +59,13 @@ export function JobDialog({
     async function load() {
       try {
         const result = await api<Job>("/jobs/" + id);
+        const steps =
+          result.kind === "procedure.run"
+            ? await api<Job[]>("/procedures/runs/" + id + "/children")
+            : [];
         if (live) {
           setJob(result);
+          setChildren(steps);
           setError("");
         }
       } catch (e) {
@@ -134,6 +143,25 @@ export function JobDialog({
                   ? "Cancelled before execution started."
                   : "Waiting for output…")}
           </pre>
+          {children.length > 0 && (
+            <section
+              className="procedure-children"
+              aria-label="Procedure child executions"
+            >
+              <h3>Stage executions</h3>
+              {children.map((c) => (
+                <div className="security-row" key={c.id}>
+                  <div>
+                    <strong>{c.label}</strong>
+                    <small>
+                      Stage {(c.stageIndex ?? 0) + 1} · {c.kind} · {c.state}
+                    </small>
+                  </div>
+                  <button onClick={() => setChild(c.id)}>View operation</button>
+                </div>
+              ))}
+            </section>
+          )}
           {active(job) && (
             <div className="form-actions">
               <button
@@ -162,6 +190,9 @@ export function JobDialog({
             </button>
           </div>
         </Modal>
+      )}
+      {child && (
+        <JobDialog key={child} id={child} onClose={() => setChild("")} />
       )}
     </Modal>
   );

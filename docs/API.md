@@ -91,3 +91,9 @@ Local or directory login returns 202 with `mfaRequired`, `totp` and `passkey` wh
 | GET /authentication/users; PUT /authentication/users/{id} | Admin; recent for changes | List accounts; set active/disabled status |
 
 `GET /auth/callback/{id}` is outside `/api`: it validates the provider response and one-time browser-bound OAuth state, then redirects to sign-in/MFA or the workspace. See AUTHENTICATION.md for provider setup and API-key headers.
+
+## Procedures
+
+Administrator-only routes: `GET/POST /procedures`, `PUT/DELETE /procedures/{id}`, `GET /procedures/targets`, `POST /procedures/{id}/run`, `POST /procedures/{id}/webhook-secret`, and `GET /procedures/runs/{job-id}/children`. Updates, deletion and manual runs require the current definition version. Run responses are ordinary 202 Jobs; child jobs expose `parentId` and zero-based `stageIndex`. Use the existing job APIs for status/output/cancellation.
+
+`POST /hooks/procedures/{id}` is outside `/api` and requires timestamped HMAC-SHA256 authentication with a deduplicated delivery UUID. See [PROCEDURES.md](PROCEDURES.md) for exact headers, schemas, target semantics and examples.
