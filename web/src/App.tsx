@@ -19,6 +19,7 @@ import {
   Menu,
   Workflow,
   X,
+  Code2,
 } from "lucide-react";
 import {
   api,
@@ -44,6 +45,7 @@ import Servers from "./modules/agents/Servers";
 import Executions from "./modules/jobs/Executions";
 import Procedures from "./modules/procedures/Procedures";
 import Schedules from "./modules/schedules/Schedules";
+import APIExplorer from "./modules/api/APIExplorer";
 type Page =
   | "Overview"
   | "Environments"
@@ -212,6 +214,7 @@ export default function App() {
     ["Environments", Server],
     ["Servers", Server],
     ["Security", ShieldCheck],
+    ["API", Code2],
     ["Containers", Box],
     ...(admin
       ? [
@@ -549,6 +552,7 @@ export default function App() {
           {page === "Procedures" && admin && <Procedures />}
           {page === "Schedules" && admin && <Schedules />}
           {page === "Security" && <Security user={user} />}
+          {page === "API" && <APIExplorer />}
           {page === "Servers" && (
             <Servers admin={admin} onChanged={refresh} onSelect={containers} />
           )}

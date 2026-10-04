@@ -54,7 +54,7 @@ Reviewed against the current source on 2026-10-03: `internal/modules/git`, its s
 - [x] GO-002 - Authenticate matching push webhooks and optionally synchronize/redeploy automatically, with delivery deduplication and shared Compose project locking.
 - [x] GO-003 - Expose repository configuration, saved snapshots, manual sync/deploy and webhook controls in the UI.
 
-This completed scope is webhook-driven GitOps. Declarative Resource Sync (WMI-0147–0157), periodic polling (WMI-0366), and continuous reconciliation (WMI-0374) remain unimplemented in this checkout. Live-provider and Docker acceptance remains tracked by GI-LIVE.
+This section covers webhook-driven GitOps. Declarative Resource Sync (WMI-0147–0157) is completed on `feature/gitops` and tracked in its own completed section below. Periodic polling (WMI-0366) and continuous reconciliation (WMI-0374) remain unfinished. Live-provider and Docker acceptance remains tracked by GI-LIVE.
 
 ## Multi-server management — implementation complete
 
@@ -128,10 +128,41 @@ Implemented on 2026-10-04. See [STACKS.md](STACKS.md) for supported CLI options,
 - [x] WMI-0360 — View services/containers belonging to stacks.
 - [x] WMI-0364 — Multiple Compose/manifest files for applicable workflows. [Portainer Docs](https://docs.portainer.io/user/edge/stacks/add?utm_source=chatgpt.com)
 
+## Declarative infrastructure configuration / GitOps — implementation complete
+
+Implemented on `feature/gitops` (commit `96b51c1`). The completed Resource Sync scope covers repositories, Compose stacks and single-container deployments, with reviewed plans and ordered apply. See [Resource Sync documentation](https://git.wehostit.org/wehostit_staff/WeManageIt/-/blob/feature/gitops/docs/GITOPS.md). Live deployment acceptance is tracked separately by RS-LIVE; automatic reconciliation and additional resource kinds remain outside this scope.
+
+- [x] WMI-0147 — **Resource Sync** lets you define Komodo infrastructure in TOML.
+- [x] WMI-0148 — Store the resource definitions in Git.
+- [x] WMI-0149 — Compare Git definitions against current Komodo configuration.
+- [x] WMI-0150 — Apply configuration changes.
+- [x] WMI-0151 — Create/update resources from Git.
+- [x] WMI-0152 — Deploy Stacks when configuration changes.
+- [x] WMI-0153 — Deploy Deployments when configuration changes.
+- [x] WMI-0154 — Define cross-server dependency/deployment ordering using `after`.
+- [x] WMI-0155 — Sync repositories before dependent resources.
+- [x] WMI-0156 — JSON schema is available for TOML editor autocomplete/documentation.
+- [x] WMI-0157 — Essentially allows the Komodo configuration itself to be Infrastructure as Code.
+
+## API — implementation complete
+
+Implemented on 2026-10-04 for the management modules in this checkout. See [API integration](API-INTEGRATION.md) and the [OpenAPI 3.1 contract](openapi.json). The authenticated explorer, role-limited bearer keys, HTTP resource operations, WebSocket RPC and job subscriptions support external integrations. Source product names identify requirements; this is not Komodo/Portainer wire compatibility. Kubernetes proxying and official language SDKs remain separate work.
+
+- [x] WMI-0261 — Full REST-style/RPC HTTP API.
+- [x] WMI-0262 — WebSocket API.
+- [x] WMI-0263 — Full OpenAPI 3.x specification.
+- [x] WMI-0264 — Interactive API documentation.
+- [x] WMI-0283 — OpenAPI spec usable for other language generators.
+- [x] WMI-0655 — Portainer HTTP API.
+- [x] WMI-0657 — Integrate Portainer into external systems.
+- [x] WMI-0659 — Machine-oriented management integration capabilities.
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] API-LIVE — Verify HTTPS/WebSocket proxy upgrades, heartbeat/reconnect, a real external API-key client and live workload completion/cancellation.
+- [ ] RS-LIVE — Apply Resource Sync stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
 - [ ] CS-LIVE — Verify host-file and multi-file stacks on an upgraded Linux agent, shared bindings, service-only actions, import, cancellation/restart and volume preservation.
 - [ ] SA-LIVE — Verify scheduled multi-host Procedures, restart recovery, pause/resume and configured timezones in the deployed environment.
 - [ ] PR-LIVE — Verify multi-host Procedures against real Docker/Compose/Git workloads, stage failures, cancellation, restart recovery and deployed signed-webhook callers.
@@ -278,19 +309,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0144 — Trigger Procedures.
 - [ ] WMI-0145 — Trigger Actions.
 
-### Declarative infrastructure configuration / GitOps
-- [ ] WMI-0147 — **Resource Sync** lets you define Komodo infrastructure in TOML.
-- [ ] WMI-0148 — Store the resource definitions in Git.
-- [ ] WMI-0149 — Compare Git definitions against current Komodo configuration.
-- [ ] WMI-0150 — Apply configuration changes.
-- [ ] WMI-0151 — Create/update resources from Git.
-- [ ] WMI-0152 — Deploy Stacks when configuration changes.
-- [ ] WMI-0153 — Deploy Deployments when configuration changes.
-- [ ] WMI-0154 — Define cross-server dependency/deployment ordering using `after`.
-- [ ] WMI-0155 — Sync repositories before dependent resources.
-- [ ] WMI-0156 — JSON schema is available for TOML editor autocomplete/documentation.
-- [ ] WMI-0157 — Essentially allows the Komodo configuration itself to be Infrastructure as Code.
-
 ### Scheduled automation
 - [ ] WMI-0171 — Actions can run on schedules.
 - [ ] WMI-0173 — Used internally for such tasks as image update checks and Komodo database backup.
@@ -378,12 +396,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0247 — Default group permissions.
 - [ ] WMI-0249 — Optional transparent/read-access mode.
 
-### API
-- [ ] WMI-0261 — Full REST-style/RPC HTTP API.
-- [ ] WMI-0262 — WebSocket API.
-- [ ] WMI-0263 — Full OpenAPI 3.x specification.
-- [ ] WMI-0264 — Interactive API documentation.
-
 ### CLI
 - [ ] WMI-0268 — Dedicated `km` command.
 - [ ] WMI-0269 — Deploy stacks.
@@ -402,7 +414,7 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 ### Client libraries / integrations
 - [ ] WMI-0281 — Official Rust library.
 - [ ] WMI-0282 — Official TypeScript/NPM client.
-- [ ] WMI-0283 — OpenAPI spec usable for other language generators.
+
 - [ ] WMI-0284 — Community Terraform provider.
 - [ ] WMI-0285 — Community Ansible role.
 - [ ] WMI-0286 — Third-party import/migration tooling.
@@ -813,10 +825,8 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0654 — Current enterprise product line includes integrated monitoring/alerting capabilities around Prometheus/Alertmanager. [Portainer Learn](https://learn.portainer.io/?utm_source=chatgpt.com)
 
 ### API
-- [ ] WMI-0655 — Portainer HTTP API.
-- [ ] WMI-0657 — Integrate Portainer into external systems.
+
 - [ ] WMI-0658 — Kubernetes API proxy functionality.
-- [ ] WMI-0659 — Machine-oriented management integration capabilities.
 
 ### TLS/security
 - [ ] WMI-0660 — HTTPS for Portainer server.

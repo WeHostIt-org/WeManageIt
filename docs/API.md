@@ -1,4 +1,4 @@
-# API, first milestone
+# Management API
 
 JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Request: 1` and JSON content type. Browser Origin, when present, must match Host. Authentication uses the `wmi_session` HttpOnly cookie. Public authentication routes are listed below; all other API routes require an active account. Bearer API keys can access resource routes but cannot manage identity/security. Logout is harmless without a session.
 
@@ -39,7 +39,7 @@ Container creation/replacement, Compose and image-pull responses are asynchronou
 
 Errors are `{ "error": "message" }`. Typical statuses: 400 invalid input, 401 unauthenticated, 403 forbidden, 404 unknown resource, 409 conflict, 429 login rate limit, 502 engine/Compose failure. The health probe is `/healthz` and checks database availability.
 
-An OpenAPI specification, stable API versioning, API keys, WebSockets, pagination, and generated clients are planned; this document does not claim those are implemented.
+The complete management contract is [openapi.json](openapi.json), also served at authenticated `GET /api/openapi.json`. Open **API** in the app for interactive documentation and requests. `GET /api/ws` supports the `wmi.v1` resource RPC and job snapshot protocol. See [API integration](API-INTEGRATION.md) for bearer keys, examples, limits, proxy setup, contract maintenance and verification. The existing `/api` prefix is retained; execution history has cursor pagination. Dedicated official SDKs and pagination for every resource are separate work.
 
 Container input, revision/confirmation semantics, replacement recovery and supported scope are documented in [CONTAINERS.md](CONTAINERS.md). Container creation changed from synchronous 201 to asynchronous 202.
 

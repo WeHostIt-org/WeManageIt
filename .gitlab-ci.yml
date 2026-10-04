@@ -50,6 +50,7 @@ web-build:
   script:
     - cd web
     - npm ci
+    - npm run test:openapi
     - npm run build
   artifacts:
     paths: [web/dist/]

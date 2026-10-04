@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 	"wemanageit/internal/modules/agents"
+	apimodule "wemanageit/internal/modules/api"
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
@@ -72,6 +73,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	syncModule.Register(private, public)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
+	(&apimodule.Module{Handler: Security(a.Protect(private)), Secure: secure}).Register(private)
 	public.Handle("/api/", a.Protect(private))
 	public.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := db.Ping(r.Context()); err != nil {
