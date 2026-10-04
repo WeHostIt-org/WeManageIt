@@ -1,0 +1,280 @@
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"wemanageit/internal/platform"
+)
+
+const schema = `
+ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_epoch bigint NOT NULL DEFAULT 0;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS authenticated_at timestamptz NOT NULL DEFAULT now();
+CREATE TABLE IF NOT EXISTS auth_settings(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),public_url text NOT NULL DEFAULT '',registration boolean NOT NULL DEFAULT false,approval boolean NOT NULL DEFAULT true);
+INSERT INTO auth_settings(singleton) VALUES(true) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS auth_providers(id uuid PRIMARY KEY,name text NOT NULL,kind text NOT NULL,issuer text NOT NULL,client_id text NOT NULL,secret text NOT NULL,enabled boolean NOT NULL DEFAULT false,version integer NOT NULL DEFAULT 1);
+ALTER TABLE auth_providers ADD COLUMN IF NOT EXISTS directory jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE auth_providers ADD COLUMN IF NOT EXISTS last_sync timestamptz;
+ALTER TABLE auth_providers ADD COLUMN IF NOT EXISTS sync_error text NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS auth_directory_users(user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,provider_id uuid NOT NULL REFERENCES auth_providers(id),subject text NOT NULL,directory_name text NOT NULL,last_seen timestamptz NOT NULL DEFAULT now(),UNIQUE(provider_id,subject));
+CREATE TABLE IF NOT EXISTS auth_identities(id uuid PRIMARY KEY,user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,provider_id uuid NOT NULL REFERENCES auth_providers(id),subject text NOT NULL,UNIQUE(provider_id,subject),UNIQUE(user_id,provider_id));
+CREATE TABLE IF NOT EXISTS auth_totp(user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,secret text NOT NULL,last_step bigint NOT NULL DEFAULT -1);
+CREATE TABLE IF NOT EXISTS auth_passkeys(id text PRIMARY KEY,user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,name text NOT NULL,rp_id text NOT NULL,credential jsonb NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS auth_recovery(user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,digest text NOT NULL,PRIMARY KEY(user_id,digest));
+CREATE TABLE IF NOT EXISTS auth_challenges(digest text PRIMARY KEY,user_id uuid REFERENCES users(id) ON DELETE CASCADE,purpose text NOT NULL,data text NOT NULL,expires_at timestamptz NOT NULL);
+CREATE INDEX IF NOT EXISTS auth_challenge_expiry ON auth_challenges(expires_at);
+CREATE TABLE IF NOT EXISTS auth_api_keys(id uuid PRIMARY KEY,user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,name text NOT NULL,digest text UNIQUE NOT NULL,role text NOT NULL,expires_at timestamptz NOT NULL,last_used timestamptz,created_at timestamptz NOT NULL DEFAULT now());
+`
+
+type AuthSettings struct {
+	PublicURL    string `json:"publicURL"`
+	Registration bool   `json:"registration"`
+	Approval     bool   `json:"approval"`
+}
+
+func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, setupToken string, secure bool) (*Module, error) {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.auth.schema'))`); err != nil {
+		return nil, err
+	}
+	if _, err = tx.Exec(ctx, schema); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &Module{DB: db, Vault: vault, SetupToken: setupToken, SecureCookie: secure}, nil
+}
+func randomToken() string {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+func (m *Module) settings(ctx context.Context) (s AuthSettings, err error) {
+	err = m.DB.QueryRow(ctx, `SELECT public_url,registration,approval FROM auth_settings`).Scan(&s.PublicURL, &s.Registration, &s.Approval)
+	return
+}
+func (m *Module) recent(w http.ResponseWriter, r *http.Request) bool {
+	if r.Header.Get("Authorization") != "" {
+		platform.Error(w, 403, "Use a browser session for account security changes")
+		return false
+	}
+	cookie, err := r.Cookie("wmi_session")
+	if err != nil {
+		platform.Error(w, 403, "Sign in again to change account security")
+		return false
+	}
+	var valid bool
+	err = m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM sessions WHERE token_hash=$1 AND user_id=$2 AND authenticated_at>now()-interval '5 minutes' AND expires_at>now())`, digest(cookie.Value), platform.CurrentUser(r).ID).Scan(&valid)
+	if err != nil || !valid {
+		platform.Error(w, 403, "Sign out and sign in again before changing account security (five-minute verification window)")
+		return false
+	}
+	return true
+}
+func (m *Module) challenge(ctx context.Context, user, purpose string, data any) (string, error) {
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return "", err
+	}
+	token := randomToken()
+	_, err = m.DB.Exec(ctx, `INSERT INTO auth_challenges VALUES($1,NULLIF($2,'')::uuid,$3,$4,now()+interval '5 minutes')`, digest(token), user, purpose, m.Vault.Seal(string(raw)))
+	_, _ = m.DB.Exec(ctx, `DELETE FROM auth_challenges WHERE expires_at<now()`)
+	return token, err
+}
+func (m *Module) readChallenge(ctx context.Context, token, purpose string, out any, consume bool) (string, error) {
+	if len(token) != 43 {
+		return "", errors.New("invalid challenge")
+	}
+	var user, data string
+	query := `SELECT COALESCE(user_id::text,''),data FROM auth_challenges WHERE digest=$1 AND purpose=$2 AND expires_at>now()`
+	if consume {
+		query = `DELETE FROM auth_challenges WHERE digest=$1 AND purpose=$2 AND expires_at>now() RETURNING COALESCE(user_id::text,''),data`
+	}
+	err := m.DB.QueryRow(ctx, query, digest(token), purpose).Scan(&user, &data)
+	if err != nil {
+		return "", err
+	}
+	plain, err := m.Vault.Open(data)
+	if err != nil {
+		return "", err
+	}
+	if out != nil {
+		err = json.Unmarshal([]byte(plain), out)
+	}
+	return user, err
+}
+func (m *Module) cookie(w http.ResponseWriter, name, value string, age int, lax bool) {
+	mode := http.SameSiteStrictMode
+	if lax {
+		mode = http.SameSiteLaxMode
+	}
+	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: age, HttpOnly: true, Secure: m.SecureCookie, SameSite: mode})
+}
+func cookieValue(r *http.Request, name string) string {
+	c, err := r.Cookie(name)
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}
+func (m *Module) currentUser(ctx context.Context, id string) (u platform.User, err error) {
+	err = m.DB.QueryRow(ctx, `SELECT id,username,role FROM users WHERE id=$1 AND status='active'`, id).Scan(&u.ID, &u.Username, &u.Role)
+	return
+}
+func (m *Module) factors(ctx context.Context, id string) (totp, passkey bool, err error) {
+	err = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM auth_totp WHERE user_id=$1),EXISTS(SELECT 1 FROM auth_passkeys WHERE user_id=$1)`, id).Scan(&totp, &passkey)
+	return
+}
+
+type epochProof struct{}
+type loginProof struct{ Epoch int64 }
+
+func (m *Module) primary(w http.ResponseWriter, r *http.Request, u platform.User, redirect bool) {
+	var proof loginProof
+	var totp, passkey bool
+	err := m.DB.QueryRow(r.Context(), `SELECT auth_epoch,EXISTS(SELECT 1 FROM auth_totp WHERE user_id=$1),EXISTS(SELECT 1 FROM auth_passkeys WHERE user_id=$1) FROM users WHERE id=$1 AND status='active'`, u.ID).Scan(&proof.Epoch, &totp, &passkey)
+	if expected, ok := r.Context().Value(epochProof{}).(int64); ok && expected != proof.Epoch {
+		platform.Error(w, 401, "Account security changed; sign in again")
+		return
+	}
+	r = r.WithContext(context.WithValue(r.Context(), epochProof{}, proof.Epoch))
+	if err != nil {
+		platform.Error(w, 500, "Could not check account security")
+		return
+	}
+	if totp || passkey {
+		token, err := m.challenge(r.Context(), u.ID, "login", proof)
+		if err != nil {
+			platform.Error(w, 500, "Could not start second factor")
+			return
+		}
+		m.cookie(w, "wmi_challenge", token, 300, false)
+		if redirect {
+			http.Redirect(w, r, "/?auth=mfa", 303)
+		} else {
+			platform.JSON(w, 202, map[string]bool{"mfaRequired": true, "totp": totp, "passkey": passkey})
+		}
+		return
+	}
+	m.complete(w, r, u, redirect)
+}
+func (m *Module) complete(w http.ResponseWriter, r *http.Request, u platform.User, redirect bool) {
+	r = r.WithContext(platform.WithUser(r.Context(), u))
+	m.cookie(w, "wmi_challenge", "", -1, false)
+	if !m.issueSession(w, r, u) {
+		return
+	}
+	platform.Audit(m.DB, r, "auth.login", u.ID, "success")
+	if redirect {
+		http.Redirect(w, r, "/?auth=success", 303)
+		return
+	}
+	platform.JSON(w, 200, u)
+}
+func (m *Module) RegisterSecurity(private, public *http.ServeMux) {
+	public.HandleFunc("POST /api/auth/register", m.registerUser)
+	public.HandleFunc("POST /api/auth/directory/{id}/login", m.directoryLogin)
+	private.HandleFunc("POST /api/authentication/providers/{id}/sync", m.syncDirectoryHTTP)
+	public.HandleFunc("GET /api/auth/challenge", m.challengeStatus)
+	public.HandleFunc("POST /api/auth/factor/totp", m.loginTOTP)
+	public.HandleFunc("POST /api/auth/factor/passkey/begin", m.beginPasskeyLogin)
+	public.HandleFunc("POST /api/auth/factor/passkey/finish", m.finishPasskeyLogin)
+	public.HandleFunc("POST /api/auth/providers/{id}/start", m.startProvider)
+	public.HandleFunc("GET /auth/callback/{id}", m.providerCallback)
+	private.HandleFunc("GET /api/me/security", m.securityInfo)
+	private.HandleFunc("POST /api/me/totp/begin", m.beginTOTP)
+	private.HandleFunc("POST /api/me/totp/finish", m.finishTOTP)
+	private.HandleFunc("DELETE /api/me/totp", m.removeTOTP)
+	private.HandleFunc("POST /api/me/passkeys/begin", m.beginPasskey)
+	private.HandleFunc("POST /api/me/passkeys/finish", m.finishPasskey)
+	private.HandleFunc("DELETE /api/me/passkeys/{id}", m.removePasskey)
+	private.HandleFunc("POST /api/me/recovery", m.resetRecovery)
+	private.HandleFunc("GET /api/me/api-keys", m.apiKeys)
+	private.HandleFunc("POST /api/me/api-keys", m.createAPIKey)
+	private.HandleFunc("DELETE /api/me/api-keys/{id}", m.removeAPIKey)
+	private.HandleFunc("POST /api/me/identities/{id}/link", m.linkProvider)
+	private.HandleFunc("POST /api/me/directory/{id}/link", m.linkDirectory)
+	private.HandleFunc("DELETE /api/me/identities/{id}", m.unlinkProvider)
+	private.HandleFunc("GET /api/authentication/settings", m.getSettings)
+	private.HandleFunc("PUT /api/authentication/settings", m.saveSettings)
+	private.HandleFunc("GET /api/authentication/providers", m.listProviders)
+	private.HandleFunc("POST /api/authentication/providers", m.saveProvider)
+	private.HandleFunc("PUT /api/authentication/providers/{id}", m.saveProvider)
+	private.HandleFunc("GET /api/authentication/users", m.authUsers)
+	private.HandleFunc("PUT /api/authentication/users/{id}", m.userStatus)
+}
+func validOrigin(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Hostname() != "" && net.ParseIP(u.Hostname()) == nil && u.User == nil && u.RawQuery == "" && u.Fragment == "" && u.Opaque == "" && u.RawPath == "" && u.Path == "" && !strings.ContainsAny(raw, "\\ \r\n") && (u.Scheme == "https" || (u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1")))
+}
+func (m *Module) getSettings(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	s, err := m.settings(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not load authentication settings")
+		return
+	}
+	platform.JSON(w, 200, s)
+}
+func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
+		return
+	}
+	var s AuthSettings
+	if !platform.Decode(w, r, &s) {
+		return
+	}
+	s.PublicURL = strings.TrimRight(s.PublicURL, "/")
+	if s.PublicURL != "" && !validOrigin(s.PublicURL) {
+		platform.Error(w, 400, "Use the exact public HTTPS origin (HTTP localhost is allowed for development)")
+		return
+	}
+	tx, err := m.DB.Begin(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not save settings")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	var old string
+	if err = tx.QueryRow(r.Context(), `SELECT public_url FROM auth_settings FOR UPDATE`).Scan(&old); err != nil {
+		platform.Error(w, 500, "Could not save settings")
+		return
+	}
+	if s.PublicURL != old {
+		var count int
+		if err = tx.QueryRow(r.Context(), `SELECT count(*) FROM auth_passkeys`).Scan(&count); err != nil || count > 0 {
+			platform.Error(w, 409, "Remove registered passkeys before changing the public origin")
+			return
+		}
+		if _, err = tx.Exec(r.Context(), `DELETE FROM auth_challenges`); err != nil {
+			platform.Error(w, 500, "Could not clear sign-in challenges")
+			return
+		}
+	}
+	if _, err = tx.Exec(r.Context(), `UPDATE auth_settings SET public_url=$1,registration=$2,approval=$3`, s.PublicURL, s.Registration, s.Approval); err != nil {
+		platform.Error(w, 500, "Could not save settings")
+		return
+	}
+	if err = tx.Commit(r.Context()); err != nil {
+		platform.Error(w, 500, "Could not save settings")
+		return
+	}
+	platform.Audit(m.DB, r, "auth.settings", "workspace", "success")
+	platform.JSON(w, 200, s)
+}

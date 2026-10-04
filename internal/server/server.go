@@ -24,6 +24,7 @@ import (
 type App struct {
 	http.Handler
 	Jobs *jobs.Module
+	Auth *auth.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -35,9 +36,13 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	public := http.NewServeMux()
 	private := http.NewServeMux()
-	a := &auth.Module{DB: db, SetupToken: setupToken, SecureCookie: secure}
+	a, err := auth.New(migrationCtx, db, vault, setupToken, secure)
+	if err != nil {
+		return nil, err
+	}
 	a.Register(public)
 	a.RegisterUsers(private)
+	a.RegisterSecurity(private, public)
 	env := &environments.Module{DB: db, Vault: vault}
 	agentModule, err := agents.New(migrationCtx, db, vault)
 	if err != nil {
@@ -89,7 +94,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -1,6 +1,6 @@
 # API, first milestone
 
-JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Request: 1` and JSON content type. Browser Origin, when present, must match Host. Authentication uses the `wmi_session` HttpOnly cookie. All routes except setup/login/status require authentication (logout is harmless without a session).
+JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Request: 1` and JSON content type. Browser Origin, when present, must match Host. Authentication uses the `wmi_session` HttpOnly cookie. Public authentication routes are listed below; all other API routes require an active account. Bearer API keys can access resource routes but cannot manage identity/security. Logout is harmless without a session.
 
 | Method and path | Access | Purpose |
 |---|---|---|

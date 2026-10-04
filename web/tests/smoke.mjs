@@ -1,5 +1,5 @@
 import { chromium } from "@playwright/test";
-import { generateKeyPairSync, sign } from "node:crypto";
+import { generateKeyPairSync, sign, createHmac } from "node:crypto";
 import assert from "node:assert/strict";
 import path from "node:path";
 
@@ -38,6 +38,247 @@ try {
       path: path.join(process.env.WMI_SCREENSHOT_DIR, "overview.png"),
       fullPage: true,
     });
+  // Authentication: exercise the actual browser WebAuthn implementation.
+  const security = async () =>
+    page
+      .getByRole("navigation", { name: "Main navigation", exact: true })
+      .getByRole("button", { name: "Security", exact: true })
+      .click();
+  await security();
+  await page.getByLabel("Public workspace URL", { exact: true }).fill(base);
+  await page
+    .getByLabel("Allow self-registration (local and SSO)", { exact: true })
+    .check();
+  await page
+    .getByRole("button", { name: "Save authentication policy", exact: true })
+    .click();
+  await page
+    .getByText("Authentication policy saved.", { exact: true })
+    .waitFor();
+  await page
+    .getByRole("button", { name: "Set up authenticator", exact: true })
+    .click();
+  const totpSecret = await page
+    .getByLabel("Authenticator setup key", { exact: true })
+    .inputValue();
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = "";
+  for (const letter of totpSecret)
+    bits += alphabet.indexOf(letter).toString(2).padStart(5, "0");
+  const keyBytes = Buffer.from(
+    (bits.match(/.{8}/g) || []).map((b) => parseInt(b, 2)),
+  );
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+  const digest = createHmac("sha1", keyBytes).update(counter).digest();
+  const offset = digest[19] & 15;
+  const code = String(
+    (digest.readUInt32BE(offset) & 0x7fffffff) % 1000000,
+  ).padStart(6, "0");
+  await page.getByLabel("Authenticator code", { exact: true }).fill(code);
+  await page
+    .getByRole("button", { name: "Enable authenticator", exact: true })
+    .click();
+  await page.getByLabel("Recovery codes", { exact: true }).waitFor();
+  await page
+    .getByRole("button", { name: "I saved my recovery codes", exact: true })
+    .click();
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  const virtual = await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  await page
+    .getByLabel("Passkey name", { exact: true })
+    .fill("Browser authenticator");
+  await page.getByRole("button", { name: "Add passkey", exact: true }).click();
+  await page.getByLabel("Recovery codes", { exact: true }).waitFor();
+  const recovery = (
+    await page.getByLabel("Recovery codes", { exact: true }).inputValue()
+  ).split("\n");
+  assert.equal(recovery.length, 8);
+  await page
+    .getByRole("button", { name: "I saved my recovery codes", exact: true })
+    .click();
+  await page
+    .getByLabel("API key name", { exact: true })
+    .fill("Read-only browser key");
+  await page
+    .getByRole("button", { name: "Create API key", exact: true })
+    .click();
+  const apiKey = await page
+    .getByLabel("New API key", { exact: true })
+    .inputValue();
+  assert.equal(
+    (
+      await context.request.get(base + "/api/environments", {
+        headers: { Authorization: "Bearer " + apiKey },
+      })
+    ).status(),
+    200,
+  );
+  assert.equal(
+    (
+      await context.request.get(base + "/api/me/security", {
+        headers: { Authorization: "Bearer " + apiKey },
+      })
+    ).status(),
+    403,
+  );
+  await page
+    .getByRole("button", { name: "I saved my API key", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Revoke key", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Confirm removal", exact: true })
+    .click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  assert.equal(
+    (
+      await context.request.get(base + "/api/environments", {
+        headers: { Authorization: "Bearer " + apiKey },
+      })
+    ).status(),
+    401,
+  );
+  await page
+    .getByRole("button", { name: "Add identity provider", exact: true })
+    .click();
+  await page
+    .getByLabel("Provider template", { exact: true })
+    .selectOption("google");
+  await page
+    .getByLabel("OAuth client ID", { exact: true })
+    .fill("browser-client");
+  await page
+    .getByLabel("OAuth client secret", { exact: true })
+    .fill("browser-client-secret");
+  await page
+    .getByRole("button", { name: "Save identity provider", exact: true })
+    .click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await page.getByRole("heading", { name: "Google", exact: true }).waitFor();
+  const registrationContext = await browser.newContext();
+  const signup = await registrationContext.newPage();
+  await signup.goto(base);
+  await signup
+    .getByRole("button", { name: "Create an account", exact: true })
+    .click();
+  await signup.getByLabel("Username", { exact: true }).fill("pending-member");
+  await signup.getByLabel("Password", { exact: true }).fill(password);
+  await signup
+    .getByRole("button", { name: "Create account", exact: true })
+    .click();
+  await signup
+    .getByText(
+      "Account created. An administrator must approve it before you sign in.",
+      { exact: true },
+    )
+    .waitFor();
+  await page.reload();
+  await security();
+  const member = page
+    .locator(".security-row")
+    .filter({ has: page.getByText("pending-member", { exact: true }) });
+  await member
+    .getByRole("button", { name: "Approve / enable", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Confirm account change", exact: true })
+    .click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await signup.getByLabel("Username", { exact: true }).fill("pending-member");
+  await signup.getByLabel("Password", { exact: true }).fill(password);
+  await signup.getByRole("button", { name: "Sign in", exact: true }).click();
+  await signup
+    .getByRole("heading", { name: "A little more in control." })
+    .waitFor();
+  await member
+    .getByRole("button", { name: "Disable account", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Confirm account change", exact: true })
+    .click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await signup.reload();
+  await signup.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+  await registrationContext.close();
+  if (process.env.WMI_SCREENSHOT_DIR)
+    await page.screenshot({
+      path: path.join(process.env.WMI_SCREENSHOT_DIR, "authentication.png"),
+      fullPage: true,
+    });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(
+    () => document.querySelector(".sidebar").getBoundingClientRect().right <= 0,
+  );
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    "Authentication mobile overflow",
+  );
+  if (process.env.WMI_SCREENSHOT_DIR)
+    await page.screenshot({
+      path: path.join(
+        process.env.WMI_SCREENSHOT_DIR,
+        "authentication-mobile.png",
+      ),
+      fullPage: true,
+    });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await page.getByLabel("Username", { exact: true }).fill("browser-admin");
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page
+    .getByRole("heading", { name: "Verify your sign-in", exact: true })
+    .waitFor();
+  await page.getByRole("button", { name: "Use passkey", exact: true }).click();
+  await page
+    .getByRole("heading", { name: "A little more in control." })
+    .waitFor();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await page.getByLabel("Username", { exact: true }).fill("browser-admin");
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page
+    .getByLabel("Authenticator or recovery code", { exact: true })
+    .fill(recovery[0]);
+  await page.getByRole("button", { name: "Verify code", exact: true }).click();
+  await page
+    .getByRole("heading", { name: "A little more in control." })
+    .waitFor();
+  await security();
+  await page
+    .getByRole("button", { name: "Remove authenticator", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Confirm removal", exact: true })
+    .click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await page
+    .getByRole("button", { name: "Remove passkey", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Confirm removal", exact: true })
+    .click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await cdp.send("WebAuthn.removeVirtualAuthenticator", {
+    authenticatorId: virtual.authenticatorId,
+  });
+  await cdp.detach();
+  await page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("button", { name: "Overview", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Connect environment", exact: true })
     .click();
@@ -649,8 +890,14 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Browser smoke passed: server enrollment/key/tag/revocation workflows and mobile layout, setup, environment CRUD, Compose save/forget, Git accounts/repositories/webhook setup and queued sync, container create/cancel and editor replacement/conflict checks, persistent executions after reload, queue pause/resume, cancellation, settings, users, audit, mobile layout, sign-out, viewer authorization.",
+    "Browser smoke passed: registration/approval/disable, TOTP and recovery, WebAuthn ceremonies, API keys and SSO settings; server enrollment/key/tag/revocation workflows and mobile layout, setup, environment CRUD, Compose save/forget, Git accounts/repositories/webhook setup and queued sync, container create/cancel and editor replacement/conflict checks, persistent executions after reload, queue pause/resume, cancellation, settings, users, audit, mobile layout, sign-out, viewer authorization.",
   );
+} catch (error) {
+  console.error(
+    "Browser alerts:",
+    await page.getByRole("alert").allTextContents(),
+  );
+  throw error;
 } finally {
   await browser.close();
 }

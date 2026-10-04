@@ -36,6 +36,7 @@ The app listens on localhost by default. To share it with other people, use an H
 - Public image pulls, last 500 log lines, administrator-only inspection.
 - Saved and encrypted Compose definitions; validate, deploy, start, stop, tear down, and forget definitions.
 - Persistent Jobs & Executions: queued Compose operations and image pulls, encrypted live output, history, cancellation, resource locks, restart recovery, and browser-managed worker settings.
+- Authentication: local accounts, OAuth/OIDC, LDAP/Active Directory with scheduled synchronization, TOTP/passkey second factors, linked identities, API keys and registration approval. See [Authentication setup](docs/AUTHENTICATION.md).
 - Git integration: multiple HTTPS repositories/accounts/server addresses, encrypted tokens/custom CA trust, branches and commit pins, queued sync and single-file Compose deployment, authenticated push webhooks and optional automatic deployment. See [Git integration](docs/GIT.md).
 - Resource syncs (declarative configuration / GitOps): repositories, Compose stacks and container deployments defined in TOML in Git, a reviewed plan with per-resource diffs, ordered cross-server apply using `after`, source repositories synced before dependent stacks, deploy-on-change, ownership and optional pruning, TOML export and a JSON Schema for editors. See [Resource syncs](docs/GITOPS.md).
 - Workspace name, refresh interval, and container-removal setting in the UI.
@@ -98,7 +99,7 @@ Integration tests create and clean up an isolated schema. Use a dedicated test d
 cmd/server/                  Application entry point
 internal/platform/           Database schema, encryption, HTTP helpers
 internal/server/             Routing, request protection, integration tests
-internal/modules/auth/       Setup, sessions, roles, users, passwords
+internal/modules/auth/       Accounts, sessions, MFA, API keys, OIDC and directory sync
 internal/modules/environments/  Connections and encrypted TLS credentials
 internal/modules/containers/    Docker API, lifecycle, image pulls, logs
 internal/modules/stacks/        Encrypted definitions and Compose execution
