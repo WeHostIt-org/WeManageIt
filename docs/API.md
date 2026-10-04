@@ -100,3 +100,7 @@ Administrator-only routes: `GET/POST /procedures`, `PUT/DELETE /procedures/{id}`
 ## Scheduled automation
 
 Administrator-only schedule CRUD is available at `/api/schedules`; `POST /api/schedules/preview` returns upcoming cron occurrences and `GET /api/schedules/{id}/history` returns the latest 100 occurrence records with linked jobs. Updates/deletes use optimistic versions. See [SCHEDULES.md](SCHEDULES.md) for request bodies, ownership, pause/restart semantics and timezone behavior.
+
+## Advanced Compose stack management
+
+Stack create/update accepts encrypted advanced `configuration` and optimistic `version` fields. New administrator APIs expose `/api/stacks/{id}/services`, `/api/environments/{id}/compose-projects`, and `/api/stack-values` with versioned value mutations. Stack action bodies can select services for deploy/start/stop. See [STACKS.md](STACKS.md) for contracts and compatibility.

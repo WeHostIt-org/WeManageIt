@@ -156,6 +156,11 @@ func TestOutboundAgentEngineAndIdentityPersistence(t *testing.T) {
 	if err != nil || !bytes.Contains(result, []byte("remote-container")) {
 		t.Fatalf("remote engine failed: %s %v", result, err)
 	}
+	var composeOutput bytes.Buffer
+	err = core.ComposeV2(ctx, client.identity.ID, "validate", "app", "", []byte(`{"configuration":{"source":"host","hostFiles":["relative.yaml"]}}`), &composeOutput)
+	if err == nil || !strings.Contains(err.Error(), "absolute Linux paths") {
+		t.Fatalf("Compose v2 did not reach agent validation: %v", err)
+	}
 	config.Core = "https://different.example"
 	if _, err = New(config); err == nil {
 		t.Fatal("identity reused against another Core")

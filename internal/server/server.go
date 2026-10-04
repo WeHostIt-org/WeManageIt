@@ -53,6 +53,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	agentModule.Register(private, public)
 	env.AgentTransport = agentModule
 	env.AgentCompose = agentModule.Compose
+	env.AgentComposeV2 = agentModule.ComposeV2
 	env.Register(private)
 	containerModule := &containers.Module{DB: db, Environments: env, Jobs: queue}
 	containerModule.Register(private)

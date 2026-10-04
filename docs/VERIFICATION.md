@@ -78,3 +78,11 @@ Real provider interoperability, actual AD/LDAP deployment and timed synchronizat
 - TypeScript and Vite production build passed with `npm run build -- --configLoader runner`.
 - `web/tests/schedules.mjs` passed against the real server API in headless Edge: preview validation, creation/editing, enable/disable, history, reload persistence, deletion and desktop/390px mobile layout. Screenshots were visually inspected. Its queue remained paused; it performed no live engine operations.
 - Live scheduled multi-host execution remains SA-LIVE. Race-detector coverage remains configured in Linux CI; no local race-detector or deployed pipeline success is claimed.
+
+## Docker Compose stack management — 2026-10-04
+
+- Full Go test suite passed with disposable PostgreSQL; the final targeted stacks/agent tests and `go vet ./...` passed. Tests cover encrypted settings and shared values, immutable execution snapshots, stale writes/runs, permissions, project locks, import discovery, health summaries, service targeting, command arguments, temporary-file cleanup and the outbound agent v2 protocol.
+- Real Docker Compose 2.29.1 configuration parsing verified multi-file merging and literal environment interpolation without contacting a Docker engine.
+- TypeScript/Vite production build, native Windows server build, Linux amd64 server build and Linux amd64/arm64 agent builds passed.
+- `web/tests/stacks.mjs` passed against the real server API and a local HTTPS Docker fixture in headless Edge: shared secret hiding, file uploads, settings persistence, health display, service-only queued execution/cancellation, project import, host-source restrictions and desktop/mobile layout. Screenshots `compose-stacks.png`, `compose-services.png` and `compose-stacks-mobile.png` were visually reviewed.
+- The host-file working-directory test is Linux-only and was skipped locally on Windows. Live Docker deployment, upgraded Linux agent execution, host-file behavior, cancellation/restart and volume preservation remain CS-LIVE acceptance work. Race checks remain configured in Linux CI. See STACKS.md for reproduction and limitations.

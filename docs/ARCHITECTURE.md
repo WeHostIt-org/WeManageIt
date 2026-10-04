@@ -46,3 +46,7 @@ The Procedures module owns versioned workflow definitions and signed-webhook del
 ## Scheduled automation
 
 `internal/modules/schedules` owns persisted cron cursors and occurrence history. The server starts its bounded polling loop alongside Jobs and directory synchronization. It prepares current Procedure snapshots outside transactions, then locks/rechecks the schedule, queue pause setting, active administrator and Procedure version before submitting. A savepoint isolates a busy-resource conflict; job insertion, occurrence, cursor advancement and audit commit atomically. Queue pauses preserve cursors, schedule edits reset them, and jobs retain the existing resource locks and recovery rules. IANA timezone data is embedded in the server. See [SCHEDULES.md](SCHEDULES.md).
+
+## Compose stack extensions
+
+The stacks module owns encrypted advanced configuration, versioned stack saves, shared value storage, container-label inventory and service health. Procedures resolve the same immutable prepared payloads as direct actions; only host-file contents remain external and mutable. Agent operations carry bundles in the versioned `compose-v2` task, and both execution paths reuse the Compose runner. CLI options are allowlisted and passed as argument tokens. See [STACKS.md](STACKS.md).

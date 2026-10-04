@@ -10,6 +10,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"sort"
 	"strings"
 	"time"
 	"wemanageit/internal/modules/environments"
@@ -23,6 +25,13 @@ type execution struct {
 	Definition  string
 	Environment environments.Environment
 	TLS         *environments.TLSCredentials
+	Options     *ExecutionOptions
+}
+
+type ExecutionOptions struct {
+	Configuration Configuration     `json:"configuration"`
+	Variables     map[string]string `json:"variables"`
+	Services      []string          `json:"services"`
 }
 
 func composeArgs(action string) ([]string, error) {
@@ -47,23 +56,20 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	var s Stack
-	if err := m.DB.QueryRow(r.Context(), `SELECT id,environment_id,name,definition FROM stacks WHERE id=$1`, r.PathValue("id")).Scan(&s.ID, &s.EnvironmentID, &s.Name, &s.Definition); err != nil {
-		platform.Error(w, 404, "Stack not found")
+	var input struct {
+		Services []string `json:"services"`
+		Version  int      `json:"version"`
+	}
+	if r.ContentLength != 0 && !platform.Decode(w, r, &input) {
 		return
 	}
-	definition, err := m.Vault.Open(s.Definition)
+	prepared, err := m.prepare(r.Context(), r.PathValue("id"), action, input.Services, input.Version)
 	if err != nil {
-		platform.Error(w, 500, "Could not decrypt stack")
-		return
-	}
-	e, c, err := m.Environments.Get(r.Context(), s.EnvironmentID)
-	if err != nil {
-		platform.Error(w, 404, "Environment unavailable")
+		platform.Error(w, 400, err.Error())
 		return
 	}
 	// Lock by endpoint/project so recreating a saved stack cannot bypass the lock.
-	j, err := m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), "compose."+action, "compose:"+strings.TrimRight(e.Endpoint, "/")+":"+s.Name, s.Name+" · "+e.Name, execution{action, s.Name, definition, e, c})
+	j, err := m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), prepared.Kind, prepared.Resource, prepared.Label, prepared.Payload)
 	jobs.Accepted(w, j, err)
 }
 func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Writer) error {
@@ -71,15 +77,41 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return errors.New("Invalid saved Compose execution")
 	}
+	args, err := composeArgs(in.Action)
+	if err != nil {
+		return err
+	}
+	if !projectName.MatchString(in.Name) {
+		return errors.New("Invalid Compose project name")
+	}
+	if in.Options != nil {
+		if err := validateConfiguration(in.Options.Configuration, in.Definition); err != nil {
+			return err
+		}
+		if err := validateServices(in.Action, in.Options.Services); err != nil {
+			return err
+		}
+		if len(in.Options.Variables) > 64 {
+			return errors.New("Too many bound variables")
+		}
+		for key, value := range in.Options.Variables {
+			if !validVariable(key) || len(value) > 16384 || strings.ContainsRune(value, 0) {
+				return errors.New("Invalid bound variable")
+			}
+		}
+	}
 	if strings.HasPrefix(in.Environment.Endpoint, "agent://") {
+		if in.Options != nil {
+			if m.Environments == nil || m.Environments.AgentComposeV2 == nil {
+				return errors.New("Upgraded agent Compose transport unavailable")
+			}
+			options, _ := json.Marshal(in.Options)
+			return m.Environments.AgentComposeV2(ctx, strings.TrimPrefix(in.Environment.Endpoint, "agent://"), in.Action, in.Name, in.Definition, options, output)
+		}
 		if m.Environments == nil || m.Environments.AgentCompose == nil {
 			return errors.New("Agent transport unavailable")
 		}
 		return m.Environments.AgentCompose(ctx, strings.TrimPrefix(in.Environment.Endpoint, "agent://"), in.Action, in.Name, in.Definition, output)
-	}
-	args, err := composeArgs(in.Action)
-	if err != nil {
-		return err
 	}
 	dir, err := os.MkdirTemp("", "wmi-compose-")
 	if err != nil {
@@ -91,6 +123,13 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 		return err
 	}
 	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "DOCKER_CONFIG=" + dir, "DOCKER_HOST=" + in.Environment.Endpoint, "COMPOSE_DISABLE_ENV_FILE=1"}
+	if runtime.GOOS == "windows" {
+		for _, key := range []string{"SystemRoot", "ProgramData", "ProgramFiles", "ProgramFiles(x86)"} {
+			if value := os.Getenv(key); value != "" {
+				env = append(env, key+"="+value)
+			}
+		}
+	}
 	if strings.HasPrefix(in.Environment.Endpoint, "https://") {
 		env[3] = "DOCKER_HOST=tcp://" + strings.TrimPrefix(in.Environment.Endpoint, "https://")
 	}
@@ -103,6 +142,54 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 		env = append(env, "DOCKER_TLS_VERIFY=1", "DOCKER_CERT_PATH="+dir)
 	}
 	base := []string{"compose", "--ansi", "never", "--project-name", in.Name, "--file", file}
+	workingDir := dir
+	if in.Options != nil {
+		c := in.Options.Configuration
+		if c.Source == "host" {
+			if !strings.HasPrefix(in.Environment.Endpoint, "unix://") {
+				return errors.New("Host files require execution on the Docker host")
+			}
+			base = []string{"compose", "--ansi", "never", "--project-name", in.Name}
+			for _, hostFile := range c.HostFiles {
+				info, err := os.Stat(hostFile)
+				if err != nil || !info.Mode().IsRegular() || info.Size() > 256*1024 {
+					return errors.New("Host Compose file is missing, not a regular file, or exceeds 256 KiB")
+				}
+				base = append(base, "--file", hostFile)
+			}
+			workingDir = filepath.Dir(c.HostFiles[0])
+		} else {
+			for _, f := range c.Files {
+				p := filepath.Join(dir, f.Name)
+				if err = os.WriteFile(p, []byte(f.Content), 0600); err != nil {
+					return err
+				}
+				base = append(base, "--file", p)
+			}
+		}
+		p := filepath.Join(dir, "stack.env")
+		if err = os.WriteFile(p, []byte(c.EnvFile), 0600); err != nil {
+			return err
+		}
+		base = append(base, "--env-file", p)
+		base = append(base, c.Arguments["global"]...)
+		args = append(args, c.Arguments[in.Action]...)
+		if len(in.Options.Services) > 0 {
+			if in.Action == "deploy" {
+				args = []string{"up", "-d", "--no-deps"}
+				args = append(args, c.Arguments[in.Action]...)
+			}
+			args = append(args, in.Options.Services...)
+		}
+		keys := []string{}
+		for key := range in.Options.Variables {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			env = append(env, key+"="+in.Options.Variables[key])
+		}
+	}
 	fmt.Fprintf(output, "Running Compose %s for %s.\n", in.Action, in.Name)
 	command := m.command
 	if command == nil {
@@ -110,7 +197,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 	}
 	cmd := command(ctx, "docker", append(base, args...)...)
 	platform.IsolateCommand(cmd)
-	cmd.Dir = dir
+	cmd.Dir = workingDir
 	cmd.Env = env
 	cmd.Stdout = output
 	cmd.Stderr = output
@@ -126,9 +213,40 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 
 // ExecuteDefinition runs an already-authorized, job-locked immutable Git snapshot.
 func (m *Module) ExecuteDefinition(ctx context.Context, action, name, definition string, environment environments.Environment, tls *environments.TLSCredentials, out io.Writer) error {
-	raw, err := json.Marshal(execution{action, name, definition, environment, tls})
+	raw, err := json.Marshal(execution{Action: action, Name: name, Definition: definition, Environment: environment, TLS: tls})
 	if err != nil {
 		return err
 	}
 	return m.execute(ctx, raw, out)
+}
+
+func (m *Module) ExecuteBundle(ctx context.Context, action, name, definition string, options []byte, environment environments.Environment, tls *environments.TLSCredentials, out io.Writer) error {
+	if len(options)+len(definition) > 2<<20 {
+		return errors.New("Compose bundle exceeds 2 MiB")
+	}
+	var opts ExecutionOptions
+	if json.Unmarshal(options, &opts) != nil {
+		return errors.New("Invalid Compose options")
+	}
+	raw, err := json.Marshal(execution{Action: action, Name: name, Definition: definition, Environment: environment, TLS: tls, Options: &opts})
+	if err != nil {
+		return err
+	}
+	return m.execute(ctx, raw, out)
+}
+func validateServices(action string, services []string) error {
+	if len(services) > 64 {
+		return errors.New("Select at most 64 services")
+	}
+	if len(services) > 0 && action != "deploy" && action != "start" && action != "stop" {
+		return errors.New("Service selection is supported only for deploy, start and stop")
+	}
+	seen := map[string]bool{}
+	for _, s := range services {
+		if !serviceName.MatchString(s) || seen[s] {
+			return errors.New("Use unique valid service names")
+		}
+		seen[s] = true
+	}
+	return nil
 }

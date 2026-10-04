@@ -10,7 +10,8 @@
     "format": "prettier --write src tests vite.config.ts",
     "test:e2e": "node tests/smoke.mjs",
     "test:procedures": "node tests/procedures.mjs",
-    "test:schedules": "node tests/schedules.mjs"
+    "test:schedules": "node tests/schedules.mjs",
+    "test:stacks": "node tests/stacks.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.577.0",

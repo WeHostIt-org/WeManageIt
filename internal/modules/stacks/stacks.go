@@ -2,10 +2,12 @@ package stacks
 
 import (
 	"context"
+	"encoding/json"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"net/http"
 	"os/exec"
 	"regexp"
+	"strings"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
@@ -19,11 +21,13 @@ type Module struct {
 	command      func(context.Context, string, ...string) *exec.Cmd
 }
 type Stack struct {
-	ID            string `json:"id"`
-	EnvironmentID string `json:"environmentId"`
-	Name          string `json:"name"`
-	Definition    string `json:"definition"`
-	Updated       string `json:"updated"`
+	ID            string        `json:"id"`
+	EnvironmentID string        `json:"environmentId"`
+	Name          string        `json:"name"`
+	Definition    string        `json:"definition"`
+	Updated       string        `json:"updated"`
+	Configuration Configuration `json:"configuration"`
+	Version       int           `json:"version"`
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -35,12 +39,17 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/stacks/{id}", m.save)
 	mux.HandleFunc("DELETE /api/stacks/{id}", m.remove)
 	mux.HandleFunc("POST /api/stacks/{id}/{action}", m.run)
+	mux.HandleFunc("GET /api/stacks/{id}/services", m.services)
+	mux.HandleFunc("GET /api/environments/{id}/compose-projects", m.projects)
+	mux.HandleFunc("GET /api/stack-values", m.listValues)
+	mux.HandleFunc("PUT /api/stack-values/{name}", m.saveValue)
+	mux.HandleFunc("DELETE /api/stack-values/{name}", m.deleteValue)
 }
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), "SELECT id,environment_id,name,definition,updated_at::text FROM stacks ORDER BY name")
+	rows, err := m.DB.Query(r.Context(), "SELECT id,environment_id,name,definition,updated_at::text,configuration,version FROM stacks ORDER BY name")
 	if err != nil {
 		platform.Error(w, 500, "Could not load stacks")
 		return
@@ -49,7 +58,8 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	out := []Stack{}
 	for rows.Next() {
 		var s Stack
-		if rows.Scan(&s.ID, &s.EnvironmentID, &s.Name, &s.Definition, &s.Updated) != nil {
+		var configuration string
+		if rows.Scan(&s.ID, &s.EnvironmentID, &s.Name, &s.Definition, &s.Updated, &configuration, &s.Version) != nil {
 			platform.Error(w, 500, "Could not read stack")
 			return
 		}
@@ -58,7 +68,18 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 500, "Could not decrypt stack")
 			return
 		}
+		if configuration != "" {
+			raw, err := m.Vault.Open(configuration)
+			if err != nil || json.Unmarshal([]byte(raw), &s.Configuration) != nil {
+				platform.Error(w, 500, "Could not decrypt stack settings")
+				return
+			}
+		}
 		out = append(out, s)
+	}
+	if rows.Err() != nil {
+		platform.Error(w, 500, "Could not load stacks")
+		return
 	}
 	platform.JSON(w, 200, out)
 }
@@ -70,36 +91,96 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		EnvironmentID string `json:"environmentId"`
-		Name          string `json:"name"`
-		Definition    string `json:"definition"`
+		EnvironmentID string         `json:"environmentId"`
+		Name          string         `json:"name"`
+		Definition    string         `json:"definition"`
+		Configuration *Configuration `json:"configuration"`
+		Version       int            `json:"version"`
+		Import        bool           `json:"import"`
 	}
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if !projectName.MatchString(in.Name) || len(in.Definition) == 0 || len(in.Definition) > 256*1024 {
+	if !projectName.MatchString(in.Name) {
 		platform.Error(w, 400, "Use a lowercase project name and a Compose definition up to 256 KiB")
 		return
 	}
 	id := r.PathValue("id")
-	var err error
-	if id == "" {
-		id = platform.ID()
-		_, err = m.DB.Exec(r.Context(), "INSERT INTO stacks(id,environment_id,name,definition) VALUES($1,$2,$3,$4)", id, in.EnvironmentID, in.Name, m.Vault.Seal(in.Definition))
-	} else {
-		var count int
-		err = m.DB.QueryRow(r.Context(), "WITH changed AS (UPDATE stacks SET definition=$1,updated_at=now() WHERE id=$2 AND environment_id=$3 AND name=$4 RETURNING 1) SELECT count(*) FROM changed", m.Vault.Seal(in.Definition), id, in.EnvironmentID, in.Name).Scan(&count)
-		if err == nil && count == 0 {
-			platform.Error(w, 404, "Stack not found; project name and environment cannot be changed")
+	c := Configuration{}
+	if in.Configuration != nil {
+		c = *in.Configuration
+	} else if id != "" {
+		old, err := m.load(r.Context(), id)
+		if err != nil {
+			platform.Error(w, 404, "Stack unavailable")
+			return
+		}
+		c = old.Configuration
+		if in.Version == 0 {
+			in.Version = old.Version
+		}
+	}
+	if err := validateConfiguration(c, in.Definition); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	e, _, err := m.Environments.Get(r.Context(), in.EnvironmentID)
+	if err != nil {
+		platform.Error(w, 400, "Environment unavailable")
+		return
+	}
+	if c.Source == "host" && !strings.HasPrefix(e.Endpoint, "agent://") && !strings.HasPrefix(e.Endpoint, "unix://") {
+		platform.Error(w, 400, "Host files require an agent or the local Docker socket")
+		return
+	}
+	if in.Import {
+		projects, err := m.projectInventory(r.Context(), in.EnvironmentID)
+		if err != nil {
+			platform.Error(w, 502, "Could not inspect existing projects")
+			return
+		}
+		found := false
+		for _, p := range projects {
+			if p.Name == in.Name {
+				found = true
+			}
+		}
+		if !found {
+			platform.Error(w, 409, "That Compose project is no longer present on the selected engine")
 			return
 		}
 	}
-	if err != nil {
-		platform.Error(w, 409, "Could not save stack. Check the environment and unique project name.")
+	if _, err := m.resolve(r.Context(), c); err != nil {
+		platform.Error(w, 400, err.Error())
 		return
 	}
-	platform.Audit(m.DB, r, "stack.save", id, "success")
-	platform.JSON(w, 200, map[string]string{"id": id})
+	raw, _ := json.Marshal(c)
+	tx, err := m.DB.Begin(r.Context())
+	if err != nil {
+		platform.Error(w, 503, "Stack storage unavailable")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	var version int
+	if id == "" {
+		id = platform.ID()
+		err = tx.QueryRow(r.Context(), "INSERT INTO stacks(id,environment_id,name,definition,configuration) VALUES($1,$2,$3,$4,$5) RETURNING version", id, in.EnvironmentID, in.Name, m.Vault.Seal(in.Definition), m.Vault.Seal(string(raw))).Scan(&version)
+	} else {
+		err = tx.QueryRow(r.Context(), `UPDATE stacks SET definition=$1,configuration=$5,updated_at=now(),version=version+1 WHERE id=$2 AND environment_id=$3 AND name=$4 AND version=$6 RETURNING version`, m.Vault.Seal(in.Definition), id, in.EnvironmentID, in.Name, m.Vault.Seal(string(raw)), in.Version).Scan(&version)
+	}
+	if err != nil {
+		platform.Error(w, 409, "Could not save stack. Reload stale edits and check the environment and unique project name.")
+		return
+	}
+	if _, err = tx.Exec(r.Context(), `INSERT INTO audit(actor,action,resource,outcome) VALUES($1,'stack.save',$2,'success')`, platform.CurrentUser(r).Username, id); err != nil {
+		platform.Error(w, 500, "Could not audit stack")
+		return
+	}
+	if tx.Commit(r.Context()) != nil {
+		platform.Error(w, 500, "Could not save stack")
+		return
+	}
+	platform.JSON(w, 200, map[string]any{"id": id, "version": version})
 }
 func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {

@@ -1,0 +1,137 @@
+package stacks
+
+import (
+	"net/http"
+	"strings"
+	"wemanageit/internal/platform"
+)
+
+func (m *Module) listValues(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	rows, err := m.DB.Query(r.Context(), `SELECT name,value,secret,version FROM stack_values ORDER BY name`)
+	if err != nil {
+		platform.Error(w, 500, "Could not load shared values")
+		return
+	}
+	defer rows.Close()
+	type value struct {
+		Name    string `json:"name"`
+		Value   string `json:"value,omitempty"`
+		Secret  bool   `json:"secret"`
+		Version int    `json:"version"`
+	}
+	out := []value{}
+	for rows.Next() {
+		var v value
+		var sealed string
+		if rows.Scan(&v.Name, &sealed, &v.Secret, &v.Version) != nil {
+			platform.Error(w, 500, "Could not read values")
+			return
+		}
+		if !v.Secret {
+			v.Value, err = m.Vault.Open(sealed)
+			if err != nil {
+				platform.Error(w, 500, "Could not decrypt value")
+				return
+			}
+		}
+		out = append(out, v)
+	}
+	if rows.Err() != nil {
+		platform.Error(w, 500, "Could not load values")
+		return
+	}
+	platform.JSON(w, 200, out)
+}
+func (m *Module) saveValue(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in struct {
+		Value   *string `json:"value"`
+		Secret  bool    `json:"secret"`
+		Version int     `json:"version"`
+	}
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	name := r.PathValue("name")
+	if !variableName.MatchString(name) || (in.Value != nil && (len(*in.Value) > 16384 || strings.ContainsRune(*in.Value, 0))) {
+		platform.Error(w, 400, "Use a valid variable name and value up to 16 KiB without NUL characters")
+		return
+	}
+	tx, err := m.DB.Begin(r.Context())
+	if err != nil {
+		platform.Error(w, 503, "Value storage unavailable")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	var version int
+	if in.Version == 0 {
+		if in.Value == nil {
+			platform.Error(w, 400, "A value is required")
+			return
+		}
+		err = tx.QueryRow(r.Context(), `INSERT INTO stack_values(name,value,secret) VALUES($1,$2,$3) RETURNING version`, name, m.Vault.Seal(*in.Value), in.Secret).Scan(&version)
+	} else {
+		var sealed string
+		var secret bool
+		err = tx.QueryRow(r.Context(), `SELECT value,secret FROM stack_values WHERE name=$1 AND version=$2 FOR UPDATE`, name, in.Version).Scan(&sealed, &secret)
+		if err == nil {
+			if secret && !in.Secret && in.Value == nil {
+				platform.Error(w, 400, "Provide a new value to convert a secret into a visible variable")
+				return
+			}
+			if in.Value != nil {
+				sealed = m.Vault.Seal(*in.Value)
+			}
+			err = tx.QueryRow(r.Context(), `UPDATE stack_values SET value=$2,secret=$3,version=version+1 WHERE name=$1 RETURNING version`, name, sealed, in.Secret).Scan(&version)
+		}
+	}
+	if err != nil {
+		platform.Error(w, 409, "Value changed or name already exists; reload first")
+		return
+	}
+	if _, err = tx.Exec(r.Context(), `INSERT INTO audit(actor,action,resource,outcome) VALUES($1,'stack-value.save',$2,'success')`, platform.CurrentUser(r).Username, name); err != nil {
+		platform.Error(w, 500, "Could not audit value")
+		return
+	}
+	if tx.Commit(r.Context()) != nil {
+		platform.Error(w, 500, "Could not save value")
+		return
+	}
+	platform.JSON(w, 200, map[string]int{"version": version})
+}
+func (m *Module) deleteValue(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in struct {
+		Version int `json:"version"`
+	}
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	tx, err := m.DB.Begin(r.Context())
+	if err != nil {
+		platform.Error(w, 503, "Value storage unavailable")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	tag, err := tx.Exec(r.Context(), `DELETE FROM stack_values WHERE name=$1 AND version=$2`, r.PathValue("name"), in.Version)
+	if err != nil || tag.RowsAffected() != 1 {
+		platform.Error(w, 409, "Value changed or was deleted; reload first")
+		return
+	}
+	if _, err = tx.Exec(r.Context(), `INSERT INTO audit(actor,action,resource,outcome) VALUES($1,'stack-value.delete',$2,'success')`, platform.CurrentUser(r).Username, r.PathValue("name")); err != nil {
+		platform.Error(w, 500, "Could not audit value")
+		return
+	}
+	if tx.Commit(r.Context()) != nil {
+		platform.Error(w, 500, "Could not delete value")
+		return
+	}
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}

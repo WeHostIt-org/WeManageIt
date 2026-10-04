@@ -37,6 +37,7 @@ type Module struct {
 	Vault          *platform.Vault
 	AgentTransport http.RoundTripper
 	AgentCompose   func(context.Context, string, string, string, string, io.Writer) error
+	AgentComposeV2 func(context.Context, string, string, string, string, []byte, io.Writer) error
 }
 
 func (m *Module) Register(mux *http.ServeMux) {

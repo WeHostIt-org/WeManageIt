@@ -53,3 +53,7 @@ Git sync/deploy jobs use repository-ID locks for sync-only repositories or the s
 ## Procedure coordinators and child jobs
 
 Procedure runs use up to four coordinator slots separate from the configured operation-worker limit. Children share the ordinary worker pool and resource locks, so a one-worker setting cannot deadlock a procedure. Stages are inserted atomically; failure stops later stages. Parent cancellation cancels pending children and requests running-child cancellation. Each child retains its resource lock until its handler exits. Parent and zero-based stage IDs are included in child job responses. See [PROCEDURES.md](PROCEDURES.md) for snapshots, restart recovery and webhook semantics.
+
+## Advanced Compose snapshots
+
+Stack submissions snapshot uploaded files, explicit `.env` contents, resolved shared-value bindings, CLI options and any service selection. Host-file stacks snapshot the paths but read their contents at execution time. Whole-stack and service-only actions share the endpoint/project lock. See [STACKS.md](STACKS.md).
