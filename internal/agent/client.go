@@ -376,6 +376,12 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		} else {
 			err = (&stacks.Module{}).ExecuteDefinition(ctx, task.Action, task.Project, task.Definition, environments.Environment{Endpoint: "unix://" + c.config.Socket}, nil, out)
 		}
+	case "compose-v2":
+		if len(task.Definition)+len(task.Body) > 2<<20 {
+			err = errors.New("Compose bundle too large")
+		} else {
+			err = (&stacks.Module{}).ExecuteBundle(ctx, task.Action, task.Project, task.Definition, task.Body, environments.Environment{Endpoint: "unix://" + c.config.Socket}, nil, out)
+		}
 	default:
 		err = errors.New("Unknown agent operation")
 	}

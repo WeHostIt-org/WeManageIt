@@ -1,0 +1,160 @@
+package stacks
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"sort"
+	"strings"
+	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/platform"
+)
+
+type Container struct {
+	ID     string            `json:"Id"`
+	Names  []string          `json:"Names"`
+	Image  string            `json:"Image"`
+	State  string            `json:"State"`
+	Status string            `json:"Status"`
+	Labels map[string]string `json:"Labels"`
+}
+type Service struct {
+	Name       string      `json:"name"`
+	State      string      `json:"state"`
+	Ignored    bool        `json:"ignored"`
+	Containers []Container `json:"containers"`
+}
+type Project struct {
+	Name       string `json:"name"`
+	Services   int    `json:"services"`
+	Containers int    `json:"containers"`
+}
+
+func (m *Module) inventory(ctx context.Context, environment, project string) ([]Container, error) {
+	e, tls, err := m.Environments.Get(ctx, environment)
+	if err != nil {
+		return nil, err
+	}
+	engine, err := containers.NewEngine(ctx, e, tls, m.Environments.AgentTransport)
+	if err != nil {
+		return nil, err
+	}
+	defer engine.Close()
+	labels := []string{"com.docker.compose.project"}
+	if project != "" {
+		labels[0] += "=" + project
+	}
+	filters, _ := json.Marshal(map[string][]string{"label": labels})
+	b, err := engine.Call(ctx, "GET", "/containers/json?all=true&filters="+url.QueryEscape(string(filters)), nil)
+	if err != nil {
+		return nil, err
+	}
+	var rows []Container
+	if err = json.Unmarshal(b, &rows); err != nil {
+		return nil, err
+	}
+	out := []Container{}
+	for _, row := range rows {
+		p := row.Labels["com.docker.compose.project"]
+		s := row.Labels["com.docker.compose.service"]
+		if !projectName.MatchString(p) || !serviceName.MatchString(s) || (project != "" && p != project) || strings.EqualFold(row.Labels["com.docker.compose.oneoff"], "true") {
+			continue
+		}
+		out = append(out, row)
+	}
+	return out, nil
+}
+func (m *Module) projectInventory(ctx context.Context, environment string) ([]Project, error) {
+	rows, err := m.inventory(ctx, environment, "")
+	if err != nil {
+		return nil, err
+	}
+	groups := map[string]*Project{}
+	services := map[string]map[string]bool{}
+	for _, row := range rows {
+		name := row.Labels["com.docker.compose.project"]
+		if groups[name] == nil {
+			groups[name] = &Project{Name: name}
+			services[name] = map[string]bool{}
+		}
+		groups[name].Containers++
+		services[name][row.Labels["com.docker.compose.service"]] = true
+	}
+	out := []Project{}
+	for name, p := range groups {
+		p.Services = len(services[name])
+		out = append(out, *p)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+func (m *Module) projects(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	out, err := m.projectInventory(r.Context(), r.PathValue("id"))
+	if err != nil {
+		platform.Error(w, 502, "Could not discover Compose projects: "+err.Error())
+		return
+	}
+	platform.JSON(w, 200, out)
+}
+func serviceInventory(rows []Container, ignored []string) ([]Service, string) {
+	groups := map[string]*Service{}
+	exclusions := map[string]bool{}
+	for _, s := range ignored {
+		exclusions[s] = true
+	}
+	for _, c := range rows {
+		name := c.Labels["com.docker.compose.service"]
+		s := groups[name]
+		if s == nil {
+			s = &Service{Name: name, State: "healthy", Ignored: exclusions[name], Containers: []Container{}}
+			groups[name] = s
+		}
+		s.Containers = append(s.Containers, c)
+		if c.State != "running" || strings.Contains(strings.ToLower(c.Status), "unhealthy") {
+			s.State = "unhealthy"
+		} else if strings.Contains(strings.ToLower(c.Status), "health: starting") && s.State == "healthy" {
+			s.State = "starting"
+		}
+	}
+	out := []Service{}
+	health := "healthy"
+	count := 0
+	for _, s := range groups {
+		sort.Slice(s.Containers, func(i, j int) bool { return s.Containers[i].ID < s.Containers[j].ID })
+		out = append(out, *s)
+		if !s.Ignored {
+			count++
+			if s.State == "unhealthy" {
+				health = "unhealthy"
+			} else if s.State == "starting" && health == "healthy" {
+				health = "starting"
+			}
+		}
+	}
+	if count == 0 {
+		health = "unknown"
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, health
+}
+func (m *Module) services(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	s, err := m.load(r.Context(), r.PathValue("id"))
+	if err != nil {
+		platform.Error(w, 404, "Stack not found")
+		return
+	}
+	rows, err := m.inventory(r.Context(), s.EnvironmentID, s.Name)
+	if err != nil {
+		platform.Error(w, 502, "Could not load services: "+err.Error())
+		return
+	}
+	services, health := serviceInventory(rows, s.Configuration.IgnoredServices)
+	platform.JSON(w, 200, map[string]any{"services": services, "health": health})
+}

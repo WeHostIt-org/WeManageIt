@@ -9,16 +9,37 @@ import {
   Upload,
   Trash2,
 } from "lucide-react";
-import { api, message, type Environment, type Stack } from "../../lib/api";
+import {
+  api,
+  message,
+  type Environment,
+  type Stack,
+  type StackConfiguration,
+  type Container,
+} from "../../lib/api";
+import {
+  ConfigurationFields,
+  SharedValues,
+  emptyConfiguration,
+  normalizeConfiguration,
+} from "./StackConfiguration";
 import {
   SectionTitle,
   Empty,
   Field,
   ErrorBox,
   Modal,
+  Badge,
 } from "../../components/ui";
 const example =
   'services:\n  web:\n    image: nginx:alpine\n    ports:\n      - "127.0.0.1:8081:80"\n    restart: unless-stopped\n';
+type Service = {
+  name: string;
+  state: string;
+  ignored: boolean;
+  containers: Container[];
+};
+type Project = { name: string; services: number; containers: number };
 export default function Stacks({
   environments,
 }: {
@@ -35,6 +56,80 @@ export default function Stacks({
     [output, setOutput] = useState(""),
     [confirm, setConfirm] = useState(""),
     [dirty, setDirty] = useState(false);
+  const [configuration, setConfiguration] =
+      useState<StackConfiguration>(emptyConfiguration),
+    [version, setVersion] = useState(0),
+    [editorKey, setEditorKey] = useState(0);
+  const [shared, setShared] = useState(false),
+    [importing, setImporting] = useState(false),
+    [importCandidate, setImportCandidate] = useState(false),
+    [projects, setProjects] = useState<Project[]>([]),
+    [projectError, setProjectError] = useState("");
+  const [services, setServices] = useState<Service[]>([]),
+    [health, setHealth] = useState("unknown"),
+    [serviceError, setServiceError] = useState(""),
+    [serviceTarget, setServiceTarget] = useState("");
+  function changeConfiguration(value: StackConfiguration) {
+    setConfiguration(value);
+    setDirty(true);
+  }
+  async function loadServices() {
+    if (!selected) return;
+    try {
+      const result = await api<{ services: Service[]; health: string }>(
+        `/stacks/${selected}/services`,
+      );
+      setServices(result.services);
+      setHealth(result.health);
+      setServiceError("");
+    } catch (e) {
+      setServiceError(message(e));
+    }
+  }
+  useEffect(() => {
+    setServices([]);
+    setHealth("unknown");
+    setServiceError("");
+    if (selected) void loadServices();
+  }, [selected, version]);
+  async function discover() {
+    setProjectError("");
+    setProjects([]);
+    setImporting(true);
+    try {
+      setProjects(
+        await api<Project[]>(`/environments/${env}/compose-projects`),
+      );
+    } catch (e) {
+      setProjectError(message(e));
+    }
+  }
+  async function upload(files: FileList | null) {
+    if (!files?.length) return;
+    try {
+      const uploads = Array.from(files);
+      if (
+        uploads.some((f) => f.size > 256 * 1024) ||
+        uploads.length > 8
+      )
+        throw new Error("Use at most eight YAML files up to 256 KiB each");
+      const contents = await Promise.all(
+        uploads.map(async (f) => ({ name: f.name, content: await f.text() })),
+      );
+      if (contents.some((f) => !/^[-a-zA-Z0-9_.]+\.ya?ml$/.test(f.name)))
+        throw new Error("Choose YAML files with simple filenames");
+      setDefinition(contents[0].content);
+      changeConfiguration({
+        ...configuration,
+        source: "editor",
+        hostFiles: [],
+        files: contents.slice(1),
+      });
+      setEditorKey((k) => k + 1);
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   async function load() {
     try {
       setStacks(await api<Stack[]>("/stacks"));
@@ -53,17 +148,46 @@ export default function Stacks({
     setOutput("");
     setError("");
     setDirty(false);
+    setConfiguration(normalizeConfiguration(s?.configuration));
+    setVersion(s?.version || 0);
+    setEditorKey((k) => k + 1);
+    setImportCandidate(false);
+    setServiceTarget("");
   }
   async function save() {
     setBusy(true);
     setError("");
     try {
-      const result = await api<{ id: string }>(
+      const cleaned = {
+        ...configuration,
+        hostFiles: configuration.hostFiles.map((s) => s.trim()).filter(Boolean),
+        ignoredServices: configuration.ignoredServices
+          .map((s) => s.trim())
+          .filter(Boolean),
+        arguments: Object.fromEntries(
+          Object.entries(configuration.arguments).map(([key, args]) => [
+            key,
+            args.map((v) => v.trim()).filter(Boolean),
+          ]),
+        ),
+      };
+      const result = await api<{ id: string; version: number }>(
         selected ? "/stacks/" + selected : "/stacks",
         selected ? "PUT" : "POST",
-        { environmentId: env, name, definition },
+        {
+          environmentId: env,
+          name,
+          definition: configuration.source === "host" ? "" : definition,
+          configuration: cleaned,
+          version,
+          import: importCandidate,
+        },
       );
       setSelected(result.id);
+      setVersion(result.version);
+      setConfiguration(cleaned);
+      setImportCandidate(false);
+      setEditorKey((k) => k + 1);
       setDirty(false);
       await load();
       setOutput("Definition saved. Validate it before deploying.");
@@ -87,6 +211,7 @@ export default function Stacks({
         const result = await api<Job>(
           "/stacks/" + selected + "/" + action,
           "POST",
+          { version, services: serviceTarget ? [serviceTarget] : [] },
         );
         setOutput("Execution queued. Progress is available in Executions.");
         setJobId(result.id);
@@ -95,6 +220,7 @@ export default function Stacks({
       setError(message(e));
     } finally {
       setBusy(false);
+      setServiceTarget("");
     }
   }
   return (
@@ -105,14 +231,23 @@ export default function Stacks({
         title="Compose stacks"
         description="A definition, a few services, and a home on your infrastructure."
         action={
-          <button
-            className="primary"
-            disabled={dirty || busy}
-            onClick={() => choose()}
-          >
-            <Plus size={18} />
-            New stack
-          </button>
+          <div className="stack-top-actions">
+            <button onClick={() => setShared(true)}>Shared values</button>
+            <button
+              disabled={dirty || busy || !env}
+              onClick={() => void discover()}
+            >
+              Import project
+            </button>
+            <button
+              className="primary"
+              disabled={dirty || busy}
+              onClick={() => choose()}
+            >
+              <Plus size={18} />
+              New stack
+            </button>
+          </div>
         }
       />
       {environments.length === 0 ? (
@@ -160,7 +295,7 @@ export default function Stacks({
                 <input
                   required
                   value={name}
-                  disabled={!!selected || busy}
+                  disabled={!!selected || busy || importCandidate}
                   placeholder="my-application"
                   onChange={(e) => {
                     setName(e.target.value);
@@ -171,7 +306,7 @@ export default function Stacks({
               <Field label="Environment">
                 <select
                   value={env}
-                  disabled={!!selected || busy}
+                  disabled={!!selected || busy || importCandidate}
                   onChange={(e) => {
                     setEnv(e.target.value);
                     setDirty(true);
@@ -185,31 +320,82 @@ export default function Stacks({
                 </select>
               </Field>
             </div>
-            <div className="editor-title">
-              <span>compose.yaml</span>
-              <span>
-                {dirty
-                  ? "Unsaved changes"
-                  : selected
-                    ? "Saved definition"
-                    : "NEW DEFINITION"}
-              </span>
-            </div>
-            <textarea
-              className="code-editor"
-              aria-label="Compose YAML"
-              spellCheck={false}
-              value={definition}
+            {importCandidate && (
+              <p className="notice">
+                Importing existing project <strong>{name}</strong>. Supply its
+                Compose definition or host file paths. Saving does not change
+                running containers; a later deploy may recreate them.
+              </p>
+            )}
+            <Field label="Compose source">
+              <select
+                disabled={busy}
+                value={configuration.source}
+                onChange={(e) => {
+                  changeConfiguration({
+                    ...configuration,
+                    source: e.target.value,
+                    files: [],
+                    hostFiles: [],
+                  });
+                  setEditorKey((k) => k + 1);
+                }}
+              >
+                <option value="editor">Editor / uploaded files</option>
+                <option value="host">Files on the host</option>
+              </select>
+            </Field>
+            {configuration.source !== "host" && (
+              <>
+                <Field
+                  label="Upload Compose files"
+                  hint="The first selected file becomes compose.yaml; remaining files are applied in order. This replaces the current editor files."
+                >
+                  <input
+                    type="file"
+                    accept=".yaml,.yml"
+                    multiple
+                    disabled={busy}
+                    onChange={(e) => {
+                      void upload(e.target.files);
+                      e.target.value = "";
+                    }}
+                  />
+                </Field>
+                <div className="editor-title">
+                  <span>compose.yaml</span>
+                  <span>
+                    {dirty
+                      ? "Unsaved changes"
+                      : selected
+                        ? "Saved definition"
+                        : "NEW DEFINITION"}
+                  </span>
+                </div>
+                <textarea
+                  className="code-editor"
+                  aria-label="Compose YAML"
+                  spellCheck={false}
+                  value={definition}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setDefinition(e.target.value);
+                    setDirty(true);
+                  }}
+                />
+              </>
+            )}
+            <ConfigurationFields
+              key={editorKey}
+              value={configuration}
+              onChange={changeConfiguration}
               disabled={busy}
-              onChange={(e) => {
-                setDefinition(e.target.value);
-                setDirty(true);
-              }}
             />
             <p className="muted small">
-              Use image-based services and named volumes. Relative files and
-              build contexts are not supported yet. Deploying adopts this
-              Compose project name on the engine.
+              Editor files use an isolated temporary directory. Host files use
+              the first file’s directory for relative paths. Deploying manages
+              the exact project name on the selected engine. Upgrade agents
+              before using advanced stack settings.
             </p>
             <div className="editor-actions">
               <button
@@ -217,7 +403,11 @@ export default function Stacks({
                 disabled={busy || !name || !env}
                 onClick={save}
               >
-                {busy ? "Working…" : "Save definition"}
+                {busy
+                  ? "Working…"
+                  : importCandidate
+                    ? "Import stack"
+                    : "Save definition"}
               </button>
               <button
                 disabled={busy || !selected || dirty}
@@ -228,7 +418,10 @@ export default function Stacks({
               </button>
               <button
                 disabled={busy || !selected || dirty}
-                onClick={() => setConfirm("deploy")}
+                onClick={() => {
+                  setServiceTarget("");
+                  setConfirm("deploy");
+                }}
               >
                 <Upload size={16} />
                 Deploy
@@ -237,7 +430,10 @@ export default function Stacks({
                 title="Start existing services"
                 aria-label="Start stack"
                 disabled={busy || !selected || dirty}
-                onClick={() => setConfirm("start")}
+                onClick={() => {
+                  setServiceTarget("");
+                  setConfirm("start");
+                }}
               >
                 <Play size={16} />
               </button>
@@ -245,7 +441,10 @@ export default function Stacks({
                 title="Stop services"
                 aria-label="Stop stack"
                 disabled={busy || !selected || dirty}
-                onClick={() => setConfirm("stop")}
+                onClick={() => {
+                  setServiceTarget("");
+                  setConfirm("stop");
+                }}
               >
                 <Square size={16} />
               </button>
@@ -269,6 +468,101 @@ export default function Stacks({
                 {output}
               </pre>
             )}
+            {selected && (
+              <section className="stack-services">
+                <div className="stack-subheading">
+                  <h3>Services</h3>
+                  <Badge
+                    tone={
+                      health === "healthy"
+                        ? "good"
+                        : health === "unhealthy"
+                          ? "bad"
+                          : "neutral"
+                    }
+                  >
+                    {health}
+                  </Badge>
+                  <button disabled={busy} onClick={() => void loadServices()}>
+                    Refresh services
+                  </button>
+                </div>
+                <ErrorBox error={serviceError} />
+                <p className="muted small">
+                  Health reflects discovered containers, excluding one-off
+                  containers and ignored services. Services without containers
+                  are not represented.
+                </p>
+                {services.length === 0 ? (
+                  <p>No service containers discovered.</p>
+                ) : (
+                  services.map((s) => (
+                    <article className="stack-service" key={s.name}>
+                      <div className="stack-subheading">
+                        <h4>{s.name}</h4>
+                        <Badge
+                          tone={
+                            s.ignored
+                              ? "neutral"
+                              : s.state === "healthy"
+                                ? "good"
+                                : "warn"
+                          }
+                        >
+                          {s.ignored ? "Ignored for health" : s.state}
+                        </Badge>
+                      </div>
+                      {s.containers.map((c) => (
+                        <div className="stack-container" key={c.Id}>
+                          <strong>
+                            {c.Names?.[0]?.replace(/^\//, "") ||
+                              c.Id.slice(0, 12)}
+                          </strong>
+                          <span>{c.Image}</span>
+                          <span>{c.Status}</span>
+                        </div>
+                      ))}
+                      <div className="stack-service-actions">
+                        {["deploy", "start", "stop"].map((action) => (
+                          <button
+                            key={action}
+                            disabled={busy || dirty}
+                            onClick={() => {
+                              setServiceTarget(s.name);
+                              setConfirm(action);
+                            }}
+                          >
+                            {action[0].toUpperCase() + action.slice(1)} {s.name}
+                          </button>
+                        ))}
+                        <button
+                          disabled={busy}
+                          onClick={() =>
+                            changeConfiguration({
+                              ...configuration,
+                              ignoredServices: s.ignored
+                                ? configuration.ignoredServices.filter(
+                                    (n) => n !== s.name,
+                                  )
+                                : [
+                                    ...configuration.ignoredServices.filter(
+                                      Boolean,
+                                    ),
+                                    s.name,
+                                  ],
+                            })
+                          }
+                        >
+                          {s.ignored
+                            ? "Include in health"
+                            : "Ignore for health"}
+                        </button>
+                      </div>
+                    </article>
+                  ))
+                )}
+              </section>
+            )}
           </section>
         </div>
       )}
@@ -277,7 +571,10 @@ export default function Stacks({
           title={
             confirm === "forget"
               ? "Forget saved definition?"
-              : "Run Compose " + confirm + "?"
+              : "Run Compose " +
+                confirm +
+                (serviceTarget ? " for " + serviceTarget : "") +
+                "?"
           }
           onClose={() => setConfirm("")}
         >
@@ -286,9 +583,11 @@ export default function Stacks({
               ? "This removes the saved definition only. Deployed services remain running. Accepted executions keep their saved configuration; cancel them in Executions first if you do not want them to run."
               : confirm === "down"
                 ? "This removes this project’s containers and networks. Named volumes are preserved."
-                : confirm === "deploy"
-                  ? "This applies the saved definition, pulls missing images, and may recreate services or remove orphan containers in this project."
-                  : "This changes the state of the existing services in this project."}
+                : serviceTarget
+                  ? `This ${confirm} targets only ${serviceTarget}. Service deployment does not start dependencies or remove project orphans.`
+                  : confirm === "deploy"
+                    ? "This applies the saved definition, pulls missing images, and may recreate services or remove orphan containers in this project."
+                    : "This changes the state of the existing services in this project."}
           </p>
           <div className="form-actions">
             <button onClick={() => setConfirm("")}>Cancel</button>
@@ -303,6 +602,55 @@ export default function Stacks({
               Confirm {confirm}
             </button>
           </div>
+        </Modal>
+      )}
+      {shared && <SharedValues close={() => setShared(false)} />}
+      {importing && (
+        <Modal
+          title="Import existing Compose project"
+          onClose={() => setImporting(false)}
+        >
+          <p>
+            Projects discovered on{" "}
+            {environments.find((e) => e.id === env)?.name}. Import by exact
+            project name, then supply its configuration.
+          </p>
+          <ErrorBox error={projectError} />
+          {projects.length === 0 ? (
+            <p>No projects found.</p>
+          ) : (
+            projects.map((p) => (
+              <div className="stack-import-row" key={p.name}>
+                <div>
+                  <strong>{p.name}</strong>
+                  <p>
+                    {p.services} services · {p.containers} containers
+                  </p>
+                </div>
+                <button
+                  disabled={stacks.some(
+                    (s) => s.environmentId === env && s.name === p.name,
+                  )}
+                  onClick={() => {
+                    const environment = env;
+                    choose();
+                    setEnv(environment);
+                    setName(p.name);
+                    setDefinition("");
+                    setImportCandidate(true);
+                    setDirty(true);
+                    setImporting(false);
+                  }}
+                >
+                  {stacks.some(
+                    (s) => s.environmentId === env && s.name === p.name,
+                  )
+                    ? "Already managed"
+                    : "Select " + p.name}
+                </button>
+              </div>
+            ))
+          )}
         </Modal>
       )}
     </>

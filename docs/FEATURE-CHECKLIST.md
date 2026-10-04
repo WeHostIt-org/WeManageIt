@@ -108,10 +108,31 @@ Implemented on 2026-10-03. See [SCHEDULES.md](SCHEDULES.md) for cron/timezone be
 - [x] WMI-0172 — Five-field cron recurrence, next-run previews, enable/disable, atomic submission and linked history.
 - [x] WMI-0174 — Configurable IANA timezone with embedded timezone data and DST tests.
 
+## Docker Compose stack management — implementation complete
+
+Implemented on 2026-10-04. See [STACKS.md](STACKS.md) for supported CLI options, host-file requirements, shared-value bindings, service health semantics and acceptance checks. Host-file paths are read at execution time; Git-backed relative contexts and custom templates remain separate work.
+
+- [x] WMI-0038 — Deploy Compose files already stored on the host.
+- [x] WMI-0040 — Use more than one Compose file together with multiple `-f` files.
+- [x] WMI-0042 — Define stack-level environment variables / `.env` contents.
+- [x] WMI-0043 — Interpolate Komodo variables and secrets into Compose configuration.
+- [x] WMI-0044 — Pass additional Compose CLI arguments.
+- [x] WMI-0045 — Ignore selected services during stack health evaluation.
+- [x] WMI-0046 — View individual services within stacks.
+- [x] WMI-0047 — Deploy individual stack services.
+- [x] WMI-0048 — Import/manage existing Compose projects by matching project name.
+- [x] WMI-0351 — Upload Compose definitions.
+- [x] WMI-0354 — Environment variables.
+- [x] WMI-0355 — `.env` support.
+- [x] WMI-0357 — Start/stop services.
+- [x] WMI-0360 — View services/containers belonging to stacks.
+- [x] WMI-0364 — Multiple Compose/manifest files for applicable workflows. [Portainer Docs](https://docs.portainer.io/user/edge/stacks/add?utm_source=chatgpt.com)
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] CS-LIVE — Verify host-file and multi-file stacks on an upgraded Linux agent, shared bindings, service-only actions, import, cancellation/restart and volume preservation.
 - [ ] SA-LIVE — Verify scheduled multi-host Procedures, restart recovery, pause/resume and configured timezones in the deployed environment.
 - [ ] PR-LIVE — Verify multi-host Procedures against real Docker/Compose/Git workloads, stage failures, cancellation, restart recovery and deployed signed-webhook callers.
 - [ ] RELEASE-GATE — Verify the complete deployment against a live Docker engine and real Compose workloads. No Docker daemon was available locally.
@@ -160,17 +181,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0032 — Pass arbitrary additional `docker run` arguments.
 - [ ] WMI-0034 — Deploy directly from a Komodo Build resource.
 - [ ] WMI-0035 — Use private registry credentials.
-
-### Docker Compose stack management
-- [ ] WMI-0038 — Deploy Compose files already stored on the host.
-- [ ] WMI-0040 — Use more than one Compose file together with multiple `-f` files.
-- [ ] WMI-0042 — Define stack-level environment variables / `.env` contents.
-- [ ] WMI-0043 — Interpolate Komodo variables and secrets into Compose configuration.
-- [ ] WMI-0044 — Pass additional Compose CLI arguments.
-- [ ] WMI-0045 — Ignore selected services during stack health evaluation.
-- [ ] WMI-0046 — View individual services within stacks.
-- [ ] WMI-0047 — Deploy individual stack services.
-- [ ] WMI-0048 — Import/manage existing Compose projects by matching project name.
 
 ### Docker image update monitoring
 - [ ] WMI-0050 — Poll registries for changed image digests even when the tag is unchanged.
@@ -451,14 +461,8 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0348 — Configure runtime/resource limits.
 
 ### Docker Compose / Stack management
-- [ ] WMI-0351 — Upload Compose definitions.
 - [ ] WMI-0353 — Deploy using custom templates.
-- [ ] WMI-0354 — Environment variables.
-- [ ] WMI-0355 — `.env` support.
-- [ ] WMI-0357 — Start/stop services.
-- [ ] WMI-0360 — View services/containers belonging to stacks.
 - [ ] WMI-0363 — Relative-path support in Git-backed stacks where supported.
-- [ ] WMI-0364 — Multiple Compose/manifest files for applicable workflows. [Portainer Docs](https://docs.portainer.io/user/edge/stacks/add?utm_source=chatgpt.com)
 
 ### GitOps deployment
 - [ ] WMI-0366 — Poll repositories periodically for changes.

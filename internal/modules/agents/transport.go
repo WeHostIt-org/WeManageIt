@@ -348,3 +348,13 @@ func (m *Module) Compose(ctx context.Context, id, action, project, definition st
 }
 
 var _ http.RoundTripper = (*Module)(nil)
+
+func (m *Module) ComposeV2(ctx context.Context, id, action, project, definition string, options []byte, out io.Writer) error {
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: "compose-v2", Action: action, Project: project, Definition: definition, Body: options})
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	_, err = io.Copy(out, response.Body)
+	return err
+}

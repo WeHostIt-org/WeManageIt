@@ -39,6 +39,17 @@ export type Stack = {
   name: string;
   definition: string;
   updated: string;
+  version: number;
+  configuration: StackConfiguration;
+};
+export type StackConfiguration = {
+  source: string;
+  files: { name: string; content: string }[];
+  hostFiles: string[];
+  envFile: string;
+  bindings: Record<string, string>;
+  arguments: Record<string, string[]>;
+  ignoredServices: string[];
 };
 export async function api<T = unknown>(
   path: string,

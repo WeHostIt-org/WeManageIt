@@ -56,3 +56,7 @@ The adapter requires Docker API 1.41–1.47. `-socket /absolute/path.sock` can t
 ## Live acceptance
 
 Before production, verify Linux amd64/arm64 installation, Docker create/redeploy/pull/logs, Compose and Git deployments on two real hosts, NAT/proxy reconnect, Core restart during work, timed renewal and any desired Podman configuration. Automated tests use a mock Docker engine. Host metric history and alerting are separate future modules.
+
+## Advanced Compose stack settings
+
+Upgrade agents with Core before using host paths, override files, `.env`, shared bindings, CLI options or service selections. These use the versioned `compose-v2` task; older agents reject it. Host paths refer to the managed Linux host, not Core. Legacy single-definition Git/Compose tasks retain the original operation. See [STACKS.md](STACKS.md).
