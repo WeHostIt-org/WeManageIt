@@ -233,30 +233,21 @@ func (m *Module) saveRepo(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if err := validateRepo(in); err != nil {
+	in, err := Normalize(in)
+	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	u, _ := httpsAddress(in.URL)
-	in.URL = u.String()
-	in.Commit = strings.ToLower(in.Commit)
 	if _, err := m.credential(r.Context(), in); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
 	id := r.PathValue("id")
-	var err error
-	var count int64
-	if id == "" {
+	insert := id == ""
+	if insert {
 		id = platform.ID()
-		tag, e := m.DB.Exec(r.Context(), `INSERT INTO git_repositories(id,name,url,provider,account_id,branch,commit_pin,compose_path,environment_id,project,webhook,auto_deploy,owner_id) VALUES($1,$2,$3,$4,NULLIF($5,'')::uuid,$6,$7,$8,NULLIF($9,'')::uuid,$10,$11,$12,$13)`, id, in.Name, in.URL, in.Provider, in.AccountID, in.Branch, in.Commit, in.ComposePath, in.EnvironmentID, in.Project, in.Webhook, in.AutoDeploy, platform.CurrentUser(r).ID)
-		err = e
-		count = tag.RowsAffected()
-	} else {
-		tag, e := m.DB.Exec(r.Context(), `UPDATE git_repositories SET name=$2,url=$3,provider=$4,account_id=NULLIF($5,'')::uuid,branch=$6,commit_pin=$7,compose_path=$8,environment_id=NULLIF($9,'')::uuid,project=$10,webhook=$11,auto_deploy=$12,version=version+1,last_commit='',snapshot='',synced_at=NULL,owner_id=$13 WHERE id=$1 AND version=$14`, id, in.Name, in.URL, in.Provider, in.AccountID, in.Branch, in.Commit, in.ComposePath, in.EnvironmentID, in.Project, in.Webhook, in.AutoDeploy, platform.CurrentUser(r).ID, in.Version)
-		err = e
-		count = tag.RowsAffected()
 	}
+	count, err := writeRepo(r.Context(), m.DB, id, in, platform.CurrentUser(r).ID, insert)
 	if err != nil || count == 0 {
 		platform.Error(w, 409, "Could not save repository. Check unique name, account/environment and refresh stale edits")
 		return
@@ -270,7 +261,7 @@ func (m *Module) deleteRepo(w http.ResponseWriter, r *http.Request) {
 	}
 	tag, err := m.DB.Exec(r.Context(), `DELETE FROM git_repositories WHERE id=$1`, r.PathValue("id"))
 	if err != nil {
-		platform.Error(w, 500, "Could not delete repository")
+		platform.Error(w, 409, "Could not delete repository. Remove resource syncs that read from it first")
 		return
 	}
 	if tag.RowsAffected() == 0 {
