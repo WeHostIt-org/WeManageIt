@@ -2,7 +2,7 @@
 
 Verified locally on Windows on 2026-09-28; container module checks extended on 2026-09-29. Tests used isolated PostgreSQL 18.4 databases/schemas, a local Go toolchain, Node.js 24, and headless Microsoft Edge. No existing user containers were changed.
 
-## Container module verification — 2026-09-29
+## Container module verification â€” 2026-09-29
 
 - Complete Go suite against disposable PostgreSQL schemas and `go vet`; native Windows build and Linux/amd64 cross-build.
 - Docker API fixture tests: advanced-setting preservation, named/anonymous storage reuse, explicit configuration changes, unsupported workload rejection, endpoint exclusion, staged replacement, retained backup restart policy, failed creation/start, cancellation recovery, failed recovery reporting and partial creation results.
@@ -42,3 +42,9 @@ The browser test intentionally creates administrator/viewer test accounts and te
 ## Remaining release gate
 
 On a disposable Linux Docker host: run `scripts/start.sh`, complete setup, connect the local socket, pull a small public image, create/start/log/stop/remove a test container, validate/deploy/stop/start/tear down an image-based Compose stack with a named volume, restart WeManageIt and verify persistence, then test a remote mutual-TLS engine. Record actual results before declaring the Docker milestone production-ready.
+
+## Git module verification - 2026-09-29
+
+Automated verification covers PostgreSQL-backed account/repository lifecycle, credentials and snapshots encrypted at rest, role restrictions, stale edits/executions, deployment snapshot handoff and shared project locks, provider signature validation, concurrent delivery deduplication, secret rotation and owner revocation. An actual Git client fetches from a local HTTPS smart-Git server with Basic authentication and custom CA trust, including commit pins and failed credentials. Browser tests cover multiple accounts/server addresses/repositories, editing, queued sync/cancellation, one-time webhook setup, hidden stored tokens and responsive layout. Go tests/vet, frontend build and Windows/Linux server builds are checked.
+
+These tests use disposable databases, local Git repositories and API/Compose fixtures. Live Git provider delivery, real private-provider authorization and Git-backed Docker workloads remain pending user deployment testing; follow GIT.md.

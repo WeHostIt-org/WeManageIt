@@ -47,3 +47,5 @@ Real PostgreSQL tests cover competing submissions, restart recovery, permission 
 Actual Docker deployment/image builds and live Compose changes still need a running Docker engine. These tests do not claim live-engine verification.
 
 Container replacement and manual crash-recovery boundaries are documented in [CONTAINERS.md](CONTAINERS.md).
+
+Git sync/deploy jobs use repository-ID locks for sync-only repositories or the shared Compose endpoint/project lock for deployment targets. Git settings are version-checked before and after fetching. Provider webhook deduplication commits atomically with queue insertion. See [GIT.md](GIT.md).

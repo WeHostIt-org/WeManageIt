@@ -1,0 +1,154 @@
+package git
+
+import (
+	"context"
+	"crypto/x509"
+	"errors"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"io"
+	"net/url"
+	"path"
+	"regexp"
+	"strings"
+	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/platform"
+)
+
+type Module struct {
+	DB           *pgxpool.Pool
+	Vault        *platform.Vault
+	Jobs         *jobs.Module
+	Environments *environments.Module
+	Stacks       *stacks.Module
+	fetch        func(context.Context, Repo, Credential) (string, string, error)
+	deploy       func(context.Context, string, string, environments.Environment, *environments.TLSCredentials, io.Writer) error
+}
+type Account struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Address  string `json:"address"`
+	Username string `json:"username"`
+	HasToken bool   `json:"hasToken"`
+	HasCA    bool   `json:"hasCA"`
+}
+type Credential struct {
+	Username string
+	Token    string
+	CA       string
+}
+type Repo struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	URL           string `json:"url"`
+	Provider      string `json:"provider"`
+	AccountID     string `json:"accountId"`
+	Branch        string `json:"branch"`
+	Commit        string `json:"commit"`
+	ComposePath   string `json:"composePath"`
+	EnvironmentID string `json:"environmentId"`
+	Project       string `json:"project"`
+	Webhook       bool   `json:"webhook"`
+	AutoDeploy    bool   `json:"autoDeploy"`
+	Version       int    `json:"version"`
+	LastCommit    string `json:"lastCommit"`
+	SyncedAt      string `json:"syncedAt"`
+}
+
+const repoColumns = `id,name,url,provider,COALESCE(account_id::text,''),branch,commit_pin,compose_path,COALESCE(environment_id::text,''),project,webhook,auto_deploy,version,last_commit,COALESCE(synced_at::text,'')`
+const schema = `CREATE TABLE git_accounts(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,address text NOT NULL,username text NOT NULL,secret text NOT NULL);
+CREATE TABLE git_repositories(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,url text NOT NULL,provider text NOT NULL,account_id uuid REFERENCES git_accounts(id),branch text NOT NULL,commit_pin text NOT NULL,compose_path text NOT NULL,environment_id uuid REFERENCES environments(id),project text NOT NULL,webhook boolean NOT NULL DEFAULT false,auto_deploy boolean NOT NULL DEFAULT false,webhook_secret text NOT NULL DEFAULT '',owner_id uuid NOT NULL REFERENCES users(id),version int NOT NULL DEFAULT 1,last_commit text NOT NULL DEFAULT '',snapshot text NOT NULL DEFAULT '',synced_at timestamptz);
+CREATE TABLE git_deliveries(repository_id uuid REFERENCES git_repositories(id) ON DELETE CASCADE,digest text NOT NULL,job_id uuid NOT NULL REFERENCES jobs(id),received_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(repository_id,digest));`
+
+func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, q *jobs.Module, e *environments.Module, s *stacks.Module) (*Module, error) {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.git.schema'))`); err != nil {
+		return nil, err
+	}
+	var exists bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='git' AND version=1)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schema); err != nil {
+			return nil, err
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO module_migrations VALUES('git',1)`); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &Module{DB: db, Vault: vault, Jobs: q, Environments: e, Stacks: s}, nil
+}
+func httpsAddress(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" || strings.ContainsAny(raw, "\r\n\t\\ ") || strings.Contains(u.Path, "..") || u.RawPath != "" {
+		return nil, errors.New("Use a direct HTTPS address without credentials, query, fragment or encoded path")
+	}
+	u.Host = strings.ToLower(u.Host)
+	return u, nil
+}
+func validateRepo(r Repo) error {
+	if strings.TrimSpace(r.Name) == "" || len(r.Name) > 80 {
+		return errors.New("Repository name must contain 1–80 characters")
+	}
+	u, err := httpsAddress(r.URL)
+	if err != nil {
+		return err
+	}
+	if u.Path == "" || u.Path == "/" {
+		return errors.New("Include the repository path in the URL")
+	}
+	switch r.Provider {
+	case "github", "gitlab", "gitea", "forgejo", "bitbucket", "generic":
+	default:
+		return errors.New("Choose a supported provider")
+	}
+	if !regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_./-]{0,199}$`).MatchString(r.Branch) || strings.Contains(r.Branch, "..") || strings.Contains(r.Branch, "//") || strings.HasSuffix(r.Branch, "/") || strings.HasSuffix(r.Branch, ".") || strings.Contains(r.Branch, ".lock") {
+		return errors.New("Use a valid branch name, without refs/heads/ prefix")
+	}
+	if strings.HasPrefix(r.Branch, "refs/") {
+		return errors.New("Use the short branch name")
+	}
+	if r.Commit != "" && !regexp.MustCompile(`^[a-fA-F0-9]{40}$`).MatchString(r.Commit) {
+		return errors.New("Pin a full 40-character commit SHA or leave it blank")
+	}
+	if r.ComposePath != "" && (len(r.ComposePath) > 240 || !regexp.MustCompile(`^[A-Za-z0-9_./-]+$`).MatchString(r.ComposePath) || strings.HasPrefix(r.ComposePath, "/") || strings.HasPrefix(r.ComposePath, "-") || strings.Contains(r.ComposePath, "..") || path.Clean(r.ComposePath) != r.ComposePath) {
+		return errors.New("Use a repository-relative Compose file path without traversal")
+	}
+	if (r.EnvironmentID == "") != (r.Project == "") {
+		return errors.New("Select both a deployment environment and project name")
+	}
+	if r.Project != "" && (!regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`).MatchString(r.Project) || r.ComposePath == "") {
+		return errors.New("Deployment requires a Compose path and lowercase project name")
+	}
+	if r.AutoDeploy && (!r.Webhook || r.EnvironmentID == "") {
+		return errors.New("Automatic deployment requires a webhook and deployment target")
+	}
+	if r.Webhook && (r.Provider == "bitbucket" || r.Provider == "generic") {
+		return errors.New("Webhooks currently support GitHub, GitLab, Gitea and Forgejo")
+	}
+	return nil
+}
+func validateCredential(c Credential) error {
+	if len(c.CA) > 256*1024 || strings.ContainsRune(c.Username+c.Token, 0) || len(c.Token) > 8192 || len(c.Username) > 200 || strings.ContainsAny(c.Username, "\r\n:") || strings.ContainsAny(c.Token, "\r\n") {
+		return errors.New("Invalid username or access token")
+	}
+	if c.Token != "" && c.Username == "" {
+		return errors.New("A username is required with a token")
+	}
+	if c.CA != "" {
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM([]byte(c.CA)) {
+			return errors.New("Provide a PEM CA certificate")
+		}
+	}
+	return nil
+}

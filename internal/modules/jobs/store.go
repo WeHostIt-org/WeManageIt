@@ -94,6 +94,20 @@ func audit(ctx context.Context, tx pgx.Tx, actor, action, id, outcome string) er
 	return err
 }
 func (m *Module) Enqueue(ctx context.Context, u platform.User, kind, resource, label string, payload any) (Job, error) {
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return Job{}, err
+	}
+	defer tx.Rollback(ctx)
+	j, err := m.EnqueueTx(ctx, tx, u, kind, resource, label, payload)
+	if err != nil {
+		return j, err
+	}
+	return j, tx.Commit(ctx)
+}
+
+// EnqueueTx permits callers to atomically record delivery deduplication with a job.
+func (m *Module) EnqueueTx(ctx context.Context, tx pgx.Tx, u platform.User, kind, resource, label string, payload any) (Job, error) {
 	if u.Role != "admin" {
 		return Job{}, errors.New("Only administrators can enqueue executions")
 	}
@@ -104,11 +118,6 @@ func (m *Module) Enqueue(ctx context.Context, u platform.User, kind, resource, l
 	if err != nil {
 		return Job{}, err
 	}
-	tx, err := m.DB.Begin(ctx)
-	if err != nil {
-		return Job{}, err
-	}
-	defer tx.Rollback(ctx)
 	j, err := scan(tx.QueryRow(ctx, `INSERT INTO jobs(id,kind,resource,label,actor_id,actor,payload) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING `+columns, platform.ID(), kind, resource, label, u.ID, u.Username, m.Vault.Seal(string(b))))
 	if err != nil {
 		var pgerr *pgconn.PgError
@@ -120,7 +129,7 @@ func (m *Module) Enqueue(ctx context.Context, u platform.User, kind, resource, l
 	if err = audit(ctx, tx, u.Username, "job.queued", j.ID, "pending"); err != nil {
 		return Job{}, err
 	}
-	return j, tx.Commit(ctx)
+	return j, nil
 }
 func (m *Module) Get(ctx context.Context, id string) (Job, error) {
 	j, err := scan(m.DB.QueryRow(ctx, `SELECT `+columns+` FROM jobs WHERE id=$1`, id))

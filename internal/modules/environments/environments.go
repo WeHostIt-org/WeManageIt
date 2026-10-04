@@ -181,7 +181,7 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	}
 	tag, err := m.DB.Exec(r.Context(), "DELETE FROM environments WHERE id=$1", r.PathValue("id"))
 	if err != nil {
-		platform.Error(w, 409, "Remove saved stacks before removing this environment")
+		platform.Error(w, 409, "Remove saved stacks and Git deployment targets before removing this environment")
 		return
 	}
 	if tag.RowsAffected() == 0 {

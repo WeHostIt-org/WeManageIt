@@ -35,21 +35,22 @@ The app listens on localhost by default. To share it with other people, use an H
 - Public image pulls, last 500 log lines, administrator-only inspection.
 - Saved and encrypted Compose definitions; validate, deploy, start, stop, tear down, and forget definitions.
 - Persistent Jobs & Executions: queued Compose operations and image pulls, encrypted live output, history, cancellation, resource locks, restart recovery, and browser-managed worker settings.
+- Git integration: multiple HTTPS repositories/accounts/server addresses, encrypted tokens/custom CA trust, branches and commit pins, queued sync and single-file Compose deployment, authenticated push webhooks and optional automatic deployment. See [Git integration](docs/GIT.md).
 - Workspace name, refresh interval, and container-removal setting in the UI.
 - Activity history for successful configuration changes and recorded engine/Compose operations.
 - Docker deployment, MIT license, modular feature directories, GitLab CI.
 
 ## Deliberate first-release boundaries
 
-This is an early implementation for evaluation on non-critical environments. Outbound agents, Kubernetes, Swarm, Podman-specific compatibility, host metric history, private registry credentials, terminals, GitOps, builds, schedules, SSO/MFA, backups, granular resource permissions, and the broader requirements remain planned. A compatible Docker API does not establish Podman support.
+This is an early implementation for evaluation on non-critical environments. Outbound agents, Kubernetes, Swarm, Podman-specific compatibility, host metric history, private registry credentials, terminals, broader GitOps reconciliation, builds, schedules, SSO/MFA, backups, granular resource permissions, and the broader requirements remain planned. A compatible Docker API does not establish Podman support.
 
 All environments are visible to all workspace users. Only administrators create workloads or change configuration; operators may operate existing containers and read logs; viewers see inventory and health. Inspect data and Compose definitions can contain secrets and are administrator-only. Container inventory can still expose names, image names, ports and labels. There is no per-environment tenancy yet.
 
-Compose operates through the Docker CLI in the application container. Use image-based services and named volumes. Relative build contexts, host-side `.env` files, external Compose files, Git sources, interpolation from shared variables, and file-backed secrets are not implemented. Define values explicitly in the browser editor. Absolute bind paths, if used by an administrator, refer to the managed engine's host. Compose deployments use the entered project name and may adopt existing projects with that name. `down` preserves named volumes. `forget` only deletes the saved definition.
+Compose operates through the Docker CLI in the application container. Use image-based services and named volumes. Relative build contexts, host-side `.env` files, external companion Compose files, interpolation from shared variables, and file-backed secrets are not implemented. Git integration can fetch a single self-contained Compose file. Define values explicitly in the browser editor. Absolute bind paths, if used by an administrator, refer to the managed engine's host. Compose deployments use the entered project name and may adopt existing projects with that name. `down` preserves named volumes. `forget` only deletes the saved definition.
 
-Container creation/replacement, Compose operations and image pulls return HTTP 202 with a persistent job ID. They continue after the browser disconnects. Open **Executions** to inspect progress/history, cancel work, pause the queue, configure 1–4 concurrent workers, and set a 1–120 minute execution timeout (default 30). Running jobs keep their original time limit.
+Git sync/deploy, container creation/replacement, Compose operations and image pulls return HTTP 202 with a persistent job ID. They continue after the browser disconnects. Open **Executions** to inspect progress/history, cancel work, pause the queue, configure 1–4 concurrent workers, and set a 1–120 minute execution timeout (default 30). Running jobs keep their original time limit.
 
-Each job captures an encrypted snapshot of its input and connection credentials. Editing or forgetting a saved definition/environment does not modify or cancel an accepted job; cancel it explicitly in Executions. A database-enforced lock rejects another pending/running job for the same Compose endpoint/project or image endpoint/reference. Container deployments lock the whole endpoint against another container deployment or direct lifecycle/removal action. Compose jobs, external Docker clients and endpoint aliases are outside that container lock scope.
+Each job captures an encrypted snapshot of its input and connection credentials. Editing or forgetting a saved definition/environment does not modify or cancel an accepted job; cancel it explicitly in Executions. Git jobs additionally reject repository settings changed before or during fetch; deployments already underway may finish. A database-enforced lock rejects another pending/running job for the same Compose endpoint/project or image endpoint/reference. Container deployments lock the whole endpoint against another container deployment or direct lifecycle/removal action. Compose jobs, external Docker clients and endpoint aliases are outside that container lock scope.
 
 Pending work resumes on startup. Work that was running when the server stopped becomes failed/interrupted and is never automatically replayed. Cancellation and timeout stop local work but cannot guarantee that an engine-side operation has stopped. Container replacement attempts bounded recovery on handled failures; shared data changes cannot be undone, and a process crash requires manual reconciliation. Inspect the engine before retrying. Run one server replica; a database advisory lock rejects a second dispatcher, but this is not a high-availability or exactly-once execution design. See [Jobs & Executions](docs/JOBS.md).
 
@@ -63,7 +64,7 @@ Job transitions and cancellation requests are recorded in the same database tran
 
 ## Development
 
-Use Go 1.26+, Node.js 24+, PostgreSQL 18, and Docker CLI with Compose for stack operations.
+Use Go 1.26+, Node.js 24+, PostgreSQL 18, Git, and Docker CLI with Compose for stack operations.
 
 ```sh
 export DATABASE_URL='postgres://USER:PASSWORD@localhost:5432/wemanageit?sslmode=disable'

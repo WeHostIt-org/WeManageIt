@@ -14,6 +14,7 @@ COPY internal/ ./internal/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /wemanageit ./cmd/server
 
 FROM docker:28-cli
+RUN apk add --no-cache git ca-certificates
 WORKDIR /app
 COPY --from=server /wemanageit /app/wemanageit
 COPY --from=web /src/web/dist /app/web

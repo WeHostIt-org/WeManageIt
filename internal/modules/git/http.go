@@ -1,0 +1,303 @@
+package git
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"github.com/jackc/pgx/v5"
+	"net/http"
+	"strings"
+	"wemanageit/internal/platform"
+)
+
+func (m *Module) Register(private, public *http.ServeMux) {
+	m.Jobs.Handle("git.sync", m.execute)
+	m.Jobs.Handle("git.deploy", m.execute)
+	private.HandleFunc("GET /api/git/accounts", m.accounts)
+	private.HandleFunc("POST /api/git/accounts", m.saveAccount)
+	private.HandleFunc("PUT /api/git/accounts/{id}", m.saveAccount)
+	private.HandleFunc("DELETE /api/git/accounts/{id}", m.deleteAccount)
+	private.HandleFunc("GET /api/git/repositories", m.repositories)
+	private.HandleFunc("POST /api/git/repositories", m.saveRepo)
+	private.HandleFunc("PUT /api/git/repositories/{id}", m.saveRepo)
+	private.HandleFunc("DELETE /api/git/repositories/{id}", m.deleteRepo)
+	private.HandleFunc("GET /api/git/repositories/{id}/snapshot", m.snapshot)
+	private.HandleFunc("POST /api/git/repositories/{id}/webhook-secret", m.rotateSecret)
+	private.HandleFunc("POST /api/git/repositories/{id}/{action}", m.run)
+	public.HandleFunc("POST /hooks/git/{id}", m.webhook)
+}
+func (m *Module) accounts(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	rows, err := m.DB.Query(r.Context(), `SELECT id,name,address,username,secret FROM git_accounts ORDER BY name`)
+	if err != nil {
+		platform.Error(w, 500, "Could not load accounts")
+		return
+	}
+	defer rows.Close()
+	out := []Account{}
+	for rows.Next() {
+		var a Account
+		var secret string
+		if rows.Scan(&a.ID, &a.Name, &a.Address, &a.Username, &secret) != nil {
+			platform.Error(w, 500, "Could not read account")
+			return
+		}
+		raw, err := m.Vault.Open(secret)
+		var c Credential
+		if err != nil || json.Unmarshal([]byte(raw), &c) != nil {
+			platform.Error(w, 500, "Could not decrypt account")
+			return
+		}
+		a.HasToken = c.Token != ""
+		a.HasCA = c.CA != ""
+		out = append(out, a)
+	}
+	if rows.Err() != nil {
+		platform.Error(w, 500, "Could not read accounts")
+		return
+	}
+	platform.JSON(w, 200, out)
+}
+func (m *Module) saveAccount(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in struct {
+		Name     string  `json:"name"`
+		Address  string  `json:"address"`
+		Username string  `json:"username"`
+		Token    *string `json:"token"`
+		CA       *string `json:"ca"`
+	}
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	address, err := httpsAddress(in.Address)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	if strings.TrimSpace(in.Name) == "" || len(in.Name) > 80 {
+		platform.Error(w, 400, "Use an account name up to 80 characters")
+		return
+	}
+	tx, err := m.DB.Begin(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not save account")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	id := r.PathValue("id")
+	c := Credential{Username: in.Username}
+	if id != "" {
+		var encrypted, oldAddress string
+		if tx.QueryRow(r.Context(), `SELECT secret,address FROM git_accounts WHERE id=$1 FOR UPDATE`, id).Scan(&encrypted, &oldAddress) != nil {
+			platform.Error(w, 404, "Account not found")
+			return
+		}
+		raw, err := m.Vault.Open(encrypted)
+		if err != nil || json.Unmarshal([]byte(raw), &c) != nil {
+			platform.Error(w, 500, "Could not decrypt account")
+			return
+		}
+		if oldAddress != strings.TrimRight(address.String(), "/") {
+			platform.Error(w, 400, "Account address is immutable; create another account for a different address")
+			return
+		}
+	}
+	c.Username = in.Username
+	if in.Token != nil {
+		c.Token = *in.Token
+	}
+	if in.CA != nil {
+		c.CA = *in.CA
+	}
+	if err = validateCredential(c); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	raw, _ := json.Marshal(c)
+	if id == "" {
+		id = platform.ID()
+		_, err = tx.Exec(r.Context(), `INSERT INTO git_accounts(id,name,address,username,secret) VALUES($1,$2,$3,$4,$5)`, id, in.Name, strings.TrimRight(address.String(), "/"), in.Username, m.Vault.Seal(string(raw)))
+	} else {
+		_, err = tx.Exec(r.Context(), `UPDATE git_accounts SET name=$2,username=$3,secret=$4 WHERE id=$1`, id, in.Name, in.Username, m.Vault.Seal(string(raw)))
+	}
+	if err != nil {
+		platform.Error(w, 409, "Account name must be unique")
+		return
+	}
+	if _, err = tx.Exec(r.Context(), `INSERT INTO audit(actor,action,resource,outcome) VALUES($1,'git.account.save',$2,'success')`, platform.CurrentUser(r).Username, id); err != nil {
+		platform.Error(w, 500, "Could not audit account")
+		return
+	}
+	if tx.Commit(r.Context()) != nil {
+		platform.Error(w, 500, "Could not save account")
+		return
+	}
+	platform.JSON(w, 200, map[string]string{"id": id})
+}
+func (m *Module) deleteAccount(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	tag, err := m.DB.Exec(r.Context(), `DELETE FROM git_accounts WHERE id=$1`, r.PathValue("id"))
+	if err != nil {
+		platform.Error(w, 409, "Remove or reassign repositories using this account first")
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		platform.Error(w, 404, "Account not found")
+		return
+	}
+	platform.Audit(m.DB, r, "git.account.delete", r.PathValue("id"), "success")
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+func scanRepo(row pgx.Row) (Repo, error) {
+	var v Repo
+	err := row.Scan(&v.ID, &v.Name, &v.URL, &v.Provider, &v.AccountID, &v.Branch, &v.Commit, &v.ComposePath, &v.EnvironmentID, &v.Project, &v.Webhook, &v.AutoDeploy, &v.Version, &v.LastCommit, &v.SyncedAt)
+	return v, err
+}
+func (m *Module) getRepo(ctx context.Context, id string) (Repo, error) {
+	return scanRepo(m.DB.QueryRow(ctx, `SELECT `+repoColumns+` FROM git_repositories WHERE id=$1`, id))
+}
+func (m *Module) repositories(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	rows, err := m.DB.Query(r.Context(), `SELECT `+repoColumns+` FROM git_repositories ORDER BY name`)
+	if err != nil {
+		platform.Error(w, 500, "Could not load repositories")
+		return
+	}
+	defer rows.Close()
+	out := []Repo{}
+	for rows.Next() {
+		v, err := scanRepo(rows)
+		if err != nil {
+			platform.Error(w, 500, "Could not read repository")
+			return
+		}
+		out = append(out, v)
+	}
+	if rows.Err() != nil {
+		platform.Error(w, 500, "Could not read repositories")
+		return
+	}
+	platform.JSON(w, 200, out)
+}
+
+type querier interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func (m *Module) credential(ctx context.Context, r Repo) (Credential, error) {
+	return m.credentialWith(ctx, m.DB, r)
+}
+func (m *Module) credentialWith(ctx context.Context, q querier, r Repo) (Credential, error) {
+	if r.AccountID == "" {
+		return Credential{}, nil
+	}
+	var address, secret string
+	if q.QueryRow(ctx, `SELECT address,secret FROM git_accounts WHERE id=$1`, r.AccountID).Scan(&address, &secret) != nil {
+		return Credential{}, errors.New("Account unavailable")
+	}
+	repo, err := httpsAddress(r.URL)
+	if err != nil {
+		return Credential{}, err
+	}
+	base, err := httpsAddress(address)
+	if err != nil {
+		return Credential{}, err
+	}
+	if repo.Host != base.Host || !(strings.HasPrefix(repo.Path, strings.TrimRight(base.Path, "/")+"/")) {
+		return Credential{}, errors.New("Repository URL must be inside the selected account address")
+	}
+	raw, err := m.Vault.Open(secret)
+	if err != nil {
+		return Credential{}, errors.New("Could not decrypt account")
+	}
+	var c Credential
+	if json.Unmarshal([]byte(raw), &c) != nil {
+		return c, errors.New("Invalid saved account")
+	}
+	return c, nil
+}
+func (m *Module) saveRepo(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in Repo
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if err := validateRepo(in); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	u, _ := httpsAddress(in.URL)
+	in.URL = u.String()
+	in.Commit = strings.ToLower(in.Commit)
+	if _, err := m.credential(r.Context(), in); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	id := r.PathValue("id")
+	var err error
+	var count int64
+	if id == "" {
+		id = platform.ID()
+		tag, e := m.DB.Exec(r.Context(), `INSERT INTO git_repositories(id,name,url,provider,account_id,branch,commit_pin,compose_path,environment_id,project,webhook,auto_deploy,owner_id) VALUES($1,$2,$3,$4,NULLIF($5,'')::uuid,$6,$7,$8,NULLIF($9,'')::uuid,$10,$11,$12,$13)`, id, in.Name, in.URL, in.Provider, in.AccountID, in.Branch, in.Commit, in.ComposePath, in.EnvironmentID, in.Project, in.Webhook, in.AutoDeploy, platform.CurrentUser(r).ID)
+		err = e
+		count = tag.RowsAffected()
+	} else {
+		tag, e := m.DB.Exec(r.Context(), `UPDATE git_repositories SET name=$2,url=$3,provider=$4,account_id=NULLIF($5,'')::uuid,branch=$6,commit_pin=$7,compose_path=$8,environment_id=NULLIF($9,'')::uuid,project=$10,webhook=$11,auto_deploy=$12,version=version+1,last_commit='',snapshot='',synced_at=NULL,owner_id=$13 WHERE id=$1 AND version=$14`, id, in.Name, in.URL, in.Provider, in.AccountID, in.Branch, in.Commit, in.ComposePath, in.EnvironmentID, in.Project, in.Webhook, in.AutoDeploy, platform.CurrentUser(r).ID, in.Version)
+		err = e
+		count = tag.RowsAffected()
+	}
+	if err != nil || count == 0 {
+		platform.Error(w, 409, "Could not save repository. Check unique name, account/environment and refresh stale edits")
+		return
+	}
+	platform.Audit(m.DB, r, "git.repository.save", id, "success")
+	platform.JSON(w, 200, map[string]string{"id": id})
+}
+func (m *Module) deleteRepo(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	tag, err := m.DB.Exec(r.Context(), `DELETE FROM git_repositories WHERE id=$1`, r.PathValue("id"))
+	if err != nil {
+		platform.Error(w, 500, "Could not delete repository")
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		platform.Error(w, 404, "Repository not found")
+		return
+	}
+	platform.Audit(m.DB, r, "git.repository.delete", r.PathValue("id"), "success")
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+func (m *Module) snapshot(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var encrypted, sha string
+	if m.DB.QueryRow(r.Context(), `SELECT snapshot,last_commit FROM git_repositories WHERE id=$1`, r.PathValue("id")).Scan(&encrypted, &sha) != nil {
+		platform.Error(w, 404, "Repository not found")
+		return
+	}
+	content := ""
+	var err error
+	if encrypted != "" {
+		content, err = m.Vault.Open(encrypted)
+	}
+	if err != nil {
+		platform.Error(w, 500, "Could not decrypt snapshot")
+		return
+	}
+	platform.Audit(m.DB, r, "git.snapshot.read", r.PathValue("id"), "success")
+	platform.JSON(w, 200, map[string]string{"commit": sha, "content": content})
+}

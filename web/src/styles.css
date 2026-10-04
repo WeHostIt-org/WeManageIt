@@ -1419,3 +1419,82 @@ td.mono {
   margin: 2px 0 0;
   accent-color: #1c7564;
 }
+
+.git-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+  gap: 20px;
+}
+.git-card {
+  background: white;
+  border: 1px solid var(--line, #d8ded8);
+  border-radius: 14px;
+  padding: 24px;
+  min-width: 0;
+}
+.git-card h2 {
+  font-size: 20px;
+  margin: 0 0 6px;
+}
+.git-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.git-card-heading > div {
+  flex: 1;
+}
+.git-card small {
+  color: var(--muted, #667);
+}
+.git-address {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.git-card dl {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 12px;
+  font-size: 14px;
+  margin: 22px 0;
+}
+.git-card dt {
+  color: var(--muted, #667);
+}
+.git-card dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.git-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 16px 0;
+  line-height: 1.5;
+}
+.git-check input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  flex: 0 0 18px;
+  margin-top: 2px;
+  accent-color: #1c7564;
+}
+.git-card .button-row {
+  flex-wrap: wrap;
+}
+.git-card-heading > div {
+  min-width: 0;
+}
+.git-card h2 {
+  overflow-wrap: anywhere;
+}
+/* Keep every navigation item and sign-out reachable on short viewports. */
+.sidebar {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.sidebar > * {
+  flex-shrink: 0;
+}

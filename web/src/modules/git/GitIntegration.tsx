@@ -1,0 +1,693 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { GitBranch, Plus, RefreshCw } from "lucide-react";
+import { api, message, type Environment } from "../../lib/api";
+import {
+  SectionTitle,
+  Empty,
+  Field,
+  Modal,
+  ErrorBox,
+  Badge,
+} from "../../components/ui";
+import { JobDialog, type Job } from "../jobs/Executions";
+type Account = {
+  id: string;
+  name: string;
+  address: string;
+  username: string;
+  hasToken: boolean;
+  hasCA: boolean;
+};
+type Repo = {
+  id: string;
+  name: string;
+  url: string;
+  provider: string;
+  accountId: string;
+  branch: string;
+  commit: string;
+  composePath: string;
+  environmentId: string;
+  project: string;
+  webhook: boolean;
+  autoDeploy: boolean;
+  version: number;
+  lastCommit: string;
+  syncedAt: string;
+};
+function AccountForm({
+  account,
+  onClose,
+  onSaved,
+}: {
+  account?: Account;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const f = new FormData(event.currentTarget);
+    setBusy(true);
+    setError("");
+    const payload: Record<string, unknown> = {
+      name: f.get("name"),
+      address: f.get("address"),
+      username: f.get("username"),
+    };
+    if (f.get("token") || f.get("clearToken"))
+      payload.token = f.get("clearToken") ? "" : f.get("token");
+    if (f.get("ca") || f.get("clearCA"))
+      payload.ca = f.get("clearCA") ? "" : f.get("ca");
+    try {
+      await api(
+        "/git/accounts" + (account ? "/" + account.id : ""),
+        account ? "PUT" : "POST",
+        payload,
+      );
+      onSaved();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal
+      title={account ? "Edit Git account" : "Add Git account"}
+      onClose={onClose}
+    >
+      <form onSubmit={submit}>
+        <ErrorBox error={error} />
+        <Field label="Account name">
+          <input
+            name="name"
+            required
+            maxLength={80}
+            defaultValue={account?.name}
+            placeholder="Work GitLab"
+          />
+        </Field>
+        <Field
+          label="Account address"
+          hint="HTTPS server address, optionally scoped to a group path. Credentials are only sent to repositories under this address."
+        >
+          <input
+            name="address"
+            type="url"
+            required
+            readOnly={!!account}
+            defaultValue={account?.address}
+            placeholder="https://git.example.org/team"
+          />
+        </Field>
+        <Field
+          label="Git username"
+          hint="Use the username required by your provider for HTTPS token authentication."
+        >
+          <input
+            name="username"
+            defaultValue={account?.username}
+            autoComplete="off"
+          />
+        </Field>
+        <Field
+          label="Access token"
+          hint={
+            account?.hasToken
+              ? "A token is saved. Leave blank to keep it; enter a replacement to rotate it."
+              : "Optional for public repositories. Use a token with repository read access."
+          }
+        >
+          <input name="token" type="password" autoComplete="new-password" />
+        </Field>
+        {account?.hasToken && (
+          <label className="git-check">
+            <input name="clearToken" type="checkbox" />
+            Remove saved token
+          </label>
+        )}
+        <details>
+          <summary>Private certificate authority</summary>
+          <Field
+            label="CA certificate"
+            hint={
+              account?.hasCA
+                ? "A CA certificate is saved. Leave blank to keep it."
+                : "Optional PEM CA certificate for a self-hosted server. Certificate verification stays enabled."
+            }
+          >
+            <textarea name="ca" rows={4} spellCheck={false} />
+          </Field>
+          {account?.hasCA && (
+            <label className="git-check">
+              <input name="clearCA" type="checkbox" />
+              Remove saved CA certificate
+            </label>
+          )}
+        </details>
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" disabled={busy}>
+            {busy ? "Saving…" : "Save account"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+function RepoForm({
+  repo,
+  accounts,
+  environments,
+  onClose,
+  onSaved,
+}: {
+  repo?: Repo;
+  accounts: Account[];
+  environments: Environment[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [hook, setHook] = useState(repo?.webhook ?? false);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    setError("");
+    try {
+      await api(
+        "/git/repositories" + (repo ? "/" + repo.id : ""),
+        repo ? "PUT" : "POST",
+        {
+          name: f.get("name"),
+          url: f.get("url"),
+          provider: f.get("provider"),
+          accountId: f.get("accountId"),
+          branch: f.get("branch"),
+          commit: f.get("commit"),
+          composePath: f.get("composePath"),
+          environmentId: f.get("environmentId"),
+          project: f.get("project"),
+          webhook: hook,
+          autoDeploy: hook && f.get("autoDeploy") === "on",
+          version: repo?.version ?? 0,
+        },
+      );
+      onSaved();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal
+      title={repo ? "Edit repository" : "Add repository"}
+      onClose={onClose}
+      wide
+    >
+      <form onSubmit={submit}>
+        <ErrorBox error={error} />
+        <div className="editor-grid">
+          <Field label="Repository name">
+            <input
+              name="name"
+              required
+              maxLength={80}
+              defaultValue={repo?.name}
+              placeholder="Production services"
+            />
+          </Field>
+          <Field label="Provider">
+            <select name="provider" defaultValue={repo?.provider ?? "gitlab"}>
+              {[
+                "gitlab",
+                "github",
+                "gitea",
+                "forgejo",
+                "bitbucket",
+                "generic",
+              ].map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <Field
+          label="Repository URL"
+          hint="Direct HTTPS clone URL. Embedded credentials, SSH URLs and redirects are not supported."
+        >
+          <input
+            name="url"
+            type="url"
+            required
+            defaultValue={repo?.url}
+            placeholder="https://git.example.org/team/services.git"
+          />
+        </Field>
+        <Field label="Git account">
+          <select name="accountId" defaultValue={repo?.accountId ?? ""}>
+            <option value="">Public repository — no account</option>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name} · {a.address}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <div className="editor-grid">
+          <Field
+            label="Branch"
+            hint="Short branch name, for example main or release/stable."
+          >
+            <input
+              name="branch"
+              required
+              defaultValue={repo?.branch ?? "main"}
+            />
+          </Field>
+          <Field
+            label="Pinned commit"
+            hint="Optional full 40-character SHA. A pin overrides the branch and ignores push webhooks."
+          >
+            <input
+              name="commit"
+              maxLength={40}
+              defaultValue={repo?.commit}
+              spellCheck={false}
+            />
+          </Field>
+        </div>
+        <Field
+          label="Compose file path"
+          hint="Optional repository-relative file, for example deploy/compose.yaml. One self-contained, image-based Compose file; relative build contexts and companion files are not supported."
+        >
+          <input
+            name="composePath"
+            defaultValue={repo?.composePath}
+            placeholder="compose.yaml"
+          />
+        </Field>
+        <div className="editor-grid">
+          <Field label="Deployment environment">
+            <select
+              name="environmentId"
+              defaultValue={repo?.environmentId ?? ""}
+            >
+              <option value="">Sync only</option>
+              {environments.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Compose project name">
+            <input
+              name="project"
+              defaultValue={repo?.project}
+              placeholder="my-services"
+            />
+          </Field>
+        </div>
+        <label className="git-check">
+          <input
+            type="checkbox"
+            checked={hook}
+            onChange={(e) => setHook(e.target.checked)}
+          />
+          Enable push webhooks
+        </label>
+        {hook && (
+          <>
+            <p className="editor-hint">
+              GitHub, GitLab, Gitea and Forgejo push events only. After saving,
+              generate a webhook secret from the repository card and configure
+              it with your provider.
+            </p>
+            <label className="git-check">
+              <input
+                name="autoDeploy"
+                type="checkbox"
+                defaultChecked={repo?.autoDeploy}
+              />
+              Automatically deploy matching pushes to the selected project
+            </label>
+          </>
+        )}
+        <div className="notice">
+          Saving changes clears the previous snapshot. Pending jobs with the old
+          configuration will fail for review. A deployment uses the configured
+          project name and can update an existing project with that name.
+        </div>
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" disabled={busy}>
+            {busy ? "Saving…" : "Save repository"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+export default function GitIntegration({
+  environments,
+}: {
+  environments: Environment[];
+}) {
+  const [accounts, setAccounts] = useState<Account[]>([]),
+    [repos, setRepos] = useState<Repo[]>([]),
+    [error, setError] = useState(""),
+    [tab, setTab] = useState("repositories"),
+    [account, setAccount] = useState<Account | "new" | null>(null),
+    [repo, setRepo] = useState<Repo | "new" | null>(null),
+    [job, setJob] = useState(""),
+    [busy, setBusy] = useState(false),
+    [confirm, setConfirm] = useState<{
+      kind: string;
+      id: string;
+      name: string;
+    } | null>(null),
+    [detail, setDetail] = useState<{ title: string; content: string } | null>(
+      null,
+    );
+  async function load() {
+    try {
+      const [a, r] = await Promise.all([
+        api<Account[]>("/git/accounts"),
+        api<Repo[]>("/git/repositories"),
+      ]);
+      setAccounts(a);
+      setRepos(r);
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+  async function sync(id: string) {
+    setBusy(true);
+    try {
+      const j = await api<Job>("/git/repositories/" + id + "/sync", "POST");
+      setJob(j.id);
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function snapshot(r: Repo) {
+    try {
+      const v = await api<{ commit: string; content: string }>(
+        "/git/repositories/" + r.id + "/snapshot",
+      );
+      setDetail({
+        title: r.name + " · synced snapshot",
+        content:
+          "Commit: " +
+          (v.commit || "Not synced") +
+          "\n\n" +
+          (v.content || "No Compose file saved."),
+      });
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  async function perform() {
+    if (!confirm) return;
+    setBusy(true);
+    try {
+      if (confirm.kind === "deploy") {
+        const j = await api<Job>(
+          "/git/repositories/" + confirm.id + "/deploy",
+          "POST",
+        );
+        setJob(j.id);
+      } else if (confirm.kind === "secret") {
+        const v = await api<{ secret: string; path: string }>(
+          "/git/repositories/" + confirm.id + "/webhook-secret",
+          "POST",
+        );
+        setDetail({
+          title: "Webhook setup — copy the secret now",
+          content:
+            "URL: " +
+            window.location.origin +
+            v.path +
+            "\n\nSecret: " +
+            v.secret +
+            "\n\nConfigure JSON push events with this secret in your Git provider. The secret is shown once; rotation invalidates the previous secret. Use an externally reachable HTTPS address in production.",
+        });
+      } else
+        await api(
+          "/git/" +
+            (confirm.kind === "account" ? "accounts" : "repositories") +
+            "/" +
+            confirm.id,
+          "DELETE",
+        );
+      setConfirm(null);
+      await load();
+    } catch (e) {
+      setError(message(e));
+      setConfirm(null);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <SectionTitle
+        eyebrow="DELIVERY"
+        title="Git repositories"
+        description="Your sources, accounts and deployment destinations — in one place."
+        action={
+          <button
+            className="primary"
+            onClick={() =>
+              tab === "accounts" ? setAccount("new") : setRepo("new")
+            }
+          >
+            <Plus size={18} />
+            {tab === "accounts" ? "Add account" : "Add repository"}
+          </button>
+        }
+      />
+      <div className="toolbar">
+        <button
+          aria-pressed={tab === "repositories"}
+          onClick={() => setTab("repositories")}
+        >
+          Repositories ({repos.length})
+        </button>
+        <button
+          aria-pressed={tab === "accounts"}
+          onClick={() => setTab("accounts")}
+        >
+          Accounts ({accounts.length})
+        </button>
+        <button aria-label="Refresh Git integration" onClick={load}>
+          <RefreshCw size={16} />
+        </button>
+      </div>
+      <ErrorBox error={error} />
+      {tab === "repositories" ? (
+        <div className="git-grid">
+          {repos.map((r) => (
+            <article className="git-card" key={r.id}>
+              <div className="git-card-heading">
+                <GitBranch size={23} />
+                <div>
+                  <h2>{r.name}</h2>
+                  <small>
+                    {r.provider} ·{" "}
+                    {accounts.find((a) => a.id === r.accountId)?.name ??
+                      "Public access"}
+                  </small>
+                </div>
+                <Badge>{r.lastCommit ? "Synced" : "Not synced"}</Badge>
+              </div>
+              <p className="git-address">{r.url}</p>
+              <dl>
+                <dt>Source</dt>
+                <dd>
+                  {r.commit ? "Pinned " + r.commit.slice(0, 12) : r.branch}
+                </dd>
+                <dt>Deployment</dt>
+                <dd>
+                  {r.environmentId
+                    ? r.project +
+                      " · " +
+                      (environments.find((e) => e.id === r.environmentId)
+                        ?.name ?? "Unavailable")
+                    : "Sync only"}
+                </dd>
+                <dt>Last commit</dt>
+                <dd className="mono">{r.lastCommit?.slice(0, 12) || "—"}</dd>
+                <dt>Push events</dt>
+                <dd>
+                  {r.webhook
+                    ? r.commit
+                      ? "Ignored while pinned"
+                      : r.autoDeploy
+                        ? "Sync & deploy"
+                        : "Sync only"
+                    : "Disabled"}
+                </dd>
+              </dl>
+              <div className="button-row">
+                <button disabled={busy} onClick={() => sync(r.id)}>
+                  Sync
+                </button>
+                {r.environmentId && (
+                  <button
+                    disabled={busy}
+                    className="primary"
+                    onClick={() =>
+                      setConfirm({ kind: "deploy", id: r.id, name: r.name })
+                    }
+                  >
+                    Deploy
+                  </button>
+                )}
+                <button onClick={() => setRepo(r)}>Edit</button>
+                <button onClick={() => snapshot(r)}>Snapshot</button>
+                {r.webhook && (
+                  <button
+                    onClick={() =>
+                      setConfirm({ kind: "secret", id: r.id, name: r.name })
+                    }
+                  >
+                    Webhook secret
+                  </button>
+                )}
+                <button
+                  onClick={() =>
+                    setConfirm({ kind: "repository", id: r.id, name: r.name })
+                  }
+                >
+                  Forget
+                </button>
+              </div>
+            </article>
+          ))}
+          {repos.length === 0 && (
+            <Empty title="Connect your first repository">
+              Add public or private repositories from any supported HTTPS Git
+              server. Each repository can use its own account and deployment
+              target.
+            </Empty>
+          )}
+        </div>
+      ) : (
+        <div className="git-grid">
+          {accounts.map((a) => (
+            <article className="git-card" key={a.id}>
+              <h2>{a.name}</h2>
+              <p className="git-address">{a.address}</p>
+              <p>
+                {a.username || "Public access"} ·{" "}
+                {a.hasToken ? "Token saved" : "No token"}
+                {a.hasCA ? " · Custom CA" : ""}
+              </p>
+              <div className="button-row">
+                <button onClick={() => setAccount(a)}>Edit account</button>
+                <button
+                  onClick={() =>
+                    setConfirm({ kind: "account", id: a.id, name: a.name })
+                  }
+                >
+                  Remove account
+                </button>
+              </div>
+            </article>
+          ))}
+          {accounts.length === 0 && (
+            <Empty title="Keep credentials organized">
+              Save separate accounts for different providers, servers or teams.
+              Tokens are encrypted and never included in account listings.
+            </Empty>
+          )}
+        </div>
+      )}
+      {account && (
+        <AccountForm
+          account={account === "new" ? undefined : account}
+          onClose={() => setAccount(null)}
+          onSaved={() => {
+            setAccount(null);
+            void load();
+          }}
+        />
+      )}
+      {repo && (
+        <RepoForm
+          repo={repo === "new" ? undefined : repo}
+          accounts={accounts}
+          environments={environments}
+          onClose={() => setRepo(null)}
+          onSaved={() => {
+            setRepo(null);
+            void load();
+          }}
+        />
+      )}
+      {job && (
+        <JobDialog
+          id={job}
+          onClose={() => {
+            setJob("");
+            void load();
+          }}
+        />
+      )}
+      {detail && (
+        <Modal title={detail.title} onClose={() => setDetail(null)} wide>
+          <pre className="log-output">{detail.content}</pre>
+        </Modal>
+      )}
+      {confirm && (
+        <Modal
+          title={
+            confirm.kind === "deploy"
+              ? "Deploy from Git?"
+              : confirm.kind === "secret"
+                ? "Generate a new webhook secret?"
+                : "Remove saved configuration?"
+          }
+          onClose={() => setConfirm(null)}
+        >
+          <p>
+            <strong>{confirm.name}</strong>
+          </p>
+          <p>
+            {confirm.kind === "deploy"
+              ? "This fetches the configured branch or pinned commit and deploys its Compose file. It may change running services and remove orphan services in the target project."
+              : confirm.kind === "secret"
+                ? "Any previous secret stops working immediately. Update your provider with the new secret before sending more events."
+                : "Existing deployments are preserved. Pending jobs for a deleted repository will fail; running deployments may still finish. Accounts cannot be removed while repositories reference them."}
+          </p>
+          <div className="form-actions">
+            <button onClick={() => setConfirm(null)}>Cancel</button>
+            <button className="primary" disabled={busy} onClick={perform}>
+              {busy ? "Working…" : "Confirm"}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
