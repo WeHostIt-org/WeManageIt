@@ -1349,3 +1349,73 @@ td.mono {
 .job-settings .success {
   margin-top: 15px;
 }
+
+.container-editor fieldset {
+  border: 1px solid var(--line, #ddd);
+  border-radius: 12px;
+  padding: 18px;
+  margin: 20px 0;
+  min-width: 0;
+}
+.container-editor legend {
+  font-weight: 700;
+  padding: 0 8px;
+}
+.editor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.editor-port-row {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr 0.8fr auto;
+  gap: 10px;
+  align-items: end;
+  margin-bottom: 16px;
+}
+.editor-mount-row {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr 1.4fr;
+  gap: 10px;
+  align-items: end;
+  border-bottom: 1px solid var(--line, #ddd);
+  padding-bottom: 16px;
+  margin-bottom: 16px;
+}
+.container-editor .editor-port-row .field,
+.container-editor .editor-mount-row .field {
+  margin-bottom: 0;
+}
+.editor-hint {
+  font-size: 13px;
+  color: var(--muted, #666);
+  line-height: 1.6;
+}
+.replacement-confirm {
+  padding: 16px;
+  background: var(--surface, #f5f4ef);
+  border-radius: 8px;
+  line-height: 1.6;
+}
+@media (max-width: 700px) {
+  .editor-grid,
+  .editor-port-row,
+  .editor-mount-row {
+    grid-template-columns: 1fr;
+  }
+}
+.container-editor .check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 12px 0;
+  font-size: 14px;
+}
+.container-editor .check-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  flex: 0 0 18px;
+  margin: 2px 0 0;
+  accent-color: #1c7564;
+}

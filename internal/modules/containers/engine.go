@@ -88,6 +88,11 @@ func (e *Engine) Call(ctx context.Context, method, path string, body any) ([]byt
 	if err != nil {
 		return nil, err
 	}
+	// Docker returns 304 when start/stop already matches the requested state.
+	operation := strings.SplitN(path, "?", 2)[0]
+	if res.StatusCode == http.StatusNotModified && method == "POST" && (strings.HasSuffix(operation, "/start") || strings.HasSuffix(operation, "/stop")) {
+		return b, nil
+	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		var msg struct {
 			Message string `json:"message"`

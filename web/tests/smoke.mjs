@@ -70,6 +70,153 @@ try {
     .waitFor();
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("button", { name: "Containers", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Create container", exact: true })
+    .click();
+  await page.getByLabel("Name", { exact: true }).fill("browser-container");
+  await page.getByLabel("Image", { exact: true }).fill("nginx:alpine");
+  await page.getByLabel("Network", { exact: true }).fill("bridge");
+  await page.getByRole("button", { name: "Add port", exact: true }).click();
+  await page.getByLabel("Protocol 1", { exact: true }).selectOption("udp");
+  await page.getByRole("button", { name: "Add mount", exact: true }).click();
+  await page.getByLabel("Mount type 1", { exact: true }).selectOption("bind");
+  await page.getByLabel("Source 1", { exact: true }).fill("/srv/data");
+  await page.getByLabel("Container path 1", { exact: true }).fill("/data");
+  await page.getByLabel("Read only", { exact: true }).check();
+  await page
+    .getByLabel("Environment variables", { exact: true })
+    .fill("TEST=browser");
+  await page.getByLabel("Command arguments", { exact: true }).fill("sleep\n60");
+  await page.getByLabel("Labels", { exact: true }).fill("team=test");
+  await page.getByRole("dialog").evaluate((el) => (el.scrollTop = 0));
+  if (process.env.WMI_SCREENSHOT_DIR)
+    await page.screenshot({
+      path: path.join(process.env.WMI_SCREENSHOT_DIR, "container-editor.png"),
+      fullPage: true,
+    });
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Create container", exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByText("pending", { exact: true })
+    .waitFor();
+  await page
+    .getByRole("button", { name: "Cancel execution", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Confirm cancellation", exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByText("cancelled", { exact: true })
+    .waitFor();
+  await page.getByRole("button", { name: "Close dialog", exact: true }).click();
+  // UI-only Docker fixtures: exercise edit prefill, confirmation and conflict feedback.
+  // Real API authorization, revision checks and queueing are covered by Go integration tests.
+  const editId = "a".repeat(64);
+  await page.route("**/api/environments/*/containers", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({
+          json: [
+            {
+              Id: editId,
+              Names: ["/fixture"],
+              Image: "nginx:alpine",
+              State: "running",
+              Status: "Up",
+              Ports: [],
+            },
+          ],
+        })
+      : route.continue(),
+  );
+  await page.route("**/containers/" + editId + "/definition", (route) =>
+    route.fulfill({
+      json: {
+        revision: "reviewed",
+        input: {
+          name: "fixture",
+          image: "nginx:alpine",
+          restart: "always",
+          network: "bridge",
+          env: ["EXISTING=kept"],
+          command: ["sleep", "60"],
+          labels: { team: "ops" },
+          ports: [],
+          mounts: [],
+          start: true,
+          pull: false,
+        },
+      },
+    }),
+  );
+  let replacementPayload;
+  await page.route("**/containers/" + editId + "/replace", (route) => {
+    replacementPayload = route.request().postDataJSON();
+    return route.fulfill({
+      status: 409,
+      json: {
+        error: "Container changed. Reopen the editor and review it again",
+      },
+    });
+  });
+  await page
+    .getByRole("button", { name: "Refresh containers", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Edit / redeploy", exact: true })
+    .click();
+  assert.equal(
+    await page
+      .getByLabel("Environment variables", { exact: true })
+      .inputValue(),
+    "EXISTING=kept",
+  );
+  assert.equal(
+    await page.getByLabel("Name", { exact: true }).getAttribute("readonly"),
+    "",
+  );
+  await page.getByLabel("Image", { exact: true }).fill("nginx:new");
+  await page.getByLabel("I understand this replaces", { exact: false }).check();
+  await page
+    .getByRole("button", { name: "Queue replacement", exact: true })
+    .click();
+  await page
+    .getByText("Container changed. Reopen the editor and review it again", {
+      exact: true,
+    })
+    .waitFor();
+  assert.equal(replacementPayload.revision, "reviewed");
+  assert.equal(replacementPayload.confirm, true);
+  assert.equal(replacementPayload.image, "nginx:new");
+  assert.deepEqual(replacementPayload.command, ["sleep", "60"]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    true,
+  );
+  await page.getByRole("dialog").evaluate((el) => (el.scrollTop = 0));
+  if (process.env.WMI_SCREENSHOT_DIR)
+    await page.screenshot({
+      path: path.join(
+        process.env.WMI_SCREENSHOT_DIR,
+        "container-editor-mobile.png",
+      ),
+      fullPage: true,
+    });
+  await page.getByRole("button", { name: "Close dialog", exact: true }).click();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.unroute("**/api/environments/*/containers");
+  await page.unroute("**/containers/" + editId + "/definition");
+  await page.unroute("**/containers/" + editId + "/replace");
+  await page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", { name: "Compose stacks" })
     .click();
   await page.getByLabel("Project name").fill("browser-stack");
@@ -92,6 +239,7 @@ try {
   await page.getByRole("cell", { name: "pending", exact: true }).waitFor();
   await page
     .getByRole("button", { name: "View execution", exact: true })
+    .first()
     .click();
   await page
     .getByRole("button", { name: "Cancel execution", exact: true })
@@ -115,7 +263,10 @@ try {
       "Execution settings saved. Running jobs keep their existing time limit.",
     )
     .waitFor();
-  await page.getByRole("cell", { name: "cancelled", exact: true }).waitFor();
+  await page
+    .getByRole("cell", { name: "cancelled", exact: true })
+    .first()
+    .waitFor();
   if (process.env.WMI_SCREENSHOT_DIR)
     await page.screenshot({
       path: path.join(process.env.WMI_SCREENSHOT_DIR, "executions.png"),
@@ -219,7 +370,7 @@ try {
   assert.equal(deniedJobs, 403);
   assert.deepEqual(errors, []);
   console.log(
-    "Browser smoke passed: setup, environment CRUD, Compose save/forget, persistent executions after reload, queue pause/resume, cancellation, settings, users, audit, mobile layout, sign-out, viewer authorization.",
+    "Browser smoke passed: setup, environment CRUD, Compose save/forget, container create/cancel and editor replacement/conflict checks, persistent executions after reload, queue pause/resume, cancellation, settings, users, audit, mobile layout, sign-out, viewer authorization.",
   );
 } finally {
   await browser.close();

@@ -1,3 +1,4 @@
+import ContainerEditor, { type Definition } from "./ContainerEditor";
 import { JobDialog, type Job } from "../jobs/Executions";
 import { useEffect, useState, type FormEvent } from "react";
 import {
@@ -27,108 +28,6 @@ import {
   Badge,
   SectionTitle,
 } from "../../components/ui";
-function Create({
-  environment,
-  onClose,
-  onSaved,
-}: {
-  environment: string;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    setBusy(true);
-    try {
-      const ports = String(f.get("ports"))
-        .split("\n")
-        .filter((x) => x.trim())
-        .map((line) => {
-          const [host, container] = line.trim().split(":");
-          return {
-            host: Number(host),
-            container: Number(container),
-            protocol: "tcp",
-            bind: "127.0.0.1",
-          };
-        });
-      const mounts = String(f.get("mounts"))
-        .split("\n")
-        .filter((x) => x.trim())
-        .map((line) => {
-          const [source, target] = line.trim().split(":");
-          return { source, target, readOnly: false };
-        });
-      await api("/environments/" + environment + "/containers", "POST", {
-        name: f.get("name"),
-        image: f.get("image"),
-        restart: f.get("restart"),
-        env: String(f.get("env")).split("\n").filter(Boolean),
-        ports,
-        mounts,
-        command: [],
-        network: "",
-      });
-      onSaved();
-      onClose();
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <Modal title="Create a container" onClose={onClose}>
-      <form onSubmit={submit}>
-        <ErrorBox error={error} />
-        <div className="notice">
-          Creates a stopped container. Review it before starting. Pull the image
-          first if it is not already on the engine.
-        </div>
-        <Field label="Name">
-          <input name="name" placeholder="my-service" required />
-        </Field>
-        <Field label="Image">
-          <input name="image" placeholder="nginx:alpine" required />
-        </Field>
-        <Field label="Restart policy">
-          <select name="restart" defaultValue="unless-stopped">
-            <option>unless-stopped</option>
-            <option>always</option>
-            <option>on-failure</option>
-            <option>no</option>
-          </select>
-        </Field>
-        <Field
-          label="Port mappings"
-          hint="One host:container pair per line. Bound to localhost for this guided form."
-        >
-          <textarea name="ports" placeholder="8080:80" rows={2} />
-        </Field>
-        <Field
-          label="Named volumes"
-          hint="One volume-name:/container/path per line."
-        >
-          <textarea name="mounts" placeholder="app-data:/data" rows={2} />
-        </Field>
-        <Field label="Environment variables" hint="One KEY=value per line.">
-          <textarea name="env" rows={3} spellCheck={false} />
-        </Field>
-        <div className="form-actions">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="primary" disabled={busy}>
-            {busy ? "Creating…" : "Create container"}
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
 export default function Containers({
   environments,
   selected,
@@ -144,6 +43,10 @@ export default function Containers({
   refreshSeconds: number;
   allowRemoval: boolean;
 }) {
+  const [editing, setEditing] = useState<{
+    id: string;
+    definition: Definition;
+  } | null>(null);
   const [rows, setRows] = useState<Container[]>([]),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(false),
@@ -194,6 +97,17 @@ export default function Containers({
       setConfirm(null);
     } finally {
       setBusy(false);
+    }
+  }
+  async function edit(row: Container) {
+    try {
+      const definition = await api<Definition>(
+        base + "/" + row.Id + "/definition",
+      );
+      setEditing({ id: row.Id, definition });
+      setError("");
+    } catch (e) {
+      setError(message(e));
     }
   }
   async function view(row: Container, kind: string) {
@@ -247,7 +161,15 @@ export default function Containers({
   );
   return (
     <>
-      {jobId && <JobDialog id={jobId} onClose={() => setJobId("")} />}
+      {jobId && (
+        <JobDialog
+          id={jobId}
+          onClose={() => {
+            setJobId("");
+            void load();
+          }}
+        />
+      )}
       <SectionTitle
         eyebrow="WORKLOADS"
         title="Containers"
@@ -422,6 +344,11 @@ export default function Containers({
                             <Code2 size={16} />
                           </button>
                         )}
+                        {admin && (
+                          <button onClick={() => edit(c)}>
+                            Edit / redeploy
+                          </button>
+                        )}
                         {admin && allowRemoval && (
                           <button
                             className="icon-button destructive"
@@ -467,10 +394,25 @@ export default function Containers({
         </>
       )}
       {create && (
-        <Create
+        <ContainerEditor
           environment={selected}
           onClose={() => setCreate(false)}
-          onSaved={load}
+          onQueued={(id) => {
+            setCreate(false);
+            setJobId(id);
+          }}
+        />
+      )}
+      {editing && (
+        <ContainerEditor
+          environment={selected}
+          containerId={editing.id}
+          definition={editing.definition}
+          onClose={() => setEditing(null)}
+          onQueued={(id) => {
+            setEditing(null);
+            setJobId(id);
+          }}
         />
       )}
       {inspect && (

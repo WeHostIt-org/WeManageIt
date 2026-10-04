@@ -15,7 +15,7 @@ Jobs use a PostgreSQL queue, a partial unique index to exclude overlapping pendi
 ## Milestones
 
 1. **Docker/Compose core (current):** protected setup, roles, environment connections, inventory, lifecycle, logs, Compose editor, settings, audit foundation. Validate on live Linux Docker before a production pilot.
-2. **Complete Docker operations and remote agents:** per-resource permission checks, user disable/edit/remove, full container editing/recreation, networks/images/volumes, streaming logs/stats, interactive terminals; outbound authenticated agents, enrollment, PKI rotation, heartbeats, host metrics and retention. The durable Jobs & Executions foundation is implemented.
+2. **Complete Docker operations and remote agents:** per-resource permission checks, user disable/edit/remove, broader container editing/recreation coverage, networks/images/volumes, streaming logs/stats, interactive terminals; outbound authenticated agents, enrollment, PKI rotation, heartbeats, host metrics and retention. The durable Jobs & Executions foundation and guided standalone Container Create, Edit & Redeploy module are implemented; live deployment verification is pending.
 3. **Delivery and automation:** registry and Git credentials, builds and builder pools, GitOps, signed webhooks, update detection, procedures, scheduling, secrets/variables, TypeScript actions, templates, notifications, backups, CLI and OpenAPI-generated clients.
 4. **Swarm and Kubernetes:** cluster adapters, Swarm services/tasks/secrets/configs, kubeconfig enrollment, Kubernetes workloads, namespaces, RBAC, ConfigMaps/secrets, storage/networking, metrics and Helm.
 5. **Fleet and governance:** edge/offline queues, device configuration, change windows, catalog policies, quotas/admission integration, fleet reconciliation, SSO/LDAP/AD, MFA, audit export, disaster recovery, migration tooling and documented deployment alternatives.
@@ -25,3 +25,5 @@ Every original requirement remains in REQUIREMENTS.md and FEATURE-CHECKLIST.md. 
 ## Before production
 
 Complete live Docker and Compose smoke tests, add recovery/backup procedures with restore verification, perform a focused security review, extend versioned migrations to future modules, test secret handling in error/log output, and test the exact reverse-proxy/TLS deployment. The current test evidence is listed in VERIFICATION.md.
+
+Container deployment jobs preserve reviewed encrypted snapshots, compare inspection revisions and serialize against direct container actions on an endpoint. Replacements stage a candidate, retain a stopped backup with restart disabled, and attempt bounded recovery on handled failures. Crash recovery remains manual. See CONTAINERS.md for supported configuration and concurrency limits.

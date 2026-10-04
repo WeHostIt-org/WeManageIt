@@ -1,6 +1,14 @@
 # Verification â€” Docker foundation and Jobs & Executions
 
-Verified locally on Windows on 2026-09-28. Tests used isolated PostgreSQL 18.4 databases/schemas, a local Go toolchain, Node.js 24, and headless Microsoft Edge. No existing user containers were changed.
+Verified locally on Windows on 2026-09-28; container module checks extended on 2026-09-29. Tests used isolated PostgreSQL 18.4 databases/schemas, a local Go toolchain, Node.js 24, and headless Microsoft Edge. No existing user containers were changed.
+
+## Container module verification — 2026-09-29
+
+- Complete Go suite against disposable PostgreSQL schemas and `go vet`; native Windows build and Linux/amd64 cross-build.
+- Docker API fixture tests: advanced-setting preservation, named/anonymous storage reuse, explicit configuration changes, unsupported workload rejection, endpoint exclusion, staged replacement, retained backup restart policy, failed creation/start, cancellation recovery, failed recovery reporting and partial creation results.
+- HTTP/PostgreSQL integration: queued creation, definition/revision validation, confirmation enforcement, duplicate deployment and direct-action conflicts, encrypted snapshots, cancellation and admin-only routes.
+- Browser: real queued container creation/cancellation, rich form fields; UI-only Docker fixtures for edit prefilling, preserved command arguments, explicit confirmation and stale-revision feedback. Desktop and 390px mobile layout inspected. These browser fixtures do not establish live Docker functionality.
+- Live Docker acceptance is deferred to the user's deployment testing. Follow CONTAINERS.md and leave CD-LIVE / original WMI acceptance items unchecked until actual results are recorded.
 
 ## Passed
 
