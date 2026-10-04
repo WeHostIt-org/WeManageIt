@@ -50,3 +50,10 @@ The Procedures module owns versioned workflow definitions and signed-webhook del
 ## Compose stack extensions
 
 The stacks module owns encrypted advanced configuration, versioned stack saves, shared value storage, container-label inventory and service health. Procedures resolve the same immutable prepared payloads as direct actions; only host-file contents remain external and mutable. Agent operations carry bundles in the versioned `compose-v2` task, and both execution paths reuse the Compose runner. CLI options are allowlisted and passed as argument tokens. See [STACKS.md](STACKS.md).
+
+
+## Management API contract and WebSocket transport
+
+`internal/modules/api` owns an explicit OpenAPI operation catalog and wire schemas, reusing exported Go types where possible. The authenticated endpoint and `cmd/openapi` generate the same contract; tests compare it with all registered management routes and the checked-in export. The React explorer consumes that contract without a CDN or external documentation service.
+
+WebSocket `wmi.v1` requests pass through the existing protected HTTP router with the original cookie or bearer credential, never a client-supplied identity. Resource paths are allowlisted, credentials are revalidated per dispatch and while idle, and existing handlers retain validation, role checks, auditing and job locking. Connections, frame/response sizes, dispatch/write time and lifetime are bounded. A single job subscription samples current state every two seconds; it is not a durable event stream and requires explicit reconnection. Signed hooks and agent protocols stay separate. See API-INTEGRATION.md.

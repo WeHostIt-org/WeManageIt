@@ -26,6 +26,8 @@ The app listens on localhost by default. To share it with other people, use an H
 
 ## Implemented
 
+- API: complete OpenAPI 3.1 management contract, interactive explorer, role-limited bearer-key integrations, WebSocket resource requests and live job snapshots. See [API integration](docs/API-INTEGRATION.md).
+
 - One-time protected setup, local login/logout, 12-hour sessions, password changes and session revocation.
 - Administrators, operators, viewers; UI-based user creation and server-enforced role checks.
 - Environment creation/editing/removal, tags, local socket and remote mutual-TLS Docker connections.
@@ -100,6 +102,7 @@ Integration tests create and clean up an isolated schema. Use a dedicated test d
 cmd/server/                  Application entry point
 internal/platform/           Database schema, encryption, HTTP helpers
 internal/server/             Routing, request protection, integration tests
+internal/modules/api/        OpenAPI contract, WebSocket RPC and execution subscriptions
 internal/modules/auth/       Accounts, sessions, MFA, API keys, OIDC and directory sync
 internal/modules/environments/  Connections and encrypted TLS credentials
 internal/modules/containers/    Docker API, lifecycle, image pulls, logs

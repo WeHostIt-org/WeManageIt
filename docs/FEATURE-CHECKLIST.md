@@ -144,10 +144,24 @@ Implemented on `feature/gitops` (commit `96b51c1`). The completed Resource Sync 
 - [x] WMI-0156 — JSON schema is available for TOML editor autocomplete/documentation.
 - [x] WMI-0157 — Essentially allows the Komodo configuration itself to be Infrastructure as Code.
 
+## API — implementation complete
+
+Implemented on 2026-10-04 for the management modules in this checkout. See [API integration](API-INTEGRATION.md) and the [OpenAPI 3.1 contract](openapi.json). The authenticated explorer, role-limited bearer keys, HTTP resource operations, WebSocket RPC and job subscriptions support external integrations. Source product names identify requirements; this is not Komodo/Portainer wire compatibility. Kubernetes proxying and official language SDKs remain separate work.
+
+- [x] WMI-0261 — Full REST-style/RPC HTTP API.
+- [x] WMI-0262 — WebSocket API.
+- [x] WMI-0263 — Full OpenAPI 3.x specification.
+- [x] WMI-0264 — Interactive API documentation.
+- [x] WMI-0283 — OpenAPI spec usable for other language generators.
+- [x] WMI-0655 — Portainer HTTP API.
+- [x] WMI-0657 — Integrate Portainer into external systems.
+- [x] WMI-0659 — Machine-oriented management integration capabilities.
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] API-LIVE — Verify HTTPS/WebSocket proxy upgrades, heartbeat/reconnect, a real external API-key client and live workload completion/cancellation.
 - [ ] RS-LIVE — Apply Resource Sync stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
 - [ ] CS-LIVE — Verify host-file and multi-file stacks on an upgraded Linux agent, shared bindings, service-only actions, import, cancellation/restart and volume preservation.
 - [ ] SA-LIVE — Verify scheduled multi-host Procedures, restart recovery, pause/resume and configured timezones in the deployed environment.
@@ -362,12 +376,6 @@ Removing a completed implementation from the backlog does not mark live deployme
 - [ ] WMI-0247 — Default group permissions.
 - [ ] WMI-0249 — Optional transparent/read-access mode.
 
-### API
-- [ ] WMI-0261 — Full REST-style/RPC HTTP API.
-- [ ] WMI-0262 — WebSocket API.
-- [ ] WMI-0263 — Full OpenAPI 3.x specification.
-- [ ] WMI-0264 — Interactive API documentation.
-
 ### CLI
 - [ ] WMI-0268 — Dedicated `km` command.
 - [ ] WMI-0269 — Deploy stacks.
@@ -386,7 +394,7 @@ Removing a completed implementation from the backlog does not mark live deployme
 ### Client libraries / integrations
 - [ ] WMI-0281 — Official Rust library.
 - [ ] WMI-0282 — Official TypeScript/NPM client.
-- [ ] WMI-0283 — OpenAPI spec usable for other language generators.
+
 - [ ] WMI-0284 — Community Terraform provider.
 - [ ] WMI-0285 — Community Ansible role.
 - [ ] WMI-0286 — Third-party import/migration tooling.
@@ -797,10 +805,8 @@ Removing a completed implementation from the backlog does not mark live deployme
 - [ ] WMI-0654 — Current enterprise product line includes integrated monitoring/alerting capabilities around Prometheus/Alertmanager. [Portainer Learn](https://learn.portainer.io/?utm_source=chatgpt.com)
 
 ### API
-- [ ] WMI-0655 — Portainer HTTP API.
-- [ ] WMI-0657 — Integrate Portainer into external systems.
+
 - [ ] WMI-0658 — Kubernetes API proxy functionality.
-- [ ] WMI-0659 — Machine-oriented management integration capabilities.
 
 ### TLS/security
 - [ ] WMI-0660 — HTTPS for Portainer server.

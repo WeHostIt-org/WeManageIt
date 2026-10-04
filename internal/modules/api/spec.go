@@ -1,0 +1,354 @@
+package api
+
+import (
+	"reflect"
+	"regexp"
+	"strings"
+	"time"
+
+	"wemanageit/internal/modules/auth"
+	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/modules/environments"
+	gitmodule "wemanageit/internal/modules/git"
+	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/procedures"
+	"wemanageit/internal/modules/schedules"
+	"wemanageit/internal/modules/settings"
+	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/platform"
+)
+
+type schema = map[string]any
+
+func ref(name string) schema   { return schema{"$ref": "#/components/schemas/" + name} }
+func array(item schema) schema { return schema{"type": "array", "items": item} }
+func fields(spec string) schema {
+	p := schema{}
+	for _, field := range strings.Fields(spec) {
+		name, kind, _ := strings.Cut(field, ":")
+		s := schema{"type": "string"}
+		switch kind {
+		case "int":
+			s = schema{"type": "integer"}
+		case "bool":
+			s = schema{"type": "boolean"}
+		case "strings":
+			s = array(schema{"type": "string"})
+		case "object":
+			s = schema{"type": "object", "additionalProperties": true}
+		case "":
+		default:
+			s = ref(kind)
+		}
+		p[name] = s
+	}
+	return schema{"type": "object", "properties": p, "additionalProperties": false}
+}
+func required(s schema, names ...string) schema { s["required"] = names; return s }
+func typed(v any) schema                        { return typeSchema(reflect.TypeOf(v)) }
+func typeSchema(t reflect.Type) schema {
+	if t == reflect.TypeOf(time.Time{}) {
+		return schema{"type": "string", "format": "date-time"}
+	}
+	switch t.Kind() {
+	case reflect.Pointer:
+		return schema{"anyOf": []any{typeSchema(t.Elem()), schema{"type": "null"}}}
+	case reflect.String:
+		return schema{"type": "string"}
+	case reflect.Bool:
+		return schema{"type": "boolean"}
+	case reflect.Int, reflect.Int32, reflect.Int64, reflect.Uint, reflect.Uint64:
+		return schema{"type": "integer"}
+	case reflect.Float32, reflect.Float64:
+		return schema{"type": "number"}
+	case reflect.Slice, reflect.Array:
+		return schema{"anyOf": []any{array(typeSchema(t.Elem())), schema{"type": "null"}}}
+	case reflect.Map:
+		return schema{"anyOf": []any{schema{"type": "object", "additionalProperties": typeSchema(t.Elem())}, schema{"type": "null"}}}
+	case reflect.Struct:
+		p := schema{}
+		for i := 0; i < t.NumField(); i++ {
+			f := t.Field(i)
+			if !f.IsExported() {
+				continue
+			}
+			name := strings.Split(f.Tag.Get("json"), ",")[0]
+			if name == "-" {
+				continue
+			}
+			if name == "" {
+				name = f.Name
+			}
+			p[name] = typeSchema(f.Type)
+		}
+		return schema{"type": "object", "properties": p, "additionalProperties": false}
+	default:
+		return schema{}
+	}
+}
+
+type route struct {
+	method, path, title, input, output, access string
+	status                                     int
+	note                                       string
+}
+
+// Access: public, user (session or key), admin, operator, session, session-admin.
+// Keep the catalog explicit: route coverage tests fail when handlers are added
+// without a contract. Schemas reuse exported wire types where possible.
+var catalog = []route{
+	{"GET", "/api/auth/status", "Read sign-in options", "", "AuthStatus", "public", 200, ""},
+	{"POST", "/api/auth/setup", "Create the first administrator", "Setup", "User", "public", 200, "Requires the one-time startup setup token. Username 3–64 characters; password 12–72 bytes."},
+	{"POST", "/api/auth/login", "Sign in with a password", "Credentials", "User", "public", 200, "May return 202 MFA challenge flags; use the challenge cookie with a second-factor endpoint."},
+	{"POST", "/api/auth/logout", "Sign out", "", "OK", "public", 200, "Expires the browser session cookie."},
+	{"POST", "/api/auth/register", "Register a local account", "Credentials", "Registration", "public", 201, "Subject to workspace registration and approval policy."},
+	{"POST", "/api/auth/directory/{id}/login", "Sign in through a directory", "Credentials", "User", "public", 200, "May return 202 MFA challenge flags."},
+	{"GET", "/api/auth/challenge", "Read second-factor options", "", "Challenge", "public", 200, "Requires a pending wmi_challenge cookie from primary sign-in."},
+	{"POST", "/api/auth/factor/totp", "Complete TOTP or recovery sign-in", "Code", "User", "public", 200, "Requires a pending challenge cookie."},
+	{"POST", "/api/auth/factor/passkey/begin", "Begin passkey sign-in", "", "PasskeyOptions", "public", 200, "Requires a pending challenge cookie."},
+	{"POST", "/api/auth/factor/passkey/finish", "Complete passkey sign-in", "PasskeyFinish", "User", "public", 200, "Requires a pending challenge cookie and WebAuthn assertion."},
+	{"POST", "/api/auth/providers/{id}/start", "Begin provider sign-in", "", "URL", "public", 200, "Returns a provider authorization URL and sets the flow cookie."},
+	{"GET", "/api/me", "Read current identity", "", "User", "user", 200, "API keys return their effective role, capped by the owner's current role."},
+	{"GET", "/api/users", "List users", "", "User[]", "session-admin", 200, ""},
+	{"POST", "/api/users", "Create a user", "CreateUser", "User", "session-admin", 201, "Requires a recent browser sign-in."},
+	{"POST", "/api/me/password", "Change local password", "Password", "OK", "session", 200, "Requires recent sign-in; revokes all sessions."},
+	{"GET", "/api/me/security", "Read account security", "", "SecurityInfo", "session", 200, ""},
+	{"POST", "/api/me/totp/begin", "Begin TOTP enrollment", "", "TOTPEnrollment", "session", 200, "Recent sign-in required; returns a one-time enrollment secret."},
+	{"POST", "/api/me/totp/finish", "Confirm TOTP enrollment", "TOTPFinish", "RecoveryCodes", "session", 200, "Recent sign-in required; recovery codes are returned once."},
+	{"DELETE", "/api/me/totp", "Remove TOTP", "", "OK", "session", 200, "Recent sign-in required."},
+	{"POST", "/api/me/passkeys/begin", "Begin passkey enrollment", "Name", "PasskeyOptions", "session", 200, "Recent sign-in required."},
+	{"POST", "/api/me/passkeys/finish", "Complete passkey enrollment", "PasskeyFinish", "RecoveryCodes", "session", 200, "Recent sign-in required."},
+	{"DELETE", "/api/me/passkeys/{id}", "Remove a passkey", "", "OK", "session", 200, "Recent sign-in required."},
+	{"POST", "/api/me/recovery", "Rotate recovery codes", "", "RecoveryCodes", "session", 200, "Recent sign-in required; invalidates previous recovery codes."},
+	{"GET", "/api/me/api-keys", "List personal API-key metadata", "", "APIKey[]", "session", 200, "Never returns stored key material."},
+	{"POST", "/api/me/api-keys", "Create an API key", "NewAPIKey", "NewKey", "session", 201, "Recent sign-in required. Expiry 1–365 days; role cannot exceed the owner's role. Key returned once."},
+	{"DELETE", "/api/me/api-keys/{id}", "Revoke an API key", "", "OK", "session", 200, "Recent sign-in required."},
+	{"POST", "/api/me/identities/{id}/link", "Link an OIDC identity", "", "URL", "session", 200, "Recent sign-in required. Returns provider authorization URL."},
+	{"POST", "/api/me/directory/{id}/link", "Link a directory identity", "Credentials", "OK", "session", 200, "Recent sign-in required."},
+	{"DELETE", "/api/me/identities/{id}", "Unlink an identity", "", "OK", "session", 200, "Recent sign-in required; retain a usable sign-in method."},
+	{"GET", "/api/authentication/settings", "Read authentication settings", "", "AuthSettings", "session-admin", 200, ""},
+	{"PUT", "/api/authentication/settings", "Save authentication settings", "AuthSettings", "AuthSettings", "session-admin", 200, "Recent sign-in required."},
+	{"GET", "/api/authentication/providers", "List identity providers", "", "Provider[]", "session-admin", 200, "Stored credentials are omitted."},
+	{"POST", "/api/authentication/providers", "Create an identity provider", "ProviderInput", "Provider", "session-admin", 200, "Recent sign-in required."},
+	{"PUT", "/api/authentication/providers/{id}", "Update an identity provider", "ProviderInput", "Provider", "session-admin", 200, "Recent sign-in and current version required."},
+	{"POST", "/api/authentication/providers/{id}/sync", "Synchronize directory users", "", "DirectorySync", "session-admin", 200, ""},
+	{"GET", "/api/authentication/users", "List account access status", "", "AuthUser[]", "session-admin", 200, ""},
+	{"PUT", "/api/authentication/users/{id}", "Approve or disable an account", "AccountStatus", "OK", "session-admin", 200, "Recent sign-in required. Disabling revokes sessions and keys; retain an active administrator."},
+	{"GET", "/api/environments", "List environments", "", "Environment[]", "user", 200, "Never returns TLS credentials."},
+	{"POST", "/api/environments", "Create an environment", "EnvironmentInput", "Environment", "admin", 200, ""},
+	{"PUT", "/api/environments/{id}", "Update an environment", "EnvironmentInput", "Environment", "admin", 200, "Omit tls to retain credentials."},
+	{"DELETE", "/api/environments/{id}", "Forget an environment", "", "OK", "admin", 200, "Does not remove engine workloads; referenced environments cannot be removed."},
+	{"GET", "/api/environments/{id}/health", "Read Docker engine health", "", "Health", "user", 200, ""},
+	{"GET", "/api/environments/{id}/containers", "List Docker containers", "", "DockerContainer[]", "user", 200, "Engine response fields may vary by API version."},
+	{"POST", "/api/environments/{id}/containers", "Queue container creation", "ContainerInput", "Job", "admin", 202, "Supports optional public-image pull and startup."},
+	{"GET", "/api/environments/{id}/containers/{container}/definition", "Read editable container definition", "", "ContainerDefinition", "admin", 200, "May contain secrets. Use returned revision for replacement."},
+	{"POST", "/api/environments/{id}/containers/{container}/replace", "Queue container replacement", "ContainerReplacement", "Job", "admin", 202, "Requires current revision and confirm=true. Preserves unsupported settings and existing storage."},
+	{"POST", "/api/environments/{id}/containers/{container}/{action}", "Run a container lifecycle action", "", "OK", "operator", 200, "remove requires administrator role and workspace removal setting."},
+	{"GET", "/api/environments/{id}/containers/{container}/logs", "Read bounded container logs", "", "Logs", "operator", 200, "Last 500 lines."},
+	{"GET", "/api/environments/{id}/containers/{container}/inspect", "Inspect a container", "", "DockerObject", "admin", 200, "Raw Docker inspection; may contain secrets."},
+	{"POST", "/api/environments/{id}/images/pull", "Queue a public-image pull", "ImagePull", "Job", "admin", 202, ""},
+	{"GET", "/api/agents", "List managed servers", "", "Agent[]", "user", 200, ""},
+	{"PUT", "/api/agents/{id}", "Update server name and tags", "AgentInput", "OK", "admin", 200, ""},
+	{"POST", "/api/agents/{id}/revoke", "Revoke a server identity", "", "OK", "admin", 200, "Permanent; active requests are canceled."},
+	{"GET", "/api/agent-keys", "List onboarding-key metadata", "", "AgentKey[]", "admin", 200, "Never returns stored key material."},
+	{"POST", "/api/agent-keys", "Create an onboarding key", "AgentKeyInput", "NewKey", "admin", 201, "days 1–365; maxUses=0 means unlimited. Key is returned once."},
+	{"DELETE", "/api/agent-keys/{id}", "Revoke an onboarding key", "", "OK", "admin", 200, "Enrolled servers remain enrolled."},
+	{"GET", "/api/stacks", "List saved Compose stacks", "", "Stack[]", "admin", 200, "Definitions and saved environment may contain secrets."},
+	{"POST", "/api/stacks", "Create or import a stack", "StackInput", "IDVersion", "admin", 200, "import=true requires an existing project with the exact name. Saving does not deploy."},
+	{"PUT", "/api/stacks/{id}", "Update a Compose stack", "StackInput", "IDVersion", "admin", 200, "Include current version when supplying configuration. Name/environment are immutable."},
+	{"DELETE", "/api/stacks/{id}", "Forget a Compose stack", "", "OK", "admin", 200, "Preserves running workloads and volumes."},
+	{"POST", "/api/stacks/{id}/{action}", "Queue a Compose action", "StackRun", "Job", "admin", 202, "Body is optional for older callers. services selects individual services for deploy/start/stop. down is always whole-project and preserves volumes."},
+	{"GET", "/api/stacks/{id}/services", "Read stack services and health", "", "StackServices", "admin", 200, "Observed containers only; ignored services do not affect aggregate health."},
+	{"GET", "/api/environments/{id}/compose-projects", "Discover Compose projects", "", "ComposeProject[]", "admin", 200, "Uses engine Compose labels; excludes one-off containers."},
+	{"GET", "/api/stack-values", "List shared stack values", "", "StackValue[]", "admin", 200, "Secret values are never returned."},
+	{"PUT", "/api/stack-values/{name}", "Create or update a shared value", "StackValueInput", "Version", "admin", 200, "version=0 creates; updates require current version. Omit value to retain it; converting secret to plain requires a new value."},
+	{"DELETE", "/api/stack-values/{name}", "Delete a shared value", "Version", "OK", "admin", 200, "Accepted jobs retain resolved values; future submissions with unresolved bindings fail."},
+	{"GET", "/api/git/accounts", "List Git accounts", "", "GitAccount[]", "admin", 200, "Credentials are omitted."},
+	{"POST", "/api/git/accounts", "Create a Git account", "GitAccountInput", "ID", "admin", 200, "HTTPS server address; optional token and custom CA."},
+	{"PUT", "/api/git/accounts/{id}", "Update a Git account", "GitAccountInput", "ID", "admin", 200, "Omit token/ca to retain; empty string clears."},
+	{"DELETE", "/api/git/accounts/{id}", "Delete a Git account", "", "OK", "admin", 200, "Referenced accounts cannot be deleted."},
+	{"GET", "/api/git/repositories", "List Git repositories", "", "Repository[]", "admin", 200, ""},
+	{"POST", "/api/git/repositories", "Create a Git repository", "Repository", "ID", "admin", 200, ""},
+	{"PUT", "/api/git/repositories/{id}", "Update a Git repository", "Repository", "ID", "admin", 200, "Current version required. Saving clears its previous snapshot."},
+	{"DELETE", "/api/git/repositories/{id}", "Delete a Git repository", "", "OK", "admin", 200, ""},
+	{"GET", "/api/git/repositories/{id}/snapshot", "Read a fetched Compose snapshot", "", "GitSnapshot", "admin", 200, "May contain secrets."},
+	{"POST", "/api/git/repositories/{id}/webhook-secret", "Rotate a Git webhook secret", "", "Secret", "admin", 200, "Returned once; invalidates the previous secret."},
+	{"POST", "/api/git/repositories/{id}/{action}", "Queue Git sync or deployment", "", "Job", "admin", 202, "Resolves the current repository into an immutable accepted snapshot; no automatic retries."},
+	{"GET", "/api/procedures", "List Procedures", "", "Procedure[]", "admin", 200, ""},
+	{"GET", "/api/procedures/targets", "List Procedure targets", "", "ProcedureTarget[]", "admin", 200, ""},
+	{"POST", "/api/procedures", "Create a Procedure", "Procedure", "Procedure", "admin", 200, "Stages run sequentially; steps in a stage run in parallel."},
+	{"PUT", "/api/procedures/{id}", "Update a Procedure", "Procedure", "Procedure", "admin", 200, "Current version required."},
+	{"DELETE", "/api/procedures/{id}", "Delete a Procedure", "Version", "OK", "admin", 200, "Current version required."},
+	{"POST", "/api/procedures/{id}/run", "Queue a Procedure", "Version", "Job", "admin", 202, "Current version required. Resolves immutable target snapshots at submission."},
+	{"POST", "/api/procedures/{id}/webhook-secret", "Rotate a Procedure webhook secret", "", "Secret", "admin", 200, "Returned once."},
+	{"GET", "/api/procedures/runs/{id}/children", "Read Procedure child executions", "", "Job[]", "admin", 200, "id is the parent job ID."},
+	{"GET", "/api/schedules", "List schedules", "", "Schedule[]", "admin", 200, ""},
+	{"POST", "/api/schedules", "Create a schedule", "ScheduleInput", "IDVersion", "admin", 200, "Five-field cron; IANA timezone; missedPolicy skip or once."},
+	{"PUT", "/api/schedules/{id}", "Update a schedule", "ScheduleInput", "IDVersion", "admin", 200, "Current version required. Saving resets the next-run cursor."},
+	{"DELETE", "/api/schedules/{id}", "Delete a schedule", "Version", "OK", "admin", 200, "Current version required."},
+	{"POST", "/api/schedules/preview", "Preview schedule occurrences", "SchedulePreview", "Timestamp[]", "admin", 200, "Returns the next five occurrences."},
+	{"GET", "/api/schedules/{id}/history", "Read schedule history", "", "Occurrence[]", "admin", 200, "Latest 100 recorded occurrences."},
+	{"GET", "/api/jobs", "List executions", "", "JobPage", "admin", 200, "Newest first, 50 per page; nextCursor=0 ends pagination."},
+	{"GET", "/api/jobs/{id}", "Read an execution and output", "", "Job", "admin", 200, "Output is bounded and may contain workload secrets."},
+	{"POST", "/api/jobs/{id}/cancel", "Cancel an execution", "", "Job", "admin", 200, "Running work receives a cancellation request; terminal jobs return 409."},
+	{"GET", "/api/jobs/settings", "Read execution settings", "", "JobSettings", "admin", 200, ""},
+	{"PUT", "/api/jobs/settings", "Save execution settings", "JobSettings", "JobSettings", "admin", 200, "concurrency 1–4; timeoutMinutes 1–120. Pausing prevents new dispatch."},
+	{"GET", "/api/settings", "Read workspace settings", "", "Settings", "user", 200, ""},
+	{"PUT", "/api/settings", "Save workspace settings", "Settings", "Settings", "admin", 200, "refreshSeconds 5–300."},
+	{"GET", "/api/audit", "Read activity history", "", "AuditEvent[]", "admin", 200, "Latest 200 events."},
+	{"GET", "/api/openapi.json", "Download the OpenAPI specification", "", "OpenAPI", "user", 200, "OpenAPI 3.1.0 contract for this checkout's management HTTP API. Agent transport and signed provider webhooks are separate protocols documented in AGENT-SETUP.md, GIT.md and PROCEDURES.md."},
+	{"GET", "/api/ws", "Open the WebSocket API", "", "", "user", 101, "Requires wmi.v1 subprotocol. JSON request/response and job snapshot subscriptions; same role checks as HTTP. Cookie clients must send matching Origin. Machine clients use Authorization: Bearer. Query-string credentials are rejected. One subscription per connection; four connections per user, 64 per server; 15-minute lifetime, 2 MiB frames. Reconnect and read current state; never automatically retry mutations."},
+}
+
+func Specification() schema {
+	s := schemas()
+	paths := schema{}
+	for _, r := range catalog {
+		item, ok := paths[r.path].(schema)
+		if !ok {
+			item = schema{}
+			paths[r.path] = item
+		}
+		parts := strings.Split(strings.TrimPrefix(r.path, "/api/"), "/")
+		op := schema{"summary": r.title, "operationId": operationID(r.method, r.path), "tags": []string{parts[0]}, "description": r.note, "x-access": r.access}
+		security := []schema{{"session": []string{}}, {"apiKey": []string{}}}
+		if r.access == "public" {
+			security = []schema{}
+		} else if strings.HasPrefix(r.access, "session") {
+			security = []schema{{"session": []string{}}}
+		}
+		op["security"] = security
+		params := []schema{}
+		for _, p := range strings.Split(r.path, "/") {
+			if strings.HasPrefix(p, "{") {
+				name := strings.Trim(p, "{}")
+				ps := schema{"type": "string", "minLength": 1}
+				if name == "action" {
+					switch {
+					case strings.Contains(r.path, "/containers/"):
+						ps["enum"] = []string{"start", "stop", "restart", "pause", "unpause", "remove"}
+					case strings.Contains(r.path, "/stacks/"):
+						ps["enum"] = []string{"validate", "deploy", "start", "stop", "down"}
+					default:
+						ps["enum"] = []string{"sync", "deploy"}
+					}
+				}
+				params = append(params, schema{"name": name, "in": "path", "required": true, "schema": ps})
+			}
+		}
+		if r.method != "GET" {
+			params = append(params, schema{"name": "X-WMI-Request", "in": "header", "required": true, "schema": schema{"type": "string", "const": "1"}, "description": "Request protection header required for all API mutations."})
+		}
+		if r.path == "/api/jobs" {
+			params = append(params, schema{"name": "before", "in": "query", "schema": schema{"type": "integer", "minimum": 1}}, schema{"name": "state", "in": "query", "schema": schema{"type": "string", "enum": []string{"pending", "running", "succeeded", "failed", "cancelled"}}})
+		}
+		if r.input == "PasskeyFinish" {
+			params = append(params, schema{"name": "X-WMI-Challenge", "in": "header", "required": true, "schema": schema{"type": "string"}})
+		}
+		if r.path == "/api/ws" {
+			params = append(params, schema{"name": "Sec-WebSocket-Protocol", "in": "header", "required": true, "schema": schema{"type": "string", "const": "wmi.v1"}})
+			op["x-websocket"] = schema{"request": ref("WebSocketMessage"), "response": ref("WebSocketReply"), "documentation": "docs/API-INTEGRATION.md"}
+		}
+		op["parameters"] = params
+		if r.input != "" {
+			op["requestBody"] = schema{"required": !(r.input == "StackRun"), "content": schema{"application/json": schema{"schema": ref(r.input)}}}
+		}
+		responses := schema{}
+		if r.status == 101 {
+			responses["101"] = schema{"description": "WebSocket upgrade; subsequent JSON frames follow WebSocketMessage and WebSocketReply."}
+		} else {
+			out := ref(r.output)
+			if strings.HasSuffix(r.output, "[]") {
+				out = array(ref(strings.TrimSuffix(r.output, "[]")))
+			}
+			success := schema{"description": "Success", "content": schema{"application/json": schema{"schema": out}}}
+			if r.status == 202 {
+				success["description"] = "Accepted, not completed. Poll Location or subscribe to the job; never blindly retry."
+				success["headers"] = schema{"Location": schema{"description": "Job status URL", "schema": schema{"type": "string"}}}
+			}
+			responses[fmtStatus(r.status)] = success
+		}
+		if r.path == "/api/auth/login" || strings.HasSuffix(r.path, "/login") {
+			responses["202"] = schema{"description": "Primary proof accepted; second factor required", "content": schema{"application/json": schema{"schema": ref("Challenge")}}}
+		}
+		for _, status := range []string{"400", "401", "403", "404", "409", "429", "500", "502", "503"} {
+			responses[status] = schema{"description": errorDescription(status), "content": schema{"application/json": schema{"schema": ref("Error")}}}
+		}
+		op["responses"] = responses
+		item[strings.ToLower(r.method)] = op
+	}
+	return schema{"openapi": "3.1.0", "info": schema{"title": "WeManageIt management API", "version": "1.0.0", "description": "Management API for implemented modules. Cookies and role-capped bearer API keys are supported. Identity/security requires browser sessions; sensitive changes require recent sign-in. All mutations require X-WMI-Request: 1. Browser Origin must match Host. 202 means queued; inspect the job before retrying after network failure. Resource versions and container revisions guard stale edits. This contract describes WeManageIt, not upstream Komodo or Portainer wire compatibility. The existing /api prefix is retained; additive fields may be introduced."}, "servers": []schema{{"url": "/"}}, "paths": paths, "components": schema{"securitySchemes": schema{"session": schema{"type": "apiKey", "in": "cookie", "name": "wmi_session"}, "apiKey": schema{"type": "http", "scheme": "bearer", "bearerFormat": "wmi_ API key"}}, "schemas": s}}
+}
+func operationID(method, path string) string {
+	return strings.ToLower(method) + regexp.MustCompile(`[^a-zA-Z0-9]+`).ReplaceAllString(path, "_")
+}
+func fmtStatus(n int) string {
+	switch n {
+	case 201:
+		return "201"
+	case 202:
+		return "202"
+	default:
+		return "200"
+	}
+}
+func errorDescription(s string) string {
+	return map[string]string{"400": "Invalid input", "401": "Authentication required or expired", "403": "Role, recent sign-in or request protection denied", "404": "Resource unavailable", "409": "Stale version, resource busy or state conflict", "429": "Rate or connection limit exceeded", "500": "Internal operation failed", "502": "Upstream engine or provider failed", "503": "Storage or service unavailable"}[s]
+}
+
+func schemas() schema {
+	s := schema{
+		"Error": required(fields("error"), "error"), "OK": fields("ok:bool"), "ID": fields("id"), "Version": required(fields("version:int"), "version"), "IDVersion": fields("id version:int"), "Secret": fields("secret path"), "NewKey": fields("id key"), "URL": fields("url"), "Name": required(fields("name"), "name"),
+		"Timestamp": schema{"type": "string", "format": "date-time"},
+		"User":      typed(platform.User{}), "Credentials": required(fields("username password"), "username", "password"), "Setup": required(fields("username password setupToken"), "username", "password", "setupToken"), "CreateUser": required(fields("username password role"), "username", "password", "role"), "Password": required(fields("current password"), "password"),
+		"AuthStatus": fields("setupRequired:bool registration:bool approval:bool providers:object"), "Registration": fields("pending:bool message"), "Challenge": fields("mfaRequired:bool totp:bool passkey:bool"), "Code": required(fields("code"), "code"), "TOTPFinish": required(fields("challenge code"), "challenge", "code"), "TOTPEnrollment": fields("challenge secret uri"), "RecoveryCodes": fields("recoveryCodes:strings"), "PasskeyOptions": fields("challenge options:object"), "PasskeyFinish": schema{"type": "object", "description": "WebAuthn PublicKeyCredential JSON. Supply the ceremony challenge in X-WMI-Challenge.", "properties": schema{"id": schema{"type": "string"}, "rawId": schema{"type": "string"}, "type": schema{"type": "string", "const": "public-key"}, "response": schema{"type": "object", "additionalProperties": true}, "clientExtensionResults": schema{"type": "object", "additionalProperties": true}}, "required": []string{"id", "rawId", "type", "response"}, "additionalProperties": true},
+		"SecurityInfo": fields("localPassword:bool totp:bool passkey:bool recoveryRemaining:int passkeys:object identities:object providers:object"), "APIKey": fields("id name role expiresAt lastUsed"), "NewAPIKey": required(fields("name role days:int"), "name", "role", "days"), "AccountStatus": required(fields("status"), "status"), "AuthUser": fields("id username role status"), "AuthSettings": typed(auth.AuthSettings{}), "Provider": typed(auth.Provider{}), "DirectorySync": fields("accounts:int"),
+		"Environment": typed(environments.Environment{}), "EnvironmentInput": typed(environments.Input{}), "Health": fields("name version os cpus:int memory:int containers:int running:int"), "ContainerInput": typed(containers.CreateInput{}), "ContainerDefinition": fields("input:ContainerInput revision"), "ContainerReplacement": required(fields("input:ContainerInput revision confirm:bool"), "input", "revision", "confirm"), "ImagePull": required(fields("image"), "image"), "Logs": fields("logs"),
+		"DockerObject": schema{"type": "object", "additionalProperties": true, "description": "Docker Engine JSON object; extension fields vary by engine version."}, "DockerContainer": schema{"type": "object", "properties": schema{"Id": schema{"type": "string"}, "Names": array(schema{"type": "string"}), "Image": schema{"type": "string"}, "State": schema{"type": "string"}, "Status": schema{"type": "string"}}, "additionalProperties": true},
+		"Agent": fields("id name tags:strings lastSeen online:bool revoked:bool certificateExpires"), "AgentInput": required(fields("name tags:strings"), "name"), "AgentKey": fields("id name tags:strings expiresAt maxUses:int uses:int revoked:bool"), "AgentKeyInput": required(fields("name tags:strings days:int maxUses:int"), "name", "days"),
+		"Stack": typed(stacks.Stack{}), "StackConfiguration": typed(stacks.Configuration{}), "StackInput": required(fields("environmentId name definition configuration:StackConfiguration version:int import:bool"), "name", "environmentId"), "StackRun": fields("version:int services:strings"), "StackServices": fields("services:object health"), "ComposeService": typed(stacks.Service{}), "ComposeProject": typed(stacks.Project{}), "StackValue": fields("name value secret:bool version:int"), "StackValueInput": required(fields("value secret:bool version:int"), "version"),
+		"GitAccount": typed(gitmodule.Account{}), "GitAccountInput": required(fields("name address username token ca"), "name", "address"), "Repository": typed(gitmodule.Repo{}), "GitSnapshot": fields("commit content"),
+		"Procedure": typed(procedures.Procedure{}), "ProcedureTarget": typed(procedures.Target{}), "Schedule": typed(schedules.Schedule{}), "ScheduleInput": required(fields("name procedureId expression timezone missedPolicy enabled:bool version:int"), "name", "procedureId", "expression", "timezone", "missedPolicy"), "SchedulePreview": required(fields("expression timezone"), "expression", "timezone"), "Occurrence": typed(schedules.Occurrence{}),
+		"Job": typed(jobs.Job{}), "JobPage": fields("items:object nextCursor:int"), "JobSettings": typed(jobs.Settings{}), "Settings": typed(settings.General{}), "AuditEvent": fields("id:int actor action resource outcome at"), "OpenAPI": schema{"type": "object", "additionalProperties": true, "description": "An OpenAPI 3.1 document."},
+		"WebSocketMessage": required(fields("id type method path body:object"), "id", "type"), "WebSocketReply": required(fields("id type status:int body:object location"), "id", "type", "status", "body"),
+	}
+	set := func(name, field string, value schema) { s[name].(schema)["properties"].(schema)[field] = value }
+	set("JobPage", "items", array(ref("Job")))
+	set("StackServices", "services", array(ref("ComposeService")))
+	set("AuthStatus", "providers", array(fields("id name kind")))
+	set("SecurityInfo", "passkeys", array(fields("id name")))
+	set("SecurityInfo", "identities", array(fields("id name kind")))
+	set("SecurityInfo", "providers", array(fields("id name kind")))
+	replacement := typed(containers.CreateInput{})
+	rp := replacement["properties"].(schema)
+	rp["revision"] = schema{"type": "string"}
+	rp["confirm"] = schema{"type": "boolean", "const": true}
+	replacement["required"] = []string{"name", "image", "revision", "confirm"}
+	s["ContainerReplacement"] = replacement
+	p := typed(auth.Provider{})
+	props := p["properties"].(schema)
+	for _, k := range []string{"clientSecret", "ca", "bindPassword"} {
+		props[k] = schema{"type": "string", "writeOnly": true}
+	}
+	props["clearCA"] = schema{"type": "boolean"}
+	s["ProviderInput"] = p
+	for _, name := range []string{"Credentials", "Setup", "CreateUser", "Password"} {
+		for _, key := range []string{"password", "current", "setupToken"} {
+			if p, ok := s[name].(schema)["properties"].(schema)[key].(schema); ok {
+				p["writeOnly"] = true
+				p["format"] = "password"
+			}
+		}
+	}
+	for _, name := range []string{"User", "CreateUser", "NewAPIKey", "APIKey", "AuthUser"} {
+		set(name, "role", schema{"type": "string", "enum": []string{"viewer", "operator", "admin"}})
+	}
+	set("AccountStatus", "status", schema{"type": "string", "enum": []string{"active", "disabled"}})
+	set("Job", "state", schema{"type": "string", "enum": []string{"pending", "running", "succeeded", "failed", "cancelled"}})
+	set("StackConfiguration", "source", schema{"type": "string", "enum": []string{"", "editor", "host"}})
+	set("ScheduleInput", "missedPolicy", schema{"type": "string", "enum": []string{"skip", "once"}})
+	set("WebSocketMessage", "type", schema{"type": "string", "enum": []string{"request", "subscribe", "unsubscribe"}})
+	set("WebSocketMessage", "body", schema{})
+	set("WebSocketReply", "body", schema{})
+	return s
+}
