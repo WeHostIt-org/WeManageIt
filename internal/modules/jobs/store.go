@@ -30,6 +30,8 @@ type Job struct {
 	StartedAt       *time.Time `json:"startedAt"`
 	FinishedAt      *time.Time `json:"finishedAt"`
 	Output          string     `json:"output,omitempty"`
+	ParentID        string     `json:"parentId,omitempty"`
+	StageIndex      *int       `json:"stageIndex,omitempty"`
 }
 type Settings struct {
 	Concurrency    int  `json:"concurrency"`
@@ -37,11 +39,11 @@ type Settings struct {
 	Paused         bool `json:"paused"`
 }
 
-const columns = `id,sequence,kind,resource,label,actor,state,cancel_requested,interrupted,created_at,started_at,finished_at`
+const columns = `id,sequence,kind,resource,label,actor,state,cancel_requested,interrupted,created_at,started_at,finished_at,COALESCE(parent_id::text,''),stage_index`
 
 func scan(row pgx.Row) (Job, error) {
 	var j Job
-	err := row.Scan(&j.ID, &j.Sequence, &j.Kind, &j.Resource, &j.Label, &j.Actor, &j.State, &j.CancelRequested, &j.Interrupted, &j.CreatedAt, &j.StartedAt, &j.FinishedAt)
+	err := row.Scan(&j.ID, &j.Sequence, &j.Kind, &j.Resource, &j.Label, &j.Actor, &j.State, &j.CancelRequested, &j.Interrupted, &j.CreatedAt, &j.StartedAt, &j.FinishedAt, &j.ParentID, &j.StageIndex)
 	return j, err
 }
 
@@ -202,6 +204,9 @@ func (m *Module) Cancel(ctx context.Context, u platform.User, id string) (Job, e
 		_, err = tx.Exec(ctx, `UPDATE jobs SET cancel_requested=true WHERE id=$1`, id)
 	}
 	if err != nil {
+		return j, err
+	}
+	if err = cancelChildren(ctx, tx, id); err != nil {
 		return j, err
 	}
 	j.CancelRequested = true

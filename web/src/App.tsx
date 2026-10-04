@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   GitBranch,
+  Workflow,
   LayoutDashboard,
   Server,
   Box,
@@ -40,6 +41,7 @@ import GitIntegration from "./modules/git/GitIntegration";
 import ResourceSyncs from "./modules/gitops/ResourceSyncs";
 import Servers from "./modules/agents/Servers";
 import Executions from "./modules/jobs/Executions";
+import Procedures from "./modules/procedures/Procedures";
 type Page =
   | "Overview"
   | "Environments"
@@ -542,6 +544,7 @@ export default function App() {
             <Settings settings={settings} onSaved={setSettings} user={user} />
           )}
           {page === "Executions" && admin && <Executions />}
+          {page === "Procedures" && admin && <Procedures />}
           {page === "Security" && <Security user={user} />}
           {page === "Servers" && (
             <Servers admin={admin} onChanged={refresh} onSelect={containers} />

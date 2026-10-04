@@ -1,0 +1,592 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { ArrowDown, ArrowUp, Plus, Play, Workflow } from "lucide-react";
+import { api, message } from "../../lib/api";
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Field,
+  Modal,
+  SectionTitle,
+} from "../../components/ui";
+import { JobDialog, type Job } from "../jobs/Executions";
+
+type Step = {
+  action: string;
+  targets: string[];
+  tags: string[];
+  image?: string;
+};
+type Stage = { name: string; steps: Step[] };
+type Procedure = {
+  id: string;
+  name: string;
+  description: string;
+  version: number;
+  stages: Stage[];
+  webhook: boolean;
+  hasSecret: boolean;
+};
+type Target = { id: string; name: string; kind: string; tags: string[] };
+const actions = [
+  ["git.sync", "Sync Git repository", "git"],
+  ["git.deploy", "Deploy from Git", "git"],
+  ["compose.validate", "Validate Compose stack", "stack"],
+  ["compose.deploy", "Deploy Compose stack", "stack"],
+  ["compose.start", "Start Compose stack", "stack"],
+  ["compose.stop", "Stop Compose stack", "stack"],
+  ["compose.down", "Take down Compose stack", "stack"],
+  ["image.pull", "Pull public image", "environment"],
+];
+const newStep = (): Step => ({ action: "git.sync", targets: [], tags: [] });
+const newStage = (index: number): Stage => ({
+  name: `Stage ${index + 1}`,
+  steps: [newStep()],
+});
+
+function Editor({
+  procedure,
+  targets,
+  close,
+  saved,
+}: {
+  procedure: Procedure | null;
+  targets: Target[];
+  close: () => void;
+  saved: () => Promise<void>;
+}) {
+  const [name, setName] = useState(procedure?.name || "");
+  const [description, setDescription] = useState(procedure?.description || "");
+  const [stages, setStages] = useState<Stage[]>(
+    procedure?.stages || [newStage(0)],
+  );
+  const [webhook, setWebhook] = useState(procedure?.webhook || false);
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  function stageChange(index: number, stage: Stage) {
+    setStages(stages.map((s, i) => (i === index ? stage : s)));
+  }
+  function stepChange(index: number, stepIndex: number, step: Step) {
+    stageChange(index, {
+      ...stages[index],
+      steps: stages[index].steps.map((s, i) => (i === stepIndex ? step : s)),
+    });
+  }
+  function move(index: number, delta: number) {
+    const next = [...stages];
+    [next[index], next[index + delta]] = [next[index + delta], next[index]];
+    setStages(next);
+  }
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api(
+        "/procedures" + (procedure ? "/" + procedure.id : ""),
+        procedure ? "PUT" : "POST",
+        {
+          name,
+          description,
+          stages,
+          webhook,
+          version: procedure?.version || 0,
+        },
+      );
+      await saved();
+      close();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal
+      title={procedure ? "Edit procedure" : "Create procedure"}
+      onClose={close}
+      wide
+    >
+      <form onSubmit={save}>
+        <ErrorBox error={error} />
+        <div className="form-grid">
+          <Field label="Procedure name">
+            <input
+              required
+              maxLength={80}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </Field>
+          <Field label="Description">
+            <input
+              maxLength={1000}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </Field>
+        </div>
+        <p className="notice">
+          Stages run in order. Actions inside a stage share the worker pool and
+          may run in parallel. A failed or cancelled action prevents later
+          stages from starting.
+        </p>
+        <div className="procedure-stages">
+          {stages.map((stage, index) => (
+            <section
+              className="procedure-stage"
+              key={index}
+              aria-label={`Stage ${index + 1}`}
+            >
+              <div className="procedure-stage-heading">
+                <span className="procedure-number">
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+                <Field label={`Stage ${index + 1} name`}>
+                  <input
+                    required
+                    maxLength={80}
+                    value={stage.name}
+                    onChange={(e) =>
+                      stageChange(index, { ...stage, name: e.target.value })
+                    }
+                  />
+                </Field>
+                <div className="procedure-controls">
+                  <button
+                    type="button"
+                    disabled={index === 0}
+                    aria-label={`Move stage ${index + 1} up`}
+                    onClick={() => move(index, -1)}
+                  >
+                    <ArrowUp size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={index === stages.length - 1}
+                    aria-label={`Move stage ${index + 1} down`}
+                    onClick={() => move(index, 1)}
+                  >
+                    <ArrowDown size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={stages.length === 1}
+                    onClick={() =>
+                      setStages(stages.filter((_, i) => i !== index))
+                    }
+                  >
+                    Remove stage
+                  </button>
+                </div>
+              </div>
+              {stage.steps.map((step, stepIndex) => {
+                const kind = actions.find((a) => a[0] === step.action)?.[2];
+                const candidates = targets.filter((t) => t.kind === kind);
+                return (
+                  <div className="procedure-action" key={stepIndex}>
+                    <div className="form-grid">
+                      <Field label={`Action ${index + 1}.${stepIndex + 1}`}>
+                        <select
+                          value={step.action}
+                          onChange={(e) =>
+                            stepChange(index, stepIndex, {
+                              action: e.target.value,
+                              targets: [],
+                              tags: [],
+                            })
+                          }
+                        >
+                          {actions.map(([value, label]) => (
+                            <option key={value} value={value}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                      <Field label="Target selection">
+                        <select
+                          value={step.tags.length ? "tags" : "explicit"}
+                          onChange={(e) =>
+                            stepChange(index, stepIndex, {
+                              ...step,
+                              targets: [],
+                              tags: e.target.value === "tags" ? [""] : [],
+                            })
+                          }
+                        >
+                          <option value="explicit">Select resources</option>
+                          <option value="tags">Match environment tags</option>
+                        </select>
+                      </Field>
+                    </div>
+                    {step.tags.length ? (
+                      <Field
+                        label="Environment tags"
+                        hint="Comma-separated. Targets must match every tag; resolved when you submit the run."
+                      >
+                        <input
+                          required
+                          value={step.tags.join(",")}
+                          onChange={(e) =>
+                            stepChange(index, stepIndex, {
+                              ...step,
+                              tags: e.target.value
+                                .split(",")
+                                .map((t) => t.trim()),
+                            })
+                          }
+                        />
+                      </Field>
+                    ) : (
+                      <fieldset className="procedure-targets">
+                        <legend>Resources · select one or more</legend>
+                        {candidates.length === 0 && (
+                          <p className="muted">
+                            Create a{" "}
+                            {kind === "git"
+                              ? "repository"
+                              : kind === "stack"
+                                ? "Compose stack"
+                                : "Docker environment"}{" "}
+                            first.
+                          </p>
+                        )}
+                        {step.targets
+                          .filter((id) => !candidates.some((t) => t.id === id))
+                          .map((id) => (
+                            <label className="check" key={id}>
+                              <input
+                                type="checkbox"
+                                checked
+                                onChange={() =>
+                                  stepChange(index, stepIndex, {
+                                    ...step,
+                                    targets: step.targets.filter(
+                                      (x) => x !== id,
+                                    ),
+                                  })
+                                }
+                              />
+                              Unavailable resource ({id}) — deselect to replace
+                            </label>
+                          ))}
+                        {candidates.map((t) => (
+                          <label className="check" key={t.id}>
+                            <input
+                              type="checkbox"
+                              checked={step.targets.includes(t.id)}
+                              onChange={(e) =>
+                                stepChange(index, stepIndex, {
+                                  ...step,
+                                  targets: e.target.checked
+                                    ? [...step.targets, t.id]
+                                    : step.targets.filter((id) => id !== t.id),
+                                })
+                              }
+                            />
+                            <span>
+                              {t.name}
+                              <small>{t.tags.join(" · ")}</small>
+                            </span>
+                          </label>
+                        ))}
+                      </fieldset>
+                    )}
+                    {step.action === "image.pull" && (
+                      <Field label="Public image reference">
+                        <input
+                          required
+                          placeholder="nginx:stable"
+                          value={step.image || ""}
+                          onChange={(e) =>
+                            stepChange(index, stepIndex, {
+                              ...step,
+                              image: e.target.value,
+                            })
+                          }
+                        />
+                      </Field>
+                    )}
+                    <button
+                      type="button"
+                      disabled={stage.steps.length === 1}
+                      onClick={() =>
+                        stageChange(index, {
+                          ...stage,
+                          steps: stage.steps.filter((_, i) => i !== stepIndex),
+                        })
+                      }
+                    >
+                      Remove action
+                    </button>
+                  </div>
+                );
+              })}
+              <button
+                type="button"
+                disabled={stage.steps.length >= 16}
+                onClick={() =>
+                  stageChange(index, {
+                    ...stage,
+                    steps: [...stage.steps, newStep()],
+                  })
+                }
+              >
+                <Plus size={16} />
+                Add parallel action
+              </button>
+            </section>
+          ))}
+        </div>
+        <button
+          type="button"
+          disabled={stages.length >= 16}
+          onClick={() => setStages([...stages, newStage(stages.length)])}
+        >
+          <Plus size={16} />
+          Add next stage
+        </button>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={webhook}
+            onChange={(e) => setWebhook(e.target.checked)}
+          />
+          Enable signed webhook runs
+        </label>
+        <p className="muted small">
+          Save first, then generate a webhook secret. Builds, backups, scripts
+          and schedules require their own modules.
+        </p>
+        <div className="form-actions">
+          <button type="button" onClick={close}>
+            Cancel
+          </button>
+          <button className="primary" disabled={busy}>
+            {busy ? "Saving…" : "Save procedure"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+export default function Procedures() {
+  const [items, setItems] = useState<Procedure[]>([]),
+    [targets, setTargets] = useState<Target[]>([]);
+  const [editing, setEditing] = useState<Procedure | null | undefined>(
+      undefined,
+    ),
+    [error, setError] = useState("");
+  const [loading, setLoading] = useState(true),
+    [busy, setBusy] = useState(false),
+    [job, setJob] = useState("");
+  const [confirmation, setConfirmation] = useState<{
+    kind: "run" | "delete" | "secret";
+    procedure: Procedure;
+  } | null>(null);
+  const [secret, setSecret] = useState<{ secret: string; path: string } | null>(
+    null,
+  );
+  async function load() {
+    const [p, t] = await Promise.all([
+      api<Procedure[]>("/procedures"),
+      api<Target[]>("/procedures/targets"),
+    ]);
+    setItems(p);
+    setTargets(t);
+    setError("");
+  }
+  useEffect(() => {
+    void load()
+      .catch((e) => setError(message(e)))
+      .finally(() => setLoading(false));
+  }, []);
+  async function confirm() {
+    if (!confirmation) return;
+    setBusy(true);
+    setError("");
+    try {
+      const { kind, procedure: p } = confirmation;
+      if (kind === "run") {
+        const j = await api<Job>(`/procedures/${p.id}/run`, "POST", {
+          version: p.version,
+        });
+        setJob(j.id);
+      } else if (kind === "delete")
+        await api(`/procedures/${p.id}`, "DELETE", { version: p.version });
+      else setSecret(await api(`/procedures/${p.id}/webhook-secret`, "POST"));
+      setConfirmation(null);
+      await load();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <SectionTitle
+        eyebrow="ONE RUN. EVERY STEP."
+        title="Procedures"
+        description="Turn repeatable operations into an ordered workflow across your fleet."
+        action={
+          <button
+            className="primary"
+            disabled={loading}
+            onClick={() => setEditing(null)}
+          >
+            <Plus size={18} />
+            Create procedure
+          </button>
+        }
+      />
+      <ErrorBox error={confirmation ? "" : error} />
+      <div className="procedure-intro">
+        <Workflow size={28} />
+        <div>
+          <strong>A clear order of operations</strong>
+          <p>
+            Parallel work within each stage. A checkpoint before the next. Every
+            operation recorded in Executions.
+          </p>
+        </div>
+      </div>
+      {loading ? (
+        <p role="status">Loading procedures…</p>
+      ) : items.length === 0 ? (
+        <Empty title="Give repeatable work a routine">
+          Start with a Git sync, validate your stacks, then deploy. Add stages
+          to define what happens next.
+        </Empty>
+      ) : (
+        <div className="procedure-list">
+          {items.map((p) => (
+            <article className="panel procedure-card" key={p.id}>
+              <div className="procedure-card-heading">
+                <div>
+                  <h2>{p.name}</h2>
+                  <p>
+                    {p.description ||
+                      "A repeatable workflow for your infrastructure."}
+                  </p>
+                </div>
+                <Badge>{p.webhook ? "Webhook enabled" : "Manual / API"}</Badge>
+              </div>
+              <ol className="procedure-outline">
+                {p.stages.map((s, i) => (
+                  <li key={i}>
+                    <span>{String(i + 1).padStart(2, "0")}</span>
+                    <div>
+                      <strong>{s.name}</strong>
+                      <small>
+                        {s.steps.length}{" "}
+                        {s.steps.length === 1 ? "action" : "parallel actions"} ·{" "}
+                        {s.steps.some((a) => a.tags.length)
+                          ? "includes tag targets"
+                          : "selected resources"}
+                      </small>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              <div className="procedure-controls">
+                <button
+                  className="primary"
+                  onClick={() => setConfirmation({ kind: "run", procedure: p })}
+                >
+                  <Play size={16} />
+                  Run procedure
+                </button>
+                <button onClick={() => setEditing(p)}>Edit</button>
+                {p.webhook && (
+                  <button
+                    onClick={() =>
+                      setConfirmation({ kind: "secret", procedure: p })
+                    }
+                  >
+                    {p.hasSecret
+                      ? "Rotate webhook secret"
+                      : "Generate webhook secret"}
+                  </button>
+                )}
+                <button
+                  onClick={() =>
+                    setConfirmation({ kind: "delete", procedure: p })
+                  }
+                >
+                  Delete
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+      {editing !== undefined && (
+        <Editor
+          procedure={editing}
+          targets={targets}
+          close={() => setEditing(undefined)}
+          saved={load}
+        />
+      )}
+      {confirmation && (
+        <Modal
+          title={
+            confirmation.kind === "run"
+              ? "Run this procedure?"
+              : confirmation.kind === "delete"
+                ? "Delete this procedure?"
+                : "Generate a webhook secret?"
+          }
+          onClose={() => setConfirmation(null)}
+        >
+          <ErrorBox error={error} />
+          <p>
+            <strong>{confirmation.procedure.name}</strong>
+          </p>
+          <p>
+            {confirmation.kind === "run"
+              ? "This runs every configured stage against the selected resources. Deployments may replace services or remove orphans; stop and down actions interrupt workloads. Tag filters are resolved now. Applied changes are not rolled back."
+              : confirmation.kind === "delete"
+                ? "The saved definition will be removed. Queued runs will fail; runs already started keep their accepted snapshot. Execution history is retained."
+                : "The secret is shown once. Rotating it immediately invalidates the previous secret. Anyone with this secret can trigger this workflow while its webhook is enabled."}
+          </p>
+          <div className="form-actions">
+            <button disabled={busy} onClick={() => setConfirmation(null)}>
+              Cancel
+            </button>
+            <button className="primary" disabled={busy} onClick={confirm}>
+              {busy ? "Working…" : "Confirm"}
+            </button>
+          </div>
+        </Modal>
+      )}
+      {secret && (
+        <Modal title="Webhook setup" onClose={() => setSecret(null)}>
+          <Field label="Webhook URL">
+            <input readOnly value={location.origin + secret.path} />
+          </Field>
+          <Field
+            label="Webhook secret"
+            hint="Copy now. This secret cannot be retrieved later."
+          >
+            <input readOnly value={secret.secret} />
+          </Field>
+          <p>
+            Send a POST with X-WMI-Timestamp (Unix seconds), X-WMI-Delivery (a
+            unique UUID), and X-WMI-Signature. Sign{" "}
+            <code>timestamp.delivery.body</code> with HMAC-SHA256 and prefix the
+            hex digest with <code>sha256=</code>. Timestamps expire after five
+            minutes; retry with the same delivery ID and body.
+          </p>
+          <div className="form-actions">
+            <button onClick={() => setSecret(null)}>I saved the secret</button>
+          </div>
+        </Modal>
+      )}
+      {job && <JobDialog id={job} onClose={() => setJob("")} />}
+    </>
+  );
+}

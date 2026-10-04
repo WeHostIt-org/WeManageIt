@@ -16,6 +16,7 @@ import (
 	gitmodule "wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/gitops"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/platform"

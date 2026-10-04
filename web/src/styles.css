@@ -1618,3 +1618,134 @@ td.mono {
   background: #fbece8;
   color: #a55143;
 }
+
+.procedure-intro {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  padding: 1.25rem 0 2rem;
+  color: var(--muted);
+}
+.procedure-intro strong {
+  color: var(--ink);
+}
+.procedure-intro p {
+  margin: 0.4rem 0 0;
+}
+.procedure-list {
+  display: grid;
+  gap: 1.2rem;
+}
+.procedure-card {
+  padding: 1.5rem;
+  min-width: 0;
+}
+.procedure-card-heading,
+.procedure-stage-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.procedure-card h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.procedure-card p {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.procedure-outline {
+  padding: 0;
+  margin: 1.5rem 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+}
+.procedure-outline li {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+  min-width: 0;
+}
+.procedure-outline li > span,
+.procedure-number {
+  font-family: monospace;
+  color: var(--muted);
+  font-size: 1.25rem;
+}
+.procedure-outline strong {
+  overflow-wrap: anywhere;
+}
+.procedure-outline small,
+.procedure-targets small {
+  display: block;
+  color: var(--muted);
+  margin-top: 0.3rem;
+}
+.procedure-controls {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.procedure-stages {
+  display: grid;
+  gap: 1.2rem;
+  margin: 1.5rem 0;
+}
+.procedure-stage {
+  border-left: 3px solid var(--accent, #789468);
+  padding: 1rem;
+  background: var(--bg, #f5f6f2);
+  min-width: 0;
+}
+.procedure-stage-heading .field {
+  flex: 1;
+  min-width: 0;
+}
+.procedure-action {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid var(--border, #dce1d8);
+  border-radius: 8px;
+  background: var(--surface, white);
+}
+.procedure-targets {
+  border: 0;
+  padding: 0;
+  margin: 1rem 0;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.procedure-targets legend {
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+.procedure-targets .check {
+  overflow-wrap: anywhere;
+  align-items: flex-start;
+}
+.procedure-children {
+  margin: 1rem 0;
+}
+@media (max-width: 700px) {
+  .procedure-card-heading,
+  .procedure-stage-heading {
+    flex-wrap: wrap;
+  }
+  .procedure-stage-heading .procedure-controls {
+    width: 100%;
+  }
+  .procedure-card {
+    padding: 1rem;
+  }
+  .procedure-stage,
+  .procedure-action {
+    padding: 0.75rem;
+  }
+  .procedure-outline {
+    flex-direction: column;
+  }
+}

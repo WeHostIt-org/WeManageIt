@@ -10,7 +10,7 @@ Container creation/replacement, Compose validate/deploy/start/stop/down and publ
 - `failed`: the operation, timeout, permission recheck, or handler failed. `interrupted=true` marks worker shutdown/startup recovery.
 - `cancelled`: cancelled while pending, or a running cancellation request was observed when finalizing. Container replacement attempts bounded recovery; shared data changes cannot be undone. Other engine changes are not rolled back.
 
-On startup, previously running jobs are marked failed/interrupted, keeping saved output and adding a review warning. They are **never automatically retried**. Pending jobs remain queued. A graceful shutdown cancels local handlers, waits for them to exit, and persists their final status. An abrupt process loss is handled on the next startup. Missing/corrupt encryption keys fail closed.
+On startup, previously running jobs are marked failed/interrupted, keeping saved output and adding a review warning. They are **never automatically retried**. Pending standalone jobs and procedures remain queued; pending children of interrupted procedures are cancelled. A graceful shutdown cancels local handlers, waits for them to exit, and persists their final status. An abrupt process loss is handled on the next startup. Missing/corrupt encryption keys fail closed.
 
 ## Execution controls
 
@@ -38,7 +38,7 @@ The worker holds a PostgreSQL session advisory lock for its lifetime and stops d
 
 Compose runs without shell interpolation, with private temporary files and a restricted environment. Cancellation targets the process group on Unix and the process tree on Windows; remote engine operations may continue after the local client exits. Image pulls stream bounded JSON events under the worker context. Always inspect the managed resource after cancellation, interruption, or timeout before retrying.
 
-History has no automatic pruning yet. Scheduling, procedures, action scripts, outbound agents, and build orchestration remain separate future modules.
+History has no automatic pruning yet. Scheduling, action scripts and build orchestration remain separate future modules. Procedures and outbound agents are implemented; see [Procedures](PROCEDURES.md) and [Agent setup](AGENT-SETUP.md).
 
 ## Verification
 
