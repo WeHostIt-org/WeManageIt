@@ -66,41 +66,6 @@ Deleting the corresponding environment removes the server identity after existin
 
 Agent-only POST routes under `/agent/v1/`: `enroll` accepts `{Key,Name,CSR}` (base64 DER Ed25519 CSR) and returns `{ID,Certificate}`; `poll` returns a task or 204 after 20 seconds; `result` accepts sequenced bounded output; `lease` checks whether a task is still active (410 if gone); `renew` accepts a fresh CSR. Except enrolment, requests require `X-WMI-Certificate`, `X-WMI-Time`, `X-WMI-Nonce` and `X-WMI-Signature` from `internal/agentprotocol`. The protocol is internal and versioned as v1, not a general-purpose Docker proxy or public automation API. See [Agent setup](AGENT-SETUP.md) for TLS, replay and recovery behavior.
 
-## Authentication and SSO
+## Resource syncs
 
-Local or directory login returns 202 with `mfaRequired`, `totp` and `passkey` when a second factor is needed. The HttpOnly `wmi_challenge` cookie binds subsequent factor calls. A completed login sets the session cookie. Security mutations require a browser authentication within five minutes. Public mutations still require the standard request header.
-
-| Method and path (API prefix) | Access | Purpose |
-|---|---|---|
-| POST /auth/register | Public, policy controlled | Register username/password; new viewer, optionally pending |
-| POST /auth/directory/{id}/login | Public | Verify directory username/password |
-| GET /auth/challenge | Challenge cookie | Available second factors |
-| POST /auth/factor/totp | Challenge cookie | Verify authenticator or recovery code |
-| POST /auth/factor/passkey/begin, /finish | Challenge cookie | WebAuthn assertion ceremony |
-| POST /auth/providers/{id}/start | Public | Return authorization URL |
-| GET /me/security | Browser | Factor and identity metadata |
-| POST /me/totp/begin, /finish; DELETE /me/totp | Recent browser | Enroll/remove authenticator |
-| POST /me/passkeys/begin, /finish; DELETE /me/passkeys/{id} | Recent browser | Enroll/remove passkey |
-| POST /me/recovery | Recent browser | Replace recovery codes; shown once |
-| GET, POST /me/api-keys; DELETE /me/api-keys/{id} | Browser; recent for changes | List/create/revoke API keys |
-| POST /me/identities/{id}/link; DELETE /me/identities/{id} | Recent browser | Link/unlink provider identity |
-| POST /me/directory/{id}/link | Recent browser | Link with directory credentials |
-| GET, PUT /authentication/settings | Admin; recent for changes | Public origin, registration and approval |
-| GET, POST /authentication/providers; PUT /authentication/providers/{id} | Admin; recent for changes | Provider configuration; secrets redacted |
-| POST /authentication/providers/{id}/sync | Recent admin browser | Apply a directory snapshot |
-| GET /authentication/users; PUT /authentication/users/{id} | Admin; recent for changes | List accounts; set active/disabled status |
-
-`GET /auth/callback/{id}` is outside `/api`: it validates the provider response and one-time browser-bound OAuth state, then redirects to sign-in/MFA or the workspace. See AUTHENTICATION.md for provider setup and API-key headers.
-
-## Procedures
-
-Administrator-only routes: `GET/POST /procedures`, `PUT/DELETE /procedures/{id}`, `GET /procedures/targets`, `POST /procedures/{id}/run`, `POST /procedures/{id}/webhook-secret`, and `GET /procedures/runs/{job-id}/children`. Updates, deletion and manual runs require the current definition version. Run responses are ordinary 202 Jobs; child jobs expose `parentId` and zero-based `stageIndex`. Use the existing job APIs for status/output/cancellation.
-
-`POST /hooks/procedures/{id}` is outside `/api` and requires timestamped HMAC-SHA256 authentication with a deduplicated delivery UUID. See [PROCEDURES.md](PROCEDURES.md) for exact headers, schemas, target semantics and examples.
-## Scheduled automation
-
-Administrator-only schedule CRUD is available at `/api/schedules`; `POST /api/schedules/preview` returns upcoming cron occurrences and `GET /api/schedules/{id}/history` returns the latest 100 occurrence records with linked jobs. Updates/deletes use optimistic versions. See [SCHEDULES.md](SCHEDULES.md) for request bodies, ownership, pause/restart semantics and timezone behavior.
-
-## Advanced Compose stack management
-
-Stack create/update accepts encrypted advanced `configuration` and optimistic `version` fields. New administrator APIs expose `/api/stacks/{id}/services`, `/api/environments/{id}/compose-projects`, and `/api/stack-values` with versioned value mutations. Stack action bodies can select services for deploy/start/stop. See [STACKS.md](STACKS.md) for contracts and compatibility.
+Administrator routes under `/api/gitops`: GET/POST `syncs`; PUT/DELETE `syncs/{id}` (edits require the current `version` and discard the plan); POST `syncs/{id}/refresh` queues a plan (202 Job); GET `syncs/{id}/plan` returns the saved plan and its `digest`; POST `syncs/{id}/apply` with `{digest}` queues the reviewed plan (202 Job, or 409 if that is not the current plan); GET `export` returns `{toml}`. Apply re-fetches the reviewed commits and fails without changes if the recomputed plan differs. `GET /schemas/resource-sync.json` serves the TOML JSON Schema without a session. See [GITOPS.md](GITOPS.md).

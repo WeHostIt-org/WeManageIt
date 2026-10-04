@@ -67,3 +67,7 @@ Live-provider and Docker deployment verification remains pending. On your test d
 5. Test cancellation, server restart with queued work, and busy-project conflicts. Record results before marking original WMI provider/deployment acceptance complete.
 
 Protocol references: [Git configuration](https://git-scm.com/docs/git-config), [GitHub signature validation](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries), [GitLab webhook events](https://docs.gitlab.com/user/project/integrations/webhook_events/), [Gitea webhooks](https://docs.gitea.com/usage/repository/webhooks).
+
+## Resource syncs
+
+Resource syncs read TOML definitions from a saved repository and can create or update repository configurations declared there. They use the same isolated fetch, credentials and scope checks, and record a repository's commit before stacks that read files from it. A repository read by a sync cannot be deleted until the sync is forgotten. See [GITOPS.md](GITOPS.md).

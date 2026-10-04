@@ -50,10 +50,6 @@ Container replacement and manual crash-recovery boundaries are documented in [CO
 
 Git sync/deploy jobs use repository-ID locks for sync-only repositories or the shared Compose endpoint/project lock for deployment targets. Git settings are version-checked before and after fetching. Provider webhook deduplication commits atomically with queue insertion. See [GIT.md](GIT.md).
 
-## Procedure coordinators and child jobs
+## Resource leases
 
-Procedure runs use up to four coordinator slots separate from the configured operation-worker limit. Children share the ordinary worker pool and resource locks, so a one-worker setting cannot deadlock a procedure. Stages are inserted atomically; failure stops later stages. Parent cancellation cancels pending children and requests running-child cancellation. Each child retains its resource lock until its handler exits. Parent and zero-based stage IDs are included in child job responses. See [PROCEDURES.md](PROCEDURES.md) for snapshots, restart recovery and webhook semantics.
-
-## Advanced Compose snapshots
-
-Stack submissions snapshot uploaded files, explicit `.env` contents, resolved shared-value bindings, CLI options and any service selection. Host-file stacks snapshot the paths but read their contents at execution time. Whole-stack and service-only actions share the endpoint/project lock. See [STACKS.md](STACKS.md).
+A running handler can hold additional resource keys with `Jobs.Lease`, for example each Compose project a resource sync deploys. A lease is refused while another job is pending or running for that key or holds a lease on it; while it is held, submissions for that key return 409. Lease grants and job submission take the same per-resource PostgreSQL advisory transaction lock, so they cannot interleave. Leases end with `Release` or when the job reaches a terminal state, and startup recovery clears leases left by an earlier process. Leases are stored in `job_leases` (jobs migration version 2).

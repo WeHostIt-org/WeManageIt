@@ -63,11 +63,18 @@ func (m *Module) Run(ctx context.Context) error {
 		pingCtx, pingCancel := context.WithTimeout(runCtx, 3*time.Second)
 		err = conn.Ping(pingCtx)
 		pingCancel()
+		// A shutdown can interrupt any query below; that is a clean stop, not a failure.
 		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
 			return fmt.Errorf("jobs worker lost database connection: %w", err)
 		}
 		config, err := m.Configuration(runCtx)
 		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
 			return err
 		}
 		if !config.Paused {
@@ -77,6 +84,9 @@ func (m *Module) Run(ctx context.Context) error {
 					break
 				}
 				if err != nil {
+					if ctx.Err() != nil {
+						return nil
+					}
 					return err
 				}
 				workers.Add(1)
@@ -116,6 +126,10 @@ func (m *Module) recover(ctx context.Context) error {
 	err = rows.Err()
 	rows.Close()
 	if err != nil {
+		return err
+	}
+	// Only this dispatcher executes jobs, so every lease left by an earlier process is stale.
+	if _, err = tx.Exec(ctx, `DELETE FROM job_leases`); err != nil {
 		return err
 	}
 	for _, e := range entries {
@@ -165,7 +179,7 @@ func (m *Module) claim(ctx context.Context, owner string, limit int) (id, payloa
 	return
 }
 func (m *Module) execute(parent context.Context, owner, id, kind, encrypted string, timeout time.Duration) {
-	ctx, cancel := context.WithTimeout(parent, timeout)
+	ctx, cancel := context.WithTimeout(context.WithValue(parent, jobKey{}, id), timeout)
 	defer cancel()
 	var output Output
 	fmt.Fprintln(&output, "Execution started. You may leave this page.")
@@ -253,10 +267,8 @@ wait:
 	if _, err = tx.Exec(finishCtx, `UPDATE jobs SET state=$1,output=$2,interrupted=$3,finished_at=now() WHERE id=$4`, state, m.Vault.Seal(output.String()), interrupted, id); err != nil {
 		return
 	}
-	if state != "succeeded" {
-		if err = cancelChildren(finishCtx, tx, id); err != nil {
-			return
-		}
+	if _, err = tx.Exec(finishCtx, `DELETE FROM job_leases WHERE job_id=$1`, id); err != nil {
+		return
 	}
 	if err = audit(finishCtx, tx, actor, "job.finished", id, state); err != nil {
 		return

@@ -15,14 +15,31 @@ import (
 	"wemanageit/internal/platform"
 )
 
+// Tree is one fetched commit in a temporary bare repository. Close removes it.
+type Tree struct {
+	commit string
+	dir    string
+	run    func(limit int, args ...string) (string, error)
+}
+
+// MaxFile bounds every file read from a repository.
+const MaxFile = 256 * 1024
+
 // No checkout: repository hooks, filters, submodules and LFS helpers never run.
 // Secrets are only in the child environment; command output from the remote is not logged.
-func fetchRepository(ctx context.Context, r Repo, c Credential) (string, string, error) {
+// A non-empty commit overrides the repository's branch and pin.
+func OpenTree(ctx context.Context, r Repo, c Credential, commit string) (*Tree, error) {
 	dir, err := os.MkdirTemp("", "wmi-git-")
 	if err != nil {
-		return "", "", err
+		return nil, err
 	}
-	defer os.RemoveAll(dir)
+	t := &Tree{dir: dir}
+	ok := false
+	defer func() {
+		if !ok {
+			t.Close()
+		}
+	}()
 	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "USERPROFILE=" + dir, "XDG_CONFIG_HOME=" + dir, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + filepath.Join(dir, "empty-config"), "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=https", "GIT_LFS_SKIP_SMUDGE=1"}
 	for _, key := range []string{"SystemRoot", "SYSTEMROOT", "TEMP", "TMP"} {
 		if value := os.Getenv(key); value != "" {
@@ -36,7 +53,7 @@ func fetchRepository(ctx context.Context, r Repo, c Credential) (string, string,
 	if c.CA != "" {
 		file := filepath.Join(dir, "ca.pem")
 		if err = os.WriteFile(file, []byte(c.CA), 0600); err != nil {
-			return "", "", err
+			return nil, err
 		}
 		config = append(config, [2]string{"http.sslCAInfo", file})
 	}
@@ -44,7 +61,7 @@ func fetchRepository(ctx context.Context, r Repo, c Credential) (string, string,
 	for i, kv := range config {
 		env = append(env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", i, kv[0]), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", i, kv[1]))
 	}
-	run := func(limit int, args ...string) (string, error) {
+	t.run = func(limit int, args ...string) (string, error) {
 		cmd := exec.CommandContext(ctx, "git", args...)
 		platform.IsolateCommand(cmd)
 		cmd.Dir = dir
@@ -64,42 +81,93 @@ func fetchRepository(ctx context.Context, r Repo, c Credential) (string, string,
 		}
 		return output.String(), nil
 	}
-	if _, err = run(4096, "init", "--bare", "."); err != nil {
-		return "", "", err
+	if _, err = t.run(4096, "init", "--bare", "."); err != nil {
+		return nil, err
+	}
+	pin := strings.ToLower(r.Commit)
+	if commit != "" {
+		pin = strings.ToLower(commit)
 	}
 	ref := "refs/heads/" + r.Branch
-	if r.Commit != "" {
-		ref = strings.ToLower(r.Commit)
+	if pin != "" {
+		ref = pin
 	}
-	if _, err = run(4096, "fetch", "--no-tags", "--depth=1", "--", r.URL, ref); err != nil {
-		return "", "", err
+	if _, err = t.run(4096, "fetch", "--no-tags", "--depth=1", "--", r.URL, ref); err != nil {
+		return nil, err
 	}
-	sha, err := run(128, "rev-parse", "--verify", "FETCH_HEAD^{commit}")
+	sha, err := t.run(128, "rev-parse", "--verify", "FETCH_HEAD^{commit}")
 	if err != nil {
-		return "", "", err
+		return nil, err
 	}
-	sha = strings.TrimSpace(sha)
-	if r.Commit != "" && !strings.EqualFold(r.Commit, sha) {
-		return "", "", errors.New("Fetched commit did not match the requested pin")
+	t.commit = strings.TrimSpace(sha)
+	if pin != "" && !strings.EqualFold(pin, t.commit) {
+		return nil, errors.New("Fetched commit did not match the requested pin")
 	}
-	if r.ComposePath == "" {
-		return sha, "", nil
+	ok = true
+	return t, nil
+}
+
+// Commit is the exact fetched commit SHA.
+func (t *Tree) Commit() string { return t.commit }
+
+// Close removes the temporary repository.
+func (t *Tree) Close() { _ = os.RemoveAll(t.dir) }
+
+// Read returns a regular file's content; symlinks, directories and submodules are rejected.
+func (t *Tree) Read(file string) (string, error) {
+	if !ValidPath(file) {
+		return "", errors.New("Use a repository-relative path without traversal")
 	}
-	mode, err := run(1024, "ls-tree", sha, "--", r.ComposePath)
+	mode, err := t.run(1024, "ls-tree", t.commit, "--", file)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	if !strings.HasPrefix(mode, "100644 blob ") && !strings.HasPrefix(mode, "100755 blob ") {
-		return "", "", errors.New("Compose path must reference a regular file, not a symlink, directory or submodule")
+		return "", fmt.Errorf("%s must be a regular file, not a symlink, directory or submodule", file)
 	}
-	content, err := run(256*1024, "show", sha+":"+r.ComposePath)
+	return t.run(MaxFile, "show", t.commit+":"+file)
+}
+
+// List returns regular files at or below a repository-relative path ("" or "." is the root).
+func (t *Tree) List(dir string) ([]string, error) {
+	args := []string{"ls-tree", "-r", "-z", "--full-tree", t.commit}
+	if dir != "" && dir != "." {
+		if !ValidPath(dir) {
+			return nil, errors.New("Use a repository-relative path without traversal")
+		}
+		args = append(args, "--", dir)
+	}
+	listing, err := t.run(MaxFile, args...)
+	if err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, entry := range strings.Split(listing, "\x00") {
+		meta, name, found := strings.Cut(entry, "\t")
+		if found && (strings.HasPrefix(meta, "100644 blob ") || strings.HasPrefix(meta, "100755 blob ")) {
+			out = append(out, name)
+		}
+	}
+	return out, nil
+}
+
+func fetchRepository(ctx context.Context, r Repo, c Credential) (string, string, error) {
+	t, err := OpenTree(ctx, r, c, "")
+	if err != nil {
+		return "", "", err
+	}
+	defer t.Close()
+	if r.ComposePath == "" {
+		return t.Commit(), "", nil
+	}
+	content, err := t.Read(r.ComposePath)
 	if err != nil {
 		return "", "", err
 	}
 	if strings.TrimSpace(content) == "" {
 		return "", "", errors.New("Compose file is empty")
 	}
-	return sha, content, nil
+	return t.Commit(), content, nil
 }
 
 type limitedBuffer struct {

@@ -93,16 +93,8 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if err != nil {
 		return err
 	}
-	encrypted := ""
-	if content != "" {
-		encrypted = m.Vault.Seal(content)
-	}
-	tag, err := m.DB.Exec(ctx, `UPDATE git_repositories SET last_commit=$3,snapshot=$4,synced_at=now() WHERE id=$1 AND version=$2`, in.Repo.ID, in.Repo.Version, sha, encrypted)
-	if err != nil {
-		return errors.New("Could not persist Git snapshot")
-	}
-	if tag.RowsAffected() == 0 {
-		return errors.New("Repository changed during fetch; fetched data discarded")
+	if err = m.RecordSync(ctx, in.Repo.ID, in.Repo.Version, sha, content); err != nil {
+		return err
 	}
 	fmt.Fprintf(out, "Resolved commit %s. Snapshot saved.\n", sha)
 	if in.Deploy {
