@@ -54,7 +54,7 @@ Reviewed against the current source on 2026-10-03: `internal/modules/git`, its s
 - [x] GO-002 - Authenticate matching push webhooks and optionally synchronize/redeploy automatically, with delivery deduplication and shared Compose project locking.
 - [x] GO-003 - Expose repository configuration, saved snapshots, manual sync/deploy and webhook controls in the UI.
 
-This completed scope is webhook-driven GitOps. Declarative Resource Sync (WMI-0147–0157), periodic polling (WMI-0366), and continuous reconciliation (WMI-0374) remain unimplemented in this checkout. Live-provider and Docker acceptance remains tracked by GI-LIVE.
+This section covers webhook-driven GitOps. Declarative Resource Sync (WMI-0147–0157) is completed on `feature/gitops` and tracked in its own completed section below. Periodic polling (WMI-0366) and continuous reconciliation (WMI-0374) remain unfinished. Live-provider and Docker acceptance remains tracked by GI-LIVE.
 
 ## Multi-server management — implementation complete
 
@@ -128,10 +128,27 @@ Implemented on 2026-10-04. See [STACKS.md](STACKS.md) for supported CLI options,
 - [x] WMI-0360 — View services/containers belonging to stacks.
 - [x] WMI-0364 — Multiple Compose/manifest files for applicable workflows. [Portainer Docs](https://docs.portainer.io/user/edge/stacks/add?utm_source=chatgpt.com)
 
+## Declarative infrastructure configuration / GitOps — implementation complete
+
+Implemented on `feature/gitops` (commit `96b51c1`). The completed Resource Sync scope covers repositories, Compose stacks and single-container deployments, with reviewed plans and ordered apply. See [Resource Sync documentation](https://git.wehostit.org/wehostit_staff/WeManageIt/-/blob/feature/gitops/docs/GITOPS.md). Live deployment acceptance is tracked separately by RS-LIVE; automatic reconciliation and additional resource kinds remain outside this scope.
+
+- [x] WMI-0147 — **Resource Sync** lets you define Komodo infrastructure in TOML.
+- [x] WMI-0148 — Store the resource definitions in Git.
+- [x] WMI-0149 — Compare Git definitions against current Komodo configuration.
+- [x] WMI-0150 — Apply configuration changes.
+- [x] WMI-0151 — Create/update resources from Git.
+- [x] WMI-0152 — Deploy Stacks when configuration changes.
+- [x] WMI-0153 — Deploy Deployments when configuration changes.
+- [x] WMI-0154 — Define cross-server dependency/deployment ordering using `after`.
+- [x] WMI-0155 — Sync repositories before dependent resources.
+- [x] WMI-0156 — JSON schema is available for TOML editor autocomplete/documentation.
+- [x] WMI-0157 — Essentially allows the Komodo configuration itself to be Infrastructure as Code.
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] RS-LIVE — Apply Resource Sync stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
 - [ ] CS-LIVE — Verify host-file and multi-file stacks on an upgraded Linux agent, shared bindings, service-only actions, import, cancellation/restart and volume preservation.
 - [ ] SA-LIVE — Verify scheduled multi-host Procedures, restart recovery, pause/resume and configured timezones in the deployed environment.
 - [ ] PR-LIVE — Verify multi-host Procedures against real Docker/Compose/Git workloads, stage failures, cancellation, restart recovery and deployed signed-webhook callers.
@@ -257,19 +274,6 @@ Removing a completed implementation from the backlog does not mark live deployme
 - [ ] WMI-0143 — Trigger Resource Sync refresh.
 - [ ] WMI-0144 — Trigger Procedures.
 - [ ] WMI-0145 — Trigger Actions.
-
-### Declarative infrastructure configuration / GitOps
-- [ ] WMI-0147 — **Resource Sync** lets you define Komodo infrastructure in TOML.
-- [ ] WMI-0148 — Store the resource definitions in Git.
-- [ ] WMI-0149 — Compare Git definitions against current Komodo configuration.
-- [ ] WMI-0150 — Apply configuration changes.
-- [ ] WMI-0151 — Create/update resources from Git.
-- [ ] WMI-0152 — Deploy Stacks when configuration changes.
-- [ ] WMI-0153 — Deploy Deployments when configuration changes.
-- [ ] WMI-0154 — Define cross-server dependency/deployment ordering using `after`.
-- [ ] WMI-0155 — Sync repositories before dependent resources.
-- [ ] WMI-0156 — JSON schema is available for TOML editor autocomplete/documentation.
-- [ ] WMI-0157 — Essentially allows the Komodo configuration itself to be Infrastructure as Code.
 
 ### Scheduled automation
 - [ ] WMI-0171 — Actions can run on schedules.
