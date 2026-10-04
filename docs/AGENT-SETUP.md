@@ -55,7 +55,7 @@ The adapter requires Docker API 1.41–1.47. `-socket /absolute/path.sock` can t
 
 ## Live acceptance
 
-Before production, verify Linux amd64/arm64 installation, Docker create/redeploy/pull/logs, Compose and Git deployments on two real hosts, NAT/proxy reconnect, Core restart during work, timed renewal and any desired Podman configuration. Automated tests use a mock Docker engine. Host metric history and alerting are separate future modules.
+Before production, verify Linux amd64/arm64 installation, Docker create/redeploy/pull/logs, Compose and Git deployments on two real hosts, NAT/proxy reconnect, Core restart during work, timed renewal and any desired Podman configuration. Automated tests use a mock Docker engine. Host metrics, history and threshold alerts are described in [MONITORING.md](MONITORING.md); alert notification delivery is a separate future module.
 
 ## Host management
 

@@ -13,6 +13,7 @@
     "test:schedules": "node tests/schedules.mjs",
     "test:stacks": "node tests/stacks.mjs",
     "test:hosts": "node tests/hosts.mjs",
+    "test:monitoring": "node tests/monitoring.mjs",
     "test:api": "node tests/api.mjs",
     "test:openapi": "node tests/openapi.mjs"
   },

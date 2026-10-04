@@ -33,6 +33,7 @@ The app listens on localhost by default. To share it with other people, use an H
 - Environment creation/editing/removal, tags, local socket and remote mutual-TLS Docker connections.
 - Multi-server management: outbound Linux agents, reusable onboarding keys, per-host certificates with automatic renewal/revocation, online status, tags and remote container/Compose execution. See [Agent setup](docs/AGENT-SETUP.md).
 - Engine health and inventory, searchable container list and state filters.
+- Host/server monitoring: CPU, memory and disk usage from agent-managed servers on a configurable interval, multi-server history charts with configurable retention, and per-server warning/critical thresholds with an alert log. See [Monitoring](docs/MONITORING.md).
 - Host management: hostname, OS/kernel, CPU/RAM, engine version, storage/logging drivers, root directory and plugins for every engine; opt-in, administrator-only, read-only filesystem browsing/downloads, PCI devices and physical disks on agent-managed servers. See [Hosts](docs/HOSTS.md).
 - Queued container creation and edit/redeploy: image pull/start options, restart policy, TCP/UDP ports, named/bind mounts, one network, environment, labels and command arguments; preserved advanced settings, stopped backups and bounded recovery. See [Container deployments](docs/CONTAINERS.md).
 - Start, stop, restart, pause/unpause, and guarded removal without deleting volumes.
@@ -48,7 +49,7 @@ The app listens on localhost by default. To share it with other people, use an H
 
 ## Deliberate first-release boundaries
 
-This is an early implementation for evaluation on non-critical environments. Kubernetes, Swarm, Podman-specific compatibility, host metric history, private registry credentials, terminals, automatic/scheduled GitOps reconciliation and drift detection, builds, schedules, SSO/MFA, backups, granular resource permissions, and the broader requirements remain planned. A compatible Docker API does not establish Podman support.
+This is an early implementation for evaluation on non-critical environments. Kubernetes, Swarm, Podman-specific compatibility, notification delivery for monitoring alerts, private registry credentials, terminals, automatic/scheduled GitOps reconciliation and drift detection, builds, schedules, SSO/MFA, backups, granular resource permissions, and the broader requirements remain planned. A compatible Docker API does not establish Podman support.
 
 All environments are visible to all workspace users. Only administrators create workloads or change configuration; operators may operate existing containers and read logs; viewers see inventory and health. Inspect data and Compose definitions can contain secrets and are administrator-only. Container inventory can still expose names, image names, ports and labels. There is no per-environment tenancy yet.
 

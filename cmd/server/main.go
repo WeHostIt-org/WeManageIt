@@ -72,6 +72,8 @@ func main() {
 	go func() { defer close(directoryDone); app.Auth.RunDirectorySync(workerCtx) }()
 	schedulesDone := make(chan struct{})
 	go func() { defer close(schedulesDone); app.Schedules.Run(workerCtx) }()
+	monitoringDone := make(chan struct{})
+	go func() { defer close(monitoringDone); app.Monitoring.Run(workerCtx) }()
 	workerDone := make(chan struct{})
 	go func() {
 		defer close(workerDone)
@@ -98,4 +100,5 @@ func main() {
 	<-workerDone
 	<-directoryDone
 	<-schedulesDone
+	<-monitoringDone
 }

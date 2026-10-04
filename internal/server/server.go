@@ -18,6 +18,7 @@ import (
 	"wemanageit/internal/modules/gitops"
 	"wemanageit/internal/modules/hosts"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/settings"
@@ -27,9 +28,10 @@ import (
 
 type App struct {
 	http.Handler
-	Jobs      *jobs.Module
-	Auth      *auth.Module
-	Schedules *schedules.Module
+	Jobs       *jobs.Module
+	Auth       *auth.Module
+	Schedules  *schedules.Module
+	Monitoring *monitoring.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -58,6 +60,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	env.AgentCompose = agentModule.Compose
 	env.AgentComposeV2 = agentModule.ComposeV2
 	env.AgentHost = agentModule.Host
+	env.AgentStats = agentModule.Stats
 	env.Register(private)
 	containerModule := &containers.Module{DB: db, Environments: env, Jobs: queue}
 	containerModule.Register(private)
@@ -66,6 +69,11 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	hostModule.Register(private)
+	monitorModule, err := monitoring.New(migrationCtx, db, env)
+	if err != nil {
+		return nil, err
+	}
+	monitorModule.Register(private)
 	stackModule := &stacks.Module{DB: db, Vault: vault, Environments: env, Jobs: queue}
 	stackModule.Register(private)
 	gitModule, err := gitmodule.New(migrationCtx, db, vault, queue, env, stackModule)
@@ -107,7 +115,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

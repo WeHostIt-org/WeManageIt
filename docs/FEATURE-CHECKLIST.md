@@ -2,7 +2,7 @@
 
 Completed module checklists appear first. The remaining-features sections contain only unfinished implementation work; completed features are not repeated there. Existing WMI IDs are preserved, so gaps are intentional. Deployment verification remains tracked separately and is not implied by implementation completion. Product names identify the source requirements, not upstream protocol compatibility.
 
-Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), and [Host management](HOSTS.md). Git history retains the original comprehensive checklist.
+Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), [Host management](HOSTS.md), and [Monitoring](MONITORING.md). Git history retains the original comprehensive checklist.
 
 ## Jobs & Executions — completed
 
@@ -175,10 +175,23 @@ Implemented on 2026-10-04. See [HOSTS.md](HOSTS.md). Engine details are availabl
 - [x] WMI-0411 — View physical disks.
 - [x] WMI-0412 — Host-management features can be disabled for security (disabled by default per environment and per agent).
 
+## Host/server monitoring — implementation complete
+
+Implemented on 2026-10-04. See [MONITORING.md](MONITORING.md). Agent-managed servers report CPU, memory and disk usage on a configurable interval. Direct socket/TLS connections cannot report host usage. Go tests use `/proc` fixtures, a real signed agent round trip and PostgreSQL. Browser checks use the real settings API and UI fixtures for agent metrics. Alert notification delivery remains with the Alerting items, and live acceptance is tracked by MON-LIVE.
+
+- [x] WMI-0008 — CPU monitoring.
+- [x] WMI-0009 — RAM monitoring.
+- [x] WMI-0010 — Disk utilization monitoring.
+- [x] WMI-0011 — Historical system metrics.
+- [x] WMI-0012 — Configurable retention/pruning of historical statistics.
+- [x] WMI-0013 — Per-server warning and critical alert thresholds (recorded as alerts; notification delivery is WMI-0213 onwards).
+- [x] WMI-0014 — Top-level statistics view with multi-server charts.
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] MON-LIVE — Compare monitoring readings with top/free/df on real Linux agents under load, and verify collection across agent and Core restarts, threshold alerts and long-term retention/pruning.
 - [ ] HM-LIVE — Verify host details, filesystem browsing/downloads, PCI devices and disks on a real Linux agent with `-host-root /`, systemd `ProtectHome` behaviour, older-agent upgrade messaging and both disable switches.
 - [ ] API-LIVE — Verify HTTPS/WebSocket proxy upgrades, heartbeat/reconnect, a real external API-key client and live workload completion/cancellation.
 - [ ] RS-LIVE — Apply Resource Sync stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
@@ -216,15 +229,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 
 ### Multi-server management
 - [ ] WMI-0007 — Verify and extend Podman compatibility (Docker management is implemented).
-
-### Host/server monitoring
-- [ ] WMI-0008 — CPU monitoring.
-- [ ] WMI-0009 — RAM monitoring.
-- [ ] WMI-0010 — Disk utilization monitoring.
-- [ ] WMI-0011 — Historical system metrics.
-- [ ] WMI-0012 — Configurable retention/pruning of historical statistics.
-- [ ] WMI-0013 — Per-server warning and critical alert thresholds.
-- [ ] WMI-0014 — Top-level statistics view with multi-server charts.
 
 ### Docker container management
 - [ ] WMI-0023 — Exec into containers.
