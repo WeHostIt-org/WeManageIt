@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   Activity,
   Menu,
+  Workflow,
   X,
 } from "lucide-react";
 import {
@@ -36,6 +37,7 @@ import Stacks from "./modules/stacks/Stacks";
 import Settings from "./modules/settings/Settings";
 import Audit from "./modules/settings/Audit";
 import GitIntegration from "./modules/git/GitIntegration";
+import ResourceSyncs from "./modules/gitops/ResourceSyncs";
 import Servers from "./modules/agents/Servers";
 import Executions from "./modules/jobs/Executions";
 type Page =
@@ -45,6 +47,7 @@ type Page =
   | "Containers"
   | "Compose stacks"
   | "Git repositories"
+  | "Resource syncs"
   | "Executions"
   | "Activity"
   | "Settings"
@@ -211,6 +214,7 @@ export default function App() {
           ["Compose stacks", Layers3] as [Page, typeof Server],
           ["Executions", History] as [Page, typeof Server],
           ["Git repositories", GitBranch] as [Page, typeof Server],
+          ["Resource syncs", Workflow] as [Page, typeof Server],
         ]
       : []),
   ];
@@ -545,6 +549,7 @@ export default function App() {
           {page === "Git repositories" && admin && (
             <GitIntegration environments={environments} />
           )}
+          {page === "Resource syncs" && admin && <ResourceSyncs />}
           {page === "Activity" && admin && <Audit />}
           <footer className="main-footer">
             <span>
