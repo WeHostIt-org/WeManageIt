@@ -120,7 +120,7 @@ func validateRepo(r Repo) error {
 	if r.Commit != "" && !regexp.MustCompile(`^[a-fA-F0-9]{40}$`).MatchString(r.Commit) {
 		return errors.New("Pin a full 40-character commit SHA or leave it blank")
 	}
-	if r.ComposePath != "" && (len(r.ComposePath) > 240 || !regexp.MustCompile(`^[A-Za-z0-9_./-]+$`).MatchString(r.ComposePath) || strings.HasPrefix(r.ComposePath, "/") || strings.HasPrefix(r.ComposePath, "-") || strings.Contains(r.ComposePath, "..") || path.Clean(r.ComposePath) != r.ComposePath) {
+	if r.ComposePath != "" && !ValidPath(r.ComposePath) {
 		return errors.New("Use a repository-relative Compose file path without traversal")
 	}
 	if (r.EnvironmentID == "") != (r.Project == "") {
@@ -136,6 +136,11 @@ func validateRepo(r Repo) error {
 		return errors.New("Webhooks currently support GitHub, GitLab, Gitea and Forgejo")
 	}
 	return nil
+}
+
+// ValidPath accepts clean repository-relative paths that cannot be read as Git options.
+func ValidPath(p string) bool {
+	return len(p) <= 240 && regexp.MustCompile(`^[A-Za-z0-9_./-]+$`).MatchString(p) && !strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "-") && !strings.Contains(p, "..") && path.Clean(p) == p
 }
 func validateCredential(c Credential) error {
 	if len(c.CA) > 256*1024 || strings.ContainsRune(c.Username+c.Token, 0) || len(c.Token) > 8192 || len(c.Username) > 200 || strings.ContainsAny(c.Username, "\r\n:") || strings.ContainsAny(c.Token, "\r\n") {

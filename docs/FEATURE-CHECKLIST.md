@@ -72,22 +72,24 @@ Implemented on 2026-10-01. Scoped automated checks cover the outbound agent modu
 
 These advance WMI-0001–0006 with a WeManageIt-native agent, not the upstream Periphery protocol. Original acceptance boxes retain their live-runtime gates. Automatic PKI rotation covers leaf identities; ten-year root CA replacement is an operator migration.
 
-## Authentication and Authentication / SSO — implementation complete
+## Resource syncs (declarative configuration / GitOps) — implementation complete
 
-Implemented on 2026-10-01 for both requested sections (WMI-0250–0260 and WMI-0555–0561). See [AUTHENTICATION.md](AUTHENTICATION.md) for configuration, supported protocols and deployment acceptance.
+Implemented on 2026-10-01. Scoped automated and browser checks cover the module; live Docker/agent application remains for the user's deployment testing. See [GITOPS.md](GITOPS.md).
 
-- [x] AU-001 — Local password authentication, registration policy and administrator approval/disablement.
-- [x] AU-002 — GitHub OAuth, Google and generic/self-hosted OIDC with encrypted client credentials, PKCE, state and nonce validation.
-- [x] AU-003 — Explicitly link multiple primary login methods to one account without automatic email matching.
-- [x] AU-004 — TOTP and verified WebAuthn passkeys as second factors, with one-time recovery codes.
-- [x] AU-005 — Expiring, revocable, hashed API keys with permissions capped by account and key roles.
-- [x] AU-006 — Verified LDAPS authentication for LDAP/Active Directory, configurable immutable identities and explicit account linking.
-- [x] AU-007 — Manual and scheduled directory synchronization, provisioning and disablement with approval and last-administrator safeguards.
-- [x] AU-008 — Provider templates and centralized enterprise authentication without a licensing gate.
-- [x] AU-009 — PostgreSQL/OIDC/LDAPS integration tests and desktop/mobile browser workflows, including virtual passkey ceremonies.
-- [ ] AU-LIVE — Verify real OAuth/OIDC providers, LDAP/AD synchronization, physical/platform passkeys and HTTPS deployment/recovery.
+- [x] RS-001 — Define Git repositories, Compose stacks and single-container deployments in strictly validated TOML stored in Git, across one file or a directory of files.
+- [x] RS-002 — Plan as a queued execution: fetch definitions, resolve environments/accounts/repositories by name and compare with current configuration without changing it.
+- [x] RS-003 — Review each resource's action, target, deploy flag, dependencies, notes and line diff; store plans encrypted with a digest.
+- [x] RS-004 — Apply only the reviewed digest: re-fetch the reviewed commits, reject any recomputed difference, then create/update resources and stop at the first failure.
+- [x] RS-005 — Deploy stacks when their definition changes (unless `deploy = false`) and create or replace deployments when their declaration changes, reusing staged container replacement.
+- [x] RS-006 — Order resources with `after` (including across servers), add implicit repository-before-stack dependencies, and reject unknown, ambiguous and cyclic references.
+- [x] RS-007 — Sync source repositories before dependent stacks and record their commits/snapshots.
+- [x] RS-008 — Track ownership per sync, adopt unmanaged resources visibly, reject cross-sync conflicts, and retain or prune undeclared resources without tearing down workloads.
+- [x] RS-009 — Lease each changed Compose project or container endpoint through Jobs so applies cannot overlap other executions on those resources.
+- [x] RS-010 — Serve a JSON Schema for editor autocomplete/validation, export current configuration as TOML, and provide responsive management/review UI.
+- [x] RS-011 — Test parsing, ordering, schema parity, PostgreSQL plan/apply/staleness/ownership/pruning/permissions, leases, container convergence, real HTTPS Git trees and a browser workflow.
+- [ ] RS-LIVE — Apply stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
 
-Original WMI full-acceptance boxes remain pending the live checks above; the requested implementation is checked off here.
+These advance WMI-0147 through WMI-0157 within the documented scope. Original acceptance boxes remain pending live-runtime verification, broader declarable resources (servers, builds, procedures, variables) and automatic reconciliation.
 
 ## Komodo — comprehensive feature list
 
