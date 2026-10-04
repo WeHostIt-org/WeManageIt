@@ -14,6 +14,7 @@ import (
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
 	gitmodule "wemanageit/internal/modules/git"
+	"wemanageit/internal/modules/gitops"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/schedules"
@@ -63,25 +64,11 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	gitModule.Register(private, public)
-	procedureModule, err := procedures.New(migrationCtx, db, vault, queue, func(ctx context.Context, action, id, image string) (jobs.Prepared, error) {
-		switch {
-		case strings.HasPrefix(action, "git."):
-			return gitModule.PrepareProcedure(ctx, id, strings.TrimPrefix(action, "git."))
-		case strings.HasPrefix(action, "compose."):
-			return stackModule.PrepareProcedure(ctx, id, strings.TrimPrefix(action, "compose."))
-		default:
-			return containerModule.PrepareProcedurePull(ctx, id, image)
-		}
-	})
+	syncModule, err := gitops.New(migrationCtx, db, vault, queue, env, gitModule, stackModule, containerModule)
 	if err != nil {
 		return nil, err
 	}
-	procedureModule.Register(private, public)
-	scheduleModule, err := schedules.New(migrationCtx, db, queue, procedureModule.PrepareSchedule)
-	if err != nil {
-		return nil, err
-	}
-	scheduleModule.Register(private)
+	syncModule.Register(private, public)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
 	public.Handle("/api/", a.Protect(private))

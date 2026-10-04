@@ -72,8 +72,16 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			return nil, err
 		}
 	}
-	if _, err = tx.Exec(ctx, `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS parent_id uuid REFERENCES jobs(id); ALTER TABLE jobs ADD COLUMN IF NOT EXISTS stage_index integer; CREATE INDEX IF NOT EXISTS jobs_parent ON jobs(parent_id); INSERT INTO module_migrations VALUES('jobs',2) ON CONFLICT DO NOTHING;`); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='jobs' AND version=2)`).Scan(&applied); err != nil {
 		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, leaseSchema); err != nil {
+			return nil, err
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO module_migrations VALUES('jobs',2)`); err != nil {
+			return nil, err
+		}
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
@@ -94,6 +102,16 @@ CREATE INDEX jobs_history ON jobs(state,sequence DESC);
 INSERT INTO settings(key,value) VALUES('jobs','{"concurrency":2,"timeoutMinutes":30,"paused":false}') ON CONFLICT DO NOTHING;
 `
 
+// Version 2: a running job may lease additional resource keys, e.g. each project a resource sync deploys.
+const leaseSchema = `CREATE TABLE job_leases(resource text PRIMARY KEY,job_id uuid NOT NULL REFERENCES jobs(id) ON DELETE CASCADE);
+CREATE INDEX job_leases_job ON job_leases(job_id);`
+
+// Enqueue and Lease serialize on the same per-resource advisory lock, so a resource is
+// held either through one active job's own key or through one running job's lease.
+func lockResource(ctx context.Context, tx pgx.Tx, resource string) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.jobs.resource:' || $1))`, resource)
+	return err
+}
 func audit(ctx context.Context, tx pgx.Tx, actor, action, id, outcome string) error {
 	_, err := tx.Exec(ctx, `INSERT INTO audit(actor,action,resource,outcome) VALUES($1,$2,$3,$4)`, actor, action, id, outcome)
 	return err
@@ -122,6 +140,16 @@ func (m *Module) EnqueueTx(ctx context.Context, tx pgx.Tx, u platform.User, kind
 	b, err := json.Marshal(payload)
 	if err != nil {
 		return Job{}, err
+	}
+	if err = lockResource(ctx, tx, resource); err != nil {
+		return Job{}, err
+	}
+	var leased bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM job_leases WHERE resource=$1)`, resource).Scan(&leased); err != nil {
+		return Job{}, err
+	}
+	if leased {
+		return Job{}, ErrBusy
 	}
 	j, err := scan(tx.QueryRow(ctx, `INSERT INTO jobs(id,kind,resource,label,actor_id,actor,payload) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING `+columns, platform.ID(), kind, resource, label, u.ID, u.Username, m.Vault.Seal(string(b))))
 	if err != nil {
@@ -204,4 +232,51 @@ func (m *Module) Configuration(ctx context.Context) (Settings, error) {
 		err = fmt.Errorf("invalid execution settings")
 	}
 	return s, err
+}
+
+type jobKey struct{}
+
+// Current returns the ID of the execution running in ctx, or "" outside a job handler.
+func Current(ctx context.Context) string { id, _ := ctx.Value(jobKey{}).(string); return id }
+
+// Lease lets the running job in ctx hold another resource key until Release or completion.
+// It returns ErrBusy while another job is pending/running for, or leasing, that resource.
+func (m *Module) Lease(ctx context.Context, resource string) error {
+	id := Current(ctx)
+	if id == "" {
+		return errors.New("Resource leases require a running execution")
+	}
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err = lockResource(ctx, tx, resource); err != nil {
+		return err
+	}
+	var busy bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM jobs WHERE resource=$1 AND state IN ('pending','running') AND id<>$2) OR EXISTS(SELECT 1 FROM job_leases WHERE resource=$1 AND job_id<>$2)`, resource, id).Scan(&busy); err != nil {
+		return err
+	}
+	if busy {
+		return ErrBusy
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO job_leases(resource,job_id) SELECT $1,id FROM jobs WHERE id=$2 AND state='running' ON CONFLICT DO NOTHING`, resource, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		var held bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM job_leases WHERE resource=$1 AND job_id=$2)`, resource, id).Scan(&held); err != nil || !held {
+			return errors.New("Execution is no longer running")
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+// Release returns a leased resource early. Finishing a job releases all of its leases.
+func (m *Module) Release(ctx context.Context, resource string) {
+	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	_, _ = m.DB.Exec(c, `DELETE FROM job_leases WHERE resource=$1 AND job_id=$2`, resource, Current(ctx))
 }
