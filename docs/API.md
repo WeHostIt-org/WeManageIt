@@ -48,3 +48,20 @@ Container input, revision/confirmation semantics, replacement recovery and suppo
 Administrator routes under `/api/git`: GET/POST accounts and repositories; PUT/DELETE each by ID; GET repository snapshot; POST repository sync, deploy and webhook-secret. Sync/deploy return 202 Job. Repository updates require the current version. Credentials and webhook secrets are never listed; newly generated webhook secrets are returned once. See [GIT.md](GIT.md) for input fields and limits.
 
 `POST /hooks/git/{id}` is a separate provider-authenticated route, outside browser session/CSRF protection. It validates provider signatures/tokens, branch and owner, then transactionally deduplicates and enqueues a job. Normal `/api` protection is unchanged.
+
+## Multi-server management
+
+Browser routes use existing sessions and mutation protection. All users can list servers; other routes require admin.
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| GET | `/api/agents` | Server names/tags, lastSeen, online/revoked, certificateExpires |
+| PUT | `/api/agents/{id}` | Update name and tags |
+| POST | `/api/agents/{id}/revoke` | Permanently revoke server identity and active requests |
+| GET | `/api/agent-keys` | Key metadata, usage counts, expiry and revocation; never secrets |
+| POST | `/api/agent-keys` | Create `{name,tags,days,maxUses}`; return `{id,key}` once (201) |
+| DELETE | `/api/agent-keys/{id}` | Revoke onboarding key; preserve enrolled hosts |
+
+Deleting the corresponding environment removes the server identity after existing stack/Git references are removed. Key `days` is 1–365; `maxUses=0` means unlimited. Names are 1–80 characters; at most 20 tags, each up to 40 characters.
+
+Agent-only POST routes under `/agent/v1/`: `enroll` accepts `{Key,Name,CSR}` (base64 DER Ed25519 CSR) and returns `{ID,Certificate}`; `poll` returns a task or 204 after 20 seconds; `result` accepts sequenced bounded output; `lease` checks whether a task is still active (410 if gone); `renew` accepts a fresh CSR. Except enrolment, requests require `X-WMI-Certificate`, `X-WMI-Time`, `X-WMI-Nonce` and `X-WMI-Signature` from `internal/agentprotocol`. The protocol is internal and versioned as v1, not a general-purpose Docker proxy or public automation API. See [Agent setup](AGENT-SETUP.md) for TLS, replay and recovery behavior.

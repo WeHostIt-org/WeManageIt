@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -32,8 +33,10 @@ type Input struct {
 	TLS      *TLSCredentials `json:"tls,omitempty"`
 }
 type Module struct {
-	DB    *pgxpool.Pool
-	Vault *platform.Vault
+	DB             *pgxpool.Pool
+	Vault          *platform.Vault
+	AgentTransport http.RoundTripper
+	AgentCompose   func(context.Context, string, string, string, string, io.Writer) error
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -119,6 +122,17 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	var in Input
 	if !platform.Decode(w, r, &in) {
 		return
+	}
+	if id := r.PathValue("id"); id != "" {
+		var endpoint string
+		if err := m.DB.QueryRow(r.Context(), "SELECT endpoint FROM environments WHERE id=$1", id).Scan(&endpoint); err != nil {
+			platform.Error(w, 404, "Environment not found")
+			return
+		}
+		if strings.HasPrefix(endpoint, "agent://") {
+			platform.Error(w, 400, "Manage this environment from Servers")
+			return
+		}
 	}
 	in.Name = strings.TrimSpace(in.Name)
 	if err := Validate(in); err != nil {

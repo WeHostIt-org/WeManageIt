@@ -55,6 +55,23 @@ Implemented on 2026-09-29. Scoped automated checks cover the module; live-provid
 
 This advances WMI-0039, WMI-0049, WMI-0114 through WMI-0124, WMI-0132 through WMI-0134, WMI-0146 and related Git-backed stack requirements within the documented scope. Original full acceptance boxes remain pending live checks and broader provider/build/agent capabilities.
 
+## Multi-server management — implementation complete
+
+Implemented on 2026-10-01. Scoped automated checks cover the outbound agent module; deployment acceptance remains for real Linux/Docker hosts. See [AGENT-SETUP.md](AGENT-SETUP.md).
+
+- [x] MS-001 — Enrol multiple Linux hosts over outbound HTTPS without inbound host ports or a configured host-count limit.
+- [x] MS-002 — Manage reusable onboarding keys with default tags, expiry, transactional use limits, one-time secret display and revocation.
+- [x] MS-003 — Issue separate Ed25519 certificate identities, persist host keys, rotate leaf keys/certificates automatically and revoke server access.
+- [x] MS-004 — Verify request signatures, expiry and persisted replay nonces inside verified HTTPS; encrypt the Core CA key at rest.
+- [x] MS-005 — Display online/offline/revoked servers, timestamps, names and searchable/editable tags with server-enforced role checks.
+- [x] MS-006 — Route existing Docker and Compose/Git deployment workflows through the selected agent with bounded streaming, concurrency and cancellation.
+- [x] MS-007 — Provide Linux amd64/arm64 builds, a systemd service and installation/recovery documentation.
+- [x] MS-008 — Test outbound TLS enrolment, identity persistence, concurrent key limits, renewal/revocation, routing, streaming failures, permissions and desktop/mobile browser workflows.
+- [ ] MS-LIVE — Verify two real Linux hosts, live Docker/Compose/Git operations, NAT/proxy reconnect, restart recovery and timed certificate renewal.
+- [ ] MS-PODMAN — Verify and extend Podman API/Compose compatibility; a configurable socket alone does not establish support.
+
+These advance WMI-0001–0006 with a WeManageIt-native agent, not the upstream Periphery protocol. Original acceptance boxes retain their live-runtime gates. Automatic PKI rotation covers leaf identities; ten-year root CA replacement is an operator migration.
+
 ## Komodo — comprehensive feature list
 
 ### Multi-server management

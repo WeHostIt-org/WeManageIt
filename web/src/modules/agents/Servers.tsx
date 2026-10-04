@@ -1,0 +1,449 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { Plus, Server, RefreshCw, Pencil } from "lucide-react";
+import { api, message } from "../../lib/api";
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Field,
+  Modal,
+  SectionTitle,
+} from "../../components/ui";
+type Host = {
+  id: string;
+  name: string;
+  tags: string[];
+  online: boolean;
+  revoked: boolean;
+  lastSeen: string;
+  certificateExpires: string;
+};
+type Key = {
+  id: string;
+  name: string;
+  tags: string[];
+  expiresAt: string;
+  maxUses: number;
+  uses: number;
+  revoked: boolean;
+};
+const tags = (value: FormDataEntryValue | null) =>
+  String(value || "")
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean);
+export default function Servers({
+  admin,
+  onChanged,
+  onSelect,
+}: {
+  admin: boolean;
+  onChanged: () => void;
+  onSelect: (id: string) => void;
+}) {
+  const [hosts, setHosts] = useState<Host[]>([]),
+    [keys, setKeys] = useState<Key[]>([]),
+    [error, setError] = useState(""),
+    [loading, setLoading] = useState(true),
+    [busy, setBusy] = useState(false),
+    [filter, setFilter] = useState(""),
+    [create, setCreate] = useState(false),
+    [secret, setSecret] = useState(""),
+    [edit, setEdit] = useState<Host | null>(null),
+    [revoke, setRevoke] = useState<{
+      id: string;
+      name: string;
+      kind: "server" | "key";
+    } | null>(null);
+  async function refresh() {
+    try {
+      const [h, k] = await Promise.all([
+        api<Host[]>("/agents"),
+        admin ? api<Key[]>("/agent-keys") : Promise.resolve([]),
+      ]);
+      setHosts(h);
+      setKeys(k);
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+  useEffect(() => {
+    void refresh();
+    const timer = setInterval(refresh, 15000);
+    return () => clearInterval(timer);
+  }, [admin]);
+  async function createKey(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api<{ key: string }>("/agent-keys", "POST", {
+        name: f.get("name"),
+        tags: tags(f.get("tags")),
+        days: Number(f.get("days")),
+        maxUses: Number(f.get("maxUses")),
+      });
+      setSecret(result.key);
+      setCreate(false);
+      await refresh();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!edit) return;
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    setError("");
+    try {
+      await api("/agents/" + edit.id, "PUT", {
+        name: f.get("name"),
+        tags: tags(f.get("tags")),
+      });
+      setEdit(null);
+      await refresh();
+      onChanged();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function confirmRevoke() {
+    if (!revoke) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api(
+        revoke.kind === "server"
+          ? "/agents/" + revoke.id + "/revoke"
+          : "/agent-keys/" + revoke.id,
+        revoke.kind === "server" ? "POST" : "DELETE",
+      );
+      setRevoke(null);
+      await refresh();
+      onChanged();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const visible = hosts.filter((h) =>
+    (h.name + " " + h.tags.join(" "))
+      .toLowerCase()
+      .includes(filter.toLowerCase()),
+  );
+  return (
+    <>
+      <SectionTitle
+        eyebrow="MULTI-SERVER MANAGEMENT"
+        title="Your server fleet"
+        description="Connect Linux hosts through an outbound agent. Manage their containers and stacks from this workspace."
+        action={
+          <div className="button-row">
+            <button onClick={refresh} aria-label="Refresh servers">
+              <RefreshCw size={16} />
+            </button>
+            {admin && (
+              <button
+                className="primary"
+                onClick={() => {
+                  setError("");
+                  setCreate(true);
+                }}
+              >
+                <Plus size={16} />
+                Create onboarding key
+              </button>
+            )}
+          </div>
+        }
+      />
+      <ErrorBox error={error} />
+      <div className="fleet-summary">
+        <div>
+          <strong>{hosts.filter((h) => h.online).length}</strong>
+          <span>Online</span>
+        </div>
+        <div>
+          <strong>{hosts.filter((h) => !h.online && !h.revoked).length}</strong>
+          <span>Offline</span>
+        </div>
+        <div>
+          <strong>{hosts.filter((h) => h.revoked).length}</strong>
+          <span>Revoked</span>
+        </div>
+        <p>
+          Agents connect over HTTPS. No inbound port is needed on your servers.
+        </p>
+      </div>
+      <Field label="Find a server" hint="Search server names or tags.">
+        <input
+          type="search"
+          placeholder="production, toronto…"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+      </Field>
+      {loading ? (
+        <p role="status">Loading servers…</p>
+      ) : hosts.length === 0 ? (
+        <Empty title="Connect your first server">
+          Create an onboarding key, install the Linux agent, and point it at
+          this instance’s HTTPS address. Enrolled servers appear here
+          automatically.
+        </Empty>
+      ) : visible.length === 0 ? (
+        <Empty title="No matching servers">Try another name or tag.</Empty>
+      ) : (
+        <div className="card-grid">
+          {visible.map((h) => (
+            <article className="environment-card" key={h.id}>
+              <div className="card-top">
+                <span className="tile-icon">
+                  <Server size={21} />
+                </span>
+                <Badge tone={h.online ? "good" : h.revoked ? "bad" : "neutral"}>
+                  {h.revoked ? "Revoked" : h.online ? "Online" : "Offline"}
+                </Badge>
+              </div>
+              <h3>{h.name}</h3>
+              <div className="tags">
+                {h.tags.map((tag, i) => (
+                  <span key={i}>{tag}</span>
+                ))}
+              </div>
+              <dl className="fleet-details">
+                <dt>Last connected</dt>
+                <dd>{new Date(h.lastSeen).toLocaleString()}</dd>
+                <dt>Certificate expires</dt>
+                <dd>{new Date(h.certificateExpires).toLocaleDateString()}</dd>
+              </dl>
+              <div className="card-bottom">
+                <button className="text-button" onClick={() => onSelect(h.id)}>
+                  View containers
+                </button>
+                {admin && (
+                  <div className="button-row">
+                    <button
+                      className="icon-button"
+                      aria-label={"Edit server " + h.name}
+                      onClick={() => {
+                        setError("");
+                        setEdit(h);
+                      }}
+                    >
+                      <Pencil size={16} />
+                    </button>
+                    {!h.revoked && (
+                      <button
+                        onClick={() => {
+                          setError("");
+                          setRevoke({ id: h.id, name: h.name, kind: "server" });
+                        }}
+                      >
+                        Revoke
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+      {admin && (
+        <section className="fleet-keys">
+          <h2>Onboarding keys</h2>
+          <p className="muted">
+            Reusable keys enrol new hosts with default tags. Revoking a key
+            leaves existing servers connected.
+          </p>
+          {keys.length === 0 ? (
+            <p>No onboarding keys yet.</p>
+          ) : (
+            <div className="card-grid">
+              {keys.map((k) => (
+                <article className="environment-card" key={k.id}>
+                  <div className="card-top">
+                    <h3>{k.name}</h3>
+                    <Badge>
+                      {k.revoked
+                        ? "Revoked"
+                        : new Date(k.expiresAt) <= new Date()
+                          ? "Expired"
+                          : k.maxUses > 0 && k.uses >= k.maxUses
+                            ? "Exhausted"
+                            : "Active"}
+                    </Badge>
+                  </div>
+                  <p>
+                    {k.uses} enrolments
+                    {k.maxUses ? " / " + k.maxUses : " · unlimited uses"}
+                  </p>
+                  <p>Expires {new Date(k.expiresAt).toLocaleString()}</p>
+                  <div className="tags">
+                    {k.tags.map((t, i) => (
+                      <span key={i}>{t}</span>
+                    ))}
+                  </div>
+                  {!k.revoked && (
+                    <button
+                      onClick={() => {
+                        setError("");
+                        setRevoke({ id: k.id, name: k.name, kind: "key" });
+                      }}
+                    >
+                      Revoke key
+                    </button>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+      {create && (
+        <Modal
+          title="Create onboarding key"
+          onClose={() => !busy && setCreate(false)}
+        >
+          <form onSubmit={createKey}>
+            <ErrorBox error={error} />
+            <Field label="Key name">
+              <input
+                name="name"
+                required
+                maxLength={80}
+                placeholder="Production hosts"
+              />
+            </Field>
+            <Field
+              label="Default tags"
+              hint="Separate tags with commas; copied to every new server."
+            >
+              <input name="tags" placeholder="production, toronto" />
+            </Field>
+            <Field label="Expires in days">
+              <input
+                name="days"
+                type="number"
+                min={1}
+                max={365}
+                defaultValue={7}
+                required
+              />
+            </Field>
+            <Field
+              label="Maximum enrolments"
+              hint="Use 0 for unlimited enrolments until expiry or revocation."
+            >
+              <input
+                name="maxUses"
+                type="number"
+                min={0}
+                defaultValue={0}
+                required
+              />
+            </Field>
+            <div className="form-actions">
+              <button
+                type="button"
+                onClick={() => setCreate(false)}
+                disabled={busy}
+              >
+                Cancel
+              </button>
+              <button className="primary" disabled={busy}>
+                {busy ? "Creating…" : "Create key"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {secret && (
+        <Modal title="Save your onboarding key" onClose={() => setSecret("")}>
+          <p>
+            This key is shown once. Store it securely and place it in{" "}
+            <code>/etc/wemanageit/enrollment.key</code> on each host, readable
+            only by the agent service user.
+          </p>
+          <Field label="Onboarding key">
+            <textarea readOnly rows={2} value={secret} spellCheck={false} />
+          </Field>
+          <p>
+            Install the Linux agent using <code>docs/AGENT-SETUP.md</code> in
+            the repository, then start it with your Core HTTPS address. The host
+            needs Docker Engine and the Compose plugin.
+          </p>
+          <p>
+            After enrolment, the agent uses its own certificate. Keep its
+            identity file across restarts.
+          </p>
+          <button className="primary" onClick={() => setSecret("")}>
+            I saved the key
+          </button>
+        </Modal>
+      )}
+      {edit && (
+        <Modal title="Edit server" onClose={() => !busy && setEdit(null)}>
+          <form onSubmit={save}>
+            <ErrorBox error={error} />
+            <Field label="Server name">
+              <input
+                name="name"
+                defaultValue={edit.name}
+                required
+                maxLength={80}
+              />
+            </Field>
+            <Field label="Tags" hint="Separate tags with commas.">
+              <input name="tags" defaultValue={edit.tags.join(", ")} />
+            </Field>
+            <div className="form-actions">
+              <button
+                type="button"
+                onClick={() => setEdit(null)}
+                disabled={busy}
+              >
+                Cancel
+              </button>
+              <button className="primary" disabled={busy}>
+                Save server
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {revoke && (
+        <Modal
+          title={"Revoke " + revoke.name + "?"}
+          onClose={() => !busy && setRevoke(null)}
+        >
+          <ErrorBox error={error} />
+          <p>
+            {revoke.kind === "server"
+              ? "This disconnects the server and cancels its active agent requests. Existing workloads keep running. Reconnecting requires a new enrolment; this cannot be undone."
+              : "This key will no longer enrol new servers. Servers already enrolled keep their own identities and stay connected."}
+          </p>
+          <div className="form-actions">
+            <button disabled={busy} onClick={() => setRevoke(null)}>
+              Cancel
+            </button>
+            <button className="danger" disabled={busy} onClick={confirmRevoke}>
+              Revoke {revoke.kind}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}

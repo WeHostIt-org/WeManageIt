@@ -32,11 +32,15 @@ export function EnvironmentForm({
     setError("");
     try {
       await api(
-        existing ? "/environments/" + existing.id : "/environments",
+        existing
+          ? (existing.endpoint.startsWith("agent://")
+              ? "/agents/"
+              : "/environments/") + existing.id
+          : "/environments",
         existing ? "PUT" : "POST",
         {
           name: f.get("name"),
-          endpoint,
+          ...(endpoint.startsWith("agent://") ? {} : { endpoint }),
           tags: String(f.get("tags"))
             .split(",")
             .map((x) => x.trim())
@@ -78,9 +82,14 @@ export function EnvironmentForm({
         </Field>
         <Field
           label="Docker endpoint"
-          hint="Use the mounted local socket or an HTTPS Docker API secured with client certificates."
+          hint={
+            endpoint.startsWith("agent://")
+              ? "Managed by an outbound agent. Connection identity cannot be changed."
+              : "Use the mounted local socket or an HTTPS Docker API secured with client certificates."
+          }
         >
           <input
+            disabled={endpoint.startsWith("agent://")}
             value={endpoint}
             onChange={(e) => setEndpoint(e.target.value)}
             required

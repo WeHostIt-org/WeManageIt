@@ -53,3 +53,14 @@ web-build:
     - npm run build
   artifacts:
     paths: [web/dist/]
+
+agent-build:
+  stage: build
+  image: golang:1.26
+  script:
+    - mkdir -p dist/agents
+    - CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/agents/wemanageit-agent-linux-amd64 ./cmd/agent
+    - CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o dist/agents/wemanageit-agent-linux-arm64 ./cmd/agent
+    - cd dist/agents && sha256sum wemanageit-agent-* > SHA256SUMS
+  artifacts:
+    paths: [dist/agents/]

@@ -227,7 +227,7 @@ func (m *Module) queueContainer(w http.ResponseWriter, r *http.Request, replace 
 			platform.Error(w, 400, "Confirm replacement and provide the reviewed revision")
 			return
 		}
-		e, err := NewEngine(r.Context(), env, tls)
+		e, err := NewEngine(r.Context(), env, tls, m.agentTransport())
 		if err != nil {
 			platform.Error(w, 502, err.Error())
 			return
@@ -397,7 +397,7 @@ func (m *Module) executeContainer(ctx context.Context, raw json.RawMessage, out 
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-	e, err := NewEngine(ctx, in.Environment, in.TLS)
+	e, err := NewEngine(ctx, in.Environment, in.TLS, m.agentTransport())
 	if err != nil {
 		return err
 	}

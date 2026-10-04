@@ -41,7 +41,7 @@ func (m *Module) engine(w http.ResponseWriter, r *http.Request) *Engine {
 		platform.Error(w, 404, "Environment unavailable")
 		return nil
 	}
-	engine, err := NewEngine(r.Context(), e, c)
+	engine, err := NewEngine(r.Context(), e, c, m.agentTransport())
 	if err != nil {
 		platform.Error(w, 502, err.Error())
 		return nil
@@ -138,7 +138,7 @@ func (m *Module) action(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "A container deployment is queued or running on this engine")
 		return
 	}
-	e, err := NewEngine(r.Context(), env, credentials)
+	e, err := NewEngine(r.Context(), env, credentials, m.agentTransport())
 	if err != nil {
 		platform.Error(w, 502, err.Error())
 		return

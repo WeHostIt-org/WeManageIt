@@ -35,10 +35,12 @@ import Stacks from "./modules/stacks/Stacks";
 import Settings from "./modules/settings/Settings";
 import Audit from "./modules/settings/Audit";
 import GitIntegration from "./modules/git/GitIntegration";
+import Servers from "./modules/agents/Servers";
 import Executions from "./modules/jobs/Executions";
 type Page =
   | "Overview"
   | "Environments"
+  | "Servers"
   | "Containers"
   | "Compose stacks"
   | "Git repositories"
@@ -195,6 +197,7 @@ export default function App() {
   const nav: [Page, typeof Server][] = [
     ["Overview", LayoutDashboard],
     ["Environments", Server],
+    ["Servers", Server],
     ["Containers", Box],
     ...(admin
       ? [
@@ -528,6 +531,9 @@ export default function App() {
             <Settings settings={settings} onSaved={setSettings} user={user} />
           )}
           {page === "Executions" && admin && <Executions />}
+          {page === "Servers" && (
+            <Servers admin={admin} onChanged={refresh} onSelect={containers} />
+          )}
           {page === "Git repositories" && admin && (
             <GitIntegration environments={environments} />
           )}

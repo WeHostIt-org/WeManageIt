@@ -1,0 +1,350 @@
+package agents
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
+
+	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/platform"
+)
+
+type pending struct {
+	agent     string
+	task      agentprotocol.Task
+	ctx       context.Context
+	cancel    context.CancelFunc
+	delivered bool
+	results   chan agentprotocol.Result
+	sequence  int
+	resultMu  sync.Mutex
+}
+
+func (m *Module) authenticate(r *http.Request, body []byte) (string, error) {
+	invalid := errors.New("Invalid or revoked agent identity")
+	timestamp, err := strconv.ParseInt(r.Header.Get("X-WMI-Time"), 10, 64)
+	if err != nil || time.Since(time.Unix(timestamp, 0)) > 2*time.Minute || time.Until(time.Unix(timestamp, 0)) > 2*time.Minute {
+		return "", invalid
+	}
+	nonce := r.Header.Get("X-WMI-Nonce")
+	if len(nonce) != 32 {
+		return "", invalid
+	}
+	der, err := base64.StdEncoding.DecodeString(r.Header.Get("X-WMI-Certificate"))
+	if err != nil {
+		return "", invalid
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		return "", invalid
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(m.ca)
+	if _, err = cert.Verify(x509.VerifyOptions{Roots: roots, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}); err != nil {
+		return "", invalid
+	}
+	pub, ok := cert.PublicKey.(ed25519.PublicKey)
+	if !ok {
+		return "", invalid
+	}
+	signature, err := base64.StdEncoding.DecodeString(r.Header.Get("X-WMI-Signature"))
+	if err != nil || !ed25519.Verify(pub, agentprotocol.Message(r, body), signature) {
+		return "", invalid
+	}
+	var id string
+	err = m.DB.QueryRow(r.Context(), `SELECT a.id FROM agents a JOIN agent_certificates c ON c.agent_id=a.id WHERE c.serial=$1 AND a.id::text=$2 AND NOT a.revoked AND c.expires_at>now()`, cert.SerialNumber.String(), cert.Subject.CommonName).Scan(&id)
+	if err != nil {
+		return "", invalid
+	}
+	// Keep replay protection across Core restarts. A nonce is consumed only after
+	// the certificate and signature have been verified.
+	_, err = m.DB.Exec(r.Context(), `INSERT INTO agent_nonces VALUES($1,now()+interval '5 minutes')`, nonce)
+	if err != nil {
+		return "", invalid
+	}
+	_, _ = m.DB.Exec(r.Context(), `DELETE FROM agent_nonces WHERE expires_at<now()`)
+	_, err = m.DB.Exec(r.Context(), `UPDATE agents SET last_seen=now() WHERE id=$1 AND NOT revoked`, id)
+	if err != nil {
+		return "", invalid
+	}
+	return id, nil
+}
+func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 512<<10))
+	if err != nil {
+		platform.Error(w, 413, "Agent request too large")
+		return
+	}
+	id, err := m.authenticate(r, body)
+	if err != nil {
+		platform.Error(w, 401, err.Error())
+		return
+	}
+	switch r.PathValue("action") {
+	case "poll":
+		m.poll(w, r, id)
+	case "result":
+		var result agentprotocol.Result
+		if json.Unmarshal(body, &result) != nil || len(result.Body) > 256<<10 {
+			platform.Error(w, 400, "Invalid result")
+			return
+		}
+		m.result(w, r, id, result)
+	case "lease":
+		var in struct{ ID string }
+		if json.Unmarshal(body, &in) != nil {
+			platform.Error(w, 400, "Invalid lease")
+			return
+		}
+		m.mu.Lock()
+		p := m.tasks[in.ID]
+		valid := p != nil && p.agent == id && p.ctx.Err() == nil
+		m.mu.Unlock()
+		if !valid {
+			platform.Error(w, 410, "Operation is no longer active")
+			return
+		}
+		platform.JSON(w, 200, map[string]bool{"ok": true})
+	case "renew":
+		var in struct{ CSR string }
+		if json.Unmarshal(body, &in) != nil {
+			platform.Error(w, 400, "Invalid renewal")
+			return
+		}
+		m.renew(w, r, id, in.CSR)
+	default:
+		platform.Error(w, 404, "Unknown agent operation")
+	}
+}
+func (m *Module) renew(w http.ResponseWriter, r *http.Request, id, csr string) {
+	cert, serial, expiry, err := m.issue(id, csr)
+	if err != nil {
+		platform.Error(w, 400, "Invalid certificate request")
+		return
+	}
+	tx, err := m.DB.Begin(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Renewal unavailable")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	var active bool
+	if err = tx.QueryRow(r.Context(), `SELECT NOT revoked FROM agents WHERE id=$1 FOR UPDATE`, id).Scan(&active); err != nil || !active {
+		platform.Error(w, 401, "Server revoked")
+		return
+	}
+	// Old credentials overlap for 15 minutes so an interrupted renewal can retry.
+	if _, err = tx.Exec(r.Context(), `UPDATE agent_certificates SET expires_at=LEAST(expires_at,now()+interval '15 minutes') WHERE agent_id=$1`, id); err != nil {
+		platform.Error(w, 500, "Renewal unavailable")
+		return
+	}
+	if _, err = tx.Exec(r.Context(), `INSERT INTO agent_certificates VALUES($1,$2,$3)`, serial, id, expiry); err != nil {
+		platform.Error(w, 500, "Renewal unavailable")
+		return
+	}
+	if err = tx.Commit(r.Context()); err != nil {
+		platform.Error(w, 500, "Renewal unavailable")
+		return
+	}
+	platform.JSON(w, 200, agentprotocol.Identity{ID: id, Certificate: cert})
+}
+func (m *Module) poll(w http.ResponseWriter, r *http.Request, id string) {
+	timeout := time.NewTimer(20 * time.Second)
+	defer timeout.Stop()
+	tick := time.NewTicker(150 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		m.mu.Lock()
+		var task *agentprotocol.Task
+		for _, p := range m.tasks {
+			if p.agent == id && !p.delivered && p.ctx.Err() == nil {
+				p.delivered = true
+				t := p.task
+				task = &t
+				break
+			}
+		}
+		m.mu.Unlock()
+		if task != nil {
+			platform.JSON(w, 200, task)
+			return
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-timeout.C:
+			w.WriteHeader(204)
+			return
+		case <-tick.C:
+		}
+	}
+}
+func (m *Module) result(w http.ResponseWriter, r *http.Request, id string, result agentprotocol.Result) {
+	m.mu.Lock()
+	p := m.tasks[result.ID]
+	m.mu.Unlock()
+	if p == nil || p.agent != id {
+		platform.Error(w, 410, "Operation is no longer active")
+		return
+	}
+	p.resultMu.Lock()
+	defer p.resultMu.Unlock()
+	if result.Sequence != p.sequence {
+		platform.Error(w, 409, "Unexpected result sequence")
+		return
+	}
+	if result.Sequence == 0 && (result.Status < 100 || result.Status > 599) {
+		platform.Error(w, 400, "Invalid response status")
+		return
+	}
+	select {
+	case p.results <- result:
+		p.sequence++
+		platform.JSON(w, 200, map[string]bool{"ok": true})
+	case <-p.ctx.Done():
+		platform.Error(w, 410, "Operation canceled")
+	case <-r.Context().Done():
+	}
+}
+func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) (*pending, error) {
+	m.controlMu.Lock()
+	defer m.controlMu.Unlock()
+	var online bool
+	if err := m.DB.QueryRow(ctx, `SELECT NOT revoked AND last_seen>now()-interval '60 seconds' FROM agents WHERE id=$1`, id).Scan(&online); err != nil || !online {
+		return nil, errors.New("Server is offline or revoked")
+	}
+	deadline := time.Now().Add(2 * time.Hour)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	ctx, cancel := context.WithDeadline(ctx, deadline)
+	task.ID = platform.ID()
+	task.Deadline = deadline
+	p := &pending{agent: id, task: task, ctx: ctx, cancel: cancel, results: make(chan agentprotocol.Result)}
+	m.mu.Lock()
+	count := 0
+	for _, other := range m.tasks {
+		if other.agent == id {
+			count++
+		}
+	}
+	if count >= 16 {
+		m.mu.Unlock()
+		cancel()
+		return nil, errors.New("Server operation queue is full")
+	}
+	m.tasks[task.ID] = p
+	m.mu.Unlock()
+	go func() {
+		ticker := time.NewTicker(10 * time.Second)
+		defer ticker.Stop()
+		defer cancel()
+		for ctx.Err() == nil {
+			select {
+			case <-ctx.Done():
+			case <-ticker.C:
+				check, stop := context.WithTimeout(ctx, 5*time.Second)
+				var alive bool
+				err := m.DB.QueryRow(check, `SELECT NOT revoked AND last_seen>now()-interval '60 seconds' FROM agents WHERE id=$1`, id).Scan(&alive)
+				stop()
+				if err != nil || !alive {
+					cancel()
+				}
+			}
+		}
+		m.mu.Lock()
+		delete(m.tasks, task.ID)
+		m.mu.Unlock()
+	}()
+	return p, nil
+}
+
+type streamBody struct {
+	*io.PipeReader
+	cancel context.CancelFunc
+}
+
+func (b *streamBody) Close() error { b.cancel(); return b.PipeReader.Close() }
+func (m *Module) stream(ctx context.Context, id string, task agentprotocol.Task) (*http.Response, error) {
+	p, err := m.start(ctx, id, task)
+	if err != nil {
+		return nil, err
+	}
+	var first agentprotocol.Result
+	select {
+	case first = <-p.results:
+	case <-p.ctx.Done():
+		p.cancel()
+		return nil, p.ctx.Err()
+	}
+	if first.Error != "" {
+		p.cancel()
+		return nil, errors.New(first.Error)
+	}
+	reader, writer := io.Pipe()
+	go func() {
+		defer p.cancel()
+		defer writer.Close()
+		result := first
+		for {
+			if result.Error != "" {
+				writer.CloseWithError(errors.New(result.Error))
+				return
+			}
+			if len(result.Body) > 0 {
+				if _, err := writer.Write(result.Body); err != nil {
+					return
+				}
+			}
+			if result.Done {
+				return
+			}
+			select {
+			case result = <-p.results:
+			case <-p.ctx.Done():
+				writer.CloseWithError(p.ctx.Err())
+				return
+			}
+		}
+	}()
+	// Closing the request also unblocks an unread pipe when the caller times out.
+	go func() { <-p.ctx.Done(); writer.CloseWithError(p.ctx.Err()) }()
+	return &http.Response{StatusCode: first.Status, Header: first.Header, Body: &streamBody{reader, p.cancel}, ContentLength: -1}, nil
+}
+func (m *Module) RoundTrip(r *http.Request) (*http.Response, error) {
+	var body []byte
+	var err error
+	if r.Body != nil {
+		defer r.Body.Close()
+		body, err = io.ReadAll(io.LimitReader(r.Body, (2<<20)+1))
+		if err != nil {
+			return nil, err
+		}
+		if len(body) > 2<<20 {
+			return nil, errors.New("Agent operation body too large")
+		}
+	}
+	headers := http.Header{}
+	headers.Set("Content-Type", r.Header.Get("Content-Type"))
+	return m.stream(r.Context(), r.URL.Host, agentprotocol.Task{Kind: "docker", Method: r.Method, Path: r.URL.RequestURI(), Header: headers, Body: body})
+}
+func (m *Module) Compose(ctx context.Context, id, action, project, definition string, out io.Writer) error {
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: "compose", Action: action, Project: project, Definition: definition})
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	_, err = io.Copy(out, response.Body)
+	return err
+}
+
+var _ http.RoundTripper = (*Module)(nil)
