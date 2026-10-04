@@ -20,6 +20,7 @@ import {
   Workflow,
   X,
   Code2,
+  Cpu,
 } from "lucide-react";
 import {
   api,
@@ -42,6 +43,7 @@ import Audit from "./modules/settings/Audit";
 import GitIntegration from "./modules/git/GitIntegration";
 import ResourceSyncs from "./modules/gitops/ResourceSyncs";
 import Servers from "./modules/agents/Servers";
+import Hosts from "./modules/hosts/Hosts";
 import Executions from "./modules/jobs/Executions";
 import Procedures from "./modules/procedures/Procedures";
 import Schedules from "./modules/schedules/Schedules";
@@ -50,6 +52,7 @@ type Page =
   | "Overview"
   | "Environments"
   | "Servers"
+  | "Hosts"
   | "Containers"
   | "Compose stacks"
   | "Git repositories"
@@ -213,6 +216,7 @@ export default function App() {
     ["Overview", LayoutDashboard],
     ["Environments", Server],
     ["Servers", Server],
+    ["Hosts", Cpu],
     ["Security", ShieldCheck],
     ["API", Code2],
     ["Containers", Box],
@@ -555,6 +559,14 @@ export default function App() {
           {page === "API" && <APIExplorer />}
           {page === "Servers" && (
             <Servers admin={admin} onChanged={refresh} onSelect={containers} />
+          )}
+          {page === "Hosts" && (
+            <Hosts
+              environments={environments}
+              selected={selected}
+              onSelect={setSelected}
+              admin={admin}
+            />
           )}
           {page === "Git repositories" && admin && (
             <GitIntegration environments={environments} />

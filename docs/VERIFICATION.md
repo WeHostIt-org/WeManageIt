@@ -69,3 +69,14 @@ These tests use disposable databases, local Git repositories and API/Compose fix
 - Validation: `go test ./...` against PostgreSQL 18, `go vet ./...`, `gofmt`, TypeScript/Vite production build.
 - Fixed while verifying: the jobs dispatcher returned `context canceled` as an error when stopped mid-poll, intermittently failing `TestWorkspaceLifecycle` (about one run in three on the base commit). Stopping is now a clean exit. Unchanged and pre-existing: `TestConcurrencyPauseAndSingleDispatcher` fails when repeated with `-count>1` in one process; single runs pass.
 - Not verified: Compose deployments and container replacement on a live Docker engine or agent from a resource sync (the browser walkthrough used `deploy = false` stacks), and live provider (GitHub/GitLab) fetches of older reviewed commits.
+
+## Host management — 2026-10-04
+
+- Complete Go suite with `-race` and `go vet ./...` passed on Linux (golang:1.26) against disposable PostgreSQL 18 schemas, and the Linux arm64 agent cross-build passed. The Windows native suite and server build also passed; the PCI fixture test is skipped there because Windows file names cannot contain PCI address colons.
+- `internal/hostinfo`: fake sysfs PCI trees with `pci.ids` name resolution and class names, disk filtering (loop/device-mapper excluded), WWID/serial, partitions, directory ordering, traversal and symlink-escape refusal through `os.Root`, 8 MiB download limit and path validation.
+- `internal/agent`: the `-host-root` gate, absolute-root validation and a real host listing/404 over the signed outbound transport through Core.
+- `internal/modules/hosts` (PostgreSQL): `/info`/`/version`/`/plugins` parsing, the per-environment switch (off by default, agent-only, applied to the next request), admin-only enforcement before any agent call, path canonicalisation, agent error pass-through, older-agent upgrade message, `host.enable`/`host.disable`/`host.download` audit records and environment deletion cascade.
+- OpenAPI route coverage and export freshness passed (107 operations); Swagger Parser validated the regenerated document.
+- `web/tests/hosts.mjs` passed in headless Edge. It checked real Core details from a mutual-TLS Docker API fixture, direct-connection refusal, enable confirmation, filesystem navigation, symlink targets, download, permission errors, PCI devices, disks, disable, viewer UI/API restrictions and 390px mobile layout without horizontal overflow. Agent responses in this test are Playwright UI fixtures. Screenshots `hosts.png` and `hosts-mobile.png` were visually reviewed.
+- `web/tests/smoke.mjs` stops at "Authentication policy saved." on this branch and on the pre-rebase base commit (9a3dc67); this pre-existing failure is outside the module and was not investigated further.
+- Not verified: a real Linux host with `-host-root /`, physical PCI/disk inventories, systemd `ProtectHome` behaviour and an actual older-agent upgrade. These are tracked as HM-LIVE.

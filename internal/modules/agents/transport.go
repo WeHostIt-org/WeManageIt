@@ -349,6 +349,12 @@ func (m *Module) Compose(ctx context.Context, id, action, project, definition st
 
 var _ http.RoundTripper = (*Module)(nil)
 
+// Host requests read-only host information. The agent replies with a JSON body
+// and an HTTP status; agents predating host management reject the task kind.
+func (m *Module) Host(ctx context.Context, id, action, path string) (*http.Response, error) {
+	return m.stream(ctx, id, agentprotocol.Task{Kind: "host", Action: action, Path: path})
+}
+
 func (m *Module) ComposeV2(ctx context.Context, id, action, project, definition string, options []byte, out io.Writer) error {
 	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: "compose-v2", Action: action, Project: project, Definition: definition, Body: options})
 	if err != nil {

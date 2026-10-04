@@ -16,6 +16,7 @@ import (
 	"wemanageit/internal/modules/environments"
 	gitmodule "wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/gitops"
+	"wemanageit/internal/modules/hosts"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/schedules"
@@ -56,9 +57,15 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	env.AgentTransport = agentModule
 	env.AgentCompose = agentModule.Compose
 	env.AgentComposeV2 = agentModule.ComposeV2
+	env.AgentHost = agentModule.Host
 	env.Register(private)
 	containerModule := &containers.Module{DB: db, Environments: env, Jobs: queue}
 	containerModule.Register(private)
+	hostModule, err := hosts.New(migrationCtx, db, env)
+	if err != nil {
+		return nil, err
+	}
+	hostModule.Register(private)
 	stackModule := &stacks.Module{DB: db, Vault: vault, Environments: env, Jobs: queue}
 	stackModule.Register(private)
 	gitModule, err := gitmodule.New(migrationCtx, db, vault, queue, env, stackModule)

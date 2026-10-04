@@ -23,6 +23,10 @@ JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Re
 | GET /environments/{id}/containers/{container}/logs | Operator/admin | Last 500 log lines |
 | GET /environments/{id}/containers/{container}/inspect | Admin | Raw inspection; may expose secrets |
 | POST /environments/{id}/images/pull | Admin | Queue public image pull; 202 Job + Location |
+| GET /environments/{id}/host | Any user | Host/engine details, plugins and host-management status |
+| PUT /environments/{id}/host/settings | Admin | Enable/disable host management (agent servers only) |
+| GET /environments/{id}/host/devices, /host/disks | Admin | PCI devices and physical disks; requires host management |
+| GET /environments/{id}/host/files?path=, /host/files/content?path= | Admin | Read-only directory listing and audited file download (8 MiB); requires host management |
 | GET, POST /stacks | Admin | List/create definitions |
 | PUT /stacks/{id} | Admin | Change definition; name/environment are immutable |
 | DELETE /stacks/{id} | Admin | Forget definition, preserving workloads |
