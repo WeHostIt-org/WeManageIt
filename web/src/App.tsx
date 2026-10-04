@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   GitBranch,
   Workflow,
+  CalendarClock,
   LayoutDashboard,
   Server,
   Box,
@@ -42,6 +43,7 @@ import ResourceSyncs from "./modules/gitops/ResourceSyncs";
 import Servers from "./modules/agents/Servers";
 import Executions from "./modules/jobs/Executions";
 import Procedures from "./modules/procedures/Procedures";
+import Schedules from "./modules/schedules/Schedules";
 type Page =
   | "Overview"
   | "Environments"
@@ -545,6 +547,7 @@ export default function App() {
           )}
           {page === "Executions" && admin && <Executions />}
           {page === "Procedures" && admin && <Procedures />}
+          {page === "Schedules" && admin && <Schedules />}
           {page === "Security" && <Security user={user} />}
           {page === "Servers" && (
             <Servers admin={admin} onChanged={refresh} onSelect={containers} />

@@ -17,6 +17,7 @@ import (
 	"wemanageit/internal/modules/gitops"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/procedures"
+	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/platform"
@@ -24,8 +25,9 @@ import (
 
 type App struct {
 	http.Handler
-	Jobs *jobs.Module
-	Auth *auth.Module
+	Jobs      *jobs.Module
+	Auth      *auth.Module
+	Schedules *schedules.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -95,7 +97,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

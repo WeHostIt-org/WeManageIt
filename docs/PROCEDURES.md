@@ -4,7 +4,7 @@ Procedures combine existing operations into named, versioned workflows. Administ
 
 ## Actions and targets
 
-Supported actions are `git.sync`, `git.deploy`, `compose.validate`, `compose.deploy`, `compose.start`, `compose.stop`, `compose.down`, and `image.pull` (public images). Git actions retain the Git module's HTTPS, credentials, branch/pin, stale-version and single-file Compose restrictions. Compose and image actions use the existing execution handlers, including agent routing. This module does not implement the separate build, backup, script, registry or scheduling backlogs.
+Supported actions are `git.sync`, `git.deploy`, `compose.validate`, `compose.deploy`, `compose.start`, `compose.stop`, `compose.down`, and `image.pull` (public images). Git actions retain the Git module's HTTPS, credentials, branch/pin, stale-version and single-file Compose restrictions. Compose and image actions use the existing execution handlers, including agent routing. This module does not implement the separate build, backup, script or registry backlogs. Recurring runs are available through the separate [Schedules module](SCHEDULES.md).
 
 Each action selects either explicit resource IDs or a set of environment tags. All tags must match. Stack tags come from their environment; repository tags come from the configured deployment environment. Sync-only repositories without an environment can be selected explicitly. Image pulls target environments and require an image reference. Missing explicit resources or a tag filter matching nothing reject the run instead of silently skipping work.
 
@@ -21,7 +21,7 @@ Examples: pull images across production environments, then deploy saved stacks; 
 - Restart recovery fails interrupted coordinators and running children and cancels their pending children. It never automatically replays those operations. A procedure still pending at restart remains queued and undergoes normal version/authorization checks.
 - Queue pause prevents dispatch of new coordinators and children. Already-running work finishes. A coordinator may queue its next stage while paused; those children wait. The configured execution deadline applies to both the overall procedure (including queue waits between stages) and each child individually.
 
-Limits: 16 stages, 16 action selectors per stage, 64 selectors total, at most 64 expanded operations, and an 8 MiB encrypted-job input limit measured before encryption. Nested procedures, automatic retries, rollback, conditional branches, schedules and arbitrary script execution are not supported.
+Limits: 16 stages, 16 action selectors per stage, 64 selectors total, at most 64 expanded operations, and an 8 MiB encrypted-job input limit measured before encryption. Nested procedures, automatic retries, rollback, conditional branches and arbitrary script execution are not supported.
 
 ## API
 
