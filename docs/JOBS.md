@@ -49,3 +49,7 @@ Actual Docker deployment/image builds and live Compose changes still need a runn
 Container replacement and manual crash-recovery boundaries are documented in [CONTAINERS.md](CONTAINERS.md).
 
 Git sync/deploy jobs use repository-ID locks for sync-only repositories or the shared Compose endpoint/project lock for deployment targets. Git settings are version-checked before and after fetching. Provider webhook deduplication commits atomically with queue insertion. See [GIT.md](GIT.md).
+
+## Resource leases
+
+A running handler can hold additional resource keys with `Jobs.Lease`, for example each Compose project a resource sync deploys. A lease is refused while another job is pending or running for that key or holds a lease on it; while it is held, submissions for that key return 409. Lease grants and job submission take the same per-resource PostgreSQL advisory transaction lock, so they cannot interleave. Leases end with `Release` or when the job reaches a terminal state, and startup recovery clears leases left by an earlier process. Leases are stored in `job_leases` (jobs migration version 2).

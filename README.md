@@ -37,19 +37,20 @@ The app listens on localhost by default. To share it with other people, use an H
 - Saved and encrypted Compose definitions; validate, deploy, start, stop, tear down, and forget definitions.
 - Persistent Jobs & Executions: queued Compose operations and image pulls, encrypted live output, history, cancellation, resource locks, restart recovery, and browser-managed worker settings.
 - Git integration: multiple HTTPS repositories/accounts/server addresses, encrypted tokens/custom CA trust, branches and commit pins, queued sync and single-file Compose deployment, authenticated push webhooks and optional automatic deployment. See [Git integration](docs/GIT.md).
+- Resource syncs (declarative configuration / GitOps): repositories, Compose stacks and container deployments defined in TOML in Git, a reviewed plan with per-resource diffs, ordered cross-server apply using `after`, source repositories synced before dependent stacks, deploy-on-change, ownership and optional pruning, TOML export and a JSON Schema for editors. See [Resource syncs](docs/GITOPS.md).
 - Workspace name, refresh interval, and container-removal setting in the UI.
 - Activity history for successful configuration changes and recorded engine/Compose operations.
 - Docker deployment, MIT license, modular feature directories, GitLab CI.
 
 ## Deliberate first-release boundaries
 
-This is an early implementation for evaluation on non-critical environments. Kubernetes, Swarm, Podman-specific compatibility, host metric history, private registry credentials, terminals, broader GitOps reconciliation, builds, schedules, SSO/MFA, backups, granular resource permissions, and the broader requirements remain planned. A compatible Docker API does not establish Podman support.
+This is an early implementation for evaluation on non-critical environments. Kubernetes, Swarm, Podman-specific compatibility, host metric history, private registry credentials, terminals, automatic/scheduled GitOps reconciliation and drift detection, builds, schedules, SSO/MFA, backups, granular resource permissions, and the broader requirements remain planned. A compatible Docker API does not establish Podman support.
 
 All environments are visible to all workspace users. Only administrators create workloads or change configuration; operators may operate existing containers and read logs; viewers see inventory and health. Inspect data and Compose definitions can contain secrets and are administrator-only. Container inventory can still expose names, image names, ports and labels. There is no per-environment tenancy yet.
 
 Compose operates through the Docker CLI in the application container for direct connections, or on the managed host for agent connections. Use image-based services and named volumes. Relative build contexts, host-side `.env` files, external companion Compose files, interpolation from shared variables, and file-backed secrets are not implemented. Git integration can fetch a single self-contained Compose file. Define values explicitly in the browser editor. Absolute bind paths, if used by an administrator, refer to the managed engine's host. Compose deployments use the entered project name and may adopt existing projects with that name. `down` preserves named volumes. `forget` only deletes the saved definition.
 
-Git sync/deploy, container creation/replacement, Compose operations and image pulls return HTTP 202 with a persistent job ID. They continue after the browser disconnects. Open **Executions** to inspect progress/history, cancel work, pause the queue, configure 1–4 concurrent workers, and set a 1–120 minute execution timeout (default 30). Running jobs keep their original time limit.
+Git sync/deploy, resource sync plan/apply, container creation/replacement, Compose operations and image pulls return HTTP 202 with a persistent job ID. They continue after the browser disconnects. Open **Executions** to inspect progress/history, cancel work, pause the queue, configure 1–4 concurrent workers, and set a 1–120 minute execution timeout (default 30). Running jobs keep their original time limit.
 
 Each job captures an encrypted snapshot of its input and connection credentials. Revoking/deleting an agent environment invalidates agent access, including accepted job snapshots. For direct connections, editing or forgetting a saved definition/environment does not modify or cancel an accepted job; cancel it explicitly in Executions. Git jobs additionally reject repository settings changed before or during fetch; deployments already underway may finish. A database-enforced lock rejects another pending/running job for the same Compose endpoint/project or image endpoint/reference. Container deployments lock the whole endpoint against another container deployment or direct lifecycle/removal action. Compose jobs, external Docker clients and endpoint aliases are outside that container lock scope.
 
@@ -101,7 +102,9 @@ internal/modules/auth/       Setup, sessions, roles, users, passwords
 internal/modules/environments/  Connections and encrypted TLS credentials
 internal/modules/containers/    Docker API, lifecycle, image pulls, logs
 internal/modules/stacks/        Encrypted definitions and Compose execution
-internal/modules/jobs/          Durable queue, workers, history, cancellation, migrations
+internal/modules/jobs/          Durable queue, workers, history, cancellation, resource leases, migrations
+internal/modules/git/           Git accounts, repositories, isolated fetches, webhooks
+internal/modules/gitops/        Resource syncs: TOML definitions, plans, ordered apply, JSON Schema
 internal/modules/settings/      Workspace settings and activity history
 web/src/modules/             Corresponding feature UI
 web/src/components/          Shared accessible UI components

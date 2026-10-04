@@ -1550,3 +1550,71 @@ td.mono {
     flex-basis: 100%;
   }
 }
+.plan-meta {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  gap: 8px 12px;
+  font-size: 13px;
+  margin: 0 0 18px;
+}
+.plan-meta dt {
+  color: var(--muted);
+}
+.plan-meta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.plan-steps {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 18px;
+  display: grid;
+  gap: 10px;
+}
+.plan-step {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13px;
+}
+.plan-step.unchanged,
+.plan-step.retain {
+  opacity: 0.72;
+}
+.plan-step p {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+.plan-step-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.plan-step-heading strong {
+  overflow-wrap: anywhere;
+}
+.plan-step small {
+  color: var(--muted);
+}
+.plan-step details {
+  margin-top: 8px;
+}
+.plan-diff {
+  background: #f7f8f4;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 10px 12px;
+  font-size: 12px;
+  max-height: 320px;
+  overflow: auto;
+  margin: 8px 0 0;
+}
+.plan-diff .add {
+  background: #e7f2e9;
+  color: #2f6e44;
+}
+.plan-diff .del {
+  background: #fbece8;
+  color: #a55143;
+}

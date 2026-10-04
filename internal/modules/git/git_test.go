@@ -368,6 +368,45 @@ func TestRealGitHTTPSFetch(t *testing.T) {
 	if _, _, err = fetchRepository(ctx, repo, cred); err == nil {
 		t.Fatal("missing file accepted")
 	}
+
+	// Resource syncs list and read several files, and re-fetch a reviewed commit after the branch moves.
+	_ = os.MkdirAll(filepath.Join(source, "resources", "nested"), 0700)
+	_ = os.WriteFile(filepath.Join(source, "resources", "a.toml"), []byte("[[stack]]\n"), 0600)
+	_ = os.WriteFile(filepath.Join(source, "resources", "nested", "b.toml"), []byte("[[deployment]]\n"), 0600)
+	run("add", ".")
+	blob := run("hash-object", "-w", "compose.yaml")
+	run("update-index", "--add", "--cacheinfo", "120000,"+blob+",resources/link.toml")
+	run("commit", "-m", "resources")
+	reviewed := run("rev-parse", "HEAD")
+	_ = os.WriteFile(filepath.Join(source, "resources", "a.toml"), []byte("[[stack]] # newer\n"), 0600)
+	run("commit", "-am", "newer")
+	run("push", bare, "main")
+	tree, err := OpenTree(ctx, repo, cred, reviewed)
+	if err != nil {
+		t.Fatal("reviewed commit not fetchable after the branch moved: ", err)
+	}
+	defer tree.Close()
+	listed, err := tree.List("resources")
+	if err != nil || strings.Join(listed, ",") != "resources/a.toml,resources/nested/b.toml" {
+		t.Fatal("tree listing", listed, err)
+	}
+	if content, err := tree.Read("resources/a.toml"); err != nil || content != "[[stack]]\n" || tree.Commit() != reviewed {
+		t.Fatal("reviewed content", content, err)
+	}
+	if _, err = tree.Read("resources/link.toml"); err == nil {
+		t.Fatal("symlink read")
+	}
+	for _, bad := range []string{"../x", "-x", "/etc/passwd", "a//b"} {
+		if _, err = tree.Read(bad); err == nil {
+			t.Fatal("unsafe path accepted", bad)
+		}
+		if _, err = tree.List(bad); err == nil {
+			t.Fatal("unsafe directory accepted", bad)
+		}
+	}
+	if root, err := tree.List("."); err != nil || strings.Join(root, ",") != "compose.yaml,resources/a.toml,resources/nested/b.toml" {
+		t.Fatal("root listing", root, err)
+	}
 }
 func TestGitCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
