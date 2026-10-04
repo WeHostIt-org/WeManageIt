@@ -58,31 +58,14 @@ These tests use disposable databases, local Git repositories and API/Compose fix
 - Validation: `go test ./...` with PostgreSQL, `go vet ./...`, TypeScript/Vite production build and Linux amd64/arm64 agent cross-compilation. Race checks remain configured in Linux CI; this Windows environment lacks a race-compatible C compiler.
 - Not verified: live Linux systemd installation, Docker/Compose/Git execution on real hosts, NAT/proxy interruption, timed leaf renewal, long-term/root CA migration, Podman compatibility. These remain explicit checklist acceptance gates.
 
-## Authentication and enterprise sign-in — 2026-10-01
+## Resource syncs module — 2026-10-01
 
-All Go tests passed against disposable PostgreSQL schemas; go vet and the production frontend build passed. Authentication tests exercise approval/disablement, API-key restrictions/revocation, TOTP replay and recovery, invalidated primary proofs, HTTPS OIDC discovery/token fixtures (PKCE, state, nonce, audience and expiry), and an LDAPS protocol fixture (TLS trust, user bind, escaped filters, explicit linking and snapshot synchronization). Browser smoke passed with a virtual WebAuthn authenticator, TOTP/recovery login, registration approval, account disablement, key revocation, provider configuration and existing module regressions. Authentication desktop/mobile screenshots were visually reviewed. Server and agent cross-builds passed for Linux amd64 and arm64; the Windows server build also passed. The race detector remains a CI check rather than a locally verified result.
-
-Real provider interoperability, actual AD/LDAP deployment and timed synchronization, physical/platform passkeys, HTTPS proxy settings and backup recovery remain deployment acceptance gates. No production-readiness or exhaustive security-audit claim is made. See AUTHENTICATION.md.
-
-## Procedures / workflow automation — 2026-10-03
-
-- Full `go test ./...` passed against an isolated PostgreSQL 18.4 test instance; `go vet ./...` passed.
-- Procedure tests cover parallel operations, sequential stages, single-worker progress, failure barriers, parent/child cancellation, atomic resource conflicts, tag expansion and immutable snapshots, encryption, stale definitions, permissions/revoked owners, restart recovery, Git/Compose shared-lock adapters, webhook signatures/expiry/rotation, and concurrent delivery deduplication.
-- TypeScript and Vite production build passed using `npm run build -- --configLoader runner` (the sandbox blocked esbuild's default config bundling directory traversal).
-- `web/tests/procedures.mjs` passed against the real API in headless Edge: create/edit/reorder, explicit and tag targets, queued runs, cancellation, signed webhook deduplication, secret hiding, reload persistence, deletion, and desktop/390px mobile layout. Screenshots were visually inspected. The queue remained paused; no real engine operations were performed by these browser tests.
-- Native Windows and Linux/amd64 server builds passed. Live multi-host Docker/Compose/Git operations and deployed webhook callers remain PR-LIVE acceptance work; see PROCEDURES.md. Race checks remain a Linux CI responsibility.
-## Scheduled automation — 2026-10-03
-
-- Complete Go test suite passed against a fresh disposable PostgreSQL instance; `go vet ./...` passed. Native Windows and Linux/amd64 server builds passed.
-- Schedule tests cover cron parsing, lists/ranges/steps, IANA timezones, spring/fall DST and leap days; concurrent dispatch, restart persistence, catch-up/skip, queue pause/resume, disabled schedules, overlapping Procedures, revoked/demoted owners, encryption, transactional rollback, stale snapshots, stale edits and administrator-only APIs.
-- TypeScript and Vite production build passed with `npm run build -- --configLoader runner`.
-- `web/tests/schedules.mjs` passed against the real server API in headless Edge: preview validation, creation/editing, enable/disable, history, reload persistence, deletion and desktop/390px mobile layout. Screenshots were visually inspected. Its queue remained paused; it performed no live engine operations.
-- Live scheduled multi-host execution remains SA-LIVE. Race-detector coverage remains configured in Linux CI; no local race-detector or deployed pipeline success is claimed.
-
-## Docker Compose stack management — 2026-10-04
-
-- Full Go test suite passed with disposable PostgreSQL; the final targeted stacks/agent tests and `go vet ./...` passed. Tests cover encrypted settings and shared values, immutable execution snapshots, stale writes/runs, permissions, project locks, import discovery, health summaries, service targeting, command arguments, temporary-file cleanup and the outbound agent v2 protocol.
-- Real Docker Compose 2.29.1 configuration parsing verified multi-file merging and literal environment interpolation without contacting a Docker engine.
-- TypeScript/Vite production build, native Windows server build, Linux amd64 server build and Linux amd64/arm64 agent builds passed.
-- `web/tests/stacks.mjs` passed against the real server API and a local HTTPS Docker fixture in headless Edge: shared secret hiding, file uploads, settings persistence, health display, service-only queued execution/cancellation, project import, host-source restrictions and desktop/mobile layout. Screenshots `compose-stacks.png`, `compose-services.png` and `compose-stacks-mobile.png` were visually reviewed.
-- The host-file working-directory test is Linux-only and was skipped locally on Windows. Live Docker deployment, upgraded Linux agent execution, host-file behavior, cancellation/restart and volume preservation remain CS-LIVE acceptance work. Race checks remain configured in Linux CI. See STACKS.md for reproduction and limitations.
+- Unit tests: strict TOML decoding (unknown keys, duplicates across files, invalid container settings, size limits), defaults, `after` ordering across environments, implicit repository dependencies, unknown/ambiguous/self/cyclic references, JSON Schema ⇄ format parity, line diffs and TOML export round-trips.
+- PostgreSQL integration (`TestResourceSyncLifecycle`): queued plan/apply, ordered execution, a push after review not affecting the applied commit, convergence to an all-unchanged plan, deploy-only-on-change, stale-plan refusal after an out-of-band stack edit, cross-sync ownership conflicts, retain/prune/release, failure reporting without recording the failed definition, repository creation and sync recording, encrypted plans, admin-only routes, protected repository deletion and credential-free export.
+- Jobs lease test: leases refused for resources held by running jobs, submissions rejected while leased, idempotent re-lease, early release and release at completion. Existing jobs/Git suites pass with the lease migration and the refactored Git fetch.
+- Container convergence against a Docker API fixture: create when absent, staged replacement by exact name when present, preserving unmanaged settings.
+- Real HTTPS Git (`git http-backend` with custom CA): directory listing, regular-file reads, symlink and unsafe-path rejection, and fetching a reviewed commit after the branch moved.
+- Browser walkthrough with Edge against the built server, a local HTTPS Git server and PostgreSQL 18: add a sync, plan, review diffs/order, apply (repository created and synced before its stack), converge, push a change, refuse a stale apply, export TOML and the 390 px layout. Screenshots: `screenshots/resource-syncs.png`, `screenshots/resource-sync-plan.png`, `screenshots/resource-syncs-mobile.png`.
+- Validation: `go test ./...` against PostgreSQL 18, `go vet ./...`, `gofmt`, TypeScript/Vite production build.
+- Fixed while verifying: the jobs dispatcher returned `context canceled` as an error when stopped mid-poll, intermittently failing `TestWorkspaceLifecycle` (about one run in three on the base commit). Stopping is now a clean exit. Unchanged and pre-existing: `TestConcurrencyPauseAndSingleDispatcher` fails when repeated with `-count>1` in one process; single runs pass.
+- Not verified: Compose deployments and container replacement on a live Docker engine or agent from a resource sync (the browser walkthrough used `deploy = false` stacks), and live provider (GitHub/GitLab) fetches of older reviewed commits.

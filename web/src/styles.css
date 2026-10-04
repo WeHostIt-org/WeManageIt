@@ -1550,50 +1550,73 @@ td.mono {
     flex-basis: 100%;
   }
 }
-
-.auth-providers {
+.plan-meta {
   display: grid;
-  gap: 0.6rem;
-  margin: 1rem 0;
+  grid-template-columns: 90px 1fr;
+  gap: 8px 12px;
+  font-size: 13px;
+  margin: 0 0 18px;
 }
-.security-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.8rem 0;
-  border-bottom: 1px solid var(--border, #dce1d8);
+.plan-meta dt {
+  color: var(--muted);
+}
+.plan-meta dd {
+  margin: 0;
   overflow-wrap: anywhere;
 }
-.security-row small {
-  display: block;
-  font-size: 0.78rem;
-  color: var(--muted, #647166);
-  margin-top: 0.3rem;
+.plan-steps {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 18px;
+  display: grid;
+  gap: 10px;
 }
-.security-row button {
-  flex-shrink: 0;
-}
-.security-notice {
-  padding: 1rem;
-  background: #eaf1e5;
+.plan-step {
+  border: 1px solid var(--line);
   border-radius: 10px;
-  margin-bottom: 1.5rem;
+  padding: 12px 14px;
+  font-size: 13px;
 }
-.security-list {
-  max-height: 26rem;
-  overflow-y: auto;
+.plan-step.unchanged,
+.plan-step.retain {
+  opacity: 0.72;
 }
-.authentication-admin {
-  margin-top: 2.5rem;
+.plan-step p {
+  margin: 6px 0 0;
+  color: var(--muted);
 }
-.authentication-admin .card-grid {
-  margin-top: 1.5rem;
+.plan-step-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
-@media (max-width: 500px) {
-  .security-row {
-    flex-wrap: wrap;
-  }
+.plan-step-heading strong {
+  overflow-wrap: anywhere;
+}
+.plan-step small {
+  color: var(--muted);
+}
+.plan-step details {
+  margin-top: 8px;
+}
+.plan-diff {
+  background: #f7f8f4;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 10px 12px;
+  font-size: 12px;
+  max-height: 320px;
+  overflow: auto;
+  margin: 8px 0 0;
+}
+.plan-diff .add {
+  background: #e7f2e9;
+  color: #2f6e44;
+}
+.plan-diff .del {
+  background: #fbece8;
+  color: #a55143;
 }
 
 .procedure-intro {
