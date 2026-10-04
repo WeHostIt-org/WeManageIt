@@ -20,14 +20,20 @@ JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Re
 | POST /environments/{id}/containers/{container}/{action} | Operator/admin | start, stop, restart, pause, unpause; remove requires admin + setting |
 | GET /environments/{id}/containers/{container}/logs | Operator/admin | Last 500 log lines |
 | GET /environments/{id}/containers/{container}/inspect | Admin | Raw inspection; may expose secrets |
-| POST /environments/{id}/images/pull | Admin | Public image pull: image reference |
+| POST /environments/{id}/images/pull | Admin | Queue public image pull; 202 Job + Location |
 | GET, POST /stacks | Admin | List/create definitions |
 | PUT /stacks/{id} | Admin | Change definition; name/environment are immutable |
 | DELETE /stacks/{id} | Admin | Forget definition, preserving workloads |
-| POST /stacks/{id}/{action} | Admin | validate, deploy, start, stop, down |
+| POST /stacks/{id}/{action} | Admin | Queue validate, deploy, start, stop, down; 202 Job + Location |
+| GET /jobs | Admin | History, optional state and before cursor; 50 items + nextCursor |
+| GET /jobs/{id} | Admin | Status, timestamps, actor, interrupted/cancel flags, decrypted bounded output |
+| POST /jobs/{id}/cancel | Admin | Cancel pending work or request cancellation of running work; 409 if terminal |
+| GET, PUT /jobs/settings | Admin | concurrency (1–4), timeoutMinutes (1–120), paused |
 | GET /settings | Any user | Workspace settings |
 | PUT /settings | Admin | instanceName, refreshSeconds (5–300), allowContainerRemoval |
 | GET /audit | Admin | Latest 200 recorded events |
+
+Compose and image-pull responses are now asynchronous: HTTP 202 means accepted, not completed. Poll the returned job at `/api/jobs/{id}`. Its state is pending, running, succeeded, failed, or cancelled. A failed job with interrupted=true requires review before retrying. Duplicate active jobs for the same resource return 409. Clients must not blindly retry a submission after a network failure; inspect execution history first.
 
 Errors are `{ "error": "message" }`. Typical statuses: 400 invalid input, 401 unauthenticated, 403 forbidden, 404 unknown resource, 409 conflict, 429 login rate limit, 502 engine/Compose failure. The health probe is `/healthz` and checks database availability.
 

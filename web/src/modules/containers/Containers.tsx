@@ -1,3 +1,4 @@
+import { JobDialog, type Job } from "../jobs/Executions";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   Plus,
@@ -156,6 +157,7 @@ export default function Containers({
       null,
     ),
     [busy, setBusy] = useState(false),
+    [jobId, setJobId] = useState(""),
     [pull, setPull] = useState(false),
     [image, setImage] = useState("");
   const admin = user.role === "admin",
@@ -219,14 +221,15 @@ export default function Containers({
     setBusy(true);
     setError("");
     try {
-      await api("/environments/" + selected + "/images/pull", "POST", {
-        image,
-      });
+      const job = await api<Job>(
+        "/environments/" + selected + "/images/pull",
+        "POST",
+        {
+          image,
+        },
+      );
       setPull(false);
-      setInspect({
-        title: "Image pulled",
-        text: image + " is ready on this engine.",
-      });
+      setJobId(job.id);
     } catch (e) {
       setError(message(e));
       setPull(false);
@@ -244,6 +247,7 @@ export default function Containers({
   );
   return (
     <>
+      {jobId && <JobDialog id={jobId} onClose={() => setJobId("")} />}
       <SectionTitle
         eyebrow="WORKLOADS"
         title="Containers"
@@ -508,7 +512,7 @@ export default function Containers({
           <form onSubmit={pullImage}>
             <Field
               label="Image reference"
-              hint="Public registries only in this release. Large pulls may time out; check the engine before retrying."
+              hint="Public registries only. The pull runs in the background; progress is saved in Executions."
             >
               <input
                 value={image}
@@ -522,7 +526,7 @@ export default function Containers({
                 Cancel
               </button>
               <button className="primary" disabled={busy}>
-                {busy ? "Pulling…" : "Pull image"}
+                {busy ? "Queueing…" : "Pull image"}
               </button>
             </div>
           </form>

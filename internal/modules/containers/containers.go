@@ -9,15 +9,18 @@ import (
 	"strconv"
 	"strings"
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 )
 
 type Module struct {
+	Jobs         *jobs.Module
 	DB           *pgxpool.Pool
 	Environments *environments.Module
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
+	m.Jobs.Handle("image.pull", m.executePull)
 	mux.HandleFunc("POST /api/environments/{id}/images/pull", m.pull)
 	mux.HandleFunc("GET /api/environments/{id}/health", m.health)
 	mux.HandleFunc("GET /api/environments/{id}/containers", m.list)

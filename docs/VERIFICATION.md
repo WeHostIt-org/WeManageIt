@@ -1,8 +1,13 @@
-# Verification — first milestone
+# Verification — Docker foundation and Jobs & Executions
 
 Verified locally on Windows on 2026-09-28. Tests used isolated PostgreSQL 18.4 databases/schemas, a local Go toolchain, Node.js 24, and headless Microsoft Edge. No existing user containers were changed.
 
 ## Passed
+
+- Jobs & Executions: complete local Go test suite and vet; native Windows server build and Linux/amd64 cross-build.
+- Jobs PostgreSQL tests: simultaneous submissions allow one active resource owner, queued/running cancellation, encrypted bounded progress, transactional audits, timeout/shutdown, pending-job recovery, interrupted-job history without replay, request-disconnect independence, permission revocation, queue pause/concurrency, second-dispatcher rejection, settings validation, and cursor pagination.
+- Handler tests: actual subprocess argument handling, temporary Compose-file cleanup and process cancellation; HTTPS Docker fixture streaming progress/cancellation and asynchronous pull success/failure.
+- Browser: queued Compose execution survives a page reload, history is accessible after navigation, pending cancellation works, pause/resume/settings persist, and viewer access to execution history is rejected. Executions screenshot visually reviewed.
 
 - Go build and `go vet ./...`.
 - Docker Compose deployment configuration validation (`docker compose config --quiet`).

@@ -1319,3 +1319,33 @@ td.mono {
     transition: none !important;
   }
 }
+
+.job-settings {
+  margin-bottom: 24px;
+}
+.job-settings summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.job-settings form {
+  margin-top: 24px;
+}
+.job-detail-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 15px;
+}
+.job-times {
+  display: flex;
+  gap: 15px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 12px;
+}
+.job-settings .success {
+  margin-top: 15px;
+}

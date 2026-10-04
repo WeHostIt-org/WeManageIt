@@ -1,6 +1,23 @@
 # Feature acceptance checklist
 
-This preserves every feature from the supplied brief. Checkboxes represent full acceptance, including live-runtime verification, not merely code presence. The first-release implemented subset is described in README.md; unchecked items can be partly implemented. No full-parity claim is made.
+This preserves every feature from the supplied brief. Original WMI checkboxes represent full acceptance, including live-runtime verification, not merely code presence. The implemented subset is described in README.md; unchecked items can be partly implemented. No full-parity claim is made. Additional requested modules have their own scoped acceptance items below.
+
+## Jobs & Executions — completed
+
+Requested foundational module, implemented and verified on 2026-09-28. Evidence: [JOBS.md](JOBS.md), [VERIFICATION.md](VERIFICATION.md), PostgreSQL integration tests, CLI/HTTPS fixtures, and browser smoke tests. These checks cover the execution system; they do not claim live Docker deployment verification or completion of future workflow/agent/build modules.
+
+- [x] JE-001 — Persist jobs and pending/running/succeeded/failed/cancelled states in PostgreSQL.
+- [x] JE-002 — Run accepted work independently of the submitting browser request.
+- [x] JE-003 — Queue Compose validate/deploy/start/stop/down and public image pulls through the execution system.
+- [x] JE-004 — Save bounded encrypted progress output, timestamps, actor, and paginated execution history; show these in the UI.
+- [x] JE-005 — Cancel pending jobs and request cancellation of running handlers, keeping resource locks until finalization.
+- [x] JE-006 — Reject overlapping queued/running operations on the same execution resource with a database-enforced lock.
+- [x] JE-007 — Resume pending work after restart; mark interrupted running work failed, retain saved progress, and never replay it automatically.
+- [x] JE-008 — Enforce administrator access, recheck the submitting account before execution, and audit job transitions transactionally.
+- [x] JE-009 — Configure concurrency, execution deadlines, and queue pause/resume in the UI.
+- [x] JE-010 — Test database races/recovery, permissions, cancellation, handler integration, browser reload persistence, and backward compatibility with existing modules.
+
+- [ ] RELEASE-GATE — Verify the complete deployment against a live Docker engine and real Compose workloads. No Docker daemon was available locally.
 
 
 ## Komodo — comprehensive feature list

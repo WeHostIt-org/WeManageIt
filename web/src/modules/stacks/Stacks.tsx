@@ -1,3 +1,4 @@
+import { JobDialog, type Job } from "../jobs/Executions";
 import { useEffect, useState } from "react";
 import {
   Plus,
@@ -30,6 +31,7 @@ export default function Stacks({
     [definition, setDefinition] = useState(example),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
+    [jobId, setJobId] = useState(""),
     [output, setOutput] = useState(""),
     [confirm, setConfirm] = useState(""),
     [dirty, setDirty] = useState(false);
@@ -82,13 +84,12 @@ export default function Stacks({
         choose();
         await load();
       } else {
-        const result = await api<{ output: string }>(
+        const result = await api<Job>(
           "/stacks/" + selected + "/" + action,
           "POST",
         );
-        setOutput(
-          result.output || "Compose " + action + " completed successfully.",
-        );
+        setOutput("Execution queued. Progress is available in Executions.");
+        setJobId(result.id);
       }
     } catch (e) {
       setError(message(e));
@@ -98,6 +99,7 @@ export default function Stacks({
   }
   return (
     <>
+      {jobId && <JobDialog id={jobId} onClose={() => setJobId("")} />}
       <SectionTitle
         eyebrow="APPLICATIONS"
         title="Compose stacks"
@@ -281,7 +283,7 @@ export default function Stacks({
         >
           <p>
             {confirm === "forget"
-              ? "This removes the saved definition only. Deployed services remain running."
+              ? "This removes the saved definition only. Deployed services remain running. Accepted executions keep their saved configuration; cancel them in Executions first if you do not want them to run."
               : confirm === "down"
                 ? "This removes this project’s containers and networks. Named volumes are preserved."
                 : confirm === "deploy"

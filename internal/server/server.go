@@ -1,21 +1,35 @@
 package server
 
 import (
+	"context"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/platform"
 )
 
-func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) http.Handler {
+type App struct {
+	http.Handler
+	Jobs *jobs.Module
+}
+
+func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
+	migrationCtx, cancelMigration := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancelMigration()
+	queue, err := jobs.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
 	public := http.NewServeMux()
 	private := http.NewServeMux()
 	a := &auth.Module{DB: db, SetupToken: setupToken, SecureCookie: secure}
@@ -23,8 +37,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	a.RegisterUsers(private)
 	env := &environments.Module{DB: db, Vault: vault}
 	env.Register(private)
-	(&containers.Module{DB: db, Environments: env}).Register(private)
-	(&stacks.Module{DB: db, Vault: vault, Environments: env}).Register(private)
+	(&containers.Module{DB: db, Environments: env, Jobs: queue}).Register(private)
+	(&stacks.Module{DB: db, Vault: vault, Environments: env, Jobs: queue}).Register(private)
+	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
 	public.Handle("/api/", a.Protect(private))
 	public.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -52,7 +67,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return Security(public)
+	return &App{Handler: Security(public), Jobs: queue}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
