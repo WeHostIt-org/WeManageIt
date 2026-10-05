@@ -157,10 +157,22 @@ Implemented on 2026-10-04 for the management modules in this checkout. See [API 
 - [x] WMI-0657 — Integrate Portainer into external systems.
 - [x] WMI-0659 — Machine-oriented management integration capabilities.
 
+## Git webhooks / continuous deployment — implementation complete
+
+Implemented on 2026-10-04. See [Git webhooks](WEBHOOKS.md) for supported actions, provider setup, delivery semantics and scope. Builds and scripting Actions remain dependency-blocked below; live acceptance is tracked by WH-LIVE.
+
+- [x] WMI-0137 — Trigger Repo pull through isolated snapshot refresh (no persistent host checkout).
+- [x] WMI-0138 — Trigger Repo clone through initial isolated snapshot fetch (no persistent host checkout).
+- [x] WMI-0141 — Trigger Stack refresh while preserving saved settings; no deployment.
+- [x] WMI-0142 — Trigger Resource Sync apply for the exact reviewed commit and approved plan digest.
+- [x] WMI-0143 — Trigger Resource Sync plan refresh from the pushed commit.
+- [x] WMI-0144 — Trigger Procedures with their normal immutable target snapshots.
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] WH-LIVE — Verify live provider signatures/delivery retries through HTTPS, private repository access, agent-managed stack refresh and real Docker deployment.
 - [ ] API-LIVE — Verify HTTPS/WebSocket proxy upgrades, heartbeat/reconnect, a real external API-key client and live workload completion/cancellation.
 - [ ] RS-LIVE — Apply Resource Sync stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
 - [ ] CS-LIVE — Verify host-file and multi-file stacks on an upgraded Linux agent, shared bindings, service-only actions, import, cancellation/restart and volume preservation.
@@ -298,15 +310,9 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0130 — Execute them via Builder infrastructure.
 - [ ] WMI-0131 — Use repos for arbitrary automation, compilation or binary generation in addition to Docker images.
 
-### Git webhooks / continuous deployment
+### Git webhooks — remaining Build and Action dependencies
 - [ ] WMI-0136 — Trigger image Builds.
-- [ ] WMI-0137 — Trigger Repo pull.
-- [ ] WMI-0138 — Trigger Repo clone.
 - [ ] WMI-0139 — Trigger Repo build.
-- [ ] WMI-0141 — Trigger Stack refresh.
-- [ ] WMI-0142 — Trigger Resource Sync.
-- [ ] WMI-0143 — Trigger Resource Sync refresh.
-- [ ] WMI-0144 — Trigger Procedures.
 - [ ] WMI-0145 — Trigger Actions.
 
 ### Scheduled automation

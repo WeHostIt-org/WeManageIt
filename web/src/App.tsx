@@ -17,7 +17,6 @@ import {
   ShieldCheck,
   Activity,
   Menu,
-  Workflow,
   X,
   Code2,
 } from "lucide-react";
@@ -46,6 +45,7 @@ import Executions from "./modules/jobs/Executions";
 import Procedures from "./modules/procedures/Procedures";
 import Schedules from "./modules/schedules/Schedules";
 import APIExplorer from "./modules/api/APIExplorer";
+import Webhooks from "./modules/webhooks/Webhooks";
 type Page =
   | "Overview"
   | "Environments"
@@ -54,6 +54,10 @@ type Page =
   | "Compose stacks"
   | "Git repositories"
   | "Resource syncs"
+  | "Procedures"
+  | "Schedules"
+  | "API"
+  | "Git webhooks"
   | "Executions"
   | "Activity"
   | "Settings"
@@ -222,6 +226,9 @@ export default function App() {
           ["Executions", History] as [Page, typeof Server],
           ["Git repositories", GitBranch] as [Page, typeof Server],
           ["Resource syncs", Workflow] as [Page, typeof Server],
+          ["Procedures", Workflow] as [Page, typeof Server],
+          ["Schedules", CalendarClock] as [Page, typeof Server],
+          ["Git webhooks", GitBranch] as [Page, typeof Server],
         ]
       : []),
   ];
@@ -551,6 +558,7 @@ export default function App() {
           {page === "Executions" && admin && <Executions />}
           {page === "Procedures" && admin && <Procedures />}
           {page === "Schedules" && admin && <Schedules />}
+          {page === "Git webhooks" && admin && <Webhooks />}
           {page === "Security" && <Security user={user} />}
           {page === "API" && <APIExplorer />}
           {page === "Servers" && (

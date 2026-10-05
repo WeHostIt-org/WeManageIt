@@ -69,3 +69,9 @@ These tests use disposable databases, local Git repositories and API/Compose fix
 - Validation: `go test ./...` against PostgreSQL 18, `go vet ./...`, `gofmt`, TypeScript/Vite production build.
 - Fixed while verifying: the jobs dispatcher returned `context canceled` as an error when stopped mid-poll, intermittently failing `TestWorkspaceLifecycle` (about one run in three on the base commit). Stopping is now a clean exit. Unchanged and pre-existing: `TestConcurrencyPauseAndSingleDispatcher` fails when repeated with `-count>1` in one process; single runs pass.
 - Not verified: Compose deployments and container replacement on a live Docker engine or agent from a resource sync (the browser walkthrough used `deploy = false` stacks), and live provider (GitHub/GitLab) fetches of older reviewed commits.
+
+## Git webhook module — 2026-10-04
+
+Passed the full Go suite with disposable PostgreSQL, Go vet, frontend production build, OpenAPI 3.1 validation (115 operations), and real-server Chromium browser smoke (`web/tests/webhooks.mjs`). Additional adapter and migration tests cover exact push commit deployment, saved-stack settings preservation, Resource Sync reviewed-plan boundaries, and both historical jobs-v2 database shapes. Browser evidence: `screenshots/webhooks-desktop.png` and `screenshots/webhooks-mobile.png`. The browser queue is paused; no real workload is deployed.
+
+WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, private Git credentials, upgraded agent stack refresh and Docker deployment. See [WEBHOOKS.md](WEBHOOKS.md). The local Windows race detector was not run; Linux CI supplies the race check.

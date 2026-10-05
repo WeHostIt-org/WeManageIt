@@ -83,6 +83,21 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			return nil, err
 		}
 	}
+	// Version 2 was independently used for Procedure children and GitOps leases.
+	// Reconcile both shapes for existing installations as well as fresh databases.
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='jobs' AND version=3)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS parent_id uuid REFERENCES jobs(id);
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS stage_index integer;
+CREATE INDEX IF NOT EXISTS jobs_parent ON jobs(parent_id);
+CREATE TABLE IF NOT EXISTS job_leases(resource text PRIMARY KEY,job_id uuid NOT NULL REFERENCES jobs(id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS job_leases_job ON job_leases(job_id);
+INSERT INTO module_migrations VALUES('jobs',3);`); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}

@@ -13,6 +13,7 @@
     "test:schedules": "node tests/schedules.mjs",
     "test:stacks": "node tests/stacks.mjs",
     "test:api": "node tests/api.mjs",
+    "test:webhooks": "node tests/webhooks.mjs",
     "test:openapi": "node tests/openapi.mjs"
   },
   "dependencies": {

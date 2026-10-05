@@ -2126,3 +2126,40 @@ td.mono {
     flex-basis: 100%;
   }
 }
+
+.webhooks-page .section-title .eyebrow {
+  display: none;
+}
+.webhook-list {
+  border-top: 1px solid var(--line);
+}
+.webhook-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: center;
+  padding: 24px 0;
+  border-bottom: 1px solid var(--line);
+}
+.webhook-row > div:first-child {
+  flex: 1;
+  min-width: 200px;
+  overflow-wrap: anywhere;
+}
+.webhook-row h3 {
+  margin: 0 0 6px;
+}
+.webhook-row p {
+  margin: 4px 0 12px;
+  color: var(--muted);
+}
+.webhook-row .form-actions {
+  margin: 0;
+  flex-wrap: wrap;
+}
+@media (max-width: 700px) {
+  .webhook-row .form-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}

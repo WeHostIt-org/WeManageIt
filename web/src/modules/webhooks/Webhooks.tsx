@@ -1,0 +1,578 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { Plus } from "lucide-react";
+import { api, message } from "../../lib/api";
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Field,
+  Modal,
+  SectionTitle,
+} from "../../components/ui";
+import { JobDialog } from "../jobs/Executions";
+
+type Trigger = {
+  id: string;
+  name: string;
+  repositoryId: string;
+  action: string;
+  targetId: string;
+  planDigest: string;
+  enabled: boolean;
+  version: number;
+  hasSecret: boolean;
+};
+type Target = {
+  id: string;
+  name: string;
+  repositoryId?: string;
+  planDigest?: string;
+  planCommit?: string;
+};
+type Repo = Target & { provider: string; branch: string; commit: string };
+type Delivery = {
+  sequence: number;
+  delivery: string;
+  ref: string;
+  commit: string;
+  outcome: string;
+  detail: string;
+  jobId: string;
+  jobState: string;
+  receivedAt: string;
+};
+type History = { items: Delivery[]; nextCursor: number };
+const actions: Record<string, string> = {
+  "git.sync": "Fetch repository",
+  "git.deploy": "Deploy repository Compose",
+  "stack.refresh": "Refresh saved stack",
+  "gitops.refresh": "Refresh Resource Sync plan",
+  "gitops.apply": "Apply reviewed Resource Sync plan",
+  "procedure.run": "Run Procedure",
+};
+function Editor({
+  trigger,
+  repos,
+  stacks,
+  syncs,
+  procedures,
+  saved,
+  close,
+}: {
+  trigger: Trigger | null;
+  repos: Repo[];
+  stacks: Target[];
+  syncs: Target[];
+  procedures: Target[];
+  saved: () => Promise<void>;
+  close: () => void;
+}) {
+  const [name, setName] = useState(trigger?.name || "");
+  const [repositoryId, setRepository] = useState(
+    trigger?.repositoryId || repos[0]?.id || "",
+  );
+  const [action, setAction] = useState(trigger?.action || "git.sync");
+  const [targetId, setTarget] = useState(trigger?.targetId || "");
+  const [enabled, setEnabled] = useState(trigger?.enabled ?? true);
+  const [approved, setApproved] = useState(false);
+  const [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const targets =
+    action === "stack.refresh"
+      ? stacks
+      : action === "procedure.run"
+        ? procedures
+        : syncs.filter((s) => s.repositoryId === repositoryId);
+  const target = targets.find((t) => t.id === targetId);
+  const needsTarget = !action.startsWith("git.");
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api(
+        "/webhooks" + (trigger ? "/" + trigger.id : ""),
+        trigger ? "PUT" : "POST",
+        {
+          name,
+          repositoryId,
+          action,
+          targetId: needsTarget ? targetId : "",
+          planDigest: action === "gitops.apply" ? target?.planDigest || "" : "",
+          enabled,
+          version: trigger?.version || 0,
+        },
+      );
+      await saved();
+      close();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal
+      title={trigger ? "Edit Git webhook" : "New Git webhook"}
+      onClose={close}
+    >
+      <form onSubmit={save}>
+        <ErrorBox error={error} />
+        <Field label="Name">
+          <input
+            required
+            maxLength={80}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </Field>
+        <Field
+          label="Source repository"
+          hint="Only pushes to this repository's configured branch are accepted. Pinned repositories cannot receive triggers."
+        >
+          <select
+            required
+            value={repositoryId}
+            onChange={(e) => {
+              setRepository(e.target.value);
+              setTarget("");
+              setApproved(false);
+            }}
+          >
+            <option value="">Choose a repository</option>
+            {repos.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} · {r.branch}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Action">
+          <select
+            value={action}
+            onChange={(e) => {
+              setAction(e.target.value);
+              setTarget("");
+              setApproved(false);
+            }}
+          >
+            {Object.entries(actions).map(([v, label]) => (
+              <option key={v} value={v}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {needsTarget && (
+          <Field label="Target">
+            <select
+              required
+              value={targetId}
+              onChange={(e) => {
+                setTarget(e.target.value);
+                setApproved(false);
+              }}
+            >
+              <option value="">Choose a target</option>
+              {targets.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        {action === "git.sync" && (
+          <p>
+            Fetches an isolated snapshot of the pushed commit. It does not keep
+            a working checkout on the host.
+          </p>
+        )}
+        {action === "stack.refresh" && (
+          <p>
+            Updates the saved Compose definition without deploying it. The stack
+            must match the repository's environment and project; host files are
+            not supported.
+          </p>
+        )}
+        {action === "procedure.run" && (
+          <p>
+            Runs the saved Procedure with its normal target snapshots. Git steps
+            inside the Procedure keep their own configured refs.
+          </p>
+        )}
+        {action === "gitops.refresh" && (
+          <p>
+            Builds a plan for the pushed commit. Review and apply it from
+            Resource syncs.
+          </p>
+        )}
+        {action === "gitops.apply" && (
+          <>
+            <p>
+              First review the plan in Resource syncs. This trigger only accepts
+              its exact commit and digest. A newer plan requires updating this
+              approval.
+            </p>
+            <Field label="Reviewed commit">
+              <input
+                readOnly
+                value={target?.planCommit || "No plan available"}
+              />
+            </Field>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={approved}
+                disabled={!target?.planDigest}
+                onChange={(e) => setApproved(e.target.checked)}
+              />
+              I reviewed and approve this exact plan
+            </label>
+          </>
+        )}
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={enabled}
+            onChange={(e) => setEnabled(e.target.checked)}
+          />
+          Enabled
+        </label>
+        <p>
+          After saving, generate a secret and configure a push webhook at your
+          Git provider.
+        </p>
+        <div className="form-actions">
+          <button type="button" className="button" onClick={close}>
+            Cancel
+          </button>
+          <button
+            className="button primary"
+            disabled={busy || (action === "gitops.apply" && !approved)}
+          >
+            {busy ? "Saving…" : "Save webhook"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+export default function Webhooks() {
+  const [triggers, setTriggers] = useState<Trigger[]>([]),
+    [repos, setRepos] = useState<Repo[]>([]),
+    [stacks, setStacks] = useState<Target[]>([]),
+    [syncs, setSyncs] = useState<Target[]>([]),
+    [procedures, setProcedures] = useState<Target[]>([]);
+  const [loading, setLoading] = useState(true),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<Trigger | null | undefined>(),
+    [removing, setRemoving] = useState<Trigger | null>(null),
+    [rotating, setRotating] = useState<Trigger | null>(null);
+  const [secret, setSecret] = useState<{ secret: string; path: string } | null>(
+    null,
+  );
+  const [selected, setSelected] = useState<Trigger | null>(null),
+    [history, setHistory] = useState<History>({ items: [], nextCursor: 0 }),
+    [historyError, setHistoryError] = useState(""),
+    [historyBusy, setHistoryBusy] = useState(false),
+    [job, setJob] = useState("");
+  async function load() {
+    const [t, r, s, g, p] = await Promise.all([
+      api<Trigger[]>("/webhooks"),
+      api<Repo[]>("/git/repositories"),
+      api<Target[]>("/stacks"),
+      api<Target[]>("/gitops/syncs"),
+      api<Target[]>("/procedures"),
+    ]);
+    setTriggers(t);
+    setRepos(r);
+    setStacks(s);
+    setSyncs(g);
+    setProcedures(p);
+  }
+  useEffect(() => {
+    load()
+      .catch((e) => setError(message(e)))
+      .finally(() => setLoading(false));
+  }, []);
+  async function deliveries(t: Trigger, before = 0) {
+    setSelected(t);
+    setHistoryError("");
+    setHistoryBusy(true);
+    if (!before) setHistory({ items: [], nextCursor: 0 });
+    try {
+      const h = await api<History>(
+        `/webhooks/${t.id}/deliveries${before ? "?before=" + before : ""}`,
+      );
+      setHistory((old) => ({
+        ...h,
+        items: before ? [...old.items, ...h.items] : h.items,
+      }));
+    } catch (e) {
+      setHistoryError(message(e));
+    } finally {
+      setHistoryBusy(false);
+    }
+  }
+  async function mutate(kind: "remove" | "rotate") {
+    const t = kind === "remove" ? removing : rotating;
+    if (!t) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (kind === "remove") {
+        await api(`/webhooks/${t.id}`, "DELETE", { version: t.version });
+        setRemoving(null);
+      } else {
+        const value = await api<{ secret: string; path: string }>(
+          `/webhooks/${t.id}/secret`,
+          "POST",
+          { version: t.version },
+        );
+        setSecret(value);
+        setRotating(null);
+      }
+      await load();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="webhooks-page">
+      <SectionTitle
+        eyebrow=""
+        title="Git webhooks"
+        description="Turn authenticated pushes into queued deployments and workflows."
+        action={
+          <button
+            className="button primary"
+            onClick={() => setEditing(null)}
+            disabled={loading}
+          >
+            <Plus size={16} />
+            New webhook
+          </button>
+        }
+      />
+      <ErrorBox error={error} />
+      {loading ? (
+        <p role="status">Loading webhooks…</p>
+      ) : !triggers.length ? (
+        <Empty title="Connect a push to an action">
+          Save a repository, then create a webhook for its branch. Image Builds
+          and scripting Actions will become available when those modules are
+          implemented.
+        </Empty>
+      ) : (
+        <div className="webhook-list">
+          {triggers.map((t) => {
+            const repo = repos.find((r) => r.id === t.repositoryId);
+            const target = [...stacks, ...syncs, ...procedures].find(
+              (s) => s.id === t.targetId,
+            );
+            return (
+              <article className="webhook-row" key={t.id}>
+                <div>
+                  <h3>{t.name}</h3>
+                  <p>
+                    {repo?.name || "Repository unavailable"} · {repo?.branch}
+                  </p>
+                  <strong>{actions[t.action]}</strong>
+                  {target && <p>{target.name}</p>}
+                </div>
+                <Badge tone={t.enabled && t.hasSecret ? "good" : "neutral"}>
+                  {!t.enabled
+                    ? "Disabled"
+                    : !t.hasSecret
+                      ? "Needs secret"
+                      : "Enabled"}
+                </Badge>
+                <div className="form-actions">
+                  <button className="button" onClick={() => void deliveries(t)}>
+                    Deliveries
+                  </button>
+                  <button className="button" onClick={() => setEditing(t)}>
+                    Edit
+                  </button>
+                  <button className="button" onClick={() => setRotating(t)}>
+                    {t.hasSecret ? "Rotate secret" : "Set up"}
+                  </button>
+                  <button
+                    className="button danger"
+                    onClick={() => setRemoving(t)}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+      {editing !== undefined && (
+        <Editor
+          trigger={editing}
+          repos={repos.filter(
+            (r) =>
+              !r.commit &&
+              ["github", "gitlab", "gitea", "forgejo"].includes(r.provider),
+          )}
+          stacks={stacks}
+          syncs={syncs}
+          procedures={procedures}
+          saved={load}
+          close={() => setEditing(undefined)}
+        />
+      )}
+      {rotating && (
+        <Modal
+          title={
+            rotating.hasSecret ? "Rotate webhook secret?" : "Set up webhook"
+          }
+          onClose={() => setRotating(null)}
+        >
+          <ErrorBox error={error} />
+          <p>
+            {rotating.hasSecret
+              ? "The current secret will stop working immediately. Update your provider with the new secret."
+              : "Generate a secret to authenticate push events. It will be shown only once."}
+          </p>
+          <div className="form-actions">
+            <button className="button" onClick={() => setRotating(null)}>
+              Cancel
+            </button>
+            <button
+              className="button primary"
+              disabled={busy}
+              onClick={() => void mutate("rotate")}
+            >
+              Generate secret
+            </button>
+          </div>
+        </Modal>
+      )}
+      {secret && (
+        <Modal
+          title="Configure your Git provider"
+          onClose={() => setSecret(null)}
+        >
+          <p>
+            Choose push events only and JSON content. Keep TLS verification
+            enabled. Use the provider's Secret or Secret token field.
+          </p>
+          <Field label="Webhook URL">
+            <input
+              readOnly
+              value={new URL(secret.path, window.location.origin).href}
+              onFocus={(e) => e.target.select()}
+            />
+          </Field>
+          <Field
+            label="Secret"
+            hint="Copy now. Closing this dialog discards the only displayed copy."
+          >
+            <input
+              readOnly
+              value={secret.secret}
+              onFocus={(e) => e.target.select()}
+            />
+          </Field>
+          <p>
+            Busy targets return 409. Redeliver after the current execution
+            finishes. An accepted delivery is queued only once.
+          </p>
+          <div className="form-actions">
+            <button className="button primary" onClick={() => setSecret(null)}>
+              Done
+            </button>
+          </div>
+        </Modal>
+      )}
+      {selected && !job && (
+        <Modal
+          wide
+          title={`${selected.name} · Deliveries`}
+          onClose={() => setSelected(null)}
+        >
+          <ErrorBox error={historyError} />
+          <button
+            className="button"
+            disabled={historyBusy}
+            onClick={() => void deliveries(selected)}
+          >
+            Refresh
+          </button>
+          {historyBusy && <p role="status">Loading deliveries…</p>}
+          {!historyBusy && !history.items.length && (
+            <p>No authenticated deliveries recorded yet.</p>
+          )}
+          <div className="schedule-history">
+            {history.items.map((d) => (
+              <article key={d.sequence}>
+                <div>
+                  <strong>{new Date(d.receivedAt).toLocaleString()}</strong>
+                  <p>{d.detail}</p>
+                  <small>
+                    {d.ref} · {d.commit.slice(0, 12)}
+                  </small>
+                </div>
+                <Badge
+                  tone={
+                    d.outcome === "accepted"
+                      ? "good"
+                      : d.outcome === "blocked"
+                        ? "bad"
+                        : "neutral"
+                  }
+                >
+                  {d.outcome}
+                  {d.jobState ? " · " + d.jobState : ""}
+                </Badge>
+                {d.jobId && (
+                  <button className="button" onClick={() => setJob(d.jobId)}>
+                    View execution
+                  </button>
+                )}
+              </article>
+            ))}
+          </div>
+          {history.nextCursor > 0 && (
+            <button
+              className="button"
+              disabled={historyBusy}
+              onClick={() => void deliveries(selected, history.nextCursor)}
+            >
+              Load older deliveries
+            </button>
+          )}
+        </Modal>
+      )}
+      {job && <JobDialog id={job} onClose={() => setJob("")} />}
+      {removing && (
+        <Modal title="Delete webhook?" onClose={() => setRemoving(null)}>
+          <ErrorBox error={error} />
+          <p>
+            Delete {removing.name} and its delivery history? Already queued
+            executions will continue.
+          </p>
+          <div className="form-actions">
+            <button className="button" onClick={() => setRemoving(null)}>
+              Cancel
+            </button>
+            <button
+              className="button danger"
+              disabled={busy}
+              onClick={() => void mutate("remove")}
+            >
+              Delete webhook
+            </button>
+          </div>
+        </Modal>
+      )}
+    </section>
+  );
+}

@@ -21,6 +21,7 @@ import (
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/modules/webhooks"
 	"wemanageit/internal/platform"
 )
 
@@ -71,6 +72,46 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	syncModule.Register(private, public)
+	procedureModule, err := procedures.New(migrationCtx, db, vault, queue, func(ctx context.Context, action, id, image string) (jobs.Prepared, error) {
+		switch {
+		case strings.HasPrefix(action, "git."):
+			return gitModule.PrepareProcedure(ctx, id, strings.TrimPrefix(action, "git."))
+		case strings.HasPrefix(action, "compose."):
+			return stackModule.PrepareProcedure(ctx, id, strings.TrimPrefix(action, "compose."))
+		default:
+			return containerModule.PrepareProcedurePull(ctx, id, image)
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	procedureModule.Register(private, public)
+	scheduleModule, err := schedules.New(migrationCtx, db, queue, procedureModule.PrepareSchedule)
+	if err != nil {
+		return nil, err
+	}
+	scheduleModule.Register(private)
+	hooks, err := webhooks.New(migrationCtx, db, vault, queue, gitModule, func(ctx context.Context, t webhooks.Trigger, commit string, actor platform.User) (jobs.Prepared, []webhooks.Guard, error) {
+		switch t.Action {
+		case "git.sync", "git.deploy", "stack.refresh":
+			p, v, e := gitModule.PrepareWebhook(ctx, t.RepositoryID, t.Action, commit, t.TargetID, actor)
+			var guards []webhooks.Guard
+			if t.Action == "stack.refresh" {
+				guards = append(guards, webhooks.Guard{Table: "stacks", ID: t.TargetID, Version: v})
+			}
+			return p, guards, e
+		case "procedure.run":
+			p, v, e := procedureModule.PrepareSchedule(ctx, t.TargetID)
+			return p, []webhooks.Guard{{Table: "procedures", ID: t.TargetID, Version: v}}, e
+		default:
+			p, v, e := syncModule.PrepareWebhook(ctx, t.TargetID, t.RepositoryID, t.Action, commit, t.PlanDigest, actor)
+			return p, []webhooks.Guard{{Table: "gitops_syncs", ID: t.TargetID, Version: v, Digest: t.PlanDigest}}, e
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	hooks.Register(private, public)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
 	(&apimodule.Module{Handler: Security(a.Protect(private)), Secure: secure}).Register(private)

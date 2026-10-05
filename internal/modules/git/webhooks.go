@@ -63,6 +63,12 @@ func validSignature(provider, secret string, body []byte, header http.Header) bo
 	mac.Write(body)
 	return hmac.Equal(decoded, mac.Sum(nil))
 }
+
+// VerifyPushSignature shares provider authentication with configurable triggers.
+func VerifyPushSignature(provider, secret string, body []byte, header http.Header) bool {
+	return validSignature(provider, secret, body, header)
+}
+func IsPushEvent(provider string, header http.Header) bool { return pushEvent(provider, header) }
 func pushEvent(provider string, h http.Header) bool {
 	switch provider {
 	case "github":

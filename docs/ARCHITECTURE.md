@@ -39,3 +39,7 @@ Environment transport callbacks route container requests and immutable Compose/G
 ## Resource syncs
 
 `internal/modules/gitops` owns sync definitions, encrypted plans and resource ownership records in its own versioned migration. It reads TOML through the Git module's isolated `Tree` (one fetched commit, regular files only) and changes resources only through exported operations of the Git, Stacks and Containers modules, so their validation, encryption and audit rules apply unchanged. Plans are deterministic for a given set of commits and current configuration; apply re-fetches the reviewed commits and compares plan digests before changing anything. Steps run sequentially in dependency order. Each step leases its Compose project or container endpoint through Jobs (`job_leases`, serialized with job submission by a per-resource advisory transaction lock), so a long apply cannot overlap ordinary jobs on the resources it is changing. See [GITOPS.md](GITOPS.md).
+
+## Git event triggers
+
+`internal/modules/webhooks` owns versioned triggers, encrypted secrets and delivery receipts. Public provider callbacks authenticate and match repository/branch, prepare existing module jobs, lock/recheck mutable state, and commit a receipt plus job atomically. Git adapters pin direct work to the event commit; Resource Sync apply retains exact reviewed-plan approval; Procedures use their established snapshot rules. Jobs migration 3 reconciles the independently merged version-2 parent/lease schemas. See [WEBHOOKS.md](WEBHOOKS.md).

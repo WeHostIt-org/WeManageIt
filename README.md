@@ -40,6 +40,7 @@ The app listens on localhost by default. To share it with other people, use an H
 - Persistent Jobs & Executions: queued Compose operations and image pulls, encrypted live output, history, cancellation, resource locks, restart recovery, and browser-managed worker settings.
 - Authentication: local accounts, OAuth/OIDC, LDAP/Active Directory with scheduled synchronization, TOTP/passkey second factors, linked identities, API keys and registration approval. See [Authentication setup](docs/AUTHENTICATION.md).
 - Git integration: multiple HTTPS repositories/accounts/server addresses, encrypted tokens/custom CA trust, branches and commit pins, queued sync and single-file Compose deployment, authenticated push webhooks and optional automatic deployment. See [Git integration](docs/GIT.md).
+- Git webhooks: configurable authenticated push triggers for repository fetch/deploy, saved-stack refresh, reviewed Resource Sync operations and Procedures; per-trigger secrets, deduplication and delivery history. See [Git webhooks](docs/WEBHOOKS.md).
 - Resource syncs (declarative configuration / GitOps): repositories, Compose stacks and container deployments defined in TOML in Git, a reviewed plan with per-resource diffs, ordered cross-server apply using `after`, source repositories synced before dependent stacks, deploy-on-change, ownership and optional pruning, TOML export and a JSON Schema for editors. See [Resource syncs](docs/GITOPS.md).
 - Workspace name, refresh interval, and container-removal setting in the UI.
 - Activity history for successful configuration changes and recorded engine/Compose operations.
@@ -47,7 +48,7 @@ The app listens on localhost by default. To share it with other people, use an H
 
 ## Deliberate first-release boundaries
 
-This is an early implementation for evaluation on non-critical environments. Kubernetes, Swarm, Podman-specific compatibility, host metric history, private registry credentials, terminals, automatic/scheduled GitOps reconciliation and drift detection, builds, schedules, SSO/MFA, backups, granular resource permissions, and the broader requirements remain planned. A compatible Docker API does not establish Podman support.
+This is an early implementation for evaluation on non-critical environments. Kubernetes, Swarm, Podman-specific compatibility, host metric history, private registry credentials, terminals, automatic/scheduled GitOps reconciliation and drift detection, builds, backups, granular resource permissions, and the broader requirements remain planned. A compatible Docker API does not establish Podman support.
 
 All environments are visible to all workspace users. Only administrators create workloads or change configuration; operators may operate existing containers and read logs; viewers see inventory and health. Inspect data and Compose definitions can contain secrets and are administrator-only. Container inventory can still expose names, image names, ports and labels. There is no per-environment tenancy yet.
 

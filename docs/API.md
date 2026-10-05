@@ -69,3 +69,7 @@ Agent-only POST routes under `/agent/v1/`: `enroll` accepts `{Key,Name,CSR}` (ba
 ## Resource syncs
 
 Administrator routes under `/api/gitops`: GET/POST `syncs`; PUT/DELETE `syncs/{id}` (edits require the current `version` and discard the plan); POST `syncs/{id}/refresh` queues a plan (202 Job); GET `syncs/{id}/plan` returns the saved plan and its `digest`; POST `syncs/{id}/apply` with `{digest}` queues the reviewed plan (202 Job, or 409 if that is not the current plan); GET `export` returns `{toml}`. Apply re-fetches the reviewed commits and fails without changes if the recomputed plan differs. `GET /schemas/resource-sync.json` serves the TOML JSON Schema without a session. See [GITOPS.md](GITOPS.md).
+
+## Git webhook triggers and Resource Sync
+
+The management catalog includes `/api/webhooks` and `/api/gitops` for administrators, including WebSocket requests. Webhook secrets are returned once on rotation; delivery history uses `before`/`nextCursor` pagination. Provider callbacks use `/hooks/automation/{id}` with provider authentication instead of session/API-key authentication. See [Git webhooks](WEBHOOKS.md).

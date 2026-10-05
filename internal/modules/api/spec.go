@@ -10,11 +10,13 @@ import (
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
 	gitmodule "wemanageit/internal/modules/git"
+	"wemanageit/internal/modules/gitops"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/modules/webhooks"
 	"wemanageit/internal/platform"
 )
 
@@ -97,6 +99,20 @@ type route struct {
 // Keep the catalog explicit: route coverage tests fail when handlers are added
 // without a contract. Schemas reuse exported wire types where possible.
 var catalog = []route{
+	{"GET", "/api/webhooks", "List Git webhook triggers", "", "Webhook[]", "admin", 200, "Secrets are never returned."},
+	{"POST", "/api/webhooks", "Create a Git webhook trigger", "WebhookInput", "Webhook", "admin", 200, "Generate a secret separately."},
+	{"PUT", "/api/webhooks/{id}", "Update a Git webhook trigger", "WebhookInput", "Webhook", "admin", 200, "Current version required; saving assigns ownership to the current administrator."},
+	{"DELETE", "/api/webhooks/{id}", "Delete a Git webhook trigger", "Version", "OK", "admin", 200, "Deletes history; accepted jobs continue."},
+	{"POST", "/api/webhooks/{id}/secret", "Rotate webhook secret", "Version", "WebhookSecret", "admin", 200, "Returned once; invalidates the old secret immediately and increments version."},
+	{"GET", "/api/webhooks/{id}/deliveries", "Read webhook deliveries", "", "DeliveryPage", "admin", 200, "Newest first, 50 per page; nextCursor=0 ends pagination."},
+	{"GET", "/api/gitops/syncs", "List Resource Syncs", "", "ResourceSync[]", "admin", 200, ""},
+	{"POST", "/api/gitops/syncs", "Create a Resource Sync", "ResourceSyncInput", "ID", "admin", 200, ""},
+	{"PUT", "/api/gitops/syncs/{id}", "Update a Resource Sync", "ResourceSyncInput", "ID", "admin", 200, "Current version required."},
+	{"DELETE", "/api/gitops/syncs/{id}", "Delete a Resource Sync", "", "OK", "admin", 200, ""},
+	{"GET", "/api/gitops/syncs/{id}/plan", "Read a Resource Sync plan", "", "ResourcePlan", "admin", 200, ""},
+	{"POST", "/api/gitops/syncs/{id}/refresh", "Queue a Resource Sync plan", "", "Job", "admin", 202, ""},
+	{"POST", "/api/gitops/syncs/{id}/apply", "Apply a reviewed Resource Sync plan", "PlanApproval", "Job", "admin", 202, "Requires the exact reviewed digest; current state is rechecked."},
+	{"GET", "/api/gitops/export", "Export declarative configuration", "", "ResourceExport", "admin", 200, ""},
 	{"GET", "/api/auth/status", "Read sign-in options", "", "AuthStatus", "public", 200, ""},
 	{"POST", "/api/auth/setup", "Create the first administrator", "Setup", "User", "public", 200, "Requires the one-time startup setup token. Username 3–64 characters; password 12–72 bytes."},
 	{"POST", "/api/auth/login", "Sign in with a password", "Credentials", "User", "public", 200, "May return 202 MFA challenge flags; use the challenge cookie with a second-factor endpoint."},
@@ -239,6 +255,9 @@ func Specification() schema {
 		if r.method != "GET" {
 			params = append(params, schema{"name": "X-WMI-Request", "in": "header", "required": true, "schema": schema{"type": "string", "const": "1"}, "description": "Request protection header required for all API mutations."})
 		}
+		if r.path == "/api/webhooks/{id}/deliveries" {
+			params = append(params, schema{"name": "before", "in": "query", "schema": schema{"type": "integer", "minimum": 1}})
+		}
 		if r.path == "/api/jobs" {
 			params = append(params, schema{"name": "before", "in": "query", "schema": schema{"type": "integer", "minimum": 1}}, schema{"name": "state", "in": "query", "schema": schema{"type": "string", "enum": []string{"pending", "running", "succeeded", "failed", "cancelled"}}})
 		}
@@ -309,11 +328,14 @@ func schemas() schema {
 		"Stack": typed(stacks.Stack{}), "StackConfiguration": typed(stacks.Configuration{}), "StackInput": required(fields("environmentId name definition configuration:StackConfiguration version:int import:bool"), "name", "environmentId"), "StackRun": fields("version:int services:strings"), "StackServices": fields("services:object health"), "ComposeService": typed(stacks.Service{}), "ComposeProject": typed(stacks.Project{}), "StackValue": fields("name value secret:bool version:int"), "StackValueInput": required(fields("value secret:bool version:int"), "version"),
 		"GitAccount": typed(gitmodule.Account{}), "GitAccountInput": required(fields("name address username token ca"), "name", "address"), "Repository": typed(gitmodule.Repo{}), "GitSnapshot": fields("commit content"),
 		"Procedure": typed(procedures.Procedure{}), "ProcedureTarget": typed(procedures.Target{}), "Schedule": typed(schedules.Schedule{}), "ScheduleInput": required(fields("name procedureId expression timezone missedPolicy enabled:bool version:int"), "name", "procedureId", "expression", "timezone", "missedPolicy"), "SchedulePreview": required(fields("expression timezone"), "expression", "timezone"), "Occurrence": typed(schedules.Occurrence{}),
+		"Webhook": typed(webhooks.Trigger{}), "WebhookInput": required(fields("name repositoryId action targetId planDigest enabled:bool version:int"), "name", "repositoryId", "action"), "WebhookSecret": fields("secret path version:int"), "Delivery": typed(webhooks.Delivery{}), "DeliveryPage": fields("items:object nextCursor:int"),
+		"ResourceSync": typed(gitops.Sync{}), "ResourceSyncInput": required(fields("name repositoryId path prune:bool version:int"), "name", "repositoryId"), "ResourcePlan": typed(gitops.Plan{}), "PlanApproval": required(fields("digest"), "digest"), "ResourceExport": fields("toml"),
 		"Job": typed(jobs.Job{}), "JobPage": fields("items:object nextCursor:int"), "JobSettings": typed(jobs.Settings{}), "Settings": typed(settings.General{}), "AuditEvent": fields("id:int actor action resource outcome at"), "OpenAPI": schema{"type": "object", "additionalProperties": true, "description": "An OpenAPI 3.1 document."},
 		"WebSocketMessage": required(fields("id type method path body:object"), "id", "type"), "WebSocketReply": required(fields("id type status:int body:object location"), "id", "type", "status", "body"),
 	}
 	set := func(name, field string, value schema) { s[name].(schema)["properties"].(schema)[field] = value }
 	set("JobPage", "items", array(ref("Job")))
+	set("DeliveryPage", "items", array(ref("Delivery")))
 	set("StackServices", "services", array(ref("ComposeService")))
 	set("AuthStatus", "providers", array(fields("id name kind")))
 	set("SecurityInfo", "passkeys", array(fields("id name")))
