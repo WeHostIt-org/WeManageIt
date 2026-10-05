@@ -2721,3 +2721,30 @@ dialog .form-actions {
 .registry-browser code {
   word-break: break-all;
 }
+/* Images: tag rows with update badges and layer commands. */
+.image-summary {
+  margin: 0 0 12px;
+}
+.image-tag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.image-tag strong {
+  word-break: break-all;
+}
+.layer-command {
+  display: block;
+  max-width: 640px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-size: 12px;
+}
+@media (max-width: 800px) {
+  /* Pages with several header actions wrap them instead of overflowing. */
+  .section-title > .button-row {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+  }
+}

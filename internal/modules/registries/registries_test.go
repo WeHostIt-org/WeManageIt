@@ -29,7 +29,8 @@ func fakeRegistry(t *testing.T, catalog bool) (*httptest.Server, string, *[]stri
 	srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/token" {
 			user, pass, ok := r.BasicAuth()
-			if !ok || user != "robot" || pass != "s3cret" {
+			anonymous := !ok && r.URL.Query().Get("scope") == "repository:public/app:pull"
+			if !anonymous && (!ok || user != "robot" || pass != "s3cret") {
 				w.WriteHeader(401)
 				return
 			}
@@ -52,6 +53,12 @@ func fakeRegistry(t *testing.T, catalog bool) (*httptest.Server, string, *[]stri
 			} else {
 				fmt.Fprint(w, `{"repositories":["team/db"]}`)
 			}
+		case r.URL.Path == "/v2/team/app/manifests/1.0" || r.URL.Path == "/v2/public/app/manifests/latest":
+			if r.Method != "HEAD" || !strings.Contains(r.Header.Get("Accept"), "application/vnd.oci.image.index.v1+json") {
+				w.WriteHeader(400)
+				return
+			}
+			w.Header().Set("Docker-Content-Digest", "sha256:"+strings.Repeat("d", 64))
 		case r.URL.Path == "/v2/team/app/tags/list":
 			fmt.Fprint(w, `{"name":"team/app","tags":["1.0","latest"]}`)
 		default:
@@ -282,6 +289,23 @@ func TestRegistries(t *testing.T) {
 	m.Transport = &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
 	if repos = object(call("GET", "/api/registries/"+hub["id"].(string)+"/repositories", nil, "admin", 200)); fmt.Sprint(repos["repositories"]) != "[hubuser/api hubuser/web]" {
 		t.Fatalf("hub repositories %v", repos)
+	}
+
+	// Digests for update checks: stored credentials, or anonymous access when no registry matches.
+	digest := "sha256:" + strings.Repeat("d", 64)
+	if got, err := m.RemoteDigest(ctx, envA, address+"/team/app:1.0"); err != nil || got != digest {
+		t.Fatalf("remote digest %q %v", got, err)
+	}
+	if _, err := m.RemoteDigest(ctx, envA, address+"/team/app:9.9"); err == nil || !strings.Contains(err.Error(), "no such repository or tag") {
+		t.Fatalf("missing tag: %v", err)
+	}
+	public, _, _ := fakeRegistry(t, false)
+	publicHost := strings.TrimPrefix(public.URL, "https://")
+	if got, err := m.RemoteDigest(ctx, envA, publicHost+"/public/app"); err != nil || got != digest {
+		t.Fatalf("anonymous digest %q %v", got, err)
+	}
+	if _, err := m.RemoteDigest(ctx, envA, publicHost+"/team/app:1.0"); err == nil || !strings.Contains(err.Error(), "rejected") {
+		t.Fatalf("private image without credentials: %v", err)
 	}
 
 	// Amazon ECR: the access key is exchanged for a registry password when used.

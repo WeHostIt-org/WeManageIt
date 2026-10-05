@@ -1,0 +1,602 @@
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  Code2,
+  Download,
+  Layers,
+  RefreshCw,
+  Search,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
+import { api, message, type Environment, type User } from "../../lib/api";
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Field,
+  Modal,
+  SectionTitle,
+} from "../../components/ui";
+import { JobDialog } from "../jobs/Executions";
+
+type Image = {
+  id: string;
+  tags: string[];
+  digests: string[];
+  created: string;
+  size: number;
+  containers: number;
+  dangling: boolean;
+};
+type Update = {
+  imageId: string;
+  tag: string;
+  status: "current" | "available" | "local" | "error";
+  remote?: string;
+  message?: string;
+};
+type Layer = {
+  id: string;
+  created: string;
+  createdBy: string;
+  size: number;
+  tags: string[];
+  comment: string;
+};
+
+export const bytes = (n: number) => {
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) {
+    n /= 1024;
+    i++;
+  }
+  return (i === 0 ? n : n.toFixed(1)) + " " + units[i];
+};
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const short = (id: string) => id.replace(/^sha256:/, "").slice(0, 12);
+const updateTone = (s: Update["status"]) =>
+  s === "current" ? "good" : s === "available" ? "warn" : "neutral";
+const updateLabel = (u: Update) =>
+  u.status === "current"
+    ? "Up to date"
+    : u.status === "available"
+      ? "Update available"
+      : u.status === "local"
+        ? "Local only"
+        : "Check failed";
+
+export default function Images({
+  environments,
+  selected,
+  onSelect,
+  user,
+}: {
+  environments: Environment[];
+  selected: string;
+  onSelect: (id: string) => void;
+  user: User;
+}) {
+  const admin = user.role === "admin",
+    operator = user.role !== "viewer";
+  const [images, setImages] = useState<Image[]>([]),
+    [updates, setUpdates] = useState<Record<string, Update>>({}),
+    [checking, setChecking] = useState(false),
+    [loading, setLoading] = useState(false),
+    [error, setError] = useState(""),
+    [search, setSearch] = useState(""),
+    [filter, setFilter] = useState("all"),
+    [detail, setDetail] = useState<{
+      title: string;
+      text?: string;
+      layers?: Layer[];
+    } | null>(null),
+    [remove, setRemove] = useState<Image | null>(null),
+    [prune, setPrune] = useState(false),
+    [pull, setPull] = useState(""),
+    [job, setJob] = useState("");
+  const base = "/environments/" + selected + "/images";
+  async function load() {
+    if (!selected) return;
+    setLoading(true);
+    try {
+      setImages(await api<Image[]>(base));
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+  useEffect(() => {
+    setUpdates({});
+    void load();
+  }, [selected]);
+  async function check() {
+    setChecking(true);
+    try {
+      const list = await api<Update[]>(base + "/updates", "POST");
+      setUpdates(Object.fromEntries(list.map((u) => [u.tag, u])));
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setChecking(false);
+    }
+  }
+  async function show(image: Image, kind: "inspect" | "history") {
+    const title =
+      (image.tags[0] || short(image.id)) +
+      (kind === "inspect" ? " · inspection" : " · layers");
+    setDetail({ title, text: "Loading…" });
+    try {
+      if (kind === "inspect")
+        setDetail({
+          title,
+          text: JSON.stringify(
+            await api(base + "/" + image.id + "/inspect"),
+            null,
+            2,
+          ),
+        });
+      else
+        setDetail({
+          title,
+          layers: await api<Layer[]>(base + "/" + image.id + "/history"),
+        });
+    } catch (e) {
+      setDetail({ title, text: message(e) });
+    }
+  }
+  const available = (i: Image) =>
+    i.tags.some((t) => updates[t]?.status === "available");
+  const visible = images.filter(
+    (i) =>
+      [...i.tags, i.id]
+        .join(" ")
+        .toLowerCase()
+        .includes(search.toLowerCase()) &&
+      (filter === "all" ||
+        (filter === "used" && i.containers > 0) ||
+        (filter === "unused" && i.containers === 0) ||
+        (filter === "dangling" && i.dangling) ||
+        (filter === "updates" && available(i))),
+  );
+  const total = images.reduce((n, i) => n + i.size, 0),
+    unused = images
+      .filter((i) => i.containers === 0)
+      .reduce((n, i) => n + i.size, 0);
+  const checked = Object.keys(updates).length > 0;
+  return (
+    <>
+      {job && (
+        <JobDialog
+          id={job}
+          onClose={() => {
+            setJob("");
+            void load();
+          }}
+        />
+      )}
+      <SectionTitle
+        eyebrow="WORKLOADS"
+        title="Images"
+        description="What each engine has pulled or built, what uses it, and what is out of date."
+        action={
+          selected && (
+            <div className="button-row">
+              {operator && (
+                <button disabled={checking} onClick={() => void check()}>
+                  <Sparkles size={16} />
+                  {checking ? "Checking…" : "Check for updates"}
+                </button>
+              )}
+              {admin && (
+                <button onClick={() => setPrune(true)}>
+                  <Trash2 size={16} />
+                  Prune
+                </button>
+              )}
+              {admin && (
+                <button className="primary" onClick={() => setPull(" ")}>
+                  <Download size={16} />
+                  Pull image
+                </button>
+              )}
+            </div>
+          )
+        }
+      />
+      {environments.length === 0 ? (
+        <Empty title="Connect an environment first">
+          Images appear here once an engine is connected.
+        </Empty>
+      ) : (
+        <>
+          <div className="toolbar">
+            <select
+              aria-label="Environment"
+              value={selected}
+              onChange={(e) => onSelect(e.target.value)}
+            >
+              {environments.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.name}
+                </option>
+              ))}
+            </select>
+            <div className="search">
+              <Search size={17} />
+              <input
+                placeholder="Find an image…"
+                aria-label="Search images"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <select
+              aria-label="Image filter"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            >
+              <option value="all">All images</option>
+              <option value="used">In use</option>
+              <option value="unused">Unused</option>
+              <option value="dangling">Dangling</option>
+              {checked && <option value="updates">Updates available</option>}
+            </select>
+            <button
+              aria-label="Refresh images"
+              onClick={() => void load()}
+              disabled={loading}
+            >
+              <RefreshCw size={17} />
+            </button>
+          </div>
+          <ErrorBox error={error} />
+          <p className="muted image-summary" role="status">
+            {images.length} images · {bytes(total)} · {bytes(unused)} not used
+            by any container
+            {checked &&
+              ` · ${plural(Object.values(updates).filter((u) => u.status === "available").length, "update")} available`}
+          </p>
+          <div className="table-wrap">
+            <table aria-label="Images">
+              <thead>
+                <tr>
+                  <th>IMAGE</th>
+                  <th>SIZE</th>
+                  <th>CREATED</th>
+                  <th>USED BY</th>
+                  <th>ACTIONS</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="muted">
+                      {loading ? "Loading…" : "No images match."}
+                    </td>
+                  </tr>
+                )}
+                {visible.map((i) => (
+                  <tr key={i.id}>
+                    <td>
+                      {i.tags.length === 0 ? (
+                        <strong>Untagged</strong>
+                      ) : (
+                        i.tags.map((t) => (
+                          <div key={t} className="image-tag">
+                            <strong>{t}</strong>
+                            {updates[t] && (
+                              <span title={updates[t].message}>
+                                <Badge tone={updateTone(updates[t].status)}>
+                                  {updateLabel(updates[t])}
+                                </Badge>
+                              </span>
+                            )}
+                            {admin && updates[t]?.status === "available" && (
+                              <button
+                                className="text-button"
+                                onClick={() => setPull(t)}
+                              >
+                                Pull update
+                              </button>
+                            )}
+                          </div>
+                        ))
+                      )}
+                      <small className="mono">{short(i.id)}</small>
+                    </td>
+                    <td>{bytes(i.size)}</td>
+                    <td>{new Date(i.created).toLocaleDateString()}</td>
+                    <td>
+                      {i.containers > 0 ? (
+                        <Badge tone="good">
+                          {i.containers} container{i.containers > 1 ? "s" : ""}
+                        </Badge>
+                      ) : (
+                        <Badge tone="neutral">
+                          {i.dangling ? "Dangling" : "Unused"}
+                        </Badge>
+                      )}
+                    </td>
+                    <td>
+                      {admin && (
+                        <div className="button-row">
+                          <button
+                            className="icon-button"
+                            title="Layers"
+                            aria-label="View image layers"
+                            onClick={() => void show(i, "history")}
+                          >
+                            <Layers size={16} />
+                          </button>
+                          <button
+                            className="icon-button"
+                            title="Inspect"
+                            aria-label="Inspect image"
+                            onClick={() => void show(i, "inspect")}
+                          >
+                            <Code2 size={16} />
+                          </button>
+                          <button
+                            className="icon-button destructive"
+                            title="Remove"
+                            aria-label="Remove image"
+                            onClick={() => setRemove(i)}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      {detail && (
+        <Modal title={detail.title} onClose={() => setDetail(null)} wide>
+          {detail.layers ? (
+            <div className="table-wrap">
+              <table aria-label="Image layers">
+                <thead>
+                  <tr>
+                    <th>CREATED BY</th>
+                    <th>SIZE</th>
+                    <th>CREATED</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {detail.layers.map((l, n) => (
+                    <tr key={n}>
+                      <td>
+                        <code className="layer-command">
+                          {l.createdBy || "—"}
+                        </code>
+                        {l.comment && <small>{l.comment}</small>}
+                      </td>
+                      <td>{bytes(l.size)}</td>
+                      <td>{new Date(l.created).toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <pre className="log-output">{detail.text}</pre>
+          )}
+        </Modal>
+      )}
+      {remove && (
+        <RemoveDialog
+          image={remove}
+          base={base}
+          onClose={() => setRemove(null)}
+          onRemoved={() => {
+            setRemove(null);
+            void load();
+          }}
+        />
+      )}
+      {prune && (
+        <PruneDialog
+          base={base}
+          onClose={() => setPrune(false)}
+          onQueued={(id) => {
+            setPrune(false);
+            setJob(id);
+          }}
+        />
+      )}
+      {pull && (
+        <PullDialog
+          base={base}
+          initial={pull.trim()}
+          onClose={() => setPull("")}
+          onQueued={(id) => {
+            setPull("");
+            setJob(id);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function RemoveDialog({
+  image,
+  base,
+  onClose,
+  onRemoved,
+}: {
+  image: Image;
+  base: string;
+  onClose: () => void;
+  onRemoved: () => void;
+}) {
+  const [tag, setTag] = useState(""),
+    [force, setForce] = useState(false),
+    [error, setError] = useState("");
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    try {
+      await api(base + "/" + image.id, "DELETE", { tag, force });
+      onRemoved();
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+  return (
+    <Modal
+      title={"Remove " + (image.tags[0] || short(image.id))}
+      onClose={onClose}
+    >
+      <form onSubmit={submit}>
+        <ErrorBox error={error} />
+        {image.tags.length > 1 && (
+          <Field
+            label="Remove"
+            hint="Removing one tag keeps the image while other tags point to it."
+          >
+            <select value={tag} onChange={(e) => setTag(e.target.value)}>
+              <option value="">The whole image (all tags)</option>
+              {image.tags.map((t) => (
+                <option key={t} value={t}>
+                  Only the tag {t}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        {image.containers > 0 && (
+          <p className="notice" role="note">
+            {image.containers} container
+            {image.containers > 1 ? "s use" : " uses"} this image. Docker
+            refuses unless you force removal; existing containers keep running
+            but cannot be recreated without pulling it again.
+          </p>
+        )}
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={force}
+            onChange={(e) => setForce(e.target.checked)}
+          />
+          Force removal
+        </label>
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="danger">Remove image</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function PruneDialog({
+  base,
+  onClose,
+  onQueued,
+}: {
+  base: string;
+  onClose: () => void;
+  onQueued: (id: string) => void;
+}) {
+  const [all, setAll] = useState(false),
+    [error, setError] = useState("");
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    try {
+      const job = await api<{ id: string }>(base + "/prune", "POST", { all });
+      onQueued(job.id);
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+  return (
+    <Modal title="Prune images" onClose={onClose}>
+      <form onSubmit={submit}>
+        <ErrorBox error={error} />
+        <fieldset className="terminal-choice">
+          <legend>Remove</legend>
+          <label>
+            <input type="radio" checked={!all} onChange={() => setAll(false)} />
+            Dangling images only
+          </label>
+          <label>
+            <input type="radio" checked={all} onChange={() => setAll(true)} />
+            Every image no container uses
+          </label>
+        </fieldset>
+        <p className="muted">
+          {all
+            ? "Removed images are pulled again the next time something needs them. Stopped containers count as using their image."
+            : "Dangling images are untagged leftovers of rebuilt or re-pulled tags."}
+        </p>
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="danger">Prune</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function PullDialog({
+  base,
+  initial,
+  onClose,
+  onQueued,
+}: {
+  base: string;
+  initial: string;
+  onClose: () => void;
+  onQueued: (id: string) => void;
+}) {
+  const [image, setImage] = useState(initial),
+    [error, setError] = useState("");
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    try {
+      const job = await api<{ id: string }>(base + "/pull", "POST", { image });
+      onQueued(job.id);
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+  return (
+    <Modal title="Pull an image" onClose={onClose}>
+      <form onSubmit={submit}>
+        <ErrorBox error={error} />
+        <Field
+          label="Image reference"
+          hint="Private images use the credentials of a matching registry. Containers keep their current image until they are redeployed."
+        >
+          <input
+            value={image}
+            required
+            placeholder="nginx:alpine"
+            onChange={(e) => setImage(e.target.value)}
+          />
+        </Field>
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary">
+            <Download size={16} />
+            Pull image
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

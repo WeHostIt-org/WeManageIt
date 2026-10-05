@@ -269,10 +269,25 @@ Implemented on 2026-10-05. See [REGISTRIES.md](REGISTRIES.md). Registries are ad
 - [x] WMI-0436 — Use registry credentials during deployments (containers, Compose stacks, Procedures, Resource Syncs, Git deployments).
 - [x] WMI-0437 — Registry browsing/pulling.
 
+## Docker image management — implementation complete
+
+Implemented on 2026-10-05. See [IMAGES.md](IMAGES.md). Listing is open to everyone who can see an environment; inspection, layers, removal and pruning are administrator-only, and update checks need an operator. Works on socket, TLS and agent-managed engines. Go tests use TLS engine and registry fixtures through the full server; browser checks use HTTPS fixtures. Scheduled update polling, alerts and automatic redeploys remain (WMI-0050, WMI-0052–0057); live acceptance is tracked by IMG-LIVE.
+
+- [x] WMI-0058 — View/manage Docker images.
+- [x] WMI-0379 — Browse local images (tags, size, age, containers using each, dangling images).
+- [x] WMI-0381 — Remove images (or untag one tag; forced removal when in use).
+- [x] WMI-0382 — Inspect image details.
+- [x] WMI-0383 — View image layers/history.
+- [x] WMI-0385 — Identify newer-image availability (on-demand registry digest check).
+- [x] WMI-0386 — Image-pruning/cleanup operations (dangling or all unused, as executions).
+- [x] WMI-0051 — Show update-available indicators (after an on-demand check; scheduled polling is WMI-0050).
+- [x] WMI-0653 — New-image indicators (the same on-demand check).
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] IMG-LIVE — Verify image listing, layers, removal, pruning and update checks on real local-socket, TLS and agent engines, with multi-architecture images from Docker Hub and GHCR and large inventories.
 - [ ] REG-LIVE — Verify private pulls from real Docker Hub, GHCR, GitLab, Google, Azure and Amazon ECR accounts on direct engines and upgraded agents, including Compose stacks, secret files and token rotation.
 - [ ] TERM-LIVE — Verify host shells on a real Linux agent with the systemd drop-in, container terminals on real Docker engines through an agent and over TLS, browser terminals behind a TLS reverse proxy, and `wmi ssh`/`wmi exec` from Linux, macOS and Windows terminals.
 - [ ] CLI-LIVE — Verify `wmi` from the Core image (`docker compose exec app wmi admin …`), Linux/macOS/Windows release binaries, interactive no-echo prompts, a private CA through WMI_CA_FILE and long executions followed over a TLS reverse proxy.
@@ -324,7 +339,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 
 ### Docker image update monitoring
 - [ ] WMI-0050 — Poll registries for changed image digests even when the tag is unchanged.
-- [ ] WMI-0051 — Show update-available indicators.
 - [ ] WMI-0052 — Send alerts when newer images are detected.
 - [ ] WMI-0053 — Automatically redeploy containers when an updated image digest is found.
 - [ ] WMI-0054 — Automatically redeploy Compose stacks when images change.
@@ -333,7 +347,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0057 — Automatic update checks can be incorporated into your own procedures.
 
 ### Docker resource management
-- [ ] WMI-0058 — View/manage Docker images.
 - [ ] WMI-0059 — View/manage Docker networks.
 - [ ] WMI-0060 — View/manage Docker volumes.
 - [ ] WMI-0061 — Add pagination for large container/resource inventories (container search is implemented).
@@ -543,14 +556,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0376 — BE: change windows limiting when changes can be applied.
 - [ ] WMI-0377 — BE: deployment governance/code-only deployment options.
 - [ ] WMI-0378 — BE: device-specific configuration with Edge GitOps. [Portainer](https://www.portainer.io/features?utm_source=chatgpt.com)
-
-### Docker image management
-- [ ] WMI-0379 — Browse local images.
-- [ ] WMI-0381 — Remove images.
-- [ ] WMI-0382 — Inspect image details.
-- [ ] WMI-0383 — View image layers/history.
-- [ ] WMI-0385 — Identify newer-image availability in supported workflows.
-- [ ] WMI-0386 — Image-pruning/cleanup operations through Docker management.
 
 ### Docker network management
 - [ ] WMI-0387 — View networks.
@@ -856,7 +861,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0649 — Container statistics.
 - [ ] WMI-0650 — Kubernetes metrics.
 - [ ] WMI-0652 — Workload/application status.
-- [ ] WMI-0653 — New-image indicators.
 - [ ] WMI-0654 — Current enterprise product line includes integrated monitoring/alerting capabilities around Prometheus/Alertmanager. [Portainer Learn](https://learn.portainer.io/?utm_source=chatgpt.com)
 
 ### API
