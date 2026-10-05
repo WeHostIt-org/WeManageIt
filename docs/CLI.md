@@ -57,6 +57,23 @@ wmi vars rm REGION
 - `vars` manages the shared values that Compose stacks bind to (see [STACKS.md](STACKS.md)). Secret values are never shown. When no value is given, `vars set` prompts for it without echo, or reads it from stdin, so secrets stay out of shell history. A changed value takes effect on each stack's next deploy.
 - List commands accept `--json`.
 
+## Terminals
+
+```sh
+wmi ssh web-01                              # open or reattach a host shell named after the server
+wmi ssh web-01 --name maintenance --shell /bin/bash
+wmi ssh web-01 --new                        # always open another session
+wmi exec production web-1                   # interactive shell inside a container
+wmi exec production web-1 -- tail -n 50 /var/log/app.log
+wmi terminals list
+wmi terminals attach maintenance
+wmi terminals rm maintenance
+```
+
+- **`wmi ssh`** reattaches to a running server terminal of the same name, otherwise it opens one. It needs an agent-managed server started with `-terminal` (see [TERMINALS.md](TERMINALS.md)).
+- **Interactive sessions:** the local terminal switches to raw mode and the remote size follows the window. **Ctrl+]** detaches and leaves the session running; reattach with `wmi terminals attach`. When the shell exits, `wmi` exits with its status.
+- **`wmi exec` with a command** after `--` runs it in a new container session, prints its output, exits with its status and closes the session. `--timeout` is in seconds and defaults to 60. Without a command, it opens an interactive shell and closes the session when the shell exits. If you detach instead, the session is kept.
+- **Sharing:** sessions are shared with the browser. A session opened with `wmi ssh` appears under **Terminals**, and the reverse.
 ## Any API operation
 
 Every operation an API key may call is available under the same name as the Actions client method (`wmi.listEnvironments()` in a script is `wmi call listEnvironments`):
@@ -93,7 +110,6 @@ Anyone who can run commands in the Core container or read its database password 
 ## Not included
 
 - Database backup, restore and copy (WMI-0274–0276). These depend on the planned Database backup feature.
-- Server terminals and container exec/attach (WMI-0279–0280, WMI-0196–0197). These depend on the planned Browser terminals feature.
 
 ## Verification
 
@@ -106,3 +122,4 @@ Anyone who can run commands in the Core container or read its database password 
   - real Deno Action runs with merged arguments, streamed output and exit codes;
   - viewer-key 403s, logout;
   - direct-database promotion, password resets (supplied, generated and with MFA removal), sign-out and audit records.
+- `internal/server` `TestTerminals` runs `wmi exec` (one-shot and interactive), detaching, `wmi ssh` refusal on a direct engine, `terminals list` and `terminals rm` against the terminals API.

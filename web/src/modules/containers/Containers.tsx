@@ -12,12 +12,14 @@ import {
   Trash2,
   Pause,
   RefreshCw,
+  SquareTerminal,
 } from "lucide-react";
 import {
   api,
   message,
   type Environment,
   type Container,
+  type TerminalRequest,
   type User,
 } from "../../lib/api";
 import {
@@ -35,6 +37,7 @@ export default function Containers({
   user,
   refreshSeconds,
   allowRemoval,
+  onTerminal,
 }: {
   environments: Environment[];
   selected: string;
@@ -42,6 +45,7 @@ export default function Containers({
   user: User;
   refreshSeconds: number;
   allowRemoval: boolean;
+  onTerminal: (request: TerminalRequest) => void;
 }) {
   const [editing, setEditing] = useState<{
     id: string;
@@ -332,6 +336,23 @@ export default function Containers({
                             onClick={() => view(c, "logs")}
                           >
                             <ScrollText size={16} />
+                          </button>
+                        )}
+                        {admin && c.State === "running" && (
+                          <button
+                            className="icon-button"
+                            title="Terminal"
+                            aria-label="Open terminal"
+                            onClick={() =>
+                              onTerminal({
+                                environmentId: selected,
+                                target: "container",
+                                container:
+                                  c.Names?.[0]?.replace(/^\//, "") || c.Id,
+                              })
+                            }
+                          >
+                            <SquareTerminal size={16} />
                           </button>
                         )}
                         {admin && (

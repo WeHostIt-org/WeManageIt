@@ -1,0 +1,271 @@
+package terminals
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/coder/websocket"
+	"wemanageit/internal/platform"
+	"wemanageit/internal/terminal"
+)
+
+// Protocol is the browser and CLI subprotocol for attaching to a terminal.
+const Protocol = "wmi.terminal.v1"
+
+func control(ctx context.Context, conn *websocket.Conn, c terminal.Control) error {
+	b, _ := json.Marshal(c)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	return conn.Write(ctx, websocket.MessageText, b)
+}
+
+// attach streams the scrollback and live output to a WebSocket and forwards
+// keystrokes and resizes. Several administrators may attach at once; closing
+// the connection detaches without ending the session.
+func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	if err := platform.WebSocketOrigin(r, m.Secure); err != nil {
+		status := 403
+		if errors.Is(err, platform.ErrWebSocketQuery) {
+			status = 400
+		}
+		platform.Error(w, status, err.Error())
+		return
+	}
+	if !strings.Contains(r.Header.Get("Sec-WebSocket-Protocol"), Protocol) {
+		platform.Error(w, 400, "Request the "+Protocol+" WebSocket subprotocol")
+		return
+	}
+	s := m.find(r.PathValue("id"))
+	if s == nil {
+		platform.Error(w, 404, "Terminal not found")
+		return
+	}
+	s.mu.Lock()
+	state, attached := s.info.State, s.info.Attached
+	s.mu.Unlock()
+	if state == "starting" {
+		platform.Error(w, 409, "The terminal is still starting")
+		return
+	}
+	m.mu.Lock()
+	if m.attached >= maxAttachments || attached >= maxPerSession {
+		m.mu.Unlock()
+		platform.Error(w, 429, "Terminal connection limit reached")
+		return
+	}
+	m.attached++
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		m.attached--
+		m.mu.Unlock()
+	}()
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{Protocol}})
+	if err != nil {
+		return
+	}
+	defer conn.CloseNow()
+	if conn.Subprotocol() != Protocol {
+		conn.Close(websocket.StatusPolicyViolation, Protocol+" required")
+		return
+	}
+	conn.SetReadLimit(1 << 20)
+	platform.Audit(m.DB, r, "terminal.attach", s.info.ID, "success")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	snapshot, ch := m.subscribe(s, true, 512)
+	if len(snapshot) > 0 && conn.Write(ctx, websocket.MessageBinary, snapshot) != nil {
+		if ch != nil {
+			m.unsubscribe(s, ch)
+		}
+		return
+	}
+	if ch == nil {
+		m.sendExit(ctx, conn, s)
+		return
+	}
+	defer m.unsubscribe(s, ch)
+	go func() {
+		defer cancel()
+		for {
+			kind, data, err := conn.Read(ctx)
+			if err != nil {
+				return
+			}
+			s.mu.Lock()
+			backend, running := s.backend, s.info.State == "running"
+			s.info.LastActivity = time.Now()
+			s.mu.Unlock()
+			if !running {
+				continue
+			}
+			if kind == websocket.MessageBinary {
+				_, _ = backend.Write(data)
+				continue
+			}
+			var c terminal.Control
+			if json.Unmarshal(data, &c) == nil && c.Type == "resize" {
+				_ = backend.Resize(terminal.Size(c.Cols, c.Rows))
+			}
+		}
+	}()
+	ping := time.NewTicker(30 * time.Second)
+	defer ping.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ping.C:
+			pingCtx, stop := context.WithTimeout(ctx, 15*time.Second)
+			err := conn.Ping(pingCtx)
+			stop()
+			if err != nil {
+				return
+			}
+		case chunk, ok := <-ch:
+			if !ok {
+				if ended(s) {
+					m.sendExit(ctx, conn, s)
+				} else {
+					conn.Close(websocket.StatusTryAgainLater, "Terminal output fell behind; reconnect to continue")
+				}
+				return
+			}
+			if conn.Write(ctx, websocket.MessageBinary, chunk) != nil {
+				return
+			}
+		}
+	}
+}
+
+// ended reports whether the session finished. The state changes in the same
+// critical section that closes subscriber channels, so it is reliable there.
+func ended(s *session) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.info.State == "exited"
+}
+
+func (m *Module) sendExit(ctx context.Context, conn *websocket.Conn, s *session) {
+	s.mu.Lock()
+	code := -1
+	if s.info.ExitCode != nil {
+		code = *s.info.ExitCode
+	}
+	s.mu.Unlock()
+	_ = control(ctx, conn, terminal.Control{Type: "exit", Code: &code})
+	conn.Close(websocket.StatusNormalClosure, "")
+}
+
+const maxCommandOutput = 1 << 20
+
+// execute runs one command line in the session's shell and returns its
+// output and exit status. Markers are split in the typed line so the
+// terminal's echo of the command can never be mistaken for them.
+func (m *Module) execute(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in Command
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if in.TimeoutSeconds == 0 {
+		in.TimeoutSeconds = 60
+	}
+	in.Command = strings.TrimSpace(in.Command)
+	if in.Command == "" || len(in.Command) > 4096 || strings.ContainsAny(in.Command, "\r\n") || in.TimeoutSeconds < 1 || in.TimeoutSeconds > 600 {
+		platform.Error(w, 400, "Send one command line of up to 4096 bytes (combine commands with ; or &&) and a timeout of 1–600 seconds")
+		return
+	}
+	s := m.find(r.PathValue("id"))
+	if s == nil {
+		platform.Error(w, 404, "Terminal not found")
+		return
+	}
+	if !s.exec.TryLock() {
+		platform.Error(w, 409, "Another command is running in this terminal")
+		return
+	}
+	defer s.exec.Unlock()
+	_, ch := m.subscribe(s, false, 4096)
+	if ch == nil {
+		platform.Error(w, 409, "The terminal has ended")
+		return
+	}
+	defer m.unsubscribe(s, ch)
+	id := token()
+	begin := []byte("__WMI_BEGIN_" + id + "__")
+	end := regexp.MustCompile(`\r?\n__WMI_END_` + id + `_(\d+)__`)
+	line := fmt.Sprintf("printf '%%s%%s\\n' __WMI_BEGIN_ %s__; %s; printf '\\n%%s%%s_%%d__\\n' __WMI_END_ %s \"$?\"\n", id, in.Command, id)
+	s.mu.Lock()
+	backend := s.backend
+	s.info.LastActivity = time.Now()
+	s.mu.Unlock()
+	if _, err := backend.Write([]byte(line)); err != nil {
+		platform.Error(w, 502, "Could not write to the terminal")
+		return
+	}
+	platform.Audit(m.DB, r, "terminal.execute", s.info.ID, "success")
+	timeout := time.NewTimer(time.Duration(in.TimeoutSeconds) * time.Second)
+	defer timeout.Stop()
+	var buf bytes.Buffer
+	result := Result{}
+	output := func() string {
+		data := buf.Bytes()
+		i := bytes.Index(data, begin)
+		if i < 0 {
+			return ""
+		}
+		data = data[i+len(begin):]
+		data = bytes.TrimPrefix(bytes.TrimPrefix(data, []byte("\r")), []byte("\n"))
+		if loc := end.FindIndex(data); loc != nil {
+			data = data[:loc[0]]
+		}
+		return strings.ReplaceAll(string(data), "\r\n", "\n")
+	}
+	for {
+		select {
+		case chunk, ok := <-ch:
+			if !ok {
+				if ended(s) {
+					platform.Error(w, 409, "The terminal ended before the command finished")
+				} else {
+					platform.Error(w, 503, "Command output was too fast to capture")
+				}
+				return
+			}
+			if buf.Len() < maxCommandOutput+1024 {
+				buf.Write(chunk)
+			}
+			data := buf.Bytes()
+			if i := bytes.Index(data, begin); i >= 0 {
+				if match := end.FindSubmatch(data[i:]); match != nil {
+					var code int
+					fmt.Sscanf(string(match[1]), "%d", &code)
+					result.ExitCode = &code
+					result.Output = output()
+					platform.JSON(w, 200, result)
+					return
+				}
+			}
+		case <-timeout.C:
+			result.TimedOut = true
+			result.Output = output()
+			platform.JSON(w, 200, result)
+			return
+		case <-r.Context().Done():
+			return
+		}
+	}
+}

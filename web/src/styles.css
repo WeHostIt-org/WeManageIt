@@ -2506,6 +2506,7 @@ button.host-entry:hover:not(:disabled) {
 }
 .actions-list > button {
   display: grid;
+  justify-content: start;
   justify-items: start;
   gap: 4px;
   text-align: left;
@@ -2582,5 +2583,80 @@ dialog .form-actions {
 @media (max-width: 800px) {
   .actions-editor .form-actions .success {
     flex-basis: 100%;
+  }
+}
+
+/* Terminals: session list and xterm.js view. */
+.terminals-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.terminal-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.terminal-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.terminal-toolbar > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  margin-right: auto;
+}
+.terminal-toolbar small,
+.terminal-status {
+  color: var(--muted);
+  font-size: 12px;
+}
+.terminal-host {
+  width: 100%;
+  min-width: 0;
+  height: 460px;
+  padding: 8px;
+  background: var(--dark);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.terminal-host.loading {
+  display: grid;
+  place-items: center;
+  color: #cfdcd4;
+}
+.terminal-hint {
+  margin: 0;
+  font-size: 12px;
+}
+.terminal-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.terminal-choice legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.terminal-choice label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+@media (max-width: 800px) {
+  .terminals-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .terminal-host {
+    height: 360px;
   }
 }

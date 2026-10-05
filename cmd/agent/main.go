@@ -20,6 +20,7 @@ func main() {
 	flag.StringVar(&config.Socket, "socket", "/var/run/docker.sock", "Local Docker-compatible Unix socket")
 	flag.StringVar(&config.CAFile, "ca", "", "Optional private CA PEM for Core HTTPS")
 	flag.StringVar(&config.HostRoot, "host-root", "", "Optional host filesystem root for read-only host management, such as /; disabled when empty")
+	flag.BoolVar(&config.Terminal, "terminal", false, "Allow interactive host shells from Core administrators; container terminals do not need this")
 	flag.Parse()
 	client, err := agent.New(config)
 	if err != nil {

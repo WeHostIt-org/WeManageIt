@@ -1,0 +1,543 @@
+// Package terminals provides persistent browser and API terminals: host
+// shells on agent-managed servers and exec sessions in containers.
+// Sessions live in Core's memory, keep a scrollback buffer, survive browser
+// disconnects and can be attached by several administrators at once.
+package terminals
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/platform"
+	"wemanageit/internal/terminal"
+)
+
+const (
+	scrollback     = 256 << 10
+	maxSessions    = 32
+	maxPerServer   = 8
+	maxAttachments = 64
+	maxPerSession  = 8
+	// Exited sessions stay listed briefly so their final output can be read.
+	exitedRetention = 10 * time.Minute
+)
+
+type Settings struct {
+	ServerEnabled    bool   `json:"serverEnabled"`
+	ContainerEnabled bool   `json:"containerEnabled"`
+	DefaultShell     string `json:"defaultShell"`
+	IdleMinutes      int    `json:"idleMinutes"`
+}
+
+// Info describes a terminal session.
+type Info struct {
+	ID            string    `json:"id"`
+	Name          string    `json:"name"`
+	EnvironmentID string    `json:"environmentId"`
+	Environment   string    `json:"environment"`
+	Target        string    `json:"target"`
+	Container     string    `json:"container,omitempty"`
+	Shell         string    `json:"shell"`
+	Owner         string    `json:"owner"`
+	State         string    `json:"state"`
+	ExitCode      *int      `json:"exitCode"`
+	Attached      int       `json:"attached"`
+	CreatedAt     time.Time `json:"createdAt"`
+	LastActivity  time.Time `json:"lastActivity"`
+}
+
+type Input struct {
+	Name          string `json:"name"`
+	EnvironmentID string `json:"environmentId"`
+	Target        string `json:"target"`
+	Container     string `json:"container"`
+	Shell         string `json:"shell"`
+	Cols          int    `json:"cols"`
+	Rows          int    `json:"rows"`
+}
+
+type Command struct {
+	Command        string `json:"command"`
+	TimeoutSeconds int    `json:"timeoutSeconds"`
+}
+
+type Result struct {
+	Output   string `json:"output"`
+	ExitCode *int   `json:"exitCode"`
+	TimedOut bool   `json:"timedOut"`
+}
+
+type Module struct {
+	DB           *pgxpool.Pool
+	Environments *environments.Module
+	// Agent opens a terminal served by an agent-managed server.
+	Agent  func(ctx context.Context, id string, spec terminal.Spec) (terminal.Session, error)
+	Secure bool
+	// Direct opens an exec session on a socket or TLS engine; tests replace it.
+	Direct   func(ctx context.Context, e environments.Environment, c *environments.TLSCredentials, spec terminal.Spec) (terminal.Session, error)
+	mu       sync.Mutex
+	sessions map[string]*session
+	attached int
+}
+
+type session struct {
+	mu      sync.Mutex
+	info    Info
+	backend terminal.Session
+	scroll  []byte
+	subs    map[chan []byte]bool // value: counts as an attached viewer
+	exec    sync.Mutex
+}
+
+const schema = `CREATE TABLE IF NOT EXISTS terminal_settings(id boolean PRIMARY KEY DEFAULT true CHECK(id),
+ server_enabled boolean NOT NULL DEFAULT true, container_enabled boolean NOT NULL DEFAULT true,
+ default_shell text NOT NULL DEFAULT '', idle_minutes integer NOT NULL DEFAULT 480);
+INSERT INTO terminal_settings(id) VALUES(true) ON CONFLICT DO NOTHING;`
+
+func New(ctx context.Context, db *pgxpool.Pool, e *environments.Module) (*Module, error) {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.terminals.schema'))`); err != nil {
+		return nil, err
+	}
+	if _, err = tx.Exec(ctx, schema); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &Module{DB: db, Environments: e, Direct: direct, sessions: map[string]*session{}}, nil
+}
+
+// direct attaches through the engine's HTTP API, reusing its transport
+// without the client timeout that would cut the stream.
+func direct(ctx context.Context, e environments.Environment, c *environments.TLSCredentials, spec terminal.Spec) (terminal.Session, error) {
+	engine, err := containers.NewEngine(ctx, e, c)
+	if err != nil {
+		return nil, err
+	}
+	s, err := terminal.DockerExec(ctx, &http.Client{Transport: engine.HTTP.Transport}, engine.Base+engine.Prefix, spec)
+	if err != nil {
+		engine.Close()
+	}
+	return s, err
+}
+
+func (m *Module) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/terminals", m.list)
+	mux.HandleFunc("POST /api/terminals", m.create)
+	mux.HandleFunc("GET /api/terminals/settings", m.readSettings)
+	mux.HandleFunc("PUT /api/terminals/settings", m.saveSettings)
+	mux.HandleFunc("GET /api/terminals/{id}", m.get)
+	mux.HandleFunc("DELETE /api/terminals/{id}", m.remove)
+	mux.HandleFunc("GET /api/terminals/{id}/attach", m.attach)
+	mux.HandleFunc("POST /api/terminals/{id}/execute", m.execute)
+}
+
+func (m *Module) settings(ctx context.Context) (Settings, error) {
+	var s Settings
+	err := m.DB.QueryRow(ctx, `SELECT server_enabled,container_enabled,default_shell,idle_minutes FROM terminal_settings`).Scan(&s.ServerEnabled, &s.ContainerEnabled, &s.DefaultShell, &s.IdleMinutes)
+	return s, err
+}
+
+var (
+	shellPattern     = regexp.MustCompile(`^/?[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*$`)
+	containerPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,254}$`)
+)
+
+func validShell(s string) bool { return s == "" || (len(s) <= 128 && shellPattern.MatchString(s)) }
+
+// command starts the chosen shell, or bash when available and sh otherwise.
+func command(shell string, server bool) []string {
+	if shell != "" {
+		return []string{shell}
+	}
+	login := ""
+	if server {
+		login = " -l"
+	}
+	return []string{"/bin/sh", "-c", "if command -v bash >/dev/null 2>&1; then exec bash" + login + "; fi; exec sh" + login}
+}
+
+func (m *Module) readSettings(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	s, err := m.settings(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not load terminal settings")
+		return
+	}
+	platform.JSON(w, 200, s)
+}
+
+func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in Settings
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	in.DefaultShell = strings.TrimSpace(in.DefaultShell)
+	if in.IdleMinutes < 5 || in.IdleMinutes > 10080 || !validShell(in.DefaultShell) {
+		platform.Error(w, 400, "Use an idle timeout of 5–10080 minutes and a shell path without arguments")
+		return
+	}
+	if _, err := m.DB.Exec(r.Context(), `UPDATE terminal_settings SET server_enabled=$1,container_enabled=$2,default_shell=$3,idle_minutes=$4`, in.ServerEnabled, in.ContainerEnabled, in.DefaultShell, in.IdleMinutes); err != nil {
+		platform.Error(w, 500, "Could not save terminal settings")
+		return
+	}
+	// Disabling a kind of terminal also closes the open ones.
+	m.closeWhere(func(i Info) bool {
+		return (i.Target == "server" && !in.ServerEnabled) || (i.Target == "container" && !in.ContainerEnabled)
+	})
+	platform.Audit(m.DB, r, "terminal.settings", "terminals", "success")
+	platform.JSON(w, 200, in)
+}
+
+func (m *Module) snapshot() []Info {
+	m.mu.Lock()
+	list := make([]*session, 0, len(m.sessions))
+	for _, s := range m.sessions {
+		list = append(list, s)
+	}
+	m.mu.Unlock()
+	out := make([]Info, 0, len(list))
+	for _, s := range list {
+		s.mu.Lock()
+		out = append(out, s.info)
+		s.mu.Unlock()
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.Before(out[j].CreatedAt) })
+	return out
+}
+
+func (m *Module) list(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	platform.JSON(w, 200, m.snapshot())
+}
+
+func (m *Module) find(id string) *session {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.sessions[id]
+}
+
+func (m *Module) get(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	s := m.find(r.PathValue("id"))
+	if s == nil {
+		platform.Error(w, 404, "Terminal not found")
+		return
+	}
+	s.mu.Lock()
+	info := s.info
+	s.mu.Unlock()
+	platform.JSON(w, 200, info)
+}
+
+func (m *Module) create(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in Input
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	in.Name, in.Shell, in.Container = strings.TrimSpace(in.Name), strings.TrimSpace(in.Shell), strings.TrimPrefix(strings.TrimSpace(in.Container), "/")
+	switch {
+	case in.Target != "server" && in.Target != "container":
+		platform.Error(w, 400, "Choose a server or container terminal")
+		return
+	case in.Target == "container" && !containerPattern.MatchString(in.Container):
+		platform.Error(w, 400, "Choose a container by name or ID")
+		return
+	case len([]rune(in.Name)) > 80 || !validShell(in.Shell):
+		platform.Error(w, 400, "Use a name of up to 80 characters and a shell path without arguments")
+		return
+	}
+	settings, err := m.settings(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not load terminal settings")
+		return
+	}
+	if in.Target == "server" && !settings.ServerEnabled || in.Target == "container" && !settings.ContainerEnabled {
+		platform.Error(w, 403, "Administrators have disabled "+in.Target+" terminals")
+		return
+	}
+	env, creds, err := m.Environments.Get(r.Context(), in.EnvironmentID)
+	if err != nil {
+		platform.Error(w, 404, "Environment not found")
+		return
+	}
+	agentID, agent := strings.CutPrefix(env.Endpoint, "agent://")
+	if in.Target == "server" && !agent {
+		platform.Error(w, 400, "Server terminals need an agent-managed server; direct engine connections only support container terminals")
+		return
+	}
+	shell := in.Shell
+	if shell == "" {
+		shell = settings.DefaultShell
+	}
+	spec := terminal.Spec{Mode: "exec", Container: in.Container, Command: command(shell, in.Target == "server")}
+	spec.Cols, spec.Rows = terminal.Size(in.Cols, in.Rows)
+	if in.Target == "server" {
+		spec.Mode = "shell"
+	}
+	if in.Name == "" {
+		in.Name = env.Name
+		if in.Target == "container" {
+			in.Name = in.Container
+		}
+	}
+	// Reserve a slot before starting so concurrent requests respect the limits.
+	m.mu.Lock()
+	total, here := 0, 0
+	names := map[string]bool{}
+	for _, s := range m.sessions {
+		s.mu.Lock()
+		if s.info.State == "running" {
+			total++
+			if s.info.EnvironmentID == env.ID {
+				here++
+			}
+		}
+		names[strings.ToLower(s.info.Name)] = true
+		s.mu.Unlock()
+	}
+	if total >= maxSessions || here >= maxPerServer {
+		m.mu.Unlock()
+		platform.Error(w, 429, fmt.Sprintf("Close a terminal first: at most %d are open, %d per environment", maxSessions, maxPerServer))
+		return
+	}
+	name := in.Name
+	for n := 2; names[strings.ToLower(name)]; n++ {
+		name = fmt.Sprintf("%s %d", in.Name, n)
+	}
+	now := time.Now()
+	s := &session{info: Info{ID: platform.ID(), Name: name, EnvironmentID: env.ID, Environment: env.Name, Target: in.Target, Container: in.Container, Shell: shell, Owner: platform.CurrentUser(r).Username, State: "starting", CreatedAt: now, LastActivity: now}, subs: map[chan []byte]bool{}}
+	if s.info.Shell == "" {
+		s.info.Shell = "auto"
+	}
+	m.sessions[s.info.ID] = s
+	m.mu.Unlock()
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	defer cancel()
+	var backend terminal.Session
+	if agent {
+		if m.Agent == nil {
+			err = errors.New("Agent terminals are unavailable")
+		} else {
+			backend, err = m.Agent(ctx, agentID, spec)
+		}
+	} else {
+		backend, err = m.Direct(ctx, env, creds, spec)
+	}
+	if err != nil {
+		m.mu.Lock()
+		delete(m.sessions, s.info.ID)
+		m.mu.Unlock()
+		platform.Audit(m.DB, r, "terminal.create", env.ID, "failure")
+		platform.Error(w, 502, err.Error())
+		return
+	}
+	m.mu.Lock()
+	_, kept := m.sessions[s.info.ID]
+	m.mu.Unlock()
+	if !kept {
+		// Closed while starting, for example by disabling terminals.
+		backend.Close()
+		platform.Error(w, 409, "The terminal was closed while it was starting")
+		return
+	}
+	s.mu.Lock()
+	s.backend = backend
+	s.info.State = "running"
+	info := s.info
+	s.mu.Unlock()
+	go m.pump(s)
+	platform.Audit(m.DB, r, "terminal.create", info.ID, "success")
+	platform.JSON(w, 201, info)
+}
+
+// pump copies output into the scrollback and to every attached viewer. A
+// viewer that falls behind is disconnected rather than slowing the terminal.
+func (m *Module) pump(s *session) {
+	buf := make([]byte, 32<<10)
+	for {
+		n, err := s.backend.Read(buf)
+		if n > 0 {
+			chunk := append([]byte(nil), buf[:n]...)
+			s.mu.Lock()
+			s.scroll = append(s.scroll, chunk...)
+			if len(s.scroll) > 2*scrollback {
+				s.scroll = append([]byte(nil), s.scroll[len(s.scroll)-scrollback:]...)
+			}
+			s.info.LastActivity = time.Now()
+			for ch := range s.subs {
+				select {
+				case ch <- chunk:
+				default:
+					m.unsubscribeLocked(s, ch)
+				}
+			}
+			s.mu.Unlock()
+		}
+		if err != nil {
+			break
+		}
+	}
+	code := s.backend.ExitCode()
+	s.backend.Close()
+	s.mu.Lock()
+	s.info.State = "exited"
+	if code >= 0 {
+		s.info.ExitCode = &code
+	}
+	s.info.LastActivity = time.Now()
+	for ch := range s.subs {
+		m.unsubscribeLocked(s, ch)
+	}
+	s.mu.Unlock()
+}
+
+// subscribe returns the scrollback and a channel of new output, or a nil
+// channel when the session has already ended.
+func (m *Module) subscribe(s *session, viewer bool, size int) ([]byte, chan []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	snapshot := s.scroll
+	if len(snapshot) > scrollback {
+		snapshot = snapshot[len(snapshot)-scrollback:]
+	}
+	snapshot = append([]byte(nil), snapshot...)
+	if s.info.State != "running" {
+		return snapshot, nil
+	}
+	ch := make(chan []byte, size)
+	s.subs[ch] = viewer
+	if viewer {
+		s.info.Attached++
+		s.info.LastActivity = time.Now()
+	}
+	return snapshot, ch
+}
+
+func (m *Module) unsubscribe(s *session, ch chan []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m.unsubscribeLocked(s, ch)
+}
+
+func (m *Module) unsubscribeLocked(s *session, ch chan []byte) {
+	viewer, ok := s.subs[ch]
+	if !ok {
+		return
+	}
+	delete(s.subs, ch)
+	close(ch)
+	if viewer {
+		s.info.Attached--
+		s.info.LastActivity = time.Now()
+	}
+}
+
+func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	id := r.PathValue("id")
+	m.mu.Lock()
+	s := m.sessions[id]
+	delete(m.sessions, id)
+	m.mu.Unlock()
+	if s == nil {
+		platform.Error(w, 404, "Terminal not found")
+		return
+	}
+	closeSession(s)
+	platform.Audit(m.DB, r, "terminal.close", id, "success")
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+func closeSession(s *session) {
+	s.mu.Lock()
+	backend := s.backend
+	s.mu.Unlock()
+	if backend != nil {
+		backend.Close()
+	}
+}
+
+func (m *Module) closeWhere(match func(Info) bool) {
+	m.mu.Lock()
+	var closing []*session
+	for id, s := range m.sessions {
+		s.mu.Lock()
+		if match(s.info) {
+			closing = append(closing, s)
+			delete(m.sessions, id)
+		}
+		s.mu.Unlock()
+	}
+	m.mu.Unlock()
+	for _, s := range closing {
+		closeSession(s)
+	}
+}
+
+// Run closes idle sessions nobody is attached to and forgets ended ones.
+func (m *Module) Run(ctx context.Context) {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			m.Reap(ctx, time.Now())
+		}
+	}
+}
+
+// Reap applies the idle timeout and exited-session retention at now.
+func (m *Module) Reap(ctx context.Context, now time.Time) {
+	settings, err := m.settings(ctx)
+	if err != nil {
+		return
+	}
+	idle := time.Duration(settings.IdleMinutes) * time.Minute
+	m.closeWhere(func(i Info) bool {
+		quiet := now.Sub(i.LastActivity)
+		return i.Attached == 0 && ((i.State == "running" && quiet > idle) || (i.State == "exited" && quiet > exitedRetention))
+	})
+}
+
+// Shutdown closes every session when Core stops.
+func (m *Module) Shutdown() { m.closeWhere(func(Info) bool { return true }) }
+
+func token() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}

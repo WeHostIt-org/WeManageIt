@@ -80,6 +80,8 @@ func main() {
 	go func() { defer close(schedulesDone); app.Schedules.Run(workerCtx) }()
 	monitoringDone := make(chan struct{})
 	go func() { defer close(monitoringDone); app.Monitoring.Run(workerCtx) }()
+	terminalsDone := make(chan struct{})
+	go func() { defer close(terminalsDone); app.Terminals.Run(workerCtx) }()
 	workerDone := make(chan struct{})
 	go func() {
 		defer close(workerDone)
@@ -103,6 +105,8 @@ func main() {
 		log.Printf("HTTP server stopped: %v", err)
 	}
 	stopWorker()
+	app.Terminals.Shutdown()
+	<-terminalsDone
 	<-workerDone
 	<-directoryDone
 	<-schedulesDone

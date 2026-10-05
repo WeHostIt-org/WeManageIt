@@ -115,3 +115,36 @@ WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, p
   - an environment-variable viewer key overrode the saved key and got 403; logout;
   - database administration: promotion (idempotent), password reset from stdin with old and new sign-in checked, a generated password with MFA removal, session revocation and four `wmi-cli` audit records.
 - Not verified: interactive no-echo prompts in a real terminal, the Core image's `docker compose exec app wmi …` path, a private CA through `WMI_CA_FILE`, and macOS or Linux binaries. These are tracked as CLI-LIVE.
+
+## Browser terminals — 2026-10-05
+
+- Built on `feature/cli` (MR !17, not yet merged), which restores the `gitops` import `main` is missing. The complete Go suite passed against PostgreSQL 18.1 on Windows (22 packages), with Git for Windows' `sh` behind the fake engine. `go vet ./...`, gofmt, OpenAPI freshness, Swagger Parser validation (143 operations), the TypeScript check and the Vite build also passed. Server, agent and `wmi` cross-compiled for Linux amd64/arm64 and macOS arm64. Docker was unavailable, so neither the image build nor a real engine was used, and the Linux race detector did not run.
+- `internal/terminal` passed on Windows and, as a cross-compiled test binary, on Linux in WSL (Ubuntu 20.04):
+  - container exec through a fake engine using Docker's real `exec/start` upgrade;
+  - the agent bridge over a real WebSocket;
+  - a real pseudo-terminal: TTY detection, size and resize, exit status, and a SIGHUP to the whole session that ends background jobs.
+- `internal/agent` `TestTerminalsThroughAgent` exercised the outbound path through a real enrolled agent over TLS:
+  - the poll delivers the terminal request and the agent dials back with a signed WebSocket;
+  - container exec, resizing and exit status, plus engine errors;
+  - five open terminals while ordinary engine calls still succeed;
+  - the `-terminal` switch;
+  - agent shutdown with terminals open.
+- `internal/server` `TestTerminals` covered the API, the attach WebSocket and the CLI against the full server. It also ran three times in a row after the end-of-session race fix below.
+- `web/tests/terminals.mjs` passed in headless Edge against the real server and an HTTPS Docker fixture:
+  - opening a terminal from Containers, typing in xterm.js, and reconnecting after a reload with scrollback;
+  - two administrators sharing a session, API command execution and the exit status;
+  - the new-terminal dialog and disabling container terminals;
+  - viewer UI/API restrictions and the 390px mobile layout.
+
+  Screenshots `terminals.png` and `terminals-mobile.png` were reviewed.
+- Fixed while verifying:
+  - an agent kept waiting on a container stream after Core closed the terminal, which delayed shutdown;
+  - a session ending at the same moment as output could be reported as a lagging viewer;
+  - the mobile session list (and the Actions list, which shares the style) centred its text.
+- Not verified:
+  - host shells through a real agent: the agent tests ran on Windows, so the Linux pseudo-terminal was tested directly rather than through the agent;
+  - real Docker engines, and the systemd drop-in;
+  - TLS reverse-proxy WebSocket upgrades;
+  - interactive `wmi ssh` in a real terminal.
+
+  These are tracked as TERM-LIVE.

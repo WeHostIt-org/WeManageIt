@@ -82,6 +82,14 @@ Resources:
   vars set <name> [value] [--secret|--plain]   Value is prompted or read from stdin when omitted
   vars rm <name>
 
+Terminals (Ctrl+] detaches and leaves the session running):
+  ssh <server> [--name NAME] [--shell PATH] [--new]
+                              Open or reattach a host shell on an agent-managed server
+  exec <environment> <container> [--shell PATH] [-- command...]
+                              Run a command in a container, or open a shell there
+  terminals list
+  terminals attach|rm <terminal>
+
 Any API operation:
   ops [filter]                List operations available to API keys
   ops <operation>             Describe one operation
@@ -131,6 +139,12 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.jobs(ctx, args[1:])
 	case "vars", "var", "variables":
 		err = c.vars(ctx, args[1:])
+	case "terminals", "terminal":
+		err = c.terminals(ctx, args[1:])
+	case "ssh":
+		err = c.ssh(ctx, args[1:])
+	case "exec":
+		err = c.exec(ctx, args[1:])
 	case "admin":
 		err = c.admin(ctx, args[1:])
 	default:
@@ -138,8 +152,9 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 	}
 	var exit jobExit
 	var bad usageError
+	var detached detachedError
 	switch {
-	case err == nil:
+	case err == nil, errors.As(err, &detached):
 		return 0
 	case errors.As(err, &exit):
 		return int(exit)
