@@ -8,7 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
+	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/agents"
 	apimodule "wemanageit/internal/modules/api"
 	"wemanageit/internal/modules/auth"
@@ -33,6 +35,7 @@ type App struct {
 	Auth       *auth.Module
 	Schedules  *schedules.Module
 	Monitoring *monitoring.Module
+	Actions    *actions.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -127,6 +130,12 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	hooks.Register(private, public)
+	actionModule, err := actions.New(migrationCtx, db, vault, queue, sync.OnceValues(apimodule.TypeScript))
+	if err != nil {
+		return nil, err
+	}
+	actionModule.Register(private)
+	a.RunTokens = actionModule.VerifyToken
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
 	(&apimodule.Module{Handler: Security(a.Protect(private)), Secure: secure}).Register(private)
@@ -156,7 +165,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

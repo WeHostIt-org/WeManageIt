@@ -21,8 +21,10 @@ type Module struct {
 	Vault        *platform.Vault
 	SetupToken   string
 	SecureCookie bool
-	mu           sync.Mutex
-	attempts     map[string][]time.Time
+	// RunTokens verifies short-lived "wmia_" bearer tokens issued to running Actions.
+	RunTokens func(ctx context.Context, token string) (platform.User, bool)
+	mu        sync.Mutex
+	attempts  map[string][]time.Time
 }
 type credentials struct {
 	Username   string `json:"username"`

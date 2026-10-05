@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"wemanageit/internal/hostinfo"
+	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
@@ -204,6 +205,14 @@ var catalog = []route{
 	{"GET", "/api/git/repositories/{id}/snapshot", "Read a fetched Compose snapshot", "", "GitSnapshot", "admin", 200, "May contain secrets."},
 	{"POST", "/api/git/repositories/{id}/webhook-secret", "Rotate a Git webhook secret", "", "Secret", "admin", 200, "Returned once; invalidates the previous secret."},
 	{"POST", "/api/git/repositories/{id}/{action}", "Queue Git sync or deployment", "", "Job", "admin", 202, "Resolves the current repository into an immutable accepted snapshot; no automatic retries."},
+	{"GET", "/api/actions", "List Actions", "", "ActionSummary[]", "admin", 200, "Scripts are omitted; includes each Action's latest run."},
+	{"GET", "/api/actions/runtime", "Read the Actions runtime", "", "ActionRuntime", "admin", 200, "TypeScript declarations for the authenticated wmi client and the Deno version on Core (empty when unavailable)."},
+	{"POST", "/api/actions", "Create an Action", "ActionInput", "Action", "admin", 200, "TypeScript run with Deno. Script up to 256 KiB; default arguments up to 16 KiB."},
+	{"GET", "/api/actions/{id}", "Read an Action", "", "Action", "admin", 200, "Scripts are encrypted at rest and may contain secrets."},
+	{"PUT", "/api/actions/{id}", "Update an Action", "ActionInput", "Action", "admin", 200, "Current version required."},
+	{"DELETE", "/api/actions/{id}", "Delete an Action", "Version", "OK", "admin", 200, "Current version required. Run history remains in Executions."},
+	{"POST", "/api/actions/{id}/run", "Run an Action", "ActionRun", "Job", "admin", 202, "Current version required. Supplied arguments override defaults. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel."},
+	{"GET", "/api/actions/{id}/runs", "List Action runs", "", "ActionRunSummary[]", "admin", 200, "Latest 50 runs; read output through GET /api/jobs/{id}."},
 	{"GET", "/api/procedures", "List Procedures", "", "Procedure[]", "admin", 200, ""},
 	{"GET", "/api/procedures/targets", "List Procedure targets", "", "ProcedureTarget[]", "admin", 200, ""},
 	{"POST", "/api/procedures", "Create a Procedure", "Procedure", "Procedure", "admin", 200, "Stages run sequentially; steps in a stage run in parallel."},
@@ -346,6 +355,7 @@ func schemas() schema {
 		"Agent": fields("id name tags:strings lastSeen online:bool revoked:bool certificateExpires"), "AgentInput": required(fields("name tags:strings"), "name"), "AgentKey": fields("id name tags:strings expiresAt maxUses:int uses:int revoked:bool"), "AgentKeyInput": required(fields("name tags:strings days:int maxUses:int"), "name", "days"),
 		"Stack": typed(stacks.Stack{}), "StackConfiguration": typed(stacks.Configuration{}), "StackInput": required(fields("environmentId name definition configuration:StackConfiguration version:int import:bool"), "name", "environmentId"), "StackRun": fields("version:int services:strings"), "StackServices": fields("services:object health"), "ComposeService": typed(stacks.Service{}), "ComposeProject": typed(stacks.Project{}), "StackValue": fields("name value secret:bool version:int"), "StackValueInput": required(fields("value secret:bool version:int"), "version"),
 		"GitAccount": typed(gitmodule.Account{}), "GitAccountInput": required(fields("name address username token ca"), "name", "address"), "Repository": typed(gitmodule.Repo{}), "GitSnapshot": fields("commit content"),
+		"Action": typed(actions.Action{}), "ActionSummary": typed(actions.Summary{}), "ActionRunSummary": typed(actions.Run{}), "ActionInput": required(typed(actions.Input{}), "name", "script"), "ActionRun": required(typed(actions.RunInput{}), "version"), "ActionRuntime": typed(actions.Runtime{}),
 		"Procedure": typed(procedures.Procedure{}), "ProcedureTarget": typed(procedures.Target{}), "Schedule": typed(schedules.Schedule{}), "ScheduleInput": required(fields("name procedureId expression timezone missedPolicy enabled:bool version:int"), "name", "procedureId", "expression", "timezone", "missedPolicy"), "SchedulePreview": required(fields("expression timezone"), "expression", "timezone"), "Occurrence": typed(schedules.Occurrence{}),
 		"Webhook": typed(webhooks.Trigger{}), "WebhookInput": required(fields("name repositoryId action targetId planDigest enabled:bool version:int"), "name", "repositoryId", "action"), "WebhookSecret": fields("secret path version:int"), "Delivery": typed(webhooks.Delivery{}), "DeliveryPage": fields("items:object nextCursor:int"),
 		"ResourceSync": typed(gitops.Sync{}), "ResourceSyncInput": required(fields("name repositoryId path prune:bool version:int"), "name", "repositoryId"), "ResourcePlan": typed(gitops.Plan{}), "PlanApproval": required(fields("digest"), "digest"), "ResourceExport": fields("toml"),
@@ -386,6 +396,7 @@ func schemas() schema {
 	}
 	set("AccountStatus", "status", schema{"type": "string", "enum": []string{"active", "disabled"}})
 	set("Job", "state", schema{"type": "string", "enum": []string{"pending", "running", "succeeded", "failed", "cancelled"}})
+	set("ActionRunSummary", "state", schema{"type": "string", "enum": []string{"pending", "running", "succeeded", "failed", "cancelled"}})
 	set("StackConfiguration", "source", schema{"type": "string", "enum": []string{"", "editor", "host"}})
 	set("HostFile", "content", schema{"type": "string", "contentEncoding": "base64"})
 	set("MonitoringAlert", "resource", schema{"type": "string", "enum": []string{"cpu", "memory", "disk"}})

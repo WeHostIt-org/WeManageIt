@@ -21,6 +21,7 @@ import {
   Code2,
   Cpu,
   Gauge,
+  Zap,
 } from "lucide-react";
 import {
   api,
@@ -47,6 +48,7 @@ import Hosts from "./modules/hosts/Hosts";
 import Monitoring from "./modules/monitoring/Monitoring";
 import Executions from "./modules/jobs/Executions";
 import Procedures from "./modules/procedures/Procedures";
+import Actions from "./modules/actions/Actions";
 import Schedules from "./modules/schedules/Schedules";
 import APIExplorer from "./modules/api/APIExplorer";
 import Webhooks from "./modules/webhooks/Webhooks";
@@ -61,6 +63,7 @@ type Page =
   | "Git repositories"
   | "Resource syncs"
   | "Procedures"
+  | "Actions"
   | "Schedules"
   | "API"
   | "Git webhooks"
@@ -235,6 +238,7 @@ export default function App() {
           ["Git repositories", GitBranch] as [Page, typeof Server],
           ["Resource syncs", Workflow] as [Page, typeof Server],
           ["Procedures", Workflow] as [Page, typeof Server],
+          ["Actions", Zap] as [Page, typeof Server],
           ["Schedules", CalendarClock] as [Page, typeof Server],
           ["Git webhooks", GitBranch] as [Page, typeof Server],
         ]
@@ -565,6 +569,7 @@ export default function App() {
           )}
           {page === "Executions" && admin && <Executions />}
           {page === "Procedures" && admin && <Procedures />}
+          {page === "Actions" && admin && <Actions />}
           {page === "Schedules" && admin && <Schedules />}
           {page === "Git webhooks" && admin && <Webhooks />}
           {page === "Security" && <Security user={user} />}

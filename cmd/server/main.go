@@ -5,10 +5,12 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -62,6 +64,17 @@ func main() {
 	app, err := server.New(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", "false") == "true")
 	if err != nil {
 		log.Fatal(err)
+	}
+	// Actions call back into this server on its own listening address.
+	listen := get("LISTEN_ADDR", "127.0.0.1:8080")
+	host, port, _ := net.SplitHostPort(listen)
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	app.Actions.APIBase = get("ACTIONS_API_URL", "http://"+net.JoinHostPort(host, port))
+	app.Actions.Deno = get("DENO_BIN", "deno")
+	if dir, err := filepath.Abs(filepath.Join(get("DATA_DIR", "data"), "deno")); err == nil {
+		app.Actions.DenoDir = dir
 	}
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	defer stopWorker()

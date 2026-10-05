@@ -3,6 +3,7 @@
 Completed module checklists appear first. The remaining-features sections contain only unfinished implementation work; completed features are not repeated there. Existing WMI IDs are preserved, so gaps are intentional. Deployment verification remains tracked separately and is not implied by implementation completion. Product names identify the source requirements, not upstream protocol compatibility.
 
 Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), [Host management](HOSTS.md), and [Monitoring](MONITORING.md). Git history retains the original comprehensive checklist.
+Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), and [Procedures](PROCEDURES.md), [Actions](ACTIONS.md). Git history retains the original comprehensive checklist.
 
 ## Jobs & Executions — completed
 
@@ -157,6 +158,17 @@ Implemented on 2026-10-04 for the management modules in this checkout. See [API 
 - [x] WMI-0657 — Integrate Portainer into external systems.
 - [x] WMI-0659 — Machine-oriented management integration capabilities.
 
+## Git webhooks / continuous deployment — implementation complete
+
+Implemented on 2026-10-04. See [Git webhooks](WEBHOOKS.md) for supported actions, provider setup, delivery semantics and scope. Builds remain dependency-blocked below; webhook-triggered Actions (WMI-0145) are not yet wired to the implemented Actions module; live acceptance is tracked by WH-LIVE.
+
+- [x] WMI-0137 — Trigger Repo pull through isolated snapshot refresh (no persistent host checkout).
+- [x] WMI-0138 — Trigger Repo clone through initial isolated snapshot fetch (no persistent host checkout).
+- [x] WMI-0141 — Trigger Stack refresh while preserving saved settings; no deployment.
+- [x] WMI-0142 — Trigger Resource Sync apply for the exact reviewed commit and approved plan digest.
+- [x] WMI-0143 — Trigger Resource Sync plan refresh from the pushed commit.
+- [x] WMI-0144 — Trigger Procedures with their normal immutable target snapshots.
+
 ## Host management — implementation complete
 
 Implemented on 2026-10-04. See [HOSTS.md](HOSTS.md). Engine details are available for every connection type. Filesystem, PCI device and disk access is read-only and administrator-only. It requires an agent-managed server started with `-host-root` and a per-environment Core switch, which is off by default. Go tests use fake sysfs trees, a real signed agent round trip and PostgreSQL. Browser checks use a Docker API fixture and UI fixtures for agent responses. Live host acceptance is tracked by HM-LIVE.
@@ -187,12 +199,30 @@ Implemented on 2026-10-04. See [MONITORING.md](MONITORING.md). Agent-managed ser
 - [x] WMI-0013 — Per-server warning and critical alert thresholds (recorded as alerts; notification delivery is WMI-0213 onwards).
 - [x] WMI-0014 — Top-level statistics view with multi-server charts.
 
+## Actions / scripting — implementation complete
+
+Implemented on 2026-10-04. See [ACTIONS.md](ACTIONS.md). Actions are administrator-only, run on Core through Jobs & Executions, and use per-run credentials bound to the running job. Go tests run real Deno through the full server and type-check the generated client. Browser checks cover the Monaco editor and real runs. Running Actions from Procedures, schedules or webhooks remains with WMI-0171/WMI-0145; live acceptance is tracked by ACT-LIVE.
+
+- [x] WMI-0175 — Write custom automation in TypeScript.
+- [x] WMI-0176 — Runs using Deno.
+- [x] WMI-0177 — Built-in WeManageIt API client already authenticated for the script.
+- [x] WMI-0178 — No need to manually embed API keys in Actions (per-run credentials revoked when the run ends).
+- [x] WMI-0179 — Browser TypeScript editor.
+- [x] WMI-0180 — Type-aware autocomplete.
+- [x] WMI-0181 — Inline API documentation.
+- [x] WMI-0182 — Call essentially any supported API operation (every bearer-callable route; account-security routes need a browser session).
+- [x] WMI-0183 — Execute terminal commands from Actions (on Core).
+- [x] WMI-0184 — Capture command output.
+- [x] WMI-0185 — Cancel running Actions.
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
 - [ ] MON-LIVE — Compare monitoring readings with top/free/df on real Linux agents under load, and verify collection across agent and Core restarts, threshold alerts and long-term retention/pruning.
 - [ ] HM-LIVE — Verify host details, filesystem browsing/downloads, PCI devices and disks on a real Linux agent with `-host-root /`, systemd `ProtectHome` behaviour, older-agent upgrade messaging and both disable switches.
+- [ ] ACT-LIVE — Verify Actions in the Docker image (Alpine Deno package), behind a TLS reverse proxy with ACTIONS_API_URL, with long-running scripts across Core restarts and cancellation of real workloads.
+- [ ] WH-LIVE — Verify live provider signatures/delivery retries through HTTPS, private repository access, agent-managed stack refresh and real Docker deployment.
 - [ ] API-LIVE — Verify HTTPS/WebSocket proxy upgrades, heartbeat/reconnect, a real external API-key client and live workload completion/cancellation.
 - [ ] RS-LIVE — Apply Resource Sync stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
 - [ ] CS-LIVE — Verify host-file and multi-file stacks on an upgraded Linux agent, shared bindings, service-only actions, import, cancellation/restart and volume preservation.
@@ -329,19 +359,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 ### Scheduled automation
 - [ ] WMI-0171 — Actions can run on schedules.
 - [ ] WMI-0173 — Used internally for such tasks as image update checks and Komodo database backup.
-
-### Actions / scripting
-- [ ] WMI-0175 — Write custom automation in TypeScript.
-- [ ] WMI-0176 — Runs using Deno.
-- [ ] WMI-0177 — Built-in Komodo API client already authenticated for the script.
-- [ ] WMI-0178 — No need to manually embed API keys in Actions.
-- [ ] WMI-0179 — Browser TypeScript editor.
-- [ ] WMI-0180 — Type-aware autocomplete.
-- [ ] WMI-0181 — Inline API documentation.
-- [ ] WMI-0182 — Call essentially any supported Komodo API operation.
-- [ ] WMI-0183 — Execute terminal commands from Actions.
-- [ ] WMI-0184 — Capture command output.
-- [ ] WMI-0185 — Cancel running Actions.
 
 ### Browser terminals
 - [ ] WMI-0186 — Persistent interactive server terminals.

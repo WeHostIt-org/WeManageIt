@@ -14,11 +14,11 @@ COPY internal/ ./internal/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /wemanageit ./cmd/server
 
 FROM docker:28-cli
-RUN apk add --no-cache git ca-certificates
+RUN apk add --no-cache git ca-certificates deno
 WORKDIR /app
 COPY --from=server /wemanageit /app/wemanageit
 COPY --from=web /src/web/dist /app/web
-ENV LISTEN_ADDR=0.0.0.0:8080 DATA_DIR=/data WEB_DIR=/app/web
+ENV LISTEN_ADDR=0.0.0.0:8080 DATA_DIR=/data WEB_DIR=/app/web DENO_BIN=/usr/bin/deno
 EXPOSE 8080
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s CMD wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1
