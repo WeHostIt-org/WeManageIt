@@ -16,10 +16,12 @@
     "test:monitoring": "node tests/monitoring.mjs",
     "test:api": "node tests/api.mjs",
     "test:webhooks": "node tests/webhooks.mjs",
+    "test:actions": "node tests/actions.mjs",
     "test:openapi": "node tests/openapi.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.577.0",
+    "monaco-editor": "^0.52.2",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

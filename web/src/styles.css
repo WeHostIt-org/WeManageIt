@@ -2492,3 +2492,95 @@ button.host-entry:hover:not(:disabled) {
     gap: 6px;
   }
 }
+
+/* Actions: TypeScript automation editor. */
+.actions-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.actions-list {
+  display: grid;
+  gap: 8px;
+}
+.actions-list > button {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  text-align: left;
+  padding: 12px 14px;
+}
+.actions-list > button.active {
+  border-color: var(--green);
+  background: #eef6ee;
+}
+.actions-list small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.actions-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+.actions-script-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-weight: 600;
+}
+.actions-script-label small {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.code-editor-host {
+  width: 100%;
+  min-width: 0;
+  height: 420px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.code-editor-host.loading {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.actions-runs h3 {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+@media (max-width: 800px) {
+  .actions-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .code-editor-host {
+    height: 320px;
+  }
+}
+.actions-arguments {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 12px;
+  min-height: 84px;
+  resize: vertical;
+}
+.actions-editor .form-actions,
+dialog .form-actions {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.actions-editor .form-actions .success {
+  margin-right: auto;
+}
+@media (max-width: 800px) {
+  .actions-editor .form-actions .success {
+    flex-basis: 100%;
+  }
+}

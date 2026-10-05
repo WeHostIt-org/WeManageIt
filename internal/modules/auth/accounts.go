@@ -159,13 +159,24 @@ func roleRank(role string) int {
 }
 func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Request) {
 	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") || !strings.HasPrefix(token, "wmi_") || len(token) != 47 {
+	bearer := strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
+	runToken := bearer && strings.HasPrefix(token, "wmia_") && m.RunTokens != nil
+	if !runToken && (!bearer || !strings.HasPrefix(token, "wmi_") || len(token) != 47) {
 		platform.Error(w, 401, "Invalid API key")
 		return
 	}
 	// API keys cannot mint credentials, modify identity settings or bypass MFA.
 	if strings.HasPrefix(r.URL.Path, "/api/auth") || strings.HasPrefix(r.URL.Path, "/api/users") || strings.HasPrefix(r.URL.Path, "/api/me/") {
 		platform.Error(w, 403, "Use a browser session for account security")
+		return
+	}
+	if runToken {
+		u, ok := m.RunTokens(r.Context(), token)
+		if !ok {
+			platform.Error(w, 401, "Action credentials expired with their run")
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(platform.WithUser(r.Context(), u)))
 		return
 	}
 	var u platform.User

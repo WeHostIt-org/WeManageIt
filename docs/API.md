@@ -30,6 +30,8 @@ JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Re
 | PUT /environments/{id}/host/settings | Admin | Enable/disable host management (agent servers only) |
 | GET /environments/{id}/host/devices, /host/disks | Admin | PCI devices and physical disks; requires host management |
 | GET /environments/{id}/host/files?path=, /host/files/content?path= | Admin | Read-only directory listing and audited file download (8 MiB); requires host management |
+| GET, POST /actions; GET, PUT, DELETE /actions/{id} | Admin | TypeScript Actions (versioned; scripts encrypted) |
+| POST /actions/{id}/run; GET /actions/{id}/runs; GET /actions/runtime | Admin | Queue a Deno run (202 Job), list runs, read editor declarations and Deno version |
 | GET, POST /stacks | Admin | List/create definitions |
 | PUT /stacks/{id} | Admin | Change definition; name/environment are immutable |
 | DELETE /stacks/{id} | Admin | Forget definition, preserving workloads |
