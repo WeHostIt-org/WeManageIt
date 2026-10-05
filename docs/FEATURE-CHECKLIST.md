@@ -2,7 +2,7 @@
 
 Completed module checklists appear first. The remaining-features sections contain only unfinished implementation work; completed features are not repeated there. Existing WMI IDs are preserved, so gaps are intentional. Deployment verification remains tracked separately and is not implied by implementation completion. Product names identify the source requirements, not upstream protocol compatibility.
 
-Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), and [Procedures](PROCEDURES.md). Git history retains the original comprehensive checklist.
+Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), and [Host management](HOSTS.md). Git history retains the original comprehensive checklist.
 
 ## Jobs & Executions — completed
 
@@ -157,10 +157,29 @@ Implemented on 2026-10-04 for the management modules in this checkout. See [API 
 - [x] WMI-0657 — Integrate Portainer into external systems.
 - [x] WMI-0659 — Machine-oriented management integration capabilities.
 
+## Host management — implementation complete
+
+Implemented on 2026-10-04. See [HOSTS.md](HOSTS.md). Engine details are available for every connection type. Filesystem, PCI device and disk access is read-only and administrator-only. It requires an agent-managed server started with `-host-root` and a per-environment Core switch, which is off by default. Go tests use fake sysfs trees, a real signed agent round trip and PostgreSQL. Browser checks use a Docker API fixture and UI fixtures for agent responses. Live host acceptance is tracked by HM-LIVE.
+
+- [x] WMI-0400 — View hostname.
+- [x] WMI-0401 — OS/kernel information.
+- [x] WMI-0402 — CPU count.
+- [x] WMI-0403 — RAM capacity.
+- [x] WMI-0404 — Docker/Podman engine version.
+- [x] WMI-0405 — Storage driver.
+- [x] WMI-0406 — Logging driver.
+- [x] WMI-0407 — Docker root directory.
+- [x] WMI-0408 — Installed volume/network plugins.
+- [x] WMI-0409 — Browse host filesystem when the agent is started with `-host-root` (WeManageIt equivalent of Agent with `/host`).
+- [x] WMI-0410 — View PCI devices.
+- [x] WMI-0411 — View physical disks.
+- [x] WMI-0412 — Host-management features can be disabled for security (disabled by default per environment and per agent).
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] HM-LIVE — Verify host details, filesystem browsing/downloads, PCI devices and disks on a real Linux agent with `-host-root /`, systemd `ProtectHome` behaviour, older-agent upgrade messaging and both disable switches.
 - [ ] API-LIVE — Verify HTTPS/WebSocket proxy upgrades, heartbeat/reconnect, a real external API-key client and live workload completion/cancellation.
 - [ ] RS-LIVE — Apply Resource Sync stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
 - [ ] CS-LIVE — Verify host-file and multi-file stacks on an upgraded Linux agent, shared bindings, service-only actions, import, cancellation/restart and volume preservation.
@@ -511,21 +530,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0397 — Attach volumes to workloads.
 - [ ] WMI-0398 — Restrict volume management for non-admin users.
 - [ ] WMI-0399 — Browse applicable host storage when Host Management is enabled. [Portainer Docs](https://docs.portainer.io/user/docker/host/setup?utm_source=chatgpt.com)
-
-### Host management
-- [ ] WMI-0400 — View hostname.
-- [ ] WMI-0401 — OS/kernel information.
-- [ ] WMI-0402 — CPU count.
-- [ ] WMI-0403 — RAM capacity.
-- [ ] WMI-0404 — Docker/Podman engine version.
-- [ ] WMI-0405 — Storage driver.
-- [ ] WMI-0406 — Logging driver.
-- [ ] WMI-0407 — Docker root directory.
-- [ ] WMI-0408 — Installed volume/network plugins.
-- [ ] WMI-0409 — Browse host filesystem when Agent and `/host` are configured.
-- [ ] WMI-0410 — View PCI devices.
-- [ ] WMI-0411 — View physical disks.
-- [ ] WMI-0412 — Host-management features can be disabled for security. [Portainer Docs](https://docs.portainer.io/user/docker/host/details?utm_source=chatgpt.com)
 
 ### Docker security controls
 - [ ] WMI-0413 — Disable/restrict bind mounts for non-admin users.

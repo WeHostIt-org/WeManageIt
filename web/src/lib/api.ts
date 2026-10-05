@@ -19,6 +19,79 @@ export type Health = {
   containers: number;
   running: number;
 };
+export type HostDetails = {
+  hostname: string;
+  operatingSystem: string;
+  osType: string;
+  kernel: string;
+  architecture: string;
+  cpus: number;
+  memory: number;
+  engine: string;
+  engineVersion: string;
+  apiVersion: string;
+  storageDriver: string;
+  driverStatus: string[][];
+  loggingDriver: string;
+  cgroupDriver: string;
+  cgroupVersion: string;
+  rootDir: string;
+  defaultRuntime: string;
+  runtimes: string[];
+  securityOptions: string[];
+  containers: number;
+  images: number;
+  plugins: {
+    volume: string[];
+    network: string[];
+    log: string[];
+    authorization: string[];
+    managed: { name: string; enabled: boolean; types: string[] }[];
+  };
+  management: { enabled: boolean; available: boolean; reason: string };
+};
+export type PCIDevice = {
+  address: string;
+  class: string;
+  className: string;
+  vendorId: string;
+  deviceId: string;
+  vendorName: string;
+  deviceName: string;
+  driver: string;
+};
+export type Disk = {
+  name: string;
+  path: string;
+  sizeBytes: number;
+  model: string;
+  vendor: string;
+  serial: string;
+  transport: string;
+  rotational: boolean;
+  removable: boolean;
+  partitions: { name: string; sizeBytes: number }[];
+};
+export type HostEntry = {
+  name: string;
+  type: "directory" | "file" | "symlink" | "other";
+  size: number;
+  mode: string;
+  modified: string;
+  target?: string;
+};
+export type HostListing = {
+  path: string;
+  entries: HostEntry[];
+  truncated: boolean;
+};
+export type HostFile = {
+  path: string;
+  name: string;
+  size: number;
+  modified: string;
+  content: string;
+};
 export type Container = {
   Id: string;
   Names: string[];

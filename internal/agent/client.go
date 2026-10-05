@@ -24,11 +24,12 @@ import (
 	"time"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/stacks"
 )
 
-type Config struct{ Core, Name, KeyFile, StateFile, Socket, CAFile string }
+type Config struct{ Core, Name, KeyFile, StateFile, Socket, CAFile, HostRoot string }
 type storedIdentity struct {
 	Core string
 	agentprotocol.Identity
@@ -46,8 +47,8 @@ func New(config Config) (*Client, error) {
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
 		return nil, errors.New("Core must be an HTTPS origin")
 	}
-	if !filepath.IsAbs(config.Socket) || !filepath.IsAbs(config.StateFile) {
-		return nil, errors.New("Socket and identity file must be absolute paths")
+	if !filepath.IsAbs(config.Socket) || !filepath.IsAbs(config.StateFile) || (config.HostRoot != "" && !filepath.IsAbs(config.HostRoot)) {
+		return nil, errors.New("Socket, identity file and host root must be absolute paths")
 	}
 	config.Core = strings.TrimRight(config.Core, "/")
 	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
@@ -382,6 +383,11 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		} else {
 			err = (&stacks.Module{}).ExecuteBundle(ctx, task.Action, task.Project, task.Definition, task.Body, environments.Environment{Endpoint: "unix://" + c.config.Socket}, nil, out)
 		}
+	case "host":
+		var body []byte
+		out.status, body = hostResult(c.config.HostRoot, task.Action, task.Path)
+		out.header.Set("Content-Type", "application/json")
+		_, err = out.Write(body)
 	default:
 		err = errors.New("Unknown agent operation")
 	}
@@ -390,4 +396,30 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 	if sendErr := out.send(nil, true, err); sendErr != nil && ctx.Err() == nil {
 		log.Printf("Operation response interrupted: %v", sendErr)
 	}
+}
+
+// hostResult answers a host-management request. Host access stays disabled unless
+// the agent was started with -host-root; Core's per-environment switch also applies.
+func hostResult(root, action, path string) (int, []byte) {
+	fail := func(status int, message string) (int, []byte) {
+		b, _ := json.Marshal(map[string]string{"message": message})
+		return status, b
+	}
+	if root == "" {
+		return fail(403, "Host access is not enabled on this server. Restart the agent with -host-root.")
+	}
+	result, err := hostinfo.Handle(root, action, path)
+	var hostErr *hostinfo.Error
+	if errors.As(err, &hostErr) {
+		return fail(hostErr.Status, hostErr.Message)
+	}
+	if err != nil {
+		log.Printf("Host %s: %v", action, err)
+		return fail(500, "The agent could not read host information")
+	}
+	b, err := json.Marshal(result)
+	if err != nil {
+		return fail(500, "The agent could not encode host information")
+	}
+	return 200, b
 }

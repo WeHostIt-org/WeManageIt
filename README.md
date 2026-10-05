@@ -33,6 +33,7 @@ The app listens on localhost by default. To share it with other people, use an H
 - Environment creation/editing/removal, tags, local socket and remote mutual-TLS Docker connections.
 - Multi-server management: outbound Linux agents, reusable onboarding keys, per-host certificates with automatic renewal/revocation, online status, tags and remote container/Compose execution. See [Agent setup](docs/AGENT-SETUP.md).
 - Engine health and inventory, searchable container list and state filters.
+- Host management: hostname, OS/kernel, CPU/RAM, engine version, storage/logging drivers, root directory and plugins for every engine; opt-in, administrator-only, read-only filesystem browsing/downloads, PCI devices and physical disks on agent-managed servers. See [Hosts](docs/HOSTS.md).
 - Queued container creation and edit/redeploy: image pull/start options, restart policy, TCP/UDP ports, named/bind mounts, one network, environment, labels and command arguments; preserved advanced settings, stopped backups and bounded recovery. See [Container deployments](docs/CONTAINERS.md).
 - Start, stop, restart, pause/unpause, and guarded removal without deleting volumes.
 - Public image pulls, last 500 log lines, administrator-only inspection.
