@@ -15,7 +15,7 @@ Jobs use a PostgreSQL queue, a partial unique index to exclude overlapping pendi
 ## Milestones
 
 1. **Docker/Compose core (current):** protected setup, roles, environment connections, inventory, lifecycle, logs, Compose editor, settings, audit foundation. Validate on live Linux Docker before a production pilot.
-2. **Complete Docker operations and remote agents:** per-resource permission checks, user disable/edit/remove, broader container editing/recreation coverage, networks/images/volumes, streaming logs/stats, interactive terminals; outbound authenticated agents, enrollment, PKI rotation, heartbeats, host metrics and retention. The durable Jobs & Executions foundation and guided standalone Container Create, Edit & Redeploy module are implemented; live deployment verification is pending.
+2. **Complete Docker operations and remote agents:** per-resource permission checks, user disable/edit/remove, broader container editing/recreation coverage, networks/images/volumes, streaming logs/stats, interactive terminals; outbound authenticated agents, enrollment, PKI rotation, heartbeats, host metrics and retention. Host monitoring with history, retention and thresholds is implemented (see [MONITORING.md](MONITORING.md)). The durable Jobs & Executions foundation and guided standalone Container Create, Edit & Redeploy module are implemented; live deployment verification is pending.
 3. **Delivery and automation:** registry and Git credentials, builds and builder pools, GitOps, signed webhooks, update detection, procedures, scheduling, secrets/variables, TypeScript actions, templates, notifications, backups, CLI and OpenAPI-generated clients.
 4. **Swarm and Kubernetes:** cluster adapters, Swarm services/tasks/secrets/configs, kubeconfig enrollment, Kubernetes workloads, namespaces, RBAC, ConfigMaps/secrets, storage/networking, metrics and Helm.
 5. **Fleet and governance:** edge/offline queues, device configuration, change windows, catalog policies, quotas/admission integration, fleet reconciliation, audit export, disaster recovery, migration tooling and documented deployment alternatives.
@@ -43,3 +43,7 @@ Environment transport callbacks route container requests and immutable Compose/G
 ## Host management
 
 The hosts module reads engine details through the existing engine adapter. It sends opt-in host requests to agents as a read-only `host` task, gated by a per-environment switch in Core and the agent's `-host-root` flag. `internal/hostinfo` holds the agent-side readers and wire types, and confines file access with `os.Root`. See [HOSTS.md](HOSTS.md).
+
+## Host/server monitoring
+
+`internal/modules/monitoring` owns settings, per-server thresholds, collection status, samples and the alert log. Its collector starts with the other background workers. On each interval it sends a `stats` task to every agent environment, eight at a time. Each sample is stored with its threshold evaluation in one transaction. A partial unique index keeps one active alert per server and resource. History queries bucket samples with `date_bin`. `internal/hoststats` holds the agent-side `/proc` readers. See [MONITORING.md](MONITORING.md).

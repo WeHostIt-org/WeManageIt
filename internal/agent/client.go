@@ -25,6 +25,7 @@ import (
 
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/hostinfo"
+	"wemanageit/internal/hoststats"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/stacks"
 )
@@ -40,6 +41,7 @@ type Client struct {
 	docker   *http.Client
 	mu       sync.RWMutex
 	identity agentprotocol.Identity
+	procRoot string // Host /proc parent; replaced in tests.
 }
 
 func New(config Config) (*Client, error) {
@@ -66,7 +68,7 @@ func New(config Config) (*Client, error) {
 		}
 		tlsConfig.RootCAs = pool
 	}
-	c := &Client{config: config, http: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: tlsConfig}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, docker: &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+	c := &Client{config: config, procRoot: "/", http: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: tlsConfig}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, docker: &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", config.Socket)
 	}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	raw, err := os.ReadFile(config.StateFile)
@@ -382,6 +384,16 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			err = errors.New("Compose bundle too large")
 		} else {
 			err = (&stacks.Module{}).ExecuteBundle(ctx, task.Action, task.Project, task.Definition, task.Body, environments.Environment{Endpoint: "unix://" + c.config.Socket}, nil, out)
+		}
+	case "stats":
+		// Aggregate usage only; unlike host management this needs no -host-root.
+		var sample *hoststats.Sample
+		if sample, err = hoststats.Collect(ctx, c.procRoot, 500*time.Millisecond); err == nil {
+			var body []byte
+			if body, err = json.Marshal(sample); err == nil {
+				out.header.Set("Content-Type", "application/json")
+				_, err = out.Write(body)
+			}
 		}
 	case "host":
 		var body []byte

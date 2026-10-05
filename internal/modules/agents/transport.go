@@ -349,6 +349,11 @@ func (m *Module) Compose(ctx context.Context, id, action, project, definition st
 
 var _ http.RoundTripper = (*Module)(nil)
 
+// Stats requests one CPU, memory and filesystem usage sample from the agent.
+func (m *Module) Stats(ctx context.Context, id string) (*http.Response, error) {
+	return m.stream(ctx, id, agentprotocol.Task{Kind: "stats"})
+}
+
 // Host requests read-only host information. The agent replies with a JSON body
 // and an HTTP status; agents predating host management reject the task kind.
 func (m *Module) Host(ctx context.Context, id, action, path string) (*http.Response, error) {

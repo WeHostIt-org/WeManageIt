@@ -23,6 +23,9 @@ JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Re
 | GET /environments/{id}/containers/{container}/logs | Operator/admin | Last 500 log lines |
 | GET /environments/{id}/containers/{container}/inspect | Admin | Raw inspection; may expose secrets |
 | POST /environments/{id}/images/pull | Admin | Queue public image pull; 202 Job + Location |
+| GET /monitoring, /monitoring/history?range=, /monitoring/alerts | Any user | Server metrics, bucketed history (1h–30d) and threshold alerts |
+| GET, PUT /monitoring/settings | Any user / Admin | Collection interval (15–3600 s) and retention (1–365 days) |
+| PUT /monitoring/{id}/thresholds | Admin | Per-server CPU/memory/disk warning and critical percentages |
 | GET /environments/{id}/host | Any user | Host/engine details, plugins and host-management status |
 | PUT /environments/{id}/host/settings | Admin | Enable/disable host management (agent servers only) |
 | GET /environments/{id}/host/devices, /host/disks | Admin | PCI devices and physical disks; requires host management |

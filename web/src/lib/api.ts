@@ -50,6 +50,62 @@ export type HostDetails = {
   };
   management: { enabled: boolean; available: boolean; reason: string };
 };
+export type Thresholds = {
+  cpuWarning: number;
+  cpuCritical: number;
+  memoryWarning: number;
+  memoryCritical: number;
+  diskWarning: number;
+  diskCritical: number;
+};
+export type MonitoringAlert = {
+  id: number;
+  environmentId: string;
+  environment: string;
+  resource: "cpu" | "memory" | "disk";
+  level: "warning" | "critical";
+  value: number;
+  threshold: number;
+  startedAt: string;
+  resolvedAt: string | null;
+};
+export type MonitoredServer = {
+  environmentId: string;
+  name: string;
+  tags: string[];
+  supported: boolean;
+  latest: {
+    at: string;
+    cpu: number;
+    memoryUsed: number;
+    memoryTotal: number;
+    diskUsed: number;
+    diskTotal: number;
+    disks: {
+      mount: string;
+      device: string;
+      fsType: string;
+      total: number;
+      used: number;
+    }[];
+  } | null;
+  lastAttempt: string | null;
+  lastError: string;
+  thresholds: Thresholds;
+  alerts: MonitoringAlert[];
+};
+export type MetricHistory = {
+  range: string;
+  bucketSeconds: number;
+  series: {
+    environmentId: string;
+    points: { at: string; cpu: number; memory: number; disk: number | null }[];
+  }[];
+};
+export type MonitoringSettings = {
+  intervalSeconds: number;
+  retentionDays: number;
+};
 export type PCIDevice = {
   address: string;
   class: string;

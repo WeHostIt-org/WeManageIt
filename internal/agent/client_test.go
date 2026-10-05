@@ -138,6 +138,16 @@ func TestOutboundAgentEngineAndIdentityPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 	client.config.HostRoot = hostRoot
+	procRoot := t.TempDir()
+	for name, content := range map[string]string{"stat": "cpu  10 0 10 80 0 0 0 0\n", "meminfo": "MemTotal: 2048 kB\nMemAvailable: 1024 kB\n", "mounts": ""} {
+		if err = os.MkdirAll(filepath.Join(procRoot, "proc"), 0755); err == nil {
+			err = os.WriteFile(filepath.Join(procRoot, "proc", name), []byte(content), 0644)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	client.procRoot = procRoot
 	runCtx, stop := context.WithCancel(ctx)
 	done := make(chan error, 1)
 	go func() { done <- client.Run(runCtx) }()
@@ -181,6 +191,15 @@ func TestOutboundAgentEngineAndIdentityPersistence(t *testing.T) {
 	}
 	if status, body := hostCall("read", "/missing"); status != 404 {
 		t.Fatalf("missing host file: %d %s", status, body)
+	}
+	statsResponse, err := core.Stats(ctx, client.identity.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statsBody, _ := io.ReadAll(statsResponse.Body)
+	statsResponse.Body.Close()
+	if statsResponse.StatusCode != 200 || !strings.Contains(string(statsBody), `"memoryTotal":2097152,"memoryUsed":1048576`) {
+		t.Fatalf("stats over agent transport: %d %s", statsResponse.StatusCode, statsBody)
 	}
 	config.Core = "https://different.example"
 	if _, err = New(config); err == nil {
