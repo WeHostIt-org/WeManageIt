@@ -12,6 +12,7 @@ import (
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
 	gitmodule "wemanageit/internal/modules/git"
+	"wemanageit/internal/modules/gitops"
 	"wemanageit/internal/modules/hosts"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/monitoring"

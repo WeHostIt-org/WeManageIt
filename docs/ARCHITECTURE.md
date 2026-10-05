@@ -52,3 +52,7 @@ The hosts module reads engine details through the existing engine adapter. It se
 ## Actions
 
 `internal/modules/actions` stores encrypted TypeScript scripts and runs them through a Jobs handler. Each run writes the script, a generated `wmi.js` runtime and an entry module to a temporary directory, then starts `deno run` with network, subprocess and scoped environment/file permissions. The process group is isolated so cancellation kills child commands. A per-run `wmia_` token, stored as a digest, is verified through an `auth.Module.RunTokens` hook. It is bound to the running job and deleted at completion. `internal/modules/api` generates the runtime route table and the editor's TypeScript declarations from the OpenAPI catalog. See [ACTIONS.md](ACTIONS.md).
+
+## Command-line client
+
+`cmd/wmi` is a thin entry point for `internal/cli`. Remote commands are plain HTTP API calls with a bearer key, so roles, versions, audits and session-only restrictions come from the server unchanged. `wmi call` and `wmi ops` use `api.Operations()`, the same bearer-callable catalog that names the Actions client methods. Queued work is followed by polling `GET /api/jobs/{id}`, which tolerates the bounded output tail. `wmi admin` uses `platform.DatabaseURL()`, shared with Core, for direct database recovery with the same locking, session revocation and audit records as the browser. See [CLI.md](CLI.md).

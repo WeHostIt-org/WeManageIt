@@ -1,0 +1,108 @@
+# Command-line client (`wmi`)
+
+`wmi` manages WeManageIt from a terminal or a CI job. Remote commands use a role-limited API key over the [HTTP API](API-INTEGRATION.md). Admin commands run where Core runs and connect to its database to recover access. Source product names identify requirements; `wmi` is the WeManageIt equivalent of Komodo's `km`, not a compatible replacement.
+
+## Install
+
+- **Docker installation:** the Core image includes `wmi` at `/usr/local/bin/wmi`, for example `docker compose exec app wmi admin promote alice`.
+- **Other machines:** CI publishes static `wmi` binaries for Linux, macOS and Windows (amd64 and arm64) with `SHA256SUMS`. You can also build one with `go build -o wmi ./cmd/wmi`.
+
+Use a `wmi` built from the same release as Core: the operation list is compiled in.
+
+## Sign in
+
+Create a key under **Security → API keys**. Choose the lowest role the work needs (`viewer`, `operator` or `admin`) and an expiry. Then:
+
+```sh
+wmi login --url https://wmi.example.com    # prompts for the key without echo
+echo "$WMI_KEY" | wmi login --url https://wmi.example.com
+wmi whoami                                  # cli-bot (operator) on https://wmi.example.com
+wmi logout                                  # forgets the key; revoke it in the browser as well
+```
+
+The server and key are saved to `wemanageit/cli.json` in the user configuration directory (`~/.config` on Linux, `%AppData%` on Windows), readable only by the owner. Settings from the environment take precedence:
+
+| Variable | Purpose |
+|---|---|
+| `WMI_URL`, `WMI_API_KEY` | Server and key, for CI without a saved configuration |
+| `WMI_CA_FILE` | PEM bundle to trust for a private certificate authority |
+| `WMI_CONFIG` | Path of the configuration file |
+
+Keys keep their limits: a key's role cannot exceed its owner's current role, and account-security, user and authentication-provider routes need a browser session. `wmi login` warns when it is given a plain-HTTP address other than localhost.
+
+## Everyday commands
+
+```sh
+wmi stacks list
+wmi stacks deploy web                       # also start, stop, down, validate
+wmi stacks deploy web --services api,worker
+wmi actions list
+wmi actions run cleanup --arg target=staging --args '{"dryRun": false}'
+wmi procedures run "Nightly release"
+wmi jobs list --state running
+wmi jobs show <id>
+wmi jobs wait <id>
+wmi jobs cancel <id>
+wmi vars list
+wmi vars set REGION eu-west
+wmi vars set DB_PASSWORD --secret < password.txt   # or type it at the prompt
+wmi vars rm REGION
+```
+
+- Resources are named by ID or by name (exact, or case-insensitive when unambiguous).
+- Commands that queue an execution print its ID, stream its output until it finishes, and exit with 0 only if it succeeded. A failure or cancellation exits with 1. Add `--detach` to return straight after queuing.
+- Interrupting with Ctrl+C stops waiting, not the execution. Cancel it with `wmi jobs cancel <id>`.
+- Every run uses the resource's current version, so the server rejects it (HTTP 409) if someone changed the resource in the meantime. Run the command again.
+- `--arg key=value` passes strings to Actions. `--args` takes a JSON object, `@file` or `-` for stdin. Both are merged over the Action's saved defaults.
+- `vars` manages the shared values that Compose stacks bind to (see [STACKS.md](STACKS.md)). Secret values are never shown. When no value is given, `vars set` prompts for it without echo, or reads it from stdin, so secrets stay out of shell history. A changed value takes effect on each stack's next deploy.
+- List commands accept `--json`.
+
+## Any API operation
+
+Every operation an API key may call is available under the same name as the Actions client method (`wmi.listEnvironments()` in a script is `wmi call listEnvironments`):
+
+```sh
+wmi ops                                     # all operations, methods, paths and roles
+wmi ops monitoring                          # filter
+wmi ops queueComposeAction                  # describe one operation
+wmi call listEnvironments
+wmi call updateEnvironment <id> -d @environment.json
+wmi call readHistoricalServerMetrics -q range=7d
+wmi call queuePublicImagePull <id> -d '{"image":"nginx:alpine"}' --wait
+```
+
+Path parameters follow the operation name in order. `-d` takes JSON, `@file` or `-`. Responses are printed as JSON. `--wait` follows an execution that the call queued. This covers modifying any resource the API manages. Changes are versioned exactly as in the browser, so include the current `version` in update bodies.
+
+## Administration on Core
+
+These commands recover access when nobody can sign in. They read `DATABASE_URL`, or the Docker Compose defaults (`DATABASE_PASSWORD_FILE`, `DATABASE_HOST`), so in the default installation they work as-is inside the Core container:
+
+```sh
+docker compose exec app wmi admin reset-password alice              # prompts, or generates a password
+docker compose exec -T app wmi admin reset-password alice --password-stdin < new-password.txt
+docker compose exec app wmi admin reset-password alice --remove-mfa # also removes TOTP, passkeys and recovery codes
+docker compose exec app wmi admin promote alice                     # active administrator
+```
+
+- **Reset password:** sets a 12–72 byte password and signs the user out everywhere. When no password is entered, it generates and prints a temporary one. `--remove-mfa` is for a lost authenticator.
+- **Promote:** makes the account an active administrator and signs it out. Existing API keys keep their own, possibly lower, role. WeManageIt's highest role is administrator; a separate Super Administrator role is still planned (WMI-0233).
+- **Audit:** both commands write audit events with the actor `wmi-cli`.
+
+Anyone who can run commands in the Core container or read its database password already controls the installation. These commands add no access beyond that.
+
+## Not included
+
+- Database backup, restore and copy (WMI-0274–0276). These depend on the planned Database backup feature.
+- Server terminals and container exec/attach (WMI-0279–0280, WMI-0196–0197). These depend on the planned Browser terminals feature.
+
+## Verification
+
+- `internal/cli` tests cover flag parsing, output streaming across truncated logs and that every operation can be called with an API key.
+- `internal/server` `TestCLIAgainstServer` runs `wmi` in-process against the full server and PostgreSQL:
+  - sign-in validation and the saved configuration;
+  - operation listing, descriptions and generic calls with path, query and body errors;
+  - shared values, with secrets never printed;
+  - stack deploys and Procedure runs queued while dispatch is paused, then inspected, interrupted and cancelled;
+  - real Deno Action runs with merged arguments, streamed output and exit codes;
+  - viewer-key 403s, logout;
+  - direct-database promotion, password resets (supplied, generated and with MFA removal), sign-out and audit records.

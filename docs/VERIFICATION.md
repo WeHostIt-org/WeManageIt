@@ -100,3 +100,18 @@ WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, p
 - `web/tests/actions.mjs` passed in headless Edge against the real server and Deno. It checked Monaco hover documentation and autocomplete for the generated client, a type error for an unknown operation, saving, a real run with per-run arguments showing API results and command output, run history, cancelling a long run from the run log, viewer UI/API restrictions and 390px mobile layout. Screenshots `actions.png`, `actions-run.png` and `actions-mobile.png` were visually reviewed.
 - Fixed while verifying: null path-parameter lists broke generated client calls; listing failed for Actions that had never run; the editor's explicit `lib` setting hid `console`; the mobile editor overflowed; argument fields and buttons were oversized.
 - Not verified: the Docker image build, Actions behind a TLS reverse proxy with `ACTIONS_API_URL`, Linux process-group cancellation in the container, and long-running scripts across Core restarts. These are tracked as ACT-LIVE.
+
+## Command-line client — 2026-10-04
+
+- Built on `main` 3cef079, which still did not compile: its merge had dropped the `gitops` import from `internal/modules/api/spec.go`. This branch restores that import because the CLI compiles the API catalog. The complete Go suite passed against PostgreSQL 18.1 on Windows with Deno 2.9.7, as did `go vet ./...`, gofmt and the OpenAPI freshness check. Docker was unavailable, so the image build (with `wmi` at `/usr/local/bin/wmi`), the CI cross-compilation job and a Linux race-detector run were not verified.
+- `internal/cli` unit tests: flags accepted before, between and after arguments; streamed output stays correct after the server truncates a long log; every listed operation is callable with an API key, with unique names and matching path parameters.
+- `internal/server` `TestCLIAgainstServer` ran `wmi` in-process against the full server and PostgreSQL:
+  - sign-in: rejected malformed and unknown keys, then saved the configuration;
+  - `whoami` and help;
+  - operations: listing excluded session-only routes; description, filtering and generic calls with body, query and path-parameter validation; 404 errors surfaced;
+  - shared values: create, update and delete; secrets read from stdin, never printed, including with `--json`;
+  - stack deploys and Procedure runs queued while dispatch was paused, then shown, listed by state, interrupted (exit 130, execution left queued), cancelled and waited on (exit 1, then 409 on a second cancel);
+  - real Deno Action runs: merged `--arg`/`--args` and defaults, an authenticated API call, streamed output, exit 0 and 1, detached runs followed with `jobs wait`;
+  - an environment-variable viewer key overrode the saved key and got 403; logout;
+  - database administration: promotion (idempotent), password reset from stdin with old and new sign-in checked, a generated password with MFA removal, session revocation and four `wmi-cli` audit records.
+- Not verified: interactive no-echo prompts in a real terminal, the Core image's `docker compose exec app wmi …` path, a private CA through `WMI_CA_FILE`, and macOS or Linux binaries. These are tracked as CLI-LIVE.

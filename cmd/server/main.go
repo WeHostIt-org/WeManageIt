@@ -7,11 +7,9 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"time"
 	"wemanageit/internal/platform"
@@ -26,14 +24,9 @@ func get(k, d string) string {
 }
 func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	databaseURL := os.Getenv("DATABASE_URL")
-	if databaseURL == "" {
-		password, err := os.ReadFile(get("DATABASE_PASSWORD_FILE", "/run/secrets/db_password"))
-		if err != nil {
-			log.Fatal("Provide DATABASE_URL or a readable DATABASE_PASSWORD_FILE")
-		}
-		u := &url.URL{Scheme: "postgres", User: url.UserPassword("wmi", strings.TrimSpace(string(password))), Host: get("DATABASE_HOST", "db:5432"), Path: "/wemanageit", RawQuery: "sslmode=disable"}
-		databaseURL = u.String()
+	databaseURL, err := platform.DatabaseURL()
+	if err != nil {
+		log.Fatal(err)
 	}
 	db, err := platform.OpenDatabase(ctx, databaseURL)
 	cancel()

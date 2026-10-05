@@ -65,3 +65,17 @@ agent-build:
     - cd dist/agents && sha256sum wemanageit-agent-* > SHA256SUMS
   artifacts:
     paths: [dist/agents/]
+
+cli-build:
+  stage: build
+  image: golang:1.26
+  script:
+    - mkdir -p dist/cli
+    - |
+      for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+        os=${target%/*}; arch=${target#*/}; ext=""; [ "$os" = windows ] && ext=.exe
+        CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w" -o dist/cli/wmi-$os-$arch$ext ./cmd/wmi
+      done
+    - cd dist/cli && sha256sum wmi-* > SHA256SUMS
+  artifacts:
+    paths: [dist/cli/]
