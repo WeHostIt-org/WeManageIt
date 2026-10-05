@@ -55,7 +55,19 @@ The adapter requires Docker API 1.41–1.47. `-socket /absolute/path.sock` can t
 
 ## Live acceptance
 
-Before production, verify Linux amd64/arm64 installation, Docker create/redeploy/pull/logs, Compose and Git deployments on two real hosts, NAT/proxy reconnect, Core restart during work, timed renewal and any desired Podman configuration. Automated tests use a mock Docker engine. Host metric history and alerting are separate future modules.
+Before production, verify Linux amd64/arm64 installation, Docker create/redeploy/pull/logs, Compose and Git deployments on two real hosts, NAT/proxy reconnect, Core restart during work, timed renewal and any desired Podman configuration. Automated tests use a mock Docker engine. Host metrics, history and threshold alerts are described in [MONITORING.md](MONITORING.md); alert notification delivery is a separate future module.
+
+## Host management
+
+Host filesystem browsing, PCI devices and physical disks are off unless the agent is started with `-host-root`. To enable them, add a systemd override (`sudo systemctl edit wemanageit-agent`), clear ExecStart and append `-host-root /`:
+
+```ini
+[Service]
+ExecStart=
+ExecStart=/usr/local/bin/wemanageit-agent -core ${WMI_CORE} -name ${WMI_NAME} -host-root /
+```
+
+An administrator must also enable host management for the environment in **Hosts**. Access is read-only and confined to the host root. The unit's `ProtectHome=true` hides home directories from the agent. Upgrade agents with Core first, because older agents reject host requests. See [HOSTS.md](HOSTS.md).
 
 ## Advanced Compose stack settings
 

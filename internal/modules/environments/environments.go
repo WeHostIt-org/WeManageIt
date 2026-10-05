@@ -38,6 +38,8 @@ type Module struct {
 	AgentTransport http.RoundTripper
 	AgentCompose   func(context.Context, string, string, string, string, io.Writer) error
 	AgentComposeV2 func(context.Context, string, string, string, string, []byte, io.Writer) error
+	AgentHost      func(ctx context.Context, id, action, path string) (*http.Response, error)
+	AgentStats     func(ctx context.Context, id string) (*http.Response, error)
 }
 
 func (m *Module) Register(mux *http.ServeMux) {

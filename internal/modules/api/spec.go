@@ -6,12 +6,14 @@ import (
 	"strings"
 	"time"
 
+	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
 	gitmodule "wemanageit/internal/modules/git"
-	"wemanageit/internal/modules/gitops"
+	"wemanageit/internal/modules/hosts"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/settings"
@@ -163,6 +165,18 @@ var catalog = []route{
 	{"GET", "/api/environments/{id}/containers/{container}/logs", "Read bounded container logs", "", "Logs", "operator", 200, "Last 500 lines."},
 	{"GET", "/api/environments/{id}/containers/{container}/inspect", "Inspect a container", "", "DockerObject", "admin", 200, "Raw Docker inspection; may contain secrets."},
 	{"POST", "/api/environments/{id}/images/pull", "Queue a public-image pull", "ImagePull", "Job", "admin", 202, ""},
+	{"GET", "/api/environments/{id}/host", "Read engine host details", "", "HostDetails", "user", 200, "Hostname, OS/kernel, CPU/RAM, engine version, storage and logging drivers, root directory, plugins and host-management status."},
+	{"PUT", "/api/environments/{id}/host/settings", "Enable or disable host management", "HostSettings", "HostSettings", "admin", 200, "Agent-managed servers only; disabled by default. The agent must also run with -host-root."},
+	{"GET", "/api/environments/{id}/host/devices", "List host PCI devices", "", "PCIDevice[]", "admin", 200, "Requires enabled host management."},
+	{"GET", "/api/environments/{id}/host/disks", "List physical disks", "", "Disk[]", "admin", 200, "Requires enabled host management. Loop, RAM, device-mapper and software RAID devices are excluded."},
+	{"GET", "/api/environments/{id}/host/files", "Browse a host directory", "", "HostListing", "admin", 200, "Requires enabled host management. Read-only; at most 5000 entries."},
+	{"GET", "/api/environments/{id}/host/files/content", "Download a host file", "", "HostFile", "admin", 200, "Requires enabled host management. Regular files up to 8 MiB; content is base64. Audited."},
+	{"GET", "/api/monitoring", "Read server monitoring status", "", "MonitoredServer[]", "user", 200, "Latest CPU, memory and disk sample, thresholds, active alerts and collection status per environment. Only agent-managed servers report metrics."},
+	{"GET", "/api/monitoring/history", "Read historical server metrics", "", "MetricHistory", "user", 200, "Query range: 1h, 6h, 24h (default), 7d or 30d. Percentages are averaged per bucket of about 300 per range."},
+	{"GET", "/api/monitoring/alerts", "List threshold alerts", "", "MonitoringAlert[]", "user", 200, "Active alerts first, then the latest resolved alerts; at most 200."},
+	{"GET", "/api/monitoring/settings", "Read monitoring settings", "", "MonitoringSettings", "user", 200, ""},
+	{"PUT", "/api/monitoring/settings", "Save monitoring settings", "MonitoringSettings", "MonitoringSettings", "admin", 200, "intervalSeconds 15–3600; retentionDays 1–365. Older samples and resolved alerts are pruned hourly."},
+	{"PUT", "/api/monitoring/{id}/thresholds", "Save server alert thresholds", "Thresholds", "Thresholds", "admin", 200, "Percentages 1–100; each warning must be below its critical level."},
 	{"GET", "/api/agents", "List managed servers", "", "Agent[]", "user", 200, ""},
 	{"PUT", "/api/agents/{id}", "Update server name and tags", "AgentInput", "OK", "admin", 200, ""},
 	{"POST", "/api/agents/{id}/revoke", "Revoke a server identity", "", "OK", "admin", 200, "Permanent; active requests are canceled."},
@@ -255,11 +269,14 @@ func Specification() schema {
 		if r.method != "GET" {
 			params = append(params, schema{"name": "X-WMI-Request", "in": "header", "required": true, "schema": schema{"type": "string", "const": "1"}, "description": "Request protection header required for all API mutations."})
 		}
-		if r.path == "/api/webhooks/{id}/deliveries" {
-			params = append(params, schema{"name": "before", "in": "query", "schema": schema{"type": "integer", "minimum": 1}})
+		if r.path == "/api/monitoring/history" {
+			params = append(params, schema{"name": "range", "in": "query", "schema": schema{"type": "string", "enum": []string{"1h", "6h", "24h", "7d", "30d"}, "default": "24h"}})
 		}
 		if r.path == "/api/jobs" {
 			params = append(params, schema{"name": "before", "in": "query", "schema": schema{"type": "integer", "minimum": 1}}, schema{"name": "state", "in": "query", "schema": schema{"type": "string", "enum": []string{"pending", "running", "succeeded", "failed", "cancelled"}}})
+		}
+		if strings.HasSuffix(r.path, "/host/files") || strings.HasSuffix(r.path, "/host/files/content") {
+			params = append(params, schema{"name": "path", "in": "query", "required": strings.HasSuffix(r.path, "/content"), "description": "Absolute host path; listings default to /.", "schema": schema{"type": "string", "pattern": "^/", "maxLength": 4096}})
 		}
 		if r.input == "PasskeyFinish" {
 			params = append(params, schema{"name": "X-WMI-Challenge", "in": "header", "required": true, "schema": schema{"type": "string"}})
@@ -324,6 +341,8 @@ func schemas() schema {
 		"SecurityInfo": fields("localPassword:bool totp:bool passkey:bool recoveryRemaining:int passkeys:object identities:object providers:object"), "APIKey": fields("id name role expiresAt lastUsed"), "NewAPIKey": required(fields("name role days:int"), "name", "role", "days"), "AccountStatus": required(fields("status"), "status"), "AuthUser": fields("id username role status"), "AuthSettings": typed(auth.AuthSettings{}), "Provider": typed(auth.Provider{}), "DirectorySync": fields("accounts:int"),
 		"Environment": typed(environments.Environment{}), "EnvironmentInput": typed(environments.Input{}), "Health": fields("name version os cpus:int memory:int containers:int running:int"), "ContainerInput": typed(containers.CreateInput{}), "ContainerDefinition": fields("input:ContainerInput revision"), "ContainerReplacement": required(fields("input:ContainerInput revision confirm:bool"), "input", "revision", "confirm"), "ImagePull": required(fields("image"), "image"), "Logs": fields("logs"),
 		"DockerObject": schema{"type": "object", "additionalProperties": true, "description": "Docker Engine JSON object; extension fields vary by engine version."}, "DockerContainer": schema{"type": "object", "properties": schema{"Id": schema{"type": "string"}, "Names": array(schema{"type": "string"}), "Image": schema{"type": "string"}, "State": schema{"type": "string"}, "Status": schema{"type": "string"}}, "additionalProperties": true},
+		"MonitoredServer": typed(monitoring.Server{}), "MetricHistory": typed(monitoring.History{}), "MonitoringAlert": typed(monitoring.Alert{}), "MonitoringSettings": required(typed(monitoring.Settings{}), "intervalSeconds", "retentionDays"), "Thresholds": required(typed(monitoring.Thresholds{}), "cpuWarning", "cpuCritical", "memoryWarning", "memoryCritical", "diskWarning", "diskCritical"),
+		"HostDetails": typed(hosts.Details{}), "HostSettings": required(typed(hosts.SettingsInput{}), "enabled"), "PCIDevice": typed(hostinfo.PCIDevice{}), "Disk": typed(hostinfo.Disk{}), "HostListing": typed(hostinfo.Listing{}), "HostFile": typed(hostinfo.File{}),
 		"Agent": fields("id name tags:strings lastSeen online:bool revoked:bool certificateExpires"), "AgentInput": required(fields("name tags:strings"), "name"), "AgentKey": fields("id name tags:strings expiresAt maxUses:int uses:int revoked:bool"), "AgentKeyInput": required(fields("name tags:strings days:int maxUses:int"), "name", "days"),
 		"Stack": typed(stacks.Stack{}), "StackConfiguration": typed(stacks.Configuration{}), "StackInput": required(fields("environmentId name definition configuration:StackConfiguration version:int import:bool"), "name", "environmentId"), "StackRun": fields("version:int services:strings"), "StackServices": fields("services:object health"), "ComposeService": typed(stacks.Service{}), "ComposeProject": typed(stacks.Project{}), "StackValue": fields("name value secret:bool version:int"), "StackValueInput": required(fields("value secret:bool version:int"), "version"),
 		"GitAccount": typed(gitmodule.Account{}), "GitAccountInput": required(fields("name address username token ca"), "name", "address"), "Repository": typed(gitmodule.Repo{}), "GitSnapshot": fields("commit content"),
@@ -368,6 +387,15 @@ func schemas() schema {
 	set("AccountStatus", "status", schema{"type": "string", "enum": []string{"active", "disabled"}})
 	set("Job", "state", schema{"type": "string", "enum": []string{"pending", "running", "succeeded", "failed", "cancelled"}})
 	set("StackConfiguration", "source", schema{"type": "string", "enum": []string{"", "editor", "host"}})
+	set("HostFile", "content", schema{"type": "string", "contentEncoding": "base64"})
+	set("MonitoringAlert", "resource", schema{"type": "string", "enum": []string{"cpu", "memory", "disk"}})
+	set("MonitoringAlert", "level", schema{"type": "string", "enum": []string{"warning", "critical"}})
+	set("MetricHistory", "range", schema{"type": "string", "enum": []string{"1h", "6h", "24h", "7d", "30d"}})
+	s["HostListing"].(schema)["properties"].(schema)["entries"] = array(func() schema {
+		entry := typed(hostinfo.Entry{})
+		entry["properties"].(schema)["type"] = schema{"type": "string", "enum": []string{"directory", "file", "symlink", "other"}}
+		return entry
+	}())
 	set("ScheduleInput", "missedPolicy", schema{"type": "string", "enum": []string{"skip", "once"}})
 	set("WebSocketMessage", "type", schema{"type": "string", "enum": []string{"request", "subscribe", "unsubscribe"}})
 	set("WebSocketMessage", "body", schema{})

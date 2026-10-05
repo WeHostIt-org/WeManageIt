@@ -19,6 +19,135 @@ export type Health = {
   containers: number;
   running: number;
 };
+export type HostDetails = {
+  hostname: string;
+  operatingSystem: string;
+  osType: string;
+  kernel: string;
+  architecture: string;
+  cpus: number;
+  memory: number;
+  engine: string;
+  engineVersion: string;
+  apiVersion: string;
+  storageDriver: string;
+  driverStatus: string[][];
+  loggingDriver: string;
+  cgroupDriver: string;
+  cgroupVersion: string;
+  rootDir: string;
+  defaultRuntime: string;
+  runtimes: string[];
+  securityOptions: string[];
+  containers: number;
+  images: number;
+  plugins: {
+    volume: string[];
+    network: string[];
+    log: string[];
+    authorization: string[];
+    managed: { name: string; enabled: boolean; types: string[] }[];
+  };
+  management: { enabled: boolean; available: boolean; reason: string };
+};
+export type Thresholds = {
+  cpuWarning: number;
+  cpuCritical: number;
+  memoryWarning: number;
+  memoryCritical: number;
+  diskWarning: number;
+  diskCritical: number;
+};
+export type MonitoringAlert = {
+  id: number;
+  environmentId: string;
+  environment: string;
+  resource: "cpu" | "memory" | "disk";
+  level: "warning" | "critical";
+  value: number;
+  threshold: number;
+  startedAt: string;
+  resolvedAt: string | null;
+};
+export type MonitoredServer = {
+  environmentId: string;
+  name: string;
+  tags: string[];
+  supported: boolean;
+  latest: {
+    at: string;
+    cpu: number;
+    memoryUsed: number;
+    memoryTotal: number;
+    diskUsed: number;
+    diskTotal: number;
+    disks: {
+      mount: string;
+      device: string;
+      fsType: string;
+      total: number;
+      used: number;
+    }[];
+  } | null;
+  lastAttempt: string | null;
+  lastError: string;
+  thresholds: Thresholds;
+  alerts: MonitoringAlert[];
+};
+export type MetricHistory = {
+  range: string;
+  bucketSeconds: number;
+  series: {
+    environmentId: string;
+    points: { at: string; cpu: number; memory: number; disk: number | null }[];
+  }[];
+};
+export type MonitoringSettings = {
+  intervalSeconds: number;
+  retentionDays: number;
+};
+export type PCIDevice = {
+  address: string;
+  class: string;
+  className: string;
+  vendorId: string;
+  deviceId: string;
+  vendorName: string;
+  deviceName: string;
+  driver: string;
+};
+export type Disk = {
+  name: string;
+  path: string;
+  sizeBytes: number;
+  model: string;
+  vendor: string;
+  serial: string;
+  transport: string;
+  rotational: boolean;
+  removable: boolean;
+  partitions: { name: string; sizeBytes: number }[];
+};
+export type HostEntry = {
+  name: string;
+  type: "directory" | "file" | "symlink" | "other";
+  size: number;
+  mode: string;
+  modified: string;
+  target?: string;
+};
+export type HostListing = {
+  path: string;
+  entries: HostEntry[];
+  truncated: boolean;
+};
+export type HostFile = {
+  path: string;
+  name: string;
+  size: number;
+  modified: string;
+  content: string;
+};
 export type Container = {
   Id: string;
   Names: string[];

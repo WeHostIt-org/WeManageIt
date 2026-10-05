@@ -2,7 +2,7 @@
 
 Completed module checklists appear first. The remaining-features sections contain only unfinished implementation work; completed features are not repeated there. Existing WMI IDs are preserved, so gaps are intentional. Deployment verification remains tracked separately and is not implied by implementation completion. Product names identify the source requirements, not upstream protocol compatibility.
 
-Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), and [Procedures](PROCEDURES.md). Git history retains the original comprehensive checklist.
+Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), [Host management](HOSTS.md), and [Monitoring](MONITORING.md). Git history retains the original comprehensive checklist.
 
 ## Jobs & Executions — completed
 
@@ -157,22 +157,42 @@ Implemented on 2026-10-04 for the management modules in this checkout. See [API 
 - [x] WMI-0657 — Integrate Portainer into external systems.
 - [x] WMI-0659 — Machine-oriented management integration capabilities.
 
-## Git webhooks / continuous deployment — implementation complete
+## Host management — implementation complete
 
-Implemented on 2026-10-04. See [Git webhooks](WEBHOOKS.md) for supported actions, provider setup, delivery semantics and scope. Builds and scripting Actions remain dependency-blocked below; live acceptance is tracked by WH-LIVE.
+Implemented on 2026-10-04. See [HOSTS.md](HOSTS.md). Engine details are available for every connection type. Filesystem, PCI device and disk access is read-only and administrator-only. It requires an agent-managed server started with `-host-root` and a per-environment Core switch, which is off by default. Go tests use fake sysfs trees, a real signed agent round trip and PostgreSQL. Browser checks use a Docker API fixture and UI fixtures for agent responses. Live host acceptance is tracked by HM-LIVE.
 
-- [x] WMI-0137 — Trigger Repo pull through isolated snapshot refresh (no persistent host checkout).
-- [x] WMI-0138 — Trigger Repo clone through initial isolated snapshot fetch (no persistent host checkout).
-- [x] WMI-0141 — Trigger Stack refresh while preserving saved settings; no deployment.
-- [x] WMI-0142 — Trigger Resource Sync apply for the exact reviewed commit and approved plan digest.
-- [x] WMI-0143 — Trigger Resource Sync plan refresh from the pushed commit.
-- [x] WMI-0144 — Trigger Procedures with their normal immutable target snapshots.
+- [x] WMI-0400 — View hostname.
+- [x] WMI-0401 — OS/kernel information.
+- [x] WMI-0402 — CPU count.
+- [x] WMI-0403 — RAM capacity.
+- [x] WMI-0404 — Docker/Podman engine version.
+- [x] WMI-0405 — Storage driver.
+- [x] WMI-0406 — Logging driver.
+- [x] WMI-0407 — Docker root directory.
+- [x] WMI-0408 — Installed volume/network plugins.
+- [x] WMI-0409 — Browse host filesystem when the agent is started with `-host-root` (WeManageIt equivalent of Agent with `/host`).
+- [x] WMI-0410 — View PCI devices.
+- [x] WMI-0411 — View physical disks.
+- [x] WMI-0412 — Host-management features can be disabled for security (disabled by default per environment and per agent).
+
+## Host/server monitoring — implementation complete
+
+Implemented on 2026-10-04. See [MONITORING.md](MONITORING.md). Agent-managed servers report CPU, memory and disk usage on a configurable interval. Direct socket/TLS connections cannot report host usage. Go tests use `/proc` fixtures, a real signed agent round trip and PostgreSQL. Browser checks use the real settings API and UI fixtures for agent metrics. Alert notification delivery remains with the Alerting items, and live acceptance is tracked by MON-LIVE.
+
+- [x] WMI-0008 — CPU monitoring.
+- [x] WMI-0009 — RAM monitoring.
+- [x] WMI-0010 — Disk utilization monitoring.
+- [x] WMI-0011 — Historical system metrics.
+- [x] WMI-0012 — Configurable retention/pruning of historical statistics.
+- [x] WMI-0013 — Per-server warning and critical alert thresholds (recorded as alerts; notification delivery is WMI-0213 onwards).
+- [x] WMI-0014 — Top-level statistics view with multi-server charts.
 
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
-- [ ] WH-LIVE — Verify live provider signatures/delivery retries through HTTPS, private repository access, agent-managed stack refresh and real Docker deployment.
+- [ ] MON-LIVE — Compare monitoring readings with top/free/df on real Linux agents under load, and verify collection across agent and Core restarts, threshold alerts and long-term retention/pruning.
+- [ ] HM-LIVE — Verify host details, filesystem browsing/downloads, PCI devices and disks on a real Linux agent with `-host-root /`, systemd `ProtectHome` behaviour, older-agent upgrade messaging and both disable switches.
 - [ ] API-LIVE — Verify HTTPS/WebSocket proxy upgrades, heartbeat/reconnect, a real external API-key client and live workload completion/cancellation.
 - [ ] RS-LIVE — Apply Resource Sync stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
 - [ ] CS-LIVE — Verify host-file and multi-file stacks on an upgraded Linux agent, shared bindings, service-only actions, import, cancellation/restart and volume preservation.
@@ -209,15 +229,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 
 ### Multi-server management
 - [ ] WMI-0007 — Verify and extend Podman compatibility (Docker management is implemented).
-
-### Host/server monitoring
-- [ ] WMI-0008 — CPU monitoring.
-- [ ] WMI-0009 — RAM monitoring.
-- [ ] WMI-0010 — Disk utilization monitoring.
-- [ ] WMI-0011 — Historical system metrics.
-- [ ] WMI-0012 — Configurable retention/pruning of historical statistics.
-- [ ] WMI-0013 — Per-server warning and critical alert thresholds.
-- [ ] WMI-0014 — Top-level statistics view with multi-server charts.
 
 ### Docker container management
 - [ ] WMI-0023 — Exec into containers.
@@ -517,21 +528,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0397 — Attach volumes to workloads.
 - [ ] WMI-0398 — Restrict volume management for non-admin users.
 - [ ] WMI-0399 — Browse applicable host storage when Host Management is enabled. [Portainer Docs](https://docs.portainer.io/user/docker/host/setup?utm_source=chatgpt.com)
-
-### Host management
-- [ ] WMI-0400 — View hostname.
-- [ ] WMI-0401 — OS/kernel information.
-- [ ] WMI-0402 — CPU count.
-- [ ] WMI-0403 — RAM capacity.
-- [ ] WMI-0404 — Docker/Podman engine version.
-- [ ] WMI-0405 — Storage driver.
-- [ ] WMI-0406 — Logging driver.
-- [ ] WMI-0407 — Docker root directory.
-- [ ] WMI-0408 — Installed volume/network plugins.
-- [ ] WMI-0409 — Browse host filesystem when Agent and `/host` are configured.
-- [ ] WMI-0410 — View PCI devices.
-- [ ] WMI-0411 — View physical disks.
-- [ ] WMI-0412 — Host-management features can be disabled for security. [Portainer Docs](https://docs.portainer.io/user/docker/host/details?utm_source=chatgpt.com)
 
 ### Docker security controls
 - [ ] WMI-0413 — Disable/restrict bind mounts for non-admin users.

@@ -133,6 +133,21 @@ func TestOutboundAgentEngineAndIdentityPersistence(t *testing.T) {
 	if err != nil || reloaded.identity.ID != client.identity.ID {
 		t.Fatal("identity was not persisted", err)
 	}
+	hostRoot := t.TempDir()
+	if err = os.WriteFile(filepath.Join(hostRoot, "hostname"), []byte("linux-agent\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	client.config.HostRoot = hostRoot
+	procRoot := t.TempDir()
+	for name, content := range map[string]string{"stat": "cpu  10 0 10 80 0 0 0 0\n", "meminfo": "MemTotal: 2048 kB\nMemAvailable: 1024 kB\n", "mounts": ""} {
+		if err = os.MkdirAll(filepath.Join(procRoot, "proc"), 0755); err == nil {
+			err = os.WriteFile(filepath.Join(procRoot, "proc", name), []byte(content), 0644)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	client.procRoot = procRoot
 	runCtx, stop := context.WithCancel(ctx)
 	done := make(chan error, 1)
 	go func() { done <- client.Run(runCtx) }()
@@ -160,6 +175,31 @@ func TestOutboundAgentEngineAndIdentityPersistence(t *testing.T) {
 	err = core.ComposeV2(ctx, client.identity.ID, "validate", "app", "", []byte(`{"configuration":{"source":"host","hostFiles":["relative.yaml"]}}`), &composeOutput)
 	if err == nil || !strings.Contains(err.Error(), "absolute Linux paths") {
 		t.Fatalf("Compose v2 did not reach agent validation: %v", err)
+	}
+	hostCall := func(action, path string) (int, string) {
+		t.Helper()
+		res, err := core.Host(ctx, client.identity.ID, action, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(b)
+	}
+	if status, body := hostCall("list", "/"); status != 200 || !strings.Contains(body, `"name":"hostname"`) {
+		t.Fatalf("host listing failed: %d %s", status, body)
+	}
+	if status, body := hostCall("read", "/missing"); status != 404 {
+		t.Fatalf("missing host file: %d %s", status, body)
+	}
+	statsResponse, err := core.Stats(ctx, client.identity.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statsBody, _ := io.ReadAll(statsResponse.Body)
+	statsResponse.Body.Close()
+	if statsResponse.StatusCode != 200 || !strings.Contains(string(statsBody), `"memoryTotal":2097152,"memoryUsed":1048576`) {
+		t.Fatalf("stats over agent transport: %d %s", statsResponse.StatusCode, statsBody)
 	}
 	config.Core = "https://different.example"
 	if _, err = New(config); err == nil {
