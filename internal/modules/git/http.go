@@ -13,6 +13,7 @@ import (
 func (m *Module) Register(private, public *http.ServeMux) {
 	m.Jobs.Handle("git.sync", m.execute)
 	m.Jobs.Handle("git.deploy", m.execute)
+	m.Jobs.Handle("git.refresh", m.execute)
 	private.HandleFunc("GET /api/git/accounts", m.accounts)
 	private.HandleFunc("POST /api/git/accounts", m.saveAccount)
 	private.HandleFunc("PUT /api/git/accounts/{id}", m.saveAccount)

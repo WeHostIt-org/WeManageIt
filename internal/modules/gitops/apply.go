@@ -12,8 +12,10 @@ import (
 )
 
 type planExecution struct {
-	SyncID  string
-	Version int
+	SyncID            string
+	Version           int
+	Commit            string `json:",omitempty"`
+	RepositoryVersion int    `json:",omitempty"`
 }
 type applyExecution struct {
 	SyncID  string
@@ -41,7 +43,13 @@ func (m *Module) executePlan(ctx context.Context, raw json.RawMessage, out io.Wr
 		return err
 	}
 	fmt.Fprintf(out, "Fetching %s and comparing definitions with current configuration.\n", s.Name)
-	plan, ws, err := m.build(ctx, s, nil)
+	if in.RepositoryVersion != 0 {
+		r, e := m.Git.Repository(ctx, s.RepositoryID)
+		if e != nil || r.Version != in.RepositoryVersion {
+			return errors.New("Source repository changed; submit a new refresh")
+		}
+	}
+	plan, ws, err := m.build(ctx, s, map[string]string{"": in.Commit})
 	if err != nil {
 		return err
 	}

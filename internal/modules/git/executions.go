@@ -14,11 +14,14 @@ import (
 )
 
 type execution struct {
-	Repo        Repo
-	Credential  Credential
-	Deploy      bool
-	Environment environments.Environment
-	TLS         *environments.TLSCredentials
+	RefreshStackID string
+	StackVersion   int
+	Actor          platform.User
+	Repo           Repo
+	Credential     Credential
+	Deploy         bool
+	Environment    environments.Environment
+	TLS            *environments.TLSCredentials
 }
 
 func (m *Module) prepare(ctx context.Context, r Repo, deploy bool) (execution, string, error) {
@@ -97,6 +100,12 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		return err
 	}
 	fmt.Fprintf(out, "Resolved commit %s. Snapshot saved.\n", sha)
+	if in.RefreshStackID != "" {
+		if err = m.Stacks.RefreshDefinition(ctx, in.RefreshStackID, in.StackVersion, content, in.Actor); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "Saved stack base definition refreshed. No workload was deployed.")
+	}
 	if in.Deploy {
 		fmt.Fprintln(out, "Deploying the fetched Compose file.")
 		if m.deploy != nil {

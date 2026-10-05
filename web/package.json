@@ -15,6 +15,7 @@
     "test:hosts": "node tests/hosts.mjs",
     "test:monitoring": "node tests/monitoring.mjs",
     "test:api": "node tests/api.mjs",
+    "test:webhooks": "node tests/webhooks.mjs",
     "test:openapi": "node tests/openapi.mjs"
   },
   "dependencies": {

@@ -321,15 +321,9 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0130 — Execute them via Builder infrastructure.
 - [ ] WMI-0131 — Use repos for arbitrary automation, compilation or binary generation in addition to Docker images.
 
-### Git webhooks / continuous deployment
+### Git webhooks — remaining Build and Action dependencies
 - [ ] WMI-0136 — Trigger image Builds.
-- [ ] WMI-0137 — Trigger Repo pull.
-- [ ] WMI-0138 — Trigger Repo clone.
 - [ ] WMI-0139 — Trigger Repo build.
-- [ ] WMI-0141 — Trigger Stack refresh.
-- [ ] WMI-0142 — Trigger Resource Sync.
-- [ ] WMI-0143 — Trigger Resource Sync refresh.
-- [ ] WMI-0144 — Trigger Procedures.
 - [ ] WMI-0145 — Trigger Actions.
 
 ### Scheduled automation

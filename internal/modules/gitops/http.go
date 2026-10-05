@@ -144,7 +144,7 @@ func (m *Module) refresh(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Resource sync not found")
 		return
 	}
-	j, err := m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), "gitops.plan", "gitops:"+s.ID, s.Name+" · plan", planExecution{s.ID, s.Version})
+	j, err := m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), "gitops.plan", "gitops:"+s.ID, s.Name+" · plan", planExecution{SyncID: s.ID, Version: s.Version})
 	jobs.Accepted(w, j, err)
 }
 func (m *Module) apply(w http.ResponseWriter, r *http.Request) {
