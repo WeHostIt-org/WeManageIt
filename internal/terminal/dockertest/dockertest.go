@@ -23,6 +23,8 @@ type Engine struct {
 	execs   map[string]*Exec
 	nextID  int
 	Resizes []string
+	// PullAuth records the X-Registry-Auth header of each image pull.
+	PullAuth []string
 }
 
 type Exec struct {
@@ -69,6 +71,11 @@ func (e *Engine) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/version":
 		fmt.Fprint(w, `{"ApiVersion":"1.47"}`)
+	case strings.HasSuffix(r.URL.Path, "/images/create") && r.Method == "POST":
+		e.mu.Lock()
+		e.PullAuth = append(e.PullAuth, r.Header.Get("X-Registry-Auth"))
+		e.mu.Unlock()
+		fmt.Fprintln(w, `{"status":"Downloaded newer image"}`)
 	case len(parts) == 3 && parts[0] == "containers" && parts[2] == "exec" && r.Method == "POST":
 		if parts[1] == "missing" {
 			w.WriteHeader(404)

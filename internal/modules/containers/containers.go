@@ -1,6 +1,7 @@
 package containers
 
 import (
+	"context"
 	"encoding/json"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"net"
@@ -19,6 +20,8 @@ type Module struct {
 	Jobs         *jobs.Module
 	DB           *pgxpool.Pool
 	Environments *environments.Module
+	// RegistryAuth returns the X-Registry-Auth header and registry name for a pull.
+	RegistryAuth func(ctx context.Context, environmentID, image string) (string, string, error)
 }
 
 func (m *Module) Register(mux *http.ServeMux) {

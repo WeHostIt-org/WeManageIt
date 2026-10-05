@@ -340,6 +340,9 @@ func (m *Module) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	headers := http.Header{}
 	headers.Set("Content-Type", r.Header.Get("Content-Type"))
+	if auth := r.Header.Get("X-Registry-Auth"); auth != "" {
+		headers.Set("X-Registry-Auth", auth)
+	}
 	return m.stream(r.Context(), r.URL.Host, agentprotocol.Task{Kind: "docker", Method: r.Method, Path: r.URL.RequestURI(), Header: headers, Body: body})
 }
 func (m *Module) Compose(ctx context.Context, id, action, project, definition string, out io.Writer) error {

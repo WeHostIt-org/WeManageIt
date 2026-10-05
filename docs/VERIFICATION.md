@@ -148,3 +148,33 @@ WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, p
   - interactive `wmi ssh` in a real terminal.
 
   These are tracked as TERM-LIVE.
+
+## Container registries — 2026-10-05
+
+- Built on `feature/browser-terminals` (MR !18, which builds on !17). The complete Go suite passed against PostgreSQL 18.1 on Windows (23 packages). `go vet ./...`, gofmt, OpenAPI freshness, Swagger Parser validation (150 operations), the TypeScript check and the Vite build also passed. Server, agent and `wmi` cross-compiled for Linux amd64/arm64 and macOS arm64. Docker was unavailable: no real registry or engine was used, the image build was not run, and neither was the Linux race detector.
+- `internal/modules/registries`:
+  - AWS Signature Version 4 reproduces the published AWS IAM example signature.
+  - `TestRegistries` covers:
+    - validation, roles and write-only secrets and CA certificates;
+    - scope conflicts and environment-specific precedence;
+    - image-host matching, including Docker Hub aliases;
+    - secret files, including an unreadable one;
+    - the Compose `config.json` and versioned updates;
+    - a TLS registry with a private CA: the token handshake, catalog pagination, tags, a missing repository and a wrong password;
+    - a registry without a catalog, Docker Hub account listing with pages, Amazon ECR token exchange and repository pages;
+    - versioned deletion and audit records.
+- `internal/modules/containers`: pulls send the resolved credentials, fail when they cannot be resolved, and are otherwise anonymous.
+- `internal/modules/stacks`: Compose reads a temporary `config.json` on Core. Core sends the credentials to agents in the versioned Compose task (legacy runs switch only when credentials apply). Agents write only what they receive and reject oversized credentials.
+- `internal/agent` `TestRegistryAuthThroughAgent`: `X-Registry-Auth` crosses a real enrolled agent to the server's Docker engine. The agent test setup is now shared with `TestTerminalsThroughAgent`.
+- `web/tests/registries.mjs` passed in headless Edge against the real server, with an HTTPS registry fixture (token authentication, private CA) and an HTTPS engine fixture. It covered:
+  - provider presets, saving, and secrets absent from the API;
+  - connection test success and failure;
+  - repository and tag browsing;
+  - pulling a tag, where the engine received the stored credentials;
+  - environment scoping, the Containers pull dialog guidance, viewer restrictions, the 390px layout and deletion.
+
+  `web/tests/terminals.mjs` was re-run after the shared radio-button style changed. Screenshots `registries.png` and `registries-mobile.png` were reviewed.
+- Fixed while verifying:
+  - radio buttons in option groups rendered oversized; this affected the new-terminal dialog too;
+  - switching provider kept Google's `_json_key` user name.
+- Not verified: real Docker Hub, GHCR, GitLab, Google, Azure and Amazon ECR accounts; pulls by real Docker engines and agents; Compose pulls through `config.json` with real registries. These are tracked as REG-LIVE.

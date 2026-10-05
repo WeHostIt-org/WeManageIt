@@ -373,6 +373,10 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			req, err = http.NewRequestWithContext(ctx, task.Method, "http://docker"+task.Path, bytes.NewReader(task.Body))
 			if err == nil {
 				req.Header.Set("Content-Type", task.Header.Get("Content-Type"))
+				// Registry credentials for pulls, resolved by Core for this request only.
+				if auth := task.Header.Get("X-Registry-Auth"); auth != "" {
+					req.Header.Set("X-Registry-Auth", auth)
+				}
 				var res *http.Response
 				res, err = c.docker.Do(req)
 				if err == nil {

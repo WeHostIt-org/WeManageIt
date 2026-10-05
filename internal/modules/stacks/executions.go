@@ -32,6 +32,9 @@ type ExecutionOptions struct {
 	Configuration Configuration     `json:"configuration"`
 	Variables     map[string]string `json:"variables"`
 	Services      []string          `json:"services"`
+	// DockerConfig carries registry credentials to an agent for one run. Core
+	// resolves it at execution time; it is never part of a saved job.
+	DockerConfig json.RawMessage `json:"dockerConfig,omitempty"`
 }
 
 func composeArgs(action string) ([]string, error) {
@@ -100,8 +103,19 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			}
 		}
 	}
+	dockerConfig, err := m.dockerConfig(ctx, in)
+	if err != nil {
+		return err
+	}
 	if strings.HasPrefix(in.Environment.Endpoint, "agent://") {
-		if in.Options != nil {
+		// Credentials need the versioned task; older definitions upgrade to it only when used.
+		if in.Options != nil || len(dockerConfig) > 0 {
+			opts := ExecutionOptions{}
+			if in.Options != nil {
+				opts = *in.Options
+			}
+			opts.DockerConfig = dockerConfig
+			in.Options = &opts
 			if m.Environments == nil || m.Environments.AgentComposeV2 == nil {
 				return errors.New("Upgraded agent Compose transport unavailable")
 			}
@@ -121,6 +135,11 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 	file := filepath.Join(dir, "compose.yaml")
 	if err = os.WriteFile(file, []byte(in.Definition), 0600); err != nil {
 		return err
+	}
+	if len(dockerConfig) > 0 {
+		if err = os.WriteFile(filepath.Join(dir, "config.json"), dockerConfig, 0600); err != nil {
+			return err
+		}
 	}
 	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "DOCKER_CONFIG=" + dir, "DOCKER_HOST=" + in.Environment.Endpoint, "COMPOSE_DISABLE_ENV_FILE=1"}
 	if runtime.GOOS == "windows" {
@@ -209,6 +228,21 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 		return fmt.Errorf("Compose %s failed: %w", in.Action, err)
 	}
 	return nil
+}
+
+// dockerConfig returns registry credentials for this run: resolved on Core,
+// or as received from Core when running on an agent.
+func (m *Module) dockerConfig(ctx context.Context, in execution) ([]byte, error) {
+	if m.RegistryConfig != nil {
+		return m.RegistryConfig(ctx, in.Environment.ID)
+	}
+	if in.Options == nil || len(in.Options.DockerConfig) == 0 {
+		return nil, nil
+	}
+	if len(in.Options.DockerConfig) > 256<<10 || !json.Valid(in.Options.DockerConfig) {
+		return nil, errors.New("Invalid registry credentials")
+	}
+	return in.Options.DockerConfig, nil
 }
 
 // ExecuteDefinition runs an already-authorized, job-locked immutable Git snapshot.

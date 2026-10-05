@@ -51,27 +51,27 @@ func readTerminal(t *testing.T, s io.Reader, want string) string {
 	return got.String()
 }
 
-// TestTerminalsThroughAgent opens container and host terminals through a real
-// enrolled agent: the task arrives by poll and the agent dials back over a
-// signed WebSocket.
-func TestTerminalsThroughAgent(t *testing.T) {
+// startAgent enrols a real agent with Core over TLS, with a fake engine behind
+// its Docker socket. Cleanup stops the agent and checks that it shuts down.
+func startAgent(t *testing.T) (context.Context, *agents.Module, *Client, *dockertest.Engine) {
+	t.Helper()
 	raw := os.Getenv("TEST_DATABASE_URL")
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
 	engine := dockertest.New(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
+	t.Cleanup(cancel)
 	root, err := pgxpool.New(ctx, raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer root.Close()
+	t.Cleanup(root.Close)
 	schema := "agent_terminal_" + strings.ReplaceAll(platform.ID(), "-", "")
 	if _, err = root.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
 		t.Fatal(err)
 	}
-	defer root.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
+	t.Cleanup(func() { root.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE") })
 	u, _ := url.Parse(raw)
 	q := u.Query()
 	q.Set("search_path", schema)
@@ -80,7 +80,7 @@ func TestTerminalsThroughAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(db.Close)
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{8}, 32))
 	core, err := agents.New(ctx, db, vault)
 	if err != nil {
@@ -95,7 +95,7 @@ func TestTerminalsThroughAgent(t *testing.T) {
 	var key map[string]string
 	json.Unmarshal(w.Body.Bytes(), &key)
 	server := httptest.NewTLSServer(mux)
-	defer server.Close()
+	t.Cleanup(server.Close)
 	dir := t.TempDir()
 	keyFile := filepath.Join(dir, "key")
 	os.WriteFile(keyFile, []byte(key["key"]), 0600)
@@ -112,18 +112,26 @@ func TestTerminalsThroughAgent(t *testing.T) {
 	runCtx, stop := context.WithCancel(ctx)
 	done := make(chan error, 1)
 	go func() { done <- client.Run(runCtx) }()
-	defer func() {
+	t.Cleanup(func() {
 		stop()
 		select {
 		case <-done:
 		case <-time.After(10 * time.Second):
 			t.Error("agent did not shut down")
 		}
-	}()
+	})
 	deadline := time.Now().Add(10 * time.Second)
 	for client.identity.ID == "" && time.Now().Before(deadline) {
 		time.Sleep(50 * time.Millisecond)
 	}
+	return ctx, core, client, engine
+}
+
+// TestTerminalsThroughAgent opens container and host terminals through a real
+// enrolled agent: the task arrives by poll and the agent dials back over a
+// signed WebSocket.
+func TestTerminalsThroughAgent(t *testing.T) {
+	ctx, core, client, engine := startAgent(t)
 	id := client.identity.ID
 
 	// Container exec through the agent's Docker socket.

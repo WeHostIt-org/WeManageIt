@@ -73,6 +73,10 @@ An administrator must also enable host management for the environment in **Hosts
 
 Container terminals work on every agent. Host shells (server terminals) are off unless the agent runs with `-terminal`. Install [deploy/wemanageit-agent-terminal.conf](../deploy/wemanageit-agent-terminal.conf) as `/etc/systemd/system/wemanageit-agent.service.d/terminal.conf` and restart the agent. The drop-in also lifts the unit sandbox, which shells would otherwise inherit, leaving a read-only filesystem, hidden home directories and no `sudo`. Terminal streams use a WebSocket the agent opens to Core, signed like its other requests, so no inbound port is needed. See [TERMINALS.md](TERMINALS.md).
 
+## Private registries
+
+Core resolves registry credentials (see [REGISTRIES.md](REGISTRIES.md)) and sends them with each pull or Compose run, so nothing is stored on the server. Upgrade agents with Core: older agents drop the credentials and pull anonymously.
+
 ## Advanced Compose stack settings
 
 Upgrade agents with Core before using host paths, override files, `.env`, shared bindings, CLI options or service selections. These use the versioned `compose-v2` task; older agents reject it. Host paths refer to the managed Linux host, not Core. Legacy single-definition Git/Compose tasks retain the original operation. See [STACKS.md](STACKS.md).

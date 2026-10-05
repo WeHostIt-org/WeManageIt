@@ -22,6 +22,7 @@ import (
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/procedures"
+	"wemanageit/internal/modules/registries"
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
@@ -68,7 +69,12 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	env.AgentHost = agentModule.Host
 	env.AgentStats = agentModule.Stats
 	env.Register(private)
-	containerModule := &containers.Module{DB: db, Environments: env, Jobs: queue}
+	registryModule, err := registries.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	registryModule.Register(private)
+	containerModule := &containers.Module{DB: db, Environments: env, Jobs: queue, RegistryAuth: registryModule.EngineAuth}
 	containerModule.Register(private)
 	hostModule, err := hosts.New(migrationCtx, db, env)
 	if err != nil {
@@ -87,7 +93,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	terminalModule.Agent = agentModule.Terminal
 	terminalModule.Secure = secure
 	terminalModule.Register(private)
-	stackModule := &stacks.Module{DB: db, Vault: vault, Environments: env, Jobs: queue}
+	stackModule := &stacks.Module{DB: db, Vault: vault, Environments: env, Jobs: queue, RegistryConfig: registryModule.DockerConfig}
 	stackModule.Register(private)
 	gitModule, err := gitmodule.New(migrationCtx, db, vault, queue, env, stackModule)
 	if err != nil {

@@ -1,0 +1,358 @@
+package registries
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"wemanageit/internal/platform"
+)
+
+// Browsing and connection tests use the Docker Registry HTTP API v2 with its
+// token handshake. Docker Hub and Amazon ECR list repositories through their
+// own APIs because they do not offer the registry catalog.
+
+const maxPages = 10
+
+func (m *Module) client(ca string) *http.Client {
+	transport := m.Transport
+	if transport == nil {
+		t := http.DefaultTransport.(*http.Transport).Clone()
+		if ca != "" {
+			pool, _ := x509.SystemCertPool()
+			if pool == nil {
+				pool = x509.NewCertPool()
+			}
+			pool.AppendCertsFromPEM([]byte(ca))
+			t.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+		}
+		transport = t
+	}
+	return &http.Client{Transport: transport, Timeout: 30 * time.Second}
+}
+
+type session struct {
+	http  *http.Client
+	base  string
+	c     *credential
+	token string
+}
+
+func (m *Module) session(c *credential) *session {
+	base := "https://" + c.Address
+	if c.Address == dockerHub {
+		base = "https://registry-1.docker.io"
+	}
+	return &session{http: m.client(c.ca), base: base, c: c}
+}
+
+var challengeParam = regexp.MustCompile(`(\w+)="([^"]*)"`)
+
+// get requests a registry API path, answering a Bearer or Basic challenge
+// with the stored credentials.
+func (s *session) get(ctx context.Context, path, scope string) (*http.Response, error) {
+	do := func() (*http.Response, error) {
+		req, err := http.NewRequestWithContext(ctx, "GET", s.base+path, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Accept", "application/json")
+		if s.token == "basic" {
+			req.SetBasicAuth(s.c.Username, s.c.password)
+		} else if s.token != "" {
+			req.Header.Set("Authorization", "Bearer "+s.token)
+		}
+		res, err := s.http.Do(req)
+		if err != nil {
+			return nil, fmt.Errorf("Cannot reach %s: %w", s.c.Address, err)
+		}
+		return res, nil
+	}
+	res, err := do()
+	if err != nil || res.StatusCode != http.StatusUnauthorized {
+		return res, err
+	}
+	challenge := res.Header.Get("WWW-Authenticate")
+	res.Body.Close()
+	scheme, rest, _ := strings.Cut(challenge, " ")
+	switch strings.ToLower(scheme) {
+	case "basic":
+		s.token = "basic"
+	case "bearer":
+		params := map[string]string{}
+		for _, p := range challengeParam.FindAllStringSubmatch(rest, -1) {
+			params[strings.ToLower(p[1])] = p[2]
+		}
+		if params["scope"] == "" && scope != "" {
+			params["scope"] = scope
+		}
+		if err := s.authenticate(ctx, params); err != nil {
+			return nil, err
+		}
+	default:
+		return nil, fmt.Errorf("%s asked for an unsupported sign-in method", s.c.Address)
+	}
+	return do()
+}
+
+func (s *session) authenticate(ctx context.Context, params map[string]string) error {
+	realm, err := url.Parse(params["realm"])
+	if err != nil || realm.Scheme != "https" {
+		return fmt.Errorf("%s returned an invalid token service", s.c.Address)
+	}
+	q := realm.Query()
+	for _, k := range []string{"service", "scope"} {
+		if params[k] != "" {
+			q.Set(k, params[k])
+		}
+	}
+	realm.RawQuery = q.Encode()
+	req, err := http.NewRequestWithContext(ctx, "GET", realm.String(), nil)
+	if err != nil {
+		return err
+	}
+	req.SetBasicAuth(s.c.Username, s.c.password)
+	res, err := s.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("Cannot reach the %s token service: %w", s.c.Address, err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden {
+		return fmt.Errorf("%s rejected the user name or token", s.c.Address)
+	}
+	var token struct {
+		Token       string `json:"token"`
+		AccessToken string `json:"access_token"`
+	}
+	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&token) != nil {
+		return fmt.Errorf("%s token service failed (HTTP %d)", s.c.Address, res.StatusCode)
+	}
+	if s.token = token.Token; s.token == "" {
+		s.token = token.AccessToken
+	}
+	if s.token == "" {
+		return fmt.Errorf("%s token service returned no token", s.c.Address)
+	}
+	return nil
+}
+
+func statusError(c *credential, res *http.Response) error {
+	switch res.StatusCode {
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return fmt.Errorf("%s rejected the user name or token", c.Address)
+	case http.StatusNotFound:
+		return fmt.Errorf("%s has no such repository, or the account cannot see it", c.Address)
+	}
+	return fmt.Errorf("%s returned HTTP %d", c.Address, res.StatusCode)
+}
+
+var nextLink = regexp.MustCompile(`<([^>]+)>\s*;\s*rel="?next"?`)
+
+// pages follows Link pagination, collecting one JSON list field per page.
+func (s *session) pages(ctx context.Context, path, scope string, collect func([]byte) error) error {
+	for page := 0; page < maxPages && path != ""; page++ {
+		res, err := s.get(ctx, path, scope)
+		if err != nil {
+			return err
+		}
+		data, _ := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+		res.Body.Close()
+		if res.StatusCode != 200 {
+			return statusError(s.c, res)
+		}
+		if err = collect(data); err != nil {
+			return fmt.Errorf("%s returned an unexpected response", s.c.Address)
+		}
+		path = ""
+		if match := nextLink.FindStringSubmatch(res.Header.Get("Link")); match != nil {
+			if u, err := url.Parse(match[1]); err == nil && u.Host == "" && strings.HasPrefix(u.Path, "/v2/") {
+				path = u.RequestURI()
+			}
+		}
+	}
+	return nil
+}
+
+func (m *Module) load(w http.ResponseWriter, r *http.Request) *credential {
+	if !platform.RequireRole(w, r, "admin") {
+		return nil
+	}
+	c, err := m.open(r.Context(), `id::text=$1`, r.PathValue("id"))
+	if errors.Is(err, pgx.ErrNoRows) {
+		platform.Error(w, 404, "Registry not found")
+		return nil
+	}
+	if err != nil {
+		platform.Error(w, 502, err.Error())
+		return nil
+	}
+	return c
+}
+
+// test signs in to the registry API with the stored credentials.
+func (m *Module) test(w http.ResponseWriter, r *http.Request) {
+	c := m.load(w, r)
+	if c == nil {
+		return
+	}
+	s := m.session(c)
+	res, err := s.get(r.Context(), "/v2/", "")
+	if err == nil {
+		res.Body.Close()
+		if res.StatusCode != 200 {
+			err = statusError(c, res)
+		}
+	}
+	if err != nil {
+		platform.Audit(m.DB, r, "registry.test", c.ID, "failure")
+		platform.Error(w, 502, err.Error())
+		return
+	}
+	platform.Audit(m.DB, r, "registry.test", c.ID, "success")
+	platform.JSON(w, 200, map[string]string{"message": "Signed in to " + c.Address + " as " + c.Username})
+}
+
+type Repositories struct {
+	Repositories []string `json:"repositories"`
+	Browsable    bool     `json:"browsable"`
+	Message      string   `json:"message,omitempty"`
+}
+
+func (m *Module) repositories(w http.ResponseWriter, r *http.Request) {
+	c := m.load(w, r)
+	if c == nil {
+		return
+	}
+	out := Repositories{Repositories: []string{}, Browsable: true}
+	var err error
+	switch c.Provider {
+	case "dockerhub":
+		out.Repositories, err = m.hubRepositories(r.Context(), c)
+	case "ecr":
+		match := ecrAddress.FindStringSubmatch(c.Address)
+		out.Repositories, err = m.ecrRepositories(r.Context(), match[2], c.accessKey, c.secretKey)
+	default:
+		s := m.session(c)
+		err = s.pages(r.Context(), "/v2/_catalog?n=1000", "registry:catalog:*", func(b []byte) error {
+			var page struct {
+				Repositories []string `json:"repositories"`
+			}
+			err := json.Unmarshal(b, &page)
+			out.Repositories = append(out.Repositories, page.Repositories...)
+			return err
+		})
+		// Many hosted registries (GHCR, GitLab.com, Quay) do not list repositories.
+		if err != nil && c.Provider != "custom" {
+			out = Repositories{Repositories: []string{}, Message: c.Address + " does not list repositories for this account. Enter a repository name to see its tags."}
+			err = nil
+		}
+	}
+	if err != nil {
+		platform.Error(w, 502, err.Error())
+		return
+	}
+	if out.Repositories == nil {
+		out.Repositories = []string{}
+	}
+	platform.JSON(w, 200, out)
+}
+
+// hubRepositories lists the signed-in account's repositories on Docker Hub.
+func (m *Module) hubRepositories(ctx context.Context, c *credential) ([]string, error) {
+	client := m.client("")
+	body, _ := json.Marshal(map[string]string{"username": c.Username, "password": c.password})
+	req, _ := http.NewRequestWithContext(ctx, "POST", m.HubURL+"/v2/users/login", strings.NewReader(string(body)))
+	req.Header.Set("Content-Type", "application/json")
+	res, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("Cannot reach Docker Hub: %w", err)
+	}
+	var login struct{ Token string }
+	json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&login)
+	res.Body.Close()
+	if res.StatusCode != 200 || login.Token == "" {
+		return nil, errors.New("Docker Hub rejected the user name or token")
+	}
+	names := []string{}
+	next := m.HubURL + "/v2/repositories/" + url.PathEscape(c.Username) + "/?page_size=100"
+	for page := 0; page < maxPages && next != ""; page++ {
+		req, _ := http.NewRequestWithContext(ctx, "GET", next, nil)
+		req.Header.Set("Authorization", "Bearer "+login.Token)
+		res, err := client.Do(req)
+		if err != nil {
+			return nil, fmt.Errorf("Cannot reach Docker Hub: %w", err)
+		}
+		var out struct {
+			Next    string `json:"next"`
+			Results []struct {
+				Name      string `json:"name"`
+				Namespace string `json:"namespace"`
+			} `json:"results"`
+		}
+		err = json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(&out)
+		res.Body.Close()
+		if res.StatusCode != 200 || err != nil {
+			return nil, fmt.Errorf("Docker Hub returned HTTP %d", res.StatusCode)
+		}
+		for _, r := range out.Results {
+			names = append(names, r.Namespace+"/"+r.Name)
+		}
+		next = ""
+		if strings.HasPrefix(out.Next, m.HubURL+"/") {
+			next = out.Next
+		}
+	}
+	return names, nil
+}
+
+var repositoryName = regexp.MustCompile(`^[a-z0-9]+([._-][a-z0-9]+)*(/[a-z0-9]+([._-][a-z0-9]+)*)*$`)
+
+type Tags struct {
+	Repository string   `json:"repository"`
+	Image      string   `json:"image"`
+	Tags       []string `json:"tags"`
+}
+
+func (m *Module) tags(w http.ResponseWriter, r *http.Request) {
+	c := m.load(w, r)
+	if c == nil {
+		return
+	}
+	repo := strings.Trim(strings.ToLower(r.URL.Query().Get("repository")), "/")
+	if len(repo) > 255 || !repositoryName.MatchString(repo) {
+		platform.Error(w, 400, "Enter a repository name such as team/app")
+		return
+	}
+	image := c.Address + "/" + repo
+	if c.Address == dockerHub {
+		if !strings.Contains(repo, "/") {
+			repo = "library/" + repo
+		}
+		image = strings.TrimPrefix(repo, "library/")
+	}
+	out := Tags{Repository: repo, Image: image, Tags: []string{}}
+	s := m.session(c)
+	err := s.pages(r.Context(), "/v2/"+repo+"/tags/list?n=1000", "repository:"+repo+":pull", func(b []byte) error {
+		var page struct {
+			Tags []string `json:"tags"`
+		}
+		err := json.Unmarshal(b, &page)
+		out.Tags = append(out.Tags, page.Tags...)
+		return err
+	})
+	if err != nil {
+		platform.Error(w, 502, err.Error())
+		return
+	}
+	platform.JSON(w, 200, out)
+}
