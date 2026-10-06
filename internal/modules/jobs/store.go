@@ -254,6 +254,11 @@ type jobKey struct{}
 // Current returns the ID of the execution running in ctx, or "" outside a job handler.
 func Current(ctx context.Context) string { id, _ := ctx.Value(jobKey{}).(string); return id }
 
+// WithCurrent marks ctx as running execution id, as the worker does.
+func WithCurrent(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, jobKey{}, id)
+}
+
 // Lease lets the running job in ctx hold another resource key until Release or completion.
 // It returns ErrBusy while another job is pending/running for, or leasing, that resource.
 func (m *Module) Lease(ctx context.Context, resource string) error {

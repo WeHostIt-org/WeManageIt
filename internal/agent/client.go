@@ -34,6 +34,15 @@ type Config struct {
 	Core, Name, KeyFile, StateFile, Socket, CAFile, HostRoot string
 	// Terminal allows host shells; container exec needs only the Docker socket.
 	Terminal bool
+	// Async checks in every CheckinInterval with a snapshot instead of holding a
+	// connection, and stays connected only while Core has work.
+	Async           bool
+	CheckinInterval time.Duration
+	// Kubernetes serves read-only Kubernetes API requests with the pod's
+	// service account instead of a Docker socket. The Kube* fields default to
+	// the in-cluster configuration.
+	Kubernetes                         bool
+	KubeAPI, KubeTokenFile, KubeCAFile string
 }
 type storedIdentity struct {
 	Core string
@@ -47,6 +56,7 @@ type Client struct {
 	identity  agentprotocol.Identity
 	procRoot  string // Host /proc parent; replaced in tests.
 	terminals chan struct{}
+	kube      *http.Client
 }
 
 func New(config Config) (*Client, error) {
@@ -77,6 +87,11 @@ func New(config Config) (*Client, error) {
 		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", config.Socket)
 	}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	c.terminals = make(chan struct{}, 16)
+	if config.Kubernetes {
+		if err = c.configureKubernetes(); err != nil {
+			return nil, err
+		}
+	}
 	raw, err := os.ReadFile(config.StateFile)
 	if err == nil {
 		var saved storedIdentity
@@ -202,7 +217,7 @@ func (c *Client) enroll(ctx context.Context) error {
 		return err
 	}
 	var identity agentprotocol.Identity
-	_, err = c.post(ctx, "enroll", agentprotocol.Enrollment{Key: strings.TrimSpace(string(raw)), Name: c.config.Name, CSR: csr}, &identity, false)
+	_, err = c.post(ctx, "enroll", agentprotocol.Enrollment{Key: strings.TrimSpace(string(raw)), Name: c.config.Name, CSR: csr, Kind: c.kind()}, &identity, false)
 	if err != nil {
 		return err
 	}
@@ -245,6 +260,15 @@ func (c *Client) Run(ctx context.Context) error {
 		}
 		log.Print("Server enrolled; identity saved")
 	}
+	if c.config.Async {
+		return c.runAsync(ctx)
+	}
+	return c.serve(ctx, "standard")
+}
+
+// serve long-polls Core for operations. Asynchronous agents return when Core
+// lets them sleep; standard agents serve until ctx ends.
+func (c *Client) serve(ctx context.Context, mode string) error {
 	slots := make(chan struct{}, 4)
 	var workers sync.WaitGroup
 	defer workers.Wait()
@@ -259,7 +283,7 @@ func (c *Client) Run(ctx context.Context) error {
 			return nil
 		}
 		var task agentprotocol.Task
-		status, err := c.post(ctx, "poll", struct{}{}, &task, true)
+		status, err := c.post(ctx, "poll", struct{ Mode string }{mode}, &task, true)
 		if err != nil {
 			<-slots
 			if ctx.Err() != nil {
@@ -280,6 +304,10 @@ func (c *Client) Run(ctx context.Context) error {
 		if status == 204 {
 			<-slots
 			continue
+		}
+		if task.Kind == agentprotocol.SleepTask {
+			<-slots
+			return nil
 		}
 		// Terminals are long-lived; they must not hold one of the operation slots.
 		if task.Kind == "terminal" {
@@ -412,6 +440,8 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 				_, err = out.Write(body)
 			}
 		}
+	case "kubernetes":
+		err = c.kubernetes(ctx, task, out)
 	case "host":
 		var body []byte
 		out.status, body = hostResult(c.config.HostRoot, task.Action, task.Path)

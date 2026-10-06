@@ -53,7 +53,7 @@ func readTerminal(t *testing.T, s io.Reader, want string) string {
 
 // startAgent enrols a real agent with Core over TLS, with a fake engine behind
 // its Docker socket. Cleanup stops the agent and checks that it shuts down.
-func startAgent(t *testing.T) (context.Context, *agents.Module, *Client, *dockertest.Engine) {
+func startAgent(t *testing.T, configure ...func(*Client, *agents.Module)) (context.Context, *agents.Module, *Client, *dockertest.Engine) {
 	t.Helper()
 	raw := os.Getenv("TEST_DATABASE_URL")
 	if raw == "" {
@@ -109,6 +109,9 @@ func startAgent(t *testing.T) (context.Context, *agents.Module, *Client, *docker
 	client.docker = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "tcp", address)
 	}}}
+	for _, f := range configure {
+		f(client, core)
+	}
 	runCtx, stop := context.WithCancel(ctx)
 	done := make(chan error, 1)
 	go func() { done <- client.Run(runCtx) }()

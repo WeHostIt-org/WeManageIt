@@ -61,6 +61,7 @@ CREATE TABLE IF NOT EXISTS environments (
  id uuid PRIMARY KEY, name text NOT NULL UNIQUE, endpoint text NOT NULL,
  tags text[] NOT NULL DEFAULT '{}', tls_secret text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE environments ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'docker' CHECK(kind IN ('docker','kubernetes'));
 CREATE TABLE IF NOT EXISTS stacks (
  id uuid PRIMARY KEY, environment_id uuid NOT NULL REFERENCES environments(id) ON DELETE RESTRICT,
  name text NOT NULL, definition text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(),

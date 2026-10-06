@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 	"wemanageit/internal/platform"
 )
 
@@ -20,17 +21,34 @@ type Environment struct {
 	Endpoint string   `json:"endpoint"`
 	Tags     []string `json:"tags"`
 	HasTLS   bool     `json:"hasTLS"`
+	// Kind is docker or kubernetes.
+	Kind string `json:"kind"`
+	// Connection describes agent-managed servers.
+	Connection *Connection `json:"connection,omitempty"`
+}
+
+// Connection is an agent's connection mode. Asynchronous agents check in on an
+// interval; while asleep, Core shows the snapshot from their last check-in.
+type Connection struct {
+	Mode           string     `json:"mode"`
+	CheckinSeconds int        `json:"checkinSeconds"`
+	SnapshotAt     *time.Time `json:"snapshotAt"`
+	LastSeen       time.Time  `json:"lastSeen"`
+	Asleep         bool       `json:"asleep"`
 }
 type TLSCredentials struct {
 	CA          string `json:"ca"`
 	Certificate string `json:"certificate"`
 	Key         string `json:"key"`
+	// Token is a Kubernetes bearer token (service account or user).
+	Token string `json:"token,omitempty"`
 }
 type Input struct {
 	Name     string          `json:"name"`
 	Endpoint string          `json:"endpoint"`
 	Tags     []string        `json:"tags"`
 	TLS      *TLSCredentials `json:"tls,omitempty"`
+	Kind     string          `json:"kind"`
 }
 type Module struct {
 	DB             *pgxpool.Pool
@@ -40,6 +58,10 @@ type Module struct {
 	AgentComposeV2 func(context.Context, string, string, string, string, []byte, io.Writer) error
 	AgentHost      func(ctx context.Context, id, action, path string) (*http.Response, error)
 	AgentStats     func(ctx context.Context, id string) (*http.Response, error)
+	// AgentAsleep reports whether an asynchronous agent is between check-ins.
+	AgentAsleep func(ctx context.Context, id string) bool
+	// KubernetesHealth summarises a cluster in the engine health shape.
+	KubernetesHealth func(ctx context.Context, e Environment, c *TLSCredentials) (map[string]any, error)
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -51,6 +73,13 @@ func (m *Module) Register(mux *http.ServeMux) {
 func Validate(in Input) error {
 	if len(strings.TrimSpace(in.Name)) < 1 || len(in.Name) > 80 {
 		return errors.New("Name must contain 1–80 characters")
+	}
+	switch in.Kind {
+	case "kubernetes":
+		return validateKubernetes(in)
+	case "", "docker":
+	default:
+		return errors.New("Choose a Docker or Kubernetes environment")
 	}
 	u, err := url.Parse(in.Endpoint)
 	if err != nil {
@@ -85,6 +114,43 @@ func Validate(in Input) error {
 	}
 	return nil
 }
+
+// validateKubernetes checks a Kubernetes API address and its credentials: a
+// bearer token or client certificate, with an optional CA (system roots
+// otherwise). Certificate verification cannot be turned off.
+func validateKubernetes(in Input) error {
+	u, err := url.Parse(in.Endpoint)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return errors.New("Enter the Kubernetes API server as an HTTPS address, such as https://k8s.example.com:6443")
+	}
+	if len(in.Tags) > 20 {
+		return errors.New("Maximum 20 tags")
+	}
+	for _, t := range in.Tags {
+		if len(t) > 40 {
+			return errors.New("Tags must be 40 characters or fewer")
+		}
+	}
+	if in.TLS == nil {
+		return nil
+	}
+	if in.TLS.CA != "" && !x509.NewCertPool().AppendCertsFromPEM([]byte(in.TLS.CA)) {
+		return errors.New("Invalid CA certificate")
+	}
+	if in.TLS.Certificate != "" || in.TLS.Key != "" {
+		if _, err = tls.X509KeyPair([]byte(in.TLS.Certificate), []byte(in.TLS.Key)); err != nil {
+			return errors.New("Invalid client certificate or private key")
+		}
+	}
+	if in.TLS.Token == "" && in.TLS.Certificate == "" {
+		return errors.New("Kubernetes connections need a bearer token or a client certificate")
+	}
+	if len(in.TLS.Token) > 16<<10 || strings.ContainsAny(in.TLS.Token, " \r\n") {
+		return errors.New("Invalid bearer token")
+	}
+	return nil
+}
+
 func TLSConfig(c TLSCredentials) (*tls.Config, error) {
 	pair, err := tls.X509KeyPair([]byte(c.Certificate), []byte(c.Key))
 	if err != nil {
@@ -97,7 +163,8 @@ func TLSConfig(c TLSCredentials) (*tls.Config, error) {
 	return &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, Certificates: []tls.Certificate{pair}}, nil
 }
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
-	rows, err := m.DB.Query(r.Context(), "SELECT id,name,endpoint,tags,tls_secret<>'' FROM environments ORDER BY name")
+	rows, err := m.DB.Query(r.Context(), `SELECT e.id,e.name,e.endpoint,e.tags,e.tls_secret<>'',e.kind,a.mode,a.checkin_seconds,a.snapshot_at,a.last_seen
+ FROM environments e LEFT JOIN agents a ON a.id=e.id ORDER BY e.name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load environments")
 		return
@@ -106,9 +173,18 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	out := []Environment{}
 	for rows.Next() {
 		var e Environment
-		if err = rows.Scan(&e.ID, &e.Name, &e.Endpoint, &e.Tags, &e.HasTLS); err != nil {
+		var mode *string
+		var seconds *int
+		var snapshotAt, seen *time.Time
+		if err = rows.Scan(&e.ID, &e.Name, &e.Endpoint, &e.Tags, &e.HasTLS, &e.Kind, &mode, &seconds, &snapshotAt, &seen); err != nil {
 			platform.Error(w, 500, "Could not read environment")
 			return
+		}
+		if mode != nil && seconds != nil && seen != nil {
+			e.Connection = &Connection{Mode: *mode, CheckinSeconds: *seconds, SnapshotAt: snapshotAt, LastSeen: *seen}
+			if m.AgentAsleep != nil {
+				e.Connection.Asleep = m.AgentAsleep(r.Context(), e.ID)
+			}
 		}
 		out = append(out, e)
 	}
@@ -127,8 +203,8 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if id := r.PathValue("id"); id != "" {
-		var endpoint string
-		if err := m.DB.QueryRow(r.Context(), "SELECT endpoint FROM environments WHERE id=$1", id).Scan(&endpoint); err != nil {
+		var endpoint, kind string
+		if err := m.DB.QueryRow(r.Context(), "SELECT endpoint,kind FROM environments WHERE id=$1", id).Scan(&endpoint, &kind); err != nil {
 			platform.Error(w, 404, "Environment not found")
 			return
 		}
@@ -136,6 +212,11 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, "Manage this environment from Servers")
 			return
 		}
+		// An environment keeps the kind it was created with.
+		in.Kind = kind
+	}
+	if in.Kind == "" {
+		in.Kind = "docker"
 	}
 	in.Name = strings.TrimSpace(in.Name)
 	if err := Validate(in); err != nil {
@@ -159,25 +240,54 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		b, _ := json.Marshal(in.TLS)
 		secret = m.Vault.Seal(string(b))
 	}
-	if strings.HasPrefix(in.Endpoint, "https:") && secret == "" {
+	if in.Kind == "kubernetes" && secret == "" {
+		platform.Error(w, 400, "Kubernetes connections need a bearer token or a client certificate")
+		return
+	}
+	if in.Kind == "docker" && strings.HasPrefix(in.Endpoint, "https:") && secret == "" {
 		platform.Error(w, 400, "Remote Docker connections require a CA, client certificate and private key")
 		return
 	}
 	if strings.HasPrefix(in.Endpoint, "unix:") {
 		secret = ""
 	}
-	_, err := m.DB.Exec(r.Context(), "INSERT INTO environments(id,name,endpoint,tags,tls_secret) VALUES($1,$2,$3,$4,$5) ON CONFLICT(id) DO UPDATE SET name=$2,endpoint=$3,tags=$4,tls_secret=$5", id, in.Name, in.Endpoint, in.Tags, secret)
+	_, err := m.DB.Exec(r.Context(), "INSERT INTO environments(id,name,endpoint,tags,tls_secret,kind) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(id) DO UPDATE SET name=$2,endpoint=$3,tags=$4,tls_secret=$5", id, in.Name, in.Endpoint, in.Tags, secret, in.Kind)
 	if err != nil {
 		platform.Error(w, 409, "Could not save environment. Check that its name is unique.")
 		return
 	}
 	platform.Audit(m.DB, r, "environment.save", id, "success")
-	platform.JSON(w, 200, Environment{id, in.Name, in.Endpoint, in.Tags, secret != ""})
+	platform.JSON(w, 200, Environment{ID: id, Name: in.Name, Endpoint: in.Endpoint, Tags: in.Tags, HasTLS: secret != "", Kind: in.Kind})
 }
+
+// Create stores a new environment from validated input with its credentials,
+// for importers such as kubeconfig.
+func (m *Module) Create(ctx context.Context, in Input) (Environment, error) {
+	if err := Validate(in); err != nil {
+		return Environment{}, err
+	}
+	if in.Tags == nil {
+		in.Tags = []string{}
+	}
+	secret := ""
+	if in.TLS != nil {
+		b, _ := json.Marshal(in.TLS)
+		secret = m.Vault.Seal(string(b))
+	}
+	e := Environment{ID: platform.ID(), Name: in.Name, Endpoint: in.Endpoint, Tags: in.Tags, HasTLS: secret != "", Kind: in.Kind}
+	if e.Kind == "" {
+		e.Kind = "docker"
+	}
+	if _, err := m.DB.Exec(ctx, "INSERT INTO environments(id,name,endpoint,tags,tls_secret,kind) VALUES($1,$2,$3,$4,$5,$6)", e.ID, e.Name, e.Endpoint, e.Tags, secret, e.Kind); err != nil {
+		return e, errors.New("Could not save environment. Check that its name is unique.")
+	}
+	return e, nil
+}
+
 func (m *Module) Get(ctx context.Context, id string) (Environment, *TLSCredentials, error) {
 	var e Environment
 	var secret string
-	err := m.DB.QueryRow(ctx, "SELECT id,name,endpoint,tags,tls_secret FROM environments WHERE id=$1", id).Scan(&e.ID, &e.Name, &e.Endpoint, &e.Tags, &secret)
+	err := m.DB.QueryRow(ctx, "SELECT id,name,endpoint,tags,tls_secret,kind FROM environments WHERE id=$1", id).Scan(&e.ID, &e.Name, &e.Endpoint, &e.Tags, &secret, &e.Kind)
 	if err != nil {
 		return e, nil, err
 	}

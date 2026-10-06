@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 	"wemanageit/internal/agent"
 )
 
@@ -21,7 +22,13 @@ func main() {
 	flag.StringVar(&config.CAFile, "ca", "", "Optional private CA PEM for Core HTTPS")
 	flag.StringVar(&config.HostRoot, "host-root", "", "Optional host filesystem root for read-only host management, such as /; disabled when empty")
 	flag.BoolVar(&config.Terminal, "terminal", false, "Allow interactive host shells from Core administrators; container terminals do not need this")
+	flag.BoolVar(&config.Async, "async", false, "Check in on an interval with a snapshot instead of staying connected (for intermittent or outbound-only links)")
+	flag.DurationVar(&config.CheckinInterval, "checkin", 5*time.Minute, "Check-in interval in async mode, 30s to 24h")
+	flag.BoolVar(&config.Kubernetes, "kubernetes", false, "Run inside a Kubernetes cluster and serve read-only Kubernetes API requests with the pod's service account")
 	flag.Parse()
+	if config.Async && (config.CheckinInterval < 30*time.Second || config.CheckinInterval > 24*time.Hour) {
+		log.Fatal("Use a check-in interval between 30s and 24h")
+	}
 	client, err := agent.New(config)
 	if err != nil {
 		log.Fatal(err)

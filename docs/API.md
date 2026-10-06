@@ -34,6 +34,8 @@ JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Re
 | POST /actions/{id}/run; GET /actions/{id}/runs; GET /actions/runtime | Admin | Queue a Deno run (202 Job), list runs, read editor declarations and Deno version |
 | GET /environments/{id}/images; GET .../images/{image}/inspect, .../history | Viewer (list); Admin (inspect, layers) | Local images with usage counts; raw inspection; layer history |
 | DELETE /environments/{id}/images/{image}; POST .../images/prune; POST .../images/updates | Admin (remove, prune); Operator (updates) | Remove or untag; prune dangling or unused images (202 Job); compare local digests with registries |
+| GET /environments/{id}/kubernetes; POST /kubeconfig/contexts, /kubeconfig/import | Viewer (overview); Admin (import) | Kubernetes cluster overview; list and import kubeconfig contexts |
+| POST /agents/{id}/wake | Operator | Ask an asynchronous server to stay connected after its next check-in |
 | GET /gitops/automations; PUT, DELETE /gitops/automations/{kind}/{id}; POST .../run | Admin | GitOps automation for repositories and Resource Syncs: polling, reconciliation, automatic apply, change windows, Git-only locks; run now (202 Job) |
 | GET, POST /registries; PUT, DELETE /registries/{id} | Admin | Container registry credentials (versioned; secrets write-only or read from a file on Core), scoped to all or chosen environments |
 | POST /registries/{id}/test; GET /registries/{id}/repositories; GET /registries/{id}/tags | Admin | Sign in to a registry from Core; list repositories and tags |

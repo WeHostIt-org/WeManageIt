@@ -9,6 +9,14 @@ export type Environment = {
   endpoint: string;
   tags: string[];
   hasTLS: boolean;
+  kind: "docker" | "kubernetes";
+  connection?: {
+    mode: "standard" | "async";
+    checkinSeconds: number;
+    snapshotAt: string | null;
+    lastSeen: string;
+    asleep: boolean;
+  };
 };
 export type Health = {
   name: string;

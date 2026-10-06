@@ -25,6 +25,7 @@ import {
   SquareTerminal,
   Package,
   Disc3,
+  Ship,
   Repeat,
 } from "lucide-react";
 import {
@@ -44,6 +45,7 @@ import Environments, {
 } from "./modules/environments/Environments";
 import Containers from "./modules/containers/Containers";
 import Images from "./modules/containers/Images";
+import Kubernetes from "./modules/kubernetes/Kubernetes";
 import Stacks from "./modules/stacks/Stacks";
 import Settings from "./modules/settings/Settings";
 import Audit from "./modules/settings/Audit";
@@ -64,6 +66,7 @@ import Registries from "./modules/registries/Registries";
 type Page =
   | "Overview"
   | "Environments"
+  | "Kubernetes"
   | "Servers"
   | "Hosts"
   | "Monitoring"
@@ -109,7 +112,8 @@ export default function App() {
       () => window.matchMedia("(max-width: 800px)").matches,
     ),
     [refreshing, setRefreshing] = useState(false),
-    [terminal, setTerminal] = useState<TerminalRequest | null>(null);
+    [terminal, setTerminal] = useState<TerminalRequest | null>(null),
+    [cluster, setCluster] = useState("");
   useEffect(() => {
     const media = window.matchMedia("(max-width: 800px)");
     const update = () => setNarrow(media.matches);
@@ -157,8 +161,10 @@ export default function App() {
       ]);
       setEnvironments(envs);
       setSettings(s);
+      // Docker pages select Docker environments only.
+      const engines = envs.filter((e) => e.kind !== "kubernetes");
       setSelected((old) =>
-        envs.some((e) => e.id === old) ? old : envs[0]?.id || "",
+        engines.some((e) => e.id === old) ? old : engines[0]?.id || "",
       );
       const results = await Promise.all(
         envs.map(async (e) => {
@@ -201,6 +207,10 @@ export default function App() {
     setSelected(id);
     go("Containers");
   }
+  function openCluster(id: string) {
+    setCluster(id);
+    go("Kubernetes");
+  }
   function openTerminal(request: TerminalRequest) {
     setTerminal(request);
     go("Terminals");
@@ -236,6 +246,8 @@ export default function App() {
         }}
       />
     );
+  const docker = environments.filter((e) => e.kind !== "kubernetes"),
+    clusters = environments.filter((e) => e.kind === "kubernetes");
   const admin = user.role === "admin",
     connected = Object.keys(health).length,
     running = Object.values(health).reduce((n, h) => n + h.running, 0),
@@ -243,6 +255,7 @@ export default function App() {
   const nav: [Page, typeof Server][] = [
     ["Overview", LayoutDashboard],
     ["Environments", Server],
+    ...(clusters.length ? [["Kubernetes", Ship] as [Page, typeof Server]] : []),
     ["Servers", Server],
     ["Hosts", Cpu],
     ["Monitoring", Gauge],
@@ -571,11 +584,12 @@ export default function App() {
               admin={admin}
               onRefresh={refresh}
               onSelect={containers}
+              onCluster={openCluster}
             />
           )}
           {page === "Containers" && (
             <Containers
-              environments={environments}
+              environments={docker}
               selected={selected}
               onSelect={setSelected}
               user={user}
@@ -586,14 +600,14 @@ export default function App() {
           )}
           {page === "Images" && (
             <Images
-              environments={environments}
+              environments={docker}
               selected={selected}
               onSelect={setSelected}
               user={user}
             />
           )}
           {page === "Compose stacks" && admin && (
-            <Stacks environments={environments} onTerminal={openTerminal} />
+            <Stacks environments={docker} onTerminal={openTerminal} />
           )}
           {page === "Settings" && (
             <Settings settings={settings} onSaved={setSettings} user={user} />
@@ -602,11 +616,11 @@ export default function App() {
           {page === "Procedures" && admin && <Procedures />}
           {page === "Actions" && admin && <Actions />}
           {page === "Registries" && admin && (
-            <Registries environments={environments} />
+            <Registries environments={docker} />
           )}
           {page === "Terminals" && admin && (
             <Terminals
-              environments={environments}
+              environments={docker}
               request={terminal}
               onRequestHandled={() => setTerminal(null)}
             />
@@ -616,19 +630,31 @@ export default function App() {
           {page === "Security" && <Security user={user} />}
           {page === "API" && <APIExplorer />}
           {page === "Servers" && (
-            <Servers admin={admin} onChanged={refresh} onSelect={containers} />
+            <Servers
+              admin={admin}
+              onChanged={refresh}
+              onSelect={containers}
+              onCluster={openCluster}
+            />
+          )}
+          {page === "Kubernetes" && (
+            <Kubernetes
+              clusters={clusters}
+              selected={cluster}
+              onSelect={setCluster}
+            />
           )}
           {page === "Monitoring" && <Monitoring admin={admin} />}
           {page === "Hosts" && (
             <Hosts
-              environments={environments}
+              environments={docker}
               selected={selected}
               onSelect={setSelected}
               admin={admin}
             />
           )}
           {page === "Git repositories" && admin && (
-            <GitIntegration environments={environments} />
+            <GitIntegration environments={docker} />
           )}
           {page === "Resource syncs" && admin && <ResourceSyncs />}
           {page === "GitOps automation" && admin && <Automation />}

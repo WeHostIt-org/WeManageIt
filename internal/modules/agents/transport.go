@@ -81,7 +81,11 @@ func (m *Module) authenticate(r *http.Request, body []byte) (string, error) {
 }
 func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 512<<10))
+	limit := int64(512 << 10)
+	if r.PathValue("action") == "checkin" {
+		limit = 16 << 20 // snapshots of large hosts
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
 		platform.Error(w, 413, "Agent request too large")
 		return
@@ -92,8 +96,12 @@ func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.PathValue("action") {
+	case "checkin":
+		m.checkin(w, r, id, body)
 	case "poll":
-		m.poll(w, r, id)
+		var in struct{ Mode string }
+		_ = json.Unmarshal(body, &in)
+		m.poll(w, r, id, in.Mode)
 	case "result":
 		var result agentprotocol.Result
 		if json.Unmarshal(body, &result) != nil || len(result.Body) > 256<<10 {
@@ -159,7 +167,13 @@ func (m *Module) renew(w http.ResponseWriter, r *http.Request, id, csr string) {
 	}
 	platform.JSON(w, 200, agentprotocol.Identity{ID: id, Certificate: cert})
 }
-func (m *Module) poll(w http.ResponseWriter, r *http.Request, id string) {
+func (m *Module) poll(w http.ResponseWriter, r *http.Request, id, mode string) {
+	// Agents restarted in standard mode leave asynchronous mode.
+	if mode != "async" {
+		_, _ = m.DB.Exec(r.Context(), `UPDATE agents SET mode='standard',checkin_seconds=0 WHERE id=$1 AND mode<>'standard'`, id)
+	}
+	m.touch(id)
+	defer m.touch(id)
 	timeout := time.NewTimer(20 * time.Second)
 	defer timeout.Stop()
 	tick := time.NewTicker(150 * time.Millisecond)
@@ -177,8 +191,19 @@ func (m *Module) poll(w http.ResponseWriter, r *http.Request, id string) {
 		}
 		m.mu.Unlock()
 		if task != nil {
+			m.busy(id)
 			platform.JSON(w, 200, task)
 			return
+		}
+		// An awake asynchronous agent goes back to sleep once Core has been idle.
+		if mode == "async" {
+			m.mu.Lock()
+			idle := time.Since(m.activity[id]) > m.idleSleep()
+			m.mu.Unlock()
+			if idle {
+				platform.JSON(w, 200, agentprotocol.Task{Kind: agentprotocol.SleepTask})
+				return
+			}
 		}
 		select {
 		case <-r.Context().Done():
@@ -221,7 +246,7 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 	m.controlMu.Lock()
 	defer m.controlMu.Unlock()
 	var online bool
-	if err := m.DB.QueryRow(ctx, `SELECT NOT revoked AND last_seen>now()-interval '60 seconds' FROM agents WHERE id=$1`, id).Scan(&online); err != nil || !online {
+	if err := m.DB.QueryRow(ctx, `SELECT NOT revoked AND last_seen>now()-CASE WHEN mode='async' THEN make_interval(secs => checkin_seconds*2+60) ELSE interval '60 seconds' END FROM agents WHERE id=$1`, id).Scan(&online); err != nil || !online {
 		return nil, errors.New("Server is offline or revoked")
 	}
 	deadline := time.Now().Add(2 * time.Hour)
@@ -248,7 +273,10 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 		return nil, errors.New("Server operation queue is full")
 	}
 	m.tasks[task.ID] = p
+	m.activity[id] = time.Now()
 	m.mu.Unlock()
+	// A sleeping asynchronous agent picks the task up after its next check-in.
+	_, _ = m.DB.Exec(ctx, `UPDATE agents SET wake=true WHERE id=$1 AND mode='async'`, id)
 	go func() {
 		ticker := time.NewTicker(10 * time.Second)
 		defer ticker.Stop()
@@ -259,7 +287,7 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 			case <-ticker.C:
 				check, stop := context.WithTimeout(ctx, 5*time.Second)
 				var alive bool
-				err := m.DB.QueryRow(check, `SELECT NOT revoked AND last_seen>now()-interval '60 seconds' FROM agents WHERE id=$1`, id).Scan(&alive)
+				err := m.DB.QueryRow(check, `SELECT NOT revoked AND last_seen>now()-CASE WHEN mode='async' THEN make_interval(secs => checkin_seconds*2+60) ELSE interval '60 seconds' END FROM agents WHERE id=$1`, id).Scan(&alive)
 				stop()
 				if err != nil || !alive {
 					cancel()
@@ -280,6 +308,9 @@ type streamBody struct {
 
 func (b *streamBody) Close() error { b.cancel(); return b.PipeReader.Close() }
 func (m *Module) stream(ctx context.Context, id string, task agentprotocol.Task) (*http.Response, error) {
+	if err := m.reachable(ctx, id); err != nil {
+		return nil, err
+	}
 	p, err := m.start(ctx, id, task)
 	if err != nil {
 		return nil, err
@@ -336,6 +367,11 @@ func (m *Module) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		if len(body) > 2<<20 {
 			return nil, errors.New("Agent operation body too large")
+		}
+	}
+	if r.Method == "GET" {
+		if res, ok := m.fromSnapshot(r.Context(), r.URL.Host, "docker", apiVersion.ReplaceAllString(r.URL.RequestURI(), "/")); ok {
+			return res, nil
 		}
 	}
 	headers := http.Header{}

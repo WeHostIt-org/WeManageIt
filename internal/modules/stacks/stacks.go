@@ -136,6 +136,10 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Environment unavailable")
 		return
 	}
+	if e.Kind == "kubernetes" {
+		platform.Error(w, 400, "Compose stacks need a Docker environment; "+e.Name+" is a Kubernetes cluster")
+		return
+	}
 	if c.Source == "host" && !strings.HasPrefix(e.Endpoint, "agent://") && !strings.HasPrefix(e.Endpoint, "unix://") {
 		platform.Error(w, 400, "Host files require an agent or the local Docker socket")
 		return
