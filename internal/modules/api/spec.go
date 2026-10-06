@@ -9,6 +9,7 @@ import (
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/auth"
+	"wemanageit/internal/modules/automation"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
 	gitmodule "wemanageit/internal/modules/git"
@@ -118,6 +119,10 @@ var catalog = []route{
 	{"GET", "/api/gitops/syncs/{id}/plan", "Read a Resource Sync plan", "", "ResourcePlan", "admin", 200, ""},
 	{"POST", "/api/gitops/syncs/{id}/refresh", "Queue a Resource Sync plan", "", "Job", "admin", 202, ""},
 	{"POST", "/api/gitops/syncs/{id}/apply", "Apply a reviewed Resource Sync plan", "PlanApproval", "Job", "admin", 202, "Requires the exact reviewed digest; current state is rechecked."},
+	{"GET", "/api/gitops/automations", "List GitOps automation", "", "GitOpsAutomation[]", "admin", 200, "Polling, reconciliation, change windows and Git-only locks for Git repositories and Resource Syncs, with each target's latest automatic run."},
+	{"PUT", "/api/gitops/automations/{kind}/{id}", "Save GitOps automation", "GitOpsAutomationInput", "GitOpsAutomation", "admin", 200, "kind is repository or sync. version=0 creates; updates require the current version. pollMinutes 1–1440 and reconcileMinutes 5–10080 (0 turns either off). autoApply (syncs only) applies plans without review. Windows use days sun–sat and HH:MM in timezone. Saving makes you the actor for automatic runs."},
+	{"DELETE", "/api/gitops/automations/{kind}/{id}", "Delete GitOps automation", "Version", "OK", "admin", 200, "Current version required. Removes polling, reconciliation, windows and Git-only locks for the target."},
+	{"POST", "/api/gitops/automations/{kind}/{id}/run", "Run GitOps automation now", "", "Job", "admin", 202, "Queues the automatic action as you: a repository's deploy (or sync), or a sync's reconcile (or plan). Manual runs are not limited by change windows."},
 	{"GET", "/api/gitops/export", "Export declarative configuration", "", "ResourceExport", "admin", 200, ""},
 	{"GET", "/api/auth/status", "Read sign-in options", "", "AuthStatus", "public", 200, ""},
 	{"POST", "/api/auth/setup", "Create the first administrator", "Setup", "User", "public", 200, "Requires the one-time startup setup token. Username 3–64 characters; password 12–72 bytes."},
@@ -285,6 +290,9 @@ func Specification() schema {
 			if strings.HasPrefix(p, "{") {
 				name := strings.Trim(p, "{}")
 				ps := schema{"type": "string", "minLength": 1}
+				if name == "kind" {
+					ps["enum"] = []string{"repository", "sync"}
+				}
 				if name == "action" {
 					switch {
 					case strings.Contains(r.path, "/containers/"):
@@ -393,6 +401,7 @@ func schemas() schema {
 		"TerminalSession": typed(terminals.Info{}), "TerminalInput": required(typed(terminals.Input{}), "environmentId", "target"), "TerminalCommand": required(typed(terminals.Command{}), "command"), "TerminalResult": typed(terminals.Result{}), "TerminalSettings": required(typed(terminals.Settings{}), "serverEnabled", "containerEnabled", "defaultShell", "idleMinutes"),
 		"Procedure": typed(procedures.Procedure{}), "ProcedureTarget": typed(procedures.Target{}), "Schedule": typed(schedules.Schedule{}), "ScheduleInput": required(fields("name procedureId expression timezone missedPolicy enabled:bool version:int"), "name", "procedureId", "expression", "timezone", "missedPolicy"), "SchedulePreview": required(fields("expression timezone"), "expression", "timezone"), "Occurrence": typed(schedules.Occurrence{}),
 		"Webhook": typed(webhooks.Trigger{}), "WebhookInput": required(fields("name repositoryId action targetId planDigest enabled:bool version:int"), "name", "repositoryId", "action"), "WebhookSecret": fields("secret path version:int"), "Delivery": typed(webhooks.Delivery{}), "DeliveryPage": fields("items:object nextCursor:int"),
+		"GitOpsAutomation": typed(automation.Automation{}), "GitOpsAutomationInput": required(typed(automation.Input{}), "enabled", "version"),
 		"ResourceSync": typed(gitops.Sync{}), "ResourceSyncInput": required(fields("name repositoryId path prune:bool version:int"), "name", "repositoryId"), "ResourcePlan": typed(gitops.Plan{}), "PlanApproval": required(fields("digest"), "digest"), "ResourceExport": fields("toml"),
 		"Job": typed(jobs.Job{}), "JobPage": fields("items:object nextCursor:int"), "JobSettings": typed(jobs.Settings{}), "Settings": typed(settings.General{}), "AuditEvent": fields("id:int actor action resource outcome at"), "OpenAPI": schema{"type": "object", "additionalProperties": true, "description": "An OpenAPI 3.1 document."},
 		"WebSocketMessage": required(fields("id type method path body:object"), "id", "type"), "WebSocketReply": required(fields("id type status:int body:object location"), "id", "type", "status", "body"),
@@ -436,6 +445,8 @@ func schemas() schema {
 	}
 	set("ContainerRegistryInput", "secret", schema{"type": "string", "writeOnly": true})
 	set("ContainerRegistryInput", "ca", schema{"type": "string", "writeOnly": true})
+	set("GitOpsAutomation", "targetKind", schema{"type": "string", "enum": []string{"repository", "sync"}})
+	set("GitOpsAutomation", "status", schema{"type": "string", "enum": []string{"idle", "current", "waiting", "queued", "error"}})
 	set("ImageUpdate", "status", schema{"type": "string", "enum": []string{"current", "available", "local", "error"}})
 	set("TerminalSession", "state", schema{"type": "string", "enum": []string{"starting", "running", "exited"}})
 	set("TerminalSession", "target", schema{"type": "string", "enum": []string{"server", "container"}})

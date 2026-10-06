@@ -20,7 +20,9 @@ type Module struct {
 	Jobs         *jobs.Module
 	// RegistryConfig returns a Docker config.json with registry credentials for an environment.
 	RegistryConfig func(ctx context.Context, environmentID string) ([]byte, error)
-	command        func(context.Context, string, ...string) *exec.Cmd
+	// Guard refuses manual changes to stacks deployed only from Git.
+	Guard   platform.Guard
+	command func(context.Context, string, ...string) *exec.Cmd
 }
 type Stack struct {
 	ID            string        `json:"id"`
@@ -107,6 +109,9 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Use a lowercase project name and a Compose definition up to 256 KiB")
 		return
 	}
+	if platform.Locked(w, r, m.Guard, [2]string{"stack", in.EnvironmentID + "/" + in.Name}) {
+		return
+	}
 	id := r.PathValue("id")
 	c := Configuration{}
 	if in.Configuration != nil {
@@ -184,11 +189,24 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.JSON(w, 200, map[string]any{"id": id, "version": version})
 }
+
+// stackLocked applies the Git-only guard to a saved stack by ID.
+func (m *Module) stackLocked(w http.ResponseWriter, r *http.Request, id string) bool {
+	var env, name string
+	if m.Guard == nil || m.DB.QueryRow(r.Context(), `SELECT environment_id::text,name FROM stacks WHERE id::text=$1`, id).Scan(&env, &name) != nil {
+		return false
+	}
+	return platform.Locked(w, r, m.Guard, [2]string{"stack", env + "/" + name})
+}
+
 func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
 	id := r.PathValue("id")
+	if m.stackLocked(w, r, id) {
+		return
+	}
 	tag, err := m.DB.Exec(r.Context(), "DELETE FROM stacks WHERE id=$1", id)
 	if err != nil {
 		platform.Error(w, 500, "Could not remove saved definition")

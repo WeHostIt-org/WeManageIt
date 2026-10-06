@@ -214,6 +214,9 @@ func (m *Module) queueContainer(w http.ResponseWriter, r *http.Request, replace 
 		platform.Error(w, 404, "Environment unavailable")
 		return
 	}
+	if platform.Locked(w, r, m.Guard, [2]string{"deployment", env.ID + "/" + request.Name}) {
+		return
+	}
 	unlock, ok := m.tryMutation(env.Endpoint)
 	if !ok {
 		platform.Error(w, 409, "A container operation is in progress on this engine")
@@ -236,6 +239,9 @@ func (m *Module) queueContainer(w http.ResponseWriter, r *http.Request, replace 
 		old, err := inspectContainer(r.Context(), e, r.PathValue("container"))
 		if err != nil {
 			platform.Error(w, 502, err.Error())
+			return
+		}
+		if platform.Locked(w, r, m.Guard, gitKeys(env.ID, old)...) {
 			return
 		}
 		if revision(old) != request.Revision {
@@ -538,4 +544,16 @@ func runContainer(ctx context.Context, e *Engine, in containerExecution, out io.
 	}
 	fmt.Fprintf(out, "Replacement completed. Old container %s is stopped under %s. Volumes are preserved. Remove the backup after verifying application health; do not run both against shared data.\n", old.ID, backup)
 	return nil
+}
+
+// gitKeys names a container for the Git-only guard: as a deployment, and as
+// part of its Compose project when it belongs to one.
+func gitKeys(environmentID string, c *inspection) [][2]string {
+	keys := [][2]string{{"deployment", environmentID + "/" + strings.TrimPrefix(c.Name, "/")}}
+	if labels, ok := c.Config["Labels"].(map[string]any); ok {
+		if project, ok := labels["com.docker.compose.project"].(string); ok && project != "" {
+			keys = append(keys, [2]string{"stack", environmentID + "/" + project})
+		}
+	}
+	return keys
 }

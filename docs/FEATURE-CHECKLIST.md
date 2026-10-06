@@ -283,10 +283,24 @@ Implemented on 2026-10-05. See [IMAGES.md](IMAGES.md). Listing is open to everyo
 - [x] WMI-0051 — Show update-available indicators (after an on-demand check; scheduled polling is WMI-0050).
 - [x] WMI-0653 — New-image indicators (the same on-demand check).
 
+## GitOps deployment automation — implementation complete
+
+Implemented on 2026-10-06. See [GITOPS-AUTOMATION.md](GITOPS-AUTOMATION.md). Administrator-only and audited; automatic runs are ordinary executions acting as the administrator who saved the automation. Go tests use a real Git server over HTTPS through the full server; browser checks cover the automation page. Kubernetes manifests, Helm (WMI-0372–0373) and Edge configuration (WMI-0378) remain; live acceptance is tracked by GA-LIVE.
+
+- [x] WMI-0366 — Poll repositories periodically for changes (Git repositories and Resource Syncs, `git ls-remote` without fetching).
+- [x] WMI-0374 — Continuous reconciliation beyond webhook-triggered synchronization (scheduled redeploys, and Resource Sync plans applied automatically when they differ).
+- [x] WMI-0375 — Enhanced GitOps functionality (polling, reconciliation with optional automatic apply, change windows and Git-only resources).
+- [x] WMI-0376 — Change windows limiting when changes can be applied (automatic runs and deploy/apply webhooks).
+- [x] WMI-0377 — Deployment governance/code-only deployment options (Git-only locks on managed stacks, containers and repositories).
+- [x] WMI-0606 — Define time periods when GitOps changes may be applied.
+- [x] WMI-0607 — Changes detected outside the permitted window wait until the window (polled, reconciled and webhook-delivered changes).
+- [x] WMI-0608 — Align deployments with change-management processes (weekly windows per source, deferred deliveries and an audited manual override).
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] GA-LIVE — Verify polling against GitHub, GitLab and self-hosted providers over long periods, real Compose redeploys and drift correction, change windows across daylight-saving changes, deferred webhooks, and several Core replicas.
 - [ ] IMG-LIVE — Verify image listing, layers, removal, pruning and update checks on real local-socket, TLS and agent engines, with multi-architecture images from Docker Hub and GHCR and large inventories.
 - [ ] REG-LIVE — Verify private pulls from real Docker Hub, GHCR, GitLab, Google, Azure and Amazon ECR accounts on direct engines and upgraded agents, including Compose stacks, secret files and token rotation.
 - [ ] TERM-LIVE — Verify host shells on a real Linux agent with the systemd drop-in, container terminals on real Docker engines through an agent and over TLS, browser terminals behind a TLS reverse proxy, and `wmi ssh`/`wmi exec` from Linux, macOS and Windows terminals.
@@ -547,14 +561,9 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0353 — Deploy using custom templates.
 - [ ] WMI-0363 — Relative-path support in Git-backed stacks where supported.
 
-### GitOps deployment
-- [ ] WMI-0366 — Poll repositories periodically for changes.
+### GitOps deployment — remaining Kubernetes and Edge items
 - [ ] WMI-0372 — Git-based Kubernetes manifests.
 - [ ] WMI-0373 — Git-based Helm deployments.
-- [ ] WMI-0374 — Add continuous reconciliation beyond webhook-triggered Git synchronization/redeployment.
-- [ ] WMI-0375 — BE: enhanced GitOps functionality.
-- [ ] WMI-0376 — BE: change windows limiting when changes can be applied.
-- [ ] WMI-0377 — BE: deployment governance/code-only deployment options.
 - [ ] WMI-0378 — BE: device-specific configuration with Edge GitOps. [Portainer](https://www.portainer.io/features?utm_source=chatgpt.com)
 
 ### Docker network management
@@ -800,11 +809,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0603 — Optionally allow custom templates.
 - [ ] WMI-0604 — Optionally permit manifest URLs.
 - [ ] WMI-0605 — Helps establish Git/IaC as source of truth. [Portainer Docs](https://docs.portainer.io/user/kubernetes/cluster/setup?utm_source=chatgpt.com)
-
-### Change windows — Business Edition
-- [ ] WMI-0606 — Define time periods when GitOps changes may be applied.
-- [ ] WMI-0607 — Changes detected outside the permitted window wait until the window.
-- [ ] WMI-0608 — Can align deployments with ITSM/change-management processes. [Portainer Docs](https://docs.portainer.io/user/docker/host/setup?utm_source=chatgpt.com)
 
 ### Edge computing
 - [ ] WMI-0609 — Edge Agent Standard.

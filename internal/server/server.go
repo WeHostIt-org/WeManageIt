@@ -14,6 +14,7 @@ import (
 	"wemanageit/internal/modules/agents"
 	apimodule "wemanageit/internal/modules/api"
 	"wemanageit/internal/modules/auth"
+	"wemanageit/internal/modules/automation"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
 	gitmodule "wemanageit/internal/modules/git"
@@ -39,6 +40,7 @@ type App struct {
 	Monitoring *monitoring.Module
 	Actions    *actions.Module
 	Terminals  *terminals.Module
+	Automation *automation.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -105,6 +107,14 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	syncModule.Register(private, public)
+	automationModule, err := automation.New(migrationCtx, db, queue, gitModule, syncModule)
+	if err != nil {
+		return nil, err
+	}
+	automationModule.Register(private)
+	stackModule.Guard = automationModule.Locked
+	containerModule.Guard = automationModule.Locked
+	gitModule.Guard = automationModule.Locked
 	procedureModule, err := procedures.New(migrationCtx, db, vault, queue, func(ctx context.Context, action, id, image string) (jobs.Prepared, error) {
 		switch {
 		case strings.HasPrefix(action, "git."):
@@ -144,6 +154,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	if err != nil {
 		return nil, err
 	}
+	hooks.Defer = automationModule.Defer
 	hooks.Register(private, public)
 	actionModule, err := actions.New(migrationCtx, db, vault, queue, sync.OnceValues(apimodule.TypeScript))
 	if err != nil {
@@ -180,7 +191,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

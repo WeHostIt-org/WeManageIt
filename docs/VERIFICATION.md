@@ -205,3 +205,28 @@ WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, p
   - untagging sent repository slashes escaped, unlike the Docker CLI;
   - the update count was not pluralised correctly.
 - Not verified: real engines, multi-architecture images on real registries, and large inventories. These are tracked as IMG-LIVE.
+
+## GitOps deployment automation — 2026-10-06
+
+- Built on `feature/image-management` (MR !20, after !17–!19). The complete Go suite passed against PostgreSQL 18.1 on Windows with Git 2.x (24 packages). `go vet ./...`, gofmt, OpenAPI freshness, Swagger Parser validation (160 operations), the TypeScript check and the Vite build also passed.
+- `internal/modules/git`: `RemoteHead` read the branch head from a real `git http-backend` over HTTPS with Basic authentication and a private CA, after a push. It rejected a missing branch and a wrong token. `OpenTree` and fetches keep passing after the shared-runner refactor.
+- `internal/modules/automation`: change-window evaluation (inclusive starts, exclusive ends, overnight windows, Europe/Berlin daylight time, invalid zones) and input validation.
+- `internal/modules/webhooks`: a delivery outside a window is recorded as `deferred` without queuing work, and a redelivery inside the window is accepted.
+- `internal/server` `TestGitOpsAutomation` ran the full server, job worker and a real Git server over HTTPS, with a controlled clock:
+  - validation and duplicate-create conflicts;
+  - polling: a first poll deploying the head, no early or repeated runs, and an "up to date" status;
+  - Git-only refusal of the deployed Compose project, and an unrelated stack still allowed;
+  - a new commit held outside a Europe/London window and deployed inside it, a manual run outside the window, and webhook deferral rules (deploys held, syncs not);
+  - Resource Sync auto-apply creating a managed repository, then Git-only refusing edits and deletes;
+  - scheduled reconciliation restoring a manually changed branch, then a no-op reconcile;
+  - plan-only automation on a new commit;
+  - removal lifting the lock, and audit records.
+- `web/tests/automation.mjs` passed in headless Edge:
+  - the target listing, and repository automation with polling, Git-only and an overnight window;
+  - the saved owner and windows, the lock refusing a stack, and browser and server validation;
+  - sync auto-apply with reconciliation, Run now with execution output, and removal lifting the lock;
+  - viewer restrictions and the 390px layout.
+
+  Screenshots `automation.png` and `automation-mobile.png` were reviewed.
+- Fixed while verifying: the automation summary rendered in link colour.
+- Not verified: real providers over long periods, real Docker redeploys and drift, windows across daylight-saving transitions in production, and several Core replicas. These are tracked as GA-LIVE.

@@ -21,6 +21,8 @@ Image Builds, Repo build scripts and scripting Actions depend on unimplemented m
 4. In the provider, create a webhook for push events only, JSON content, with TLS verification enabled. Set the Secret (GitHub/Gitea/Forgejo) or Secret token (GitLab). The endpoint is `POST /hooks/automation/{trigger-id}`.
 5. Push to the configured branch. Inspect **Deliveries**, then **View execution** for actual completion. HTTP 202 with a job means accepted, not successfully deployed.
 
+**Change windows:** when [GitOps automation](GITOPS-AUTOMATION.md) for the target has change windows, deploy (`git.deploy`) and Resource Sync apply deliveries outside a window are recorded as **deferred** (HTTP 202 `{"status":"deferred"}`) and nothing is queued. The automation applies the branch head when the next window opens. A redelivery inside a window is processed normally.
+
 | Provider | Authentication | Event / delivery headers |
 | --- | --- | --- |
 | GitHub | HMAC-SHA256 of the exact body, `X-Hub-Signature-256: sha256=…` | `X-GitHub-Event: push`, `X-GitHub-Delivery` |

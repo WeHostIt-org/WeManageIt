@@ -203,6 +203,21 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 503, "Delivery storage unavailable")
 		return
 	}
+	if m.Defer != nil {
+		reason, err := m.Defer(ctx, t.Action, t.RepositoryID, t.TargetID)
+		if err != nil {
+			platform.Error(w, 503, "Change windows unavailable")
+			return
+		}
+		if reason != "" {
+			if m.record(ctx, t.ID, digest, delivery, event, "deferred", reason, "") != nil {
+				platform.Error(w, 409, "Delivery ID conflict or history unavailable")
+				return
+			}
+			platform.JSON(w, 202, map[string]string{"status": "deferred", "reason": reason})
+			return
+		}
+	}
 	prepared, guards, err := m.Prepare(ctx, t, event.After, actor)
 	if err != nil {
 		_ = m.record(ctx, t.ID, digest, delivery, event, "blocked", err.Error(), "")

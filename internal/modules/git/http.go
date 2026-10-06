@@ -245,6 +245,9 @@ func (m *Module) saveRepo(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	insert := id == ""
+	if !insert && m.repoLocked(w, r, id) {
+		return
+	}
 	if insert {
 		id = platform.ID()
 	}
@@ -256,8 +259,21 @@ func (m *Module) saveRepo(w http.ResponseWriter, r *http.Request) {
 	platform.Audit(m.DB, r, "git.repository.save", id, "success")
 	platform.JSON(w, 200, map[string]string{"id": id})
 }
+
+// repoLocked applies the Git-only guard to a saved repository by ID.
+func (m *Module) repoLocked(w http.ResponseWriter, r *http.Request, id string) bool {
+	var name string
+	if m.Guard == nil || m.DB.QueryRow(r.Context(), `SELECT name FROM git_repositories WHERE id::text=$1`, id).Scan(&name) != nil {
+		return false
+	}
+	return platform.Locked(w, r, m.Guard, [2]string{"repository", name})
+}
+
 func (m *Module) deleteRepo(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	if m.repoLocked(w, r, r.PathValue("id")) {
 		return
 	}
 	tag, err := m.DB.Exec(r.Context(), `DELETE FROM git_repositories WHERE id=$1`, r.PathValue("id"))

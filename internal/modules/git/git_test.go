@@ -381,6 +381,18 @@ func TestRealGitHTTPSFetch(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(source, "resources", "a.toml"), []byte("[[stack]] # newer\n"), 0600)
 	run("commit", "-am", "newer")
 	run("push", bare, "main")
+	// Polling reads the branch head without fetching objects.
+	if head, err := RemoteHead(ctx, repo, cred); err != nil || head != run("rev-parse", "HEAD") {
+		t.Fatalf("remote head %q: %v", head, err)
+	}
+	missing := repo
+	missing.Branch = "absent"
+	if _, err := RemoteHead(ctx, missing, cred); err == nil || !strings.Contains(err.Error(), "absent was not found") {
+		t.Fatalf("missing branch: %v", err)
+	}
+	if _, err := RemoteHead(ctx, repo, Credential{Username: "reader", Token: "wrong", CA: ca}); err == nil {
+		t.Fatal("wrong token accepted")
+	}
 	tree, err := OpenTree(ctx, repo, cred, reviewed)
 	if err != nil {
 		t.Fatal("reviewed commit not fetchable after the branch moved: ", err)

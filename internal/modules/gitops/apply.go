@@ -55,6 +55,15 @@ func (m *Module) executePlan(ctx context.Context, raw json.RawMessage, out io.Wr
 	}
 	ws.Close()
 	report(out, plan)
+	if err = m.savePlan(ctx, s, plan); err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "Plan saved. Review it in Resource syncs, then apply. Nothing has been changed.")
+	return nil
+}
+
+// savePlan stores a computed plan for review; it is discarded if the sync changed.
+func (m *Module) savePlan(ctx context.Context, s Sync, plan *Plan) error {
 	b, _ := json.Marshal(plan)
 	summary, _ := json.Marshal(plan.Summary)
 	tag, err := m.DB.Exec(ctx, `UPDATE gitops_syncs SET plan=$3,plan_commit=$4,plan_digest=$5,summary=$6,planned_at=now() WHERE id=$1 AND version=$2`, s.ID, s.Version, m.Vault.Seal(string(b)), plan.Commit, plan.Digest, summary)
@@ -64,7 +73,6 @@ func (m *Module) executePlan(ctx context.Context, raw json.RawMessage, out io.Wr
 	if tag.RowsAffected() == 0 {
 		return errors.New("Resource sync changed during planning; plan discarded")
 	}
-	fmt.Fprintln(out, "Plan saved. Review it in Resource syncs, then apply. Nothing has been changed.")
 	return nil
 }
 func report(out io.Writer, plan *Plan) {
@@ -131,6 +139,12 @@ func (m *Module) executeApply(ctx context.Context, raw json.RawMessage, out io.W
 	if plan.Digest != in.Digest {
 		return errors.New("Definitions or current configuration changed since the plan was reviewed. Nothing was applied; refresh and review the new plan")
 	}
+	return m.applyPlan(ctx, s, plan, ws, in.Actor, out)
+}
+
+// applyPlan applies a verified plan's steps in order, stopping at the first failure.
+func (m *Module) applyPlan(ctx context.Context, s Sync, plan *Plan, ws *workspace, actor platform.User, out io.Writer) error {
+	var err error
 	changed := 0
 	for i, step := range plan.Steps {
 		if err = ctx.Err(); err != nil {
@@ -138,7 +152,7 @@ func (m *Module) executeApply(ctx context.Context, raw json.RawMessage, out io.W
 			return err
 		}
 		fmt.Fprintf(out, "[%d/%d] %s %s %s\n", i+1, len(plan.Steps), step.Action, step.Kind, step.Name)
-		did, err := m.applyStep(ctx, s, ws, step, in.Actor, out)
+		did, err := m.applyStep(ctx, s, ws, step, actor, out)
 		if err != nil {
 			fmt.Fprintf(out, "Stopped at %s %s. %d earlier change(s) were applied; later steps were not started.\n", step.Kind, step.Name, changed)
 			return fmt.Errorf("%s %s: %w", step.Kind, step.Name, err)
