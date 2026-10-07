@@ -22,7 +22,9 @@ import {
   type Container,
   type TerminalRequest,
   type User,
+  type ContainerPage,
 } from "../../lib/api";
+import { Pager, SortHeader } from "../resources/Resources";
 import {
   Modal,
   Field,
@@ -31,6 +33,8 @@ import {
   Badge,
   SectionTitle,
 } from "../../components/ui";
+type SortField = "name" | "image" | "state" | "created";
+const pageSize = 50;
 export default function Containers({
   environments,
   selected,
@@ -39,6 +43,8 @@ export default function Containers({
   refreshSeconds,
   allowRemoval,
   onTerminal,
+  search,
+  onSearch,
 }: {
   environments: Environment[];
   selected: string;
@@ -47,15 +53,23 @@ export default function Containers({
   refreshSeconds: number;
   allowRemoval: boolean;
   onTerminal: (request: TerminalRequest) => void;
+  search: string;
+  onSearch: (search: string) => void;
 }) {
   const [editing, setEditing] = useState<{
     id: string;
     definition: Definition;
   } | null>(null);
   const [rows, setRows] = useState<Container[]>([]),
+    [total, setTotal] = useState(0),
+    [states, setStates] = useState<Record<string, number>>({}),
+    [offset, setOffset] = useState(0),
+    [sort, setSort] = useState<{ field: SortField; desc: boolean }>({
+      field: "name",
+      desc: false,
+    }),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(false),
-    [search, setSearch] = useState(""),
     [filter, setFilter] = useState("all"),
     [create, setCreate] = useState(false),
     [inspect, setInspect] = useState<{ title: string; text: string } | null>(
@@ -71,25 +85,44 @@ export default function Containers({
   const admin = user.role === "admin",
     operator = user.role !== "viewer";
   const base = "/environments/" + selected + "/containers";
+  // Core filters, sorts and pages the list, so very large hosts send one page.
   async function load() {
     if (!selected) return;
     setLoading(true);
+    const params = new URLSearchParams({
+      q: search.trim(),
+      state: filter,
+      sort: sort.field,
+      order: sort.desc ? "desc" : "asc",
+      limit: String(pageSize),
+      offset: String(offset),
+    });
     try {
-      setRows(await api<Container[]>(base));
+      const page = await api<ContainerPage>(base + "/page?" + params);
+      setRows(page.items);
+      setTotal(page.total);
+      setStates(page.states);
       setError("");
     } catch (e) {
       setError(message(e));
       setRows([]);
+      setTotal(0);
     } finally {
       setLoading(false);
     }
   }
   useEffect(() => {
     setRows([]);
-    void load();
+    setOffset(0);
+  }, [selected]);
+  useEffect(() => {
+    const first = setTimeout(load, search ? 250 : 0);
     const timer = setInterval(load, refreshSeconds * 1000);
-    return () => clearInterval(timer);
-  }, [selected, refreshSeconds]);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [selected, refreshSeconds, search, filter, sort, offset]);
   async function action() {
     if (!confirm) return;
     setBusy(true);
@@ -156,14 +189,12 @@ export default function Containers({
       setBusy(false);
     }
   }
-  const visible = rows.filter(
-    (c) =>
-      (filter === "all" || c.State === filter) &&
-      [...c.Names, c.Image]
-        .join(" ")
-        .toLowerCase()
-        .includes(search.toLowerCase()),
-  );
+  const visible = rows;
+  function sortBy(s: { field: SortField; desc: boolean }) {
+    setSort(s);
+    setOffset(0);
+  }
+  const all = Object.values(states).reduce((a, b) => a + b, 0);
   return (
     <>
       {jobId && (
@@ -216,19 +247,28 @@ export default function Containers({
                 placeholder="Find a container or image…"
                 aria-label="Search containers"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  onSearch(e.target.value);
+                  setOffset(0);
+                }}
               />
             </div>
             <select
               aria-label="Container state"
               value={filter}
-              onChange={(e) => setFilter(e.target.value)}
+              onChange={(e) => {
+                setFilter(e.target.value);
+                setOffset(0);
+              }}
             >
-              <option value="all">All states</option>
-              <option value="running">Running</option>
-              <option value="exited">Exited</option>
-              <option value="paused">Paused</option>
-              <option value="created">Created</option>
+              <option value="all">All states ({all})</option>
+              {["running", "exited", "paused", "created", "restarting", "dead"]
+                .filter((s) => states[s] || s === filter || s === "running")
+                .map((s) => (
+                  <option key={s} value={s}>
+                    {s[0].toUpperCase() + s.slice(1)} ({states[s] ?? 0})
+                  </option>
+                ))}
             </select>
             <button
               aria-label="Refresh containers"
@@ -256,8 +296,24 @@ export default function Containers({
             <table>
               <thead>
                 <tr>
-                  <th>CONTAINER / IMAGE</th>
-                  <th>STATE</th>
+                  <SortHeader
+                    label="CONTAINER"
+                    field="name"
+                    sort={sort}
+                    onSort={sortBy}
+                  />
+                  <SortHeader
+                    label="STATE"
+                    field="state"
+                    sort={sort}
+                    onSort={sortBy}
+                  />
+                  <SortHeader
+                    label="CREATED"
+                    field="created"
+                    sort={sort}
+                    onSort={sortBy}
+                  />
                   <th>PORTS</th>
                   <th>ACTIONS</th>
                 </tr>
@@ -284,6 +340,11 @@ export default function Containers({
                         {c.State}
                       </Badge>
                       <small>{c.Status}</small>
+                    </td>
+                    <td>
+                      {c.Created
+                        ? new Date(c.Created * 1000).toLocaleDateString()
+                        : "—"}
                     </td>
                     <td className="mono">
                       {c.Ports.filter((p) => p.PublicPort)
@@ -423,7 +484,14 @@ export default function Containers({
             )}
           </div>
           <div className="table-footer">
-            {visible.length} of {rows.length} containers
+            {total} of {all} containers
+            <Pager
+              offset={offset}
+              limit={pageSize}
+              total={total}
+              label="Containers"
+              onChange={setOffset}
+            />
             <span>Refreshes every {refreshSeconds}s</span>
           </div>
         </>

@@ -26,6 +26,7 @@ import (
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/registries"
+	"wemanageit/internal/modules/resources"
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
@@ -172,6 +173,14 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	actionModule.Register(private)
 	a.RunTokens = actionModule.VerifyToken
+	resourceModule, err := resources.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	resourceModule.Containers = containerModule.List
+	resourceModule.Services = stackModule.Services
+	resourceModule.Asleep = agentModule.Asleep
+	resourceModule.Register(private)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
 	(&apimodule.Module{Handler: Security(a.Protect(private)), Secure: secure}).Register(private)

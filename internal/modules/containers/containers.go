@@ -44,6 +44,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/environments/{id}/images/{image}", m.removeImage)
 	mux.HandleFunc("GET /api/environments/{id}/health", m.health)
 	mux.HandleFunc("GET /api/environments/{id}/containers", m.list)
+	mux.HandleFunc("GET /api/environments/{id}/containers/page", m.page)
 	mux.HandleFunc("POST /api/environments/{id}/containers", m.create)
 	mux.HandleFunc("POST /api/environments/{id}/containers/{container}/{action}", m.action)
 	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/logs", m.logs)
@@ -99,18 +100,10 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer e.Close()
-	b, err := e.Call(r.Context(), "GET", "/containers/json?all=true", nil)
+	rows, err := containerRows(r.Context(), e)
 	if err != nil {
 		platform.Error(w, 502, err.Error())
 		return
-	}
-	var rows []map[string]any
-	if json.Unmarshal(b, &rows) != nil {
-		platform.Error(w, 502, "Invalid engine response")
-		return
-	}
-	if rows == nil {
-		rows = []map[string]any{}
 	}
 	platform.JSON(w, 200, rows)
 }

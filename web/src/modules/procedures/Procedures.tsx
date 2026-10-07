@@ -1,6 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowDown, ArrowUp, Plus, Play, Workflow } from "lucide-react";
-import { api, message } from "../../lib/api";
+import { api, message, type Resource } from "../../lib/api";
+import {
+  Details,
+  DetailsEditor,
+  useResourceDetails,
+} from "../resources/Resources";
 import {
   Badge,
   Empty,
@@ -374,7 +379,12 @@ function Editor({
 
 export default function Procedures() {
   const [items, setItems] = useState<Procedure[]>([]),
-    [targets, setTargets] = useState<Target[]>([]);
+    [targets, setTargets] = useState<Target[]>([]),
+    [describing, setDescribing] = useState<Resource | null>(null);
+  const { details, reload } = useResourceDetails(
+    "procedure",
+    items.map((p) => p.id).join(),
+  );
   const [editing, setEditing] = useState<Procedure | null | undefined>(
       undefined,
     ),
@@ -474,6 +484,13 @@ export default function Procedures() {
                 </div>
                 <Badge>{p.webhook ? "Webhook enabled" : "Manual / API"}</Badge>
               </div>
+              <Details
+                resource={details[p.id]}
+                hide={["description"]}
+                onEdit={
+                  details[p.id] ? () => setDescribing(details[p.id]) : undefined
+                }
+              />
               <ol className="procedure-outline">
                 {p.stages.map((s, i) => (
                   <li key={i}>
@@ -522,6 +539,13 @@ export default function Procedures() {
             </article>
           ))}
         </div>
+      )}
+      {describing && (
+        <DetailsEditor
+          resource={describing}
+          onClose={() => setDescribing(null)}
+          onSaved={() => void reload()}
+        />
       )}
       {editing !== undefined && (
         <Editor

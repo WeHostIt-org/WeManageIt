@@ -1,0 +1,288 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"wemanageit/internal/platform"
+)
+
+// TestResourceOrganization covers resource details (tags, descriptions and
+// quick links), the paged catalog, global search with stack services and
+// containers, the dashboard summary, paged containers and paged activity.
+func TestResourceOrganization(t *testing.T) {
+	raw := os.Getenv("TEST_DATABASE_URL")
+	if raw == "" {
+		t.Skip("TEST_DATABASE_URL required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+
+	// Engine: five containers.
+	engine := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch strings.TrimPrefix(r.URL.Path, "/v1.47") {
+		case "/version":
+			fmt.Fprint(w, `{"ApiVersion":"1.47"}`)
+		case "/containers/json":
+			fmt.Fprint(w, `[{"Id":"c1","Names":["/redis-cache"],"Image":"redis:7","State":"running","Created":5},
+{"Id":"c2","Names":["/web-1"],"Image":"nginx:1.27","State":"running","Created":4},
+{"Id":"c3","Names":["/web-2"],"Image":"nginx:1.27","State":"exited","Created":3},
+{"Id":"c4","Names":["/Worker"],"Image":"app:2","State":"paused","Created":2},
+{"Id":"c5","Names":["/backup"],"Image":"restic:0.17","State":"exited","Created":1}]`)
+		default:
+			w.WriteHeader(404)
+			fmt.Fprint(w, `{"message":"not found"}`)
+		}
+	}))
+	defer engine.Close()
+	cert := engine.TLS.Certificates[0]
+	der, _ := x509.MarshalPKCS8PrivateKey(cert.PrivateKey)
+	engineCA := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Certificate[0]}))
+	engineKey := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+
+	root, err := platform.OpenDatabase(ctx, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	schema := "resources_test_" + strings.ReplaceAll(platform.ID(), "-", "")
+	if _, err = root.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatal(err)
+	}
+	defer root.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
+	u, _ := url.Parse(raw)
+	q := u.Query()
+	q.Set("search_path", schema)
+	u.RawQuery = q.Encode()
+	db, err := platform.OpenDatabase(ctx, u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	vault, _ := platform.NewVault(bytes.Repeat([]byte{3}, 32))
+	app, err := New(db, vault, "setup", t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(app)
+	defer srv.Close()
+	client := func() *http.Client { jar, _ := cookiejar.New(nil); return &http.Client{Jar: jar} }
+	admin, viewer := client(), client()
+	call := func(c *http.Client, method, path string, body any, want int) []byte {
+		t.Helper()
+		var reader io.Reader
+		if body != nil {
+			b, _ := json.Marshal(body)
+			reader = bytes.NewReader(b)
+		}
+		req, _ := http.NewRequestWithContext(ctx, method, srv.URL+path, reader)
+		req.Header.Set("X-WMI-Request", "1")
+		req.Header.Set("Content-Type", "application/json")
+		res, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		data, _ := io.ReadAll(res.Body)
+		if res.StatusCode != want {
+			t.Fatalf("%s %s: %d %s", method, path, res.StatusCode, data)
+		}
+		return data
+	}
+	id := func(b []byte) string {
+		var v struct{ ID string }
+		json.Unmarshal(b, &v)
+		return v.ID
+	}
+	call(admin, "POST", "/api/auth/setup", map[string]string{"username": "org-admin", "password": "org-long-password", "setupToken": "setup"}, 200)
+	call(admin, "POST", "/api/users", map[string]string{"username": "org-viewer", "password": "org-viewer-password", "role": "viewer"}, 201)
+	call(viewer, "POST", "/api/auth/login", map[string]string{"username": "org-viewer", "password": "org-viewer-password"}, 200)
+
+	env := id(call(admin, "POST", "/api/environments", map[string]any{"name": "production", "endpoint": engine.URL, "tags": []string{"eu"}, "tls": map[string]string{"ca": engineCA, "certificate": engineCA, "key": engineKey}}, 200))
+	stack := id(call(admin, "POST", "/api/stacks", map[string]any{"environmentId": env, "name": "shop", "definition": "services:\n  cache:\n    image: redis:7\n  api:\n    build: .\n  front:\n    image: nginx:1.27\n"}, 200))
+	old := id(call(admin, "POST", "/api/stacks", map[string]any{"environmentId": env, "name": "legacy", "definition": "services:\n  old:\n    image: busybox\n"}, 200))
+	call(admin, "POST", "/api/actions", map[string]any{"name": "report", "description": "Weekly capacity report", "script": "1"}, 200)
+	call(admin, "POST", "/api/registries", map[string]any{"name": "Harbor", "provider": "custom", "address": "harbor.example.com", "username": "robot", "secret": "s3cret"}, 200)
+
+	// Details: validation, access and storage.
+	details := map[string]any{"description": "Customer storefront", "tags": []string{"shop", " team-a ", "shop", ""}, "links": []map[string]string{{"title": "Runbook", "url": "https://wiki.example.com/shop"}, {"url": "http://grafana.example.com/d/shop"}}}
+	call(viewer, "PUT", "/api/resources/stack/"+stack, details, 403)
+	call(admin, "PUT", "/api/resources/cluster/"+stack, details, 404)
+	call(admin, "PUT", "/api/resources/stack/"+platform.ID(), details, 404)
+	call(admin, "PUT", "/api/resources/stack/"+stack, map[string]any{"links": []map[string]string{{"title": "x", "url": "javascript:alert(1)"}}}, 400)
+	call(admin, "PUT", "/api/resources/stack/"+stack, map[string]any{"tags": strings.Fields(strings.Repeat("a b c d e f g h i j k l m n o p q r s t u ", 1))}, 400)
+	call(admin, "PUT", "/api/resources/stack/"+stack, map[string]any{"description": strings.Repeat("d", 501)}, 400)
+	var saved struct {
+		Tags  []string
+		Links []struct{ Title, URL string }
+	}
+	json.Unmarshal(call(admin, "PUT", "/api/resources/stack/"+stack, details, 200), &saved)
+	if strings.Join(saved.Tags, ",") != "shop,team-a" || saved.Links[1].Title != "grafana.example.com" {
+		t.Fatalf("saved %+v", saved)
+	}
+	call(admin, "PUT", "/api/resources/stack/"+old, map[string]any{"description": "Old shop", "tags": []string{"retired"}}, 200)
+	// Environment tags are the environment's own tags.
+	call(admin, "PUT", "/api/resources/environment/"+env, map[string]any{"description": "Main cluster", "tags": []string{"eu", "critical"}}, 200)
+	if listed := call(viewer, "GET", "/api/environments", nil, 200); !bytes.Contains(listed, []byte(`"tags":["eu","critical"]`)) {
+		t.Fatalf("environment tags %s", listed)
+	}
+
+	// The catalog: paging, sorting, filters and role visibility.
+	type page struct {
+		Items []struct {
+			Kind, ID, Name, Context, Description string
+			Tags                                 []string
+		}
+		Total int
+		Kinds map[string]int
+		Tags  []string
+	}
+	var p page
+	p = page{}
+	json.Unmarshal(call(admin, "GET", "/api/resources?limit=2&sort=name&order=desc", nil, 200), &p)
+	if p.Total != 5 || len(p.Items) != 2 || p.Items[0].Name != "shop" || p.Items[1].Name != "report" || p.Kinds["stack"] != 2 || strings.Join(p.Tags, ",") != "critical,eu,retired,shop,team-a" {
+		t.Fatalf("catalog %+v", p)
+	}
+	p = page{}
+	json.Unmarshal(call(admin, "GET", "/api/resources?limit=2&offset=4&sort=name&order=desc", nil, 200), &p)
+	if len(p.Items) != 1 || p.Items[0].Name != "Harbor" {
+		t.Fatalf("last page %+v", p)
+	}
+	p = page{}
+	json.Unmarshal(call(admin, "GET", "/api/resources?tag=shop", nil, 200), &p)
+	if p.Total != 1 || p.Items[0].Context != "production" || p.Items[0].Description != "Customer storefront" {
+		t.Fatalf("tag filter %+v", p)
+	}
+	p = page{}
+	json.Unmarshal(call(admin, "GET", "/api/resources?q=capacity", nil, 200), &p)
+	if p.Total != 1 || p.Items[0].Kind != "action" || p.Items[0].Description != "Weekly capacity report" {
+		t.Fatalf("description search %+v", p)
+	}
+	p = page{}
+	json.Unmarshal(call(admin, "GET", "/api/resources?kind=stack&q=%25", nil, 200), &p)
+	if p.Total != 0 || p.Kinds["stack"] != 0 {
+		t.Fatalf("wildcards are literal %+v", p)
+	}
+	p = page{}
+	json.Unmarshal(call(viewer, "GET", "/api/resources", nil, 200), &p)
+	if p.Total != 1 || p.Items[0].Kind != "environment" || p.Items[0].Description != "Main cluster" || strings.Join(p.Tags, ",") != "critical,eu" {
+		t.Fatalf("viewer catalog %+v", p)
+	}
+	call(admin, "GET", "/api/resources?sort=size", nil, 400)
+	call(admin, "GET", "/api/resources?limit=501", nil, 400)
+	call(admin, "GET", "/api/resources?kind=pod", nil, 400)
+
+	// Stacks list their declared services.
+	if listed := call(admin, "GET", "/api/stacks", nil, 200); !bytes.Contains(listed, []byte(`{"name":"api","image":"","build":true}`)) {
+		t.Fatalf("stack services %s", listed)
+	}
+
+	// Global search.
+	type results struct {
+		Results []struct {
+			Kind, Name, Context, Detail, EnvironmentID, StackID string
+		}
+		Unreachable []string
+	}
+	var found results
+	json.Unmarshal(call(admin, "GET", "/api/search?q=redis", nil, 200), &found)
+	kinds := []string{}
+	for _, r := range found.Results {
+		kinds = append(kinds, r.Kind+":"+r.Name)
+	}
+	if strings.Join(kinds, ",") != "service:cache,container:redis-cache" || found.Results[0].StackID != stack || found.Results[1].EnvironmentID != env || found.Results[1].Detail != "redis:7 · running" {
+		t.Fatalf("search %+v", found)
+	}
+	json.Unmarshal(call(admin, "GET", "/api/search?q=team-a", nil, 200), &found)
+	if len(found.Results) != 1 || found.Results[0].Detail != "Tag: team-a" {
+		t.Fatalf("tag search %+v", found)
+	}
+	json.Unmarshal(call(viewer, "GET", "/api/search?q=redis", nil, 200), &found)
+	if len(found.Results) != 1 || found.Results[0].Kind != "container" {
+		t.Fatalf("viewer search %+v", found)
+	}
+	call(viewer, "GET", "/api/search?q=r", nil, 400)
+
+	// Deleted resources lose their details.
+	call(admin, "DELETE", "/api/stacks/"+old, nil, 200)
+	call(admin, "PUT", "/api/resources/stack/"+stack, details, 200)
+	var orphans int
+	if err = db.QueryRow(ctx, `SELECT count(*) FROM resource_metadata WHERE id=$1`, old).Scan(&orphans); err != nil || orphans != 0 {
+		t.Fatalf("orphaned details %d %v", orphans, err)
+	}
+
+	// Paged containers.
+	var containers struct {
+		Items []struct {
+			Names []string
+			State string
+		}
+		Total  int
+		States map[string]int
+	}
+	json.Unmarshal(call(viewer, "GET", "/api/environments/"+env+"/containers/page?sort=name&order=desc&limit=2", nil, 200), &containers)
+	if containers.Total != 5 || len(containers.Items) != 2 || containers.Items[0].Names[0] != "/Worker" || containers.Items[1].Names[0] != "/web-2" || containers.States["exited"] != 2 {
+		t.Fatalf("containers %+v", containers)
+	}
+	json.Unmarshal(call(viewer, "GET", "/api/environments/"+env+"/containers/page?q=web&state=exited", nil, 200), &containers)
+	if containers.Total != 1 || containers.Items[0].Names[0] != "/web-2" || containers.States["running"] != 1 {
+		t.Fatalf("filtered containers %+v", containers)
+	}
+	json.Unmarshal(call(viewer, "GET", "/api/environments/"+env+"/containers/page?sort=created&offset=4", nil, 200), &containers)
+	if len(containers.Items) != 1 || containers.Items[0].Names[0] != "/redis-cache" {
+		t.Fatalf("created order %+v", containers)
+	}
+	call(viewer, "GET", "/api/environments/"+env+"/containers/page?order=up", nil, 400)
+
+	// Summary.
+	agent := platform.ID()
+	if _, err = db.Exec(ctx, `INSERT INTO environments(id,name,endpoint,tags) VALUES($1::uuid,'edge-a','agent://'||$1::text,'{}')`, agent); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, `INSERT INTO agents(id,last_seen) VALUES($1,now()-interval '10 minutes')`, agent); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, `INSERT INTO monitoring_alerts(environment_id,resource,level,value,threshold) VALUES($1,'cpu','critical',99,90)`, env); err != nil {
+		t.Fatal(err)
+	}
+	type summary struct {
+		Environments struct{ Total, Docker int }
+		Servers      struct{ Total, Offline int }
+		Alerts       struct{ Open, Critical int }
+		Executions   *struct{ Failed int }
+		Schedules    *struct{ Enabled int }
+	}
+	var s summary
+	json.Unmarshal(call(viewer, "GET", "/api/summary", nil, 200), &s)
+	if s.Environments.Total != 2 || s.Servers.Total != 1 || s.Servers.Offline != 1 || s.Alerts.Critical != 1 || s.Executions != nil {
+		t.Fatalf("viewer summary %+v", s)
+	}
+	json.Unmarshal(call(admin, "GET", "/api/summary", nil, 200), &s)
+	if s.Executions == nil || s.Schedules == nil {
+		t.Fatalf("admin summary %+v", s)
+	}
+
+	// Paged activity.
+	var activity []struct{ ID int64 }
+	json.Unmarshal(call(admin, "GET", "/api/audit", nil, 200), &activity)
+	var older []struct{ ID int64 }
+	json.Unmarshal(call(admin, "GET", fmt.Sprintf("/api/audit?before=%d", activity[1].ID), nil, 200), &older)
+	if len(activity) < 3 || older[0].ID >= activity[1].ID || len(older) != len(activity)-2 {
+		t.Fatalf("activity %d older %d", len(activity), len(older))
+	}
+	call(admin, "GET", "/api/audit?before=x", nil, 400)
+}

@@ -20,6 +20,7 @@ import (
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/registries"
+	"wemanageit/internal/modules/resources"
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
@@ -168,6 +169,7 @@ var catalog = []route{
 	{"DELETE", "/api/environments/{id}", "Forget an environment", "", "OK", "admin", 200, "Does not remove engine workloads; referenced environments cannot be removed."},
 	{"GET", "/api/environments/{id}/health", "Read Docker engine health", "", "Health", "user", 200, ""},
 	{"GET", "/api/environments/{id}/containers", "List Docker containers", "", "DockerContainer[]", "user", 200, "Engine response fields may vary by API version."},
+	{"GET", "/api/environments/{id}/containers/page", "Page Docker containers", "", "ContainerPage", "user", 200, "Filtered, sorted and paged by Core for very large hosts. q matches name, image or ID; state filters (states counts every match by state); sort name, image, state or created; order asc or desc; limit 1–200 (default 50); offset."},
 	{"POST", "/api/environments/{id}/containers", "Queue container creation", "ContainerInput", "Job", "admin", 202, "Supports optional image pull and startup. Credentials from a matching container registry are applied to the pull."},
 	{"GET", "/api/environments/{id}/containers/{container}/definition", "Read editable container definition", "", "ContainerDefinition", "admin", 200, "May contain secrets. Use returned revision for replacement."},
 	{"POST", "/api/environments/{id}/containers/{container}/replace", "Queue container replacement", "ContainerReplacement", "Job", "admin", 202, "Requires current revision and confirm=true. Preserves unsupported settings and existing storage."},
@@ -268,7 +270,11 @@ var catalog = []route{
 	{"PUT", "/api/jobs/settings", "Save execution settings", "JobSettings", "JobSettings", "admin", 200, "concurrency 1–4; timeoutMinutes 1–120. Pausing prevents new dispatch."},
 	{"GET", "/api/settings", "Read workspace settings", "", "Settings", "user", 200, ""},
 	{"PUT", "/api/settings", "Save workspace settings", "Settings", "Settings", "admin", 200, "refreshSeconds 5–300."},
-	{"GET", "/api/audit", "Read activity history", "", "AuditEvent[]", "admin", 200, "Latest 200 events."},
+	{"GET", "/api/audit", "Read activity history", "", "AuditEvent[]", "admin", 200, "Newest first, 200 per page. before=<id> continues after the last entry shown."},
+	{"GET", "/api/resources", "List resources", "", "ResourcePage", "user", 200, "The catalog of environments, stacks, repositories, resource syncs, GitOps automations, procedures, Actions, schedules, registries and Git webhooks with their tags, descriptions and quick links. Viewers and operators see environments only. Filter with kind, tag and q (name, context, description, tags, links); sort name, kind or context; order asc or desc; limit 1–500 (default 50); offset. kinds counts matches per kind; tags lists every tag in use."},
+	{"PUT", "/api/resources/{kind}/{id}", "Update resource details", "ResourceDetails", "ResourceDetails", "admin", 200, "Replaces the description (500 characters), tags (20 of 40 characters) and quick links (10 http or https addresses). Environment tags are the same tags servers and onboarding keys use."},
+	{"GET", "/api/search", "Search the workspace", "", "SearchResults", "user", 200, "q of 2–100 characters. Matches resources by name, context, description, tags and links, Compose services by name or image (administrators), and containers by name or image across Docker environments (4 second deadline; slow engines are listed in unreachable). Up to 20 matches per group."},
+	{"GET", "/api/summary", "Read the dashboard summary", "", "Summary", "user", 200, "Environment, server and open alert counts for everyone. Administrators also get executions (running, queued; failed and succeeded in the last 24 hours), GitOps automations failing or waiting, enabled schedules with failed or blocked runs in the last 24 hours, and servers whose certificates expire within 14 days."},
 	{"GET", "/api/openapi.json", "Download the OpenAPI specification", "", "OpenAPI", "user", 200, "OpenAPI 3.1.0 contract for this checkout's management HTTP API. Agent transport and signed provider webhooks are separate protocols documented in AGENT-SETUP.md, GIT.md and PROCEDURES.md."},
 	{"GET", "/api/ws", "Open the WebSocket API", "", "", "user", 101, "Requires wmi.v1 subprotocol. JSON request/response and job snapshot subscriptions; same role checks as HTTP. Cookie clients must send matching Origin. Machine clients use Authorization: Bearer. Query-string credentials are rejected. One subscription per connection; four connections per user, 64 per server; 15-minute lifetime, 2 MiB frames. Reconnect and read current state; never automatically retry mutations."},
 }
@@ -298,6 +304,9 @@ func Specification() schema {
 				ps := schema{"type": "string", "minLength": 1}
 				if name == "kind" {
 					ps["enum"] = []string{"repository", "sync"}
+					if strings.HasPrefix(r.path, "/api/resources/") {
+						ps["enum"] = resources.Kinds
+					}
 				}
 				if name == "action" {
 					switch {
@@ -320,6 +329,24 @@ func Specification() schema {
 		}
 		if r.path == "/api/registries/{id}/tags" {
 			params = append(params, schema{"name": "repository", "in": "query", "required": true, "schema": schema{"type": "string", "maxLength": 255}, "description": "Repository path, such as team/app."})
+		}
+		if r.path == "/api/audit" {
+			params = append(params, schema{"name": "before", "in": "query", "schema": schema{"type": "integer", "minimum": 1}})
+		}
+		if r.path == "/api/search" {
+			params = append(params, schema{"name": "q", "in": "query", "required": true, "schema": schema{"type": "string", "minLength": 2, "maxLength": 100}})
+		}
+		if sorts := map[string][]string{"/api/resources": {"name", "kind", "context"}, "/api/environments/{id}/containers/page": {"name", "image", "state", "created"}}[r.path]; sorts != nil {
+			maximum := 200
+			if r.path == "/api/resources" {
+				maximum = 500
+				params = append(params, schema{"name": "kind", "in": "query", "schema": schema{"type": "string", "enum": resources.Kinds}}, schema{"name": "tag", "in": "query", "schema": schema{"type": "string", "maxLength": 40}})
+			} else {
+				params = append(params, schema{"name": "state", "in": "query", "schema": schema{"type": "string", "description": "A Docker container state, such as running or exited."}})
+			}
+			params = append(params, schema{"name": "q", "in": "query", "schema": schema{"type": "string", "maxLength": 100}}, schema{"name": "sort", "in": "query", "schema": schema{"type": "string", "enum": sorts, "default": sorts[0]}},
+				schema{"name": "order", "in": "query", "schema": schema{"type": "string", "enum": []string{"asc", "desc"}, "default": "asc"}},
+				schema{"name": "limit", "in": "query", "schema": schema{"type": "integer", "minimum": 1, "maximum": maximum, "default": 50}}, schema{"name": "offset", "in": "query", "schema": schema{"type": "integer", "minimum": 0, "default": 0}})
 		}
 		if r.path == "/api/jobs" {
 			params = append(params, schema{"name": "before", "in": "query", "schema": schema{"type": "integer", "minimum": 1}}, schema{"name": "state", "in": "query", "schema": schema{"type": "string", "enum": []string{"pending", "running", "succeeded", "failed", "cancelled"}}})
@@ -409,7 +436,7 @@ func schemas() schema {
 		"Webhook": typed(webhooks.Trigger{}), "WebhookInput": required(fields("name repositoryId action targetId planDigest enabled:bool version:int"), "name", "repositoryId", "action"), "WebhookSecret": fields("secret path version:int"), "Delivery": typed(webhooks.Delivery{}), "DeliveryPage": fields("items:object nextCursor:int"),
 		"GitOpsAutomation": typed(automation.Automation{}), "GitOpsAutomationInput": required(typed(automation.Input{}), "enabled", "version"),
 		"ResourceSync": typed(gitops.Sync{}), "ResourceSyncInput": required(fields("name repositoryId path prune:bool version:int"), "name", "repositoryId"), "ResourcePlan": typed(gitops.Plan{}), "PlanApproval": required(fields("digest"), "digest"), "ResourceExport": fields("toml"),
-		"Job": typed(jobs.Job{}), "JobPage": fields("items:object nextCursor:int"), "JobSettings": typed(jobs.Settings{}), "Settings": typed(settings.General{}), "AuditEvent": fields("id:int actor action resource outcome at"), "OpenAPI": schema{"type": "object", "additionalProperties": true, "description": "An OpenAPI 3.1 document."},
+		"Job": typed(jobs.Job{}), "JobPage": fields("items:object nextCursor:int"), "JobSettings": typed(jobs.Settings{}), "Settings": typed(settings.General{}), "AuditEvent": fields("id:int actor action resource outcome at"), "ContainerPage": fields("items:object total:int offset:int limit:int states:object"), "ResourcePage": typed(resources.Page{}), "ResourceDetails": typed(resources.Details{}), "SearchResults": typed(resources.Results{}), "Summary": typed(resources.Summary{}), "OpenAPI": schema{"type": "object", "additionalProperties": true, "description": "An OpenAPI 3.1 document."},
 		"WebSocketMessage": required(fields("id type method path body:object"), "id", "type"), "WebSocketReply": required(fields("id type status:int body:object location"), "id", "type", "status", "body"),
 	}
 	set := func(name, field string, value schema) { s[name].(schema)["properties"].(schema)[field] = value }

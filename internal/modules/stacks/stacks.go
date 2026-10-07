@@ -32,6 +32,8 @@ type Stack struct {
 	Updated       string        `json:"updated"`
 	Configuration Configuration `json:"configuration"`
 	Version       int           `json:"version"`
+	// Services are the services the definition declares (list only).
+	Services []DeclaredService `json:"services,omitempty"`
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -72,6 +74,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 500, "Could not decrypt stack")
 			return
 		}
+		s.Services = DeclaredServices(s.Definition)
 		if configuration != "" {
 			raw, err := m.Vault.Open(configuration)
 			if err != nil || json.Unmarshal([]byte(raw), &s.Configuration) != nil {

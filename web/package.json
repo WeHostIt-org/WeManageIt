@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc -b && vite build",
+    "build": "node scripts/themes.mjs --check && tsc -b && vite build",
+    "themes": "node scripts/themes.mjs",
     "preview": "vite preview --host 127.0.0.1",
-    "format": "prettier --write src tests vite.config.ts",
+    "format": "prettier --write src tests scripts vite.config.ts",
     "test:e2e": "node tests/smoke.mjs",
     "test:procedures": "node tests/procedures.mjs",
     "test:schedules": "node tests/schedules.mjs",
@@ -22,6 +23,7 @@
     "test:images": "node tests/images.mjs",
     "test:automation": "node tests/automation.mjs",
     "test:connections": "node tests/connections.mjs",
+    "test:resources": "node tests/resources.mjs",
     "test:openapi": "node tests/openapi.mjs"
   },
   "dependencies": {

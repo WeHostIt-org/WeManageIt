@@ -27,6 +27,9 @@ import {
   Disc3,
   Ship,
   Repeat,
+  Tags,
+  Moon,
+  Sun,
 } from "lucide-react";
 import {
   api,
@@ -36,7 +39,15 @@ import {
   type Health,
   type Settings as General,
   type TerminalRequest,
+  type Resource,
+  type ResourceKind,
 } from "./lib/api";
+import { saveAppearance, appearance, useTheme } from "./lib/theme";
+import Resources from "./modules/resources/Resources";
+import GlobalSearch, {
+  type Destination,
+} from "./modules/resources/GlobalSearch";
+import StatusSummary from "./modules/resources/StatusSummary";
 import { Brand, Badge, SectionTitle, Empty, ErrorBox } from "./components/ui";
 import Security from "./modules/auth/Security";
 import Auth from "./modules/auth/Auth";
@@ -65,6 +76,7 @@ import Terminals from "./modules/terminals/Terminals";
 import Registries from "./modules/registries/Registries";
 type Page =
   | "Overview"
+  | "Resources"
   | "Environments"
   | "Kubernetes"
   | "Servers"
@@ -113,7 +125,13 @@ export default function App() {
     ),
     [refreshing, setRefreshing] = useState(false),
     [terminal, setTerminal] = useState<TerminalRequest | null>(null),
-    [cluster, setCluster] = useState("");
+    [cluster, setCluster] = useState(""),
+    [stackFocus, setStackFocus] = useState<{
+      stack: string;
+      service?: string;
+    }>(),
+    [containerQuery, setContainerQuery] = useState("");
+  const { theme } = useTheme();
   useEffect(() => {
     const media = window.matchMedia("(max-width: 800px)");
     const update = () => setNarrow(media.matches);
@@ -211,6 +229,41 @@ export default function App() {
     setCluster(id);
     go("Kubernetes");
   }
+  // Each resource kind opens on its own page.
+  const kindPages: Record<ResourceKind, Page> = {
+    environment: "Environments",
+    stack: "Compose stacks",
+    repository: "Git repositories",
+    sync: "Resource syncs",
+    automation: "GitOps automation",
+    procedure: "Procedures",
+    action: "Actions",
+    schedule: "Schedules",
+    registry: "Registries",
+    webhook: "Git webhooks",
+  };
+  function openResource(r: Pick<Resource, "kind" | "id">) {
+    if (r.kind === "environment") {
+      const e = environments.find((e) => e.id === r.id);
+      if (e?.kind === "kubernetes") return openCluster(r.id);
+    }
+    if (r.kind === "stack") setStackFocus({ stack: r.id });
+    go(kindPages[r.kind]);
+  }
+  function open(d: Destination) {
+    if (d.kind === "page") return go(d.page as Page);
+    const r = d.result;
+    if (r.kind === "container") {
+      setSelected(r.environmentId!);
+      setContainerQuery(r.name);
+      return go("Containers");
+    }
+    if (r.kind === "service") {
+      setStackFocus({ stack: r.stackId!, service: r.name });
+      return go("Compose stacks");
+    }
+    openResource(r as Resource);
+  }
   function openTerminal(request: TerminalRequest) {
     setTerminal(request);
     go("Terminals");
@@ -254,6 +307,7 @@ export default function App() {
     total = Object.values(health).reduce((n, h) => n + h.containers, 0);
   const nav: [Page, typeof Server][] = [
     ["Overview", LayoutDashboard],
+    ["Resources", Tags],
     ["Environments", Server],
     ...(clusters.length ? [["Kubernetes", Ship] as [Page, typeof Server]] : []),
     ["Servers", Server],
@@ -306,7 +360,11 @@ export default function App() {
             <button
               key={label}
               className={page === label ? "active" : ""}
-              onClick={() => go(label)}
+              onClick={() => {
+                setStackFocus(undefined);
+                setContainerQuery("");
+                go(label);
+              }}
             >
               <Icon size={19} />
               {label}
@@ -375,7 +433,30 @@ export default function App() {
             <ChevronRight size={14} />
             <strong>{page}</strong>
           </div>
+          <GlobalSearch
+            pages={[
+              ...nav.map(([p]) => p),
+              ...(admin ? ["Activity"] : []),
+              "Settings",
+            ]}
+            onOpen={open}
+          />
           <div>
+            <button
+              className="icon-button"
+              aria-label={
+                theme === "dark" ? "Use light theme" : "Use dark theme"
+              }
+              title={theme === "dark" ? "Use light theme" : "Use dark theme"}
+              onClick={() =>
+                saveAppearance({
+                  ...appearance(),
+                  theme: theme === "dark" ? "light" : "dark",
+                })
+              }
+            >
+              {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
             <span className="live-indicator" />
             {connected}/{environments.length} connected
             <button
@@ -432,6 +513,10 @@ export default function App() {
                 </div>
                 <span className="strip-label">YOUR WORKSPACE</span>
               </section>
+              <StatusSummary
+                refreshSeconds={settings.refreshSeconds}
+                onOpen={(p) => go(p as Page)}
+              />
               <section className="stats-grid">
                 <article>
                   <span>Environments</span>
@@ -576,6 +661,9 @@ export default function App() {
               </div>
             </>
           )}
+          {page === "Resources" && (
+            <Resources admin={admin} onOpen={openResource} />
+          )}
           {page === "Environments" && (
             <Environments
               environments={environments}
@@ -596,6 +684,8 @@ export default function App() {
               refreshSeconds={settings.refreshSeconds}
               allowRemoval={settings.allowContainerRemoval}
               onTerminal={openTerminal}
+              search={containerQuery}
+              onSearch={setContainerQuery}
             />
           )}
           {page === "Images" && (
@@ -607,7 +697,11 @@ export default function App() {
             />
           )}
           {page === "Compose stacks" && admin && (
-            <Stacks environments={docker} onTerminal={openTerminal} />
+            <Stacks
+              environments={docker}
+              onTerminal={openTerminal}
+              focus={stackFocus}
+            />
           )}
           {page === "Settings" && (
             <Settings settings={settings} onSaved={setSettings} user={user} />

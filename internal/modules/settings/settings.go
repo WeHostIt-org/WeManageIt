@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"net/http"
+	"strconv"
 	"strings"
 	"wemanageit/internal/platform"
 )
@@ -53,7 +54,16 @@ func (m *Module) audit(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), "SELECT id,actor,action,resource,outcome,created_at::text FROM audit ORDER BY id DESC LIMIT 200")
+	// Pages of 200, newest first; before=<id> continues from an entry.
+	before := int64(0)
+	if raw := r.URL.Query().Get("before"); raw != "" {
+		var err error
+		if before, err = strconv.ParseInt(raw, 10, 64); err != nil || before < 1 {
+			platform.Error(w, 400, "before must be an audit entry ID")
+			return
+		}
+	}
+	rows, err := m.DB.Query(r.Context(), "SELECT id,actor,action,resource,outcome,created_at::text FROM audit WHERE $1::bigint=0 OR id<$1 ORDER BY id DESC LIMIT 200", before)
 	if err != nil {
 		platform.Error(w, 500, "Could not load audit history")
 		return
