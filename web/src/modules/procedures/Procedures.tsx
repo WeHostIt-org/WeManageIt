@@ -42,6 +42,11 @@ const actions = [
   ["compose.stop", "Stop Compose stack", "stack"],
   ["compose.down", "Take down Compose stack", "stack"],
   ["image.pull", "Pull public image", "environment"],
+  [
+    "image.updates",
+    "Check image updates and apply automatic updates",
+    "environment",
+  ],
   ["checkout.pull", "Pull checkout on its server", "checkout"],
   ["checkout.run", "Run a checkout's saved command", "checkout"],
 ];

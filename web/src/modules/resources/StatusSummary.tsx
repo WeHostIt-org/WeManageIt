@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   AlertTriangle,
+  BellRing,
   CalendarClock,
   CheckCircle2,
   History,
@@ -53,6 +54,16 @@ function cards(s: Summary): Card[] {
     tone: alerts.critical ? "bad" : alerts.open ? "warn" : "good",
     page: "Monitoring",
     icon: alerts.open ? AlertTriangle : CheckCircle2,
+  });
+  out.push({
+    label: "Image updates",
+    value: String(s.imageUpdates.images),
+    detail: s.imageUpdates.images
+      ? `${plural(s.imageUpdates.containers, "container")} on older images`
+      : "Checked images are current",
+    tone: s.imageUpdates.images ? "warn" : "good",
+    page: "Image updates",
+    icon: BellRing,
   });
   if (s.executions)
     out.push({

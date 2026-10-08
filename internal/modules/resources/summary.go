@@ -26,6 +26,12 @@ type Summary struct {
 		Open     int `json:"open"`
 		Critical int `json:"critical"`
 	} `json:"alerts"`
+	// ImageUpdates counts images with a newer registry digest (images) used
+	// by containers (containers), as of the last check.
+	ImageUpdates struct {
+		Images     int `json:"images"`
+		Containers int `json:"containers"`
+	} `json:"imageUpdates"`
 	Executions *Executions `json:"executions,omitempty"`
 	Automation *Automation `json:"automation,omitempty"`
 	Schedules  *Schedules  `json:"schedules,omitempty"`
@@ -76,6 +82,10 @@ func (m *Module) summary(w http.ResponseWriter, r *http.Request) {
 	}
 	rows.Close()
 	if m.DB.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE level='critical') FROM monitoring_alerts WHERE resolved_at IS NULL`).Scan(&s.Alerts.Open, &s.Alerts.Critical) != nil {
+		fail()
+		return
+	}
+	if m.DB.QueryRow(ctx, `SELECT count(*),COALESCE(sum(cardinality(outdated)),0) FROM image_update_status WHERE state='available'`).Scan(&s.ImageUpdates.Images, &s.ImageUpdates.Containers) != nil {
 		fail()
 		return
 	}

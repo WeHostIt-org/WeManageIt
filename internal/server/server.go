@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"net/http"
 	"net/url"
@@ -32,6 +33,7 @@ import (
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/modules/terminals"
+	"wemanageit/internal/modules/updates"
 	"wemanageit/internal/modules/webhooks"
 	"wemanageit/internal/platform"
 )
@@ -45,6 +47,7 @@ type App struct {
 	Actions    *actions.Module
 	Terminals  *terminals.Module
 	Automation *automation.Module
+	Updates    *updates.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -127,6 +130,36 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	stackModule.Guard = automationModule.Locked
 	containerModule.Guard = automationModule.Locked
 	gitModule.Guard = automationModule.Locked
+	updateModule, err := updates.New(migrationCtx, db, vault, queue)
+	if err != nil {
+		return nil, err
+	}
+	updateModule.Containers = containerModule.List
+	updateModule.Images = func(ctx context.Context, id string) ([]updates.Image, error) {
+		list, err := containerModule.Images(ctx, id)
+		out := make([]updates.Image, len(list))
+		for i, img := range list {
+			out[i] = updates.Image{ID: img.ID, Digests: img.Digests}
+		}
+		return out, err
+	}
+	updateModule.RemoteDigest = registryModule.RemoteDigest
+	updateModule.UpdateContainer = containerModule.PrepareUpdate
+	updateModule.UpdateStack = stackModule.PrepareUpdate
+	updateModule.Services = func(ctx context.Context, id string) ([]string, error) {
+		all, err := stackModule.Services(ctx)
+		for _, s := range all {
+			if s.ID == id {
+				names := []string{}
+				for _, svc := range s.Services {
+					names = append(names, svc.Name)
+				}
+				return names, err
+			}
+		}
+		return nil, errors.New("Stack not found")
+	}
+	updateModule.Register(private)
 	checkoutModule, err := checkouts.New(migrationCtx, db, vault, queue, gitModule)
 	if err != nil {
 		return nil, err
@@ -141,6 +174,8 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return stackModule.PrepareProcedure(ctx, id, strings.TrimPrefix(action, "compose."))
 		case strings.HasPrefix(action, "checkout."):
 			return checkoutModule.PrepareProcedure(ctx, id, strings.TrimPrefix(action, "checkout."))
+		case action == "image.updates":
+			return updateModule.PrepareProcedure(ctx, id)
 		default:
 			return containerModule.PrepareProcedurePull(ctx, id, image)
 		}
@@ -220,7 +255,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

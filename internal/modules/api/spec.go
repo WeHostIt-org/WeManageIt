@@ -26,6 +26,7 @@ import (
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/modules/terminals"
+	"wemanageit/internal/modules/updates"
 	"wemanageit/internal/modules/webhooks"
 	"wemanageit/internal/platform"
 )
@@ -184,6 +185,12 @@ var catalog = []route{
 	{"DELETE", "/api/environments/{id}/images/{image}", "Remove an image", "ImageRemoval", "ImageRemovalResult[]", "admin", 200, "Body optional. tag untags one reference of this image instead of removing it. Images used by containers or with several tags return 409 unless force is set."},
 	{"POST", "/api/environments/{id}/images/prune", "Queue an image prune", "ImagePrune", "Job", "admin", 202, "Body optional. Removes dangling images, or with all=true every image no container uses. The job reports reclaimed space."},
 	{"POST", "/api/environments/{id}/images/updates", "Check images for updates", "", "ImageUpdate[]", "operator", 200, "Compares each tagged image's pulled digest with the digest its registry serves now (at most 100 tags), using matching registry credentials or anonymous access. Nothing is pulled. status is current, available, local or error."},
+	{"GET", "/api/image-updates", "Read image update status", "", "ImageUpdates", "user", 200, "Settings of the scheduled check (the notification address is never returned), the latest result for every image containers use, automatic update policies and the last 50 events. state is current, available, local or error; outdated lists containers still running the old digest."},
+	{"PUT", "/api/image-updates/settings", "Save image update settings", "ImageUpdateSettingsInput", "ImageUpdateSettings", "admin", 200, "Current version required. intervalMinutes 15–10080. notifyUrl (http or https) receives JSON with a text summary for newly found updates; it is encrypted and never listed. clearNotify removes it."},
+	{"POST", "/api/image-updates/check", "Queue an image update check", "ImageUpdateCheck", "Job", "admin", 202, "Body optional. Checks one environment (environmentId) or all Docker environments. apply also queues automatic updates. Operators can use the on-demand per-environment check instead."},
+	{"PUT", "/api/image-updates/policies", "Turn on automatic image updates", "ImageUpdatePolicyInput", "ID", "admin", 200, "kind container (target is the container name, with environmentId) or stack (target is the saved stack ID; excluded lists services never updated automatically). Automatic updates run as you."},
+	{"DELETE", "/api/image-updates/policies/{id}", "Turn off automatic image updates", "", "OK", "admin", 200, ""},
+	{"POST", "/api/image-updates/apply", "Update with fresh images now", "ImageUpdateApply", "Job", "admin", 202, "Pulls the images again and redeploys one container (with its current configuration) or stack (except excluded services)."},
 	{"GET", "/api/environments/{id}/kubernetes", "Read a Kubernetes cluster overview", "", "KubernetesOverview", "user", 200, "Kubernetes environments only: version, nodes with capacity and readiness, namespaces and pod phases (first 2000 pods; truncated is set beyond). snapshotAt is set when an asynchronous agent answered from its last check-in."},
 	{"POST", "/api/kubeconfig/contexts", "List kubeconfig contexts", "KubeconfigInput", "KubeContext[]", "admin", 200, "Parses a kubeconfig and reports each context's cluster, server and authentication, with the reason a context cannot be imported (exec plugins, file paths, disabled verification)."},
 	{"POST", "/api/kubeconfig/import", "Import a kubeconfig context", "KubeconfigImport", "Environment", "admin", 200, "Creates a Kubernetes environment from one context (default: the current context) after the cluster answers with its credentials. Credentials are stored encrypted; the kubeconfig itself is not kept."},
@@ -377,7 +384,7 @@ func Specification() schema {
 		}
 		op["parameters"] = params
 		if r.input != "" {
-			op["requestBody"] = schema{"required": !(r.input == "StackRun" || r.input == "CheckoutRun"), "content": schema{"application/json": schema{"schema": ref(r.input)}}}
+			op["requestBody"] = schema{"required": !(r.input == "StackRun" || r.input == "CheckoutRun" || r.input == "ImageUpdateCheck"), "content": schema{"application/json": schema{"schema": ref(r.input)}}}
 		}
 		responses := schema{}
 		if r.status == 101 {
@@ -440,6 +447,7 @@ func schemas() schema {
 		"LocalImage": typed(containers.Image{}), "ImageLayer": typed(containers.Layer{}), "ImageUpdate": typed(containers.ImageUpdate{}), "ImageRemoval": fields("tag force:bool"), "ImageRemovalResult": fields("Untagged Deleted"), "ImagePrune": fields("all:bool"),
 		"ContainerRegistry": typed(registries.Registry{}), "ContainerRegistryInput": required(typed(registries.Input{}), "name", "provider", "address", "username"), "RegistryMessage": fields("message"), "RegistryRepositories": typed(registries.Repositories{}), "RegistryTags": typed(registries.Tags{}),
 		"TerminalSession": typed(terminals.Info{}), "TerminalInput": required(typed(terminals.Input{}), "environmentId", "target"), "TerminalCommand": required(typed(terminals.Command{}), "command"), "TerminalResult": typed(terminals.Result{}), "TerminalSettings": required(typed(terminals.Settings{}), "serverEnabled", "containerEnabled", "defaultShell", "idleMinutes"),
+		"ImageUpdates": typed(updates.Overview{}), "ImageUpdateSettings": typed(updates.Settings{}), "ImageUpdateSettingsInput": required(fields("enabled:bool intervalMinutes:int notifyUrl clearNotify:bool version:int"), "intervalMinutes", "version"), "ImageUpdateCheck": fields("environmentId apply:bool"), "ImageUpdatePolicyInput": required(fields("kind environmentId target excluded:strings"), "kind", "target"), "ImageUpdateApply": required(fields("kind environmentId target"), "kind", "target"),
 		"Checkout": typed(checkouts.Checkout{}), "CheckoutInput": required(fields("name repositoryId environmentId onClone onPull command env:object version:int"), "name", "repositoryId", "environmentId"), "CheckoutRun": fields("command"),
 		"Procedure": typed(procedures.Procedure{}), "ProcedureTarget": typed(procedures.Target{}), "Schedule": typed(schedules.Schedule{}), "ScheduleInput": required(fields("name procedureId expression timezone missedPolicy enabled:bool version:int"), "name", "procedureId", "expression", "timezone", "missedPolicy"), "SchedulePreview": required(fields("expression timezone"), "expression", "timezone"), "Occurrence": typed(schedules.Occurrence{}),
 		"Webhook": typed(webhooks.Trigger{}), "WebhookInput": required(fields("name repositoryId action targetId planDigest enabled:bool version:int"), "name", "repositoryId", "action"), "WebhookSecret": fields("secret path version:int"), "Delivery": typed(webhooks.Delivery{}), "DeliveryPage": fields("items:object nextCursor:int"),

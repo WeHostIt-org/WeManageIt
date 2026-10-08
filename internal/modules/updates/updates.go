@@ -1,0 +1,479 @@
+// Package updates watches the images containers run for newer digests in
+// their registries. A scheduled check (on by default) records what changed,
+// sends a notification and, where an administrator turned automatic updates
+// on, redeploys containers and Compose stacks with the new images.
+package updates
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/platform"
+)
+
+type Module struct {
+	DB    *pgxpool.Pool
+	Vault *platform.Vault
+	Jobs  *jobs.Module
+	// Containers and Images read an environment's engine.
+	Containers func(ctx context.Context, environmentID string) ([]map[string]any, error)
+	Images     func(ctx context.Context, environmentID string) ([]Image, error)
+	// RemoteDigest returns the digest a registry serves for a reference.
+	RemoteDigest func(ctx context.Context, environmentID, image string) (string, error)
+	// UpdateContainer and UpdateStack prepare redeploys with fresh images.
+	UpdateContainer func(ctx context.Context, environmentID, name string) (jobs.Prepared, error)
+	UpdateStack     func(ctx context.Context, id string, services []string) (jobs.Prepared, error)
+	// Services lists the services a saved stack declares.
+	Services func(ctx context.Context, stackID string) ([]string, error)
+	// Now and Client are replaced in tests.
+	Now    func() time.Time
+	Client *http.Client
+}
+
+// Image is the part of a local image a check needs.
+type Image struct {
+	ID      string
+	Digests []string
+}
+
+// Settings controls the scheduled check.
+type Settings struct {
+	Enabled         bool       `json:"enabled"`
+	IntervalMinutes int        `json:"intervalMinutes"`
+	Notify          bool       `json:"notify"`
+	NextRun         time.Time  `json:"nextRun"`
+	LastRun         *time.Time `json:"lastRun"`
+	Version         int        `json:"version"`
+}
+
+// Status is the latest check of one image reference on one environment.
+type Status struct {
+	EnvironmentID string `json:"environmentId"`
+	Environment   string `json:"environment"`
+	Image         string `json:"image"`
+	// State is current, available, local (built here, no registry digest) or error.
+	State        string   `json:"state"`
+	RemoteDigest string   `json:"remoteDigest"`
+	Message      string   `json:"message"`
+	Containers   []string `json:"containers"`
+	Outdated     []string `json:"outdated"`
+	// Targets are what can be redeployed: standalone containers and saved
+	// stacks using the image. Containers of unsaved Compose projects have none.
+	Targets        []Target   `json:"targets"`
+	CheckedAt      time.Time  `json:"checkedAt"`
+	AvailableSince *time.Time `json:"availableSince"`
+}
+
+// Target is a container (ID is its name) or a saved stack (ID is the stack's).
+type Target struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// Policy turns automatic updates on for a container or a saved stack.
+type Policy struct {
+	ID            string `json:"id"`
+	Kind          string `json:"kind"`
+	EnvironmentID string `json:"environmentId"`
+	Environment   string `json:"environment"`
+	// Target is a container name or a saved stack ID.
+	Target     string   `json:"target"`
+	TargetName string   `json:"targetName"`
+	Excluded   []string `json:"excluded"`
+	Owner      string   `json:"owner"`
+}
+
+// Event records what a check found and did.
+type Event struct {
+	At            time.Time `json:"at"`
+	EnvironmentID string    `json:"environmentId"`
+	Environment   string    `json:"environment"`
+	Kind          string    `json:"kind"`
+	Target        string    `json:"target"`
+	Image         string    `json:"image"`
+	// Outcome is found, queued, skipped, failed, notified or notify-failed.
+	Outcome string `json:"outcome"`
+	Message string `json:"message"`
+	JobID   string `json:"jobId"`
+}
+
+// Overview is everything the Image updates page shows.
+type Overview struct {
+	Settings Settings `json:"settings"`
+	Images   []Status `json:"images"`
+	Policies []Policy `json:"policies"`
+	Events   []Event  `json:"events"`
+}
+
+const schema = `CREATE TABLE image_update_settings(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),enabled boolean NOT NULL DEFAULT true,
+ interval_minutes integer NOT NULL DEFAULT 360,notify_url text NOT NULL DEFAULT '',next_run timestamptz NOT NULL DEFAULT now()+interval '5 minutes',
+ last_run timestamptz,version integer NOT NULL DEFAULT 1,owner_id uuid REFERENCES users(id) ON DELETE SET NULL);
+INSERT INTO image_update_settings DEFAULT VALUES;
+CREATE TABLE image_update_status(environment_id uuid NOT NULL REFERENCES environments(id) ON DELETE CASCADE,image text NOT NULL,state text NOT NULL,
+ remote_digest text NOT NULL DEFAULT '',message text NOT NULL DEFAULT '',containers text[] NOT NULL DEFAULT '{}',outdated text[] NOT NULL DEFAULT '{}',targets jsonb NOT NULL DEFAULT '[]',
+ checked_at timestamptz NOT NULL,available_since timestamptz,notified_digest text NOT NULL DEFAULT '',PRIMARY KEY(environment_id,image));
+CREATE TABLE image_update_policies(id uuid PRIMARY KEY,kind text NOT NULL CHECK(kind IN ('container','stack')),
+ environment_id uuid NOT NULL REFERENCES environments(id) ON DELETE CASCADE,target text NOT NULL,excluded text[] NOT NULL DEFAULT '{}',
+ owner_id uuid NOT NULL REFERENCES users(id),UNIQUE(kind,environment_id,target));
+CREATE TABLE image_update_events(id bigserial PRIMARY KEY,at timestamptz NOT NULL DEFAULT now(),environment_id uuid REFERENCES environments(id) ON DELETE CASCADE,
+ kind text NOT NULL DEFAULT '',target text NOT NULL DEFAULT '',image text NOT NULL DEFAULT '',remote_digest text NOT NULL DEFAULT '',
+ outcome text NOT NULL,message text NOT NULL DEFAULT '',job_id uuid);
+CREATE INDEX image_update_events_at ON image_update_events(at DESC);`
+
+func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module) (*Module, error) {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.updates.schema'))`); err != nil {
+		return nil, err
+	}
+	var applied bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='updates' AND version=1)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schema+`INSERT INTO module_migrations VALUES('updates',1);`); err != nil {
+			return nil, err
+		}
+	}
+	return &Module{DB: db, Vault: vault, Jobs: queue}, tx.Commit(ctx)
+}
+
+func (m *Module) now() time.Time {
+	if m.Now != nil {
+		return m.Now()
+	}
+	return time.Now()
+}
+
+func (m *Module) Register(mux *http.ServeMux) {
+	m.Jobs.Handle("updates.check", m.execute)
+	mux.HandleFunc("GET /api/image-updates", m.overview)
+	mux.HandleFunc("PUT /api/image-updates/settings", m.saveSettings)
+	mux.HandleFunc("POST /api/image-updates/check", m.check)
+	mux.HandleFunc("PUT /api/image-updates/policies", m.savePolicy)
+	mux.HandleFunc("DELETE /api/image-updates/policies/{id}", m.deletePolicy)
+	mux.HandleFunc("POST /api/image-updates/apply", m.apply)
+}
+
+// Run enqueues the scheduled check when it is due.
+func (m *Module) Run(ctx context.Context, tick time.Duration) {
+	t := time.NewTicker(tick)
+	defer t.Stop()
+	for {
+		m.due(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func (m *Module) due(ctx context.Context) {
+	// Claim the run by moving next_run first, so several Core replicas
+	// enqueue it once.
+	tag, err := m.DB.Exec(ctx, `UPDATE image_update_settings SET next_run=$1::timestamptz+make_interval(mins=>interval_minutes) WHERE enabled AND next_run<=$1`, m.now())
+	if err != nil || tag.RowsAffected() == 0 {
+		return
+	}
+	// Executions run as an active administrator: the one who last saved the
+	// settings, or the longest-standing one while nobody has. Automatic
+	// redeploys still run as whoever turned them on.
+	var actor platform.User
+	err = m.DB.QueryRow(ctx, `SELECT u.id::text,u.username,u.role FROM users u LEFT JOIN image_update_settings s ON s.owner_id=u.id
+ WHERE u.role='admin' AND u.status='active' ORDER BY (s.owner_id IS NOT NULL) DESC,u.created_at,u.id LIMIT 1`).Scan(&actor.ID, &actor.Username, &actor.Role)
+	if err != nil {
+		m.event(ctx, "", "", "", "", "", "skipped", "The scheduled check needs an active administrator", "")
+		return
+	}
+	p, err := jobs.Prepare("updates.check", "image-updates", "Scheduled image update check", Check{Apply: true, Scheduled: true})
+	if err == nil {
+		_, err = m.Jobs.Enqueue(ctx, actor, p.Kind, p.Resource, p.Label, p.Payload)
+	}
+	if err != nil {
+		m.event(ctx, "", "", "", "", "", "failed", "Could not start the scheduled check: "+err.Error(), "")
+	}
+}
+
+func (m *Module) settings(ctx context.Context) (Settings, string, error) {
+	var s Settings
+	var notify string
+	err := m.DB.QueryRow(ctx, `SELECT enabled,interval_minutes,notify_url,next_run,last_run,version FROM image_update_settings`).Scan(&s.Enabled, &s.IntervalMinutes, &notify, &s.NextRun, &s.LastRun, &s.Version)
+	if err != nil {
+		return s, "", err
+	}
+	s.Notify = notify != ""
+	if notify != "" {
+		notify, err = m.Vault.Open(notify)
+	}
+	return s, notify, err
+}
+
+func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	var out Overview
+	var err error
+	if out.Settings, _, err = m.settings(ctx); err != nil {
+		platform.Error(w, 500, "Could not load image update settings")
+		return
+	}
+	out.Images, out.Policies, out.Events = []Status{}, []Policy{}, []Event{}
+	rows, err := m.DB.Query(ctx, `SELECT s.environment_id::text,e.name,s.image,s.state,s.remote_digest,s.message,s.containers,s.outdated,s.targets,s.checked_at,s.available_since
+ FROM image_update_status s JOIN environments e ON e.id=s.environment_id ORDER BY (s.state='available') DESC,(s.state='error') DESC,e.name,s.image`)
+	if err == nil {
+		for rows.Next() {
+			var s Status
+			if err = rows.Scan(&s.EnvironmentID, &s.Environment, &s.Image, &s.State, &s.RemoteDigest, &s.Message, &s.Containers, &s.Outdated, &s.Targets, &s.CheckedAt, &s.AvailableSince); err != nil {
+				break
+			}
+			out.Images = append(out.Images, s)
+		}
+		rows.Close()
+	}
+	if err == nil {
+		rows, err = m.DB.Query(ctx, `SELECT p.id::text,p.kind,p.environment_id::text,e.name,p.target,COALESCE(s.name,p.target),p.excluded,u.username
+ FROM image_update_policies p JOIN environments e ON e.id=p.environment_id JOIN users u ON u.id=p.owner_id
+ LEFT JOIN stacks s ON p.kind='stack' AND s.id::text=p.target ORDER BY e.name,p.kind,2`)
+	}
+	if err == nil {
+		for rows.Next() {
+			var p Policy
+			if err = rows.Scan(&p.ID, &p.Kind, &p.EnvironmentID, &p.Environment, &p.Target, &p.TargetName, &p.Excluded, &p.Owner); err != nil {
+				break
+			}
+			out.Policies = append(out.Policies, p)
+		}
+		rows.Close()
+	}
+	if err == nil {
+		rows, err = m.DB.Query(ctx, `SELECT v.at,COALESCE(v.environment_id::text,''),COALESCE(e.name,''),v.kind,v.target,v.image,v.outcome,v.message,COALESCE(v.job_id::text,'')
+ FROM image_update_events v LEFT JOIN environments e ON e.id=v.environment_id ORDER BY v.id DESC LIMIT 50`)
+	}
+	if err == nil {
+		for rows.Next() {
+			var e Event
+			if err = rows.Scan(&e.At, &e.EnvironmentID, &e.Environment, &e.Kind, &e.Target, &e.Image, &e.Outcome, &e.Message, &e.JobID); err != nil {
+				break
+			}
+			out.Events = append(out.Events, e)
+		}
+		rows.Close()
+	}
+	if err != nil {
+		platform.Error(w, 500, "Could not load image updates")
+		return
+	}
+	platform.JSON(w, 200, out)
+}
+
+func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in struct {
+		Enabled         bool   `json:"enabled"`
+		IntervalMinutes int    `json:"intervalMinutes"`
+		NotifyURL       string `json:"notifyUrl"`
+		ClearNotify     bool   `json:"clearNotify"`
+		Version         int    `json:"version"`
+	}
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if in.IntervalMinutes < 15 || in.IntervalMinutes > 10080 {
+		platform.Error(w, 400, "Check every 15 minutes to 7 days")
+		return
+	}
+	notify := ""
+	if in.NotifyURL = strings.TrimSpace(in.NotifyURL); in.NotifyURL != "" {
+		u, err := url.Parse(in.NotifyURL)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || len(in.NotifyURL) > 2048 {
+			platform.Error(w, 400, "The notification address must be an http or https URL")
+			return
+		}
+		notify = m.Vault.Seal(in.NotifyURL)
+	}
+	// The next run moves to one interval from now, or stays sooner.
+	var s Settings
+	err := m.DB.QueryRow(r.Context(), `UPDATE image_update_settings SET enabled=$1,interval_minutes=$2,
+ notify_url=CASE WHEN $3<>'' THEN $3 WHEN $4 THEN '' ELSE notify_url END,
+ next_run=LEAST(next_run,now()+make_interval(mins=>$2)),version=version+1,owner_id=$6::uuid WHERE version=$5
+ RETURNING enabled,interval_minutes,notify_url<>'',next_run,last_run,version`, in.Enabled, in.IntervalMinutes, notify, in.ClearNotify, in.Version, platform.CurrentUser(r).ID).
+		Scan(&s.Enabled, &s.IntervalMinutes, &s.Notify, &s.NextRun, &s.LastRun, &s.Version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		platform.Error(w, 409, "Settings changed; reload them")
+		return
+	}
+	if err != nil {
+		platform.Error(w, 500, "Could not save settings")
+		return
+	}
+	platform.Audit(m.DB, r, "image-updates.settings", "image-updates", "success")
+	platform.JSON(w, 200, s)
+}
+
+// Check is a queued check: of some environments or all, applying automatic
+// updates or only recording what changed.
+type Check struct {
+	EnvironmentIDs []string `json:"environmentIds,omitempty"`
+	Apply          bool     `json:"apply"`
+	Scheduled      bool     `json:"scheduled,omitempty"`
+}
+
+func (m *Module) check(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in struct {
+		EnvironmentID string `json:"environmentId"`
+		Apply         bool   `json:"apply"`
+	}
+	if r.ContentLength != 0 && !platform.Decode(w, r, &in) {
+		return
+	}
+	c, resource, label := Check{Apply: in.Apply}, "image-updates", "Image update check"
+	if in.EnvironmentID != "" {
+		var name string
+		if m.DB.QueryRow(r.Context(), `SELECT name FROM environments WHERE id::text=$1 AND kind<>'kubernetes'`, in.EnvironmentID).Scan(&name) != nil {
+			platform.Error(w, 400, "Choose a Docker environment")
+			return
+		}
+		c.EnvironmentIDs = []string{in.EnvironmentID}
+		resource, label = "image-updates:"+in.EnvironmentID, "Image update check · "+name
+	}
+	j, err := m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), "updates.check", resource, label, c)
+	jobs.Accepted(w, j, err)
+}
+
+// PrepareProcedure checks one environment and applies its automatic updates.
+func (m *Module) PrepareProcedure(ctx context.Context, environmentID string) (jobs.Prepared, error) {
+	var name string
+	if m.DB.QueryRow(ctx, `SELECT name FROM environments WHERE id::text=$1 AND kind<>'kubernetes'`, environmentID).Scan(&name) != nil {
+		return jobs.Prepared{}, errors.New("Image update checks need a Docker environment")
+	}
+	return jobs.Prepare("updates.check", "image-updates:"+environmentID, "Image update check · "+name, Check{EnvironmentIDs: []string{environmentID}, Apply: true})
+}
+
+func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in Policy
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if in.Excluded == nil {
+		in.Excluded = []string{}
+	}
+	switch in.Kind {
+	case "container":
+		var ok bool
+		if !containerName.MatchString(in.Target) || m.DB.QueryRow(r.Context(), `SELECT kind<>'kubernetes' FROM environments WHERE id::text=$1`, in.EnvironmentID).Scan(&ok) != nil || !ok {
+			platform.Error(w, 400, "Choose a container on a Docker environment")
+			return
+		}
+		in.Excluded = []string{}
+	case "stack":
+		var env string
+		if m.DB.QueryRow(r.Context(), `SELECT environment_id::text FROM stacks WHERE id::text=$1`, in.Target).Scan(&env) != nil {
+			platform.Error(w, 400, "Choose a saved Compose stack")
+			return
+		}
+		in.EnvironmentID = env
+		if len(in.Excluded) > 64 {
+			platform.Error(w, 400, "Exclude at most 64 services")
+			return
+		}
+		for _, s := range in.Excluded {
+			if !serviceName.MatchString(s) {
+				platform.Error(w, 400, "Invalid service name "+s)
+				return
+			}
+		}
+	default:
+		platform.Error(w, 400, "kind must be container or stack")
+		return
+	}
+	slices.Sort(in.Excluded)
+	in.Excluded = slices.Compact(in.Excluded)
+	var id string
+	err := m.DB.QueryRow(r.Context(), `INSERT INTO image_update_policies(id,kind,environment_id,target,excluded,owner_id) VALUES($1,$2,$3::uuid,$4,$5,$6)
+ ON CONFLICT(kind,environment_id,target) DO UPDATE SET excluded=$5,owner_id=$6 RETURNING id::text`, platform.ID(), in.Kind, in.EnvironmentID, in.Target, in.Excluded, platform.CurrentUser(r).ID).Scan(&id)
+	if err != nil {
+		platform.Error(w, 500, "Could not save the policy")
+		return
+	}
+	platform.Audit(m.DB, r, "image-updates.policy", in.Kind+"/"+in.Target, "success")
+	platform.JSON(w, 200, map[string]string{"id": id})
+}
+
+func (m *Module) deletePolicy(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	tag, err := m.DB.Exec(r.Context(), `DELETE FROM image_update_policies WHERE id::text=$1`, r.PathValue("id"))
+	if err != nil || tag.RowsAffected() == 0 {
+		platform.Error(w, 404, "Policy not found")
+		return
+	}
+	platform.Audit(m.DB, r, "image-updates.policy.delete", r.PathValue("id"), "success")
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// apply redeploys one container or stack with fresh images now.
+func (m *Module) apply(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in struct {
+		Kind          string `json:"kind"`
+		EnvironmentID string `json:"environmentId"`
+		Target        string `json:"target"`
+	}
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	var p jobs.Prepared
+	var err error
+	switch in.Kind {
+	case "container":
+		p, err = m.UpdateContainer(r.Context(), in.EnvironmentID, in.Target)
+	case "stack":
+		var excluded []string
+		_ = m.DB.QueryRow(r.Context(), `SELECT excluded FROM image_update_policies WHERE kind='stack' AND target=$1`, in.Target).Scan(&excluded)
+		var services []string
+		services, err = m.stackServices(r.Context(), in.Target, excluded)
+		if err == nil {
+			p, err = m.UpdateStack(r.Context(), in.Target, services)
+		}
+	default:
+		err = errors.New("kind must be container or stack")
+	}
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	j, err := m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), p.Kind, p.Resource, p.Label, p.Payload)
+	if err == nil {
+		m.event(r.Context(), in.EnvironmentID, in.Kind, in.Target, "", "", "queued", "Updated on request by "+platform.CurrentUser(r).Username, j.ID)
+	}
+	jobs.Accepted(w, j, err)
+}
+
+func (m *Module) event(ctx context.Context, env, kind, target, image, digest, outcome, message, job string) {
+	_, _ = m.DB.Exec(ctx, `INSERT INTO image_update_events(at,environment_id,kind,target,image,remote_digest,outcome,message,job_id) VALUES($1,NULLIF($2,'')::uuid,$3,$4,$5,$6,$7,$8,NULLIF($9,'')::uuid)`,
+		m.now(), env, kind, target, image, digest, outcome, message, job)
+}

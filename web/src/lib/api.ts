@@ -247,6 +247,7 @@ export type Summary = {
     revoked: number;
   };
   alerts: { open: number; critical: number };
+  imageUpdates: { images: number; containers: number };
   executions?: {
     running: number;
     queued: number;
