@@ -90,6 +90,17 @@ wmi call queuePublicImagePull <id> -d '{"image":"nginx:alpine"}' --wait
 
 Path parameters follow the operation name in order. `-d` takes JSON, `@file` or `-`. Responses are printed as JSON. `--wait` follows an execution that the call queued. This covers modifying any resource the API manages. Changes are versioned exactly as in the browser, so include the current `version` in update bodies.
 
+## Migrating from Komodo or Portainer
+
+`wmi import` writes Resource Sync TOML to review, commit and apply through a Resource Sync's plan. It changes nothing in WeManageIt and needs no sign-in.
+
+```sh
+wmi import komodo komodo/*.toml --map server-01=production --out wemanageit.toml
+WMI_PORTAINER_TOKEN=ptr_… wmi import portainer --url https://portainer.example.org:9443 [--ca portainer-ca.pem] --map local=production --out wemanageit.toml
+```
+
+`--map` names the WeManageIt environment for a Komodo server or Portainer environment. The report on standard error lists what needs a manual step. See [Client libraries and integrations](CLIENTS.md#migrating-from-komodo-or-portainer).
+
 ## Administration on Core
 
 These commands recover access when nobody can sign in. They read `DATABASE_URL`, or the Docker Compose defaults (`DATABASE_PASSWORD_FILE`, `DATABASE_HOST`), so in the default installation they work as-is inside the Core container:

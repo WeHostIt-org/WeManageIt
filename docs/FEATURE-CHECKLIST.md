@@ -351,10 +351,21 @@ Implemented on 2026-10-08. See [IMAGE-UPDATES.md](IMAGE-UPDATES.md). A scheduled
 - [x] WMI-0056 — Global scheduled automatic-update check is provided by default.
 - [x] WMI-0057 — Automatic update checks can be incorporated into your own procedures.
 
+## Client libraries / integrations — implementation complete
+
+Implemented on 2026-10-08. See [CLIENTS.md](CLIENTS.md). The TypeScript and Rust clients are generated from the API catalog and kept current by a Go test; the Terraform provider and Ansible collection live in this repository rather than as community projects; `wmi import` converts Komodo and Portainer configuration into Resource Sync TOML for a reviewed apply. Live checks ran the clients, the Terraform CLI and ansible-playbook against real WeManageIt servers (Windows and Linux builds). Publishing to npm, crates.io, the Terraform Registry and Galaxy is not done yet; live acceptance is tracked by CLIENT-LIVE.
+
+- [x] WMI-0281 — Official Rust library (`clients/rust`, crate `wemanageit`).
+- [x] WMI-0282 — Official TypeScript/NPM client (`clients/typescript`, `@wemanageit/client`).
+- [x] WMI-0284 — Terraform provider (`integrations/terraform`: environments, stacks, environment lookup).
+- [x] WMI-0285 — Ansible role and modules (`wemanageit.wemanageit`: agent role; environment, stack and call modules).
+- [x] WMI-0286 — Third-party import/migration tooling (`wmi import komodo` and `wmi import portainer`).
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] CLIENT-LIVE — Publish and install the npm package, crate, Terraform provider and Ansible collection from their registries; run Terraform and Ansible against a production-like workspace with real engines and agent hosts; import real Komodo exports and Portainer instances and apply them through Resource Syncs.
 - [ ] IMGUP-LIVE — Verify scheduled checks against real registries (Docker Hub rate limits, GHCR, ECR) with multi-architecture images, automatic container and stack redeploys on real engines and upgraded agents, and notifications to real Slack, Mattermost and Discord webhooks.
 - [ ] CHK-LIVE — Verify checkouts on real Linux servers with the systemd drop-in and its sandbox, large repositories near the archive limit, long-running builds, and agents reconnecting during a transfer.
 - [ ] RO-LIVE — Verify search, paging and the summary on installations with thousands of resources and containers across many real engines and slow agents, and review the themes with screen readers and Windows high-contrast mode.
@@ -537,14 +548,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0274 — Back up database.
 - [ ] WMI-0275 — Restore database.
 - [ ] WMI-0276 — Copy databases.
-
-### Client libraries / integrations
-- [ ] WMI-0281 — Official Rust library.
-- [ ] WMI-0282 — Official TypeScript/NPM client.
-
-- [ ] WMI-0284 — Community Terraform provider.
-- [ ] WMI-0285 — Community Ansible role.
-- [ ] WMI-0286 — Third-party import/migration tooling.
 
 ### Database backup and restore
 - [ ] WMI-0287 — Scheduled Core database backups.

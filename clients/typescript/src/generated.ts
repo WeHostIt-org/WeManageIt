@@ -1,0 +1,1124 @@
+// Generated from the WeManageIt API catalog by `go run ./cmd/clients`. Do not edit.
+/* eslint-disable */
+
+export type APIKey = { expiresAt: string; id: string; lastUsed: string; name: string; role: "viewer" | "operator" | "admin"; };
+export type AccountStatus = { status: "active" | "disabled"; };
+export type Action = { arguments: Record<string, unknown> | null; description: string; id: string; name: string; script: string; updatedAt: string; updatedBy: string; version: number; };
+export type ActionInput = { arguments?: Record<string, unknown> | null; description?: string; name: string; script: string; version?: number; };
+export type ActionRun = { arguments?: Record<string, unknown> | null; version: number; };
+export type ActionRunSummary = { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; id: string; startedAt: string | null; state: "pending" | "running" | "succeeded" | "failed" | "cancelled"; };
+export type ActionRuntime = { declarations: string; denoVersion: string; };
+export type ActionSummary = { description: string; id: string; lastRun: { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; id: string; startedAt: string | null; state: string; } | null; name: string; updatedAt: string; updatedBy: string; version: number; };
+export type Agent = { asleep: boolean; certificateExpires: string; checkinSeconds: number; id: string; kind: string; lastSeen: string; mode: "standard" | "async"; name: string; online: boolean; revoked: boolean; snapshotAt: string; tags: string[]; };
+export type AgentInput = { name: string; tags?: string[]; };
+export type AgentKey = { expiresAt: string; id: string; maxUses: number; name: string; revoked: boolean; tags: string[]; uses: number; };
+export type AgentKeyInput = { days: number; maxUses?: number; name: string; tags?: string[]; };
+export type AgentWake = { next: string; ok: boolean; };
+export type AuditEvent = { action: string; actor: string; at: string; id: number; outcome: string; resource: string; };
+export type AuthSettings = { approval?: boolean; publicURL?: string; registration?: boolean; };
+export type AuthStatus = { approval: boolean; providers: ({ id: string; kind: string; name: string; })[]; registration: boolean; setupRequired: boolean; };
+export type AuthUser = { id: string; role: "viewer" | "operator" | "admin"; status: string; username: string; };
+export type Challenge = { mfaRequired: boolean; passkey: boolean; totp: boolean; };
+export type Checkout = { command: string; env: Record<string, string> | null; environmentId: string; id: string; lastCommit: string; name: string; onClone: string; onPull: string; repository: string; repositoryId: string; server: string; syncedAt: string | null; version: number; };
+export type CheckoutInput = { command?: string; env?: Record<string, unknown>; environmentId: string; name: string; onClone?: string; onPull?: string; repositoryId: string; version?: number; };
+export type CheckoutRun = { command?: string; };
+export type Code = { code: string; };
+export type ComposeProject = { containers: number; name: string; services: number; };
+export type ComposeService = { containers: ({ Id: string; Image: string; Labels: Record<string, string> | null; Names: string[] | null; State: string; Status: string; })[] | null; ignored: boolean; name: string; state: string; };
+export type ContainerDefinition = { input: ContainerInput; revision: string; };
+export type ContainerInput = { command?: string[] | null; env?: string[] | null; image?: string; labels?: Record<string, string> | null; mounts?: ({ readOnly?: boolean; source?: string; target?: string; type?: string; })[] | null; name?: string; network?: string; ports?: ({ bind?: string; container?: number; host?: number; protocol?: string; })[] | null; pull?: boolean; restart?: string; start?: boolean; };
+export type ContainerPage = { items: Record<string, unknown>; limit: number; offset: number; states: Record<string, unknown>; total: number; };
+export type ContainerRegistry = { address: string; environmentIds: string[] | null; hasCA: boolean; hasSecret: boolean; id: string; name: string; provider: "dockerhub" | "ghcr" | "quay" | "gitlab" | "google" | "azure" | "ecr" | "custom"; secretFile: string; updatedAt: string; updatedBy: string; username: string; version: number; };
+export type ContainerRegistryInput = { address: string; ca?: string; environmentIds?: string[] | null; name: string; provider: "dockerhub" | "ghcr" | "quay" | "gitlab" | "google" | "azure" | "ecr" | "custom"; secret?: string; secretFile?: string; username: string; version?: number; };
+export type ContainerReplacement = { command?: string[] | null; confirm: true; env?: string[] | null; image: string; labels?: Record<string, string> | null; mounts?: ({ readOnly?: boolean; source?: string; target?: string; type?: string; })[] | null; name: string; network?: string; ports?: ({ bind?: string; container?: number; host?: number; protocol?: string; })[] | null; pull?: boolean; restart?: string; revision: string; start?: boolean; };
+export type CreateUser = { password: string; role: "viewer" | "operator" | "admin"; username: string; };
+export type Credentials = { password: string; username: string; };
+export type Delivery = { commit: string; delivery: string; detail: string; jobId: string; jobState: string; outcome: string; receivedAt: string; ref: string; sequence: number; };
+export type DeliveryPage = { items: Delivery[]; nextCursor: number; };
+export type DirectorySync = { accounts: number; };
+export type Disk = { model: string; name: string; partitions: ({ name: string; sizeBytes: number; })[] | null; path: string; removable: boolean; rotational: boolean; serial: string; sizeBytes: number; transport: string; vendor: string; };
+export type DockerContainer = { Id: string; Image: string; Names: string[]; State: string; Status: string; };
+export type DockerObject = Record<string, unknown>;
+export type Environment = { connection: { asleep: boolean; checkinSeconds: number; lastSeen: string; mode: string; snapshotAt: string | null; } | null; endpoint: string; hasTLS: boolean; id: string; kind: string; name: string; tags: string[] | null; };
+export type EnvironmentInput = { endpoint?: string; kind?: string; name?: string; tags?: string[] | null; tls?: { ca?: string; certificate?: string; key?: string; token?: string; } | null; };
+export type Error = { error: string; };
+export type GitAccount = { address: string; hasCA: boolean; hasToken: boolean; id: string; name: string; username: string; };
+export type GitAccountInput = { address: string; ca?: string; name: string; token?: string; username?: string; };
+export type GitOpsAutomation = { autoApply: boolean; enabled: boolean; gitOnly: boolean; headCommit: string; id: string; inWindow: boolean; lastCheckedAt: string | null; lastJobId: string; lastJobState: string; lastRunAt: string | null; message: string; owner: string; pending: boolean; pollMinutes: number; reconcileMinutes: number; status: "idle" | "current" | "waiting" | "queued" | "error"; targetId: string; targetKind: "repository" | "sync"; targetName: string; timezone: string; version: number; windows: ({ days: string[] | null; end: string; start: string; })[] | null; };
+export type GitOpsAutomationInput = { autoApply?: boolean; enabled: boolean; gitOnly?: boolean; pollMinutes?: number; reconcileMinutes?: number; timezone?: string; version: number; windows?: ({ days?: string[] | null; end?: string; start?: string; })[] | null; };
+export type GitSnapshot = { commit: string; content: string; };
+export type Health = { containers: number; cpus: number; memory: number; name: string; os: string; running: number; version: string; };
+export type HostDetails = { apiVersion: string; architecture: string; cgroupDriver: string; cgroupVersion: string; containers: number; cpus: number; defaultRuntime: string; driverStatus: (string[] | null)[] | null; engine: string; engineVersion: string; hostname: string; images: number; kernel: string; loggingDriver: string; management: { available: boolean; enabled: boolean; reason: string; }; memory: number; operatingSystem: string; osType: string; plugins: { authorization: string[] | null; log: string[] | null; managed: ({ enabled: boolean; name: string; types: string[] | null; })[] | null; network: string[] | null; volume: string[] | null; }; rootDir: string; runtimes: string[] | null; securityOptions: string[] | null; storageDriver: string; };
+export type HostFile = { content: string; modified: string; name: string; path: string; size: number; };
+export type HostListing = { entries: ({ mode: string; modified: string; name: string; size: number; target: string; type: "directory" | "file" | "symlink" | "other"; })[]; path: string; truncated: boolean; };
+export type HostSettings = { enabled: boolean; };
+export type ID = { id: string; };
+export type IDVersion = { id: string; version: number; };
+export type ImageLayer = { comment: string; created: string; createdBy: string; id: string; size: number; tags: string[] | null; };
+export type ImagePrune = { all?: boolean; };
+export type ImagePull = { image: string; };
+export type ImageRemoval = { force?: boolean; tag?: string; };
+export type ImageRemovalResult = { Deleted: string; Untagged: string; };
+export type ImageUpdate = { imageId: string; message: string; remote: string; status: "current" | "available" | "local" | "error"; tag: string; };
+export type ImageUpdateApply = { environmentId?: string; kind: string; target: string; };
+export type ImageUpdateCheck = { apply?: boolean; environmentId?: string; };
+export type ImageUpdatePolicyInput = { environmentId?: string; excluded?: string[]; kind: string; target: string; };
+export type ImageUpdateSettings = { enabled: boolean; intervalMinutes: number; lastRun: string | null; nextRun: string; notify: boolean; version: number; };
+export type ImageUpdateSettingsInput = { clearNotify?: boolean; enabled?: boolean; intervalMinutes: number; notifyUrl?: string; version: number; };
+export type ImageUpdates = { events: ({ at: string; environment: string; environmentId: string; image: string; jobId: string; kind: string; message: string; outcome: string; target: string; })[] | null; images: ({ availableSince: string | null; checkedAt: string; containers: string[] | null; environment: string; environmentId: string; image: string; message: string; outdated: string[] | null; remoteDigest: string; state: string; targets: ({ id: string; kind: string; name: string; })[] | null; })[] | null; policies: ({ environment: string; environmentId: string; excluded: string[] | null; id: string; kind: string; owner: string; target: string; targetName: string; })[] | null; settings: { enabled: boolean; intervalMinutes: number; lastRun: string | null; nextRun: string; notify: boolean; version: number; }; };
+export type Job = { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; id: string; interrupted: boolean; kind: string; label: string; output: string; parentId: string; resource: string; sequence: number; stageIndex: number | null; startedAt: string | null; state: "pending" | "running" | "succeeded" | "failed" | "cancelled"; };
+export type JobPage = { items: Job[]; nextCursor: number; };
+export type JobSettings = { concurrency?: number; paused?: boolean; timeoutMinutes?: number; };
+export type KubeContext = { auth: string; cluster: string; current: boolean; name: string; namespace: string; problem: string; server: string; user: string; };
+export type KubeconfigImport = { context?: string; kubeconfig: string; name?: string; tags?: string[]; };
+export type KubeconfigInput = { kubeconfig: string; };
+export type KubernetesOverview = { namespaces: string[] | null; nodes: ({ architecture: string; cpus: number; kubeletVersion: string; memory: number; name: string; osImage: string; ready: boolean; roles: string[] | null; runtime: string; })[] | null; platform: string; podTotal: number; pods: Record<string, number> | null; snapshotAt: string | null; truncated: boolean; version: string; };
+export type LocalImage = { containers: number; created: string; dangling: boolean; digests: string[] | null; id: string; size: number; tags: string[] | null; };
+export type Logs = { logs: string; };
+export type MetricHistory = { bucketSeconds: number; range: "1h" | "6h" | "24h" | "7d" | "30d"; series: ({ environmentId: string; points: ({ at: string; cpu: number; disk: number | null; memory: number; })[] | null; })[] | null; };
+export type MonitoredServer = { alerts: ({ environment: string; environmentId: string; id: number; level: string; resolvedAt: string | null; resource: string; startedAt: string; threshold: number; value: number; })[] | null; environmentId: string; lastAttempt: string | null; lastError: string; latest: { at: string; cpu: number; diskTotal: number; diskUsed: number; disks: ({ device: string; fsType: string; mount: string; total: number; used: number; })[] | null; memoryTotal: number; memoryUsed: number; } | null; name: string; supported: boolean; tags: string[] | null; thresholds: { cpuCritical: number; cpuWarning: number; diskCritical: number; diskWarning: number; memoryCritical: number; memoryWarning: number; }; };
+export type MonitoringAlert = { environment: string; environmentId: string; id: number; level: "warning" | "critical"; resolvedAt: string | null; resource: "cpu" | "memory" | "disk"; startedAt: string; threshold: number; value: number; };
+export type MonitoringSettings = { intervalSeconds: number; retentionDays: number; };
+export type Name = { name: string; };
+export type NewAPIKey = { days: number; name: string; role: "viewer" | "operator" | "admin"; };
+export type NewKey = { id: string; key: string; };
+export type OK = { ok: boolean; };
+export type Occurrence = { detail: string; due: string; id: number; jobId: string; jobState: string; outcome: string; recordedAt: string; };
+export type OpenAPI = Record<string, unknown>;
+export type PCIDevice = { address: string; class: string; className: string; deviceId: string; deviceName: string; driver: string; vendorId: string; vendorName: string; };
+export type PasskeyFinish = { clientExtensionResults?: Record<string, unknown>; id: string; rawId: string; response: Record<string, unknown>; type: "public-key"; };
+export type PasskeyOptions = { challenge: string; options: Record<string, unknown>; };
+export type Password = { current?: string; password: string; };
+export type PlanApproval = { digest: string; };
+export type Procedure = { description?: string; hasSecret?: boolean; id?: string; name?: string; stages?: ({ name?: string; steps?: ({ action?: string; image?: string; tags?: string[] | null; targets?: string[] | null; })[] | null; })[] | null; version?: number; webhook?: boolean; };
+export type ProcedureTarget = { id: string; kind: string; name: string; tags: string[] | null; };
+export type Provider = { clientId: string; directory: { baseDN: string; bindDN: string; filter: string; idAttribute: string; provision: boolean; syncMinutes: number; userAttribute: string; }; enabled: boolean; hasCA: boolean; hasSecret: boolean; id: string; issuer: string; kind: string; lastSync: string; name: string; syncError: string; version: number; };
+export type ProviderInput = { bindPassword?: string; ca?: string; clearCA?: boolean; clientId?: string; clientSecret?: string; directory?: { baseDN?: string; bindDN?: string; filter?: string; idAttribute?: string; provision?: boolean; syncMinutes?: number; userAttribute?: string; }; enabled?: boolean; hasCA?: boolean; hasSecret?: boolean; id?: string; issuer?: string; kind?: string; lastSync?: string; name?: string; syncError?: string; version?: number; };
+export type RecoveryCodes = { recoveryCodes: string[]; };
+export type Registration = { message: string; pending: boolean; };
+export type RegistryMessage = { message: string; };
+export type RegistryRepositories = { browsable: boolean; message: string; repositories: string[] | null; };
+export type RegistryTags = { image: string; repository: string; tags: string[] | null; };
+export type Repository = { accountId?: string; autoDeploy?: boolean; branch?: string; commit?: string; composePath?: string; environmentId?: string; id?: string; lastCommit?: string; name?: string; project?: string; provider?: string; syncedAt?: string; url?: string; version?: number; webhook?: boolean; };
+export type ResourceDetails = { description?: string; links?: ({ title?: string; url?: string; })[] | null; tags?: string[] | null; };
+export type ResourceExport = { toml: string; };
+export type ResourcePage = { items: ({ context: string; description: string; id: string; kind: string; links: ({ title: string; url: string; })[] | null; name: string; tags: string[] | null; })[] | null; kinds: Record<string, number> | null; limit: number; offset: number; tags: string[] | null; total: number; };
+export type ResourcePlan = { commit: string; digest: string; files: string[] | null; sources: ({ commit: string; repository: string; })[] | null; steps: ({ action: string; adopt: boolean; after: string[] | null; current: string; deploy: boolean; desired: string; diff: string; environment: string; kind: string; name: string; notes: string[] | null; })[] | null; summary: Record<string, number> | null; };
+export type ResourceSync = { appliedAt: string; appliedCommit: string; appliedDigest: string; id: string; name: string; path: string; planCommit: string; planDigest: string; plannedAt: string; prune: boolean; repositoryId: string; summary: Record<string, number> | null; version: number; };
+export type ResourceSyncInput = { name: string; path?: string; prune?: boolean; repositoryId: string; version?: number; };
+export type Schedule = { enabled: boolean; expression: string; id: string; missedPolicy: string; name: string; nextRun: string; owner: string; procedureId: string; timezone: string; version: number; };
+export type ScheduleInput = { enabled?: boolean; expression: string; missedPolicy: "skip" | "once"; name: string; procedureId: string; timezone: string; version?: number; };
+export type SchedulePreview = { expression: string; timezone: string; };
+export type SearchResults = { results: ({ context: string; detail: string; environmentId: string; id: string; kind: string; name: string; stackId: string; })[] | null; truncated: boolean; unreachable: string[] | null; };
+export type Secret = { path: string; secret: string; };
+export type SecurityInfo = { identities: ({ id: string; kind: string; name: string; })[]; localPassword: boolean; passkey: boolean; passkeys: ({ id: string; name: string; })[]; providers: ({ id: string; kind: string; name: string; })[]; recoveryRemaining: number; totp: boolean; };
+export type Settings = { allowContainerRemoval?: boolean; instanceName?: string; refreshSeconds?: number; };
+export type Setup = { password: string; setupToken: string; username: string; };
+export type Stack = { configuration: { arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; envFile: string; files: ({ content: string; name: string; })[] | null; hostFiles: string[] | null; ignoredServices: string[] | null; source: string; }; definition: string; environmentId: string; id: string; name: string; services: ({ build: boolean; image: string; name: string; })[] | null; updated: string; version: number; };
+export type StackConfiguration = { arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; envFile: string; files: ({ content: string; name: string; })[] | null; hostFiles: string[] | null; ignoredServices: string[] | null; source: "" | "editor" | "host"; };
+export type StackInput = { configuration?: StackConfiguration; definition?: string; environmentId: string; import?: boolean; name: string; version?: number; };
+export type StackRun = { services?: string[]; version?: number; };
+export type StackServices = { health: string; services: ComposeService[]; };
+export type StackValue = { name: string; secret: boolean; value: string; version: number; };
+export type StackValueInput = { secret?: boolean; value?: string; version: number; };
+export type Summary = { alerts: { critical: number; open: number; }; automation: { failing: number; total: number; waiting: number; } | null; certificates: { expiring: number; } | null; environments: { docker: number; kubernetes: number; total: number; }; executions: { failed: number; queued: number; running: number; succeeded: number; } | null; generatedAt: string; imageUpdates: { containers: number; images: number; }; schedules: { enabled: number; failed: number; } | null; servers: { asleep: number; offline: number; online: number; revoked: number; total: number; }; };
+export type TOTPEnrollment = { challenge: string; secret: string; uri: string; };
+export type TOTPFinish = { challenge: string; code: string; };
+export type TerminalCommand = { command: string; timeoutSeconds?: number; };
+export type TerminalInput = { cols?: number; container?: string; environmentId: string; name?: string; rows?: number; shell?: string; target: "server" | "container"; };
+export type TerminalResult = { exitCode: number | null; output: string; timedOut: boolean; };
+export type TerminalSession = { attached: number; container: string; createdAt: string; environment: string; environmentId: string; exitCode: number | null; id: string; lastActivity: string; name: string; owner: string; shell: string; state: "starting" | "running" | "exited"; target: "server" | "container"; };
+export type TerminalSettings = { containerEnabled: boolean; defaultShell: string; idleMinutes: number; serverEnabled: boolean; };
+export type Thresholds = { cpuCritical: number; cpuWarning: number; diskCritical: number; diskWarning: number; memoryCritical: number; memoryWarning: number; };
+export type Timestamp = string;
+export type URL = { url: string; };
+export type User = { id: string; role: "viewer" | "operator" | "admin"; username: string; };
+export type Version = { version: number; };
+export type WebSocketMessage = { body?: unknown; id: string; method?: string; path?: string; type: "request" | "subscribe" | "unsubscribe"; };
+export type WebSocketReply = { body: unknown; id: string; location?: string; status: number; type: string; };
+export type Webhook = { action: string; enabled: boolean; hasSecret: boolean; id: string; name: string; planDigest: string; repositoryId: string; targetId: string; version: number; };
+export type WebhookInput = { action: string; enabled?: boolean; name: string; planDigest?: string; repositoryId: string; targetId?: string; version?: number; };
+export type WebhookSecret = { path: string; secret: string; version: number; };
+
+/** Query parameters for GET operations. */
+export type Query = Record<string, string | number | boolean | undefined>;
+
+/** Every API operation an API key may call, named as in `wmi call`. */
+export interface Operations {
+  /**
+   * List Git webhook triggers.
+   * Secrets are never returned.
+   * `GET /api/webhooks` · requires administrator.
+   */
+  listGitWebhookTriggers(query?: Query): Promise<Webhook[]>;
+  /**
+   * Create a Git webhook trigger.
+   * Generate a secret separately.
+   * `POST /api/webhooks` · requires administrator.
+   */
+  createGitWebhookTrigger(body: WebhookInput): Promise<Webhook>;
+  /**
+   * Update a Git webhook trigger.
+   * Current version required; saving assigns ownership to the current administrator.
+   * `PUT /api/webhooks/{id}` · requires administrator.
+   */
+  updateGitWebhookTrigger(id: string, body: WebhookInput): Promise<Webhook>;
+  /**
+   * Delete a Git webhook trigger.
+   * Deletes history; accepted jobs continue.
+   * `DELETE /api/webhooks/{id}` · requires administrator.
+   */
+  deleteGitWebhookTrigger(id: string, body: Version): Promise<OK>;
+  /**
+   * Rotate webhook secret.
+   * Returned once; invalidates the old secret immediately and increments version.
+   * `POST /api/webhooks/{id}/secret` · requires administrator.
+   */
+  rotateWebhookSecret(id: string, body: Version): Promise<WebhookSecret>;
+  /**
+   * Read webhook deliveries.
+   * Newest first, 50 per page; nextCursor=0 ends pagination.
+   * `GET /api/webhooks/{id}/deliveries` · requires administrator.
+   */
+  readWebhookDeliveries(id: string, query?: Query): Promise<DeliveryPage>;
+  /**
+   * List Resource Syncs.
+   * `GET /api/gitops/syncs` · requires administrator.
+   */
+  listResourceSyncs(query?: Query): Promise<ResourceSync[]>;
+  /**
+   * Create a Resource Sync.
+   * `POST /api/gitops/syncs` · requires administrator.
+   */
+  createResourceSync(body: ResourceSyncInput): Promise<ID>;
+  /**
+   * Update a Resource Sync.
+   * Current version required.
+   * `PUT /api/gitops/syncs/{id}` · requires administrator.
+   */
+  updateResourceSync(id: string, body: ResourceSyncInput): Promise<ID>;
+  /**
+   * Delete a Resource Sync.
+   * `DELETE /api/gitops/syncs/{id}` · requires administrator.
+   */
+  deleteResourceSync(id: string): Promise<OK>;
+  /**
+   * Read a Resource Sync plan.
+   * `GET /api/gitops/syncs/{id}/plan` · requires administrator.
+   */
+  readResourceSyncPlan(id: string, query?: Query): Promise<ResourcePlan>;
+  /**
+   * Queue a Resource Sync plan.
+   * `POST /api/gitops/syncs/{id}/refresh` · requires administrator.
+   */
+  queueResourceSyncPlan(id: string): Promise<Job>;
+  /**
+   * Apply a reviewed Resource Sync plan.
+   * Requires the exact reviewed digest; current state is rechecked.
+   * `POST /api/gitops/syncs/{id}/apply` · requires administrator.
+   */
+  applyReviewedResourceSyncPlan(id: string, body: PlanApproval): Promise<Job>;
+  /**
+   * List GitOps automation.
+   * Polling, reconciliation, change windows and Git-only locks for Git repositories and Resource Syncs, with each target's latest automatic run.
+   * `GET /api/gitops/automations` · requires administrator.
+   */
+  listGitOpsAutomation(query?: Query): Promise<GitOpsAutomation[]>;
+  /**
+   * Save GitOps automation.
+   * kind is repository or sync. version=0 creates; updates require the current version. pollMinutes 1–1440 and reconcileMinutes 5–10080 (0 turns either off). autoApply (syncs only) applies plans without review. Windows use days sun–sat and HH:MM in timezone. Saving makes you the actor for automatic runs.
+   * `PUT /api/gitops/automations/{kind}/{id}` · requires administrator.
+   */
+  saveGitOpsAutomation(kind: string, id: string, body: GitOpsAutomationInput): Promise<GitOpsAutomation>;
+  /**
+   * Delete GitOps automation.
+   * Current version required. Removes polling, reconciliation, windows and Git-only locks for the target.
+   * `DELETE /api/gitops/automations/{kind}/{id}` · requires administrator.
+   */
+  deleteGitOpsAutomation(kind: string, id: string, body: Version): Promise<OK>;
+  /**
+   * Run GitOps automation now.
+   * Queues the automatic action as you: a repository's deploy (or sync), or a sync's reconcile (or plan). Manual runs are not limited by change windows.
+   * `POST /api/gitops/automations/{kind}/{id}/run` · requires administrator.
+   */
+  runGitOpsAutomationNow(kind: string, id: string): Promise<Job>;
+  /**
+   * Export declarative configuration.
+   * `GET /api/gitops/export` · requires administrator.
+   */
+  exportDeclarativeConfiguration(query?: Query): Promise<ResourceExport>;
+  /**
+   * Read current identity.
+   * API keys return their effective role, capped by the owner's current role.
+   * `GET /api/me` · requires any role.
+   */
+  readCurrentIdentity(query?: Query): Promise<User>;
+  /**
+   * List environments.
+   * Never returns TLS credentials.
+   * `GET /api/environments` · requires any role.
+   */
+  listEnvironments(query?: Query): Promise<Environment[]>;
+  /**
+   * Create an environment.
+   * `POST /api/environments` · requires administrator.
+   */
+  createEnvironment(body: EnvironmentInput): Promise<Environment>;
+  /**
+   * Update an environment.
+   * Omit tls to retain credentials.
+   * `PUT /api/environments/{id}` · requires administrator.
+   */
+  updateEnvironment(id: string, body: EnvironmentInput): Promise<Environment>;
+  /**
+   * Forget an environment.
+   * Does not remove engine workloads; referenced environments cannot be removed.
+   * `DELETE /api/environments/{id}` · requires administrator.
+   */
+  forgetEnvironment(id: string): Promise<OK>;
+  /**
+   * Read Docker engine health.
+   * `GET /api/environments/{id}/health` · requires any role.
+   */
+  readDockerEngineHealth(id: string, query?: Query): Promise<Health>;
+  /**
+   * List Docker containers.
+   * Engine response fields may vary by API version.
+   * `GET /api/environments/{id}/containers` · requires any role.
+   */
+  listDockerContainers(id: string, query?: Query): Promise<DockerContainer[]>;
+  /**
+   * Page Docker containers.
+   * Filtered, sorted and paged by Core for very large hosts. q matches name, image or ID; state filters (states counts every match by state); sort name, image, state or created; order asc or desc; limit 1–200 (default 50); offset.
+   * `GET /api/environments/{id}/containers/page` · requires any role.
+   */
+  pageDockerContainers(id: string, query?: Query): Promise<ContainerPage>;
+  /**
+   * Queue container creation.
+   * Supports optional image pull and startup. Credentials from a matching container registry are applied to the pull.
+   * `POST /api/environments/{id}/containers` · requires administrator.
+   */
+  queueContainerCreation(id: string, body: ContainerInput): Promise<Job>;
+  /**
+   * Read editable container definition.
+   * May contain secrets. Use returned revision for replacement.
+   * `GET /api/environments/{id}/containers/{container}/definition` · requires administrator.
+   */
+  readEditableContainerDefinition(id: string, container: string, query?: Query): Promise<ContainerDefinition>;
+  /**
+   * Queue container replacement.
+   * Requires current revision and confirm=true. Preserves unsupported settings and existing storage.
+   * `POST /api/environments/{id}/containers/{container}/replace` · requires administrator.
+   */
+  queueContainerReplacement(id: string, container: string, body: ContainerReplacement): Promise<Job>;
+  /**
+   * Run a container lifecycle action.
+   * remove requires administrator role and workspace removal setting.
+   * `POST /api/environments/{id}/containers/{container}/{action}` · requires operator or administrator.
+   */
+  runContainerLifecycleAction(id: string, container: string, action: string): Promise<OK>;
+  /**
+   * Read bounded container logs.
+   * Last 500 lines.
+   * `GET /api/environments/{id}/containers/{container}/logs` · requires operator or administrator.
+   */
+  readBoundedContainerLogs(id: string, container: string, query?: Query): Promise<Logs>;
+  /**
+   * Inspect a container.
+   * Raw Docker inspection; may contain secrets.
+   * `GET /api/environments/{id}/containers/{container}/inspect` · requires administrator.
+   */
+  inspectContainer(id: string, container: string, query?: Query): Promise<DockerObject>;
+  /**
+   * Queue a public-image pull.
+   * Despite the historical name, private images work too: credentials from a container registry matching the image host and environment are applied when the pull runs.
+   * `POST /api/environments/{id}/images/pull` · requires administrator.
+   */
+  queuePublicImagePull(id: string, body: ImagePull): Promise<Job>;
+  /**
+   * List local images.
+   * Newest first. containers counts the containers (running or not) using each image; dangling images have no tags.
+   * `GET /api/environments/{id}/images` · requires any role.
+   */
+  listLocalImages(id: string, query?: Query): Promise<LocalImage[]>;
+  /**
+   * Inspect an image.
+   * Raw Docker inspection; may contain build arguments or environment values baked into the image.
+   * `GET /api/environments/{id}/images/{image}/inspect` · requires administrator.
+   */
+  inspectImage(id: string, image: string, query?: Query): Promise<DockerObject>;
+  /**
+   * Read image layers.
+   * Build history, newest layer first. createdBy may contain build arguments.
+   * `GET /api/environments/{id}/images/{image}/history` · requires administrator.
+   */
+  readImageLayers(id: string, image: string, query?: Query): Promise<ImageLayer[]>;
+  /**
+   * Remove an image.
+   * Body optional. tag untags one reference of this image instead of removing it. Images used by containers or with several tags return 409 unless force is set.
+   * `DELETE /api/environments/{id}/images/{image}` · requires administrator.
+   */
+  removeImage(id: string, image: string, body: ImageRemoval): Promise<ImageRemovalResult[]>;
+  /**
+   * Queue an image prune.
+   * Body optional. Removes dangling images, or with all=true every image no container uses. The job reports reclaimed space.
+   * `POST /api/environments/{id}/images/prune` · requires administrator.
+   */
+  queueImagePrune(id: string, body: ImagePrune): Promise<Job>;
+  /**
+   * Check images for updates.
+   * Compares each tagged image's pulled digest with the digest its registry serves now (at most 100 tags), using matching registry credentials or anonymous access. Nothing is pulled. status is current, available, local or error.
+   * `POST /api/environments/{id}/images/updates` · requires operator or administrator.
+   */
+  checkImagesForUpdates(id: string): Promise<ImageUpdate[]>;
+  /**
+   * Read image update status.
+   * Settings of the scheduled check (the notification address is never returned), the latest result for every image containers use, automatic update policies and the last 50 events. state is current, available, local or error; outdated lists containers still running the old digest.
+   * `GET /api/image-updates` · requires any role.
+   */
+  readImageUpdateStatus(query?: Query): Promise<ImageUpdates>;
+  /**
+   * Save image update settings.
+   * Current version required. intervalMinutes 15–10080. notifyUrl (http or https) receives JSON with a text summary for newly found updates; it is encrypted and never listed. clearNotify removes it.
+   * `PUT /api/image-updates/settings` · requires administrator.
+   */
+  saveImageUpdateSettings(body: ImageUpdateSettingsInput): Promise<ImageUpdateSettings>;
+  /**
+   * Queue an image update check.
+   * Body optional. Checks one environment (environmentId) or all Docker environments. apply also queues automatic updates. Operators can use the on-demand per-environment check instead.
+   * `POST /api/image-updates/check` · requires administrator.
+   */
+  queueImageUpdateCheck(body?: ImageUpdateCheck): Promise<Job>;
+  /**
+   * Turn on automatic image updates.
+   * kind container (target is the container name, with environmentId) or stack (target is the saved stack ID; excluded lists services never updated automatically). Automatic updates run as you.
+   * `PUT /api/image-updates/policies` · requires administrator.
+   */
+  turnOnAutomaticImageUpdates(body: ImageUpdatePolicyInput): Promise<ID>;
+  /**
+   * Turn off automatic image updates.
+   * `DELETE /api/image-updates/policies/{id}` · requires administrator.
+   */
+  turnOffAutomaticImageUpdates(id: string): Promise<OK>;
+  /**
+   * Update with fresh images now.
+   * Pulls the images again and redeploys one container (with its current configuration) or stack (except excluded services).
+   * `POST /api/image-updates/apply` · requires administrator.
+   */
+  updateWithFreshImagesNow(body: ImageUpdateApply): Promise<Job>;
+  /**
+   * Read a Kubernetes cluster overview.
+   * Kubernetes environments only: version, nodes with capacity and readiness, namespaces and pod phases (first 2000 pods; truncated is set beyond). snapshotAt is set when an asynchronous agent answered from its last check-in.
+   * `GET /api/environments/{id}/kubernetes` · requires any role.
+   */
+  readKubernetesClusterOverview(id: string, query?: Query): Promise<KubernetesOverview>;
+  /**
+   * List kubeconfig contexts.
+   * Parses a kubeconfig and reports each context's cluster, server and authentication, with the reason a context cannot be imported (exec plugins, file paths, disabled verification).
+   * `POST /api/kubeconfig/contexts` · requires administrator.
+   */
+  listKubeconfigContexts(body: KubeconfigInput): Promise<KubeContext[]>;
+  /**
+   * Import a kubeconfig context.
+   * Creates a Kubernetes environment from one context (default: the current context) after the cluster answers with its credentials. Credentials are stored encrypted; the kubeconfig itself is not kept.
+   * `POST /api/kubeconfig/import` · requires administrator.
+   */
+  importKubeconfigContext(body: KubeconfigImport): Promise<Environment>;
+  /**
+   * Read engine host details.
+   * Hostname, OS/kernel, CPU/RAM, engine version, storage and logging drivers, root directory, plugins and host-management status.
+   * `GET /api/environments/{id}/host` · requires any role.
+   */
+  readEngineHostDetails(id: string, query?: Query): Promise<HostDetails>;
+  /**
+   * Enable or disable host management.
+   * Agent-managed servers only; disabled by default. The agent must also run with -host-root.
+   * `PUT /api/environments/{id}/host/settings` · requires administrator.
+   */
+  enableOrDisableHostManagement(id: string, body: HostSettings): Promise<HostSettings>;
+  /**
+   * List host PCI devices.
+   * Requires enabled host management.
+   * `GET /api/environments/{id}/host/devices` · requires administrator.
+   */
+  listHostPCIDevices(id: string, query?: Query): Promise<PCIDevice[]>;
+  /**
+   * List physical disks.
+   * Requires enabled host management. Loop, RAM, device-mapper and software RAID devices are excluded.
+   * `GET /api/environments/{id}/host/disks` · requires administrator.
+   */
+  listPhysicalDisks(id: string, query?: Query): Promise<Disk[]>;
+  /**
+   * Browse a host directory.
+   * Requires enabled host management. Read-only; at most 5000 entries.
+   * `GET /api/environments/{id}/host/files` · requires administrator.
+   */
+  browseHostDirectory(id: string, query?: Query): Promise<HostListing>;
+  /**
+   * Download a host file.
+   * Requires enabled host management. Regular files up to 8 MiB; content is base64. Audited.
+   * `GET /api/environments/{id}/host/files/content` · requires administrator.
+   */
+  downloadHostFile(id: string, query?: Query): Promise<HostFile>;
+  /**
+   * Read server monitoring status.
+   * Latest CPU, memory and disk sample, thresholds, active alerts and collection status per environment. Only agent-managed servers report metrics.
+   * `GET /api/monitoring` · requires any role.
+   */
+  readServerMonitoringStatus(query?: Query): Promise<MonitoredServer[]>;
+  /**
+   * Read historical server metrics.
+   * Query range: 1h, 6h, 24h (default), 7d or 30d. Percentages are averaged per bucket of about 300 per range.
+   * `GET /api/monitoring/history` · requires any role.
+   */
+  readHistoricalServerMetrics(query?: Query): Promise<MetricHistory>;
+  /**
+   * List threshold alerts.
+   * Active alerts first, then the latest resolved alerts; at most 200.
+   * `GET /api/monitoring/alerts` · requires any role.
+   */
+  listThresholdAlerts(query?: Query): Promise<MonitoringAlert[]>;
+  /**
+   * Read monitoring settings.
+   * `GET /api/monitoring/settings` · requires any role.
+   */
+  readMonitoringSettings(query?: Query): Promise<MonitoringSettings>;
+  /**
+   * Save monitoring settings.
+   * intervalSeconds 15–3600; retentionDays 1–365. Older samples and resolved alerts are pruned hourly.
+   * `PUT /api/monitoring/settings` · requires administrator.
+   */
+  saveMonitoringSettings(body: MonitoringSettings): Promise<MonitoringSettings>;
+  /**
+   * Save server alert thresholds.
+   * Percentages 1–100; each warning must be below its critical level.
+   * `PUT /api/monitoring/{id}/thresholds` · requires administrator.
+   */
+  saveServerAlertThresholds(id: string, body: Thresholds): Promise<Thresholds>;
+  /**
+   * List managed servers.
+   * `GET /api/agents` · requires any role.
+   */
+  listManagedServers(query?: Query): Promise<Agent[]>;
+  /**
+   * Update server name and tags.
+   * `PUT /api/agents/{id}` · requires administrator.
+   */
+  updateServerNameAndTags(id: string, body: AgentInput): Promise<OK>;
+  /**
+   * Revoke a server identity.
+   * Permanent; active requests are canceled.
+   * `POST /api/agents/{id}/revoke` · requires administrator.
+   */
+  revokeServerIdentity(id: string): Promise<OK>;
+  /**
+   * Wake an asynchronous server.
+   * Asks an asynchronous (Edge Async) server to stay connected after its next check-in; next is when that check-in is expected. Executions wake servers automatically.
+   * `POST /api/agents/{id}/wake` · requires operator or administrator.
+   */
+  wakeAsynchronousServer(id: string): Promise<AgentWake>;
+  /**
+   * List onboarding-key metadata.
+   * Never returns stored key material.
+   * `GET /api/agent-keys` · requires administrator.
+   */
+  listOnboardingKeyMetadata(query?: Query): Promise<AgentKey[]>;
+  /**
+   * Create an onboarding key.
+   * days 1–365; maxUses=0 means unlimited. Key is returned once.
+   * `POST /api/agent-keys` · requires administrator.
+   */
+  createOnboardingKey(body: AgentKeyInput): Promise<NewKey>;
+  /**
+   * Revoke an onboarding key.
+   * Enrolled servers remain enrolled.
+   * `DELETE /api/agent-keys/{id}` · requires administrator.
+   */
+  revokeOnboardingKey(id: string): Promise<OK>;
+  /**
+   * List saved Compose stacks.
+   * Definitions and saved environment may contain secrets.
+   * `GET /api/stacks` · requires administrator.
+   */
+  listSavedComposeStacks(query?: Query): Promise<Stack[]>;
+  /**
+   * Create or import a stack.
+   * import=true requires an existing project with the exact name. Saving does not deploy.
+   * `POST /api/stacks` · requires administrator.
+   */
+  createOrImportStack(body: StackInput): Promise<IDVersion>;
+  /**
+   * Update a Compose stack.
+   * Include current version when supplying configuration. Name/environment are immutable.
+   * `PUT /api/stacks/{id}` · requires administrator.
+   */
+  updateComposeStack(id: string, body: StackInput): Promise<IDVersion>;
+  /**
+   * Forget a Compose stack.
+   * Preserves running workloads and volumes.
+   * `DELETE /api/stacks/{id}` · requires administrator.
+   */
+  forgetComposeStack(id: string): Promise<OK>;
+  /**
+   * Queue a Compose action.
+   * Body is optional for older callers. services selects individual services for deploy/start/stop. down is always whole-project and preserves volumes.
+   * `POST /api/stacks/{id}/{action}` · requires administrator.
+   */
+  queueComposeAction(id: string, action: string, body?: StackRun): Promise<Job>;
+  /**
+   * Read stack services and health.
+   * Observed containers only; ignored services do not affect aggregate health.
+   * `GET /api/stacks/{id}/services` · requires administrator.
+   */
+  readStackServicesAndHealth(id: string, query?: Query): Promise<StackServices>;
+  /**
+   * Discover Compose projects.
+   * Uses engine Compose labels; excludes one-off containers.
+   * `GET /api/environments/{id}/compose-projects` · requires administrator.
+   */
+  discoverComposeProjects(id: string, query?: Query): Promise<ComposeProject[]>;
+  /**
+   * List shared stack values.
+   * Secret values are never returned.
+   * `GET /api/stack-values` · requires administrator.
+   */
+  listSharedStackValues(query?: Query): Promise<StackValue[]>;
+  /**
+   * Create or update a shared value.
+   * version=0 creates; updates require current version. Omit value to retain it; converting secret to plain requires a new value.
+   * `PUT /api/stack-values/{name}` · requires administrator.
+   */
+  createOrUpdateSharedValue(name: string, body: StackValueInput): Promise<Version>;
+  /**
+   * Delete a shared value.
+   * Accepted jobs retain resolved values; future submissions with unresolved bindings fail.
+   * `DELETE /api/stack-values/{name}` · requires administrator.
+   */
+  deleteSharedValue(name: string, body: Version): Promise<OK>;
+  /**
+   * List Git accounts.
+   * Credentials are omitted.
+   * `GET /api/git/accounts` · requires administrator.
+   */
+  listGitAccounts(query?: Query): Promise<GitAccount[]>;
+  /**
+   * Create a Git account.
+   * HTTPS server address; optional token and custom CA.
+   * `POST /api/git/accounts` · requires administrator.
+   */
+  createGitAccount(body: GitAccountInput): Promise<ID>;
+  /**
+   * Update a Git account.
+   * Omit token/ca to retain; empty string clears.
+   * `PUT /api/git/accounts/{id}` · requires administrator.
+   */
+  updateGitAccount(id: string, body: GitAccountInput): Promise<ID>;
+  /**
+   * Delete a Git account.
+   * Referenced accounts cannot be deleted.
+   * `DELETE /api/git/accounts/{id}` · requires administrator.
+   */
+  deleteGitAccount(id: string): Promise<OK>;
+  /**
+   * List Git repositories.
+   * `GET /api/git/repositories` · requires administrator.
+   */
+  listGitRepositories(query?: Query): Promise<Repository[]>;
+  /**
+   * Create a Git repository.
+   * `POST /api/git/repositories` · requires administrator.
+   */
+  createGitRepository(body: Repository): Promise<ID>;
+  /**
+   * Update a Git repository.
+   * Current version required. Saving clears its previous snapshot.
+   * `PUT /api/git/repositories/{id}` · requires administrator.
+   */
+  updateGitRepository(id: string, body: Repository): Promise<ID>;
+  /**
+   * Delete a Git repository.
+   * `DELETE /api/git/repositories/{id}` · requires administrator.
+   */
+  deleteGitRepository(id: string): Promise<OK>;
+  /**
+   * Read a fetched Compose snapshot.
+   * May contain secrets.
+   * `GET /api/git/repositories/{id}/snapshot` · requires administrator.
+   */
+  readFetchedComposeSnapshot(id: string, query?: Query): Promise<GitSnapshot>;
+  /**
+   * Rotate a Git webhook secret.
+   * Returned once; invalidates the previous secret.
+   * `POST /api/git/repositories/{id}/webhook-secret` · requires administrator.
+   */
+  rotateGitWebhookSecret(id: string): Promise<Secret>;
+  /**
+   * Queue Git sync or deployment.
+   * Resolves the current repository into an immutable accepted snapshot; no automatic retries.
+   * `POST /api/git/repositories/{id}/{action}` · requires administrator.
+   */
+  queueGitSyncOrDeployment(id: string, action: string): Promise<Job>;
+  /**
+   * List checkouts.
+   * Git repositories checked out on agent-managed servers, with their scripts, variables (secrets included), last commit and sync time.
+   * `GET /api/checkouts` · requires administrator.
+   */
+  listCheckouts(query?: Query): Promise<Checkout[]>;
+  /**
+   * Create a checkout.
+   * name is the directory under the agent's -checkouts directory. environmentId must be a server running the agent. Scripts up to 64 KiB; up to 64 variables (not WMI_*). Saving does not clone.
+   * `POST /api/checkouts` · requires administrator.
+   */
+  createCheckout(body: CheckoutInput): Promise<IDVersion>;
+  /**
+   * Update a checkout.
+   * Current version required. Changing the name or server leaves the old copy in place and clones afresh on the next pull.
+   * `PUT /api/checkouts/{id}` · requires administrator.
+   */
+  updateCheckout(id: string, body: CheckoutInput): Promise<IDVersion>;
+  /**
+   * Delete a checkout.
+   * Files stay on the server; queue remove first to delete them.
+   * `DELETE /api/checkouts/{id}` · requires administrator.
+   */
+  deleteCheckout(id: string): Promise<OK>;
+  /**
+   * Queue a checkout operation.
+   * pull fetches the repository's branch or pinned commit in Core, sends it to the server and runs the on-clone script the first time or the on-pull script after. run runs command (or the saved command) in the checkout. remove deletes the checkout from the server. Scripts run as the agent's user.
+   * `POST /api/checkouts/{id}/{action}` · requires administrator.
+   */
+  queueCheckoutOperation(id: string, action: string, body?: CheckoutRun): Promise<Job>;
+  /**
+   * List Actions.
+   * Scripts are omitted; includes each Action's latest run.
+   * `GET /api/actions` · requires administrator.
+   */
+  listActions(query?: Query): Promise<ActionSummary[]>;
+  /**
+   * Read the Actions runtime.
+   * TypeScript declarations for the authenticated wmi client and the Deno version on Core (empty when unavailable).
+   * `GET /api/actions/runtime` · requires administrator.
+   */
+  readActionsRuntime(query?: Query): Promise<ActionRuntime>;
+  /**
+   * Create an Action.
+   * TypeScript run with Deno. Script up to 256 KiB; default arguments up to 16 KiB.
+   * `POST /api/actions` · requires administrator.
+   */
+  createAction(body: ActionInput): Promise<Action>;
+  /**
+   * Read an Action.
+   * Scripts are encrypted at rest and may contain secrets.
+   * `GET /api/actions/{id}` · requires administrator.
+   */
+  readAction(id: string, query?: Query): Promise<Action>;
+  /**
+   * Update an Action.
+   * Current version required.
+   * `PUT /api/actions/{id}` · requires administrator.
+   */
+  updateAction(id: string, body: ActionInput): Promise<Action>;
+  /**
+   * Delete an Action.
+   * Current version required. Run history remains in Executions.
+   * `DELETE /api/actions/{id}` · requires administrator.
+   */
+  deleteAction(id: string, body: Version): Promise<OK>;
+  /**
+   * Run an Action.
+   * Current version required. Supplied arguments override defaults. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel.
+   * `POST /api/actions/{id}/run` · requires administrator.
+   */
+  runAction(id: string, body: ActionRun): Promise<Job>;
+  /**
+   * List Action runs.
+   * Latest 50 runs; read output through GET /api/jobs/{id}.
+   * `GET /api/actions/{id}/runs` · requires administrator.
+   */
+  listActionRuns(id: string, query?: Query): Promise<ActionRunSummary[]>;
+  /**
+   * List terminals.
+   * Open and recently ended sessions from every administrator. Sessions live in Core's memory: they survive browser disconnects but end when Core restarts.
+   * `GET /api/terminals` · requires administrator.
+   */
+  listTerminals(query?: Query): Promise<TerminalSession[]>;
+  /**
+   * Open a terminal.
+   * target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. At most 32 open terminals, 8 per environment.
+   * `POST /api/terminals` · requires administrator.
+   */
+  openTerminal(body: TerminalInput): Promise<TerminalSession>;
+  /**
+   * Read terminal settings.
+   * `GET /api/terminals/settings` · requires administrator.
+   */
+  readTerminalSettings(query?: Query): Promise<TerminalSettings>;
+  /**
+   * Save terminal settings.
+   * Disabling server or container terminals also closes the open ones. idleMinutes 5–10080 applies to sessions nobody is attached to.
+   * `PUT /api/terminals/settings` · requires administrator.
+   */
+  saveTerminalSettings(body: TerminalSettings): Promise<TerminalSettings>;
+  /**
+   * Read a terminal.
+   * `GET /api/terminals/{id}` · requires administrator.
+   */
+  readTerminal(id: string, query?: Query): Promise<TerminalSession>;
+  /**
+   * Close a terminal.
+   * Hangs up the shell and disconnects attached viewers.
+   * `DELETE /api/terminals/{id}` · requires administrator.
+   */
+  closeTerminal(id: string): Promise<OK>;
+  /**
+   * Run a command in a terminal.
+   * Runs one command line in the session's shell (POSIX sh syntax) and returns its output and exit status, waiting up to timeoutSeconds (1–600, default 60). On timeout the command keeps running. One command at a time per terminal.
+   * `POST /api/terminals/{id}/execute` · requires administrator.
+   */
+  runCommandInTerminal(id: string, body: TerminalCommand): Promise<TerminalResult>;
+  /**
+   * List container registries.
+   * Passwords, tokens and CA certificates are never returned; secretFile shows only the path on Core.
+   * `GET /api/registries` · requires administrator.
+   */
+  listContainerRegistries(query?: Query): Promise<ContainerRegistry[]>;
+  /**
+   * Create a container registry.
+   * provider dockerhub, ghcr, quay, gitlab, google, azure, ecr or custom. Give secret (stored encrypted) or secretFile (read on Core when used). environmentIds limits the registry to those environments; empty applies everywhere. One registry per address and environment.
+   * `POST /api/registries` · requires administrator.
+   */
+  createContainerRegistry(body: ContainerRegistryInput): Promise<ContainerRegistry>;
+  /**
+   * Update a container registry.
+   * Current version required. Omit secret or ca to keep them; an empty ca removes it. Send secretFile again to keep a file-based secret.
+   * `PUT /api/registries/{id}` · requires administrator.
+   */
+  updateContainerRegistry(id: string, body: ContainerRegistryInput): Promise<ContainerRegistry>;
+  /**
+   * Delete a container registry.
+   * Current version required. Later pulls of matching images go without credentials.
+   * `DELETE /api/registries/{id}` · requires administrator.
+   */
+  deleteContainerRegistry(id: string, body: Version): Promise<OK>;
+  /**
+   * Test a container registry.
+   * Signs in to the registry API from Core with the stored credentials; returns 502 with the reason when sign-in fails.
+   * `POST /api/registries/{id}/test` · requires administrator.
+   */
+  testContainerRegistry(id: string): Promise<RegistryMessage>;
+  /**
+   * List registry repositories.
+   * Uses the registry catalog, the Docker Hub account or Amazon ECR. Registries that do not list repositories return browsable=false; read tags for a known repository instead.
+   * `GET /api/registries/{id}/repositories` · requires administrator.
+   */
+  listRegistryRepositories(id: string, query?: Query): Promise<RegistryRepositories>;
+  /**
+   * List repository tags.
+   * Query repository=team/app. image is the reference to pull. At most 10 pages of 1000 tags.
+   * `GET /api/registries/{id}/tags` · requires administrator.
+   */
+  listRepositoryTags(id: string, query?: Query): Promise<RegistryTags>;
+  /**
+   * List Procedures.
+   * `GET /api/procedures` · requires administrator.
+   */
+  listProcedures(query?: Query): Promise<Procedure[]>;
+  /**
+   * List Procedure targets.
+   * `GET /api/procedures/targets` · requires administrator.
+   */
+  listProcedureTargets(query?: Query): Promise<ProcedureTarget[]>;
+  /**
+   * Create a Procedure.
+   * Stages run sequentially; steps in a stage run in parallel.
+   * `POST /api/procedures` · requires administrator.
+   */
+  createProcedure(body: Procedure): Promise<Procedure>;
+  /**
+   * Update a Procedure.
+   * Current version required.
+   * `PUT /api/procedures/{id}` · requires administrator.
+   */
+  updateProcedure(id: string, body: Procedure): Promise<Procedure>;
+  /**
+   * Delete a Procedure.
+   * Current version required.
+   * `DELETE /api/procedures/{id}` · requires administrator.
+   */
+  deleteProcedure(id: string, body: Version): Promise<OK>;
+  /**
+   * Queue a Procedure.
+   * Current version required. Resolves immutable target snapshots at submission.
+   * `POST /api/procedures/{id}/run` · requires administrator.
+   */
+  queueProcedure(id: string, body: Version): Promise<Job>;
+  /**
+   * Rotate a Procedure webhook secret.
+   * Returned once.
+   * `POST /api/procedures/{id}/webhook-secret` · requires administrator.
+   */
+  rotateProcedureWebhookSecret(id: string): Promise<Secret>;
+  /**
+   * Read Procedure child executions.
+   * id is the parent job ID.
+   * `GET /api/procedures/runs/{id}/children` · requires administrator.
+   */
+  readProcedureChildExecutions(id: string, query?: Query): Promise<Job[]>;
+  /**
+   * List schedules.
+   * `GET /api/schedules` · requires administrator.
+   */
+  listSchedules(query?: Query): Promise<Schedule[]>;
+  /**
+   * Create a schedule.
+   * Five-field cron; IANA timezone; missedPolicy skip or once.
+   * `POST /api/schedules` · requires administrator.
+   */
+  createSchedule(body: ScheduleInput): Promise<IDVersion>;
+  /**
+   * Update a schedule.
+   * Current version required. Saving resets the next-run cursor.
+   * `PUT /api/schedules/{id}` · requires administrator.
+   */
+  updateSchedule(id: string, body: ScheduleInput): Promise<IDVersion>;
+  /**
+   * Delete a schedule.
+   * Current version required.
+   * `DELETE /api/schedules/{id}` · requires administrator.
+   */
+  deleteSchedule(id: string, body: Version): Promise<OK>;
+  /**
+   * Preview schedule occurrences.
+   * Returns the next five occurrences.
+   * `POST /api/schedules/preview` · requires administrator.
+   */
+  previewScheduleOccurrences(body: SchedulePreview): Promise<Timestamp[]>;
+  /**
+   * Read schedule history.
+   * Latest 100 recorded occurrences.
+   * `GET /api/schedules/{id}/history` · requires administrator.
+   */
+  readScheduleHistory(id: string, query?: Query): Promise<Occurrence[]>;
+  /**
+   * List executions.
+   * Newest first, 50 per page; nextCursor=0 ends pagination.
+   * `GET /api/jobs` · requires administrator.
+   */
+  listExecutions(query?: Query): Promise<JobPage>;
+  /**
+   * Read an execution and output.
+   * Output is bounded and may contain workload secrets.
+   * `GET /api/jobs/{id}` · requires administrator.
+   */
+  readExecutionAndOutput(id: string, query?: Query): Promise<Job>;
+  /**
+   * Cancel an execution.
+   * Running work receives a cancellation request; terminal jobs return 409.
+   * `POST /api/jobs/{id}/cancel` · requires administrator.
+   */
+  cancelExecution(id: string): Promise<Job>;
+  /**
+   * Read execution settings.
+   * `GET /api/jobs/settings` · requires administrator.
+   */
+  readExecutionSettings(query?: Query): Promise<JobSettings>;
+  /**
+   * Save execution settings.
+   * concurrency 1–4; timeoutMinutes 1–120. Pausing prevents new dispatch.
+   * `PUT /api/jobs/settings` · requires administrator.
+   */
+  saveExecutionSettings(body: JobSettings): Promise<JobSettings>;
+  /**
+   * Read workspace settings.
+   * `GET /api/settings` · requires any role.
+   */
+  readWorkspaceSettings(query?: Query): Promise<Settings>;
+  /**
+   * Save workspace settings.
+   * refreshSeconds 5–300.
+   * `PUT /api/settings` · requires administrator.
+   */
+  saveWorkspaceSettings(body: Settings): Promise<Settings>;
+  /**
+   * Read activity history.
+   * Newest first, 200 per page. before=<id> continues after the last entry shown.
+   * `GET /api/audit` · requires administrator.
+   */
+  readActivityHistory(query?: Query): Promise<AuditEvent[]>;
+  /**
+   * List resources.
+   * The catalog of environments, stacks, repositories, resource syncs, GitOps automations, procedures, Actions, schedules, registries and Git webhooks with their tags, descriptions and quick links. Viewers and operators see environments only. Filter with kind, tag and q (name, context, description, tags, links); sort name, kind or context; order asc or desc; limit 1–500 (default 50); offset. kinds counts matches per kind; tags lists every tag in use.
+   * `GET /api/resources` · requires any role.
+   */
+  listResources(query?: Query): Promise<ResourcePage>;
+  /**
+   * Update resource details.
+   * Replaces the description (500 characters), tags (20 of 40 characters) and quick links (10 http or https addresses). Environment tags are the same tags servers and onboarding keys use.
+   * `PUT /api/resources/{kind}/{id}` · requires administrator.
+   */
+  updateResourceDetails(kind: string, id: string, body: ResourceDetails): Promise<ResourceDetails>;
+  /**
+   * Search the workspace.
+   * q of 2–100 characters. Matches resources by name, context, description, tags and links, Compose services by name or image (administrators), and containers by name or image across Docker environments (4 second deadline; slow engines are listed in unreachable). Up to 20 matches per group.
+   * `GET /api/search` · requires any role.
+   */
+  searchWorkspace(query?: Query): Promise<SearchResults>;
+  /**
+   * Read the dashboard summary.
+   * Environment, server and open alert counts for everyone. Administrators also get executions (running, queued; failed and succeeded in the last 24 hours), GitOps automations failing or waiting, enabled schedules with failed or blocked runs in the last 24 hours, and servers whose certificates expire within 14 days.
+   * `GET /api/summary` · requires any role.
+   */
+  readDashboardSummary(query?: Query): Promise<Summary>;
+  /**
+   * Download the OpenAPI specification.
+   * OpenAPI 3.1.0 contract for this checkout's management HTTP API. Agent transport and signed provider webhooks are separate protocols documented in AGENT-SETUP.md, GIT.md and PROCEDURES.md.
+   * `GET /api/openapi.json` · requires any role.
+   */
+  downloadOpenAPISpecification(query?: Query): Promise<OpenAPI>;
+}
+
+/** name: [method, path, path parameters, has body] */
+export const routes: Record<keyof Operations, [string, string, string[], boolean]> = {
+  applyReviewedResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/apply",["id"],true],
+  browseHostDirectory: ["GET","/api/environments/{id}/host/files",["id"],false],
+  cancelExecution: ["POST","/api/jobs/{id}/cancel",["id"],false],
+  checkImagesForUpdates: ["POST","/api/environments/{id}/images/updates",["id"],false],
+  closeTerminal: ["DELETE","/api/terminals/{id}",["id"],false],
+  createAction: ["POST","/api/actions",[],true],
+  createCheckout: ["POST","/api/checkouts",[],true],
+  createContainerRegistry: ["POST","/api/registries",[],true],
+  createEnvironment: ["POST","/api/environments",[],true],
+  createGitAccount: ["POST","/api/git/accounts",[],true],
+  createGitRepository: ["POST","/api/git/repositories",[],true],
+  createGitWebhookTrigger: ["POST","/api/webhooks",[],true],
+  createOnboardingKey: ["POST","/api/agent-keys",[],true],
+  createOrImportStack: ["POST","/api/stacks",[],true],
+  createOrUpdateSharedValue: ["PUT","/api/stack-values/{name}",["name"],true],
+  createProcedure: ["POST","/api/procedures",[],true],
+  createResourceSync: ["POST","/api/gitops/syncs",[],true],
+  createSchedule: ["POST","/api/schedules",[],true],
+  deleteAction: ["DELETE","/api/actions/{id}",["id"],true],
+  deleteCheckout: ["DELETE","/api/checkouts/{id}",["id"],false],
+  deleteContainerRegistry: ["DELETE","/api/registries/{id}",["id"],true],
+  deleteGitAccount: ["DELETE","/api/git/accounts/{id}",["id"],false],
+  deleteGitOpsAutomation: ["DELETE","/api/gitops/automations/{kind}/{id}",["kind","id"],true],
+  deleteGitRepository: ["DELETE","/api/git/repositories/{id}",["id"],false],
+  deleteGitWebhookTrigger: ["DELETE","/api/webhooks/{id}",["id"],true],
+  deleteProcedure: ["DELETE","/api/procedures/{id}",["id"],true],
+  deleteResourceSync: ["DELETE","/api/gitops/syncs/{id}",["id"],false],
+  deleteSchedule: ["DELETE","/api/schedules/{id}",["id"],true],
+  deleteSharedValue: ["DELETE","/api/stack-values/{name}",["name"],true],
+  discoverComposeProjects: ["GET","/api/environments/{id}/compose-projects",["id"],false],
+  downloadHostFile: ["GET","/api/environments/{id}/host/files/content",["id"],false],
+  downloadOpenAPISpecification: ["GET","/api/openapi.json",[],false],
+  enableOrDisableHostManagement: ["PUT","/api/environments/{id}/host/settings",["id"],true],
+  exportDeclarativeConfiguration: ["GET","/api/gitops/export",[],false],
+  forgetComposeStack: ["DELETE","/api/stacks/{id}",["id"],false],
+  forgetEnvironment: ["DELETE","/api/environments/{id}",["id"],false],
+  importKubeconfigContext: ["POST","/api/kubeconfig/import",[],true],
+  inspectContainer: ["GET","/api/environments/{id}/containers/{container}/inspect",["id","container"],false],
+  inspectImage: ["GET","/api/environments/{id}/images/{image}/inspect",["id","image"],false],
+  listActionRuns: ["GET","/api/actions/{id}/runs",["id"],false],
+  listActions: ["GET","/api/actions",[],false],
+  listCheckouts: ["GET","/api/checkouts",[],false],
+  listContainerRegistries: ["GET","/api/registries",[],false],
+  listDockerContainers: ["GET","/api/environments/{id}/containers",["id"],false],
+  listEnvironments: ["GET","/api/environments",[],false],
+  listExecutions: ["GET","/api/jobs",[],false],
+  listGitAccounts: ["GET","/api/git/accounts",[],false],
+  listGitOpsAutomation: ["GET","/api/gitops/automations",[],false],
+  listGitRepositories: ["GET","/api/git/repositories",[],false],
+  listGitWebhookTriggers: ["GET","/api/webhooks",[],false],
+  listHostPCIDevices: ["GET","/api/environments/{id}/host/devices",["id"],false],
+  listKubeconfigContexts: ["POST","/api/kubeconfig/contexts",[],true],
+  listLocalImages: ["GET","/api/environments/{id}/images",["id"],false],
+  listManagedServers: ["GET","/api/agents",[],false],
+  listOnboardingKeyMetadata: ["GET","/api/agent-keys",[],false],
+  listPhysicalDisks: ["GET","/api/environments/{id}/host/disks",["id"],false],
+  listProcedureTargets: ["GET","/api/procedures/targets",[],false],
+  listProcedures: ["GET","/api/procedures",[],false],
+  listRegistryRepositories: ["GET","/api/registries/{id}/repositories",["id"],false],
+  listRepositoryTags: ["GET","/api/registries/{id}/tags",["id"],false],
+  listResourceSyncs: ["GET","/api/gitops/syncs",[],false],
+  listResources: ["GET","/api/resources",[],false],
+  listSavedComposeStacks: ["GET","/api/stacks",[],false],
+  listSchedules: ["GET","/api/schedules",[],false],
+  listSharedStackValues: ["GET","/api/stack-values",[],false],
+  listTerminals: ["GET","/api/terminals",[],false],
+  listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
+  openTerminal: ["POST","/api/terminals",[],true],
+  pageDockerContainers: ["GET","/api/environments/{id}/containers/page",["id"],false],
+  previewScheduleOccurrences: ["POST","/api/schedules/preview",[],true],
+  queueCheckoutOperation: ["POST","/api/checkouts/{id}/{action}",["id","action"],true],
+  queueComposeAction: ["POST","/api/stacks/{id}/{action}",["id","action"],true],
+  queueContainerCreation: ["POST","/api/environments/{id}/containers",["id"],true],
+  queueContainerReplacement: ["POST","/api/environments/{id}/containers/{container}/replace",["id","container"],true],
+  queueGitSyncOrDeployment: ["POST","/api/git/repositories/{id}/{action}",["id","action"],false],
+  queueImagePrune: ["POST","/api/environments/{id}/images/prune",["id"],true],
+  queueImageUpdateCheck: ["POST","/api/image-updates/check",[],true],
+  queueProcedure: ["POST","/api/procedures/{id}/run",["id"],true],
+  queuePublicImagePull: ["POST","/api/environments/{id}/images/pull",["id"],true],
+  queueResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/refresh",["id"],false],
+  readAction: ["GET","/api/actions/{id}",["id"],false],
+  readActionsRuntime: ["GET","/api/actions/runtime",[],false],
+  readActivityHistory: ["GET","/api/audit",[],false],
+  readBoundedContainerLogs: ["GET","/api/environments/{id}/containers/{container}/logs",["id","container"],false],
+  readCurrentIdentity: ["GET","/api/me",[],false],
+  readDashboardSummary: ["GET","/api/summary",[],false],
+  readDockerEngineHealth: ["GET","/api/environments/{id}/health",["id"],false],
+  readEditableContainerDefinition: ["GET","/api/environments/{id}/containers/{container}/definition",["id","container"],false],
+  readEngineHostDetails: ["GET","/api/environments/{id}/host",["id"],false],
+  readExecutionAndOutput: ["GET","/api/jobs/{id}",["id"],false],
+  readExecutionSettings: ["GET","/api/jobs/settings",[],false],
+  readFetchedComposeSnapshot: ["GET","/api/git/repositories/{id}/snapshot",["id"],false],
+  readHistoricalServerMetrics: ["GET","/api/monitoring/history",[],false],
+  readImageLayers: ["GET","/api/environments/{id}/images/{image}/history",["id","image"],false],
+  readImageUpdateStatus: ["GET","/api/image-updates",[],false],
+  readKubernetesClusterOverview: ["GET","/api/environments/{id}/kubernetes",["id"],false],
+  readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
+  readProcedureChildExecutions: ["GET","/api/procedures/runs/{id}/children",["id"],false],
+  readResourceSyncPlan: ["GET","/api/gitops/syncs/{id}/plan",["id"],false],
+  readScheduleHistory: ["GET","/api/schedules/{id}/history",["id"],false],
+  readServerMonitoringStatus: ["GET","/api/monitoring",[],false],
+  readStackServicesAndHealth: ["GET","/api/stacks/{id}/services",["id"],false],
+  readTerminal: ["GET","/api/terminals/{id}",["id"],false],
+  readTerminalSettings: ["GET","/api/terminals/settings",[],false],
+  readWebhookDeliveries: ["GET","/api/webhooks/{id}/deliveries",["id"],false],
+  readWorkspaceSettings: ["GET","/api/settings",[],false],
+  removeImage: ["DELETE","/api/environments/{id}/images/{image}",["id","image"],true],
+  revokeOnboardingKey: ["DELETE","/api/agent-keys/{id}",["id"],false],
+  revokeServerIdentity: ["POST","/api/agents/{id}/revoke",["id"],false],
+  rotateGitWebhookSecret: ["POST","/api/git/repositories/{id}/webhook-secret",["id"],false],
+  rotateProcedureWebhookSecret: ["POST","/api/procedures/{id}/webhook-secret",["id"],false],
+  rotateWebhookSecret: ["POST","/api/webhooks/{id}/secret",["id"],true],
+  runAction: ["POST","/api/actions/{id}/run",["id"],true],
+  runCommandInTerminal: ["POST","/api/terminals/{id}/execute",["id"],true],
+  runContainerLifecycleAction: ["POST","/api/environments/{id}/containers/{container}/{action}",["id","container","action"],false],
+  runGitOpsAutomationNow: ["POST","/api/gitops/automations/{kind}/{id}/run",["kind","id"],false],
+  saveExecutionSettings: ["PUT","/api/jobs/settings",[],true],
+  saveGitOpsAutomation: ["PUT","/api/gitops/automations/{kind}/{id}",["kind","id"],true],
+  saveImageUpdateSettings: ["PUT","/api/image-updates/settings",[],true],
+  saveMonitoringSettings: ["PUT","/api/monitoring/settings",[],true],
+  saveServerAlertThresholds: ["PUT","/api/monitoring/{id}/thresholds",["id"],true],
+  saveTerminalSettings: ["PUT","/api/terminals/settings",[],true],
+  saveWorkspaceSettings: ["PUT","/api/settings",[],true],
+  searchWorkspace: ["GET","/api/search",[],false],
+  testContainerRegistry: ["POST","/api/registries/{id}/test",["id"],false],
+  turnOffAutomaticImageUpdates: ["DELETE","/api/image-updates/policies/{id}",["id"],false],
+  turnOnAutomaticImageUpdates: ["PUT","/api/image-updates/policies",[],true],
+  updateAction: ["PUT","/api/actions/{id}",["id"],true],
+  updateCheckout: ["PUT","/api/checkouts/{id}",["id"],true],
+  updateComposeStack: ["PUT","/api/stacks/{id}",["id"],true],
+  updateContainerRegistry: ["PUT","/api/registries/{id}",["id"],true],
+  updateEnvironment: ["PUT","/api/environments/{id}",["id"],true],
+  updateGitAccount: ["PUT","/api/git/accounts/{id}",["id"],true],
+  updateGitRepository: ["PUT","/api/git/repositories/{id}",["id"],true],
+  updateGitWebhookTrigger: ["PUT","/api/webhooks/{id}",["id"],true],
+  updateProcedure: ["PUT","/api/procedures/{id}",["id"],true],
+  updateResourceDetails: ["PUT","/api/resources/{kind}/{id}",["kind","id"],true],
+  updateResourceSync: ["PUT","/api/gitops/syncs/{id}",["id"],true],
+  updateSchedule: ["PUT","/api/schedules/{id}",["id"],true],
+  updateServerNameAndTags: ["PUT","/api/agents/{id}",["id"],true],
+  updateWithFreshImagesNow: ["POST","/api/image-updates/apply",[],true],
+  wakeAsynchronousServer: ["POST","/api/agents/{id}/wake",["id"],false],
+};

@@ -95,14 +95,20 @@ Any API operation:
   ops <operation>             Describe one operation
   call <operation> [path parameters...] [-d JSON|@file|-] [-q key=value]... [--wait]
 
+Migration (writes Resource Sync TOML to review and apply; changes nothing):
+  import komodo <file.toml>... [--map server=environment]... [--out FILE]
+  import portainer --url URL [--ca FILE] [--map environment=environment]... [--out FILE]
+                              Reads stacks with the token in WMI_PORTAINER_TOKEN
+
 Administration (runs on Core with database access):
   admin reset-password <username> [--password-stdin] [--remove-mfa]
   admin promote <username>    Make a user an active administrator
 
 List commands accept --json. Commands that queue an execution wait for it and
 stream its output unless --detach is given; the exit status is 0 only when it
-succeeds. Environment: WMI_URL, WMI_API_KEY, WMI_CA_FILE, WMI_CONFIG; admin
-commands use DATABASE_URL or DATABASE_PASSWORD_FILE and DATABASE_HOST.
+succeeds. Environment: WMI_URL, WMI_API_KEY, WMI_CA_FILE, WMI_CONFIG,
+WMI_PORTAINER_TOKEN; admin commands use DATABASE_URL or DATABASE_PASSWORD_FILE
+and DATABASE_HOST.
 `
 
 // Run executes one command and returns the process exit status.
@@ -147,6 +153,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.exec(ctx, args[1:])
 	case "admin":
 		err = c.admin(ctx, args[1:])
+	case "import":
+		err = c.importer(ctx, args[1:])
 	default:
 		err = usageError("unknown command " + args[0] + "; run wmi help")
 	}

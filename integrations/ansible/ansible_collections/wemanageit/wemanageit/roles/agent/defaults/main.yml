@@ -1,0 +1,30 @@
+---
+# Core's HTTPS address (required), such as https://manage.example.org.
+wemanageit_agent_core: ""
+# The server's unique name in WeManageIt.
+wemanageit_agent_name: "{{ inventory_hostname }}"
+# An onboarding key from Servers → Create onboarding key. Keep it in Ansible
+# Vault. Only used until the server has enrolled.
+wemanageit_agent_enrollment_key: ""
+# The agent binary: copy a file from the controller, or download a URL
+# (with an optional sha256:… checksum).
+wemanageit_agent_binary_src: ""
+wemanageit_agent_binary_url: ""
+wemanageit_agent_binary_checksum: ""
+# PEM CA for Core's certificate, when it is not publicly trusted.
+wemanageit_agent_core_ca: ""
+# Optional capabilities (see docs/AGENT-SETUP.md).
+wemanageit_agent_terminal: false # host shells; lifts the unit sandbox
+wemanageit_agent_host_root: "" # such as / for host management
+wemanageit_agent_checkouts: "" # such as /var/lib/wemanageit-agent/checkouts
+wemanageit_agent_checkouts_writable_paths: [] # extra ReadWritePaths for checkout scripts
+wemanageit_agent_async: false
+wemanageit_agent_checkin: 5m
+wemanageit_agent_socket: /var/run/docker.sock
+# Manage the systemd service and wait for enrolment.
+wemanageit_agent_manage_service: true
+wemanageit_agent_enrolment_timeout: 120
+# Remove the onboarding key from the host once enrolled.
+wemanageit_agent_remove_enrollment_key: true
+# Prefix for every installed path; for tests and image builds.
+wemanageit_agent_root: ""

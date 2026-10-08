@@ -231,6 +231,26 @@ WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, p
 - Fixed while verifying: the automation summary rendered in link colour.
 - Not verified: real providers over long periods, real Docker redeploys and drift, windows across daylight-saving transitions in production, and several Core replicas. These are tracked as GA-LIVE.
 
+## Client libraries / integrations — 2026-10-08
+
+- Built on `feature/image-update-monitoring`. Checks that passed against PostgreSQL 18.1 on Windows:
+  - the complete Go suite, `go vet ./...` and gofmt, including `TestClientsFresh`, `internal/migrate` and the `wmi import` test;
+  - OpenAPI freshness (180 operations).
+- TypeScript client: `npm test` passed (5 mock-server tests). `test/live.mjs` passed against a Windows Core, covering identity, environments, stacks, resources, search, an execution and errors.
+- Rust client: the Windows GNU toolchain could not link `windows-sys` without an assembler, so it was built and tested in WSL Ubuntu, with Zig as the C compiler and linker and the `rustls` feature. Unit, mock-server and documentation tests passed, and `examples/live.rs` passed against a Linux Core. The default `native-tls` build was not compiled here; CI builds it.
+- Terraform provider (Terraform 1.16.5): `TestAcceptance` passed against a Windows Core. It covered:
+  - apply, then a plan with no changes;
+  - an update in place (stack version 2, new tags);
+  - recreating a stack deleted outside Terraform;
+  - import, then a plan with no changes, and destroy leaving nothing behind.
+- Ansible collection (ansible-core 2.13, Python 3.8, WSL): `modules.yml` passed against a Linux Core on portable PostgreSQL 16. It covered:
+  - idempotent environments and stacks, check mode without changes, tag and definition updates;
+  - an awaited execution, clear errors with status, and removal.
+
+  `role.yml` rendered the agent role into a scratch root with the expected files, options and modes, and a second run reported no changes. Syntax checks and `ansible-doc` passed for every module.
+- The firewall blocked WSL from reaching a Windows-hosted Core, so the WSL runs used their own Linux build of Core.
+- Not verified: published packages, real engines and agent hosts under Terraform and Ansible, and real Komodo and Portainer migrations. These are tracked as CLIENT-LIVE.
+
 ## Docker image update monitoring — 2026-10-08
 
 - Built on `feature/repository-resources` (after !17–!23 and the checkouts branch). Checks that passed against PostgreSQL 18.1 on Windows:
