@@ -40,6 +40,7 @@ export type Disk = { model: string; name: string; partitions: ({ name: string; s
 export type DockerContainer = { Id: string; Image: string; Names: string[]; State: string; Status: string; };
 export type DockerNetwork = { attachable: boolean; containers: ({ id: string; ipv4: string; ipv6: string; mac: string; name: string; })[] | null; created: string; driver: string; id: string; internal: boolean; ipv6: boolean; labels: Record<string, string> | null; name: string; options: Record<string, string> | null; predefined: boolean; scope: string; subnets: ({ gateway: string; ipRange: string; subnet: string; })[] | null; };
 export type DockerObject = Record<string, unknown>;
+export type DockerVolume = { anonymous: boolean; containers: ({ id: string; name: string; readOnly: boolean; state: string; target: string; })[] | null; created: string; driver: string; labels: Record<string, string> | null; mountpoint: string; name: string; options: Record<string, string> | null; scope: string; size: number; };
 export type Environment = { connection: { asleep: boolean; checkinSeconds: number; lastSeen: string; mode: string; snapshotAt: string | null; } | null; endpoint: string; hasTLS: boolean; id: string; kind: string; name: string; tags: string[] | null; };
 export type EnvironmentInput = { endpoint?: string; kind?: string; name?: string; tags?: string[] | null; tls?: { ca?: string; certificate?: string; key?: string; token?: string; } | null; };
 export type Error = { error: string; };
@@ -141,6 +142,10 @@ export type Timestamp = string;
 export type URL = { url: string; };
 export type User = { id: string; role: "viewer" | "operator" | "admin"; username: string; };
 export type Version = { version: number; };
+export type VolumeAttachment = { container: string; readOnly?: boolean; target: string; };
+export type VolumeInput = { driver?: string; labels?: Record<string, string> | null; name: string; options?: Record<string, string> | null; };
+export type VolumePrune = { removed: string[]; spaceReclaimed: number; };
+export type VolumePruneInput = { all?: boolean; };
 export type WebSocketMessage = { body?: unknown; id: string; method?: string; path?: string; type: "request" | "subscribe" | "unsubscribe"; };
 export type WebSocketReply = { body: unknown; id: string; location?: string; status: number; type: string; };
 export type Webhook = { action: string; enabled: boolean; hasSecret: boolean; id: string; name: string; planDigest: string; repositoryId: string; targetId: string; version: number; };
@@ -408,6 +413,42 @@ export interface Operations {
    * `DELETE /api/environments/{id}/networks/{network}` · requires administrator.
    */
   removeDockerNetwork(id: string, network: string): Promise<OK>;
+  /**
+   * List Docker volumes.
+   * Every volume with its driver, mountpoint, options, labels and the containers mounting it. Query sizes=true also measures disk usage (slow on large hosts); size is -1 when not measured. anonymous marks volumes Docker named itself.
+   * `GET /api/environments/{id}/volumes` · requires any role.
+   */
+  listDockerVolumes(id: string, query?: Query): Promise<DockerVolume[]>;
+  /**
+   * Create a Docker volume.
+   * driver defaults to local. options are driver options, such as type, device and o for NFS through the local driver. 409 when the name exists.
+   * `POST /api/environments/{id}/volumes` · requires administrator.
+   */
+  createDockerVolume(id: string, body: VolumeInput): Promise<DockerVolume>;
+  /**
+   * Remove unused Docker volumes.
+   * Removes unused anonymous volumes, or every unused volume with all=true (Docker API 1.42 and later). Body is optional.
+   * `POST /api/environments/{id}/volumes/prune` · requires administrator.
+   */
+  removeUnusedDockerVolumes(id: string, body: VolumePruneInput): Promise<VolumePrune>;
+  /**
+   * Inspect a Docker volume.
+   * Docker's raw volume inspection.
+   * `GET /api/environments/{id}/volumes/{volume}` · requires any role.
+   */
+  inspectDockerVolume(id: string, volume: string, query?: Query): Promise<DockerObject>;
+  /**
+   * Remove a Docker volume.
+   * 409 while a container (running or stopped) uses it. Deletes the volume's data.
+   * `DELETE /api/environments/{id}/volumes/{volume}` · requires administrator.
+   */
+  removeDockerVolume(id: string, volume: string): Promise<OK>;
+  /**
+   * Attach a volume to a container.
+   * Queues a container replacement that adds the mount at target and keeps every other setting. container is a name or ID. 409 when the target is taken, the volume is already mounted or a Git deployment manages the container.
+   * `POST /api/environments/{id}/volumes/{volume}/attach` · requires administrator.
+   */
+  attachVolumeToContainer(id: string, volume: string, body: VolumeAttachment): Promise<Job>;
   /**
    * Connect or disconnect a container.
    * action connect (optional aliases and fixed ipv4 or ipv6 addresses) or disconnect (force for containers that are not running cleanly). container is a name or ID.
@@ -1053,6 +1094,7 @@ export interface Operations {
 /** name: [method, path, path parameters, has body] */
 export const routes: Record<keyof Operations, [string, string, string[], boolean]> = {
   applyReviewedResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/apply",["id"],true],
+  attachVolumeToContainer: ["POST","/api/environments/{id}/volumes/{volume}/attach",["id","volume"],true],
   browseHostDirectory: ["GET","/api/environments/{id}/host/files",["id"],false],
   cancelExecution: ["POST","/api/jobs/{id}/cancel",["id"],false],
   checkImagesForUpdates: ["POST","/api/environments/{id}/images/updates",["id"],false],
@@ -1062,6 +1104,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createCheckout: ["POST","/api/checkouts",[],true],
   createContainerRegistry: ["POST","/api/registries",[],true],
   createDockerNetwork: ["POST","/api/environments/{id}/networks",["id"],true],
+  createDockerVolume: ["POST","/api/environments/{id}/volumes",["id"],true],
   createEnvironment: ["POST","/api/environments",[],true],
   createGitAccount: ["POST","/api/git/accounts",[],true],
   createGitRepository: ["POST","/api/git/repositories",[],true],
@@ -1095,6 +1138,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   importKubeconfigContext: ["POST","/api/kubeconfig/import",[],true],
   inspectContainer: ["GET","/api/environments/{id}/containers/{container}/inspect",["id","container"],false],
   inspectDockerNetwork: ["GET","/api/environments/{id}/networks/{network}",["id","network"],false],
+  inspectDockerVolume: ["GET","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
   inspectImage: ["GET","/api/environments/{id}/images/{image}/inspect",["id","image"],false],
   listActionRuns: ["GET","/api/actions/{id}/runs",["id"],false],
   listActions: ["GET","/api/actions",[],false],
@@ -1102,6 +1146,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listContainerRegistries: ["GET","/api/registries",[],false],
   listDockerContainers: ["GET","/api/environments/{id}/containers",["id"],false],
   listDockerNetworks: ["GET","/api/environments/{id}/networks",["id"],false],
+  listDockerVolumes: ["GET","/api/environments/{id}/volumes",["id"],false],
   listEnvironments: ["GET","/api/environments",[],false],
   listExecutions: ["GET","/api/jobs",[],false],
   listGitAccounts: ["GET","/api/git/accounts",[],false],
@@ -1167,8 +1212,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWebhookDeliveries: ["GET","/api/webhooks/{id}/deliveries",["id"],false],
   readWorkspaceSettings: ["GET","/api/settings",[],false],
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
+  removeDockerVolume: ["DELETE","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
   removeImage: ["DELETE","/api/environments/{id}/images/{image}",["id","image"],true],
   removeUnusedDockerNetworks: ["POST","/api/environments/{id}/networks/prune",["id"],false],
+  removeUnusedDockerVolumes: ["POST","/api/environments/{id}/volumes/prune",["id"],true],
   revokeOnboardingKey: ["DELETE","/api/agent-keys/{id}",["id"],false],
   revokeServerIdentity: ["POST","/api/agents/{id}/revoke",["id"],false],
   rotateGitWebhookSecret: ["POST","/api/git/repositories/{id}/webhook-secret",["id"],false],
