@@ -59,6 +59,17 @@ func (m *Module) executePull(ctx context.Context, raw json.RawMessage, output io
 	if err != nil {
 		return err
 	}
+	// Credentials are resolved now, not stored with the job, so rotated tokens apply.
+	if m.RegistryAuth != nil {
+		header, registry, err := m.RegistryAuth(ctx, in.Environment.ID, in.Image)
+		if err != nil {
+			return err
+		}
+		if header != "" {
+			req.Header.Set("X-Registry-Auth", header)
+			fmt.Fprintf(output, "Using credentials from registry %s.\n", registry)
+		}
+	}
 	response, err := e.HTTP.Do(req)
 	if err != nil {
 		return err

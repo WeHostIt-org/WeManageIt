@@ -23,6 +23,7 @@ import {
   Gauge,
   Zap,
   SquareTerminal,
+  Package,
 } from "lucide-react";
 import {
   api,
@@ -55,6 +56,7 @@ import Schedules from "./modules/schedules/Schedules";
 import APIExplorer from "./modules/api/APIExplorer";
 import Webhooks from "./modules/webhooks/Webhooks";
 import Terminals from "./modules/terminals/Terminals";
+import Registries from "./modules/registries/Registries";
 type Page =
   | "Overview"
   | "Environments"
@@ -68,6 +70,7 @@ type Page =
   | "Procedures"
   | "Actions"
   | "Terminals"
+  | "Registries"
   | "Schedules"
   | "API"
   | "Git webhooks"
@@ -243,6 +246,7 @@ export default function App() {
     ...(admin
       ? [
           ["Compose stacks", Layers3] as [Page, typeof Server],
+          ["Registries", Package] as [Page, typeof Server],
           ["Executions", History] as [Page, typeof Server],
           ["Git repositories", GitBranch] as [Page, typeof Server],
           ["Resource syncs", Workflow] as [Page, typeof Server],
@@ -581,6 +585,9 @@ export default function App() {
           {page === "Executions" && admin && <Executions />}
           {page === "Procedures" && admin && <Procedures />}
           {page === "Actions" && admin && <Actions />}
+          {page === "Registries" && admin && (
+            <Registries environments={environments} />
+          )}
           {page === "Terminals" && admin && (
             <Terminals
               environments={environments}

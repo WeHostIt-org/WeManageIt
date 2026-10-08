@@ -2652,6 +2652,12 @@ dialog .form-actions {
   align-items: center;
   gap: 6px;
 }
+.terminal-choice input {
+  width: 16px;
+  min-height: 16px;
+  margin: 0;
+  accent-color: var(--green);
+}
 @media (max-width: 800px) {
   .terminals-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -2659,4 +2665,59 @@ dialog .form-actions {
   .terminal-host {
     height: 360px;
   }
+}
+/* Registries: credentials form and image browser. */
+.registry-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  min-width: 0;
+}
+.registry-scope {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.registry-scope legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.registry-scope .check {
+  margin: 2px 0;
+}
+.registry-scope p {
+  margin: 0 0 4px;
+  font-size: 12px;
+}
+.registry-browser {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.registry-lookup {
+  display: flex;
+  gap: 8px;
+}
+.registry-lookup input {
+  flex: 1;
+  min-width: 0;
+}
+.registry-repositories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.registry-repositories .active {
+  font-weight: 700;
+  text-decoration: underline;
+}
+.registry-browser code {
+  word-break: break-all;
 }

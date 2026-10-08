@@ -249,10 +249,31 @@ Implemented on 2026-10-05. See [TERMINALS.md](TERMINALS.md). Terminals are admin
 - [x] WMI-0279 — SSH/open terminals through the CLI.
 - [x] WMI-0280 — Exec into containers through the CLI.
 
+## Container registries — implementation complete
+
+Implemented on 2026-10-05. See [REGISTRIES.md](REGISTRIES.md). Registries are administrator-only and audited. Credentials are resolved when a pull or Compose run executes, never stored with jobs, and reach agent-managed servers per request. Go tests use a TLS registry fixture with token authentication, Docker Hub and Amazon ECR API fixtures, the AWS Signature Version 4 example, and a real enrolled agent. Browser checks use the real server with HTTPS registry and engine fixtures. Pushing (WMI-0107) waits for builds; Business Edition governance remains (WMI-0438–0440). Live acceptance is tracked by REG-LIVE.
+
+- [x] WMI-0035 — Use private registry credentials (container create, redeploy and pulls).
+- [x] WMI-0108 — Pull private images.
+- [x] WMI-0109 — Centrally store registry account credentials.
+- [x] WMI-0110 — Configure credentials globally or per server (per environment, with environment-specific precedence).
+- [x] WMI-0111 — Custom/self-hosted registry domains (with optional private CA for browsing).
+- [x] WMI-0112 — Credentials consumed by Deployments and Stacks (Builds are not implemented yet).
+- [x] WMI-0113 — Tokens configured in files cannot be retrieved through the UI/API (secret files on Core; stored secrets are write-only too).
+- [x] WMI-0384 — Search/pull from configured registries (repository filter, tags and pull to an environment).
+- [x] WMI-0431 — Configure Docker Hub.
+- [x] WMI-0432 — Private Docker registries.
+- [x] WMI-0433 — GitHub Container Registry and other OCI-compatible services (GitLab, Quay, self-hosted).
+- [x] WMI-0434 — Cloud registries (Amazon ECR with automatic token exchange, Azure Container Registry, Google Artifact Registry/GCR).
+- [x] WMI-0435 — Associate credentials with registries.
+- [x] WMI-0436 — Use registry credentials during deployments (containers, Compose stacks, Procedures, Resource Syncs, Git deployments).
+- [x] WMI-0437 — Registry browsing/pulling.
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] REG-LIVE — Verify private pulls from real Docker Hub, GHCR, GitLab, Google, Azure and Amazon ECR accounts on direct engines and upgraded agents, including Compose stacks, secret files and token rotation.
 - [ ] TERM-LIVE — Verify host shells on a real Linux agent with the systemd drop-in, container terminals on real Docker engines through an agent and over TLS, browser terminals behind a TLS reverse proxy, and `wmi ssh`/`wmi exec` from Linux, macOS and Windows terminals.
 - [ ] CLI-LIVE — Verify `wmi` from the Core image (`docker compose exec app wmi admin …`), Linux/macOS/Windows release binaries, interactive no-echo prompts, a private CA through WMI_CA_FILE and long executions followed over a TLS reverse proxy.
 - [ ] MON-LIVE — Compare monitoring readings with top/free/df on real Linux agents under load, and verify collection across agent and Core restarts, threshold alerts and long-term retention/pruning.
@@ -300,7 +321,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0023 — Exec into containers.
 - [ ] WMI-0032 — Pass arbitrary additional `docker run` arguments.
 - [ ] WMI-0034 — Deploy directly from a Komodo Build resource.
-- [ ] WMI-0035 — Use private registry credentials.
 
 ### Docker image update monitoring
 - [ ] WMI-0050 — Poll registries for changed image digests even when the tag is unchanged.
@@ -369,14 +389,8 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0105 — AWS Spot Instance support for elastic build capacity.
 - [ ] WMI-0106 — Tear down temporary builders after builds complete.
 
-### Container registry support
+### Container registry support — remaining build dependency
 - [ ] WMI-0107 — Push builds to registries.
-- [ ] WMI-0108 — Pull private images.
-- [ ] WMI-0109 — Centrally store registry account credentials.
-- [ ] WMI-0110 — Configure credentials globally or per Periphery server.
-- [ ] WMI-0111 — Custom/self-hosted registry domains.
-- [ ] WMI-0112 — Credentials can be consumed by Builds, Deployments and Stacks.
-- [ ] WMI-0113 — Tokens configured in files cannot be retrieved through the UI/API.
 
 ### Repository resources
 - [ ] WMI-0125 — Clone repositories onto managed servers.
@@ -535,7 +549,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0381 — Remove images.
 - [ ] WMI-0382 — Inspect image details.
 - [ ] WMI-0383 — View image layers/history.
-- [ ] WMI-0384 — Search/pull from configured registries.
 - [ ] WMI-0385 — Identify newer-image availability in supported workflows.
 - [ ] WMI-0386 — Image-pruning/cleanup operations through Docker management.
 
@@ -578,14 +591,7 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0429 — View cluster/node details.
 - [ ] WMI-0430 — Manage service placement/resource configuration.
 
-### Container registries
-- [ ] WMI-0431 — Configure Docker Hub.
-- [ ] WMI-0432 — Private Docker registries.
-- [ ] WMI-0433 — GitHub Container Registry and other OCI-compatible services where supported.
-- [ ] WMI-0434 — Cloud registries.
-- [ ] WMI-0435 — Associate credentials with registries.
-- [ ] WMI-0436 — Use registry credentials during deployments.
-- [ ] WMI-0437 — Registry browsing/pulling.
+### Container registries — remaining Business Edition governance
 - [ ] WMI-0438 — BE: private registry management/governance.
 - [ ] WMI-0439 — BE: centralized registry access control.
 - [ ] WMI-0440 — BE: registry governance policies across fleets. [Portainer](https://www.portainer.io/take-3?hsLang=en&utm_source=chatgpt.com)

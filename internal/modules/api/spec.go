@@ -17,6 +17,7 @@ import (
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/procedures"
+	"wemanageit/internal/modules/registries"
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
@@ -161,13 +162,13 @@ var catalog = []route{
 	{"DELETE", "/api/environments/{id}", "Forget an environment", "", "OK", "admin", 200, "Does not remove engine workloads; referenced environments cannot be removed."},
 	{"GET", "/api/environments/{id}/health", "Read Docker engine health", "", "Health", "user", 200, ""},
 	{"GET", "/api/environments/{id}/containers", "List Docker containers", "", "DockerContainer[]", "user", 200, "Engine response fields may vary by API version."},
-	{"POST", "/api/environments/{id}/containers", "Queue container creation", "ContainerInput", "Job", "admin", 202, "Supports optional public-image pull and startup."},
+	{"POST", "/api/environments/{id}/containers", "Queue container creation", "ContainerInput", "Job", "admin", 202, "Supports optional image pull and startup. Credentials from a matching container registry are applied to the pull."},
 	{"GET", "/api/environments/{id}/containers/{container}/definition", "Read editable container definition", "", "ContainerDefinition", "admin", 200, "May contain secrets. Use returned revision for replacement."},
 	{"POST", "/api/environments/{id}/containers/{container}/replace", "Queue container replacement", "ContainerReplacement", "Job", "admin", 202, "Requires current revision and confirm=true. Preserves unsupported settings and existing storage."},
 	{"POST", "/api/environments/{id}/containers/{container}/{action}", "Run a container lifecycle action", "", "OK", "operator", 200, "remove requires administrator role and workspace removal setting."},
 	{"GET", "/api/environments/{id}/containers/{container}/logs", "Read bounded container logs", "", "Logs", "operator", 200, "Last 500 lines."},
 	{"GET", "/api/environments/{id}/containers/{container}/inspect", "Inspect a container", "", "DockerObject", "admin", 200, "Raw Docker inspection; may contain secrets."},
-	{"POST", "/api/environments/{id}/images/pull", "Queue a public-image pull", "ImagePull", "Job", "admin", 202, ""},
+	{"POST", "/api/environments/{id}/images/pull", "Queue a public-image pull", "ImagePull", "Job", "admin", 202, "Despite the historical name, private images work too: credentials from a container registry matching the image host and environment are applied when the pull runs."},
 	{"GET", "/api/environments/{id}/host", "Read engine host details", "", "HostDetails", "user", 200, "Hostname, OS/kernel, CPU/RAM, engine version, storage and logging drivers, root directory, plugins and host-management status."},
 	{"PUT", "/api/environments/{id}/host/settings", "Enable or disable host management", "HostSettings", "HostSettings", "admin", 200, "Agent-managed servers only; disabled by default. The agent must also run with -host-root."},
 	{"GET", "/api/environments/{id}/host/devices", "List host PCI devices", "", "PCIDevice[]", "admin", 200, "Requires enabled host management."},
@@ -223,6 +224,13 @@ var catalog = []route{
 	{"DELETE", "/api/terminals/{id}", "Close a terminal", "", "OK", "admin", 200, "Hangs up the shell and disconnects attached viewers."},
 	{"GET", "/api/terminals/{id}/attach", "Attach to a terminal", "", "", "admin", 101, "Requires the wmi.terminal.v1 subprotocol. Sends the scrollback, then live output, as binary frames. Send keystrokes as binary frames and {\"type\":\"resize\",\"cols\":n,\"rows\":n} as text. A {\"type\":\"exit\",\"code\":n} text frame reports the end of the session. Closing the connection detaches; several viewers may attach at once."},
 	{"POST", "/api/terminals/{id}/execute", "Run a command in a terminal", "TerminalCommand", "TerminalResult", "admin", 200, "Runs one command line in the session's shell (POSIX sh syntax) and returns its output and exit status, waiting up to timeoutSeconds (1–600, default 60). On timeout the command keeps running. One command at a time per terminal."},
+	{"GET", "/api/registries", "List container registries", "", "ContainerRegistry[]", "admin", 200, "Passwords, tokens and CA certificates are never returned; secretFile shows only the path on Core."},
+	{"POST", "/api/registries", "Create a container registry", "ContainerRegistryInput", "ContainerRegistry", "admin", 200, "provider dockerhub, ghcr, quay, gitlab, google, azure, ecr or custom. Give secret (stored encrypted) or secretFile (read on Core when used). environmentIds limits the registry to those environments; empty applies everywhere. One registry per address and environment."},
+	{"PUT", "/api/registries/{id}", "Update a container registry", "ContainerRegistryInput", "ContainerRegistry", "admin", 200, "Current version required. Omit secret or ca to keep them; an empty ca removes it. Send secretFile again to keep a file-based secret."},
+	{"DELETE", "/api/registries/{id}", "Delete a container registry", "Version", "OK", "admin", 200, "Current version required. Later pulls of matching images go without credentials."},
+	{"POST", "/api/registries/{id}/test", "Test a container registry", "", "RegistryMessage", "admin", 200, "Signs in to the registry API from Core with the stored credentials; returns 502 with the reason when sign-in fails."},
+	{"GET", "/api/registries/{id}/repositories", "List registry repositories", "", "RegistryRepositories", "admin", 200, "Uses the registry catalog, the Docker Hub account or Amazon ECR. Registries that do not list repositories return browsable=false; read tags for a known repository instead."},
+	{"GET", "/api/registries/{id}/tags", "List repository tags", "", "RegistryTags", "admin", 200, "Query repository=team/app. image is the reference to pull. At most 10 pages of 1000 tags."},
 	{"GET", "/api/procedures", "List Procedures", "", "Procedure[]", "admin", 200, ""},
 	{"GET", "/api/procedures/targets", "List Procedure targets", "", "ProcedureTarget[]", "admin", 200, ""},
 	{"POST", "/api/procedures", "Create a Procedure", "Procedure", "Procedure", "admin", 200, "Stages run sequentially; steps in a stage run in parallel."},
@@ -290,6 +298,9 @@ func Specification() schema {
 		}
 		if r.path == "/api/monitoring/history" {
 			params = append(params, schema{"name": "range", "in": "query", "schema": schema{"type": "string", "enum": []string{"1h", "6h", "24h", "7d", "30d"}, "default": "24h"}})
+		}
+		if r.path == "/api/registries/{id}/tags" {
+			params = append(params, schema{"name": "repository", "in": "query", "required": true, "schema": schema{"type": "string", "maxLength": 255}, "description": "Repository path, such as team/app."})
 		}
 		if r.path == "/api/jobs" {
 			params = append(params, schema{"name": "before", "in": "query", "schema": schema{"type": "integer", "minimum": 1}}, schema{"name": "state", "in": "query", "schema": schema{"type": "string", "enum": []string{"pending", "running", "succeeded", "failed", "cancelled"}}})
@@ -372,6 +383,7 @@ func schemas() schema {
 		"Stack": typed(stacks.Stack{}), "StackConfiguration": typed(stacks.Configuration{}), "StackInput": required(fields("environmentId name definition configuration:StackConfiguration version:int import:bool"), "name", "environmentId"), "StackRun": fields("version:int services:strings"), "StackServices": fields("services:object health"), "ComposeService": typed(stacks.Service{}), "ComposeProject": typed(stacks.Project{}), "StackValue": fields("name value secret:bool version:int"), "StackValueInput": required(fields("value secret:bool version:int"), "version"),
 		"GitAccount": typed(gitmodule.Account{}), "GitAccountInput": required(fields("name address username token ca"), "name", "address"), "Repository": typed(gitmodule.Repo{}), "GitSnapshot": fields("commit content"),
 		"Action": typed(actions.Action{}), "ActionSummary": typed(actions.Summary{}), "ActionRunSummary": typed(actions.Run{}), "ActionInput": required(typed(actions.Input{}), "name", "script"), "ActionRun": required(typed(actions.RunInput{}), "version"), "ActionRuntime": typed(actions.Runtime{}),
+		"ContainerRegistry": typed(registries.Registry{}), "ContainerRegistryInput": required(typed(registries.Input{}), "name", "provider", "address", "username"), "RegistryMessage": fields("message"), "RegistryRepositories": typed(registries.Repositories{}), "RegistryTags": typed(registries.Tags{}),
 		"TerminalSession": typed(terminals.Info{}), "TerminalInput": required(typed(terminals.Input{}), "environmentId", "target"), "TerminalCommand": required(typed(terminals.Command{}), "command"), "TerminalResult": typed(terminals.Result{}), "TerminalSettings": required(typed(terminals.Settings{}), "serverEnabled", "containerEnabled", "defaultShell", "idleMinutes"),
 		"Procedure": typed(procedures.Procedure{}), "ProcedureTarget": typed(procedures.Target{}), "Schedule": typed(schedules.Schedule{}), "ScheduleInput": required(fields("name procedureId expression timezone missedPolicy enabled:bool version:int"), "name", "procedureId", "expression", "timezone", "missedPolicy"), "SchedulePreview": required(fields("expression timezone"), "expression", "timezone"), "Occurrence": typed(schedules.Occurrence{}),
 		"Webhook": typed(webhooks.Trigger{}), "WebhookInput": required(fields("name repositoryId action targetId planDigest enabled:bool version:int"), "name", "repositoryId", "action"), "WebhookSecret": fields("secret path version:int"), "Delivery": typed(webhooks.Delivery{}), "DeliveryPage": fields("items:object nextCursor:int"),
@@ -413,6 +425,11 @@ func schemas() schema {
 	}
 	set("AccountStatus", "status", schema{"type": "string", "enum": []string{"active", "disabled"}})
 	set("Job", "state", schema{"type": "string", "enum": []string{"pending", "running", "succeeded", "failed", "cancelled"}})
+	for _, name := range []string{"ContainerRegistry", "ContainerRegistryInput"} {
+		set(name, "provider", schema{"type": "string", "enum": []string{"dockerhub", "ghcr", "quay", "gitlab", "google", "azure", "ecr", "custom"}})
+	}
+	set("ContainerRegistryInput", "secret", schema{"type": "string", "writeOnly": true})
+	set("ContainerRegistryInput", "ca", schema{"type": "string", "writeOnly": true})
 	set("TerminalSession", "state", schema{"type": "string", "enum": []string{"starting", "running", "exited"}})
 	set("TerminalSession", "target", schema{"type": "string", "enum": []string{"server", "container"}})
 	set("TerminalInput", "target", schema{"type": "string", "enum": []string{"server", "container"}})

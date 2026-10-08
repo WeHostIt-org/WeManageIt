@@ -18,7 +18,9 @@ type Module struct {
 	Vault        *platform.Vault
 	Environments *environments.Module
 	Jobs         *jobs.Module
-	command      func(context.Context, string, ...string) *exec.Cmd
+	// RegistryConfig returns a Docker config.json with registry credentials for an environment.
+	RegistryConfig func(ctx context.Context, environmentID string) ([]byte, error)
+	command        func(context.Context, string, ...string) *exec.Cmd
 }
 type Stack struct {
 	ID            string        `json:"id"`

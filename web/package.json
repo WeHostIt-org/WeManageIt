@@ -18,6 +18,7 @@
     "test:webhooks": "node tests/webhooks.mjs",
     "test:actions": "node tests/actions.mjs",
     "test:terminals": "node tests/terminals.mjs",
+    "test:registries": "node tests/registries.mjs",
     "test:openapi": "node tests/openapi.mjs"
   },
   "dependencies": {

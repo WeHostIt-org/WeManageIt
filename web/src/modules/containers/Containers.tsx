@@ -471,11 +471,11 @@ export default function Containers({
         </Modal>
       )}
       {pull && (
-        <Modal title="Pull a public image" onClose={() => setPull(false)}>
+        <Modal title="Pull an image" onClose={() => setPull(false)}>
           <form onSubmit={pullImage}>
             <Field
               label="Image reference"
-              hint="Public registries only. The pull runs in the background; progress is saved in Executions."
+              hint="Private images use the credentials of a matching registry under Registries. The pull runs in the background; progress is saved in Executions."
             >
               <input
                 value={image}
