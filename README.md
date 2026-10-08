@@ -138,3 +138,5 @@ This directory is a standalone Git repository. Move the entire directory, includ
 ## License
 
 MIT. Original implementation; no Komodo or Portainer source was copied. Third-party dependencies retain their own licenses.
+
+Shared variables and secrets are managed centrally under **Shared configuration** and reused in container environments, Compose and host-file builds. See [shared configuration documentation](docs/SHARED-CONFIGURATION.md).

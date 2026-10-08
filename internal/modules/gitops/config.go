@@ -53,6 +53,7 @@ type DeploymentResource struct {
 	Env         []string          `toml:"env,omitempty"`
 	Command     []string          `toml:"command,omitempty"`
 	Labels      map[string]string `toml:"labels,omitempty"`
+	Bindings    map[string]string `toml:"bindings,omitempty"`
 	Ports       []PortResource    `toml:"ports,omitempty"`
 	Mounts      []MountResource   `toml:"mounts,omitempty"`
 	Start       *bool             `toml:"start,omitempty"`
@@ -184,7 +185,7 @@ func (s StackResource) ProjectName() string {
 
 // Input converts a deployment to the container editor's model with declarative defaults.
 func (d DeploymentResource) Input() containers.CreateInput {
-	in := containers.CreateInput{Name: d.Container, Image: d.Image, Restart: d.Restart, Network: d.Network, Env: d.Env, Command: d.Command, Labels: d.Labels, Start: d.Start == nil || *d.Start, Pull: d.Pull == nil || *d.Pull}
+	in := containers.CreateInput{Name: d.Container, Image: d.Image, Restart: d.Restart, Network: d.Network, Env: d.Env, Bindings: d.Bindings, Command: d.Command, Labels: d.Labels, Start: d.Start == nil || *d.Start, Pull: d.Pull == nil || *d.Pull}
 	if in.Name == "" {
 		in.Name = d.Name
 	}

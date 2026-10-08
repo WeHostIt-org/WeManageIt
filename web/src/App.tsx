@@ -60,6 +60,7 @@ import Containers from "./modules/containers/Containers";
 import Images from "./modules/containers/Images";
 import Kubernetes from "./modules/kubernetes/Kubernetes";
 import Stacks from "./modules/stacks/Stacks";
+import { SharedValues } from "./modules/stacks/StackConfiguration";
 import Settings from "./modules/settings/Settings";
 import Audit from "./modules/settings/Audit";
 import GitIntegration from "./modules/git/GitIntegration";
@@ -89,6 +90,7 @@ type Page =
   | "Containers"
   | "Images"
   | "Image updates"
+  | "Shared configuration"
   | "Compose stacks"
   | "Git repositories"
   | "Checkouts"
@@ -327,6 +329,7 @@ export default function App() {
     ["Image updates", BellRing],
     ...(admin
       ? [
+          ["Shared configuration", SettingsIcon] as [Page, typeof Server],
           ["Compose stacks", Layers3] as [Page, typeof Server],
           ["Registries", Package] as [Page, typeof Server],
           ["Executions", History] as [Page, typeof Server],
@@ -760,6 +763,16 @@ export default function App() {
             <GitIntegration environments={docker} />
           )}
           {page === "Checkouts" && admin && <Checkouts />}
+          {page === "Shared configuration" && admin && (
+            <>
+              <SectionTitle
+                eyebrow="Workspace"
+                title="Shared configuration"
+                description="Manage variables and secrets used by containers, Compose stacks, and builds."
+              />
+              <SharedValues />
+            </>
+          )}
           {page === "Image updates" && <ImageUpdates admin={admin} />}
           {page === "Resource syncs" && admin && <ResourceSyncs />}
           {page === "GitOps automation" && admin && <Automation />}

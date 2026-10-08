@@ -50,6 +50,10 @@ func (m *Module) PrepareUpdate(ctx context.Context, environmentID, name string) 
 	if err != nil {
 		return jobs.Prepared{}, err
 	}
+	in, err = m.resolveInput(ctx, in)
+	if err != nil {
+		return jobs.Prepared{}, err
+	}
 	in.Pull = true
 	config, err := replacementConfig(old, in)
 	if err != nil {

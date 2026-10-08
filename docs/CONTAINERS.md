@@ -50,3 +50,7 @@ On a disposable Linux Docker engine:
 - Trigger a replacement startup error and a cancellation, checking recovery of the original name, restart policy and running state. Review recovery messages when the engine is unavailable.
 - Stop the WeManageIt server during a replacement, then inspect the failed/interrupted job and reconcile staging/backup containers manually.
 - Repeat on a mutual-TLS remote engine. Record actual results before checking the original WMI acceptance items.
+
+## Shared configuration
+
+The editor and create/replace APIs accept `bindings` mapping environment keys to centrally managed value names. Bindings override literal environment entries. Only reference names appear in editor responses and labels; removing a binding removes its injected value. New jobs capture resolved values in encrypted snapshots. See [Shared configuration](SHARED-CONFIGURATION.md) for rotation, GitOps, build usage and runtime exposure boundaries.

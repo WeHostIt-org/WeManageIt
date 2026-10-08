@@ -5,6 +5,17 @@ Completed module checklists appear first. The remaining-features sections contai
 Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), [Host management](HOSTS.md), and [Monitoring](MONITORING.md). Git history retains the original comprehensive checklist.
 Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), and [Procedures](PROCEDURES.md), [Actions](ACTIONS.md). Git history retains the original comprehensive checklist.
 
+## Shared configuration variables and secrets — implementation complete
+
+Implemented on 2026-10-08. See [SHARED-CONFIGURATION.md](SHARED-CONFIGURATION.md) for supported interpolation, snapshot timing and security boundaries.
+
+- [x] WMI-0206 — Global variables, encrypted at rest.
+- [x] WMI-0207 — Global secrets with hidden reads, versioned writes and transactional auditing.
+- [x] WMI-0208 — Bind shared values into container deployment environments, including GitOps references and image-update replacements.
+- [x] WMI-0209 — Interpolate shared values into Compose files/environments using existing stack bindings.
+- [x] WMI-0210 — Supply Dockerfile arguments and BuildKit secret mounts through host-file Compose build configuration.
+- [x] WMI-0211 — Central management screen and API, preserving existing Compose/CLI compatibility.
+
 ## Jobs & Executions — completed
 
 Requested foundational module, implemented and verified on 2026-09-28. Evidence: [JOBS.md](JOBS.md), [VERIFICATION.md](VERIFICATION.md), PostgreSQL integration tests, CLI/HTTPS fixtures, and browser smoke tests. These checks cover the execution system; they do not claim live Docker deployment verification or completion of future workflow/agent/build modules.
@@ -381,6 +392,7 @@ Removing a completed implementation from the backlog does not mark live deployme
 - [ ] WH-LIVE — Verify live provider signatures/delivery retries through HTTPS, private repository access, agent-managed stack refresh and real Docker deployment.
 - [ ] API-LIVE — Verify HTTPS/WebSocket proxy upgrades, heartbeat/reconnect, a real external API-key client and live workload completion/cancellation.
 - [ ] RS-LIVE — Apply Resource Sync stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
+- [ ] SV-LIVE — Verify shared-value rotation/removal, Docker runtime environments, Compose build arguments and BuildKit secret mounts on a real Linux host and upgraded agent.
 - [ ] CS-LIVE — Verify host-file and multi-file stacks on an upgraded Linux agent, shared bindings, service-only actions, import, cancellation/restart and volume preservation.
 - [ ] SA-LIVE — Verify scheduled multi-host Procedures, restart recovery, pause/resume and configured timezones in the deployed environment.
 - [ ] PR-LIVE — Verify multi-host Procedures against real Docker/Compose/Git workloads, stage failures, cancellation, restart recovery and deployed signed-webhook callers.
@@ -498,14 +510,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0203 — Docker inspect support.
 - [ ] WMI-0204 — Permission controls specifically for logs and inspect data.
 - [ ] WMI-0205 — Important because Docker inspection can expose container environment/secrets.
-
-### Shared configuration variables and secrets
-- [ ] WMI-0206 — Global variables.
-- [ ] WMI-0207 — Global secrets.
-- [ ] WMI-0208 — Interpolate values into Deployment configurations.
-- [ ] WMI-0209 — Interpolate into Compose files/environments.
-- [ ] WMI-0210 — Interpolate into Dockerfiles/build configuration.
-- [ ] WMI-0211 — Centralized management so values do not need to be duplicated across resources.
 
 ### Alerting
 - [ ] WMI-0213 — **Alerter** resource type.

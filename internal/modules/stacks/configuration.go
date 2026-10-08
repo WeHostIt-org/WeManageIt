@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"wemanageit/internal/sharedvalues"
 )
 
 type ComposeFile struct {
@@ -176,40 +177,5 @@ func (m *Module) load(ctx context.Context, id string) (Stack, error) {
 	return s, err
 }
 func (m *Module) resolve(ctx context.Context, c Configuration) (map[string]string, error) {
-	result := map[string]string{}
-	if len(c.Bindings) == 0 {
-		return result, nil
-	}
-	names := []string{}
-	for _, name := range c.Bindings {
-		names = append(names, name)
-	}
-	rows, err := m.DB.Query(ctx, `SELECT name,value FROM stack_values WHERE name=ANY($1)`, names)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	values := map[string]string{}
-	for rows.Next() {
-		var name, sealed string
-		if err = rows.Scan(&name, &sealed); err != nil {
-			return nil, err
-		}
-		v, err := m.Vault.Open(sealed)
-		if err != nil {
-			return nil, err
-		}
-		values[name] = v
-	}
-	if err = rows.Err(); err != nil {
-		return nil, err
-	}
-	for key, name := range c.Bindings {
-		v, ok := values[name]
-		if !ok {
-			return nil, fmt.Errorf("Shared value %s is missing", name)
-		}
-		result[key] = v
-	}
-	return result, nil
+	return sharedvalues.Resolve(ctx, m.DB, m.Vault, c.Bindings)
 }
