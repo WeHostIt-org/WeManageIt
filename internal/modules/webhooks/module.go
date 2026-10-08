@@ -35,7 +35,9 @@ type Module struct {
 	Jobs    *jobs.Module
 	Git     *gitmodule.Module
 	Prepare Prepare
-	slots   chan struct{}
+	// Defer returns a reason to hold an automatic deployment outside its change window.
+	Defer func(ctx context.Context, action, repositoryID, targetID string) (string, error)
+	slots chan struct{}
 }
 
 const columns = `id,name,repository_id,action,target_id,plan_digest,enabled,version,secret<>''`

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 	"wemanageit/internal/platform"
@@ -29,6 +30,66 @@ const MaxFile = 256 * 1024
 // Secrets are only in the child environment; command output from the remote is not logged.
 // A non-empty commit overrides the repository's branch and pin.
 func OpenTree(ctx context.Context, r Repo, c Credential, commit string) (*Tree, error) {
+	t, err := newTree(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	ok := false
+	defer func() {
+		if !ok {
+			t.Close()
+		}
+	}()
+	if _, err = t.run(4096, "init", "--bare", "."); err != nil {
+		return nil, err
+	}
+	pin := strings.ToLower(r.Commit)
+	if commit != "" {
+		pin = strings.ToLower(commit)
+	}
+	ref := "refs/heads/" + r.Branch
+	if pin != "" {
+		ref = pin
+	}
+	if _, err = t.run(4096, "fetch", "--no-tags", "--depth=1", "--", r.URL, ref); err != nil {
+		return nil, err
+	}
+	sha, err := t.run(128, "rev-parse", "--verify", "FETCH_HEAD^{commit}")
+	if err != nil {
+		return nil, err
+	}
+	t.commit = strings.TrimSpace(sha)
+	if pin != "" && !strings.EqualFold(pin, t.commit) {
+		return nil, errors.New("Fetched commit did not match the requested pin")
+	}
+	ok = true
+	return t, nil
+}
+
+var fullSHA = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+// RemoteHead returns the commit at the head of the repository's branch without
+// fetching any objects, for change polling.
+func RemoteHead(ctx context.Context, r Repo, c Credential) (string, error) {
+	t, err := newTree(ctx, c)
+	if err != nil {
+		return "", err
+	}
+	defer t.Close()
+	listing, err := t.run(4096, "ls-remote", "--heads", "--", r.URL, "refs/heads/"+r.Branch)
+	if err != nil {
+		return "", err
+	}
+	fields := strings.Fields(listing)
+	if len(fields) < 2 || fields[1] != "refs/heads/"+r.Branch || !fullSHA.MatchString(fields[0]) {
+		return "", fmt.Errorf("Branch %s was not found in the repository", r.Branch)
+	}
+	return fields[0], nil
+}
+
+// newTree prepares an empty temporary directory and a Git runner with the
+// hardened, credential-only environment shared by every remote operation.
+func newTree(ctx context.Context, c Credential) (*Tree, error) {
 	dir, err := os.MkdirTemp("", "wmi-git-")
 	if err != nil {
 		return nil, err
@@ -80,28 +141,6 @@ func OpenTree(ctx context.Context, r Repo, c Credential, commit string) (*Tree, 
 			return "", errors.New("Repository response exceeds the supported size")
 		}
 		return output.String(), nil
-	}
-	if _, err = t.run(4096, "init", "--bare", "."); err != nil {
-		return nil, err
-	}
-	pin := strings.ToLower(r.Commit)
-	if commit != "" {
-		pin = strings.ToLower(commit)
-	}
-	ref := "refs/heads/" + r.Branch
-	if pin != "" {
-		ref = pin
-	}
-	if _, err = t.run(4096, "fetch", "--no-tags", "--depth=1", "--", r.URL, ref); err != nil {
-		return nil, err
-	}
-	sha, err := t.run(128, "rev-parse", "--verify", "FETCH_HEAD^{commit}")
-	if err != nil {
-		return nil, err
-	}
-	t.commit = strings.TrimSpace(sha)
-	if pin != "" && !strings.EqualFold(pin, t.commit) {
-		return nil, errors.New("Fetched commit did not match the requested pin")
 	}
 	ok = true
 	return t, nil

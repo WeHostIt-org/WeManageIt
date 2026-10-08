@@ -25,6 +25,7 @@ import {
   SquareTerminal,
   Package,
   Disc3,
+  Repeat,
 } from "lucide-react";
 import {
   api,
@@ -48,6 +49,7 @@ import Settings from "./modules/settings/Settings";
 import Audit from "./modules/settings/Audit";
 import GitIntegration from "./modules/git/GitIntegration";
 import ResourceSyncs from "./modules/gitops/ResourceSyncs";
+import Automation from "./modules/gitops/Automation";
 import Servers from "./modules/agents/Servers";
 import Hosts from "./modules/hosts/Hosts";
 import Monitoring from "./modules/monitoring/Monitoring";
@@ -70,6 +72,7 @@ type Page =
   | "Compose stacks"
   | "Git repositories"
   | "Resource syncs"
+  | "GitOps automation"
   | "Procedures"
   | "Actions"
   | "Terminals"
@@ -254,6 +257,7 @@ export default function App() {
           ["Executions", History] as [Page, typeof Server],
           ["Git repositories", GitBranch] as [Page, typeof Server],
           ["Resource syncs", Workflow] as [Page, typeof Server],
+          ["GitOps automation", Repeat] as [Page, typeof Server],
           ["Procedures", Workflow] as [Page, typeof Server],
           ["Actions", Zap] as [Page, typeof Server],
           ["Terminals", SquareTerminal] as [Page, typeof Server],
@@ -627,6 +631,7 @@ export default function App() {
             <GitIntegration environments={environments} />
           )}
           {page === "Resource syncs" && admin && <ResourceSyncs />}
+          {page === "GitOps automation" && admin && <Automation />}
           {page === "Activity" && admin && <Audit />}
           <footer className="main-footer">
             <span>

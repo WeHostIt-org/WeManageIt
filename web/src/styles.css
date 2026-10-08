@@ -2748,3 +2748,36 @@ dialog .form-actions {
     flex-shrink: 1;
   }
 }
+
+/* GitOps automation: summaries and change-window rows. */
+.automation-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12px;
+}
+.automation-summary span {
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.automation-window {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.automation-window input[type="time"] {
+  width: auto;
+}
+.automation-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.automation-days .check {
+  margin: 0;
+}

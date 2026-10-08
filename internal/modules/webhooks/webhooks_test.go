@@ -311,3 +311,34 @@ func TestAcceptanceRechecksMutableState(t *testing.T) {
 		})
 	}
 }
+
+func TestChangeWindowDefersDeliveries(t *testing.T) {
+	f := setup(t, "github")
+	asked := ""
+	reason := "Outside the change window"
+	f.m.Defer = func(_ context.Context, action, repository, target string) (string, error) {
+		asked = action + ":" + repository
+		return reason, nil
+	}
+	commit := strings.Repeat("e", 40)
+	body := payload(commit, "main")
+	w := f.push("github", "delivery-1", f.secret, body)
+	status(t, w, 202)
+	if !strings.Contains(w.Body.String(), `"status":"deferred"`) || asked != "git.sync:"+f.trigger.RepositoryID {
+		t.Fatalf("deferral: %s asked=%s", w.Body.String(), asked)
+	}
+	var jobsQueued int
+	f.m.DB.QueryRow(context.Background(), `SELECT count(*) FROM jobs`).Scan(&jobsQueued)
+	var page struct{ Items []Delivery }
+	json.Unmarshal(f.request(t, "GET", "/api/webhooks/"+f.trigger.ID+"/deliveries", nil, 200), &page)
+	if jobsQueued != 0 || len(page.Items) != 1 || page.Items[0].Outcome != "deferred" || page.Items[0].Detail != reason {
+		t.Fatalf("jobs=%d deliveries=%+v", jobsQueued, page.Items)
+	}
+	// A redelivery inside the window is accepted normally.
+	reason = ""
+	status(t, f.push("github", "delivery-1", f.secret, body), 202)
+	json.Unmarshal(f.request(t, "GET", "/api/webhooks/"+f.trigger.ID+"/deliveries", nil, 200), &page)
+	if len(page.Items) != 1 || page.Items[0].Outcome != "accepted" || page.Items[0].JobID == "" {
+		t.Fatalf("redelivery: %+v", page.Items)
+	}
+}

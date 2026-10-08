@@ -24,6 +24,8 @@ type Module struct {
 	RegistryAuth func(ctx context.Context, environmentID, image string) (string, string, error)
 	// RemoteDigest returns the digest a registry serves for an image tag.
 	RemoteDigest func(ctx context.Context, environmentID, image string) (string, error)
+	// Guard refuses manual changes to containers deployed only from Git.
+	Guard platform.Guard
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -156,6 +158,12 @@ func (m *Module) action(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer e.Close()
+	if action == "remove" && m.Guard != nil {
+		old, err := inspectContainer(r.Context(), e, r.PathValue("container"))
+		if err == nil && platform.Locked(w, r, m.Guard, gitKeys(env.ID, old)...) {
+			return
+		}
+	}
 	_, err = e.Call(r.Context(), method, path, nil)
 	outcome := "success"
 	if err != nil {

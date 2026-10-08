@@ -18,6 +18,7 @@ var schemaJSON []byte
 func (m *Module) Register(private, public *http.ServeMux) {
 	m.Jobs.Handle("gitops.plan", m.executePlan)
 	m.Jobs.Handle("gitops.apply", m.executeApply)
+	m.Jobs.Handle("gitops.reconcile", m.executeReconcile)
 	private.HandleFunc("GET /api/gitops/syncs", m.list)
 	private.HandleFunc("POST /api/gitops/syncs", m.save)
 	private.HandleFunc("PUT /api/gitops/syncs/{id}", m.save)

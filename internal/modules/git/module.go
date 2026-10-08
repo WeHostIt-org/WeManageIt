@@ -24,6 +24,9 @@ type Module struct {
 	Stacks       *stacks.Module
 	fetch        func(context.Context, Repo, Credential) (string, string, error)
 	deploy       func(context.Context, string, string, environments.Environment, *environments.TLSCredentials, io.Writer) error
+	head         func(context.Context, Repo, Credential) (string, error)
+	// Guard refuses manual changes to repositories managed only from Git.
+	Guard platform.Guard
 }
 type Account struct {
 	ID       string `json:"id"`

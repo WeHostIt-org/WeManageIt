@@ -66,6 +66,10 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 	if r.ContentLength != 0 && !platform.Decode(w, r, &input) {
 		return
 	}
+	// Validation changes nothing; every other operation is a manual change.
+	if action != "validate" && m.stackLocked(w, r, r.PathValue("id")) {
+		return
+	}
 	prepared, err := m.prepare(r.Context(), r.PathValue("id"), action, input.Services, input.Version)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
