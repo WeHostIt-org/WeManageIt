@@ -397,10 +397,23 @@ Implemented on 2026-10-08. See [BUILDS.md](BUILDS.md). Builds from Git repositor
 - [x] WMI-0107 — Push builds to registries.
 - [x] WMI-0136 — Git webhooks trigger image Builds.
 
+## Docker network management — implementation complete
+
+Implemented on 2026-10-08. See [NETWORKS.md](NETWORKS.md). A Networks page and API list, inspect, create (driver, subnet, gateway, IP range, flags, driver options, labels), remove and prune networks, and connect and disconnect containers with aliases and fixed addresses, on socket, TLS and agent-managed engines. Go tests and browser checks use fake engines over TLS; live acceptance is tracked by NET-LIVE. Overlay networks (WMI-0425) stay with Swarm.
+
+- [x] WMI-0059 — View/manage Docker networks.
+- [x] WMI-0387 — View networks.
+- [x] WMI-0388 — Create networks.
+- [x] WMI-0389 — Remove networks.
+- [x] WMI-0390 — Inspect network configuration.
+- [x] WMI-0391 — Connect containers to networks.
+- [x] WMI-0392 — Configure Docker network drivers and options where supported.
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] NET-LIVE — Verify network management on real Docker engines and agents, macvlan and ipvlan networks with real parent interfaces, IPv6 networks and connecting running containers.
 - [ ] BUILD-LIVE — Run builds on real Docker engines and agent servers with Buildx multi-platform builds, BuildKit secrets and pushes to Docker Hub, GHCR and private registries, and webhook bursts from real providers.
 - [ ] CLIENT-LIVE — Publish and install the npm package, crate, Terraform provider and Ansible collection from their registries; run Terraform and Ansible against a production-like workspace with real engines and agent hosts; import real Komodo exports and Portainer instances and apply them through Resource Syncs.
 - [ ] IMGUP-LIVE — Verify scheduled checks against real registries (Docker Hub rate limits, GHCR, ECR) with multi-architecture images, automatic container and stack redeploys on real engines and upgraded agents, and notifications to real Slack, Mattermost and Discord webhooks.
@@ -460,7 +473,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0034 — Deploy directly from a Komodo Build resource.
 
 ### Docker resource management
-- [ ] WMI-0059 — View/manage Docker networks.
 - [ ] WMI-0060 — View/manage Docker volumes.
 
 ### Docker Swarm management
@@ -599,14 +611,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0372 — Git-based Kubernetes manifests.
 - [ ] WMI-0373 — Git-based Helm deployments.
 - [ ] WMI-0378 — BE: device-specific configuration with Edge GitOps. [Portainer](https://www.portainer.io/features?utm_source=chatgpt.com)
-
-### Docker network management
-- [ ] WMI-0387 — View networks.
-- [ ] WMI-0388 — Create networks.
-- [ ] WMI-0389 — Remove networks.
-- [ ] WMI-0390 — Inspect network configuration.
-- [ ] WMI-0391 — Connect containers to networks.
-- [ ] WMI-0392 — Configure Docker network drivers and options where supported.
 
 ### Docker volume management
 - [ ] WMI-0393 — View volumes.

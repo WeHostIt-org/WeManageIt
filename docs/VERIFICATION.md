@@ -231,6 +231,27 @@ WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, p
 - Fixed while verifying: the automation summary rendered in link colour.
 - Not verified: real providers over long periods, real Docker redeploys and drift, windows across daylight-saving transitions in production, and several Core replicas. These are tracked as GA-LIVE.
 
+## Docker network management — 2026-10-08
+
+- Built on `feature/image-builds` (MR !29). Checks that passed against PostgreSQL 18.1 on Windows:
+  - `go vet ./...` and gofmt;
+  - every Go package except one: `internal/terminal` `TestServeAndRemoteRoundTrip` failed intermittently with and without this change's PATH settings (2 of 4 runs), and this change does not touch it;
+  - `internal/modules/git` hit a fetch deadline once under full-suite load and passed alone;
+  - OpenAPI freshness and Swagger Parser validation (191 operations), the regenerated clients, the theme check, the TypeScript check and the Vite build.
+- `internal/server` `TestNetworkManagement` used a TLS engine keeping networks in memory. It checked:
+  - predefined networks with subnets and attached containers;
+  - seven validation failures, and creation with the exact Docker request (subnet, gateway, IP range, options, labels, internal, attachable);
+  - a duplicate (409), inspection and a missing network (404);
+  - connecting with an alias and fixed address as Docker received it, an unknown container (404), an invalid address and action;
+  - removal refused while attached (409), disconnecting with force, predefined networks refused, and removal;
+  - pruning only unused networks, viewer refusals and six audit records.
+- `web/tests/networks.mjs` passed in headless Edge. It covered:
+  - creating with gateway validation, options and labels, and connecting with an alias and address;
+  - a refused removal explained, details, disconnecting, removal and pruning;
+  - viewer limits and the 390px layout.
+- The engine client now returns `containers.EngineError` with Docker's status. Its message text is unchanged.
+- Not verified: real engines, macvlan, ipvlan and IPv6 networks. These are tracked as NET-LIVE.
+
 ## Integrated Docker image builds — 2026-10-08
 
 - Built on `main` after !25–!27. Checks that passed against PostgreSQL 18.1 on Windows:

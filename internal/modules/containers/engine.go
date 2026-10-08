@@ -121,7 +121,7 @@ func (e *Engine) Call(ctx context.Context, method, path string, body any) ([]byt
 		if msg.Message == "" {
 			msg.Message = http.StatusText(res.StatusCode)
 		}
-		return nil, fmt.Errorf("Docker: %s", msg.Message)
+		return nil, &EngineError{Status: res.StatusCode, Message: msg.Message}
 	}
 	return b, nil
 }
@@ -147,3 +147,11 @@ func (m *Module) agentTransport() http.RoundTripper {
 	}
 	return m.Environments.AgentTransport
 }
+
+// EngineError is an error response from the Docker engine.
+type EngineError struct {
+	Status  int
+	Message string
+}
+
+func (e *EngineError) Error() string { return "Docker: " + e.Message }

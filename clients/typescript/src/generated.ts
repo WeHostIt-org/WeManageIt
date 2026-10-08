@@ -38,6 +38,7 @@ export type DeliveryPage = { items: Delivery[]; nextCursor: number; };
 export type DirectorySync = { accounts: number; };
 export type Disk = { model: string; name: string; partitions: ({ name: string; sizeBytes: number; })[] | null; path: string; removable: boolean; rotational: boolean; serial: string; sizeBytes: number; transport: string; vendor: string; };
 export type DockerContainer = { Id: string; Image: string; Names: string[]; State: string; Status: string; };
+export type DockerNetwork = { attachable: boolean; containers: ({ id: string; ipv4: string; ipv6: string; mac: string; name: string; })[] | null; created: string; driver: string; id: string; internal: boolean; ipv6: boolean; labels: Record<string, string> | null; name: string; options: Record<string, string> | null; predefined: boolean; scope: string; subnets: ({ gateway: string; ipRange: string; subnet: string; })[] | null; };
 export type DockerObject = Record<string, unknown>;
 export type Environment = { connection: { asleep: boolean; checkinSeconds: number; lastSeen: string; mode: string; snapshotAt: string | null; } | null; endpoint: string; hasTLS: boolean; id: string; kind: string; name: string; tags: string[] | null; };
 export type EnvironmentInput = { endpoint?: string; kind?: string; name?: string; tags?: string[] | null; tls?: { ca?: string; certificate?: string; key?: string; token?: string; } | null; };
@@ -82,6 +83,10 @@ export type MonitoredServer = { alerts: ({ environment: string; environmentId: s
 export type MonitoringAlert = { environment: string; environmentId: string; id: number; level: "warning" | "critical"; resolvedAt: string | null; resource: "cpu" | "memory" | "disk"; startedAt: string; threshold: number; value: number; };
 export type MonitoringSettings = { intervalSeconds: number; retentionDays: number; };
 export type Name = { name: string; };
+export type NetworkConnection = { aliases?: string[] | null; container: string; force?: boolean; ipv4?: string; ipv6?: string; };
+export type NetworkCreated = { id: string; warning: string; };
+export type NetworkInput = { attachable?: boolean; driver?: string; internal?: boolean; ipv6?: boolean; labels?: Record<string, string> | null; name: string; options?: Record<string, string> | null; subnets?: ({ gateway?: string; ipRange?: string; subnet?: string; })[] | null; };
+export type NetworkPrune = { removed: string[]; };
 export type NewAPIKey = { days: number; name: string; role: "viewer" | "operator" | "admin"; };
 export type NewKey = { id: string; key: string; };
 export type OK = { ok: boolean; };
@@ -373,6 +378,42 @@ export interface Operations {
    * `POST /api/environments/{id}/images/updates` · requires operator or administrator.
    */
   checkImagesForUpdates(id: string): Promise<ImageUpdate[]>;
+  /**
+   * List Docker networks.
+   * Every network with its driver, scope, flags, subnets, options, labels and attached containers with their addresses. predefined marks bridge, host and none.
+   * `GET /api/environments/{id}/networks` · requires any role.
+   */
+  listDockerNetworks(id: string, query?: Query): Promise<DockerNetwork[]>;
+  /**
+   * Create a Docker network.
+   * driver defaults to bridge (macvlan, ipvlan and plugin drivers work where the engine supports them; overlay needs Swarm). subnets take CIDR subnets with an optional gateway and IP range inside them. options are driver options, such as parent for macvlan.
+   * `POST /api/environments/{id}/networks` · requires administrator.
+   */
+  createDockerNetwork(id: string, body: NetworkInput): Promise<NetworkCreated>;
+  /**
+   * Remove unused Docker networks.
+   * Removes every network no container uses; predefined networks stay.
+   * `POST /api/environments/{id}/networks/prune` · requires administrator.
+   */
+  removeUnusedDockerNetworks(id: string): Promise<NetworkPrune>;
+  /**
+   * Inspect a Docker network.
+   * Docker's raw network inspection, by ID or name.
+   * `GET /api/environments/{id}/networks/{network}` · requires any role.
+   */
+  inspectDockerNetwork(id: string, network: string, query?: Query): Promise<DockerObject>;
+  /**
+   * Remove a Docker network.
+   * 409 while containers are attached; predefined networks cannot be removed.
+   * `DELETE /api/environments/{id}/networks/{network}` · requires administrator.
+   */
+  removeDockerNetwork(id: string, network: string): Promise<OK>;
+  /**
+   * Connect or disconnect a container.
+   * action connect (optional aliases and fixed ipv4 or ipv6 addresses) or disconnect (force for containers that are not running cleanly). container is a name or ID.
+   * `POST /api/environments/{id}/networks/{network}/{action}` · requires administrator.
+   */
+  connectOrDisconnectContainer(id: string, network: string, action: string, body: NetworkConnection): Promise<OK>;
   /**
    * Read image update status.
    * Settings of the scheduled check (the notification address is never returned), the latest result for every image containers use, automatic update policies and the last 50 events. state is current, available, local or error; outdated lists containers still running the old digest.
@@ -1034,9 +1075,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   cancelExecution: ["POST","/api/jobs/{id}/cancel",["id"],false],
   checkImagesForUpdates: ["POST","/api/environments/{id}/images/updates",["id"],false],
   closeTerminal: ["DELETE","/api/terminals/{id}",["id"],false],
+  connectOrDisconnectContainer: ["POST","/api/environments/{id}/networks/{network}/{action}",["id","network","action"],true],
   createAction: ["POST","/api/actions",[],true],
   createCheckout: ["POST","/api/checkouts",[],true],
   createContainerRegistry: ["POST","/api/registries",[],true],
+  createDockerNetwork: ["POST","/api/environments/{id}/networks",["id"],true],
   createEnvironment: ["POST","/api/environments",[],true],
   createGitAccount: ["POST","/api/git/accounts",[],true],
   createGitRepository: ["POST","/api/git/repositories",[],true],
@@ -1070,12 +1113,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   forgetEnvironment: ["DELETE","/api/environments/{id}",["id"],false],
   importKubeconfigContext: ["POST","/api/kubeconfig/import",[],true],
   inspectContainer: ["GET","/api/environments/{id}/containers/{container}/inspect",["id","container"],false],
+  inspectDockerNetwork: ["GET","/api/environments/{id}/networks/{network}",["id","network"],false],
   inspectImage: ["GET","/api/environments/{id}/images/{image}/inspect",["id","image"],false],
   listActionRuns: ["GET","/api/actions/{id}/runs",["id"],false],
   listActions: ["GET","/api/actions",[],false],
   listCheckouts: ["GET","/api/checkouts",[],false],
   listContainerRegistries: ["GET","/api/registries",[],false],
   listDockerContainers: ["GET","/api/environments/{id}/containers",["id"],false],
+  listDockerNetworks: ["GET","/api/environments/{id}/networks",["id"],false],
   listEnvironments: ["GET","/api/environments",[],false],
   listExecutions: ["GET","/api/jobs",[],false],
   listGitAccounts: ["GET","/api/git/accounts",[],false],
@@ -1141,7 +1186,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readTerminalSettings: ["GET","/api/terminals/settings",[],false],
   readWebhookDeliveries: ["GET","/api/webhooks/{id}/deliveries",["id"],false],
   readWorkspaceSettings: ["GET","/api/settings",[],false],
+  removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
   removeImage: ["DELETE","/api/environments/{id}/images/{image}",["id","image"],true],
+  removeUnusedDockerNetworks: ["POST","/api/environments/{id}/networks/prune",["id"],false],
   revokeOnboardingKey: ["DELETE","/api/agent-keys/{id}",["id"],false],
   revokeServerIdentity: ["POST","/api/agents/{id}/revoke",["id"],false],
   rotateGitWebhookSecret: ["POST","/api/git/repositories/{id}/webhook-secret",["id"],false],

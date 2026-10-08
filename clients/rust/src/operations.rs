@@ -381,6 +381,64 @@ impl Client {
         self.call("POST", &crate::path("/api/environments/{id}/images/updates", &[("id", id)]), &[], None).await
     }
 
+    /// List Docker networks.
+    ///
+    /// Every network with its driver, scope, flags, subnets, options, labels and attached containers with their addresses. predefined marks bridge, host and none.
+    ///
+    /// `GET /api/environments/{id}/networks` · requires any role.
+    pub async fn list_docker_networks(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/networks", &[("id", id)]), query, None).await
+    }
+
+    /// Create a Docker network.
+    ///
+    /// driver defaults to bridge (macvlan, ipvlan and plugin drivers work where the engine supports them; overlay needs Swarm). subnets take CIDR subnets with an optional gateway and IP range inside them. options are driver options, such as parent for macvlan.
+    ///
+    /// `POST /api/environments/{id}/networks` · requires administrator.
+    ///
+    /// Body schema: `NetworkInput` in the OpenAPI contract.
+    pub async fn create_docker_network<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/networks", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove unused Docker networks.
+    ///
+    /// Removes every network no container uses; predefined networks stay.
+    ///
+    /// `POST /api/environments/{id}/networks/prune` · requires administrator.
+    pub async fn remove_unused_docker_networks(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/networks/prune", &[("id", id)]), &[], None).await
+    }
+
+    /// Inspect a Docker network.
+    ///
+    /// Docker's raw network inspection, by ID or name.
+    ///
+    /// `GET /api/environments/{id}/networks/{network}` · requires any role.
+    pub async fn inspect_docker_network(&self, id: &str, network: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/networks/{network}", &[("id", id), ("network", network)]), query, None).await
+    }
+
+    /// Remove a Docker network.
+    ///
+    /// 409 while containers are attached; predefined networks cannot be removed.
+    ///
+    /// `DELETE /api/environments/{id}/networks/{network}` · requires administrator.
+    pub async fn remove_docker_network(&self, id: &str, network: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/networks/{network}", &[("id", id), ("network", network)]), &[], None).await
+    }
+
+    /// Connect or disconnect a container.
+    ///
+    /// action connect (optional aliases and fixed ipv4 or ipv6 addresses) or disconnect (force for containers that are not running cleanly). container is a name or ID.
+    ///
+    /// `POST /api/environments/{id}/networks/{network}/{action}` · requires administrator.
+    ///
+    /// Body schema: `NetworkConnection` in the OpenAPI contract.
+    pub async fn connect_or_disconnect_container<B: Serialize + ?Sized>(&self, id: &str, network: &str, action: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/networks/{network}/{action}", &[("id", id), ("network", network), ("action", action)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read image update status.
     ///
     /// Settings of the scheduled check (the notification address is never returned), the latest result for every image containers use, automatic update policies and the last 50 events. state is current, available, local or error; outdated lists containers still running the old digest.
