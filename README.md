@@ -24,6 +24,10 @@ The script generates a random database password locally and starts the applicati
 
 The app listens on localhost by default. To share it with other people, use an HTTPS reverse proxy, preserve the original Host header, and set `SECURE_COOKIES=true` in the application service. Publishing ports, mounting storage, and the initial database connection are installation concerns; supported day-to-day settings are in the UI.
 
+### Released images
+
+GitLab CI publishes versioned server and agent images (`<registry>/<project>/server:<version>` and `…/agent:<version>`, for amd64 and arm64) and a GitLab release with a changelog whenever a change to shipped code reaches the default branch. Versions start at 1.0.0 and follow semantic versioning. To run a released server image with this compose file, set `WEMANAGEIT_IMAGE` and run `docker compose pull app && docker compose up -d`. See [Releases and images](docs/RELEASES.md).
+
 ## Implemented
 
 - API: complete OpenAPI 3.1 management contract, interactive explorer, role-limited bearer-key integrations, WebSocket resource requests and live job snapshots. See [API integration](docs/API-INTEGRATION.md).
@@ -136,7 +140,7 @@ Modules register their own routes. Shared platform code does not know individual
 
 ## Move to GitLab
 
-This directory is a standalone Git repository. Move the entire directory, including `.git`, to your preferred location, create a GitLab project, add its URL as the `origin` remote and push `main`. No remote, publication, or push is configured automatically.
+This directory is a standalone Git repository. Move the entire directory, including `.git`, to your preferred location, create a GitLab project, add its URL as the `origin` remote and push `main`. No remote, publication, or push is configured automatically. The pipeline in `.gitlab-ci.yml` tests every branch and releases images from the default branch; its runner must allow privileged Docker-in-Docker. See [Releases and images](docs/RELEASES.md).
 
 ## License
 

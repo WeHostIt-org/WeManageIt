@@ -1,0 +1,22 @@
+# WeManageIt agent as a container on a Docker host. See docs/AGENT-SETUP.md.
+#   1. Set the image (the same version as Core), your Core HTTPS address and a
+#      unique server name.
+#   2. Put an onboarding key from Servers in ./secrets/enrollment.key (mode 0600).
+#   3. docker compose up -d
+name: wemanageit-agent
+services:
+  agent:
+    image: registry.example.com/wemanageit/agent:1
+    restart: unless-stopped
+    command:
+      - -core=https://manage.example.org
+      - -name=production-toronto-01
+      # - -ca=/etc/wemanageit/core-ca.pem  # for a private Core CA
+      # - -builds                           # allow image builds
+      # - -checkouts=/var/lib/wemanageit-agent/checkouts
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./secrets:/etc/wemanageit:ro
+      - agent-identity:/var/lib/wemanageit-agent
+volumes:
+  agent-identity:

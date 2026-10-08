@@ -1,34 +1,124 @@
-# You can override the included template(s) by including variable overrides
-# SAST customization: https://docs.gitlab.com/user/application_security/sast/#available-cicd-variables
-# Secret Detection customization: https://docs.gitlab.com/user/application_security/secret_detection/pipeline/configure/
-# Dependency Scanning customization: https://docs.gitlab.com/user/application_security/dependency_scanning/dependency_scanning_sbom/#customizing-analyzer-behavior
-# Container Scanning customization: https://docs.gitlab.com/user/application_security/container_scanning/#customizing-analyzer-behavior
-# Note that environment variables can be set in several places
-# See https://docs.gitlab.com/ci/variables/#cicd-variable-precedence
+# WeManageIt pipeline.
+#
+# Every branch: build and test everything, and build both images (linux/amd64,
+# not pushed) to check that they build and start.
+#
+# The default branch also releases: the release job decides the next version
+# from the commits since the last v* tag (see internal/release), builds the
+# server and agent images for linux/amd64 and linux/arm64, pushes them to this
+# project's container registry, and creates a GitLab release with a
+# description and changelog, which also creates the v<version> tag. Nothing
+# is released when no shipped file changed (only docs, tests or CI).
+#
+#   $CI_REGISTRY_IMAGE/server:<version>   also <major>.<minor>, <major>, latest
+#   $CI_REGISTRY_IMAGE/agent:<version>
+#
+# CI/CD variables:
+#   RELEASE_BUMP     patch, minor or major: force the next bump (run a pipeline
+#                    on the default branch with it set).
+#   RELEASE_TOKEN    project access token (api scope, Maintainer), only needed
+#                    when the job token may not create releases and tags.
+#   IMAGE_PLATFORMS  defaults to linux/amd64,linux/arm64.
+#
+# Image jobs use Docker-in-Docker, so the runner must allow privileged
+# containers.
+#
+# Security scanning customization:
+# SAST: https://docs.gitlab.com/user/application_security/sast/#available-cicd-variables
+# Secret Detection: https://docs.gitlab.com/user/application_security/secret_detection/pipeline/configure/
+# Dependency Scanning: https://docs.gitlab.com/user/application_security/dependency_scanning/dependency_scanning_sbom/#customizing-analyzer-behavior
+# Container Scanning: https://docs.gitlab.com/user/application_security/container_scanning/#customizing-analyzer-behavior
+# Variable precedence: https://docs.gitlab.com/ci/variables/#cicd-variable-precedence
+
+workflow:
+  rules:
+    # Release tags are created by the release job; their commits were
+    # already built and tested on the default branch.
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: never
+    - when: always
+
 stages:
-- build
-- test
-- deploy
-- review
-- dast
-- staging
-- canary
-- production
-- incremental rollout 10%
-- incremental rollout 25%
-- incremental rollout 50%
-- incremental rollout 100%
-- performance
-- cleanup
-- secret-detection
+  - build
+  - test
+  - images
+  - release
+  - scan
+  - secret-detection
+
+include:
+  - template: Jobs/SAST.gitlab-ci.yml
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
+  - template: Jobs/Dependency-Scanning.gitlab-ci.yml
+  - template: Jobs/Container-Scanning.gitlab-ci.yml
+
+variables:
+  SECRET_DETECTION_ENABLED: "true"
+  IMAGE_PLATFORMS: linux/amd64,linux/arm64
+  SERVER_IMAGE: $CI_REGISTRY_IMAGE/server
+  AGENT_IMAGE: $CI_REGISTRY_IMAGE/agent
+
 sast:
   stage: test
-include:
-- template: Auto-DevOps.gitlab-ci.yml
-variables:
-  SECRET_DETECTION_ENABLED: 'true'
 secret_detection:
   stage: secret-detection
+
+# Build ----------------------------------------------------------------------
+
+web-build:
+  stage: build
+  image: node:24-alpine
+  script:
+    - cd web
+    - npm ci
+    - npm run test:openapi
+    - npm run build
+  artifacts:
+    paths: [web/dist/]
+    expire_in: 1 week
+
+agent-build:
+  stage: build
+  image: golang:1.26
+  script:
+    - mkdir -p dist/agents
+    - flags="-s -w -X wemanageit/internal/version.Version=0.0.0-git.$CI_COMMIT_SHORT_SHA"
+    - CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="$flags" -o dist/agents/wemanageit-agent-linux-amd64 ./cmd/agent
+    - CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="$flags" -o dist/agents/wemanageit-agent-linux-arm64 ./cmd/agent
+    - cd dist/agents && sha256sum wemanageit-agent-* > SHA256SUMS
+  artifacts:
+    paths: [dist/agents/]
+
+cli-build:
+  stage: build
+  image: golang:1.26
+  script:
+    - mkdir -p dist/cli
+    - flags="-s -w -X wemanageit/internal/version.Version=0.0.0-git.$CI_COMMIT_SHORT_SHA"
+    - |
+      for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+        os=${target%/*}; arch=${target#*/}; ext=""; [ "$os" = windows ] && ext=.exe
+        CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="$flags" -o dist/cli/wmi-$os-$arch$ext ./cmd/wmi
+      done
+    - cd dist/cli && sha256sum wmi-* > SHA256SUMS
+  artifacts:
+    paths: [dist/cli/]
+
+# The release planner, for the release job (which runs in a Docker image).
+release-tool:
+  stage: build
+  image: golang:1.26
+  script:
+    - CGO_ENABLED=0 go build -trimpath -o dist/release ./cmd/release
+  artifacts:
+    paths: [dist/release]
+    expire_in: 1 day
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# Test -----------------------------------------------------------------------
 
 go-test:
   stage: test
@@ -42,43 +132,10 @@ go-test:
     POSTGRES_DB: wmi_test
     TEST_DATABASE_URL: postgres://wmi:ci-test-only@postgres:5432/wmi_test?sslmode=disable
   script:
-    - go test -race ./...
+    # The service can take a few seconds to accept connections.
+    - for i in $(seq 60); do (echo > /dev/tcp/postgres/5432) 2>/dev/null && break; sleep 1; done
     - go vet ./...
-web-build:
-  stage: build
-  image: node:24-alpine
-  script:
-    - cd web
-    - npm ci
-    - npm run test:openapi
-    - npm run build
-  artifacts:
-    paths: [web/dist/]
-
-agent-build:
-  stage: build
-  image: golang:1.26
-  script:
-    - mkdir -p dist/agents
-    - CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/agents/wemanageit-agent-linux-amd64 ./cmd/agent
-    - CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o dist/agents/wemanageit-agent-linux-arm64 ./cmd/agent
-    - cd dist/agents && sha256sum wemanageit-agent-* > SHA256SUMS
-  artifacts:
-    paths: [dist/agents/]
-
-cli-build:
-  stage: build
-  image: golang:1.26
-  script:
-    - mkdir -p dist/cli
-    - |
-      for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
-        os=${target%/*}; arch=${target#*/}; ext=""; [ "$os" = windows ] && ext=.exe
-        CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w" -o dist/cli/wmi-$os-$arch$ext ./cmd/wmi
-      done
-    - cd dist/cli && sha256sum wmi-* > SHA256SUMS
-  artifacts:
-    paths: [dist/cli/]
+    - go test -race ./...
 
 # Client libraries and integrations (clients/, integrations/).
 typescript-client:
@@ -113,3 +170,109 @@ ansible-collection:
     - cd integrations/ansible/ansible_collections/wemanageit/wemanageit
     - ansible-playbook --syntax-check tests/integration/modules.yml tests/integration/role.yml
     - for m in environment stack call; do ansible-doc -t module wemanageit.wemanageit.$m > /dev/null; done
+
+# Images ---------------------------------------------------------------------
+
+.docker:
+  image: docker:28
+  services:
+    - name: docker:28-dind
+      alias: docker
+  variables:
+    # TLS between the job and its own dind service needs a /certs volume in
+    # the runner configuration; the service is only reachable from this job.
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  before_script:
+    - for i in $(seq 30); do docker info > /dev/null 2>&1 && break; sleep 1; done
+    - docker info --format 'Docker {{.ServerVersion}}'
+
+# Checks that the images build and that their tools work. Branches only: the
+# release job builds the published images.
+images:
+  extends: .docker
+  stage: images
+  parallel:
+    matrix:
+      - IMAGE: [server, agent]
+  script:
+    - |
+      if [ "$IMAGE" = server ]; then file=Dockerfile; else file=Dockerfile.agent; fi
+      docker build --file "$file" --build-arg VERSION="0.0.0-git.$CI_COMMIT_SHORT_SHA" --tag "wmi-$IMAGE:ci" .
+    - sh scripts/smoke-image.sh "$IMAGE" "wmi-$IMAGE:ci"
+  rules:
+    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH
+
+# Release --------------------------------------------------------------------
+
+release:
+  extends: .docker
+  stage: release
+  # One release at a time; a release for an older commit that runs after a
+  # newer one is skipped by the planner.
+  resource_group: release
+  dependencies: [release-tool]
+  variables:
+    GIT_DEPTH: 0
+    GIT_STRATEGY: clone
+  script:
+    - apk add --no-cache git
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - git fetch --tags --force origin
+    - export RELEASE_IMAGES="$SERVER_IMAGE,$AGENT_IMAGE"
+    - ./dist/release plan -out release
+    - . release/release.env
+    - |
+      if [ "$RELEASE" != true ]; then
+        echo "No release: $RELEASE_REASON"
+        exit 0
+      fi
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    # Emulation for the other architectures' package installs; Go and the
+    # web app cross-compile without it.
+    - docker run --privileged --rm tonistiigi/binfmt --install all
+    - docker buildx create --use --name wmi --driver docker-container
+    - |
+      for image in server agent; do
+        if [ "$image" = server ]; then file=Dockerfile; name=$SERVER_IMAGE; else file=Dockerfile.agent; name=$AGENT_IMAGE; fi
+        # Smoke-test the native build before publishing anything.
+        docker buildx build --file "$file" --build-arg VERSION="$VERSION" --load --tag "wmi-$image:release" .
+        sh scripts/smoke-image.sh "$image" "wmi-$image:release" "$VERSION"
+      done
+    - |
+      for image in server agent; do
+        if [ "$image" = server ]; then file=Dockerfile; name=$SERVER_IMAGE; else file=Dockerfile.agent; name=$AGENT_IMAGE; fi
+        docker buildx build --file "$file" --platform "$IMAGE_PLATFORMS" --build-arg VERSION="$VERSION" \
+          --label "org.opencontainers.image.revision=$CI_COMMIT_SHA" \
+          --label "org.opencontainers.image.source=$CI_PROJECT_URL" \
+          --label "org.opencontainers.image.created=$CI_PIPELINE_CREATED_AT" \
+          --tag "$name:$VERSION" --tag "$name:$VERSION_MINOR" --tag "$name:$VERSION_MAJOR" --tag "$name:latest" \
+          --push .
+      done
+    - ./dist/release publish -dir release
+  artifacts:
+    name: release
+    expose_as: Release notes and changelog
+    paths:
+      - release/RELEASE_NOTES.md
+      - release/CHANGELOG.md
+      - release/release.env
+    reports:
+      dotenv: release/release.env
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# Scans the released images on the default branch.
+container_scanning:
+  stage: scan
+  variables:
+    CS_IMAGE: $SERVER_IMAGE:latest
+  rules:
+    - if: $CONTAINER_SCANNING_DISABLED == "true"
+      when: never
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+container_scanning_agent:
+  extends: container_scanning
+  variables:
+    CS_IMAGE: $AGENT_IMAGE:latest

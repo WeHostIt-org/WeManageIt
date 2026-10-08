@@ -3,7 +3,9 @@
 # its own service account. Before applying:
 #   1. Create an onboarding key under Servers and paste it below.
 #   2. Set your Core HTTPS address and a unique cluster name.
-#   3. Build and push the agent image (Dockerfile.agent) and set its name.
+#   3. Set the image: the agent image from the GitLab release pipeline
+#      ($CI_REGISTRY_IMAGE/agent:<version>, the same version as Core), or one
+#      you built from Dockerfile.agent.
 # For intermittent links, add "-async" and "-checkin=5m" to the arguments.
 apiVersion: v1
 kind: Namespace
@@ -89,7 +91,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: agent
-          image: registry.example.com/wemanageit-agent:latest
+          image: registry.example.com/wemanageit/agent:1
           args:
             - "-core=https://wmi.example.com"
             - "-name=production-cluster"

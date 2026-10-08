@@ -1,6 +1,10 @@
 name: wemanageit
 services:
   app:
+    # Built from this directory by default. To run a released image instead, set
+    # WEMANAGEIT_IMAGE (for example registry.example.org/group/wemanageit/server:1)
+    # and run `docker compose pull` before `docker compose up -d`.
+    image: ${WEMANAGEIT_IMAGE:-wemanageit-server:local}
     build: .
     restart: unless-stopped
     ports:
@@ -8,6 +12,8 @@ services:
     environment:
       DATABASE_HOST: db:5432
       DATABASE_PASSWORD_FILE: /run/secrets/db_password
+      # Set to true behind an HTTPS reverse proxy.
+      SECURE_COOKIES: ${SECURE_COOKIES:-false}
     secrets:
       - db_password
     volumes:

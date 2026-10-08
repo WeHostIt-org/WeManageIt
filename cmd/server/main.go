@@ -14,6 +14,7 @@ import (
 	"time"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/server"
+	"wemanageit/internal/version"
 )
 
 func get(k, d string) string {
@@ -104,7 +105,7 @@ func main() {
 		defer cancel()
 		_ = srv.Shutdown(ctx)
 	}()
-	log.Printf("WeManageIt listening on %s", srv.Addr)
+	log.Printf("WeManageIt %s listening on %s", version.Version, srv.Addr)
 	if err = srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Printf("HTTP server stopped: %v", err)
 	}

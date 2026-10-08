@@ -231,6 +231,33 @@ WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, p
 - Fixed while verifying: the automation summary rendered in link colour.
 - Not verified: real providers over long periods, real Docker redeploys and drift, windows across daylight-saving transitions in production, and several Core replicas. These are tracked as GA-LIVE.
 
+## Container images and releases — 2026-10-08
+
+- Built on `feature/volume-management` (MR !31).
+- `go vet ./...`, gofmt and every Go package passed. `internal/modules/gitops` `TestResourceSyncLifecycle` hit its job deadline once under full-suite load, then passed twice alone.
+- Both images built with Docker Desktop (engine 27.1.1) for linux/amd64, and for linux/arm64 under emulation. On amd64, `scripts/smoke-image.sh` passed for both. The server started against PostgreSQL 18, and `/healthz` reported the build's version. On arm64, the agent and the server's tools ran.
+- `compose.yaml` deployment, with a generated secret and the built image, checked through the API:
+  - the Docker socket (containers, volumes and networks);
+  - a Compose stack deployed and taken down;
+  - a Deno Action;
+  - an inline image build with Buildx;
+  - an HTTPS Git fetch from GitHub;
+  - after a restart, the stored administrator still signed in.
+- The agent image ran as a container with the Docker socket, behind a Caddy TLS proxy with a private CA. It checked:
+  - enrolment;
+  - listing containers through the agent;
+  - a Compose stack deployed and taken down;
+  - an image build with `-builds`;
+  - reconnecting with its saved identity after restarts of the agent and Core;
+  - running as UID 65532 with a read-only root filesystem and no capabilities, as in the Kubernetes manifest.
+- `internal/release` and `cmd/release` tests passed. They covered:
+  - commit classification and version planning;
+  - the notes;
+  - a scratch repository through 1.0.0, a docs-only change, 1.0.1, a breaking change on a branch, `RELEASE_BUMP`, 1.1.0, and a version already tagged by a newer pipeline;
+  - publishing to a fake GitLab with the job token and `RELEASE_TOKEN`, a 409 and a 403.
+- `release plan` on this repository's history planned 1.0.0 with every feature listed.
+- Not verified: the pipeline on the GitLab instance itself (privileged runners, the job token's permission to create releases, registry pushes and container scanning). Watch the first default-branch pipeline after merging.
+
 ## Docker volume management — 2026-10-08
 
 - Built on `feature/network-management` (MR !30). Checks that passed against PostgreSQL 18.1 on Windows:

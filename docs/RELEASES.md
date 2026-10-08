@@ -1,0 +1,64 @@
+# Releases and images
+
+GitLab CI builds two images and publishes them to the project's container registry:
+
+| Image | What it is |
+|---|---|
+| `$CI_REGISTRY_IMAGE/server` | Core: the API, web app and background workers. It includes git, Deno (for Actions), and the docker CLI with Compose and Buildx (for stacks and builds). |
+| `$CI_REGISTRY_IMAGE/agent` | The agent for Docker hosts (with the Docker socket mounted, see [Agent setup](AGENT-SETUP.md#docker-container)) and Kubernetes clusters (`deploy/kubernetes-agent.yaml`). It includes the docker CLI with Compose and Buildx, and a shell. |
+
+Both are built for `linux/amd64` and `linux/arm64`. Each release is tagged with its full version, such as `1.4.2`, and also `1.4`, `1` and `latest`. Pin a full version or a major version (`:1`) in production. Run agents at the same version as Core.
+
+`GET /healthz`, `wmi version` and `wemanageit-agent -version` report the running version. Local builds report `dev`. Branch builds of the binaries report `0.0.0-git.<commit>`.
+
+## When a release happens
+
+Every pipeline on the default branch runs the **release** job after the build and test stages pass:
+
+1. It finds the highest `v*` tag in the commit's history and lists the commits since then (merge commits are skipped; their branches' commits count).
+2. It decides the next version:
+   - The first release is **1.0.0**.
+   - **Major** (2.0.0) when a commit is marked as breaking: `BREAKING CHANGE` in its message, a Conventional Commits `!` (`feat!: …`), a subject starting with `Breaking:`, or `[major]`.
+   - **Minor** (1.1.0) when a commit adds a feature: a subject starting with Add, Implement, Introduce, Support, Enable or Allow, a `feat:` prefix, or `[minor]`.
+   - **Patch** (1.0.1) for any other change: fixes, updates, refactoring, dependency bumps, or `[patch]`.
+   - The largest bump among the commits wins.
+3. Only commits that change shipped files count: the Go server, agent and CLI sources, the web app, `go.mod`/`go.sum`, the Dockerfiles and `.dockerignore`. When a merge only changes documentation, tests, CI, client libraries, integrations or deployment examples, nothing is released. `[skip release]` in a commit message leaves that commit out.
+4. It builds both images natively and smoke-tests them. The server is started against PostgreSQL and must answer `/healthz` with the new version. Then it builds both images for every platform and pushes them.
+5. It creates the GitLab release `WeManageIt <version>`, which also creates the `v<version>` tag at that commit. The release description has:
+   - a summary (the kind of release and what it contains);
+   - the image names and tags;
+   - upgrade notes;
+   - the changelog, grouped into breaking changes, features, fixes and improvements, and documentation, tests and tooling, with links to the commits.
+
+The job also saves `RELEASE_NOTES.md`, the full `CHANGELOG.md` (every release, rebuilt from the tags) and `release.env` as artifacts. It runs one at a time (`resource_group: release`). If an older commit's pipeline finishes after a newer release, it is skipped rather than released twice.
+
+To decide the bump yourself, run a pipeline on the default branch with the CI/CD variable `RELEASE_BUMP` set to `patch`, `minor` or `major`. To write commits that release cleanly, start their subjects with a verb such as Add or Fix. Mark incompatible changes explicitly, because nothing else produces a major release.
+
+## Pipeline
+
+- **Every branch:**
+  - builds the web app, agent binaries and CLI binaries;
+  - runs the Go, client and integration tests;
+  - builds both images for `linux/amd64` and runs the same smoke tests. Nothing is pushed.
+- **Default branch:** runs the release job described above, then container scanning of the released `server:latest` and `agent:latest`.
+- SAST, secret detection and dependency scanning run as before. The Auto DevOps template was replaced by these explicit security templates. Its own build and Kubernetes deploy jobs would have built a third image and needed a cluster.
+- Tag pipelines are skipped, because the release job creates the tags.
+
+## Runner and token requirements
+
+- The image jobs use Docker-in-Docker (`docker:28-dind`), so the runner must allow privileged containers. arm64 images are built with QEMU emulation, set up by the job (`tonistiigi/binfmt`).
+- The release job publishes with the job token. If your GitLab version or project settings do not let the job token create releases and tags, add a masked CI/CD variable `RELEASE_TOKEN`: a project access token with the `api` scope and the Maintainer role. Protected tags matching `v*` also need that token.
+- Set `IMAGE_PLATFORMS` to change the platforms, for example `linux/amd64` alone for faster releases.
+
+## Using the images
+
+Core with Docker Compose: set `WEMANAGEIT_IMAGE` to the server image, then run:
+
+```sh
+export WEMANAGEIT_IMAGE=registry.example.org/group/wemanageit/server:1
+docker compose pull app && docker compose up -d
+```
+
+Without `WEMANAGEIT_IMAGE`, `compose.yaml` builds the image from the checkout as before. For an agent on a Docker host, see `deploy/agent-compose.yaml`. For Kubernetes, see `deploy/kubernetes-agent.yaml`.
+
+Upgrading is pulling a newer tag and recreating the container; database changes are applied when the server starts. Back up the database and the `/data` volume before a major upgrade.

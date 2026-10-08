@@ -1,14 +1,36 @@
-# Agent image for Kubernetes (deploy/kubernetes-agent.yaml). Linux hosts use
-# the static binary from CI instead.
-FROM golang:1.26-alpine AS build
+# syntax=docker/dockerfile:1
+# WeManageIt agent. One image for Docker hosts (mount the Docker socket) and
+# Kubernetes clusters (deploy/kubernetes-agent.yaml, with -kubernetes). It
+# includes the docker CLI with Compose and Buildx for stacks and builds, and
+# a shell for checkout scripts. See docs/AGENT-SETUP.md.
+ARG ALPINE_VERSION=3.24
+ARG DOCKER_CLI_VERSION=28
+
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
+ARG TARGETOS TARGETARCH VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /wemanageit-agent ./cmd/agent
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
+    -ldflags="-s -w -X wemanageit/internal/version.Version=$VERSION" -o /out/wemanageit-agent ./cmd/agent
 
-FROM gcr.io/distroless/static-debian12:nonroot
-COPY --from=build /wemanageit-agent /wemanageit-agent
-USER 65532:65532
-ENTRYPOINT ["/wemanageit-agent"]
+FROM docker:${DOCKER_CLI_VERSION}-cli AS docker
+
+FROM alpine:${ALPINE_VERSION}
+ARG VERSION=dev
+RUN apk add --no-cache ca-certificates tini tzdata
+COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
+COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
+COPY --from=build /out/wemanageit-agent /usr/local/bin/wemanageit-agent
+LABEL org.opencontainers.image.title="WeManageIt agent" \
+      org.opencontainers.image.description="WeManageIt agent: connects a Docker host or Kubernetes cluster to WeManageIt Core over outbound HTTPS." \
+      org.opencontainers.image.version="$VERSION" \
+      org.opencontainers.image.licenses="MIT"
+# The identity must survive restarts, or the agent needs a new onboarding key.
+VOLUME ["/var/lib/wemanageit-agent"]
+# Runs as root by default to use the Docker socket; the Kubernetes manifest
+# runs it as an unprivileged user.
+ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/wemanageit-agent"]

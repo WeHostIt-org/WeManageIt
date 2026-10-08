@@ -21,6 +21,7 @@ import (
 	"strings"
 	"text/tabwriter"
 	"time"
+	"wemanageit/internal/version"
 
 	"golang.org/x/term"
 )
@@ -68,6 +69,7 @@ Connection:
   login [--url URL]           Save the server URL and an API key (read without echo or from stdin)
   logout                      Forget the saved API key
   whoami                      Show the identity and effective role of the API key
+  version                     Print the client version
 
 Resources:
   stacks list
@@ -125,6 +127,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 	}
 	var err error
 	switch args[0] {
+	case "version", "--version":
+		fmt.Fprintln(c.Stdout, version.Version)
 	case "login":
 		err = c.login(ctx, args[1:])
 	case "logout":
