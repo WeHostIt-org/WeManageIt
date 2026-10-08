@@ -231,6 +231,30 @@ WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, p
 - Fixed while verifying: the automation summary rendered in link colour.
 - Not verified: real providers over long periods, real Docker redeploys and drift, windows across daylight-saving transitions in production, and several Core replicas. These are tracked as GA-LIVE.
 
+## Docker volume management — 2026-10-08
+
+- Built on `feature/network-management` (MR !30). Checks that passed against PostgreSQL 18.1 on Windows:
+  - `go vet ./...` and gofmt;
+  - every Go package. Under full-suite load, alongside a browser run and a web build, `internal/modules/git`, `internal/modules/gitops` and `internal/modules/procedures` hit timing deadlines; each passed when run alone;
+  - OpenAPI freshness and Swagger Parser validation (197 operations), the regenerated clients, the theme check, the TypeScript check and the Vite build.
+- `internal/server` `TestVolumeManagement` used a TLS engine keeping volumes in memory. It checked:
+  - listing with the containers using each volume, anonymous volumes last, and sizes from `/system/df` only when asked;
+  - six validation failures, and creation with NFS options and labels as Docker received them;
+  - a duplicate refused (409, where Docker would return the existing volume), inspection, a missing volume (404) and an invalid name (400);
+  - attaching:
+    - four validation failures, a missing volume or container (404), a taken target and an already-mounted volume (409);
+    - a replacement job whose payload kept the existing mount and environment, added the read-only mount and carried the revision;
+  - removal refused while in use (409), removal, and pruning anonymous then all unused volumes;
+  - viewer refusals and six audit records.
+- `web/tests/volumes.mjs` passed in headless Edge. It covered:
+  - listing with users and measured sizes;
+  - creating with a refused option line, NFS options and labels, and details;
+  - browsing host files within the mountpoint. The host management endpoints were answered in the browser, because they need an agent;
+  - attaching with a taken path refused, then a queued replacement;
+  - a refused removal, removal, and both prunes;
+  - viewer limits (no buttons, no host browsing, 403 from the API) and the 390px layout.
+- Not verified: real engines and agents, NFS and plugin drivers, replacing a running container to attach a volume, and host browsing through a real agent. These are tracked as VOL-LIVE.
+
 ## Docker network management — 2026-10-08
 
 - Built on `feature/image-builds` (MR !29). Checks that passed against PostgreSQL 18.1 on Windows:

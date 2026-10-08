@@ -409,10 +409,25 @@ Implemented on 2026-10-08. See [NETWORKS.md](NETWORKS.md). A Networks page and A
 - [x] WMI-0391 — Connect containers to networks.
 - [x] WMI-0392 — Configure Docker network drivers and options where supported.
 
+## Docker volume management — implementation complete
+
+Implemented on 2026-10-08. See [VOLUMES.md](VOLUMES.md). A Volumes page and API list volumes with the containers using them and optional sizes, inspect, create (driver, driver options such as NFS, labels), remove and prune them, and attach a volume to a container through the reviewed container replacement. Changes are for administrators only and audited. With host management enabled, administrators browse a local volume's files on the host. Go tests and browser checks use fake engines over TLS; live acceptance is tracked by VOL-LIVE.
+
+- [x] WMI-0060 — View/manage Docker volumes.
+- [x] WMI-0393 — View volumes.
+- [x] WMI-0394 — Create volumes.
+- [x] WMI-0395 — Remove volumes.
+- [x] WMI-0396 — Inspect volume information.
+- [x] WMI-0397 — Attach volumes to workloads.
+- [x] WMI-0398 — Restrict volume management for non-admin users.
+- [x] WMI-0399 — Browse applicable host storage when Host Management is enabled.
+- [x] WMI-0416 — Restrict volume management.
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] VOL-LIVE — Verify volume management on real Docker engines and agents, NFS and plugin volume drivers, attaching volumes to running containers, and browsing volume data through a real agent with host management.
 - [ ] NET-LIVE — Verify network management on real Docker engines and agents, macvlan and ipvlan networks with real parent interfaces, IPv6 networks and connecting running containers.
 - [ ] BUILD-LIVE — Run builds on real Docker engines and agent servers with Buildx multi-platform builds, BuildKit secrets and pushes to Docker Hub, GHCR and private registries, and webhook bursts from real providers.
 - [ ] CLIENT-LIVE — Publish and install the npm package, crate, Terraform provider and Ansible collection from their registries; run Terraform and Ansible against a production-like workspace with real engines and agent hosts; import real Komodo exports and Portainer instances and apply them through Resource Syncs.
@@ -471,9 +486,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0023 — Exec into containers.
 - [ ] WMI-0032 — Pass arbitrary additional `docker run` arguments.
 - [ ] WMI-0034 — Deploy directly from a Komodo Build resource.
-
-### Docker resource management
-- [ ] WMI-0060 — View/manage Docker volumes.
 
 ### Docker Swarm management
 - [ ] WMI-0063 — Connect multiple Docker Swarms.
@@ -612,20 +624,10 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0373 — Git-based Helm deployments.
 - [ ] WMI-0378 — BE: device-specific configuration with Edge GitOps. [Portainer](https://www.portainer.io/features?utm_source=chatgpt.com)
 
-### Docker volume management
-- [ ] WMI-0393 — View volumes.
-- [ ] WMI-0394 — Create volumes.
-- [ ] WMI-0395 — Remove volumes.
-- [ ] WMI-0396 — Inspect volume information.
-- [ ] WMI-0397 — Attach volumes to workloads.
-- [ ] WMI-0398 — Restrict volume management for non-admin users.
-- [ ] WMI-0399 — Browse applicable host storage when Host Management is enabled. [Portainer Docs](https://docs.portainer.io/user/docker/host/setup?utm_source=chatgpt.com)
-
 ### Docker security controls
 - [ ] WMI-0413 — Disable/restrict bind mounts for non-admin users.
 - [ ] WMI-0414 — Restrict privileged-mode use.
 - [ ] WMI-0415 — Restrict host namespace access and other high-risk Docker capabilities in supported policy/configuration surfaces.
-- [ ] WMI-0416 — Restrict volume management.
 - [ ] WMI-0417 — Environment-level setup/security options. [Portainer Docs](https://docs.portainer.io/user/docker/host/setup?utm_source=chatgpt.com)
 
 ### Docker Swarm management

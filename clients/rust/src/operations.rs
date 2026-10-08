@@ -428,6 +428,67 @@ impl Client {
         self.call("DELETE", &crate::path("/api/environments/{id}/networks/{network}", &[("id", id), ("network", network)]), &[], None).await
     }
 
+    /// List Docker volumes.
+    ///
+    /// Every volume with its driver, mountpoint, options, labels and the containers mounting it. Query sizes=true also measures disk usage (slow on large hosts); size is -1 when not measured. anonymous marks volumes Docker named itself.
+    ///
+    /// `GET /api/environments/{id}/volumes` · requires any role.
+    pub async fn list_docker_volumes(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/volumes", &[("id", id)]), query, None).await
+    }
+
+    /// Create a Docker volume.
+    ///
+    /// driver defaults to local. options are driver options, such as type, device and o for NFS through the local driver. 409 when the name exists.
+    ///
+    /// `POST /api/environments/{id}/volumes` · requires administrator.
+    ///
+    /// Body schema: `VolumeInput` in the OpenAPI contract.
+    pub async fn create_docker_volume<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/volumes", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove unused Docker volumes.
+    ///
+    /// Removes unused anonymous volumes, or every unused volume with all=true (Docker API 1.42 and later). Body is optional.
+    ///
+    /// `POST /api/environments/{id}/volumes/prune` · requires administrator.
+    ///
+    /// Body schema: `VolumePruneInput` in the OpenAPI contract.
+    pub async fn remove_unused_docker_volumes<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/volumes/prune", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Inspect a Docker volume.
+    ///
+    /// Docker's raw volume inspection.
+    ///
+    /// `GET /api/environments/{id}/volumes/{volume}` · requires any role.
+    pub async fn inspect_docker_volume(&self, id: &str, volume: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/volumes/{volume}", &[("id", id), ("volume", volume)]), query, None).await
+    }
+
+    /// Remove a Docker volume.
+    ///
+    /// 409 while a container (running or stopped) uses it. Deletes the volume's data.
+    ///
+    /// `DELETE /api/environments/{id}/volumes/{volume}` · requires administrator.
+    pub async fn remove_docker_volume(&self, id: &str, volume: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/volumes/{volume}", &[("id", id), ("volume", volume)]), &[], None).await
+    }
+
+    /// Attach a volume to a container.
+    ///
+    /// Queues a container replacement that adds the mount at target and keeps every other setting. container is a name or ID. 409 when the target is taken, the volume is already mounted or a Git deployment manages the container.
+    ///
+    /// `POST /api/environments/{id}/volumes/{volume}/attach` · requires administrator.
+    ///
+    /// Body schema: `VolumeAttachment` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn attach_volume_to_container<B: Serialize + ?Sized>(&self, id: &str, volume: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/volumes/{volume}/attach", &[("id", id), ("volume", volume)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Connect or disconnect a container.
     ///
     /// action connect (optional aliases and fixed ipv4 or ipv6 addresses) or disconnect (force for containers that are not running cleanly). container is a name or ID.
