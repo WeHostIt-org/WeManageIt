@@ -1,0 +1,1377 @@
+// Generated from the WeManageIt API catalog by `go run ./cmd/clients`. Do not edit.
+
+use serde::Serialize;
+use serde_json::Value;
+
+use crate::{Client, Result};
+
+/// Every API operation an API key may call, named as in `wmi call` (in snake case).
+impl Client {
+    /// List Git webhook triggers.
+    ///
+    /// Secrets are never returned.
+    ///
+    /// `GET /api/webhooks` · requires administrator.
+    pub async fn list_git_webhook_triggers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/webhooks", query, None).await
+    }
+
+    /// Create a Git webhook trigger.
+    ///
+    /// Generate a secret separately.
+    ///
+    /// `POST /api/webhooks` · requires administrator.
+    ///
+    /// Body schema: `WebhookInput` in the OpenAPI contract.
+    pub async fn create_git_webhook_trigger<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/webhooks", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a Git webhook trigger.
+    ///
+    /// Current version required; saving assigns ownership to the current administrator.
+    ///
+    /// `PUT /api/webhooks/{id}` · requires administrator.
+    ///
+    /// Body schema: `WebhookInput` in the OpenAPI contract.
+    pub async fn update_git_webhook_trigger<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/webhooks/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a Git webhook trigger.
+    ///
+    /// Deletes history; accepted jobs continue.
+    ///
+    /// `DELETE /api/webhooks/{id}` · requires administrator.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    pub async fn delete_git_webhook_trigger<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/webhooks/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Rotate webhook secret.
+    ///
+    /// Returned once; invalidates the old secret immediately and increments version.
+    ///
+    /// `POST /api/webhooks/{id}/secret` · requires administrator.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    pub async fn rotate_webhook_secret<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/webhooks/{id}/secret", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read webhook deliveries.
+    ///
+    /// Newest first, 50 per page; nextCursor=0 ends pagination.
+    ///
+    /// `GET /api/webhooks/{id}/deliveries` · requires administrator.
+    pub async fn read_webhook_deliveries(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/webhooks/{id}/deliveries", &[("id", id)]), query, None).await
+    }
+
+    /// List Resource Syncs.
+    ///
+    /// `GET /api/gitops/syncs` · requires administrator.
+    pub async fn list_resource_syncs(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/gitops/syncs", query, None).await
+    }
+
+    /// Create a Resource Sync.
+    ///
+    /// `POST /api/gitops/syncs` · requires administrator.
+    ///
+    /// Body schema: `ResourceSyncInput` in the OpenAPI contract.
+    pub async fn create_resource_sync<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/gitops/syncs", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a Resource Sync.
+    ///
+    /// Current version required.
+    ///
+    /// `PUT /api/gitops/syncs/{id}` · requires administrator.
+    ///
+    /// Body schema: `ResourceSyncInput` in the OpenAPI contract.
+    pub async fn update_resource_sync<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/gitops/syncs/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a Resource Sync.
+    ///
+    /// `DELETE /api/gitops/syncs/{id}` · requires administrator.
+    pub async fn delete_resource_sync(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/gitops/syncs/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a Resource Sync plan.
+    ///
+    /// `GET /api/gitops/syncs/{id}/plan` · requires administrator.
+    pub async fn read_resource_sync_plan(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/gitops/syncs/{id}/plan", &[("id", id)]), query, None).await
+    }
+
+    /// Queue a Resource Sync plan.
+    ///
+    /// `POST /api/gitops/syncs/{id}/refresh` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn queue_resource_sync_plan(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/gitops/syncs/{id}/refresh", &[("id", id)]), &[], None).await
+    }
+
+    /// Apply a reviewed Resource Sync plan.
+    ///
+    /// Requires the exact reviewed digest; current state is rechecked.
+    ///
+    /// `POST /api/gitops/syncs/{id}/apply` · requires administrator.
+    ///
+    /// Body schema: `PlanApproval` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn apply_reviewed_resource_sync_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/gitops/syncs/{id}/apply", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List GitOps automation.
+    ///
+    /// Polling, reconciliation, change windows and Git-only locks for Git repositories and Resource Syncs, with each target's latest automatic run.
+    ///
+    /// `GET /api/gitops/automations` · requires administrator.
+    pub async fn list_git_ops_automation(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/gitops/automations", query, None).await
+    }
+
+    /// Save GitOps automation.
+    ///
+    /// kind is repository or sync. version=0 creates; updates require the current version. pollMinutes 1–1440 and reconcileMinutes 5–10080 (0 turns either off). autoApply (syncs only) applies plans without review. Windows use days sun–sat and HH:MM in timezone. Saving makes you the actor for automatic runs.
+    ///
+    /// `PUT /api/gitops/automations/{kind}/{id}` · requires administrator.
+    ///
+    /// Body schema: `GitOpsAutomationInput` in the OpenAPI contract.
+    pub async fn save_git_ops_automation<B: Serialize + ?Sized>(&self, kind: &str, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/gitops/automations/{kind}/{id}", &[("kind", kind), ("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete GitOps automation.
+    ///
+    /// Current version required. Removes polling, reconciliation, windows and Git-only locks for the target.
+    ///
+    /// `DELETE /api/gitops/automations/{kind}/{id}` · requires administrator.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    pub async fn delete_git_ops_automation<B: Serialize + ?Sized>(&self, kind: &str, id: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/gitops/automations/{kind}/{id}", &[("kind", kind), ("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Run GitOps automation now.
+    ///
+    /// Queues the automatic action as you: a repository's deploy (or sync), or a sync's reconcile (or plan). Manual runs are not limited by change windows.
+    ///
+    /// `POST /api/gitops/automations/{kind}/{id}/run` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_git_ops_automation_now(&self, kind: &str, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/gitops/automations/{kind}/{id}/run", &[("kind", kind), ("id", id)]), &[], None).await
+    }
+
+    /// Export declarative configuration.
+    ///
+    /// `GET /api/gitops/export` · requires administrator.
+    pub async fn export_declarative_configuration(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/gitops/export", query, None).await
+    }
+
+    /// Read current identity.
+    ///
+    /// API keys return their effective role, capped by the owner's current role.
+    ///
+    /// `GET /api/me` · requires any role.
+    pub async fn read_current_identity(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/me", query, None).await
+    }
+
+    /// List environments.
+    ///
+    /// Never returns TLS credentials.
+    ///
+    /// `GET /api/environments` · requires any role.
+    pub async fn list_environments(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/environments", query, None).await
+    }
+
+    /// Create an environment.
+    ///
+    /// `POST /api/environments` · requires administrator.
+    ///
+    /// Body schema: `EnvironmentInput` in the OpenAPI contract.
+    pub async fn create_environment<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/environments", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update an environment.
+    ///
+    /// Omit tls to retain credentials.
+    ///
+    /// `PUT /api/environments/{id}` · requires administrator.
+    ///
+    /// Body schema: `EnvironmentInput` in the OpenAPI contract.
+    pub async fn update_environment<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Forget an environment.
+    ///
+    /// Does not remove engine workloads; referenced environments cannot be removed.
+    ///
+    /// `DELETE /api/environments/{id}` · requires administrator.
+    pub async fn forget_environment(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read Docker engine health.
+    ///
+    /// `GET /api/environments/{id}/health` · requires any role.
+    pub async fn read_docker_engine_health(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/health", &[("id", id)]), query, None).await
+    }
+
+    /// List Docker containers.
+    ///
+    /// Engine response fields may vary by API version.
+    ///
+    /// `GET /api/environments/{id}/containers` · requires any role.
+    pub async fn list_docker_containers(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/containers", &[("id", id)]), query, None).await
+    }
+
+    /// Page Docker containers.
+    ///
+    /// Filtered, sorted and paged by Core for very large hosts. q matches name, image or ID; state filters (states counts every match by state); sort name, image, state or created; order asc or desc; limit 1–200 (default 50); offset.
+    ///
+    /// `GET /api/environments/{id}/containers/page` · requires any role.
+    pub async fn page_docker_containers(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/containers/page", &[("id", id)]), query, None).await
+    }
+
+    /// Queue container creation.
+    ///
+    /// Supports optional image pull and startup. Credentials from a matching container registry are applied to the pull.
+    ///
+    /// `POST /api/environments/{id}/containers` · requires administrator.
+    ///
+    /// Body schema: `ContainerInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn queue_container_creation<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/containers", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read editable container definition.
+    ///
+    /// May contain secrets. Use returned revision for replacement.
+    ///
+    /// `GET /api/environments/{id}/containers/{container}/definition` · requires administrator.
+    pub async fn read_editable_container_definition(&self, id: &str, container: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/containers/{container}/definition", &[("id", id), ("container", container)]), query, None).await
+    }
+
+    /// Queue container replacement.
+    ///
+    /// Requires current revision and confirm=true. Preserves unsupported settings and existing storage.
+    ///
+    /// `POST /api/environments/{id}/containers/{container}/replace` · requires administrator.
+    ///
+    /// Body schema: `ContainerReplacement` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn queue_container_replacement<B: Serialize + ?Sized>(&self, id: &str, container: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/containers/{container}/replace", &[("id", id), ("container", container)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Run a container lifecycle action.
+    ///
+    /// remove requires administrator role and workspace removal setting.
+    ///
+    /// `POST /api/environments/{id}/containers/{container}/{action}` · requires operator or administrator.
+    pub async fn run_container_lifecycle_action(&self, id: &str, container: &str, action: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/containers/{container}/{action}", &[("id", id), ("container", container), ("action", action)]), &[], None).await
+    }
+
+    /// Read bounded container logs.
+    ///
+    /// Last 500 lines.
+    ///
+    /// `GET /api/environments/{id}/containers/{container}/logs` · requires operator or administrator.
+    pub async fn read_bounded_container_logs(&self, id: &str, container: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/containers/{container}/logs", &[("id", id), ("container", container)]), query, None).await
+    }
+
+    /// Inspect a container.
+    ///
+    /// Raw Docker inspection; may contain secrets.
+    ///
+    /// `GET /api/environments/{id}/containers/{container}/inspect` · requires administrator.
+    pub async fn inspect_container(&self, id: &str, container: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/containers/{container}/inspect", &[("id", id), ("container", container)]), query, None).await
+    }
+
+    /// Queue a public-image pull.
+    ///
+    /// Despite the historical name, private images work too: credentials from a container registry matching the image host and environment are applied when the pull runs.
+    ///
+    /// `POST /api/environments/{id}/images/pull` · requires administrator.
+    ///
+    /// Body schema: `ImagePull` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn queue_public_image_pull<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/images/pull", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List local images.
+    ///
+    /// Newest first. containers counts the containers (running or not) using each image; dangling images have no tags.
+    ///
+    /// `GET /api/environments/{id}/images` · requires any role.
+    pub async fn list_local_images(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/images", &[("id", id)]), query, None).await
+    }
+
+    /// Inspect an image.
+    ///
+    /// Raw Docker inspection; may contain build arguments or environment values baked into the image.
+    ///
+    /// `GET /api/environments/{id}/images/{image}/inspect` · requires administrator.
+    pub async fn inspect_image(&self, id: &str, image: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/images/{image}/inspect", &[("id", id), ("image", image)]), query, None).await
+    }
+
+    /// Read image layers.
+    ///
+    /// Build history, newest layer first. createdBy may contain build arguments.
+    ///
+    /// `GET /api/environments/{id}/images/{image}/history` · requires administrator.
+    pub async fn read_image_layers(&self, id: &str, image: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/images/{image}/history", &[("id", id), ("image", image)]), query, None).await
+    }
+
+    /// Remove an image.
+    ///
+    /// Body optional. tag untags one reference of this image instead of removing it. Images used by containers or with several tags return 409 unless force is set.
+    ///
+    /// `DELETE /api/environments/{id}/images/{image}` · requires administrator.
+    ///
+    /// Body schema: `ImageRemoval` in the OpenAPI contract.
+    pub async fn remove_image<B: Serialize + ?Sized>(&self, id: &str, image: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/images/{image}", &[("id", id), ("image", image)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Queue an image prune.
+    ///
+    /// Body optional. Removes dangling images, or with all=true every image no container uses. The job reports reclaimed space.
+    ///
+    /// `POST /api/environments/{id}/images/prune` · requires administrator.
+    ///
+    /// Body schema: `ImagePrune` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn queue_image_prune<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/images/prune", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Check images for updates.
+    ///
+    /// Compares each tagged image's pulled digest with the digest its registry serves now (at most 100 tags), using matching registry credentials or anonymous access. Nothing is pulled. status is current, available, local or error.
+    ///
+    /// `POST /api/environments/{id}/images/updates` · requires operator or administrator.
+    pub async fn check_images_for_updates(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/images/updates", &[("id", id)]), &[], None).await
+    }
+
+    /// Read image update status.
+    ///
+    /// Settings of the scheduled check (the notification address is never returned), the latest result for every image containers use, automatic update policies and the last 50 events. state is current, available, local or error; outdated lists containers still running the old digest.
+    ///
+    /// `GET /api/image-updates` · requires any role.
+    pub async fn read_image_update_status(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/image-updates", query, None).await
+    }
+
+    /// Save image update settings.
+    ///
+    /// Current version required. intervalMinutes 15–10080. notifyUrl (http or https) receives JSON with a text summary for newly found updates; it is encrypted and never listed. clearNotify removes it.
+    ///
+    /// `PUT /api/image-updates/settings` · requires administrator.
+    ///
+    /// Body schema: `ImageUpdateSettingsInput` in the OpenAPI contract.
+    pub async fn save_image_update_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/image-updates/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Queue an image update check.
+    ///
+    /// Body optional. Checks one environment (environmentId) or all Docker environments. apply also queues automatic updates. Operators can use the on-demand per-environment check instead.
+    ///
+    /// `POST /api/image-updates/check` · requires administrator.
+    ///
+    /// Body schema: `ImageUpdateCheck` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn queue_image_update_check<B: Serialize + ?Sized>(&self, body: Option<&B>) -> Result<Value> {
+        self.call("POST", "/api/image-updates/check", &[], match body { Some(b) => Some(serde_json::to_value(b)?), None => None }).await
+    }
+
+    /// Turn on automatic image updates.
+    ///
+    /// kind container (target is the container name, with environmentId) or stack (target is the saved stack ID; excluded lists services never updated automatically). Automatic updates run as you.
+    ///
+    /// `PUT /api/image-updates/policies` · requires administrator.
+    ///
+    /// Body schema: `ImageUpdatePolicyInput` in the OpenAPI contract.
+    pub async fn turn_on_automatic_image_updates<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/image-updates/policies", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Turn off automatic image updates.
+    ///
+    /// `DELETE /api/image-updates/policies/{id}` · requires administrator.
+    pub async fn turn_off_automatic_image_updates(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/image-updates/policies/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Update with fresh images now.
+    ///
+    /// Pulls the images again and redeploys one container (with its current configuration) or stack (except excluded services).
+    ///
+    /// `POST /api/image-updates/apply` · requires administrator.
+    ///
+    /// Body schema: `ImageUpdateApply` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn update_with_fresh_images_now<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/image-updates/apply", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Kubernetes cluster overview.
+    ///
+    /// Kubernetes environments only: version, nodes with capacity and readiness, namespaces and pod phases (first 2000 pods; truncated is set beyond). snapshotAt is set when an asynchronous agent answered from its last check-in.
+    ///
+    /// `GET /api/environments/{id}/kubernetes` · requires any role.
+    pub async fn read_kubernetes_cluster_overview(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes", &[("id", id)]), query, None).await
+    }
+
+    /// List kubeconfig contexts.
+    ///
+    /// Parses a kubeconfig and reports each context's cluster, server and authentication, with the reason a context cannot be imported (exec plugins, file paths, disabled verification).
+    ///
+    /// `POST /api/kubeconfig/contexts` · requires administrator.
+    ///
+    /// Body schema: `KubeconfigInput` in the OpenAPI contract.
+    pub async fn list_kubeconfig_contexts<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/kubeconfig/contexts", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import a kubeconfig context.
+    ///
+    /// Creates a Kubernetes environment from one context (default: the current context) after the cluster answers with its credentials. Credentials are stored encrypted; the kubeconfig itself is not kept.
+    ///
+    /// `POST /api/kubeconfig/import` · requires administrator.
+    ///
+    /// Body schema: `KubeconfigImport` in the OpenAPI contract.
+    pub async fn import_kubeconfig_context<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/kubeconfig/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read engine host details.
+    ///
+    /// Hostname, OS/kernel, CPU/RAM, engine version, storage and logging drivers, root directory, plugins and host-management status.
+    ///
+    /// `GET /api/environments/{id}/host` · requires any role.
+    pub async fn read_engine_host_details(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/host", &[("id", id)]), query, None).await
+    }
+
+    /// Enable or disable host management.
+    ///
+    /// Agent-managed servers only; disabled by default. The agent must also run with -host-root.
+    ///
+    /// `PUT /api/environments/{id}/host/settings` · requires administrator.
+    ///
+    /// Body schema: `HostSettings` in the OpenAPI contract.
+    pub async fn enable_or_disable_host_management<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/host/settings", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List host PCI devices.
+    ///
+    /// Requires enabled host management.
+    ///
+    /// `GET /api/environments/{id}/host/devices` · requires administrator.
+    pub async fn list_host_p_c_i_devices(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/host/devices", &[("id", id)]), query, None).await
+    }
+
+    /// List physical disks.
+    ///
+    /// Requires enabled host management. Loop, RAM, device-mapper and software RAID devices are excluded.
+    ///
+    /// `GET /api/environments/{id}/host/disks` · requires administrator.
+    pub async fn list_physical_disks(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/host/disks", &[("id", id)]), query, None).await
+    }
+
+    /// Browse a host directory.
+    ///
+    /// Requires enabled host management. Read-only; at most 5000 entries.
+    ///
+    /// `GET /api/environments/{id}/host/files` · requires administrator.
+    pub async fn browse_host_directory(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/host/files", &[("id", id)]), query, None).await
+    }
+
+    /// Download a host file.
+    ///
+    /// Requires enabled host management. Regular files up to 8 MiB; content is base64. Audited.
+    ///
+    /// `GET /api/environments/{id}/host/files/content` · requires administrator.
+    pub async fn download_host_file(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/host/files/content", &[("id", id)]), query, None).await
+    }
+
+    /// Read server monitoring status.
+    ///
+    /// Latest CPU, memory and disk sample, thresholds, active alerts and collection status per environment. Only agent-managed servers report metrics.
+    ///
+    /// `GET /api/monitoring` · requires any role.
+    pub async fn read_server_monitoring_status(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/monitoring", query, None).await
+    }
+
+    /// Read historical server metrics.
+    ///
+    /// Query range: 1h, 6h, 24h (default), 7d or 30d. Percentages are averaged per bucket of about 300 per range.
+    ///
+    /// `GET /api/monitoring/history` · requires any role.
+    pub async fn read_historical_server_metrics(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/monitoring/history", query, None).await
+    }
+
+    /// List threshold alerts.
+    ///
+    /// Active alerts first, then the latest resolved alerts; at most 200.
+    ///
+    /// `GET /api/monitoring/alerts` · requires any role.
+    pub async fn list_threshold_alerts(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/monitoring/alerts", query, None).await
+    }
+
+    /// Read monitoring settings.
+    ///
+    /// `GET /api/monitoring/settings` · requires any role.
+    pub async fn read_monitoring_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/monitoring/settings", query, None).await
+    }
+
+    /// Save monitoring settings.
+    ///
+    /// intervalSeconds 15–3600; retentionDays 1–365. Older samples and resolved alerts are pruned hourly.
+    ///
+    /// `PUT /api/monitoring/settings` · requires administrator.
+    ///
+    /// Body schema: `MonitoringSettings` in the OpenAPI contract.
+    pub async fn save_monitoring_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/monitoring/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Save server alert thresholds.
+    ///
+    /// Percentages 1–100; each warning must be below its critical level.
+    ///
+    /// `PUT /api/monitoring/{id}/thresholds` · requires administrator.
+    ///
+    /// Body schema: `Thresholds` in the OpenAPI contract.
+    pub async fn save_server_alert_thresholds<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/monitoring/{id}/thresholds", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List managed servers.
+    ///
+    /// `GET /api/agents` · requires any role.
+    pub async fn list_managed_servers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/agents", query, None).await
+    }
+
+    /// Update server name and tags.
+    ///
+    /// `PUT /api/agents/{id}` · requires administrator.
+    ///
+    /// Body schema: `AgentInput` in the OpenAPI contract.
+    pub async fn update_server_name_and_tags<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/agents/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revoke a server identity.
+    ///
+    /// Permanent; active requests are canceled.
+    ///
+    /// `POST /api/agents/{id}/revoke` · requires administrator.
+    pub async fn revoke_server_identity(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/agents/{id}/revoke", &[("id", id)]), &[], None).await
+    }
+
+    /// Wake an asynchronous server.
+    ///
+    /// Asks an asynchronous (Edge Async) server to stay connected after its next check-in; next is when that check-in is expected. Executions wake servers automatically.
+    ///
+    /// `POST /api/agents/{id}/wake` · requires operator or administrator.
+    pub async fn wake_asynchronous_server(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/agents/{id}/wake", &[("id", id)]), &[], None).await
+    }
+
+    /// List onboarding-key metadata.
+    ///
+    /// Never returns stored key material.
+    ///
+    /// `GET /api/agent-keys` · requires administrator.
+    pub async fn list_onboarding_key_metadata(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/agent-keys", query, None).await
+    }
+
+    /// Create an onboarding key.
+    ///
+    /// days 1–365; maxUses=0 means unlimited. Key is returned once.
+    ///
+    /// `POST /api/agent-keys` · requires administrator.
+    ///
+    /// Body schema: `AgentKeyInput` in the OpenAPI contract.
+    pub async fn create_onboarding_key<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/agent-keys", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revoke an onboarding key.
+    ///
+    /// Enrolled servers remain enrolled.
+    ///
+    /// `DELETE /api/agent-keys/{id}` · requires administrator.
+    pub async fn revoke_onboarding_key(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/agent-keys/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List saved Compose stacks.
+    ///
+    /// Definitions and saved environment may contain secrets.
+    ///
+    /// `GET /api/stacks` · requires administrator.
+    pub async fn list_saved_compose_stacks(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/stacks", query, None).await
+    }
+
+    /// Create or import a stack.
+    ///
+    /// import=true requires an existing project with the exact name. Saving does not deploy.
+    ///
+    /// `POST /api/stacks` · requires administrator.
+    ///
+    /// Body schema: `StackInput` in the OpenAPI contract.
+    pub async fn create_or_import_stack<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/stacks", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a Compose stack.
+    ///
+    /// Include current version when supplying configuration. Name/environment are immutable.
+    ///
+    /// `PUT /api/stacks/{id}` · requires administrator.
+    ///
+    /// Body schema: `StackInput` in the OpenAPI contract.
+    pub async fn update_compose_stack<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/stacks/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Forget a Compose stack.
+    ///
+    /// Preserves running workloads and volumes.
+    ///
+    /// `DELETE /api/stacks/{id}` · requires administrator.
+    pub async fn forget_compose_stack(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/stacks/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Queue a Compose action.
+    ///
+    /// Body is optional for older callers. services selects individual services for deploy/start/stop. down is always whole-project and preserves volumes.
+    ///
+    /// `POST /api/stacks/{id}/{action}` · requires administrator.
+    ///
+    /// Body schema: `StackRun` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn queue_compose_action<B: Serialize + ?Sized>(&self, id: &str, action: &str, body: Option<&B>) -> Result<Value> {
+        self.call("POST", &crate::path("/api/stacks/{id}/{action}", &[("id", id), ("action", action)]), &[], match body { Some(b) => Some(serde_json::to_value(b)?), None => None }).await
+    }
+
+    /// Read stack services and health.
+    ///
+    /// Observed containers only; ignored services do not affect aggregate health.
+    ///
+    /// `GET /api/stacks/{id}/services` · requires administrator.
+    pub async fn read_stack_services_and_health(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/stacks/{id}/services", &[("id", id)]), query, None).await
+    }
+
+    /// Discover Compose projects.
+    ///
+    /// Uses engine Compose labels; excludes one-off containers.
+    ///
+    /// `GET /api/environments/{id}/compose-projects` · requires administrator.
+    pub async fn discover_compose_projects(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/compose-projects", &[("id", id)]), query, None).await
+    }
+
+    /// List shared stack values.
+    ///
+    /// Secret values are never returned.
+    ///
+    /// `GET /api/stack-values` · requires administrator.
+    pub async fn list_shared_stack_values(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/stack-values", query, None).await
+    }
+
+    /// Create or update a shared value.
+    ///
+    /// version=0 creates; updates require current version. Omit value to retain it; converting secret to plain requires a new value.
+    ///
+    /// `PUT /api/stack-values/{name}` · requires administrator.
+    ///
+    /// Body schema: `StackValueInput` in the OpenAPI contract.
+    pub async fn create_or_update_shared_value<B: Serialize + ?Sized>(&self, name: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/stack-values/{name}", &[("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a shared value.
+    ///
+    /// Accepted jobs retain resolved values; future submissions with unresolved bindings fail.
+    ///
+    /// `DELETE /api/stack-values/{name}` · requires administrator.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    pub async fn delete_shared_value<B: Serialize + ?Sized>(&self, name: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/stack-values/{name}", &[("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Git accounts.
+    ///
+    /// Credentials are omitted.
+    ///
+    /// `GET /api/git/accounts` · requires administrator.
+    pub async fn list_git_accounts(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/git/accounts", query, None).await
+    }
+
+    /// Create a Git account.
+    ///
+    /// HTTPS server address; optional token and custom CA.
+    ///
+    /// `POST /api/git/accounts` · requires administrator.
+    ///
+    /// Body schema: `GitAccountInput` in the OpenAPI contract.
+    pub async fn create_git_account<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/git/accounts", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a Git account.
+    ///
+    /// Omit token/ca to retain; empty string clears.
+    ///
+    /// `PUT /api/git/accounts/{id}` · requires administrator.
+    ///
+    /// Body schema: `GitAccountInput` in the OpenAPI contract.
+    pub async fn update_git_account<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/git/accounts/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a Git account.
+    ///
+    /// Referenced accounts cannot be deleted.
+    ///
+    /// `DELETE /api/git/accounts/{id}` · requires administrator.
+    pub async fn delete_git_account(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/git/accounts/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List Git repositories.
+    ///
+    /// `GET /api/git/repositories` · requires administrator.
+    pub async fn list_git_repositories(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/git/repositories", query, None).await
+    }
+
+    /// Create a Git repository.
+    ///
+    /// `POST /api/git/repositories` · requires administrator.
+    ///
+    /// Body schema: `Repository` in the OpenAPI contract.
+    pub async fn create_git_repository<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/git/repositories", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a Git repository.
+    ///
+    /// Current version required. Saving clears its previous snapshot.
+    ///
+    /// `PUT /api/git/repositories/{id}` · requires administrator.
+    ///
+    /// Body schema: `Repository` in the OpenAPI contract.
+    pub async fn update_git_repository<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/git/repositories/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a Git repository.
+    ///
+    /// `DELETE /api/git/repositories/{id}` · requires administrator.
+    pub async fn delete_git_repository(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/git/repositories/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a fetched Compose snapshot.
+    ///
+    /// May contain secrets.
+    ///
+    /// `GET /api/git/repositories/{id}/snapshot` · requires administrator.
+    pub async fn read_fetched_compose_snapshot(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/git/repositories/{id}/snapshot", &[("id", id)]), query, None).await
+    }
+
+    /// Rotate a Git webhook secret.
+    ///
+    /// Returned once; invalidates the previous secret.
+    ///
+    /// `POST /api/git/repositories/{id}/webhook-secret` · requires administrator.
+    pub async fn rotate_git_webhook_secret(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/git/repositories/{id}/webhook-secret", &[("id", id)]), &[], None).await
+    }
+
+    /// Queue Git sync or deployment.
+    ///
+    /// Resolves the current repository into an immutable accepted snapshot; no automatic retries.
+    ///
+    /// `POST /api/git/repositories/{id}/{action}` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn queue_git_sync_or_deployment(&self, id: &str, action: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/git/repositories/{id}/{action}", &[("id", id), ("action", action)]), &[], None).await
+    }
+
+    /// List checkouts.
+    ///
+    /// Git repositories checked out on agent-managed servers, with their scripts, variables (secrets included), last commit and sync time.
+    ///
+    /// `GET /api/checkouts` · requires administrator.
+    pub async fn list_checkouts(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/checkouts", query, None).await
+    }
+
+    /// Create a checkout.
+    ///
+    /// name is the directory under the agent's -checkouts directory. environmentId must be a server running the agent. Scripts up to 64 KiB; up to 64 variables (not WMI_*). Saving does not clone.
+    ///
+    /// `POST /api/checkouts` · requires administrator.
+    ///
+    /// Body schema: `CheckoutInput` in the OpenAPI contract.
+    pub async fn create_checkout<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/checkouts", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a checkout.
+    ///
+    /// Current version required. Changing the name or server leaves the old copy in place and clones afresh on the next pull.
+    ///
+    /// `PUT /api/checkouts/{id}` · requires administrator.
+    ///
+    /// Body schema: `CheckoutInput` in the OpenAPI contract.
+    pub async fn update_checkout<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/checkouts/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a checkout.
+    ///
+    /// Files stay on the server; queue remove first to delete them.
+    ///
+    /// `DELETE /api/checkouts/{id}` · requires administrator.
+    pub async fn delete_checkout(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/checkouts/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Queue a checkout operation.
+    ///
+    /// pull fetches the repository's branch or pinned commit in Core, sends it to the server and runs the on-clone script the first time or the on-pull script after. run runs command (or the saved command) in the checkout. remove deletes the checkout from the server. Scripts run as the agent's user.
+    ///
+    /// `POST /api/checkouts/{id}/{action}` · requires administrator.
+    ///
+    /// Body schema: `CheckoutRun` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn queue_checkout_operation<B: Serialize + ?Sized>(&self, id: &str, action: &str, body: Option<&B>) -> Result<Value> {
+        self.call("POST", &crate::path("/api/checkouts/{id}/{action}", &[("id", id), ("action", action)]), &[], match body { Some(b) => Some(serde_json::to_value(b)?), None => None }).await
+    }
+
+    /// List Actions.
+    ///
+    /// Scripts are omitted; includes each Action's latest run.
+    ///
+    /// `GET /api/actions` · requires administrator.
+    pub async fn list_actions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/actions", query, None).await
+    }
+
+    /// Read the Actions runtime.
+    ///
+    /// TypeScript declarations for the authenticated wmi client and the Deno version on Core (empty when unavailable).
+    ///
+    /// `GET /api/actions/runtime` · requires administrator.
+    pub async fn read_actions_runtime(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/actions/runtime", query, None).await
+    }
+
+    /// Create an Action.
+    ///
+    /// TypeScript run with Deno. Script up to 256 KiB; default arguments up to 16 KiB.
+    ///
+    /// `POST /api/actions` · requires administrator.
+    ///
+    /// Body schema: `ActionInput` in the OpenAPI contract.
+    pub async fn create_action<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/actions", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an Action.
+    ///
+    /// Scripts are encrypted at rest and may contain secrets.
+    ///
+    /// `GET /api/actions/{id}` · requires administrator.
+    pub async fn read_action(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/actions/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update an Action.
+    ///
+    /// Current version required.
+    ///
+    /// `PUT /api/actions/{id}` · requires administrator.
+    ///
+    /// Body schema: `ActionInput` in the OpenAPI contract.
+    pub async fn update_action<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/actions/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an Action.
+    ///
+    /// Current version required. Run history remains in Executions.
+    ///
+    /// `DELETE /api/actions/{id}` · requires administrator.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    pub async fn delete_action<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/actions/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Run an Action.
+    ///
+    /// Current version required. Supplied arguments override defaults. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel.
+    ///
+    /// `POST /api/actions/{id}/run` · requires administrator.
+    ///
+    /// Body schema: `ActionRun` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_action<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/actions/{id}/run", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Action runs.
+    ///
+    /// Latest 50 runs; read output through GET /api/jobs/{id}.
+    ///
+    /// `GET /api/actions/{id}/runs` · requires administrator.
+    pub async fn list_action_runs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/actions/{id}/runs", &[("id", id)]), query, None).await
+    }
+
+    /// List terminals.
+    ///
+    /// Open and recently ended sessions from every administrator. Sessions live in Core's memory: they survive browser disconnects but end when Core restarts.
+    ///
+    /// `GET /api/terminals` · requires administrator.
+    pub async fn list_terminals(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/terminals", query, None).await
+    }
+
+    /// Open a terminal.
+    ///
+    /// target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. At most 32 open terminals, 8 per environment.
+    ///
+    /// `POST /api/terminals` · requires administrator.
+    ///
+    /// Body schema: `TerminalInput` in the OpenAPI contract.
+    pub async fn open_terminal<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/terminals", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read terminal settings.
+    ///
+    /// `GET /api/terminals/settings` · requires administrator.
+    pub async fn read_terminal_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/terminals/settings", query, None).await
+    }
+
+    /// Save terminal settings.
+    ///
+    /// Disabling server or container terminals also closes the open ones. idleMinutes 5–10080 applies to sessions nobody is attached to.
+    ///
+    /// `PUT /api/terminals/settings` · requires administrator.
+    ///
+    /// Body schema: `TerminalSettings` in the OpenAPI contract.
+    pub async fn save_terminal_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/terminals/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a terminal.
+    ///
+    /// `GET /api/terminals/{id}` · requires administrator.
+    pub async fn read_terminal(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/terminals/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Close a terminal.
+    ///
+    /// Hangs up the shell and disconnects attached viewers.
+    ///
+    /// `DELETE /api/terminals/{id}` · requires administrator.
+    pub async fn close_terminal(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/terminals/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Run a command in a terminal.
+    ///
+    /// Runs one command line in the session's shell (POSIX sh syntax) and returns its output and exit status, waiting up to timeoutSeconds (1–600, default 60). On timeout the command keeps running. One command at a time per terminal.
+    ///
+    /// `POST /api/terminals/{id}/execute` · requires administrator.
+    ///
+    /// Body schema: `TerminalCommand` in the OpenAPI contract.
+    pub async fn run_command_in_terminal<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/terminals/{id}/execute", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List container registries.
+    ///
+    /// Passwords, tokens and CA certificates are never returned; secretFile shows only the path on Core.
+    ///
+    /// `GET /api/registries` · requires administrator.
+    pub async fn list_container_registries(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/registries", query, None).await
+    }
+
+    /// Create a container registry.
+    ///
+    /// provider dockerhub, ghcr, quay, gitlab, google, azure, ecr or custom. Give secret (stored encrypted) or secretFile (read on Core when used). environmentIds limits the registry to those environments; empty applies everywhere. One registry per address and environment.
+    ///
+    /// `POST /api/registries` · requires administrator.
+    ///
+    /// Body schema: `ContainerRegistryInput` in the OpenAPI contract.
+    pub async fn create_container_registry<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/registries", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a container registry.
+    ///
+    /// Current version required. Omit secret or ca to keep them; an empty ca removes it. Send secretFile again to keep a file-based secret.
+    ///
+    /// `PUT /api/registries/{id}` · requires administrator.
+    ///
+    /// Body schema: `ContainerRegistryInput` in the OpenAPI contract.
+    pub async fn update_container_registry<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/registries/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a container registry.
+    ///
+    /// Current version required. Later pulls of matching images go without credentials.
+    ///
+    /// `DELETE /api/registries/{id}` · requires administrator.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    pub async fn delete_container_registry<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/registries/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Test a container registry.
+    ///
+    /// Signs in to the registry API from Core with the stored credentials; returns 502 with the reason when sign-in fails.
+    ///
+    /// `POST /api/registries/{id}/test` · requires administrator.
+    pub async fn test_container_registry(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/registries/{id}/test", &[("id", id)]), &[], None).await
+    }
+
+    /// List registry repositories.
+    ///
+    /// Uses the registry catalog, the Docker Hub account or Amazon ECR. Registries that do not list repositories return browsable=false; read tags for a known repository instead.
+    ///
+    /// `GET /api/registries/{id}/repositories` · requires administrator.
+    pub async fn list_registry_repositories(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/registries/{id}/repositories", &[("id", id)]), query, None).await
+    }
+
+    /// List repository tags.
+    ///
+    /// Query repository=team/app. image is the reference to pull. At most 10 pages of 1000 tags.
+    ///
+    /// `GET /api/registries/{id}/tags` · requires administrator.
+    pub async fn list_repository_tags(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/registries/{id}/tags", &[("id", id)]), query, None).await
+    }
+
+    /// List Procedures.
+    ///
+    /// `GET /api/procedures` · requires administrator.
+    pub async fn list_procedures(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/procedures", query, None).await
+    }
+
+    /// List Procedure targets.
+    ///
+    /// `GET /api/procedures/targets` · requires administrator.
+    pub async fn list_procedure_targets(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/procedures/targets", query, None).await
+    }
+
+    /// Create a Procedure.
+    ///
+    /// Stages run sequentially; steps in a stage run in parallel.
+    ///
+    /// `POST /api/procedures` · requires administrator.
+    ///
+    /// Body schema: `Procedure` in the OpenAPI contract.
+    pub async fn create_procedure<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/procedures", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a Procedure.
+    ///
+    /// Current version required.
+    ///
+    /// `PUT /api/procedures/{id}` · requires administrator.
+    ///
+    /// Body schema: `Procedure` in the OpenAPI contract.
+    pub async fn update_procedure<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/procedures/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a Procedure.
+    ///
+    /// Current version required.
+    ///
+    /// `DELETE /api/procedures/{id}` · requires administrator.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    pub async fn delete_procedure<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/procedures/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Queue a Procedure.
+    ///
+    /// Current version required. Resolves immutable target snapshots at submission.
+    ///
+    /// `POST /api/procedures/{id}/run` · requires administrator.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn queue_procedure<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/procedures/{id}/run", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Rotate a Procedure webhook secret.
+    ///
+    /// Returned once.
+    ///
+    /// `POST /api/procedures/{id}/webhook-secret` · requires administrator.
+    pub async fn rotate_procedure_webhook_secret(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/procedures/{id}/webhook-secret", &[("id", id)]), &[], None).await
+    }
+
+    /// Read Procedure child executions.
+    ///
+    /// id is the parent job ID.
+    ///
+    /// `GET /api/procedures/runs/{id}/children` · requires administrator.
+    pub async fn read_procedure_child_executions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/procedures/runs/{id}/children", &[("id", id)]), query, None).await
+    }
+
+    /// List schedules.
+    ///
+    /// `GET /api/schedules` · requires administrator.
+    pub async fn list_schedules(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/schedules", query, None).await
+    }
+
+    /// Create a schedule.
+    ///
+    /// Five-field cron; IANA timezone; missedPolicy skip or once.
+    ///
+    /// `POST /api/schedules` · requires administrator.
+    ///
+    /// Body schema: `ScheduleInput` in the OpenAPI contract.
+    pub async fn create_schedule<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/schedules", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a schedule.
+    ///
+    /// Current version required. Saving resets the next-run cursor.
+    ///
+    /// `PUT /api/schedules/{id}` · requires administrator.
+    ///
+    /// Body schema: `ScheduleInput` in the OpenAPI contract.
+    pub async fn update_schedule<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/schedules/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a schedule.
+    ///
+    /// Current version required.
+    ///
+    /// `DELETE /api/schedules/{id}` · requires administrator.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    pub async fn delete_schedule<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/schedules/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Preview schedule occurrences.
+    ///
+    /// Returns the next five occurrences.
+    ///
+    /// `POST /api/schedules/preview` · requires administrator.
+    ///
+    /// Body schema: `SchedulePreview` in the OpenAPI contract.
+    pub async fn preview_schedule_occurrences<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/schedules/preview", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read schedule history.
+    ///
+    /// Latest 100 recorded occurrences.
+    ///
+    /// `GET /api/schedules/{id}/history` · requires administrator.
+    pub async fn read_schedule_history(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/schedules/{id}/history", &[("id", id)]), query, None).await
+    }
+
+    /// List executions.
+    ///
+    /// Newest first, 50 per page; nextCursor=0 ends pagination.
+    ///
+    /// `GET /api/jobs` · requires administrator.
+    pub async fn list_executions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/jobs", query, None).await
+    }
+
+    /// Read an execution and output.
+    ///
+    /// Output is bounded and may contain workload secrets.
+    ///
+    /// `GET /api/jobs/{id}` · requires administrator.
+    pub async fn read_execution_and_output(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/jobs/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Cancel an execution.
+    ///
+    /// Running work receives a cancellation request; terminal jobs return 409.
+    ///
+    /// `POST /api/jobs/{id}/cancel` · requires administrator.
+    pub async fn cancel_execution(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/jobs/{id}/cancel", &[("id", id)]), &[], None).await
+    }
+
+    /// Read execution settings.
+    ///
+    /// `GET /api/jobs/settings` · requires administrator.
+    pub async fn read_execution_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/jobs/settings", query, None).await
+    }
+
+    /// Save execution settings.
+    ///
+    /// concurrency 1–4; timeoutMinutes 1–120. Pausing prevents new dispatch.
+    ///
+    /// `PUT /api/jobs/settings` · requires administrator.
+    ///
+    /// Body schema: `JobSettings` in the OpenAPI contract.
+    pub async fn save_execution_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/jobs/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read workspace settings.
+    ///
+    /// `GET /api/settings` · requires any role.
+    pub async fn read_workspace_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/settings", query, None).await
+    }
+
+    /// Save workspace settings.
+    ///
+    /// refreshSeconds 5–300.
+    ///
+    /// `PUT /api/settings` · requires administrator.
+    ///
+    /// Body schema: `Settings` in the OpenAPI contract.
+    pub async fn save_workspace_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read activity history.
+    ///
+    /// Newest first, 200 per page. before=<id> continues after the last entry shown.
+    ///
+    /// `GET /api/audit` · requires administrator.
+    pub async fn read_activity_history(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/audit", query, None).await
+    }
+
+    /// List resources.
+    ///
+    /// The catalog of environments, stacks, repositories, resource syncs, GitOps automations, procedures, Actions, schedules, registries and Git webhooks with their tags, descriptions and quick links. Viewers and operators see environments only. Filter with kind, tag and q (name, context, description, tags, links); sort name, kind or context; order asc or desc; limit 1–500 (default 50); offset. kinds counts matches per kind; tags lists every tag in use.
+    ///
+    /// `GET /api/resources` · requires any role.
+    pub async fn list_resources(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/resources", query, None).await
+    }
+
+    /// Update resource details.
+    ///
+    /// Replaces the description (500 characters), tags (20 of 40 characters) and quick links (10 http or https addresses). Environment tags are the same tags servers and onboarding keys use.
+    ///
+    /// `PUT /api/resources/{kind}/{id}` · requires administrator.
+    ///
+    /// Body schema: `ResourceDetails` in the OpenAPI contract.
+    pub async fn update_resource_details<B: Serialize + ?Sized>(&self, kind: &str, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/resources/{kind}/{id}", &[("kind", kind), ("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Search the workspace.
+    ///
+    /// q of 2–100 characters. Matches resources by name, context, description, tags and links, Compose services by name or image (administrators), and containers by name or image across Docker environments (4 second deadline; slow engines are listed in unreachable). Up to 20 matches per group.
+    ///
+    /// `GET /api/search` · requires any role.
+    pub async fn search_workspace(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/search", query, None).await
+    }
+
+    /// Read the dashboard summary.
+    ///
+    /// Environment, server and open alert counts for everyone. Administrators also get executions (running, queued; failed and succeeded in the last 24 hours), GitOps automations failing or waiting, enabled schedules with failed or blocked runs in the last 24 hours, and servers whose certificates expire within 14 days.
+    ///
+    /// `GET /api/summary` · requires any role.
+    pub async fn read_dashboard_summary(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/summary", query, None).await
+    }
+
+    /// Download the OpenAPI specification.
+    ///
+    /// OpenAPI 3.1.0 contract for this checkout's management HTTP API. Agent transport and signed provider webhooks are separate protocols documented in AGENT-SETUP.md, GIT.md and PROCEDURES.md.
+    ///
+    /// `GET /api/openapi.json` · requires any role.
+    pub async fn download_open_a_p_i_specification(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/openapi.json", query, None).await
+    }
+}

@@ -1,7 +1,11 @@
 package cli
 
 import (
+	"bytes"
+	"context"
 	"flag"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -55,5 +59,25 @@ func TestOperationsMatchActionsClient(t *testing.T) {
 		if !names[n] {
 			t.Fatalf("missing %s", n)
 		}
+	}
+}
+
+// TestImportKomodo converts a file to Resource Sync TOML and reports what
+// needs attention, without contacting any server.
+func TestImportKomodo(t *testing.T) {
+	dir := t.TempDir()
+	in, out := filepath.Join(dir, "komodo.toml"), filepath.Join(dir, "sync.toml")
+	os.WriteFile(in, []byte("[[stack]]\nname = \"web\"\n[stack.config]\nserver = \"old\"\nfile_contents = \"services: {}\"\n\n[[procedure]]\nname = \"p\"\n"), 0600)
+	var stdout, stderr bytes.Buffer
+	c := &CLI{Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr}
+	if code := c.Run(context.Background(), []string{"import", "komodo", in, "--map", "old=production", "--out", out}); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+	b, _ := os.ReadFile(out)
+	if !strings.Contains(string(b), `environment = "production"`) || !strings.Contains(stderr.String(), "Converted 1 stack(s)") || !strings.Contains(stderr.String(), "1 procedure resource(s)") {
+		t.Fatalf("output %s\nreport %s", b, stderr.String())
+	}
+	if code := c.Run(context.Background(), []string{"import", "portainer", "--url", "https://p"}); code == 0 {
+		t.Fatal("portainer without a token succeeded")
 	}
 }

@@ -1,0 +1,17 @@
+namespace: wemanageit
+name: wemanageit
+version: 0.1.0
+readme: README.md
+authors:
+  - WeManageIt contributors
+description: Manage WeManageIt environments and Compose stacks, call its API, and install its server agent.
+license:
+  - MIT
+tags:
+  - docker
+  - infrastructure
+  - wemanageit
+dependencies: {}
+repository: https://git.wehostit.org/wehostit_staff/WeManageIt
+build_ignore:
+  - tests

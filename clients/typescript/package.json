@@ -1,0 +1,30 @@
+{
+  "name": "@wemanageit/client",
+  "version": "0.1.0",
+  "description": "Official TypeScript client for the WeManageIt API",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test test/client.test.js",
+    "test:live": "node test/live.mjs"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3"
+  }
+}

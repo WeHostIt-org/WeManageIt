@@ -1,0 +1,109 @@
+---
+- name: Check the settings
+  ansible.builtin.assert:
+    that:
+      - wemanageit_agent_core is match('^https://')
+      - wemanageit_agent_name | length > 0
+      - (wemanageit_agent_binary_src | length > 0) or (wemanageit_agent_binary_url | length > 0)
+    fail_msg: Set wemanageit_agent_core (https://…), wemanageit_agent_name and wemanageit_agent_binary_src or _url.
+    quiet: true
+
+- name: Create directories
+  ansible.builtin.file:
+    path: "{{ wemanageit_agent_root }}{{ item.path }}"
+    state: directory
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: /usr/local/bin, mode: "0755" }
+    - { path: /etc/wemanageit, mode: "0700" }
+    - { path: /var/lib/wemanageit-agent, mode: "0700" }
+    - { path: /etc/systemd/system/wemanageit-agent.service.d, mode: "0755" }
+
+- name: Copy the agent binary
+  ansible.builtin.copy:
+    src: "{{ wemanageit_agent_binary_src }}"
+    dest: "{{ wemanageit_agent_root }}/usr/local/bin/wemanageit-agent"
+    mode: "0755"
+  when: wemanageit_agent_binary_src | length > 0
+  notify: Restart wemanageit-agent
+
+- name: Download the agent binary
+  ansible.builtin.get_url:
+    url: "{{ wemanageit_agent_binary_url }}"
+    dest: "{{ wemanageit_agent_root }}/usr/local/bin/wemanageit-agent"
+    checksum: "{{ wemanageit_agent_binary_checksum | default(omit, true) }}"
+    mode: "0755"
+  when: wemanageit_agent_binary_src | length == 0
+  notify: Restart wemanageit-agent
+
+- name: Write the agent settings
+  ansible.builtin.template:
+    src: agent.env.j2
+    dest: "{{ wemanageit_agent_root }}/etc/wemanageit/agent.env"
+    mode: "0600"
+  notify: Restart wemanageit-agent
+
+- name: Write Core's CA
+  ansible.builtin.copy:
+    content: "{{ wemanageit_agent_core_ca }}"
+    dest: "{{ wemanageit_agent_root }}/etc/wemanageit/core-ca.pem"
+    mode: "0644"
+  when: wemanageit_agent_core_ca | length > 0
+  notify: Restart wemanageit-agent
+
+- name: Check for an existing identity
+  ansible.builtin.stat:
+    path: "{{ wemanageit_agent_root }}/var/lib/wemanageit-agent/identity.json"
+  register: wemanageit_agent_identity
+
+- name: Write the onboarding key
+  ansible.builtin.copy:
+    content: "{{ wemanageit_agent_enrollment_key }}"
+    dest: "{{ wemanageit_agent_root }}/etc/wemanageit/enrollment.key"
+    mode: "0600"
+  no_log: true
+  when:
+    - not wemanageit_agent_identity.stat.exists
+    - wemanageit_agent_enrollment_key | length > 0
+  notify: Restart wemanageit-agent
+
+- name: Install the systemd unit
+  ansible.builtin.template:
+    src: wemanageit-agent.service.j2
+    dest: "{{ wemanageit_agent_root }}/etc/systemd/system/wemanageit-agent.service"
+    mode: "0644"
+  notify: Restart wemanageit-agent
+
+- name: Write the agent options
+  ansible.builtin.template:
+    src: ansible.conf.j2
+    dest: "{{ wemanageit_agent_root }}/etc/systemd/system/wemanageit-agent.service.d/ansible.conf"
+    mode: "0644"
+  notify: Restart wemanageit-agent
+
+- name: Start the agent
+  ansible.builtin.systemd:
+    name: wemanageit-agent
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: wemanageit_agent_manage_service | bool
+
+- name: Apply changed settings now
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for enrolment
+  ansible.builtin.wait_for:
+    path: "{{ wemanageit_agent_root }}/var/lib/wemanageit-agent/identity.json"
+    timeout: "{{ wemanageit_agent_enrolment_timeout }}"
+  when:
+    - wemanageit_agent_manage_service | bool
+    - not wemanageit_agent_identity.stat.exists
+
+- name: Remove the onboarding key after enrolment
+  ansible.builtin.file:
+    path: "{{ wemanageit_agent_root }}/etc/wemanageit/enrollment.key"
+    state: absent
+  when:
+    - wemanageit_agent_remove_enrollment_key | bool
+    - wemanageit_agent_manage_service | bool

@@ -79,3 +79,37 @@ cli-build:
     - cd dist/cli && sha256sum wmi-* > SHA256SUMS
   artifacts:
     paths: [dist/cli/]
+
+# Client libraries and integrations (clients/, integrations/).
+typescript-client:
+  stage: test
+  image: node:24-alpine
+  script:
+    - cd clients/typescript
+    - npm ci
+    - npm test
+
+rust-client:
+  stage: test
+  image: rust:1
+  script:
+    - cd clients/rust
+    - cargo test
+
+terraform-provider:
+  stage: test
+  image: golang:1.26
+  script:
+    - cd integrations/terraform
+    - go vet ./...
+    - go build ./...
+
+ansible-collection:
+  stage: test
+  image: python:3.12-slim
+  script:
+    - pip install --quiet ansible-core
+    - export ANSIBLE_COLLECTIONS_PATH=$CI_PROJECT_DIR/integrations/ansible
+    - cd integrations/ansible/ansible_collections/wemanageit/wemanageit
+    - ansible-playbook --syntax-check tests/integration/modules.yml tests/integration/role.yml
+    - for m in environment stack call; do ansible-doc -t module wemanageit.wemanageit.$m > /dev/null; done

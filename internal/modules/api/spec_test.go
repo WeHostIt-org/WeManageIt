@@ -116,3 +116,16 @@ func TestContractReferencesAndExport(t *testing.T) {
 		t.Fatal("docs/openapi.json is stale; run go run ./cmd/openapi -out docs/openapi.json")
 	}
 }
+
+// TestClientsFresh keeps the generated client libraries in step with the catalog.
+func TestClientsFresh(t *testing.T) {
+	for path, want := range map[string]string{
+		"../../../clients/typescript/src/generated.ts": NodeClient(),
+		"../../../clients/rust/src/operations.rs":      RustClient(),
+	} {
+		got, err := os.ReadFile(path)
+		if err != nil || string(got) != want {
+			t.Fatalf("%s is stale; run go run ./cmd/clients", path)
+		}
+	}
+}

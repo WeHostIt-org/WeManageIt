@@ -1,0 +1,123 @@
+---
+# Runs the modules against a disposable workspace (WMI_URL, WMI_API_KEY).
+- name: WeManageIt modules
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Create an environment
+      wemanageit.wemanageit.environment:
+        name: ansible-local
+        endpoint: unix:///var/run/docker.sock
+        tags: [ansible]
+      register: created
+    - name: Creating again changes nothing
+      wemanageit.wemanageit.environment:
+        name: ansible-local
+        endpoint: unix:///var/run/docker.sock
+        tags: [ansible]
+      register: again
+    - name: Check mode reports a change without making it
+      wemanageit.wemanageit.environment:
+        name: ansible-local
+        tags: [ansible, preview]
+      check_mode: true
+      register: preview
+    - name: Read environments
+      wemanageit.wemanageit.call:
+        path: /api/environments
+      register: after_preview
+    - name: Update tags
+      wemanageit.wemanageit.environment:
+        name: ansible-local
+        tags: [ansible, web]
+      register: retagged
+    - ansible.builtin.assert:
+        that:
+          - created is changed
+          - created.environment.id | length > 0
+          - again is not changed
+          - preview is changed
+          - (after_preview.json | selectattr('name', 'equalto', 'ansible-local') | first).tags == ['ansible']
+          - after_preview is not changed
+          - retagged is changed
+          - retagged.environment.tags == ['ansible', 'web']
+
+    - name: Save a stack
+      wemanageit.wemanageit.stack:
+        name: ansible-web
+        environment: ansible-local
+        definition: "services:\n  web:\n    image: nginx:alpine\n"
+      register: stack1
+    - name: Saving the same definition changes nothing
+      wemanageit.wemanageit.stack:
+        name: ansible-web
+        environment: ansible-local
+        definition: "services:\n  web:\n    image: nginx:alpine\n"
+      register: stack2
+    - name: Change the definition
+      wemanageit.wemanageit.stack:
+        name: ansible-web
+        environment: "{{ created.environment.id }}"
+        definition: "services:\n  web:\n    image: nginx:1.27\n"
+      register: stack3
+    - ansible.builtin.assert:
+        that:
+          - stack1 is changed
+          - stack1.stack.version == 1
+          - stack2 is not changed
+          - stack3 is changed
+          - stack3.stack.version == 2
+
+    - name: Queue a validation and wait (it may fail without docker on Core)
+      wemanageit.wemanageit.call:
+        method: POST
+        path: "/api/stacks/{{ stack3.stack.id }}/validate"
+        wait: true
+      register: validation
+      ignore_errors: true
+    - ansible.builtin.assert:
+        that:
+          - validation.job.state in ['succeeded', 'failed']
+
+    - name: An unknown environment fails clearly
+      wemanageit.wemanageit.stack:
+        name: x
+        environment: does-not-exist
+        definition: "services: {}"
+      register: missing
+      ignore_errors: true
+    - name: API errors carry the status
+      wemanageit.wemanageit.call:
+        method: DELETE
+        path: /api/environments/00000000-0000-0000-0000-000000000000
+      register: notfound
+      ignore_errors: true
+    - ansible.builtin.assert:
+        that:
+          - missing is failed
+          - "'No environment or server named does-not-exist' in missing.msg"
+          - notfound is failed
+          - notfound.status == 404
+
+    - name: Forget the stack
+      wemanageit.wemanageit.stack:
+        name: ansible-web
+        environment: ansible-local
+        state: absent
+      register: forgot
+    - name: Remove the environment
+      wemanageit.wemanageit.environment:
+        name: ansible-local
+        state: absent
+      register: removed
+    - name: Removing again changes nothing
+      wemanageit.wemanageit.environment:
+        name: ansible-local
+        state: absent
+      register: removed_again
+    - ansible.builtin.assert:
+        that:
+          - forgot is changed
+          - removed is changed
+          - removed_again is not changed

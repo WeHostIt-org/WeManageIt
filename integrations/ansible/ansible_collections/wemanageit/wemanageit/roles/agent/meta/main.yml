@@ -1,0 +1,15 @@
+---
+galaxy_info:
+  role_name: agent
+  author: WeManageIt contributors
+  description: Installs and enrolls the WeManageIt server agent under systemd.
+  license: MIT
+  min_ansible_version: "2.13"
+  platforms:
+    - name: Debian
+      versions: [all]
+    - name: Ubuntu
+      versions: [all]
+    - name: EL
+      versions: [all]
+dependencies: []
