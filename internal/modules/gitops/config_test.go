@@ -198,3 +198,31 @@ func TestEncodeRoundTrip(t *testing.T) {
 		t.Fatalf("round trip changed the document:\n%s", text)
 	}
 }
+
+func TestDeploymentSharedBindings(t *testing.T) {
+	doc, err := Parse([]File{{"values.toml", `[[deployment]]
+name = "app"
+environment = "host"
+image = "nginx"
+bindings = { TOKEN = "PRODUCTION_TOKEN" }
+`}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := doc.Deployments[0].Input()
+	if in.Bindings["TOKEN"] != "PRODUCTION_TOKEN" || len(in.Env) != 0 {
+		t.Fatal("reference lost")
+	}
+	rendered := renderDeployment(in)
+	if !strings.Contains(rendered, "PRODUCTION_TOKEN") {
+		t.Fatal("reference absent from plan")
+	}
+	if _, err = Parse([]File{{"invalid.toml", strings.ReplaceAll(`[[deployment]]
+name="app"
+environment="host"
+image="nginx"
+bindings={ TOKEN="PRODUCTION_TOKEN" }
+`, "PRODUCTION_TOKEN", "bad-name")}}); err == nil {
+		t.Fatal("invalid binding accepted")
+	}
+}

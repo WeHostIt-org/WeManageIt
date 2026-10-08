@@ -58,7 +58,7 @@ func resourcePath(raw string) bool {
 			return false
 		}
 	}
-	for _, prefix := range []string{"/api/environments", "/api/agents", "/api/agent-keys", "/api/stacks", "/api/stack-values", "/api/git", "/api/checkouts", "/api/builds", "/api/image-updates", "/api/gitops", "/api/kubeconfig", "/api/procedures", "/api/schedules", "/api/actions", "/api/terminals", "/api/registries", "/api/monitoring", "/api/jobs", "/api/settings", "/api/audit", "/api/resources", "/api/search", "/api/summary", "/api/me"} {
+	for _, prefix := range []string{"/api/environments", "/api/agents", "/api/agent-keys", "/api/stacks", "/api/stack-values", "/api/shared-values", "/api/git", "/api/checkouts", "/api/image-updates", "/api/gitops", "/api/kubeconfig", "/api/procedures", "/api/schedules", "/api/actions", "/api/terminals", "/api/registries", "/api/monitoring", "/api/jobs", "/api/settings", "/api/audit", "/api/resources", "/api/search", "/api/summary", "/api/me"} {
 		if u.Path == prefix || (prefix != "/api/me" && strings.HasPrefix(u.Path, prefix+"/")) {
 			return true
 		}

@@ -8,16 +8,25 @@ import (
 	"io"
 	"net/url"
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/sharedvalues"
 )
 
 // Converge creates the named container, or replaces it with the declared input using the
 // staged replacement and bounded recovery of reviewed edits. Callers hold the endpoint's
 // "containers:" job lease; this also takes the in-process lock used by direct actions.
-func (m *Module) Converge(ctx context.Context, env environments.Environment, tls *environments.TLSCredentials, in CreateInput, out io.Writer) error {
+func (m *Module) Converge(ctx context.Context, env environments.Environment, tls *environments.TLSCredentials, in CreateInput, out io.Writer) (result error) {
+	var err error
+	in, err = m.resolveInput(ctx, in)
+	if err != nil {
+		return err
+	}
 	config, err := BuildConfig(in)
 	if err != nil {
 		return err
 	}
+	redactor := sharedvalues.NewRedactor(out, boundValues(in, in.Env))
+	out = redactor
+	defer redactor.Finish(&result)
 	v, _ := m.locks.LoadOrStore(containerResource(env.Endpoint), make(chan struct{}, 1))
 	lock := v.(chan struct{})
 	select {

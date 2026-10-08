@@ -244,7 +244,7 @@ type SharedValue = {
   secret: boolean;
   version: number;
 };
-export function SharedValues({ close }: { close: () => void }) {
+export function SharedValues({ close }: { close?: () => void }) {
   const [items, setItems] = useState<SharedValue[]>([]),
     [loaded, setLoaded] = useState(false),
     [error, setError] = useState(""),
@@ -255,7 +255,7 @@ export function SharedValues({ close }: { close: () => void }) {
     [version, setVersion] = useState(0),
     [remove, setRemove] = useState<SharedValue | null>(null);
   async function load() {
-    setItems(await api<SharedValue[]>("/stack-values"));
+    setItems(await api<SharedValue[]>("/shared-values"));
     setLoaded(true);
   }
   useEffect(() => {
@@ -273,7 +273,7 @@ export function SharedValues({ close }: { close: () => void }) {
     setBusy(true);
     setError("");
     try {
-      await api(`/stack-values/${encodeURIComponent(name)}`, "PUT", {
+      await api(`/shared-values/${encodeURIComponent(name)}`, "PUT", {
         value: version && secret && value === "" ? undefined : value,
         secret,
         version,
@@ -290,7 +290,7 @@ export function SharedValues({ close }: { close: () => void }) {
     if (!remove) return;
     setBusy(true);
     try {
-      await api(`/stack-values/${encodeURIComponent(remove.name)}`, "DELETE", {
+      await api(`/shared-values/${encodeURIComponent(remove.name)}`, "DELETE", {
         version: remove.version,
       });
       setRemove(null);
@@ -302,13 +302,13 @@ export function SharedValues({ close }: { close: () => void }) {
       setBusy(false);
     }
   }
-  return (
-    <Modal wide title="Shared variables and secrets" onClose={close}>
+  const content = (
+    <>
       <ErrorBox error={error} />
       <p>
-        Workspace values for Compose interpolation. Changes affect future
-        submissions; accepted jobs keep their snapshots. Stored secret values
-        are never returned here.
+        Workspace values for container environments, Compose interpolation, and
+        build configuration. Changes affect future submissions; accepted jobs
+        keep their snapshots. Stored secret values are never returned here.
       </p>
       {!loaded ? (
         <p>Loading values…</p>
@@ -322,11 +322,19 @@ export function SharedValues({ close }: { close: () => void }) {
                 <strong>{v.name}</strong>
                 <p>{v.secret ? "Secret · value hidden" : v.value}</p>
               </div>
-              <button disabled={busy} onClick={() => edit(v)}>
-                Edit {v.name}
+              <button
+                disabled={busy}
+                aria-label={`Edit ${v.name}`}
+                onClick={() => edit(v)}
+              >
+                Edit
               </button>
-              <button disabled={busy} onClick={() => setRemove(v)}>
-                Delete {v.name}
+              <button
+                disabled={busy}
+                aria-label={`Delete ${v.name}`}
+                onClick={() => setRemove(v)}
+              >
+                Delete
               </button>
             </div>
           ))}
@@ -357,6 +365,7 @@ export function SharedValues({ close }: { close: () => void }) {
             value={name}
             onChange={(e) => setName(e.target.value)}
             pattern="[A-Za-z_][A-Za-z0-9_]*"
+            maxLength={128}
           />
         </Field>
         <Field label="Value type">
@@ -380,6 +389,7 @@ export function SharedValues({ close }: { close: () => void }) {
         >
           <textarea
             rows={3}
+            maxLength={16384}
             value={value}
             onChange={(e) => setValue(e.target.value)}
             autoComplete="off"
@@ -396,6 +406,13 @@ export function SharedValues({ close }: { close: () => void }) {
           </button>
         </div>
       </form>
+    </>
+  );
+  return close ? (
+    <Modal wide title="Shared variables and secrets" onClose={close}>
+      {content}
     </Modal>
+  ) : (
+    <section className="shared-configuration">{content}</section>
   );
 }
