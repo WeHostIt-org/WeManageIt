@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"net/http"
 	"net/url"
@@ -21,6 +22,7 @@ import (
 	"wemanageit/internal/modules/gitops"
 	"wemanageit/internal/modules/hosts"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/kubernetes"
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/registries"
@@ -70,6 +72,10 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	env.AgentComposeV2 = agentModule.ComposeV2
 	env.AgentHost = agentModule.Host
 	env.AgentStats = agentModule.Stats
+	env.AgentAsleep = agentModule.Asleep
+	kubernetesModule := &kubernetes.Module{DB: db, Environments: env, Agent: agentModule.Kubernetes}
+	kubernetesModule.Register(private)
+	env.KubernetesHealth = kubernetesModule.Health
 	env.Register(private)
 	registryModule, err := registries.New(migrationCtx, db, vault)
 	if err != nil {
@@ -88,6 +94,10 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	monitorModule.Register(private)
+	// Asynchronous servers deliver their usage sample with each check-in.
+	agentModule.OnCheckin = func(ctx context.Context, id string, at time.Time, snapshot map[string]json.RawMessage) {
+		monitorModule.Checkin(ctx, id, at, snapshot["stats"])
+	}
 	terminalModule, err := terminals.New(migrationCtx, db, env)
 	if err != nil {
 		return nil, err

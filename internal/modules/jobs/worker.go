@@ -179,7 +179,7 @@ func (m *Module) claim(ctx context.Context, owner string, limit int) (id, payloa
 	return
 }
 func (m *Module) execute(parent context.Context, owner, id, kind, encrypted string, timeout time.Duration) {
-	ctx, cancel := context.WithTimeout(context.WithValue(parent, jobKey{}, id), timeout)
+	ctx, cancel := context.WithTimeout(WithCurrent(parent, id), timeout)
 	defer cancel()
 	var output Output
 	fmt.Fprintln(&output, "Execution started. You may leave this page.")

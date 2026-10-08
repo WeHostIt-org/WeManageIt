@@ -1,0 +1,126 @@
+# WeManageIt agent for a Kubernetes cluster. It connects out to Core (no
+# inbound access needed) and answers read-only Kubernetes API requests with
+# its own service account. Before applying:
+#   1. Create an onboarding key under Servers and paste it below.
+#   2. Set your Core HTTPS address and a unique cluster name.
+#   3. Build and push the agent image (Dockerfile.agent) and set its name.
+# For intermittent links, add "-async" and "-checkin=5m" to the arguments.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: wemanageit
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: wemanageit-agent
+  namespace: wemanageit
+type: Opaque
+stringData:
+  enrollment.key: "PASTE-THE-ONBOARDING-KEY"
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: wemanageit-agent
+  namespace: wemanageit
+automountServiceAccountToken: true
+---
+# Read-only access to what WeManageIt shows today. Nothing can be changed.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: wemanageit-agent-read
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "namespaces", "pods"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: wemanageit-agent-read
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: wemanageit-agent-read
+subjects:
+  - kind: ServiceAccount
+    name: wemanageit-agent
+    namespace: wemanageit
+---
+# The agent's identity (certificate and private key) must survive restarts;
+# without it the agent would need a new onboarding key.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: wemanageit-agent-identity
+  namespace: wemanageit
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 16Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wemanageit-agent
+  namespace: wemanageit
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: wemanageit-agent
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: wemanageit-agent
+    spec:
+      serviceAccountName: wemanageit-agent
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: agent
+          image: registry.example.com/wemanageit-agent:latest
+          args:
+            - "-core=https://wmi.example.com"
+            - "-name=production-cluster"
+            - "-kubernetes"
+            - "-key-file=/etc/wemanageit/enrollment.key"
+            - "-identity=/var/lib/wemanageit-agent/identity.json"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: enrollment
+              mountPath: /etc/wemanageit
+              readOnly: true
+            - name: identity
+              mountPath: /var/lib/wemanageit-agent
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: enrollment
+          secret:
+            secretName: wemanageit-agent
+        - name: identity
+          persistentVolumeClaim:
+            claimName: wemanageit-agent-identity
+        - name: tmp
+          emptyDir: {}

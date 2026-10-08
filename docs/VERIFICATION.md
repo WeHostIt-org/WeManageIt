@@ -230,3 +230,44 @@ WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, p
   Screenshots `automation.png` and `automation-mobile.png` were reviewed.
 - Fixed while verifying: the automation summary rendered in link colour.
 - Not verified: real providers over long periods, real Docker redeploys and drift, windows across daylight-saving transitions in production, and several Core replicas. These are tracked as GA-LIVE.
+
+## Multiple connection methods — 2026-10-06
+
+- Built on `feature/gitops-automation` (MR !21, after !17–!20). The complete Go suite passed against PostgreSQL 18.1 on Windows (25 packages), as did `go vet ./...` and gofmt. OpenAPI freshness and Swagger Parser validation (164 operations), the TypeScript check and the Vite build passed too. Server, agent and `wmi` cross-compiled for Linux amd64/arm64 and macOS arm64. No real Kubernetes cluster or Docker engine was available, so the Kubernetes API, Docker and the agent image were fakes or unbuilt.
+- `internal/agent`:
+  - `TestAsyncAgent` ran a real enrolled agent over TLS in async mode with one-second check-ins. It checked:
+    - snapshots stored and reads answered while asleep without engine requests;
+    - an interactive restart refused with the schedule, a wake requested, then the request reaching the engine live after the next check-in;
+    - sleeping again after idle, an execution waiting for check-in, and the explicit wake.
+  - `TestKubernetesAgent` ran a real enrolled agent in Kubernetes and async mode against a fake API server with a service account token and private CA. It checked:
+    - enrollment as a Kubernetes environment;
+    - the overview served from the snapshot with no API calls;
+    - a live read refused outside executions but served inside one;
+    - token rotation picked up, and a path-traversal request rejected as not read-only.
+  - `TestKubernetesManifest` keeps `deploy/kubernetes-agent.yaml` read-only and consistent with the flags.
+  - Existing terminal, registry and identity tests still pass with the shared helper.
+- `internal/modules/kubernetes`: kubeconfig parsing with usable contexts and every refusal (insecure, file paths, exec plugins, basic auth, missing cluster), and Kubernetes quantity parsing.
+- `internal/modules/monitoring`: asynchronous servers are not polled, their check-in samples are recorded, and invalid samples are ignored.
+- `internal/server` `TestConnectionMethods`:
+  - kubeconfig contexts and import, including a rejected token and a plugin context;
+  - token connections with validation and secrets not listed, and the kind kept on update;
+  - health (pods, CPUs, memory) and overview (sorted nodes, roles, readiness, namespaces, truncation);
+  - Docker features and stacks refusing clusters;
+  - an async server online within its window and asleep, fail-fast with a wake request, wake permissions, and audits.
+- `web/tests/connections.mjs` passed in headless Edge:
+  - token connection and cards;
+  - kubeconfig import with a plugin context disabled and explained, and credentials absent from the API;
+  - the cluster overview, the Containers selector excluding clusters, viewer access and the 390px layout.
+
+  `web/tests/images.mjs` was re-run after the shared environment filtering changed. Screenshots `kubernetes.png` and `kubernetes-mobile.png` were reviewed.
+- Fixed while verifying:
+  - catalog entries from earlier work had been joined on one line;
+  - pod phases were listed alphabetically rather than by count;
+  - the monitoring test needed the agents schema.
+- Not verified:
+  - real clusters (k3s, EKS, GKE, AKS) and the agent image build;
+  - async agents over real intermittent links;
+  - host stats in async check-ins (collected on Linux only);
+  - managed-provider kubeconfigs.
+
+  These are tracked as CONN-LIVE.

@@ -23,6 +23,9 @@ type terminalHandoff struct {
 // receives the request through its normal poll and opens a signed WebSocket
 // back to Core, so terminals need no inbound connection to the server.
 func (m *Module) Terminal(ctx context.Context, id string, spec terminal.Spec) (terminal.Session, error) {
+	if err := m.reachable(ctx, id); err != nil {
+		return nil, err
+	}
 	body, _ := json.Marshal(spec)
 	wait, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()

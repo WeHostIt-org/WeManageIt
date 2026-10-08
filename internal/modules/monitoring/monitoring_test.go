@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"wemanageit/internal/modules/agents"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/platform"
 )
@@ -51,8 +52,11 @@ func TestMonitoring(t *testing.T) {
 	}
 	defer db.Close()
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{7}, 32))
-	alpha, beta, old, direct := platform.ID(), platform.ID(), platform.ID(), platform.ID()
-	for id, name := range map[string]string{alpha: "alpha", beta: "beta", old: "old-agent", direct: "direct"} {
+	if _, err = agents.New(ctx, db, vault); err != nil {
+		t.Fatal(err)
+	}
+	alpha, beta, old, direct, edge := platform.ID(), platform.ID(), platform.ID(), platform.ID(), platform.ID()
+	for id, name := range map[string]string{alpha: "alpha", beta: "beta", old: "old-agent", direct: "direct", edge: "edge"} {
 		endpoint := "agent://" + id
 		if id == direct {
 			endpoint = "unix:///var/run/docker.sock"
@@ -60,6 +64,10 @@ func TestMonitoring(t *testing.T) {
 		if _, err = db.Exec(ctx, `INSERT INTO environments(id,name,endpoint) VALUES($1,$2,$3)`, id, name, endpoint); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// An asynchronous server reports at check-in; Collect must not poll it.
+	if _, err = db.Exec(ctx, `INSERT INTO agents(id,mode,checkin_seconds) VALUES($1,'async',300)`, edge); err != nil {
+		t.Fatal(err)
 	}
 	var mu sync.Mutex
 	samples := map[string]string{}
@@ -136,8 +144,14 @@ func TestMonitoring(t *testing.T) {
 	if err = m.Collect(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if calls[direct] != 0 {
-		t.Fatal("direct connections cannot report host metrics")
+	if calls[direct] != 0 || calls[edge] != 0 {
+		t.Fatal("direct connections and asynchronous servers are not polled")
+	}
+	// Dated outside the history ranges checked below.
+	m.Checkin(ctx, edge, time.Now().UTC().Add(-48*time.Hour), []byte(sample(55, 600, 100)))
+	m.Checkin(ctx, edge, time.Now().UTC(), []byte(`{"cpuPercent":200}`)) // invalid samples are ignored
+	if e := overview()["edge"]; e.Latest == nil || e.Latest.CPU != 55 || e.LastError != "" {
+		t.Fatalf("check-in sample: %+v", e)
 	}
 	servers := overview()
 	if a := servers["alpha"]; !a.Supported || a.Latest == nil || a.Latest.CPU != 20 || a.Latest.MemoryUsed != 500 || len(a.Latest.Disks) != 1 || a.LastError != "" || a.Thresholds != DefaultThresholds {

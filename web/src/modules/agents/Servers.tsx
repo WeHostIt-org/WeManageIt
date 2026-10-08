@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Server, RefreshCw, Pencil } from "lucide-react";
+import { every } from "../environments/Environments";
 import { api, message } from "../../lib/api";
 import {
   Badge,
@@ -17,6 +18,11 @@ type Host = {
   revoked: boolean;
   lastSeen: string;
   certificateExpires: string;
+  kind: "docker" | "kubernetes";
+  mode: "standard" | "async";
+  checkinSeconds: number;
+  snapshotAt: string | null;
+  asleep: boolean;
 };
 type Key = {
   id: string;
@@ -36,12 +42,15 @@ export default function Servers({
   admin,
   onChanged,
   onSelect,
+  onCluster,
 }: {
   admin: boolean;
   onChanged: () => void;
   onSelect: (id: string) => void;
+  onCluster: (id: string) => void;
 }) {
   const [hosts, setHosts] = useState<Host[]>([]),
+    [notice, setNotice] = useState(""),
     [keys, setKeys] = useState<Key[]>([]),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(true),
@@ -116,6 +125,16 @@ export default function Servers({
       setBusy(false);
     }
   }
+  async function wake(h: Host) {
+    try {
+      const r = await api<{ next: string }>(`/agents/${h.id}/wake`, "POST");
+      setNotice(
+        `${h.name} will stay connected after its next check-in, expected by ${new Date(r.next).toLocaleTimeString()}.`,
+      );
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   async function confirmRevoke() {
     if (!revoke) return;
     setBusy(true);
@@ -168,6 +187,11 @@ export default function Servers({
         }
       />
       <ErrorBox error={error} />
+      {notice && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
       <div className="fleet-summary">
         <div>
           <strong>{hosts.filter((h) => h.online).length}</strong>
@@ -212,7 +236,13 @@ export default function Servers({
                   <Server size={21} />
                 </span>
                 <Badge tone={h.online ? "good" : h.revoked ? "bad" : "neutral"}>
-                  {h.revoked ? "Revoked" : h.online ? "Online" : "Offline"}
+                  {h.revoked
+                    ? "Revoked"
+                    : !h.online
+                      ? "Offline"
+                      : h.mode === "async" && h.asleep
+                        ? "Asleep"
+                        : "Online"}
                 </Badge>
               </div>
               <h3>{h.name}</h3>
@@ -222,14 +252,41 @@ export default function Servers({
                 ))}
               </div>
               <dl className="fleet-details">
+                <dt>Runs</dt>
+                <dd>
+                  {h.kind === "kubernetes"
+                    ? "In a Kubernetes cluster"
+                    : "Docker host"}
+                </dd>
+                <dt>Connection</dt>
+                <dd>
+                  {h.mode === "async"
+                    ? `Async, checks in every ${every(h.checkinSeconds)}`
+                    : "Standard, always connected"}
+                </dd>
+                {h.mode === "async" && (
+                  <>
+                    <dt>Last snapshot</dt>
+                    <dd>
+                      {h.snapshotAt
+                        ? new Date(h.snapshotAt).toLocaleString()
+                        : "None yet"}
+                    </dd>
+                  </>
+                )}
                 <dt>Last connected</dt>
                 <dd>{new Date(h.lastSeen).toLocaleString()}</dd>
                 <dt>Certificate expires</dt>
                 <dd>{new Date(h.certificateExpires).toLocaleDateString()}</dd>
               </dl>
               <div className="card-bottom">
-                <button className="text-button" onClick={() => onSelect(h.id)}>
-                  View containers
+                <button
+                  className="text-button"
+                  onClick={() =>
+                    h.kind === "kubernetes" ? onCluster(h.id) : onSelect(h.id)
+                  }
+                >
+                  {h.kind === "kubernetes" ? "View cluster" : "View containers"}
                 </button>
                 {admin && (
                   <div className="button-row">
@@ -243,6 +300,9 @@ export default function Servers({
                     >
                       <Pencil size={16} />
                     </button>
+                    {h.mode === "async" && h.asleep && !h.revoked && (
+                      <button onClick={() => void wake(h)}>Wake</button>
+                    )}
                     {!h.revoked && (
                       <button
                         onClick={() => {
@@ -387,6 +447,13 @@ export default function Servers({
           <p>
             After enrolment, the agent uses its own certificate. Keep its
             identity file across restarts.
+          </p>
+          <p>
+            For intermittent or outbound-only links, add{" "}
+            <code>-async -checkin 5m</code>: the server checks in with a
+            snapshot and connects live only when there is work. To manage a
+            Kubernetes cluster through an agent, apply{" "}
+            <code>deploy/kubernetes-agent.yaml</code> with this key instead.
           </p>
           <button className="primary" onClick={() => setSecret("")}>
             I saved the key

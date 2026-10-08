@@ -296,10 +296,27 @@ Implemented on 2026-10-06. See [GITOPS-AUTOMATION.md](GITOPS-AUTOMATION.md). Adm
 - [x] WMI-0607 — Changes detected outside the permitted window wait until the window (polled, reconciled and webhook-delivered changes).
 - [x] WMI-0608 — Align deployments with change-management processes (weekly windows per source, deferred deliveries and an audited manual override).
 
+## Multiple connection methods — implementation complete
+
+Implemented on 2026-10-06. See [CONNECTIONS.md](CONNECTIONS.md). WeManageIt-native protocols, not Portainer agent compatibility (WMI-0319 remains). Go tests run real enrolled agents over TLS in async and Kubernetes modes against fake Docker and Kubernetes APIs, plus the full server; browser checks cover cluster connections. Kubernetes management beyond the cluster overview stays with the Kubernetes sections; live acceptance is tracked by CONN-LIVE.
+
+- [x] WMI-0320 — Edge Agent Standard (always-connected outbound agent, now an explicit mode).
+- [x] WMI-0321 — Edge Agent Async (`-async`: interval check-ins with snapshots, wake on demand).
+- [x] WMI-0324 — Kubernetes Agent (in-cluster, read-only service account, `deploy/kubernetes-agent.yaml`).
+- [x] WMI-0325 — kubeconfig-based Kubernetes import.
+- [x] WMI-0326 — Async Edge mode for intermittently connected or outbound-only environments.
+- [x] WMI-0316 — Mix different environment types in the same UI (Docker and Kubernetes environments).
+- [x] WMI-0609 — Edge Agent Standard.
+- [x] WMI-0610 — Edge Agent Async.
+- [x] WMI-0611 — Useful for NAT/firewall-restricted sites (agents only connect out).
+- [x] WMI-0612 — Remote Docker environments (through agents).
+- [x] WMI-0613 — Intermittently connected environments (async snapshots; executions wait for check-in).
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] CONN-LIVE — Verify async agents over real intermittent links, the Kubernetes agent image in real clusters (k3s, EKS, GKE, AKS) with rotating service account tokens, and kubeconfig files from managed providers.
 - [ ] GA-LIVE — Verify polling against GitHub, GitLab and self-hosted providers over long periods, real Compose redeploys and drift correction, change windows across daylight-saving changes, deferred webhooks, and several Core replicas.
 - [ ] IMG-LIVE — Verify image listing, layers, removal, pruning and update checks on real local-socket, TLS and agent engines, with multi-architecture images from Docker Hub and GHCR and large inventories.
 - [ ] REG-LIVE — Verify private pulls from real Docker Hub, GHCR, GitLab, Google, Azure and Amazon ECR accounts on direct engines and upgraded agents, including Compose stacks, secret files and token rotation.
@@ -539,16 +556,10 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0313 — Kubernetes.
 - [ ] WMI-0314 — Podman in supported configurations.
 - [ ] WMI-0315 — Azure Container Instances support.
-- [ ] WMI-0316 — Mix different environment types in the same UI.
 - [ ] WMI-0317 — Add environment groups (environment tags are implemented).
 
-### Multiple connection methods
+### Multiple connection methods — remaining Portainer Agent compatibility
 - [ ] WMI-0319 — Add upstream Portainer Agent protocol compatibility, if required (WeManageIt-native outbound agents are implemented).
-- [ ] WMI-0320 — Edge Agent Standard.
-- [ ] WMI-0321 — Edge Agent Async.
-- [ ] WMI-0324 — Kubernetes Agent.
-- [ ] WMI-0325 — kubeconfig-based Kubernetes import.
-- [ ] WMI-0326 — Async Edge mode for intermittently connected or outbound-only environments. [Portainer Docs](https://docs.portainer.io/admin/environments/add/docker?utm_source=chatgpt.com)
 
 ### Docker container management
 - [ ] WMI-0332 — Kill.
@@ -810,12 +821,7 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0604 — Optionally permit manifest URLs.
 - [ ] WMI-0605 — Helps establish Git/IaC as source of truth. [Portainer Docs](https://docs.portainer.io/user/kubernetes/cluster/setup?utm_source=chatgpt.com)
 
-### Edge computing
-- [ ] WMI-0609 — Edge Agent Standard.
-- [ ] WMI-0610 — Edge Agent Async.
-- [ ] WMI-0611 — Useful for NAT/firewall-restricted sites.
-- [ ] WMI-0612 — Remote Docker environments.
-- [ ] WMI-0613 — Intermittently connected environments.
+### Edge computing — remaining Edge groups, stacks, jobs and configurations
 - [ ] WMI-0614 — Edge groups.
 - [ ] WMI-0615 — Edge Stacks.
 - [ ] WMI-0616 — Edge Jobs.

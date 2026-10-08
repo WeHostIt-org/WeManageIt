@@ -126,7 +126,8 @@ func (m *Module) Run(ctx context.Context) {
 func (m *Module) Collect(ctx context.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	rows, err := m.DB.Query(ctx, `SELECT id,endpoint FROM environments WHERE endpoint LIKE 'agent://%' ORDER BY name`)
+	// Asynchronous servers report at check-in (see Checkin); clusters have no host metrics.
+	rows, err := m.DB.Query(ctx, `SELECT e.id,e.endpoint FROM environments e LEFT JOIN agents a ON a.id=e.id WHERE e.endpoint LIKE 'agent://%' AND e.kind='docker' AND COALESCE(a.mode,'standard')<>'async' ORDER BY e.name`)
 	if err != nil {
 		return err
 	}
@@ -288,4 +289,19 @@ func (m *Module) Prune(ctx context.Context) error {
 	}
 	_, err = m.DB.Exec(ctx, `DELETE FROM monitoring_alerts WHERE resolved_at < now() - $1::interval`, cutoff)
 	return err
+}
+
+// Checkin records the usage sample an asynchronous server sent with its
+// check-in. Samples without metrics are ignored.
+func (m *Module) Checkin(ctx context.Context, env string, at time.Time, raw []byte) {
+	var s hoststats.Sample
+	if len(raw) == 0 || json.Unmarshal(raw, &s) != nil || s.MemoryTotal <= 0 || s.CPUPercent < 0 || s.CPUPercent > 100 {
+		return
+	}
+	message := ""
+	if err := m.record(ctx, env, at, &s); err != nil {
+		message = err.Error()
+	}
+	_, _ = m.DB.Exec(ctx, `INSERT INTO monitoring_targets(environment_id,last_attempt,last_success,last_error) VALUES($1,now(),CASE WHEN $2='' THEN now() END,$2)
+ON CONFLICT(environment_id) DO UPDATE SET last_attempt=now(),last_success=CASE WHEN $2='' THEN now() ELSE monitoring_targets.last_success END,last_error=$2`, env, message)
 }

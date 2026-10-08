@@ -63,6 +63,19 @@ func (m *Module) engine(w http.ResponseWriter, r *http.Request) *Engine {
 	return engine
 }
 func (m *Module) health(w http.ResponseWriter, r *http.Request) {
+	if env, creds, err := m.Environments.Get(r.Context(), r.PathValue("id")); err == nil && env.Kind == "kubernetes" {
+		if m.Environments.KubernetesHealth == nil {
+			platform.Error(w, 503, "Kubernetes support unavailable")
+			return
+		}
+		h, err := m.Environments.KubernetesHealth(r.Context(), env, creds)
+		if err != nil {
+			platform.Error(w, 502, err.Error())
+			return
+		}
+		platform.JSON(w, 200, h)
+		return
+	}
 	e := m.engine(w, r)
 	if e == nil {
 		return

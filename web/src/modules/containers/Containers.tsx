@@ -1,4 +1,5 @@
 import ContainerEditor, { type Definition } from "./ContainerEditor";
+import { every } from "../environments/Environments";
 import { JobDialog, type Job } from "../jobs/Executions";
 import { useEffect, useState, type FormEvent } from "react";
 import {
@@ -238,6 +239,19 @@ export default function Containers({
             </button>
           </div>
           <ErrorBox error={error} />
+          {(() => {
+            const c = environments.find((e) => e.id === selected)?.connection;
+            return c?.mode === "async" && c.asleep ? (
+              <p className="notice" role="note">
+                This server checks in every {every(c.checkinSeconds)} and is
+                asleep. The list is its snapshot from{" "}
+                {c.snapshotAt
+                  ? new Date(c.snapshotAt).toLocaleTimeString()
+                  : "its next check-in"}
+                ; changes wake it and run after its next check-in.
+              </p>
+            ) : null;
+          })()}
           <div className="table-wrap">
             <table>
               <thead>

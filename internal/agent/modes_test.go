@@ -1,0 +1,223 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"wemanageit/internal/modules/agents"
+	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/kubernetes"
+)
+
+func eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+func async(c *Client, core *agents.Module) {
+	c.config.Async = true
+	c.config.CheckinInterval = time.Second
+	core.AwakeGrace = 400 * time.Millisecond
+	core.IdleSleep = 600 * time.Millisecond
+}
+
+// TestAsyncAgent checks the Edge Async mode end to end through a real enrolled
+// agent: snapshots while asleep, waking on demand and sleeping when idle.
+func TestAsyncAgent(t *testing.T) {
+	var mu sync.Mutex
+	var checkins []map[string]json.RawMessage
+	ctx, core, client, engine := startAgent(t, async, func(_ *Client, core *agents.Module) {
+		core.OnCheckin = func(_ context.Context, _ string, _ time.Time, s map[string]json.RawMessage) {
+			mu.Lock()
+			checkins = append(checkins, s)
+			mu.Unlock()
+		}
+	})
+	id := client.identity.ID
+	eventually(t, "a check-in", func() bool { mu.Lock(); defer mu.Unlock(); return len(checkins) > 0 })
+	mu.Lock()
+	first := checkins[0]
+	mu.Unlock()
+	for _, key := range []string{"docker:/version", "docker:/info", "docker:/containers/json?all=true", "docker:/images/json"} {
+		if _, ok := first[key]; !ok {
+			t.Fatalf("snapshot lacks %s: %v", key, first)
+		}
+	}
+	var mode string
+	core.DB.QueryRow(ctx, `SELECT mode FROM agents WHERE id=$1`, id).Scan(&mode)
+	eventually(t, "the agent to sleep", func() bool { return core.Asleep(ctx, id) })
+	if mode != "async" {
+		t.Fatalf("mode %q", mode)
+	}
+
+	// While asleep, reads come from the snapshot and never reach the engine.
+	env := environments.Environment{ID: id, Name: "edge", Endpoint: "agent://" + id}
+	before := len(engine.Seen())
+	e, err := containers.NewEngine(ctx, env, nil, core)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed, err := e.Call(ctx, "GET", "/containers/json?all=true", nil)
+	if err != nil || !strings.Contains(string(listed), "abc123") {
+		t.Fatalf("snapshot list: %s %v", listed, err)
+	}
+	if len(engine.Seen()) != before {
+		t.Fatalf("snapshot read reached the engine: %v", engine.Seen()[before:])
+	}
+	// A live request fails fast with the check-in schedule and wakes the server.
+	_, err = e.Call(ctx, "POST", "/containers/abc123/restart", nil)
+	var asleep *agents.AsleepError
+	if !errors.As(err, &asleep) || !strings.Contains(err.Error(), "checks in every 1s") {
+		t.Fatalf("live request while asleep: %v", err)
+	}
+	e.Close()
+	eventually(t, "the agent to wake", func() bool { return !core.Asleep(ctx, id) })
+	if _, err = e.Call(ctx, "POST", "/containers/abc123/restart", nil); errors.As(err, &asleep) {
+		t.Fatalf("still asleep after waking: %v", err)
+	}
+	eventually(t, "the engine to see the restart", func() bool {
+		return strings.Contains(strings.Join(engine.Seen(), ","), "POST /v1.47/containers/abc123/restart")
+	})
+	// Idle: Core lets it sleep again.
+	eventually(t, "the agent to sleep again", func() bool { return core.Asleep(ctx, id) })
+
+	// Executions wait for the next check-in instead of failing.
+	jobCtx := jobs.WithCurrent(ctx, "job-1")
+	started := time.Now()
+	e, err = containers.NewEngine(jobCtx, env, nil, core)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = e.Call(jobCtx, "POST", "/images/create?fromImage=alpine", nil); err != nil {
+		t.Fatalf("execution after wake: %v", err)
+	}
+	e.Close()
+	if core.Asleep(ctx, id) || time.Since(started) > 10*time.Second {
+		t.Fatalf("execution did not run live after waking (%s)", time.Since(started))
+	}
+	// Explicit wake through the API marks the next check-in.
+	if err = core.Wake(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	stats := checkins[len(checkins)-1]["stats"]
+	mu.Unlock()
+	if len(stats) == 0 {
+		t.Log("host stats unavailable on this platform; snapshot sent without them")
+	}
+}
+
+// TestKubernetesAgent runs the agent in Kubernetes mode against a fake API
+// server with a service account token: enrollment creates a Kubernetes
+// environment, reads are proxied read-only, and async snapshots answer while
+// it sleeps.
+func TestKubernetesAgent(t *testing.T) {
+	var mu sync.Mutex
+	var paths []string
+	token := "sa-token-1"
+	api := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.RequestURI())
+		want := "Bearer " + token
+		mu.Unlock()
+		if r.Header.Get("Authorization") != want {
+			w.WriteHeader(401)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/version":
+			fmt.Fprint(w, `{"gitVersion":"v1.31.2","platform":"linux/amd64"}`)
+		case "/api/v1/nodes":
+			fmt.Fprint(w, `{"items":[{"metadata":{"name":"node-1","labels":{"node-role.kubernetes.io/control-plane":""}},"status":{"capacity":{"cpu":"4","memory":"8Gi"},"conditions":[{"type":"Ready","status":"True"}],"nodeInfo":{"kubeletVersion":"v1.31.2","osImage":"Ubuntu","architecture":"amd64","containerRuntimeVersion":"containerd://1.7"}}}]}`)
+		case "/api/v1/namespaces":
+			fmt.Fprint(w, `{"items":[{"metadata":{"name":"default"}},{"metadata":{"name":"kube-system"}}]}`)
+		case "/api/v1/pods":
+			fmt.Fprint(w, `{"metadata":{},"items":[{"status":{"phase":"Running"}},{"status":{"phase":"Pending"}}]}`)
+		case "/api/v1/services":
+			fmt.Fprint(w, `{"items":[{"metadata":{"name":"kubernetes"}}]}`)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer api.Close()
+	dir := t.TempDir()
+	caFile, tokenFile := filepath.Join(dir, "ca.crt"), filepath.Join(dir, "token")
+	os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: api.Certificate().Raw}), 0600)
+	os.WriteFile(tokenFile, []byte(token+"\n"), 0600)
+	ctx, core, client, _ := startAgent(t, async, func(c *Client, _ *agents.Module) {
+		c.config.Kubernetes, c.config.KubeAPI, c.config.KubeTokenFile, c.config.KubeCAFile = true, api.URL, tokenFile, caFile
+		if err := c.configureKubernetes(); err != nil {
+			t.Fatal(err)
+		}
+	})
+	id := client.identity.ID
+	var kind string
+	if err := core.DB.QueryRow(ctx, `SELECT kind FROM environments WHERE id=$1`, id).Scan(&kind); err != nil || kind != "kubernetes" {
+		t.Fatalf("enrolled kind %q %v", kind, err)
+	}
+	eventually(t, "a snapshot", func() bool {
+		var at *time.Time
+		core.DB.QueryRow(ctx, `SELECT snapshot_at FROM agents WHERE id=$1`, id).Scan(&at)
+		return at != nil && core.Asleep(ctx, id)
+	})
+	module := &kubernetes.Module{Agent: core.Kubernetes}
+	env := environments.Environment{ID: id, Name: "cluster", Endpoint: "agent://" + id, Kind: "kubernetes"}
+	mu.Lock()
+	before := len(paths)
+	mu.Unlock()
+	o, err := module.Read(ctx, env, nil)
+	if err != nil || o.Version != "v1.31.2" || len(o.Nodes) != 1 || o.Nodes[0].Memory != 8<<30 || o.Pods["Running"] != 1 || o.SnapshotAt == nil {
+		t.Fatalf("snapshot overview %+v %v", o, err)
+	}
+	mu.Lock()
+	if len(paths) != before {
+		t.Fatalf("snapshot read reached the API: %v", paths[before:])
+	}
+	mu.Unlock()
+	// Reads outside the snapshot wait for a check-in inside executions.
+	if _, err = core.Kubernetes(ctx, id, "/api/v1/services"); err == nil {
+		t.Fatal("live read while asleep should fail fast")
+	}
+	jobCtx := jobs.WithCurrent(ctx, "job-k8s")
+	res, err := core.Kubernetes(jobCtx, id, "/api/v1/services")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || !strings.Contains(string(body), `"kubernetes"`) {
+		t.Fatalf("live read: %d %s", res.StatusCode, body)
+	}
+	// The agent re-reads its rotated token and refuses anything but reads.
+	mu.Lock()
+	token = "sa-token-2"
+	mu.Unlock()
+	os.WriteFile(tokenFile, []byte(token), 0600)
+	if res, err = core.Kubernetes(jobCtx, id, "/version"); err != nil || res.StatusCode != 200 {
+		t.Fatalf("rotated token: %v", err)
+	}
+	res.Body.Close()
+	if _, err = core.Kubernetes(jobCtx, id, "/healthz/../secrets"); err == nil || !strings.Contains(err.Error(), "read-only") {
+		t.Fatalf("unsafe path: %v", err)
+	}
+}

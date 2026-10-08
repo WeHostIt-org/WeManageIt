@@ -25,6 +25,8 @@ type Engine struct {
 	Resizes []string
 	// PullAuth records the X-Registry-Auth header of each image pull.
 	PullAuth []string
+	// Requests records every request path, so tests can tell live calls apart.
+	Requests []string
 }
 
 type Exec struct {
@@ -67,10 +69,19 @@ func (e *Engine) Last() Exec {
 
 func (e *Engine) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
+	e.mu.Lock()
+	e.Requests = append(e.Requests, r.Method+" "+r.URL.Path)
+	e.mu.Unlock()
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	switch {
-	case r.URL.Path == "/version":
+	case r.URL.Path == "/version" || strings.HasSuffix(r.URL.Path, "/version"):
 		fmt.Fprint(w, `{"ApiVersion":"1.47"}`)
+	case strings.HasSuffix(r.URL.Path, "/info"):
+		fmt.Fprint(w, `{"Name":"fixture","ServerVersion":"27.1","OperatingSystem":"Linux fixture","NCPU":2,"MemTotal":4294967296,"Containers":1,"ContainersRunning":1}`)
+	case strings.HasSuffix(r.URL.Path, "/containers/json"):
+		fmt.Fprint(w, `[{"Id":"abc123","Names":["/web"],"Image":"nginx:alpine","State":"running","Status":"Up","Ports":[],"Labels":{}}]`)
+	case strings.HasSuffix(r.URL.Path, "/images/json"):
+		fmt.Fprint(w, `[]`)
 	case strings.HasSuffix(r.URL.Path, "/images/create") && r.Method == "POST":
 		e.mu.Lock()
 		e.PullAuth = append(e.PullAuth, r.Header.Get("X-Registry-Auth"))
@@ -164,4 +175,11 @@ func (f *flusher) Write(p []byte) (int, error) {
 		err = f.w.Flush()
 	}
 	return n, err
+}
+
+// Seen returns the requests made so far.
+func (e *Engine) Seen() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]string(nil), e.Requests...)
 }

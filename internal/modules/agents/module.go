@@ -9,6 +9,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"math/big"
 	"net/http"
@@ -28,6 +29,14 @@ type Module struct {
 	mu        sync.Mutex
 	controlMu sync.Mutex // Serializes revocation with new request registration.
 	tasks     map[string]*pending
+	Vault     *platform.Vault
+	// polls and activity track asynchronous agents: the last long poll and
+	// the last time Core had work for them.
+	polls, activity map[string]time.Time
+	// AwakeGrace and IdleSleep are shortened in tests.
+	AwakeGrace, IdleSleep time.Duration
+	// OnCheckin receives each asynchronous check-in's snapshot.
+	OnCheckin func(ctx context.Context, id string, at time.Time, snapshot map[string]json.RawMessage)
 }
 
 const schema = `
@@ -37,6 +46,12 @@ CREATE TABLE IF NOT EXISTS agents (id uuid PRIMARY KEY REFERENCES environments(i
 CREATE TABLE IF NOT EXISTS agent_certificates (serial text PRIMARY KEY,agent_id uuid NOT NULL REFERENCES agents(id) ON DELETE CASCADE,expires_at timestamptz NOT NULL);
 CREATE TABLE IF NOT EXISTS agent_nonces (nonce text PRIMARY KEY,expires_at timestamptz NOT NULL);
 CREATE INDEX IF NOT EXISTS agent_nonce_expiry ON agent_nonces(expires_at);
+-- Connection mode: standard agents hold a long poll; async agents check in on an interval.
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS mode text NOT NULL DEFAULT 'standard';
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS checkin_seconds integer NOT NULL DEFAULT 0;
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS snapshot text NOT NULL DEFAULT '';
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS snapshot_at timestamptz;
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS wake boolean NOT NULL DEFAULT false;
 `
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
@@ -97,7 +112,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, ca: ca, key: ed25519.PrivateKey(key), tasks: map[string]*pending{}}, nil
+	return &Module{DB: db, Vault: vault, ca: ca, key: ed25519.PrivateKey(key), tasks: map[string]*pending{}, polls: map[string]time.Time{}, activity: map[string]time.Time{}}, nil
 }
 func digest(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
 
@@ -105,6 +120,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("GET /api/agents", m.list)
 	private.HandleFunc("PUT /api/agents/{id}", m.update)
 	private.HandleFunc("POST /api/agents/{id}/revoke", m.revoke)
+	private.HandleFunc("POST /api/agents/{id}/wake", m.wake)
 	private.HandleFunc("GET /api/agent-keys", m.keys)
 	private.HandleFunc("POST /api/agent-keys", m.createKey)
 	private.HandleFunc("DELETE /api/agent-keys/{id}", m.revokeKey)
@@ -113,7 +129,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	public.HandleFunc("GET /agent/v1/terminal/{task}", m.terminalSocket)
 }
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
-	rows, err := m.DB.Query(r.Context(), `SELECT a.id,e.name,e.tags,a.last_seen,a.revoked,COALESCE((SELECT max(expires_at) FROM agent_certificates WHERE agent_id=a.id),now()) FROM agents a JOIN environments e ON e.id=a.id ORDER BY e.name`)
+	rows, err := m.DB.Query(r.Context(), `SELECT a.id,e.name,e.tags,a.last_seen,a.revoked,COALESCE((SELECT max(expires_at) FROM agent_certificates WHERE agent_id=a.id),now()),e.kind,a.mode,a.checkin_seconds,a.snapshot_at FROM agents a JOIN environments e ON e.id=a.id ORDER BY e.name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load servers")
 		return
@@ -125,11 +141,20 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		var tags []string
 		var seen, expiry time.Time
 		var revoked bool
-		if rows.Scan(&id, &name, &tags, &seen, &revoked, &expiry) != nil {
+		var kind, mode string
+		var seconds int
+		var snapshotAt *time.Time
+		if rows.Scan(&id, &name, &tags, &seen, &revoked, &expiry, &kind, &mode, &seconds, &snapshotAt) != nil {
 			platform.Error(w, 500, "Could not read servers")
 			return
 		}
-		out = append(out, map[string]any{"id": id, "name": name, "tags": tags, "lastSeen": seen, "revoked": revoked, "online": !revoked && time.Since(seen) < 60*time.Second, "certificateExpires": expiry})
+		// Asynchronous servers count as online until a check-in is overdue.
+		window := 60 * time.Second
+		if mode == "async" {
+			window = time.Duration(seconds*2+60) * time.Second
+		}
+		c := connection{name: name, mode: mode}
+		out = append(out, map[string]any{"id": id, "name": name, "tags": tags, "lastSeen": seen, "revoked": revoked, "online": !revoked && time.Since(seen) < window, "certificateExpires": expiry, "kind": kind, "mode": mode, "checkinSeconds": seconds, "snapshotAt": snapshotAt, "asleep": m.asleep(c, id)})
 	}
 	if rows.Err() != nil {
 		platform.Error(w, 500, "Could not load servers")
@@ -335,7 +360,11 @@ func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 401, "Enrollment key is invalid, expired, revoked or exhausted")
 		return
 	}
-	if _, err = tx.Exec(r.Context(), `INSERT INTO environments(id,name,endpoint,tags) VALUES($1,$2,$3,$4)`, id, in.Name, "agent://"+id, tags); err != nil {
+	kind := "docker"
+	if in.Kind == "kubernetes" {
+		kind = "kubernetes"
+	}
+	if _, err = tx.Exec(r.Context(), `INSERT INTO environments(id,name,endpoint,tags,kind) VALUES($1,$2,$3,$4,$5)`, id, in.Name, "agent://"+id, tags, kind); err != nil {
 		platform.Error(w, 409, "Server name already exists; use a unique name")
 		return
 	}

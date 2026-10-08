@@ -1,0 +1,354 @@
+// Package kubernetes connects Kubernetes clusters as environments: directly
+// with a token or client certificate (typed in or imported from a
+// kubeconfig), or through a WeManageIt agent running in the cluster. It reads
+// cluster health and an overview; managing workloads is separate work.
+package kubernetes
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/platform"
+)
+
+type Module struct {
+	DB           *pgxpool.Pool
+	Environments *environments.Module
+	// Agent performs a read-only request through an agent in the cluster.
+	Agent func(ctx context.Context, id, path string) (*http.Response, error)
+}
+
+type Node struct {
+	Name           string   `json:"name"`
+	Ready          bool     `json:"ready"`
+	Roles          []string `json:"roles"`
+	KubeletVersion string   `json:"kubeletVersion"`
+	OSImage        string   `json:"osImage"`
+	Architecture   string   `json:"architecture"`
+	Runtime        string   `json:"runtime"`
+	CPUs           float64  `json:"cpus"`
+	Memory         int64    `json:"memory"`
+}
+
+type Overview struct {
+	Version    string         `json:"version"`
+	Platform   string         `json:"platform"`
+	Nodes      []Node         `json:"nodes"`
+	Namespaces []string       `json:"namespaces"`
+	Pods       map[string]int `json:"pods"`
+	PodTotal   int            `json:"podTotal"`
+	Truncated  bool           `json:"truncated"`
+	SnapshotAt *time.Time     `json:"snapshotAt"`
+}
+
+func (m *Module) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes", m.overview)
+	mux.HandleFunc("POST /api/kubeconfig/contexts", m.contexts)
+	mux.HandleFunc("POST /api/kubeconfig/import", m.importContext)
+}
+
+// TLSConfig verifies the API server with the stored CA, or system roots.
+func TLSConfig(c *environments.TLSCredentials) (*tls.Config, error) {
+	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
+	if c == nil {
+		return cfg, nil
+	}
+	if c.CA != "" {
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM([]byte(c.CA)) {
+			return nil, errors.New("Invalid CA certificate")
+		}
+		cfg.RootCAs = pool
+	}
+	if c.Certificate != "" {
+		pair, err := tls.X509KeyPair([]byte(c.Certificate), []byte(c.Key))
+		if err != nil {
+			return nil, errors.New("Invalid client certificate or private key")
+		}
+		cfg.Certificates = []tls.Certificate{pair}
+	}
+	return cfg, nil
+}
+
+// get performs one read-only API request and decodes the JSON response.
+func (m *Module) get(ctx context.Context, e environments.Environment, c *environments.TLSCredentials, path string, out any) (*time.Time, error) {
+	var res *http.Response
+	var err error
+	if id, ok := strings.CutPrefix(e.Endpoint, "agent://"); ok {
+		if m.Agent == nil {
+			return nil, errors.New("Agent transport unavailable")
+		}
+		res, err = m.Agent(ctx, id, path)
+	} else {
+		cfg, cerr := TLSConfig(c)
+		if cerr != nil {
+			return nil, cerr
+		}
+		client := &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{TLSClientConfig: cfg}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		req, rerr := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(e.Endpoint, "/")+path, nil)
+		if rerr != nil {
+			return nil, rerr
+		}
+		req.Header.Set("Accept", "application/json")
+		if c != nil && c.Token != "" {
+			req.Header.Set("Authorization", "Bearer "+c.Token)
+		}
+		res, err = client.Do(req)
+		if err != nil {
+			err = fmt.Errorf("Cannot reach the Kubernetes API: %w", err)
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(res.Body, 32<<20))
+	if err != nil {
+		return nil, err
+	}
+	switch res.StatusCode {
+	case 200:
+	case 401:
+		return nil, errors.New("Kubernetes rejected the credentials")
+	case 403:
+		return nil, fmt.Errorf("Kubernetes denied access to %s; grant the account read access", path)
+	default:
+		var status struct{ Message string }
+		_ = json.Unmarshal(body, &status)
+		if status.Message == "" {
+			status.Message = http.StatusText(res.StatusCode)
+		}
+		return nil, fmt.Errorf("Kubernetes: %s", status.Message)
+	}
+	if err = json.Unmarshal(body, out); err != nil {
+		return nil, errors.New("Unexpected Kubernetes API response")
+	}
+	var at *time.Time
+	if s := res.Header.Get("X-WMI-Snapshot-At"); s != "" {
+		if t, err := time.Parse(time.RFC3339, s); err == nil {
+			at = &t
+		}
+	}
+	return at, nil
+}
+
+// cpu parses a CPU quantity such as "4" or "3800m" into cores.
+func cpu(q string) float64 {
+	if v, ok := strings.CutSuffix(q, "m"); ok {
+		n, _ := strconv.ParseFloat(v, 64)
+		return n / 1000
+	}
+	n, _ := strconv.ParseFloat(q, 64)
+	return n
+}
+
+// bytes parses a memory quantity such as "16Gi", "16384Mi", "2G" or "1e9".
+func bytes(q string) int64 {
+	units := []struct {
+		suffix string
+		scale  float64
+	}{{"Ki", 1 << 10}, {"Mi", 1 << 20}, {"Gi", 1 << 30}, {"Ti", 1 << 40}, {"Pi", 1 << 50}, {"k", 1e3}, {"K", 1e3}, {"M", 1e6}, {"G", 1e9}, {"T", 1e12}, {"P", 1e15}}
+	for _, u := range units {
+		if v, ok := strings.CutSuffix(q, u.suffix); ok {
+			n, err := strconv.ParseFloat(v, 64)
+			if err != nil {
+				return 0
+			}
+			return int64(math.Round(n * u.scale))
+		}
+	}
+	n, _ := strconv.ParseFloat(q, 64)
+	return int64(n)
+}
+
+// Read collects the cluster version, nodes, namespaces and pod phases.
+func (m *Module) Read(ctx context.Context, e environments.Environment, c *environments.TLSCredentials) (Overview, error) {
+	o := Overview{Nodes: []Node{}, Namespaces: []string{}, Pods: map[string]int{}}
+	var version struct{ GitVersion, Platform string }
+	at, err := m.get(ctx, e, c, "/version", &version)
+	if err != nil {
+		return o, err
+	}
+	o.Version, o.Platform, o.SnapshotAt = version.GitVersion, version.Platform, at
+	var nodes struct {
+		Items []struct {
+			Metadata struct {
+				Name   string            `json:"name"`
+				Labels map[string]string `json:"labels"`
+			} `json:"metadata"`
+			Status struct {
+				Capacity   map[string]string `json:"capacity"`
+				Conditions []struct{ Type, Status string }
+				NodeInfo   struct {
+					KubeletVersion          string `json:"kubeletVersion"`
+					OSImage                 string `json:"osImage"`
+					Architecture            string `json:"architecture"`
+					ContainerRuntimeVersion string `json:"containerRuntimeVersion"`
+				} `json:"nodeInfo"`
+			} `json:"status"`
+		} `json:"items"`
+	}
+	if _, err = m.get(ctx, e, c, "/api/v1/nodes", &nodes); err != nil {
+		return o, err
+	}
+	for _, n := range nodes.Items {
+		node := Node{Name: n.Metadata.Name, Roles: []string{}, KubeletVersion: n.Status.NodeInfo.KubeletVersion, OSImage: n.Status.NodeInfo.OSImage, Architecture: n.Status.NodeInfo.Architecture, Runtime: n.Status.NodeInfo.ContainerRuntimeVersion, CPUs: cpu(n.Status.Capacity["cpu"]), Memory: bytes(n.Status.Capacity["memory"])}
+		for label := range n.Metadata.Labels {
+			if role, ok := strings.CutPrefix(label, "node-role.kubernetes.io/"); ok && role != "" {
+				node.Roles = append(node.Roles, role)
+			}
+		}
+		sort.Strings(node.Roles)
+		for _, cond := range n.Status.Conditions {
+			if cond.Type == "Ready" {
+				node.Ready = cond.Status == "True"
+			}
+		}
+		o.Nodes = append(o.Nodes, node)
+	}
+	sort.Slice(o.Nodes, func(i, j int) bool { return o.Nodes[i].Name < o.Nodes[j].Name })
+	var namespaces struct {
+		Items []struct {
+			Metadata struct{ Name string } `json:"metadata"`
+		} `json:"items"`
+	}
+	if _, err = m.get(ctx, e, c, "/api/v1/namespaces", &namespaces); err != nil {
+		return o, err
+	}
+	for _, n := range namespaces.Items {
+		o.Namespaces = append(o.Namespaces, n.Metadata.Name)
+	}
+	sort.Strings(o.Namespaces)
+	var pods struct {
+		Metadata struct {
+			Continue string `json:"continue"`
+		} `json:"metadata"`
+		Items []struct {
+			Status struct{ Phase string } `json:"status"`
+		} `json:"items"`
+	}
+	if _, err = m.get(ctx, e, c, "/api/v1/pods?limit=2000", &pods); err != nil {
+		return o, err
+	}
+	for _, p := range pods.Items {
+		o.Pods[p.Status.Phase]++
+	}
+	o.PodTotal, o.Truncated = len(pods.Items), pods.Metadata.Continue != ""
+	return o, nil
+}
+
+// Health summarises a cluster in the Docker engine health shape, so overview
+// counts include Kubernetes environments.
+func (m *Module) Health(ctx context.Context, e environments.Environment, c *environments.TLSCredentials) (map[string]any, error) {
+	o, err := m.Read(ctx, e, c)
+	if err != nil {
+		return nil, err
+	}
+	var cpus float64
+	var memory int64
+	for _, n := range o.Nodes {
+		cpus += n.CPUs
+		memory += n.Memory
+	}
+	return map[string]any{"name": e.Name, "version": o.Version, "os": fmt.Sprintf("Kubernetes · %d node(s)", len(o.Nodes)), "cpus": int(math.Ceil(cpus)), "memory": memory, "containers": o.PodTotal, "running": o.Pods["Running"]}, nil
+}
+
+func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
+	e, c, err := m.Environments.Get(r.Context(), r.PathValue("id"))
+	if err != nil {
+		platform.Error(w, 404, "Environment not found")
+		return
+	}
+	if e.Kind != "kubernetes" {
+		platform.Error(w, 400, "This environment is not a Kubernetes cluster")
+		return
+	}
+	o, err := m.Read(r.Context(), e, c)
+	if err != nil {
+		platform.Error(w, 502, err.Error())
+		return
+	}
+	platform.JSON(w, 200, o)
+}
+
+func (m *Module) contexts(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in struct {
+		Kubeconfig string `json:"kubeconfig"`
+	}
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	out, err := Contexts(in.Kubeconfig)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	platform.JSON(w, 200, out)
+}
+
+// importContext creates an environment from one kubeconfig context after
+// checking that the cluster answers with those credentials.
+func (m *Module) importContext(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in struct {
+		Name       string   `json:"name"`
+		Kubeconfig string   `json:"kubeconfig"`
+		Context    string   `json:"context"`
+		Tags       []string `json:"tags"`
+	}
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	k, err := parse(in.Kubeconfig)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	if in.Context == "" {
+		in.Context = k.CurrentContext
+	}
+	_, server, creds, err := k.resolve(in.Context)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	name := strings.TrimSpace(in.Name)
+	if name == "" {
+		name = in.Context
+	}
+	input := environments.Input{Name: name, Endpoint: server, Tags: in.Tags, TLS: creds, Kind: "kubernetes"}
+	if err = environments.Validate(input); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	var version struct{ GitVersion string }
+	if _, err = m.get(r.Context(), environments.Environment{Endpoint: server, Kind: "kubernetes"}, creds, "/version", &version); err != nil {
+		platform.Error(w, 502, "The cluster did not answer with these credentials: "+err.Error())
+		return
+	}
+	e, err := m.Environments.Create(r.Context(), input)
+	if err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
+	platform.Audit(m.DB, r, "environment.kubeconfig.import", e.ID, "success")
+	platform.JSON(w, 200, e)
+}

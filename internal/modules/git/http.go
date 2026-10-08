@@ -243,6 +243,11 @@ func (m *Module) saveRepo(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	var kind string
+	if in.EnvironmentID != "" && m.DB.QueryRow(r.Context(), `SELECT kind FROM environments WHERE id::text=$1`, in.EnvironmentID).Scan(&kind) == nil && kind == "kubernetes" {
+		platform.Error(w, 400, "Compose deployments need a Docker environment, not a Kubernetes cluster")
+		return
+	}
 	id := r.PathValue("id")
 	insert := id == ""
 	if !insert && m.repoLocked(w, r, id) {

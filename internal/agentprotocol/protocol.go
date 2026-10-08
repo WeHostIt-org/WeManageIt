@@ -8,12 +8,14 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"time"
 )
 
-type Enrollment struct{ Key, Name, CSR string }
+// Enrollment registers a server. Kind is "kubernetes" for agents running in a cluster.
+type Enrollment struct{ Key, Name, CSR, Kind string }
 type Identity struct{ ID, Certificate, PrivateKey string }
 type Task struct {
 	ID, Kind, Method, Path, Action, Project, Definition string
@@ -45,3 +47,25 @@ func Sign(r *http.Request, body []byte, certificate string, key ed25519.PrivateK
 	r.Header.Set("X-WMI-Nonce", base64.RawURLEncoding.EncodeToString(nonce))
 	r.Header.Set("X-WMI-Signature", base64.StdEncoding.EncodeToString(ed25519.Sign(key, Message(r, body))))
 }
+
+// Checkin is an asynchronous agent's periodic report. Snapshot holds the raw
+// responses for SnapshotPaths ("docker:" or "kubernetes:" prefixed) and
+// "stats" (a host usage sample).
+type Checkin struct {
+	Mode     string
+	Interval int
+	Snapshot map[string]json.RawMessage
+}
+
+// CheckinReply asks the agent to stay connected until Core lets it sleep.
+type CheckinReply struct{ Wake bool }
+
+// SleepTask is returned by a poll when an awake asynchronous agent may sleep.
+const SleepTask = "sleep"
+
+// Read-only requests an asynchronous agent captures at every check-in. Core
+// answers the same requests from the snapshot while the agent is asleep.
+var (
+	DockerSnapshot     = []string{"/version", "/info", "/containers/json?all=true", "/images/json"}
+	KubernetesSnapshot = []string{"/version", "/api/v1/nodes", "/api/v1/namespaces", "/api/v1/pods?limit=2000"}
+)

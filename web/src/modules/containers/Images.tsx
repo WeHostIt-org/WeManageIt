@@ -8,6 +8,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+import { every } from "../environments/Environments";
 import { api, message, type Environment, type User } from "../../lib/api";
 import {
   Badge,
@@ -254,6 +255,19 @@ export default function Images({
             </button>
           </div>
           <ErrorBox error={error} />
+          {(() => {
+            const c = environments.find((e) => e.id === selected)?.connection;
+            return c?.mode === "async" && c.asleep ? (
+              <p className="notice" role="note">
+                This server checks in every {every(c.checkinSeconds)} and is
+                asleep. The list is its snapshot from{" "}
+                {c.snapshotAt
+                  ? new Date(c.snapshotAt).toLocaleTimeString()
+                  : "its next check-in"}
+                ; changes wake it and run after its next check-in.
+              </p>
+            ) : null;
+          })()}
           <p className="muted image-summary" role="status">
             {images.length} images · {bytes(total)} · {bytes(unused)} not used
             by any container

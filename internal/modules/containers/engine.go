@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/jobs"
 )
 
 // Engine uses Docker's versioned HTTP API. No arbitrary proxy routes are exposed.
@@ -22,6 +23,9 @@ type Engine struct {
 }
 
 func NewEngine(ctx context.Context, e environments.Environment, c *environments.TLSCredentials, agents ...http.RoundTripper) (*Engine, error) {
+	if e.Kind == "kubernetes" {
+		return nil, fmt.Errorf("%s is a Kubernetes cluster; Docker operations are not available there", e.Name)
+	}
 	transport := &http.Transport{ResponseHeaderTimeout: 20 * time.Second}
 	base := strings.TrimRight(e.Endpoint, "/")
 	var roundTripper http.RoundTripper = transport
@@ -31,6 +35,15 @@ func NewEngine(ctx context.Context, e environments.Environment, c *environments.
 		}
 		roundTripper = agents[0]
 		base = "http://" + strings.TrimPrefix(e.Endpoint, "agent://")
+		// Executions wait for a sleeping asynchronous server to check in, so the
+		// requests that follow run live within their usual timeouts.
+		if w, ok := agents[0].(interface {
+			Await(context.Context, string) error
+		}); ok && jobs.Current(ctx) != "" {
+			if err := w.Await(ctx, strings.TrimPrefix(e.Endpoint, "agent://")); err != nil {
+				return nil, err
+			}
+		}
 	} else if strings.HasPrefix(e.Endpoint, "unix:") {
 		socket := strings.TrimPrefix(e.Endpoint, "unix://")
 		transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
