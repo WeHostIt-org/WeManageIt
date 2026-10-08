@@ -28,6 +28,7 @@ import {
   Ship,
   Repeat,
   FolderGit2,
+  BellRing,
   Tags,
   Moon,
   Sun,
@@ -65,6 +66,7 @@ import GitIntegration from "./modules/git/GitIntegration";
 import ResourceSyncs from "./modules/gitops/ResourceSyncs";
 import Automation from "./modules/gitops/Automation";
 import Checkouts from "./modules/checkouts/Checkouts";
+import ImageUpdates from "./modules/updates/ImageUpdates";
 import Servers from "./modules/agents/Servers";
 import Hosts from "./modules/hosts/Hosts";
 import Monitoring from "./modules/monitoring/Monitoring";
@@ -86,6 +88,7 @@ type Page =
   | "Monitoring"
   | "Containers"
   | "Images"
+  | "Image updates"
   | "Compose stacks"
   | "Git repositories"
   | "Checkouts"
@@ -321,6 +324,7 @@ export default function App() {
     ["API", Code2],
     ["Containers", Box],
     ["Images", Disc3],
+    ["Image updates", BellRing],
     ...(admin
       ? [
           ["Compose stacks", Layers3] as [Page, typeof Server],
@@ -756,6 +760,7 @@ export default function App() {
             <GitIntegration environments={docker} />
           )}
           {page === "Checkouts" && admin && <Checkouts />}
+          {page === "Image updates" && <ImageUpdates admin={admin} />}
           {page === "Resource syncs" && admin && <ResourceSyncs />}
           {page === "GitOps automation" && admin && <Automation />}
           {page === "Activity" && admin && <Audit />}

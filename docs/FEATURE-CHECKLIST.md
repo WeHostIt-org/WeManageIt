@@ -271,7 +271,7 @@ Implemented on 2026-10-05. See [REGISTRIES.md](REGISTRIES.md). Registries are ad
 
 ## Docker image management — implementation complete
 
-Implemented on 2026-10-05. See [IMAGES.md](IMAGES.md). Listing is open to everyone who can see an environment; inspection, layers, removal and pruning are administrator-only, and update checks need an operator. Works on socket, TLS and agent-managed engines. Go tests use TLS engine and registry fixtures through the full server; browser checks use HTTPS fixtures. Scheduled update polling, alerts and automatic redeploys remain (WMI-0050, WMI-0052–0057); live acceptance is tracked by IMG-LIVE.
+Implemented on 2026-10-05. See [IMAGES.md](IMAGES.md). Listing is open to everyone who can see an environment; inspection, layers, removal and pruning are administrator-only, and update checks need an operator. Works on socket, TLS and agent-managed engines. Go tests use TLS engine and registry fixtures through the full server; browser checks use HTTPS fixtures. Scheduled update checks, alerts and automatic redeploys followed in Docker image update monitoring; live acceptance is tracked by IMG-LIVE.
 
 - [x] WMI-0058 — View/manage Docker images.
 - [x] WMI-0379 — Browse local images (tags, size, age, containers using each, dangling images).
@@ -280,7 +280,7 @@ Implemented on 2026-10-05. See [IMAGES.md](IMAGES.md). Listing is open to everyo
 - [x] WMI-0383 — View image layers/history.
 - [x] WMI-0385 — Identify newer-image availability (on-demand registry digest check).
 - [x] WMI-0386 — Image-pruning/cleanup operations (dangling or all unused, as executions).
-- [x] WMI-0051 — Show update-available indicators (after an on-demand check; scheduled polling is WMI-0050).
+- [x] WMI-0051 — Show update-available indicators (on demand here; scheduled under Image updates).
 - [x] WMI-0653 — New-image indicators (the same on-demand check).
 
 ## GitOps deployment automation — implementation complete
@@ -339,10 +339,23 @@ Implemented on 2026-10-08. See [CHECKOUTS.md](CHECKOUTS.md). Repository resource
 - [x] WMI-0129 — Execute scripts on a selected server.
 - [x] WMI-0131 — Use repos for arbitrary automation, compilation or binary generation in addition to Docker images.
 
+## Docker image update monitoring — implementation complete
+
+Implemented on 2026-10-08. See [IMAGE-UPDATES.md](IMAGE-UPDATES.md). A scheduled check (on by default, every 6 hours) compares the digest each container runs with the digest its registry serves for the tag, records results, notifies a webhook once per new digest and queues automatic updates where an administrator turned them on. Go tests use a TLS engine and private registry through the full server; browser checks use HTTPS fixtures and a webhook receiver. Live acceptance is tracked by IMGUP-LIVE.
+
+- [x] WMI-0050 — Poll registries for changed image digests even when the tag is unchanged.
+- [x] WMI-0052 — Send alerts when newer images are detected (activity, dashboard card and a notification webhook).
+- [x] WMI-0053 — Automatically redeploy containers when an updated image digest is found.
+- [x] WMI-0054 — Automatically redeploy Compose stacks when images change (only the changed services, pulling first).
+- [x] WMI-0055 — Exclude individual Compose services from automatic updates.
+- [x] WMI-0056 — Global scheduled automatic-update check is provided by default.
+- [x] WMI-0057 — Automatic update checks can be incorporated into your own procedures.
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] IMGUP-LIVE — Verify scheduled checks against real registries (Docker Hub rate limits, GHCR, ECR) with multi-architecture images, automatic container and stack redeploys on real engines and upgraded agents, and notifications to real Slack, Mattermost and Discord webhooks.
 - [ ] CHK-LIVE — Verify checkouts on real Linux servers with the systemd drop-in and its sandbox, large repositories near the archive limit, long-running builds, and agents reconnecting during a transfer.
 - [ ] RO-LIVE — Verify search, paging and the summary on installations with thousands of resources and containers across many real engines and slow agents, and review the themes with screen readers and Windows high-contrast mode.
 - [ ] CONN-LIVE — Verify async agents over real intermittent links, the Kubernetes agent image in real clusters (k3s, EKS, GKE, AKS) with rotating service account tokens, and kubeconfig files from managed providers.
@@ -396,15 +409,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0023 — Exec into containers.
 - [ ] WMI-0032 — Pass arbitrary additional `docker run` arguments.
 - [ ] WMI-0034 — Deploy directly from a Komodo Build resource.
-
-### Docker image update monitoring
-- [ ] WMI-0050 — Poll registries for changed image digests even when the tag is unchanged.
-- [ ] WMI-0052 — Send alerts when newer images are detected.
-- [ ] WMI-0053 — Automatically redeploy containers when an updated image digest is found.
-- [ ] WMI-0054 — Automatically redeploy Compose stacks when images change.
-- [ ] WMI-0055 — Exclude individual Compose services from automatic updates.
-- [ ] WMI-0056 — Global scheduled automatic-update procedure is provided by default.
-- [ ] WMI-0057 — Automatic update checks can be incorporated into your own procedures.
 
 ### Docker resource management
 - [ ] WMI-0059 — View/manage Docker networks.

@@ -231,6 +231,33 @@ WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, p
 - Fixed while verifying: the automation summary rendered in link colour.
 - Not verified: real providers over long periods, real Docker redeploys and drift, windows across daylight-saving transitions in production, and several Core replicas. These are tracked as GA-LIVE.
 
+## Docker image update monitoring — 2026-10-08
+
+- Built on `feature/repository-resources` (after !17–!23 and the checkouts branch). Checks that passed against PostgreSQL 18.1 on Windows:
+  - the complete Go suite (24 packages), `go vet ./...` and gofmt;
+  - OpenAPI freshness and Swagger Parser validation (180 operations);
+  - the theme check, the TypeScript check and the Vite build.
+
+  `internal/modules/jobs` `TestConcurrencyPauseAndSingleDispatcher` failed once in the full run, reporting another worker on the shared test database, and passed when run alone.
+- `internal/server` `TestImageUpdates` used a TLS engine with a standalone container, a Compose project, a local build and a digest-pinned container, a private registry and a webhook receiver. It checked:
+  - default settings (on, 6 hours), validation, version conflicts, and the webhook address hidden from listings;
+  - states per reference, redeploy targets and outdated containers;
+  - one notification for two new updates;
+  - a captured container replacement with `pull` and the original environment and command, and a captured stack deploy of only the changed service with `pull`, the excluded service skipped;
+  - a second check with no repeats, the scheduled check running when due as the administrator who saved the settings and moving the next run, and a Procedure step;
+  - update now for every non-excluded service, summary counts, events, policy deletion and viewer refusals.
+- `web/tests/updates.mjs` passed in headless Edge. It covered:
+  - the default schedule and saving a webhook;
+  - check now finding an update and a current image, and the webhook receiving one notification;
+  - automatic updates for a container and for a stack with an excluded service, then update now and the activity list;
+  - the dashboard card, the Procedure action, viewer limits and the 390px layout.
+
+  `web/tests/smoke.mjs` and `web/tests/resources.mjs` passed again. The screenshot `image-updates.png` was reviewed.
+- Fixed while verifying:
+  - executions must run as an active administrator, so scheduled checks run as the settings' owner, and checks are administrator-only;
+  - the automatic-update checkboxes in the browser test wait for the saved state.
+- Not verified: real registries, multi-architecture images, real redeploys and chat webhooks. These are tracked as IMGUP-LIVE.
+
 ## Repository resources (checkouts) — 2026-10-08
 
 - Built on `feature/resource-organization` (MR !23, after !17–!22). Checks that passed against PostgreSQL 18.1 on Windows, with Git for Windows providing `git` and `sh`:

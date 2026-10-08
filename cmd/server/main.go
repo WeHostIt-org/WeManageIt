@@ -84,6 +84,8 @@ func main() {
 	go func() { defer close(automationDone); app.Automation.Run(workerCtx, 30*time.Second) }()
 	terminalsDone := make(chan struct{})
 	go func() { defer close(terminalsDone); app.Terminals.Run(workerCtx) }()
+	updatesDone := make(chan struct{})
+	go func() { defer close(updatesDone); app.Updates.Run(workerCtx, time.Minute) }()
 	workerDone := make(chan struct{})
 	go func() {
 		defer close(workerDone)
@@ -109,6 +111,7 @@ func main() {
 	stopWorker()
 	app.Terminals.Shutdown()
 	<-terminalsDone
+	<-updatesDone
 	<-automationDone
 	<-workerDone
 	<-directoryDone

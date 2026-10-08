@@ -62,6 +62,10 @@ The complete management contract is [openapi.json](openapi.json), also served at
 
 Container input, revision/confirmation semantics, replacement recovery and supported scope are documented in [CONTAINERS.md](CONTAINERS.md). Container creation changed from synchronous 201 to asynchronous 202.
 
+## Image updates
+
+`GET /api/image-updates` (everyone) returns the scheduled check's settings, results, automatic update policies and recent events. Administrators save settings (`PUT /api/image-updates/settings`), queue checks (`POST /api/image-updates/check`, 202 Job), turn automatic updates on or off (`PUT /api/image-updates/policies`, `DELETE /api/image-updates/policies/{id}`) and update now (`POST /api/image-updates/apply`, 202 Job). See [IMAGE-UPDATES.md](IMAGE-UPDATES.md).
+
 ## Checkouts
 
 Administrator routes under `/api/checkouts`: list, create, update (current version), delete, and `POST /api/checkouts/{id}/{action}` with `pull`, `run` (optional `command`) or `remove`, which return 202 Job. See [CHECKOUTS.md](CHECKOUTS.md).

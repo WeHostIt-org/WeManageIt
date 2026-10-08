@@ -32,6 +32,9 @@ type ExecutionOptions struct {
 	Configuration Configuration     `json:"configuration"`
 	Variables     map[string]string `json:"variables"`
 	Services      []string          `json:"services"`
+	// Pull pulls every image again before a deploy (automatic image
+	// updates). Agents predating it deploy without pulling.
+	Pull bool `json:"pull,omitempty"`
 	// DockerConfig carries registry credentials to an agent for one run. Core
 	// resolves it at execution time; it is never part of a saved job.
 	DockerConfig json.RawMessage `json:"dockerConfig,omitempty"`
@@ -203,6 +206,9 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 				args = append(args, c.Arguments[in.Action]...)
 			}
 			args = append(args, in.Options.Services...)
+		}
+		if in.Options.Pull && in.Action == "deploy" {
+			args = append([]string{args[0], "--pull", "always"}, args[1:]...)
 		}
 		keys := []string{}
 		for key := range in.Options.Variables {
