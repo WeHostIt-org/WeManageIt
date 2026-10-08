@@ -21,6 +21,8 @@ type Tree struct {
 	commit string
 	dir    string
 	run    func(limit int, args ...string) (string, error)
+	// archive writes "git archive" output for the fetched commit.
+	archive func(w io.Writer) error
 }
 
 // MaxFile bounds every file read from a repository.
@@ -122,6 +124,22 @@ func newTree(ctx context.Context, c Credential) (*Tree, error) {
 	for i, kv := range config {
 		env = append(env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", i, kv[0]), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", i, kv[1]))
 	}
+	t.archive = func(w io.Writer) error {
+		cmd := exec.CommandContext(ctx, "git", "archive", "--format=tar", t.commit)
+		platform.IsolateCommand(cmd)
+		cmd.Dir = dir
+		cmd.Env = env
+		cmd.WaitDelay = 5 * time.Second
+		cmd.Stdout = w
+		cmd.Stderr = io.Discard
+		if err := cmd.Run(); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return errors.New("Could not archive the repository: " + err.Error())
+		}
+		return nil
+	}
 	t.run = func(limit int, args ...string) (string, error) {
 		cmd := exec.CommandContext(ctx, "git", args...)
 		platform.IsolateCommand(cmd)
@@ -148,6 +166,38 @@ func newTree(ctx context.Context, c Credential) (*Tree, error) {
 
 // Commit is the exact fetched commit SHA.
 func (t *Tree) Commit() string { return t.commit }
+
+// ErrTooLarge is returned by Archive for repositories over its limit.
+var ErrTooLarge = errors.New("The repository archive exceeds the supported size")
+
+// Archive writes a tar archive of the fetched commit (without .git, honouring
+// export-ignore) to w, up to limit bytes. Submodules and Git LFS objects are
+// not included.
+func (t *Tree) Archive(w io.Writer, limit int64) error {
+	capped := &cappedWriter{w: w, left: limit}
+	if err := t.archive(capped); err != nil {
+		if capped.over {
+			return ErrTooLarge
+		}
+		return err
+	}
+	return nil
+}
+
+type cappedWriter struct {
+	w    io.Writer
+	left int64
+	over bool
+}
+
+func (c *cappedWriter) Write(p []byte) (int, error) {
+	if int64(len(p)) > c.left {
+		c.over = true
+		return 0, ErrTooLarge
+	}
+	c.left -= int64(len(p))
+	return c.w.Write(p)
+}
 
 // Close removes the temporary repository.
 func (t *Tree) Close() { _ = os.RemoveAll(t.dir) }

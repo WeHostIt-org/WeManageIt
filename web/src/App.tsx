@@ -27,6 +27,7 @@ import {
   Disc3,
   Ship,
   Repeat,
+  FolderGit2,
   Tags,
   Moon,
   Sun,
@@ -63,6 +64,7 @@ import Audit from "./modules/settings/Audit";
 import GitIntegration from "./modules/git/GitIntegration";
 import ResourceSyncs from "./modules/gitops/ResourceSyncs";
 import Automation from "./modules/gitops/Automation";
+import Checkouts from "./modules/checkouts/Checkouts";
 import Servers from "./modules/agents/Servers";
 import Hosts from "./modules/hosts/Hosts";
 import Monitoring from "./modules/monitoring/Monitoring";
@@ -86,6 +88,7 @@ type Page =
   | "Images"
   | "Compose stacks"
   | "Git repositories"
+  | "Checkouts"
   | "Resource syncs"
   | "GitOps automation"
   | "Procedures"
@@ -234,6 +237,7 @@ export default function App() {
     environment: "Environments",
     stack: "Compose stacks",
     repository: "Git repositories",
+    checkout: "Checkouts",
     sync: "Resource syncs",
     automation: "GitOps automation",
     procedure: "Procedures",
@@ -323,6 +327,7 @@ export default function App() {
           ["Registries", Package] as [Page, typeof Server],
           ["Executions", History] as [Page, typeof Server],
           ["Git repositories", GitBranch] as [Page, typeof Server],
+          ["Checkouts", FolderGit2] as [Page, typeof Server],
           ["Resource syncs", Workflow] as [Page, typeof Server],
           ["GitOps automation", Repeat] as [Page, typeof Server],
           ["Procedures", Workflow] as [Page, typeof Server],
@@ -750,6 +755,7 @@ export default function App() {
           {page === "Git repositories" && admin && (
             <GitIntegration environments={docker} />
           )}
+          {page === "Checkouts" && admin && <Checkouts />}
           {page === "Resource syncs" && admin && <ResourceSyncs />}
           {page === "GitOps automation" && admin && <Automation />}
           {page === "Activity" && admin && <Audit />}

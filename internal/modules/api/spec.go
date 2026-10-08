@@ -10,6 +10,7 @@ import (
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/automation"
+	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
 	gitmodule "wemanageit/internal/modules/git"
@@ -226,6 +227,11 @@ var catalog = []route{
 	{"GET", "/api/git/repositories/{id}/snapshot", "Read a fetched Compose snapshot", "", "GitSnapshot", "admin", 200, "May contain secrets."},
 	{"POST", "/api/git/repositories/{id}/webhook-secret", "Rotate a Git webhook secret", "", "Secret", "admin", 200, "Returned once; invalidates the previous secret."},
 	{"POST", "/api/git/repositories/{id}/{action}", "Queue Git sync or deployment", "", "Job", "admin", 202, "Resolves the current repository into an immutable accepted snapshot; no automatic retries."},
+	{"GET", "/api/checkouts", "List checkouts", "", "Checkout[]", "admin", 200, "Git repositories checked out on agent-managed servers, with their scripts, variables (secrets included), last commit and sync time."},
+	{"POST", "/api/checkouts", "Create a checkout", "CheckoutInput", "IDVersion", "admin", 200, "name is the directory under the agent's -checkouts directory. environmentId must be a server running the agent. Scripts up to 64 KiB; up to 64 variables (not WMI_*). Saving does not clone."},
+	{"PUT", "/api/checkouts/{id}", "Update a checkout", "CheckoutInput", "IDVersion", "admin", 200, "Current version required. Changing the name or server leaves the old copy in place and clones afresh on the next pull."},
+	{"DELETE", "/api/checkouts/{id}", "Delete a checkout", "", "OK", "admin", 200, "Files stay on the server; queue remove first to delete them."},
+	{"POST", "/api/checkouts/{id}/{action}", "Queue a checkout operation", "CheckoutRun", "Job", "admin", 202, "pull fetches the repository's branch or pinned commit in Core, sends it to the server and runs the on-clone script the first time or the on-pull script after. run runs command (or the saved command) in the checkout. remove deletes the checkout from the server. Scripts run as the agent's user."},
 	{"GET", "/api/actions", "List Actions", "", "ActionSummary[]", "admin", 200, "Scripts are omitted; includes each Action's latest run."},
 	{"GET", "/api/actions/runtime", "Read the Actions runtime", "", "ActionRuntime", "admin", 200, "TypeScript declarations for the authenticated wmi client and the Deno version on Core (empty when unavailable)."},
 	{"POST", "/api/actions", "Create an Action", "ActionInput", "Action", "admin", 200, "TypeScript run with Deno. Script up to 256 KiB; default arguments up to 16 KiB."},
@@ -312,6 +318,8 @@ func Specification() schema {
 					switch {
 					case strings.Contains(r.path, "/containers/"):
 						ps["enum"] = []string{"start", "stop", "restart", "pause", "unpause", "remove"}
+					case strings.Contains(r.path, "/checkouts/"):
+						ps["enum"] = []string{"pull", "run", "remove"}
 					case strings.Contains(r.path, "/stacks/"):
 						ps["enum"] = []string{"validate", "deploy", "start", "stop", "down"}
 					default:
@@ -369,7 +377,7 @@ func Specification() schema {
 		}
 		op["parameters"] = params
 		if r.input != "" {
-			op["requestBody"] = schema{"required": !(r.input == "StackRun"), "content": schema{"application/json": schema{"schema": ref(r.input)}}}
+			op["requestBody"] = schema{"required": !(r.input == "StackRun" || r.input == "CheckoutRun"), "content": schema{"application/json": schema{"schema": ref(r.input)}}}
 		}
 		responses := schema{}
 		if r.status == 101 {
@@ -432,6 +440,7 @@ func schemas() schema {
 		"LocalImage": typed(containers.Image{}), "ImageLayer": typed(containers.Layer{}), "ImageUpdate": typed(containers.ImageUpdate{}), "ImageRemoval": fields("tag force:bool"), "ImageRemovalResult": fields("Untagged Deleted"), "ImagePrune": fields("all:bool"),
 		"ContainerRegistry": typed(registries.Registry{}), "ContainerRegistryInput": required(typed(registries.Input{}), "name", "provider", "address", "username"), "RegistryMessage": fields("message"), "RegistryRepositories": typed(registries.Repositories{}), "RegistryTags": typed(registries.Tags{}),
 		"TerminalSession": typed(terminals.Info{}), "TerminalInput": required(typed(terminals.Input{}), "environmentId", "target"), "TerminalCommand": required(typed(terminals.Command{}), "command"), "TerminalResult": typed(terminals.Result{}), "TerminalSettings": required(typed(terminals.Settings{}), "serverEnabled", "containerEnabled", "defaultShell", "idleMinutes"),
+		"Checkout": typed(checkouts.Checkout{}), "CheckoutInput": required(fields("name repositoryId environmentId onClone onPull command env:object version:int"), "name", "repositoryId", "environmentId"), "CheckoutRun": fields("command"),
 		"Procedure": typed(procedures.Procedure{}), "ProcedureTarget": typed(procedures.Target{}), "Schedule": typed(schedules.Schedule{}), "ScheduleInput": required(fields("name procedureId expression timezone missedPolicy enabled:bool version:int"), "name", "procedureId", "expression", "timezone", "missedPolicy"), "SchedulePreview": required(fields("expression timezone"), "expression", "timezone"), "Occurrence": typed(schedules.Occurrence{}),
 		"Webhook": typed(webhooks.Trigger{}), "WebhookInput": required(fields("name repositoryId action targetId planDigest enabled:bool version:int"), "name", "repositoryId", "action"), "WebhookSecret": fields("secret path version:int"), "Delivery": typed(webhooks.Delivery{}), "DeliveryPage": fields("items:object nextCursor:int"),
 		"GitOpsAutomation": typed(automation.Automation{}), "GitOpsAutomationInput": required(typed(automation.Input{}), "enabled", "version"),

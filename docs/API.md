@@ -62,6 +62,10 @@ The complete management contract is [openapi.json](openapi.json), also served at
 
 Container input, revision/confirmation semantics, replacement recovery and supported scope are documented in [CONTAINERS.md](CONTAINERS.md). Container creation changed from synchronous 201 to asynchronous 202.
 
+## Checkouts
+
+Administrator routes under `/api/checkouts`: list, create, update (current version), delete, and `POST /api/checkouts/{id}/{action}` with `pull`, `run` (optional `command`) or `remove`, which return 202 Job. See [CHECKOUTS.md](CHECKOUTS.md).
+
 ## Git integration
 
 Administrator routes under `/api/git`: GET/POST accounts and repositories; PUT/DELETE each by ID; GET repository snapshot; POST repository sync, deploy and webhook-secret. Sync/deploy return 202 Job. Repository updates require the current version. Credentials and webhook secrets are never listed; newly generated webhook secrets are returned once. See [GIT.md](GIT.md) for input fields and limits.

@@ -42,6 +42,8 @@ const actions = [
   ["compose.stop", "Stop Compose stack", "stack"],
   ["compose.down", "Take down Compose stack", "stack"],
   ["image.pull", "Pull public image", "environment"],
+  ["checkout.pull", "Pull checkout on its server", "checkout"],
+  ["checkout.run", "Run a checkout's saved command", "checkout"],
 ];
 const newStep = (): Step => ({ action: "git.sync", targets: [], tags: [] });
 const newStage = (index: number): Stage => ({
@@ -253,7 +255,9 @@ function Editor({
                               ? "repository"
                               : kind === "stack"
                                 ? "Compose stack"
-                                : "Docker environment"}{" "}
+                                : kind === "checkout"
+                                  ? "checkout"
+                                  : "Docker environment"}{" "}
                             first.
                           </p>
                         )}

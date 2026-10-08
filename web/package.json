@@ -24,7 +24,8 @@
     "test:automation": "node tests/automation.mjs",
     "test:connections": "node tests/connections.mjs",
     "test:resources": "node tests/resources.mjs",
-    "test:openapi": "node tests/openapi.mjs"
+    "test:openapi": "node tests/openapi.mjs",
+    "test:checkouts": "node tests/checkouts.mjs"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",

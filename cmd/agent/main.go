@@ -25,6 +25,7 @@ func main() {
 	flag.BoolVar(&config.Async, "async", false, "Check in on an interval with a snapshot instead of staying connected (for intermittent or outbound-only links)")
 	flag.DurationVar(&config.CheckinInterval, "checkin", 5*time.Minute, "Check-in interval in async mode, 30s to 24h")
 	flag.BoolVar(&config.Kubernetes, "kubernetes", false, "Run inside a Kubernetes cluster and serve read-only Kubernetes API requests with the pod's service account")
+	flag.StringVar(&config.Checkouts, "checkouts", "", "Directory for repository checkouts from Core; their on-clone, on-pull and run scripts run as this agent's user. Disabled when empty")
 	flag.Parse()
 	if config.Async && (config.CheckinInterval < 30*time.Second || config.CheckinInterval > 24*time.Hour) {
 		log.Fatal("Use a check-in interval between 30s and 24h")

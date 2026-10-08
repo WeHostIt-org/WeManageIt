@@ -16,6 +16,7 @@ import (
 	apimodule "wemanageit/internal/modules/api"
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/automation"
+	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
 	gitmodule "wemanageit/internal/modules/git"
@@ -126,12 +127,20 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	stackModule.Guard = automationModule.Locked
 	containerModule.Guard = automationModule.Locked
 	gitModule.Guard = automationModule.Locked
+	checkoutModule, err := checkouts.New(migrationCtx, db, vault, queue, gitModule)
+	if err != nil {
+		return nil, err
+	}
+	checkoutModule.Agent = agentModule.Checkout
+	checkoutModule.Register(private)
 	procedureModule, err := procedures.New(migrationCtx, db, vault, queue, func(ctx context.Context, action, id, image string) (jobs.Prepared, error) {
 		switch {
 		case strings.HasPrefix(action, "git."):
 			return gitModule.PrepareProcedure(ctx, id, strings.TrimPrefix(action, "git."))
 		case strings.HasPrefix(action, "compose."):
 			return stackModule.PrepareProcedure(ctx, id, strings.TrimPrefix(action, "compose."))
+		case strings.HasPrefix(action, "checkout."):
+			return checkoutModule.PrepareProcedure(ctx, id, strings.TrimPrefix(action, "checkout."))
 		default:
 			return containerModule.PrepareProcedurePull(ctx, id, image)
 		}
@@ -139,6 +148,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	if err != nil {
 		return nil, err
 	}
+	procedureModule.Targets = checkoutModule.Targets
 	procedureModule.Register(private, public)
 	scheduleModule, err := schedules.New(migrationCtx, db, queue, procedureModule.PrepareSchedule)
 	if err != nil {

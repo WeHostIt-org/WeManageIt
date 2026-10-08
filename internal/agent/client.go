@@ -43,6 +43,9 @@ type Config struct {
 	// the in-cluster configuration.
 	Kubernetes                         bool
 	KubeAPI, KubeTokenFile, KubeCAFile string
+	// Checkouts is the directory repository checkouts are written to; empty
+	// disables checkouts and their scripts.
+	Checkouts string
 }
 type storedIdentity struct {
 	Core string
@@ -64,8 +67,8 @@ func New(config Config) (*Client, error) {
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
 		return nil, errors.New("Core must be an HTTPS origin")
 	}
-	if !filepath.IsAbs(config.Socket) || !filepath.IsAbs(config.StateFile) || (config.HostRoot != "" && !filepath.IsAbs(config.HostRoot)) {
-		return nil, errors.New("Socket, identity file and host root must be absolute paths")
+	if !filepath.IsAbs(config.Socket) || !filepath.IsAbs(config.StateFile) || (config.HostRoot != "" && !filepath.IsAbs(config.HostRoot)) || (config.Checkouts != "" && !filepath.IsAbs(config.Checkouts)) {
+		return nil, errors.New("Socket, identity file, host root and checkouts directory must be absolute paths")
 	}
 	config.Core = strings.TrimRight(config.Core, "/")
 	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
@@ -442,6 +445,8 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		}
 	case "kubernetes":
 		err = c.kubernetes(ctx, task, out)
+	case "checkout":
+		err = c.checkout(ctx, task, out)
 	case "host":
 		var body []byte
 		out.status, body = hostResult(c.config.HostRoot, task.Action, task.Path)
