@@ -26,6 +26,8 @@ type pending struct {
 	results   chan agentprotocol.Result
 	sequence  int
 	resultMu  sync.Mutex
+	// terminal receives the agent's terminal connection for terminal tasks.
+	terminal chan terminalHandoff
 }
 
 func (m *Module) authenticate(r *http.Request, body []byte) (string, error) {
@@ -230,6 +232,9 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 	task.ID = platform.ID()
 	task.Deadline = deadline
 	p := &pending{agent: id, task: task, ctx: ctx, cancel: cancel, results: make(chan agentprotocol.Result)}
+	if task.Kind == "terminal" {
+		p.terminal = make(chan terminalHandoff)
+	}
 	m.mu.Lock()
 	count := 0
 	for _, other := range m.tasks {

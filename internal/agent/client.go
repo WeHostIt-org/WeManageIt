@@ -30,18 +30,23 @@ import (
 	"wemanageit/internal/modules/stacks"
 )
 
-type Config struct{ Core, Name, KeyFile, StateFile, Socket, CAFile, HostRoot string }
+type Config struct {
+	Core, Name, KeyFile, StateFile, Socket, CAFile, HostRoot string
+	// Terminal allows host shells; container exec needs only the Docker socket.
+	Terminal bool
+}
 type storedIdentity struct {
 	Core string
 	agentprotocol.Identity
 }
 type Client struct {
-	config   Config
-	http     *http.Client
-	docker   *http.Client
-	mu       sync.RWMutex
-	identity agentprotocol.Identity
-	procRoot string // Host /proc parent; replaced in tests.
+	config    Config
+	http      *http.Client
+	docker    *http.Client
+	mu        sync.RWMutex
+	identity  agentprotocol.Identity
+	procRoot  string // Host /proc parent; replaced in tests.
+	terminals chan struct{}
 }
 
 func New(config Config) (*Client, error) {
@@ -71,6 +76,7 @@ func New(config Config) (*Client, error) {
 	c := &Client{config: config, procRoot: "/", http: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: tlsConfig}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, docker: &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", config.Socket)
 	}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	c.terminals = make(chan struct{}, 16)
 	raw, err := os.ReadFile(config.StateFile)
 	if err == nil {
 		var saved storedIdentity
@@ -273,6 +279,13 @@ func (c *Client) Run(ctx context.Context) error {
 		retry = time.Second
 		if status == 204 {
 			<-slots
+			continue
+		}
+		// Terminals are long-lived; they must not hold one of the operation slots.
+		if task.Kind == "terminal" {
+			<-slots
+			workers.Add(1)
+			go func() { defer workers.Done(); c.terminal(ctx, task) }()
 			continue
 		}
 		workers.Add(1)

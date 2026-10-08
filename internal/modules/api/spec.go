@@ -20,6 +20,7 @@ import (
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/modules/terminals"
 	"wemanageit/internal/modules/webhooks"
 	"wemanageit/internal/platform"
 )
@@ -214,6 +215,14 @@ var catalog = []route{
 	{"DELETE", "/api/actions/{id}", "Delete an Action", "Version", "OK", "admin", 200, "Current version required. Run history remains in Executions."},
 	{"POST", "/api/actions/{id}/run", "Run an Action", "ActionRun", "Job", "admin", 202, "Current version required. Supplied arguments override defaults. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel."},
 	{"GET", "/api/actions/{id}/runs", "List Action runs", "", "ActionRunSummary[]", "admin", 200, "Latest 50 runs; read output through GET /api/jobs/{id}."},
+	{"GET", "/api/terminals", "List terminals", "", "TerminalSession[]", "admin", 200, "Open and recently ended sessions from every administrator. Sessions live in Core's memory: they survive browser disconnects but end when Core restarts."},
+	{"POST", "/api/terminals", "Open a terminal", "TerminalInput", "TerminalSession", "admin", 201, "target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. At most 32 open terminals, 8 per environment."},
+	{"GET", "/api/terminals/settings", "Read terminal settings", "", "TerminalSettings", "admin", 200, ""},
+	{"PUT", "/api/terminals/settings", "Save terminal settings", "TerminalSettings", "TerminalSettings", "admin", 200, "Disabling server or container terminals also closes the open ones. idleMinutes 5–10080 applies to sessions nobody is attached to."},
+	{"GET", "/api/terminals/{id}", "Read a terminal", "", "TerminalSession", "admin", 200, ""},
+	{"DELETE", "/api/terminals/{id}", "Close a terminal", "", "OK", "admin", 200, "Hangs up the shell and disconnects attached viewers."},
+	{"GET", "/api/terminals/{id}/attach", "Attach to a terminal", "", "", "admin", 101, "Requires the wmi.terminal.v1 subprotocol. Sends the scrollback, then live output, as binary frames. Send keystrokes as binary frames and {\"type\":\"resize\",\"cols\":n,\"rows\":n} as text. A {\"type\":\"exit\",\"code\":n} text frame reports the end of the session. Closing the connection detaches; several viewers may attach at once."},
+	{"POST", "/api/terminals/{id}/execute", "Run a command in a terminal", "TerminalCommand", "TerminalResult", "admin", 200, "Runs one command line in the session's shell (POSIX sh syntax) and returns its output and exit status, waiting up to timeoutSeconds (1–600, default 60). On timeout the command keeps running. One command at a time per terminal."},
 	{"GET", "/api/procedures", "List Procedures", "", "Procedure[]", "admin", 200, ""},
 	{"GET", "/api/procedures/targets", "List Procedure targets", "", "ProcedureTarget[]", "admin", 200, ""},
 	{"POST", "/api/procedures", "Create a Procedure", "Procedure", "Procedure", "admin", 200, "Stages run sequentially; steps in a stage run in parallel."},
@@ -291,8 +300,14 @@ func Specification() schema {
 		if r.input == "PasskeyFinish" {
 			params = append(params, schema{"name": "X-WMI-Challenge", "in": "header", "required": true, "schema": schema{"type": "string"}})
 		}
+		if r.status == 101 {
+			protocol := "wmi.v1"
+			if strings.HasSuffix(r.path, "/attach") {
+				protocol = "wmi.terminal.v1"
+			}
+			params = append(params, schema{"name": "Sec-WebSocket-Protocol", "in": "header", "required": true, "schema": schema{"type": "string", "const": protocol}})
+		}
 		if r.path == "/api/ws" {
-			params = append(params, schema{"name": "Sec-WebSocket-Protocol", "in": "header", "required": true, "schema": schema{"type": "string", "const": "wmi.v1"}})
 			op["x-websocket"] = schema{"request": ref("WebSocketMessage"), "response": ref("WebSocketReply"), "documentation": "docs/API-INTEGRATION.md"}
 		}
 		op["parameters"] = params
@@ -357,6 +372,7 @@ func schemas() schema {
 		"Stack": typed(stacks.Stack{}), "StackConfiguration": typed(stacks.Configuration{}), "StackInput": required(fields("environmentId name definition configuration:StackConfiguration version:int import:bool"), "name", "environmentId"), "StackRun": fields("version:int services:strings"), "StackServices": fields("services:object health"), "ComposeService": typed(stacks.Service{}), "ComposeProject": typed(stacks.Project{}), "StackValue": fields("name value secret:bool version:int"), "StackValueInput": required(fields("value secret:bool version:int"), "version"),
 		"GitAccount": typed(gitmodule.Account{}), "GitAccountInput": required(fields("name address username token ca"), "name", "address"), "Repository": typed(gitmodule.Repo{}), "GitSnapshot": fields("commit content"),
 		"Action": typed(actions.Action{}), "ActionSummary": typed(actions.Summary{}), "ActionRunSummary": typed(actions.Run{}), "ActionInput": required(typed(actions.Input{}), "name", "script"), "ActionRun": required(typed(actions.RunInput{}), "version"), "ActionRuntime": typed(actions.Runtime{}),
+		"TerminalSession": typed(terminals.Info{}), "TerminalInput": required(typed(terminals.Input{}), "environmentId", "target"), "TerminalCommand": required(typed(terminals.Command{}), "command"), "TerminalResult": typed(terminals.Result{}), "TerminalSettings": required(typed(terminals.Settings{}), "serverEnabled", "containerEnabled", "defaultShell", "idleMinutes"),
 		"Procedure": typed(procedures.Procedure{}), "ProcedureTarget": typed(procedures.Target{}), "Schedule": typed(schedules.Schedule{}), "ScheduleInput": required(fields("name procedureId expression timezone missedPolicy enabled:bool version:int"), "name", "procedureId", "expression", "timezone", "missedPolicy"), "SchedulePreview": required(fields("expression timezone"), "expression", "timezone"), "Occurrence": typed(schedules.Occurrence{}),
 		"Webhook": typed(webhooks.Trigger{}), "WebhookInput": required(fields("name repositoryId action targetId planDigest enabled:bool version:int"), "name", "repositoryId", "action"), "WebhookSecret": fields("secret path version:int"), "Delivery": typed(webhooks.Delivery{}), "DeliveryPage": fields("items:object nextCursor:int"),
 		"ResourceSync": typed(gitops.Sync{}), "ResourceSyncInput": required(fields("name repositoryId path prune:bool version:int"), "name", "repositoryId"), "ResourcePlan": typed(gitops.Plan{}), "PlanApproval": required(fields("digest"), "digest"), "ResourceExport": fields("toml"),
@@ -397,6 +413,9 @@ func schemas() schema {
 	}
 	set("AccountStatus", "status", schema{"type": "string", "enum": []string{"active", "disabled"}})
 	set("Job", "state", schema{"type": "string", "enum": []string{"pending", "running", "succeeded", "failed", "cancelled"}})
+	set("TerminalSession", "state", schema{"type": "string", "enum": []string{"starting", "running", "exited"}})
+	set("TerminalSession", "target", schema{"type": "string", "enum": []string{"server", "container"}})
+	set("TerminalInput", "target", schema{"type": "string", "enum": []string{"server", "container"}})
 	set("ActionRunSummary", "state", schema{"type": "string", "enum": []string{"pending", "running", "succeeded", "failed", "cancelled"}})
 	set("StackConfiguration", "source", schema{"type": "string", "enum": []string{"", "editor", "host"}})
 	set("HostFile", "content", schema{"type": "string", "contentEncoding": "base64"})

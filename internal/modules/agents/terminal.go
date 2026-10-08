@@ -1,0 +1,82 @@
+package agents
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/platform"
+	"wemanageit/internal/terminal"
+)
+
+type terminalHandoff struct {
+	conn *websocket.Conn
+	done chan struct{}
+}
+
+// Terminal asks an agent to start a host shell or container exec. The agent
+// receives the request through its normal poll and opens a signed WebSocket
+// back to Core, so terminals need no inbound connection to the server.
+func (m *Module) Terminal(ctx context.Context, id string, spec terminal.Spec) (terminal.Session, error) {
+	body, _ := json.Marshal(spec)
+	wait, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	p, err := m.start(wait, id, agentprotocol.Task{Kind: "terminal", Body: body})
+	if err != nil {
+		return nil, err
+	}
+	defer p.cancel()
+	select {
+	case h := <-p.terminal:
+		var once sync.Once
+		return terminal.Remote(ctx, h.conn, func() { once.Do(func() { close(h.done) }) })
+	case result := <-p.results:
+		// Agents that predate terminals reject the task kind.
+		if result.Error == "Unknown agent operation" {
+			return nil, errors.New("This server's agent does not support terminals; upgrade the agent")
+		}
+		return nil, errors.New("The server agent could not open a terminal: " + result.Error)
+	case <-p.ctx.Done():
+		return nil, errors.New("The server agent did not open the terminal in time")
+	}
+}
+
+// terminalSocket accepts the agent's WebSocket for a pending terminal task.
+// The upgrade request is signed like every other agent request.
+func (m *Module) terminalSocket(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	id, err := m.authenticate(r, nil)
+	if err != nil {
+		platform.Error(w, 401, err.Error())
+		return
+	}
+	m.mu.Lock()
+	p := m.tasks[r.PathValue("task")]
+	m.mu.Unlock()
+	if p == nil || p.agent != id || p.terminal == nil || p.ctx.Err() != nil {
+		platform.Error(w, 410, "Terminal request is no longer active")
+		return
+	}
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{terminal.AgentProtocol}})
+	if err != nil {
+		return
+	}
+	if conn.Subprotocol() != terminal.AgentProtocol {
+		conn.Close(websocket.StatusPolicyViolation, terminal.AgentProtocol+" required")
+		return
+	}
+	h := terminalHandoff{conn: conn, done: make(chan struct{})}
+	select {
+	case p.terminal <- h:
+	case <-p.ctx.Done():
+		conn.Close(websocket.StatusTryAgainLater, "terminal request expired")
+		return
+	}
+	// Keep the handler alive for the life of the terminal.
+	<-h.done
+}

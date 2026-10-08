@@ -157,6 +157,12 @@ export type Container = {
   Ports: { PublicPort?: number; PrivatePort: number; Type: string }[];
   Labels: Record<string, string>;
 };
+export type TerminalRequest = {
+  environmentId: string;
+  target: "server" | "container";
+  container?: string;
+  name?: string;
+};
 export type Settings = {
   instanceName: string;
   refreshSeconds: number;

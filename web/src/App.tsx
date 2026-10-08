@@ -22,6 +22,7 @@ import {
   Cpu,
   Gauge,
   Zap,
+  SquareTerminal,
 } from "lucide-react";
 import {
   api,
@@ -30,6 +31,7 @@ import {
   type Environment,
   type Health,
   type Settings as General,
+  type TerminalRequest,
 } from "./lib/api";
 import { Brand, Badge, SectionTitle, Empty, ErrorBox } from "./components/ui";
 import Security from "./modules/auth/Security";
@@ -52,6 +54,7 @@ import Actions from "./modules/actions/Actions";
 import Schedules from "./modules/schedules/Schedules";
 import APIExplorer from "./modules/api/APIExplorer";
 import Webhooks from "./modules/webhooks/Webhooks";
+import Terminals from "./modules/terminals/Terminals";
 type Page =
   | "Overview"
   | "Environments"
@@ -64,6 +67,7 @@ type Page =
   | "Resource syncs"
   | "Procedures"
   | "Actions"
+  | "Terminals"
   | "Schedules"
   | "API"
   | "Git webhooks"
@@ -95,7 +99,8 @@ export default function App() {
     [narrow, setNarrow] = useState(
       () => window.matchMedia("(max-width: 800px)").matches,
     ),
-    [refreshing, setRefreshing] = useState(false);
+    [refreshing, setRefreshing] = useState(false),
+    [terminal, setTerminal] = useState<TerminalRequest | null>(null);
   useEffect(() => {
     const media = window.matchMedia("(max-width: 800px)");
     const update = () => setNarrow(media.matches);
@@ -187,6 +192,10 @@ export default function App() {
     setSelected(id);
     go("Containers");
   }
+  function openTerminal(request: TerminalRequest) {
+    setTerminal(request);
+    go("Terminals");
+  }
   async function logout() {
     try {
       await api("/auth/logout", "POST");
@@ -239,6 +248,7 @@ export default function App() {
           ["Resource syncs", Workflow] as [Page, typeof Server],
           ["Procedures", Workflow] as [Page, typeof Server],
           ["Actions", Zap] as [Page, typeof Server],
+          ["Terminals", SquareTerminal] as [Page, typeof Server],
           ["Schedules", CalendarClock] as [Page, typeof Server],
           ["Git webhooks", GitBranch] as [Page, typeof Server],
         ]
@@ -559,10 +569,11 @@ export default function App() {
               user={user}
               refreshSeconds={settings.refreshSeconds}
               allowRemoval={settings.allowContainerRemoval}
+              onTerminal={openTerminal}
             />
           )}
           {page === "Compose stacks" && admin && (
-            <Stacks environments={environments} />
+            <Stacks environments={environments} onTerminal={openTerminal} />
           )}
           {page === "Settings" && (
             <Settings settings={settings} onSaved={setSettings} user={user} />
@@ -570,6 +581,13 @@ export default function App() {
           {page === "Executions" && admin && <Executions />}
           {page === "Procedures" && admin && <Procedures />}
           {page === "Actions" && admin && <Actions />}
+          {page === "Terminals" && admin && (
+            <Terminals
+              environments={environments}
+              request={terminal}
+              onRequestHandled={() => setTerminal(null)}
+            />
+          )}
           {page === "Schedules" && admin && <Schedules />}
           {page === "Git webhooks" && admin && <Webhooks />}
           {page === "Security" && <Security user={user} />}

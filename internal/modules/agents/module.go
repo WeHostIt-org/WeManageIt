@@ -110,6 +110,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("DELETE /api/agent-keys/{id}", m.revokeKey)
 	public.HandleFunc("POST /agent/v1/enroll", m.enroll)
 	public.HandleFunc("POST /agent/v1/{action}", m.authenticated)
+	public.HandleFunc("GET /agent/v1/terminal/{task}", m.terminalSocket)
 }
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	rows, err := m.DB.Query(r.Context(), `SELECT a.id,e.name,e.tags,a.last_seen,a.revoked,COALESCE((SELECT max(expires_at) FROM agent_certificates WHERE agent_id=a.id),now()) FROM agents a JOIN environments e ON e.id=a.id ORDER BY e.name`)

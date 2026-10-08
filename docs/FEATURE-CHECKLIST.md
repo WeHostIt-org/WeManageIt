@@ -229,10 +229,31 @@ Implemented on 2026-10-04. See [CLI.md](CLI.md). `wmi` uses role-limited API key
 - [x] WMI-0277 — Reset user passwords (on Core, with optional second-factor removal).
 - [x] WMI-0278 — Promote users to administrator (WeManageIt's highest role; a separate Super Administrator role is WMI-0233).
 
+## Browser terminals — implementation complete
+
+Implemented on 2026-10-05. See [TERMINALS.md](TERMINALS.md). Terminals are administrator-only and audited. Sessions live in Core's memory: they survive browser disconnects, are shared between viewers, and end when Core restarts. Host shells need an agent-managed server started with `-terminal`. Go tests use a fake engine with Docker's real exec upgrade, a real enrolled agent over TLS and, on Linux, a real pseudo-terminal. Browser checks drive xterm.js against the real server. Per-resource terminal permissions remain with granular RBAC (WMI-0242–0243), and live acceptance is tracked by TERM-LIVE.
+
+- [x] WMI-0186 — Persistent interactive server terminals (agent-managed servers started with `-terminal`).
+- [x] WMI-0187 — Container exec terminals.
+- [x] WMI-0188 — Stack service terminals.
+- [x] WMI-0189 — Deployment terminals (any running container, from Containers).
+- [x] WMI-0190 — Multiple named terminal sessions.
+- [x] WMI-0191 — Reconnect to existing sessions, with scrollback (for as long as Core runs).
+- [x] WMI-0192 — Shared access where permissions permit (administrators can attach to any session at once).
+- [x] WMI-0193 — Configure default shell.
+- [x] WMI-0194 — Execute commands programmatically through the API.
+- [x] WMI-0195 — Execute through the TypeScript client (the Actions client; an npm package remains WMI-0282).
+- [x] WMI-0196 — CLI `wmi ssh` (WeManageIt equivalent of `km ssh`).
+- [x] WMI-0197 — CLI container exec/attach (`wmi exec`, `wmi terminals attach`).
+- [x] WMI-0198 — Globally disable server or container terminals when desired.
+- [x] WMI-0279 — SSH/open terminals through the CLI.
+- [x] WMI-0280 — Exec into containers through the CLI.
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] TERM-LIVE — Verify host shells on a real Linux agent with the systemd drop-in, container terminals on real Docker engines through an agent and over TLS, browser terminals behind a TLS reverse proxy, and `wmi ssh`/`wmi exec` from Linux, macOS and Windows terminals.
 - [ ] CLI-LIVE — Verify `wmi` from the Core image (`docker compose exec app wmi admin …`), Linux/macOS/Windows release binaries, interactive no-echo prompts, a private CA through WMI_CA_FILE and long executions followed over a TLS reverse proxy.
 - [ ] MON-LIVE — Compare monitoring readings with top/free/df on real Linux agents under load, and verify collection across agent and Core restarts, threshold alerts and long-term retention/pruning.
 - [ ] HM-LIVE — Verify host details, filesystem browsing/downloads, PCI devices and disks on a real Linux agent with `-host-root /`, systemd `ProtectHome` behaviour, older-agent upgrade messaging and both disable switches.
@@ -375,21 +396,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0171 — Actions can run on schedules.
 - [ ] WMI-0173 — Used internally for such tasks as image update checks and Komodo database backup.
 
-### Browser terminals
-- [ ] WMI-0186 — Persistent interactive server terminals.
-- [ ] WMI-0187 — Container exec terminals.
-- [ ] WMI-0188 — Stack service terminals.
-- [ ] WMI-0189 — Deployment terminals.
-- [ ] WMI-0190 — Multiple named terminal sessions.
-- [ ] WMI-0191 — Reconnect to existing sessions.
-- [ ] WMI-0192 — Shared access where permissions permit.
-- [ ] WMI-0193 — Configure default shell.
-- [ ] WMI-0194 — Execute commands programmatically through the API.
-- [ ] WMI-0195 — Execute through the TypeScript client.
-- [ ] WMI-0196 — CLI `km ssh`.
-- [ ] WMI-0197 — CLI container exec/attach.
-- [ ] WMI-0198 — Globally disable server or container terminals when desired.
-
 ### Logs and inspection
 - [ ] WMI-0199 — Docker container logs.
 - [ ] WMI-0200 — Compose service logs.
@@ -444,12 +450,10 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0247 — Default group permissions.
 - [ ] WMI-0249 — Optional transparent/read-access mode.
 
-### CLI — remaining database backup and terminal dependencies
+### CLI — remaining database backup dependencies
 - [ ] WMI-0274 — Back up database.
 - [ ] WMI-0275 — Restore database.
 - [ ] WMI-0276 — Copy databases.
-- [ ] WMI-0279 — SSH/open terminals through Komodo.
-- [ ] WMI-0280 — Exec into containers.
 
 ### Client libraries / integrations
 - [ ] WMI-0281 — Official Rust library.

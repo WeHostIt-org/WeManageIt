@@ -58,7 +58,7 @@ func resourcePath(raw string) bool {
 			return false
 		}
 	}
-	for _, prefix := range []string{"/api/environments", "/api/agents", "/api/agent-keys", "/api/stacks", "/api/stack-values", "/api/git", "/api/procedures", "/api/schedules", "/api/actions", "/api/monitoring", "/api/jobs", "/api/settings", "/api/audit", "/api/me"} {
+	for _, prefix := range []string{"/api/environments", "/api/agents", "/api/agent-keys", "/api/stacks", "/api/stack-values", "/api/git", "/api/procedures", "/api/schedules", "/api/actions", "/api/terminals", "/api/monitoring", "/api/jobs", "/api/settings", "/api/audit", "/api/me"} {
 		if u.Path == prefix || (prefix != "/api/me" && strings.HasPrefix(u.Path, prefix+"/")) {
 			return true
 		}
@@ -133,21 +133,12 @@ func (m *Module) dispatch(ctx context.Context, original *http.Request, frame Mes
 }
 
 func (m *Module) socket(w http.ResponseWriter, r *http.Request) {
-	// Browser cookies require an exact origin, including scheme. Non-browser
-	// clients can omit Origin and authenticate with their Authorization header.
-	if origin := r.Header.Get("Origin"); origin != "" {
-		u, err := url.Parse(origin)
-		// Do not trust forwarded headers: TLS proxies must preserve the public Host.
-		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || !strings.EqualFold(u.Host, r.Host) || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil || ((r.TLS != nil || m.Secure) && u.Scheme != "https") {
-			platform.Error(w, 403, "Cross-origin WebSocket rejected")
-			return
+	if err := platform.WebSocketOrigin(r, m.Secure); err != nil {
+		status := 403
+		if errors.Is(err, platform.ErrWebSocketQuery) {
+			status = 400
 		}
-	} else if r.Header.Get("Authorization") == "" {
-		platform.Error(w, 403, "Browser WebSockets require Origin")
-		return
-	}
-	if r.URL.RawQuery != "" {
-		platform.Error(w, 400, "WebSocket credentials and options must not appear in query strings")
+		platform.Error(w, status, err.Error())
 		return
 	}
 	if !strings.Contains(r.Header.Get("Sec-WebSocket-Protocol"), "wmi.v1") {

@@ -17,9 +17,12 @@
     "test:api": "node tests/api.mjs",
     "test:webhooks": "node tests/webhooks.mjs",
     "test:actions": "node tests/actions.mjs",
+    "test:terminals": "node tests/terminals.mjs",
     "test:openapi": "node tests/openapi.mjs"
   },
   "dependencies": {
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
     "lucide-react": "^0.577.0",
     "monaco-editor": "^0.52.2",
     "react": "^19.2.0",

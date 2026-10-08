@@ -8,6 +8,7 @@ import {
   Check,
   Upload,
   Trash2,
+  SquareTerminal,
 } from "lucide-react";
 import {
   api,
@@ -16,6 +17,7 @@ import {
   type Stack,
   type StackConfiguration,
   type Container,
+  type TerminalRequest,
 } from "../../lib/api";
 import {
   ConfigurationFields,
@@ -42,8 +44,10 @@ type Service = {
 type Project = { name: string; services: number; containers: number };
 export default function Stacks({
   environments,
+  onTerminal,
 }: {
   environments: Environment[];
+  onTerminal: (request: TerminalRequest) => void;
 }) {
   const [stacks, setStacks] = useState<Stack[]>([]),
     [selected, setSelected] = useState(""),
@@ -520,6 +524,25 @@ export default function Stacks({
                           </strong>
                           <span>{c.Image}</span>
                           <span>{c.Status}</span>
+                          {c.State === "running" && (
+                            <button
+                              className="icon-button"
+                              title="Terminal"
+                              aria-label={"Open terminal in " + s.name}
+                              onClick={() =>
+                                onTerminal({
+                                  environmentId:
+                                    stacks.find((x) => x.id === selected)
+                                      ?.environmentId || "",
+                                  target: "container",
+                                  container: c.Id,
+                                  name: s.name,
+                                })
+                              }
+                            >
+                              <SquareTerminal size={16} />
+                            </button>
+                          )}
                         </div>
                       ))}
                       <div className="stack-service-actions">

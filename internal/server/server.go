@@ -25,6 +25,7 @@ import (
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/modules/terminals"
 	"wemanageit/internal/modules/webhooks"
 	"wemanageit/internal/platform"
 )
@@ -36,6 +37,7 @@ type App struct {
 	Schedules  *schedules.Module
 	Monitoring *monitoring.Module
 	Actions    *actions.Module
+	Terminals  *terminals.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -78,6 +80,13 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	monitorModule.Register(private)
+	terminalModule, err := terminals.New(migrationCtx, db, env)
+	if err != nil {
+		return nil, err
+	}
+	terminalModule.Agent = agentModule.Terminal
+	terminalModule.Secure = secure
+	terminalModule.Register(private)
 	stackModule := &stacks.Module{DB: db, Vault: vault, Environments: env, Jobs: queue}
 	stackModule.Register(private)
 	gitModule, err := gitmodule.New(migrationCtx, db, vault, queue, env, stackModule)
@@ -165,7 +174,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
