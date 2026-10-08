@@ -1,0 +1,74 @@
+#!/bin/sh
+# Smoke-tests a built image: its tools, and for the server a real start
+# against PostgreSQL with a healthy /healthz.
+#   scripts/smoke-image.sh server|agent IMAGE [EXPECTED_VERSION]
+set -eu
+kind=$1 image=$2 want=${3:-}
+run() { docker run --rm --entrypoint "$@"; }
+check_version() {
+  got=$1
+  echo "version: $got"
+  if [ -n "$want" ] && [ "$got" != "$want" ]; then
+    echo "expected version $want" >&2
+    exit 1
+  fi
+}
+
+run docker "$image" --version
+run docker "$image" compose version
+run docker "$image" buildx version
+
+case $kind in
+agent)
+  check_version "$(run /usr/local/bin/wemanageit-agent "$image" -version)"
+  run sh "$image" -c 'echo "shell ok"'
+  # Without a Core address the agent must stop with an error, not hang.
+  if docker run --rm "$image" > /tmp/agent.log 2>&1; then
+    echo "agent started without -core" >&2
+    exit 1
+  fi
+  cat /tmp/agent.log
+  ;;
+server)
+  check_version "$(run wmi "$image" version)"
+  run git "$image" --version
+  run deno "$image" --version
+  run sh "$image" -c 'test -f /app/web/index.html && echo "web app ok"'
+  name=wmi-smoke-$$
+  docker network create "$name" > /dev/null
+  cleanup() {
+    docker logs "$name-server" > /tmp/server.log 2>&1 || true
+    docker rm -f "$name-server" "$name-db" > /dev/null 2>&1 || true
+    docker network rm "$name" > /dev/null 2>&1 || true
+  }
+  trap cleanup EXIT
+  docker run -d --name "$name-db" --network "$name" -e POSTGRES_USER=wmi -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=wemanageit postgres:18-alpine > /dev/null
+  for i in $(seq 60); do
+    docker exec "$name-db" pg_isready -U wmi -d wemanageit > /dev/null 2>&1 && break
+    sleep 1
+  done
+  docker run -d --name "$name-server" --network "$name" -e DATABASE_URL="postgres://wmi:smoke@$name-db:5432/wemanageit?sslmode=disable" "$image" > /dev/null
+  health=""
+  for i in $(seq 60); do
+    health=$(docker exec "$name-server" wget -q -O - http://127.0.0.1:8080/healthz 2>/dev/null || true)
+    [ -n "$health" ] && break
+    sleep 1
+  done
+  docker logs "$name-server" 2>&1 | sed 's/\(setup token (required only once): \).*/\1<redacted>/'
+  echo "healthz: $health"
+  case $health in
+  *'"status":"ok"'*) ;;
+  *) echo "server did not become healthy" >&2; exit 1 ;;
+  esac
+  if [ -n "$want" ]; then
+    case $health in *"\"version\":\"$want\""*) ;; *) echo "healthz reports the wrong version" >&2; exit 1 ;; esac
+  fi
+  docker exec "$name-server" wget -q -O - http://127.0.0.1:8080/ | grep -q '<div id="root">' && echo "web app served"
+  docker logs "$name-server" 2>&1 | grep -q 'setup token' && echo "setup token issued"
+  ;;
+*)
+  echo "usage: $0 server|agent IMAGE [VERSION]" >&2
+  exit 2
+  ;;
+esac
+echo "$kind image ok"

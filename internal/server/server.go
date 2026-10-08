@@ -37,6 +37,7 @@ import (
 	"wemanageit/internal/modules/updates"
 	"wemanageit/internal/modules/webhooks"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/version"
 )
 
 type App struct {
@@ -257,7 +258,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			platform.Error(w, 503, "Database unavailable")
 			return
 		}
-		platform.JSON(w, 200, map[string]string{"status": "ok"})
+		platform.JSON(w, 200, map[string]string{"status": "ok", "version": version.Version})
 	})
 	files := http.FileServer(http.Dir(webDir))
 	public.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

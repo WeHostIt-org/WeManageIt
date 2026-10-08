@@ -2,6 +2,19 @@
 
 The **Servers** screen manages Linux hosts that connect outbound to Core over HTTPS. Each enrolment creates an environment, so existing container operations, image pulls, container deployments, Compose and Git deployments use the selected server. There is no configured host-count limit. Names must be unique; tags can be edited and searched. All users see inventory; only administrators manage identities and onboarding keys.
 
+## Docker container
+
+The release pipeline publishes an agent image (`<registry>/<project>/agent:<version>`, see [Releases](RELEASES.md)) with the docker CLI, Compose, Buildx and a shell, so stacks, builds and checkouts work from the container. Use the same version as Core. Steps 1 and 3 below still apply. Then copy `deploy/agent-compose.yaml` to the host, set the image, Core address and server name, put the onboarding key in `./secrets/enrollment.key`, and run `docker compose up -d`.
+
+Differences from the systemd service:
+
+- The container controls the host's Docker through the mounted socket, which is root-equivalent, like the service.
+- Set `-name`. The default is the container's hostname, which changes when the container is recreated.
+- The identity lives in the `agent-identity` volume. Without it, a recreated container needs a new onboarding key.
+- Checkout scripts and build pre-build commands run inside the agent container, not on the host. Bind paths in Compose files and host build contexts still refer to the host, because the host's Docker engine resolves them.
+- Host management needs the host filesystem mounted read-only, such as `-v /:/host:ro` with `-host-root /host`.
+- `-terminal` opens shells inside the agent container, not on the host. Use the systemd service for host shells.
+
 ## Linux installation
 
 1. Expose Core through a trusted HTTPS reverse proxy. Forward `/agent/v1/` unchanged, preserve Host and allow requests of at least 35 seconds. Do not put a browser-only login challenge on agent routes. No inbound port is needed on managed hosts. Both machines need accurate system clocks.
@@ -12,7 +25,7 @@ The **Servers** screen manages Linux hosts that connect outbound to Core over HT
    # Use GOARCH=arm64 for ARM64 Linux.
    ```
 
-   The GitLab `agent-build` job also produces both binaries and SHA256 checksums. Install the matching binary at `/usr/local/bin/wemanageit-agent`, mode 0755.
+   The GitLab `agent-build` job also produces both binaries and SHA256 checksums. To run the agent as a container instead, see [Docker container](#docker-container). Install the matching binary at `/usr/local/bin/wemanageit-agent`, mode 0755.
 3. In **Servers → Create onboarding key**, choose default tags, expiry (1–365 days) and maximum enrolments (0 means unlimited). The secret appears once. Place it in `/etc/wemanageit/enrollment.key`, owned by the service user, mode 0600. Do not pass secrets on the command line.
 4. Create `/etc/wemanageit/agent.env`, mode 0600:
 

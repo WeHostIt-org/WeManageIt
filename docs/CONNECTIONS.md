@@ -50,7 +50,7 @@ The account only needs read access to nodes, namespaces and pods. A matching Clu
 
 **Kubernetes agent:** for clusters Core cannot reach, run the agent inside the cluster:
 
-1. Build the image from `Dockerfile.agent` and push it to your registry.
+1. Use the agent image published by the GitLab release pipeline (`<registry>/<project>/agent:<version>`, matching Core's version), or build it from `Dockerfile.agent`. See [Releases](RELEASES.md).
 2. In `deploy/kubernetes-agent.yaml`, set the image, your Core address, a cluster name, and an onboarding key from **Servers**.
 3. Apply it with `kubectl apply -f deploy/kubernetes-agent.yaml`.
 

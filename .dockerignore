@@ -1,8 +1,14 @@
-.git
+# Only the sources the images build from.
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/
+!web/
 web/node_modules
 web/dist
-data
-.secrets
-*.exe
-docs
-test-results
+web/tests
+web/test-results
+web/playwright-report
+**/*_test.go
+**/testdata
