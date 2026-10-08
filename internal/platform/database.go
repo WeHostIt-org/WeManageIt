@@ -2,8 +2,33 @@ package platform
 
 import (
 	"context"
+	"errors"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"net/url"
+	"os"
+	"strings"
 )
+
+// DatabaseURL reads DATABASE_URL, or builds the Docker Compose default from
+// DATABASE_PASSWORD_FILE and DATABASE_HOST. Core and the wmi CLI share it.
+func DatabaseURL() (string, error) {
+	if v := os.Getenv("DATABASE_URL"); v != "" {
+		return v, nil
+	}
+	file, host := os.Getenv("DATABASE_PASSWORD_FILE"), os.Getenv("DATABASE_HOST")
+	if file == "" {
+		file = "/run/secrets/db_password"
+	}
+	if host == "" {
+		host = "db:5432"
+	}
+	password, err := os.ReadFile(file)
+	if err != nil {
+		return "", errors.New("Provide DATABASE_URL or a readable DATABASE_PASSWORD_FILE")
+	}
+	u := &url.URL{Scheme: "postgres", User: url.UserPassword("wmi", strings.TrimSpace(string(password))), Host: host, Path: "/wemanageit", RawQuery: "sslmode=disable"}
+	return u.String(), nil
+}
 
 func OpenDatabase(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	db, err := pgxpool.New(ctx, url)

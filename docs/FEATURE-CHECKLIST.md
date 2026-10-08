@@ -215,10 +215,25 @@ Implemented on 2026-10-04. See [ACTIONS.md](ACTIONS.md). Actions are administrat
 - [x] WMI-0184 — Capture command output.
 - [x] WMI-0185 — Cancel running Actions.
 
+## Command-line client — implementation complete
+
+Implemented on 2026-10-04. See [CLI.md](CLI.md). `wmi` uses role-limited API keys over the HTTP API, and its `admin` commands run on Core with direct database access for recovery. Go tests run the CLI in-process against the full server, PostgreSQL and real Deno Action runs. Database backup/restore/copy (WMI-0274–0276) and terminals/exec (WMI-0279–0280) stay with the Database backup and Browser terminals features. Live acceptance is tracked by CLI-LIVE.
+
+- [x] WMI-0268 — Dedicated command (`wmi`, the WeManageIt equivalent of `km`).
+- [x] WMI-0269 — Deploy stacks (and start, stop, down, validate, selected services).
+- [x] WMI-0270 — Run Actions, with arguments, streamed output and exit status.
+- [x] WMI-0271 — Run Procedures and follow, show and cancel executions.
+- [x] WMI-0272 — Modify resources (every API-key operation through `wmi call`, with versioned updates).
+- [x] WMI-0273 — Update variables (shared stack values and secrets).
+- [x] WMI-0212 — CLI can update variables programmatically (shared stack values; global variables remain WMI-0206).
+- [x] WMI-0277 — Reset user passwords (on Core, with optional second-factor removal).
+- [x] WMI-0278 — Promote users to administrator (WeManageIt's highest role; a separate Super Administrator role is WMI-0233).
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] CLI-LIVE — Verify `wmi` from the Core image (`docker compose exec app wmi admin …`), Linux/macOS/Windows release binaries, interactive no-echo prompts, a private CA through WMI_CA_FILE and long executions followed over a TLS reverse proxy.
 - [ ] MON-LIVE — Compare monitoring readings with top/free/df on real Linux agents under load, and verify collection across agent and Core restarts, threshold alerts and long-term retention/pruning.
 - [ ] HM-LIVE — Verify host details, filesystem browsing/downloads, PCI devices and disks on a real Linux agent with `-host-root /`, systemd `ProtectHome` behaviour, older-agent upgrade messaging and both disable switches.
 - [ ] ACT-LIVE — Verify Actions in the Docker image (Alpine Deno package), behind a TLS reverse proxy with ACTIONS_API_URL, with long-running scripts across Core restarts and cancellation of real workloads.
@@ -391,7 +406,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0209 — Interpolate into Compose files/environments.
 - [ ] WMI-0210 — Interpolate into Dockerfiles/build configuration.
 - [ ] WMI-0211 — Centralized management so values do not need to be duplicated across resources.
-- [ ] WMI-0212 — CLI can update variables programmatically.
 
 ### Alerting
 - [ ] WMI-0213 — **Alerter** resource type.
@@ -430,18 +444,10 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0247 — Default group permissions.
 - [ ] WMI-0249 — Optional transparent/read-access mode.
 
-### CLI
-- [ ] WMI-0268 — Dedicated `km` command.
-- [ ] WMI-0269 — Deploy stacks.
-- [ ] WMI-0270 — Run Actions.
-- [ ] WMI-0271 — Run Procedures/executions.
-- [ ] WMI-0272 — Modify resources.
-- [ ] WMI-0273 — Update variables.
+### CLI — remaining database backup and terminal dependencies
 - [ ] WMI-0274 — Back up database.
 - [ ] WMI-0275 — Restore database.
 - [ ] WMI-0276 — Copy databases.
-- [ ] WMI-0277 — Reset user passwords.
-- [ ] WMI-0278 — Promote users to Super Admin.
 - [ ] WMI-0279 — SSH/open terminals through Komodo.
 - [ ] WMI-0280 — Exec into containers.
 

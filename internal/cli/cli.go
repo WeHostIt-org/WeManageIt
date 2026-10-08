@@ -1,0 +1,473 @@
+// Package cli implements wmi, the WeManageIt command-line client. Remote
+// commands use a bearer API key against the HTTP API; admin commands connect
+// to Core's database directly for account recovery.
+package cli
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"golang.org/x/term"
+)
+
+// CLI holds the process environment so tests can run commands in-process.
+type CLI struct {
+	Stdin          io.Reader
+	Stdout, Stderr io.Writer
+	Getenv         func(string) string
+	// ReadSecret prompts without echo; nil when stdin is not a terminal.
+	ReadSecret   func(prompt string) (string, error)
+	HTTP         *http.Client
+	PollInterval time.Duration
+}
+
+// New returns a CLI bound to the current process.
+func New() *CLI {
+	c := &CLI{Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, Getenv: os.Getenv, PollInterval: time.Second}
+	if term.IsTerminal(int(os.Stdin.Fd())) {
+		c.ReadSecret = func(prompt string) (string, error) {
+			fmt.Fprint(os.Stderr, prompt)
+			b, err := term.ReadPassword(int(os.Stdin.Fd()))
+			fmt.Fprintln(os.Stderr)
+			return string(b), err
+		}
+	}
+	return c
+}
+
+// usageError makes Run print the message and exit with status 2.
+type usageError string
+
+func (e usageError) Error() string { return string(e) }
+
+// jobExit carries a finished execution's exit status without another message.
+type jobExit int
+
+func (e jobExit) Error() string { return fmt.Sprintf("exit %d", int(e)) }
+
+const usage = `wmi — WeManageIt command-line client
+
+Usage: wmi <command> [arguments]
+
+Connection:
+  login [--url URL]           Save the server URL and an API key (read without echo or from stdin)
+  logout                      Forget the saved API key
+  whoami                      Show the identity and effective role of the API key
+
+Resources:
+  stacks list
+  stacks deploy|start|stop|down|validate <stack> [--services a,b] [--detach]
+  actions list
+  actions run <action> [--arg key=value]... [--args JSON|@file] [--detach]
+  procedures list
+  procedures run <procedure> [--detach]
+  jobs list [--state STATE]
+  jobs show|wait|cancel <id>
+  vars list
+  vars set <name> [value] [--secret|--plain]   Value is prompted or read from stdin when omitted
+  vars rm <name>
+
+Any API operation:
+  ops [filter]                List operations available to API keys
+  ops <operation>             Describe one operation
+  call <operation> [path parameters...] [-d JSON|@file|-] [-q key=value]... [--wait]
+
+Administration (runs on Core with database access):
+  admin reset-password <username> [--password-stdin] [--remove-mfa]
+  admin promote <username>    Make a user an active administrator
+
+List commands accept --json. Commands that queue an execution wait for it and
+stream its output unless --detach is given; the exit status is 0 only when it
+succeeds. Environment: WMI_URL, WMI_API_KEY, WMI_CA_FILE, WMI_CONFIG; admin
+commands use DATABASE_URL or DATABASE_PASSWORD_FILE and DATABASE_HOST.
+`
+
+// Run executes one command and returns the process exit status.
+func (c *CLI) Run(ctx context.Context, args []string) int {
+	if c.Getenv == nil {
+		c.Getenv = func(string) string { return "" }
+	}
+	if c.PollInterval == 0 {
+		c.PollInterval = time.Second
+	}
+	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
+		fmt.Fprint(c.Stdout, usage)
+		return 0
+	}
+	var err error
+	switch args[0] {
+	case "login":
+		err = c.login(ctx, args[1:])
+	case "logout":
+		err = c.logout(args[1:])
+	case "whoami":
+		err = c.whoami(ctx, args[1:])
+	case "ops":
+		err = c.ops(args[1:])
+	case "call":
+		err = c.call(ctx, args[1:])
+	case "stacks", "stack":
+		err = c.stacks(ctx, args[1:])
+	case "actions", "action":
+		err = c.actions(ctx, args[1:])
+	case "procedures", "procedure":
+		err = c.procedures(ctx, args[1:])
+	case "jobs", "job", "executions":
+		err = c.jobs(ctx, args[1:])
+	case "vars", "var", "variables":
+		err = c.vars(ctx, args[1:])
+	case "admin":
+		err = c.admin(ctx, args[1:])
+	default:
+		err = usageError("unknown command " + args[0] + "; run wmi help")
+	}
+	var exit jobExit
+	var bad usageError
+	switch {
+	case err == nil:
+		return 0
+	case errors.As(err, &exit):
+		return int(exit)
+	case errors.As(err, &bad):
+		fmt.Fprintln(c.Stderr, "wmi:", err)
+		return 2
+	default:
+		fmt.Fprintln(c.Stderr, "wmi:", err)
+		return 1
+	}
+}
+
+// parse accepts flags before, between and after positional arguments.
+func parse(fs *flag.FlagSet, args []string) ([]string, error) {
+	fs.SetOutput(io.Discard)
+	var positional []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return nil, usageError(err.Error())
+		}
+		args = fs.Args()
+		if len(args) == 0 {
+			return positional, nil
+		}
+		positional = append(positional, args[0])
+		args = args[1:]
+	}
+}
+
+// multi collects a repeated flag.
+type multi []string
+
+func (m *multi) String() string     { return strings.Join(*m, ",") }
+func (m *multi) Set(v string) error { *m = append(*m, v); return nil }
+
+type config struct {
+	URL string `json:"url"`
+	Key string `json:"key,omitempty"`
+}
+
+func (c *CLI) configPath() (string, error) {
+	if p := c.Getenv("WMI_CONFIG"); p != "" {
+		return p, nil
+	}
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "wemanageit", "cli.json"), nil
+}
+
+func (c *CLI) loadConfig() (config, error) {
+	var cfg config
+	path, err := c.configPath()
+	if err != nil {
+		return cfg, err
+	}
+	b, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(b, &cfg)
+	} else if errors.Is(err, os.ErrNotExist) {
+		err = nil
+	}
+	return cfg, err
+}
+
+func (c *CLI) saveConfig(cfg config) error {
+	path, err := c.configPath()
+	if err != nil {
+		return err
+	}
+	if err = os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	b, _ := json.MarshalIndent(cfg, "", "  ")
+	tmp := path + ".tmp"
+	if err = os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// target resolves the server and key: environment variables override the
+// saved configuration.
+func (c *CLI) target() (config, error) {
+	cfg, err := c.loadConfig()
+	if err != nil {
+		return cfg, fmt.Errorf("read configuration: %w", err)
+	}
+	if v := c.Getenv("WMI_URL"); v != "" {
+		cfg.URL = v
+	}
+	if v := c.Getenv("WMI_API_KEY"); v != "" {
+		cfg.Key = v
+	}
+	cfg.URL = strings.TrimRight(cfg.URL, "/")
+	if cfg.URL == "" || cfg.Key == "" {
+		return cfg, errors.New("not signed in: run wmi login, or set WMI_URL and WMI_API_KEY")
+	}
+	return cfg, nil
+}
+
+func (c *CLI) client() (*http.Client, error) {
+	if c.HTTP != nil {
+		return c.HTTP, nil
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	if file := c.Getenv("WMI_CA_FILE"); file != "" {
+		pem, err := os.ReadFile(file)
+		if err != nil {
+			return nil, err
+		}
+		pool, _ := x509.SystemCertPool()
+		if pool == nil {
+			pool = x509.NewCertPool()
+		}
+		if !pool.AppendCertsFromPEM(pem) {
+			return nil, errors.New("WMI_CA_FILE contains no PEM certificates")
+		}
+		transport.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+	}
+	c.HTTP = &http.Client{Transport: transport, Timeout: 2 * time.Minute}
+	return c.HTTP, nil
+}
+
+// APIError is a non-success HTTP response.
+type APIError struct {
+	Status  int
+	Message string
+}
+
+func (e *APIError) Error() string {
+	return fmt.Sprintf("%s (HTTP %d)", e.Message, e.Status)
+}
+
+// do calls the API and decodes a JSON response into out when it is not nil.
+func (c *CLI) do(ctx context.Context, cfg config, method, path string, query url.Values, body any, out any) (int, error) {
+	client, err := c.client()
+	if err != nil {
+		return 0, err
+	}
+	var reader io.Reader
+	if body != nil {
+		raw, ok := body.(json.RawMessage)
+		if !ok {
+			raw, _ = json.Marshal(body)
+		}
+		reader = bytes.NewReader(raw)
+	}
+	u := cfg.URL + path
+	if len(query) > 0 {
+		u += "?" + query.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u, reader)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("Authorization", "Bearer "+cfg.Key)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "wmi-cli")
+	if method != http.MethodGet {
+		req.Header.Set("X-WMI-Request", "1")
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(res.Body, 64<<20))
+	if err != nil {
+		return res.StatusCode, err
+	}
+	if res.StatusCode >= 300 {
+		var e struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(data, &e) != nil || e.Error == "" {
+			e.Error = strings.TrimSpace(string(data))
+			if e.Error == "" {
+				e.Error = http.StatusText(res.StatusCode)
+			}
+		}
+		return res.StatusCode, &APIError{Status: res.StatusCode, Message: e.Error}
+	}
+	if out != nil {
+		if raw, ok := out.(*json.RawMessage); ok {
+			*raw = data
+		} else if err = json.Unmarshal(data, out); err != nil {
+			return res.StatusCode, fmt.Errorf("unexpected response from %s: %w", path, err)
+		}
+	}
+	return res.StatusCode, nil
+}
+
+// api resolves the saved target, then calls the API.
+func (c *CLI) api(ctx context.Context, method, path string, body, out any) error {
+	cfg, err := c.target()
+	if err != nil {
+		return err
+	}
+	_, err = c.do(ctx, cfg, method, path, nil, body, out)
+	return err
+}
+
+func (c *CLI) login(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("login", flag.ContinueOnError)
+	server := fs.String("url", "", "server URL")
+	rest, err := parse(fs, args)
+	if err != nil || len(rest) > 0 {
+		return usageError("usage: wmi login [--url URL]   (the API key is prompted or read from stdin)")
+	}
+	cfg, err := c.loadConfig()
+	if err != nil {
+		return err
+	}
+	if *server == "" {
+		*server = c.Getenv("WMI_URL")
+	}
+	if *server == "" {
+		*server = cfg.URL
+	}
+	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(*server), "/"))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return usageError("give the server address with --url, for example --url https://wmi.example.com")
+	}
+	key := c.Getenv("WMI_API_KEY")
+	if key == "" && c.ReadSecret != nil {
+		key, err = c.ReadSecret("API key (create one under Security → API keys): ")
+	} else if key == "" {
+		key, err = bufio.NewReader(c.Stdin).ReadString('\n')
+		if errors.Is(err, io.EOF) {
+			err = nil
+		}
+	}
+	if err != nil {
+		return err
+	}
+	key = strings.TrimSpace(key)
+	if !strings.HasPrefix(key, "wmi_") {
+		return errors.New("that is not a WeManageIt API key (they start with wmi_)")
+	}
+	next := config{URL: u.String(), Key: key}
+	var me struct{ Username, Role string }
+	if _, err = c.do(ctx, next, "GET", "/api/me", nil, nil, &me); err != nil {
+		return fmt.Errorf("could not sign in to %s: %w", next.URL, err)
+	}
+	if err = c.saveConfig(next); err != nil {
+		return err
+	}
+	if u.Scheme == "http" && !loopback(u.Hostname()) {
+		fmt.Fprintln(c.Stderr, "Warning: this server uses plain HTTP, so the API key is sent unencrypted.")
+	}
+	path, _ := c.configPath()
+	fmt.Fprintf(c.Stdout, "Signed in to %s as %s (%s). Saved to %s\n", next.URL, me.Username, me.Role, path)
+	return nil
+}
+
+func loopback(host string) bool {
+	return host == "localhost" || strings.HasPrefix(host, "127.") || host == "::1"
+}
+
+func (c *CLI) logout(args []string) error {
+	if len(args) > 0 {
+		return usageError("usage: wmi logout")
+	}
+	cfg, err := c.loadConfig()
+	if err != nil {
+		return err
+	}
+	cfg.Key = ""
+	if err = c.saveConfig(cfg); err != nil {
+		return err
+	}
+	fmt.Fprintln(c.Stdout, "Removed the saved API key. Revoke it under Security → API keys if it is no longer needed.")
+	return nil
+}
+
+func (c *CLI) whoami(ctx context.Context, args []string) error {
+	if len(args) > 0 {
+		return usageError("usage: wmi whoami")
+	}
+	cfg, err := c.target()
+	if err != nil {
+		return err
+	}
+	var me struct{ Username, Role string }
+	if _, err = c.do(ctx, cfg, "GET", "/api/me", nil, nil, &me); err != nil {
+		return err
+	}
+	fmt.Fprintf(c.Stdout, "%s (%s) on %s\n", me.Username, me.Role, cfg.URL)
+	return nil
+}
+
+func (c *CLI) table(header string, rows [][]string) {
+	w := tabwriter.NewWriter(c.Stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, header)
+	for _, r := range rows {
+		fmt.Fprintln(w, strings.Join(r, "\t"))
+	}
+	w.Flush()
+}
+
+func (c *CLI) printJSON(v any) error {
+	if raw, ok := v.(json.RawMessage); ok {
+		var buf bytes.Buffer
+		if json.Indent(&buf, raw, "", "  ") == nil {
+			buf.WriteByte('\n')
+			_, err := c.Stdout.Write(buf.Bytes())
+			return err
+		}
+		_, err := c.Stdout.Write(raw)
+		return err
+	}
+	enc := json.NewEncoder(c.Stdout)
+	enc.SetIndent("", "  ")
+	return enc.Encode(v)
+}
+
+// readValue returns data from an argument: literal JSON, @file or - for stdin.
+func (c *CLI) readValue(v string) ([]byte, error) {
+	switch {
+	case v == "-":
+		return io.ReadAll(c.Stdin)
+	case strings.HasPrefix(v, "@"):
+		return os.ReadFile(v[1:])
+	}
+	return []byte(v), nil
+}

@@ -56,6 +56,23 @@ func clientRoutes() []clientRoute {
 	return out
 }
 
+// Operation is a bearer-callable route under the name used by the Actions
+// client and the wmi CLI.
+type Operation struct {
+	Name, Method, Path, Title, Note, Access, Input, Output string
+	Params                                                 []string
+	Status                                                 int
+}
+
+func Operations() []Operation {
+	routes := clientRoutes()
+	out := make([]Operation, len(routes))
+	for i, c := range routes {
+		out[i] = Operation{Name: c.name, Method: c.method, Path: c.path, Title: c.route.title, Note: c.route.note, Access: c.route.access, Input: c.route.input, Output: c.route.output, Params: c.params, Status: c.route.status}
+	}
+	return out
+}
+
 // typeExpr makes unlisted properties optional for request bodies (input) only.
 func typeExpr(s any, input bool) string {
 	m, ok := s.(schema)
