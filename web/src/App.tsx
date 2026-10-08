@@ -28,6 +28,7 @@ import {
   Ship,
   Repeat,
   FolderGit2,
+  Network,
   Hammer,
   BellRing,
   Tags,
@@ -59,6 +60,7 @@ import Environments, {
 } from "./modules/environments/Environments";
 import Containers from "./modules/containers/Containers";
 import Images from "./modules/containers/Images";
+import Networks from "./modules/containers/Networks";
 import Kubernetes from "./modules/kubernetes/Kubernetes";
 import Stacks from "./modules/stacks/Stacks";
 import Settings from "./modules/settings/Settings";
@@ -90,6 +92,7 @@ type Page =
   | "Monitoring"
   | "Containers"
   | "Images"
+  | "Networks"
   | "Image updates"
   | "Compose stacks"
   | "Git repositories"
@@ -328,6 +331,7 @@ export default function App() {
     ["API", Code2],
     ["Containers", Box],
     ["Images", Disc3],
+    ["Networks", Network],
     ["Image updates", BellRing],
     ...(admin
       ? [
@@ -767,6 +771,14 @@ export default function App() {
           {page === "Checkouts" && admin && <Checkouts />}
           {page === "Image builds" && admin && <Builds environments={docker} />}
           {page === "Image updates" && <ImageUpdates admin={admin} />}
+          {page === "Networks" && (
+            <Networks
+              environments={docker}
+              selected={selected}
+              onSelect={setSelected}
+              user={user}
+            />
+          )}
           {page === "Resource syncs" && admin && <ResourceSyncs />}
           {page === "GitOps automation" && admin && <Automation />}
           {page === "Activity" && admin && <Audit />}

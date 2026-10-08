@@ -3245,3 +3245,19 @@ td .resource-details {
     grid-template-columns: auto minmax(0, 1fr);
   }
 }
+
+/* Networks. */
+.network-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 18px;
+  margin: 0 0 18px;
+  font-size: 12px;
+}
+.network-facts dt {
+  color: var(--muted);
+}
+.network-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
