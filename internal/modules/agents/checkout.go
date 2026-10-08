@@ -39,6 +39,28 @@ func (m *Module) Checkout(ctx context.Context, id, action string, spec agentprot
 	return err
 }
 
+// Build runs an image build on an agent and copies its output to out.
+// archive, when set, is the build source the agent downloads from Core.
+func (m *Module) Build(ctx context.Context, id string, spec, dockerConfig []byte, archive string, out io.Writer) error {
+	body, err := json.Marshal(agentprotocol.Build{Spec: spec, DockerConfig: dockerConfig})
+	if err != nil {
+		return err
+	}
+	if archive != "" {
+		ctx = context.WithValue(ctx, artifactKey{}, archive)
+	}
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: "build", Body: body, Artifact: archive != ""})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return errors.New("This server's agent predates image builds. Upgrade the agent and start it with -builds")
+		}
+		return err
+	}
+	defer response.Body.Close()
+	_, err = io.Copy(out, response.Body)
+	return err
+}
+
 // artifact streams a pending task's file to the agent it was sent to.
 func (m *Module) artifact(w http.ResponseWriter, id string, body []byte) {
 	var in struct{ ID string }

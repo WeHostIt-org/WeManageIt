@@ -201,6 +201,7 @@ export type ResourceKind =
   | "stack"
   | "repository"
   | "checkout"
+  | "build"
   | "sync"
   | "automation"
   | "procedure"

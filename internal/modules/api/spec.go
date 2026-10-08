@@ -10,6 +10,7 @@ import (
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/automation"
+	"wemanageit/internal/modules/builds"
 	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
@@ -239,6 +240,11 @@ var catalog = []route{
 	{"PUT", "/api/checkouts/{id}", "Update a checkout", "CheckoutInput", "IDVersion", "admin", 200, "Current version required. Changing the name or server leaves the old copy in place and clones afresh on the next pull."},
 	{"DELETE", "/api/checkouts/{id}", "Delete a checkout", "", "OK", "admin", 200, "Files stay on the server; queue remove first to delete them."},
 	{"POST", "/api/checkouts/{id}/{action}", "Queue a checkout operation", "CheckoutRun", "Job", "admin", 202, "pull fetches the repository's branch or pinned commit in Core, sends it to the server and runs the on-clone script the first time or the on-pull script after. run runs command (or the saved command) in the checkout. remove deletes the checkout from the server. Scripts run as the agent's user."},
+	{"GET", "/api/builds", "List image builds", "", "ImageBuild[]", "admin", 200, "Builds with their source, settings, last commit, images and build number. Secret values are never returned; secretNames lists them."},
+	{"POST", "/api/builds", "Create an image build", "ImageBuildInput", "IDVersion", "admin", 200, "source git (repositoryId, optional branch and full commit overrides, context and dockerfile in the repository), inline (dockerfileContent) or host (an absolute context on a server running the agent, or on Core with the local socket). builder buildx or docker. tags may use {number}, {commit}, {branch} and {date}. push uses matching registry credentials. Saving does not build."},
+	{"PUT", "/api/builds/{id}", "Update an image build", "ImageBuildInput", "IDVersion", "admin", 200, "Current version required. An empty secret value keeps the saved one; omit a secret to remove it."},
+	{"DELETE", "/api/builds/{id}", "Delete an image build", "", "OK", "admin", 200, "Built images are left alone."},
+	{"POST", "/api/builds/{id}/run", "Queue an image build", "", "Job", "admin", 202, "409 while the build is running. Cancel a running build by cancelling its execution. Builds on agent-managed servers need the agent started with -builds."},
 	{"GET", "/api/actions", "List Actions", "", "ActionSummary[]", "admin", 200, "Scripts are omitted; includes each Action's latest run."},
 	{"GET", "/api/actions/runtime", "Read the Actions runtime", "", "ActionRuntime", "admin", 200, "TypeScript declarations for the authenticated wmi client and the Deno version on Core (empty when unavailable)."},
 	{"POST", "/api/actions", "Create an Action", "ActionInput", "Action", "admin", 200, "TypeScript run with Deno. Script up to 256 KiB; default arguments up to 16 KiB."},
@@ -448,6 +454,7 @@ func schemas() schema {
 		"ContainerRegistry": typed(registries.Registry{}), "ContainerRegistryInput": required(typed(registries.Input{}), "name", "provider", "address", "username"), "RegistryMessage": fields("message"), "RegistryRepositories": typed(registries.Repositories{}), "RegistryTags": typed(registries.Tags{}),
 		"TerminalSession": typed(terminals.Info{}), "TerminalInput": required(typed(terminals.Input{}), "environmentId", "target"), "TerminalCommand": required(typed(terminals.Command{}), "command"), "TerminalResult": typed(terminals.Result{}), "TerminalSettings": required(typed(terminals.Settings{}), "serverEnabled", "containerEnabled", "defaultShell", "idleMinutes"),
 		"ImageUpdates": typed(updates.Overview{}), "ImageUpdateSettings": typed(updates.Settings{}), "ImageUpdateSettingsInput": required(fields("enabled:bool intervalMinutes:int notifyUrl clearNotify:bool version:int"), "intervalMinutes", "version"), "ImageUpdateCheck": fields("environmentId apply:bool"), "ImageUpdatePolicyInput": required(fields("kind environmentId target excluded:strings"), "kind", "target"), "ImageUpdateApply": required(fields("kind environmentId target"), "kind", "target"),
+		"ImageBuild": typed(builds.Build{}), "ImageBuildInput": required(fields("name environmentId source repositoryId branch commit context dockerfile dockerfileContent builder args:object secrets:object labels:object flags:strings preBuild image tags:strings push:bool version:int"), "name", "environmentId", "source", "image"),
 		"Checkout": typed(checkouts.Checkout{}), "CheckoutInput": required(fields("name repositoryId environmentId onClone onPull command env:object version:int"), "name", "repositoryId", "environmentId"), "CheckoutRun": fields("command"),
 		"Procedure": typed(procedures.Procedure{}), "ProcedureTarget": typed(procedures.Target{}), "Schedule": typed(schedules.Schedule{}), "ScheduleInput": required(fields("name procedureId expression timezone missedPolicy enabled:bool version:int"), "name", "procedureId", "expression", "timezone", "missedPolicy"), "SchedulePreview": required(fields("expression timezone"), "expression", "timezone"), "Occurrence": typed(schedules.Occurrence{}),
 		"Webhook": typed(webhooks.Trigger{}), "WebhookInput": required(fields("name repositoryId action targetId planDigest enabled:bool version:int"), "name", "repositoryId", "action"), "WebhookSecret": fields("secret path version:int"), "Delivery": typed(webhooks.Delivery{}), "DeliveryPage": fields("items:object nextCursor:int"),

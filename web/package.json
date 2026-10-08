@@ -26,7 +26,8 @@
     "test:resources": "node tests/resources.mjs",
     "test:openapi": "node tests/openapi.mjs",
     "test:checkouts": "node tests/checkouts.mjs",
-    "test:updates": "node tests/updates.mjs"
+    "test:updates": "node tests/updates.mjs",
+    "test:builds": "node tests/builds.mjs"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",

@@ -37,7 +37,9 @@ type Module struct {
 	Prepare Prepare
 	// Defer returns a reason to hold an automatic deployment outside its change window.
 	Defer func(ctx context.Context, action, repositoryID, targetID string) (string, error)
-	slots chan struct{}
+	// BuildTarget reports whether a build reads from the repository.
+	BuildTarget func(ctx context.Context, buildID, repositoryID string) bool
+	slots       chan struct{}
 }
 
 const columns = `id,name,repository_id,action,target_id,plan_digest,enabled,version,secret<>''`
@@ -145,6 +147,10 @@ func (m *Module) validate(ctx context.Context, t Trigger) error {
 		if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM procedures WHERE id=$1)`, t.TargetID).Scan(&exists) != nil || !exists {
 			return errors.New("Choose an existing Procedure")
 		}
+	case "build.run":
+		if m.BuildTarget == nil || !m.BuildTarget(ctx, t.TargetID, r.ID) {
+			return errors.New("Choose a build of this repository")
+		}
 	case "gitops.refresh", "gitops.apply":
 		var repo, digest string
 		if m.DB.QueryRow(ctx, `SELECT repository_id,plan_digest FROM gitops_syncs WHERE id=$1`, t.TargetID).Scan(&repo, &digest) != nil || repo != r.ID {
@@ -154,7 +160,7 @@ func (m *Module) validate(ctx context.Context, t Trigger) error {
 			return errors.New("Review the current Resource Sync plan and use its exact digest")
 		}
 	default:
-		return errors.New("Choose a supported action; image Builds and scripting Actions are not implemented")
+		return errors.New("Choose a supported action; scripting Actions are not implemented")
 	}
 	return nil
 }

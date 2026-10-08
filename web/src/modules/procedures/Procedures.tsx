@@ -49,6 +49,7 @@ const actions = [
   ],
   ["checkout.pull", "Pull checkout on its server", "checkout"],
   ["checkout.run", "Run a checkout's saved command", "checkout"],
+  ["build.run", "Build an image", "build"],
 ];
 const newStep = (): Step => ({ action: "git.sync", targets: [], tags: [] });
 const newStage = (index: number): Stage => ({
@@ -262,7 +263,9 @@ function Editor({
                                 ? "Compose stack"
                                 : kind === "checkout"
                                   ? "checkout"
-                                  : "Docker environment"}{" "}
+                                  : kind === "build"
+                                    ? "build"
+                                    : "Docker environment"}{" "}
                             first.
                           </p>
                         )}

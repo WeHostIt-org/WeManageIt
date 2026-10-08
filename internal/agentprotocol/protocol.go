@@ -34,6 +34,14 @@ type Task struct {
 //   - run: run Script in the checkout;
 //   - remove: delete the checkout.
 //
+// Build is the body of a "build" task: an imagebuild.Spec, run in the
+// task's archive (Task.Artifact) or a context on the server, with registry
+// credentials as a Docker config.json.
+type Build struct {
+	Spec         json.RawMessage
+	DockerConfig json.RawMessage
+}
+
 // Scripts run with sh -c in the checkout directory, with Env plus
 // WMI_CHECKOUT, WMI_COMMIT and WMI_REPOSITORY.
 type Checkout struct {

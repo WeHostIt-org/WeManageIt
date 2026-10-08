@@ -26,6 +26,7 @@ import (
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/hoststats"
+	"wemanageit/internal/imagebuild"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/stacks"
 )
@@ -46,6 +47,8 @@ type Config struct {
 	// Checkouts is the directory repository checkouts are written to; empty
 	// disables checkouts and their scripts.
 	Checkouts string
+	// Builds allows image builds (and their pre-build commands) on this server.
+	Builds bool
 }
 type storedIdentity struct {
 	Core string
@@ -60,6 +63,8 @@ type Client struct {
 	procRoot  string // Host /proc parent; replaced in tests.
 	terminals chan struct{}
 	kube      *http.Client
+	// buildCommand starts docker for image builds; tests replace it.
+	buildCommand imagebuild.Command
 }
 
 func New(config Config) (*Client, error) {
@@ -447,6 +452,8 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.kubernetes(ctx, task, out)
 	case "checkout":
 		err = c.checkout(ctx, task, out)
+	case "build":
+		err = c.build(ctx, task, out)
 	case "host":
 		var body []byte
 		out.status, body = hostResult(c.config.HostRoot, task.Action, task.Path)

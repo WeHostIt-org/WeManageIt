@@ -70,6 +70,10 @@ The TypeScript (`clients/typescript`) and Rust (`clients/rust`) clients are gene
 
 `GET /api/image-updates` (everyone) returns the scheduled check's settings, results, automatic update policies and recent events. Administrators save settings (`PUT /api/image-updates/settings`), queue checks (`POST /api/image-updates/check`, 202 Job), turn automatic updates on or off (`PUT /api/image-updates/policies`, `DELETE /api/image-updates/policies/{id}`) and update now (`POST /api/image-updates/apply`, 202 Job). See [IMAGE-UPDATES.md](IMAGE-UPDATES.md).
 
+## Image builds
+
+Administrator routes under `/api/builds`: list (secret values are never returned), create, update (current version), delete, and `POST /api/builds/{id}/run` (202 Job, 409 while running). Webhook triggers accept the `build.run` action. See [BUILDS.md](BUILDS.md).
+
 ## Checkouts
 
 Administrator routes under `/api/checkouts`: list, create, update (current version), delete, and `POST /api/checkouts/{id}/{action}` with `pull`, `run` (optional `command`) or `remove`, which return 202 Job. See [CHECKOUTS.md](CHECKOUTS.md).
