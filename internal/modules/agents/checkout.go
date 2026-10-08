@@ -1,0 +1,71 @@
+package agents
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+
+	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/platform"
+)
+
+type artifactKey struct{}
+
+// Checkout runs a checkout task on an agent and copies its output to out.
+// For sync, archive is a local tar file the agent downloads from Core; the
+// file must stay in place until Checkout returns.
+func (m *Module) Checkout(ctx context.Context, id, action string, spec agentprotocol.Checkout, archive string, out io.Writer) error {
+	body, err := json.Marshal(spec)
+	if err != nil {
+		return err
+	}
+	if archive != "" {
+		ctx = context.WithValue(ctx, artifactKey{}, archive)
+	}
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: "checkout", Action: action, Body: body, Artifact: archive != ""})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return errors.New("This server's agent predates checkouts. Upgrade the agent and start it with -checkouts")
+		}
+		return err
+	}
+	defer response.Body.Close()
+	_, err = io.Copy(out, response.Body)
+	return err
+}
+
+// artifact streams a pending task's file to the agent it was sent to.
+func (m *Module) artifact(w http.ResponseWriter, id string, body []byte) {
+	var in struct{ ID string }
+	if json.Unmarshal(body, &in) != nil {
+		platform.Error(w, 400, "Invalid artifact request")
+		return
+	}
+	m.mu.Lock()
+	p := m.tasks[in.ID]
+	valid := p != nil && p.agent == id && p.ctx.Err() == nil && p.artifact != ""
+	m.mu.Unlock()
+	if !valid {
+		platform.Error(w, 410, "Operation is no longer active")
+		return
+	}
+	f, err := os.Open(p.artifact)
+	if err != nil {
+		platform.Error(w, 410, "Artifact unavailable")
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		platform.Error(w, 500, "Artifact unavailable")
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-tar")
+	w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
+	_, _ = io.Copy(w, f)
+}

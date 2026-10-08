@@ -200,6 +200,7 @@ export type ResourceKind =
   | "environment"
   | "stack"
   | "repository"
+  | "checkout"
   | "sync"
   | "automation"
   | "procedure"

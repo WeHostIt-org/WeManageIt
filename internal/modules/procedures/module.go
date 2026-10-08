@@ -44,6 +44,8 @@ type Module struct {
 	Vault   *platform.Vault
 	Jobs    *jobs.Module
 	Prepare Preparer
+	// Targets adds targets owned by other modules, such as checkouts.
+	Targets func(context.Context) ([]Target, error)
 }
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -71,7 +73,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{db, vault, queue, prepare}, nil
+	return &Module{DB: db, Vault: vault, Jobs: queue, Prepare: prepare}, nil
 }
 
 func actionKind(action string) string {
@@ -82,6 +84,8 @@ func actionKind(action string) string {
 		return "stack"
 	case "image.pull":
 		return "environment"
+	case "checkout.pull", "checkout.run":
+		return "checkout"
 	}
 	return ""
 }
@@ -148,7 +152,11 @@ func (m *Module) targets(ctx context.Context) ([]Target, error) {
 		}
 		out = append(out, t)
 	}
-	return out, rows.Err()
+	if err = rows.Err(); err != nil || m.Targets == nil {
+		return out, err
+	}
+	extra, err := m.Targets(ctx)
+	return append(out, extra...), err
 }
 
 type plannedStage struct {

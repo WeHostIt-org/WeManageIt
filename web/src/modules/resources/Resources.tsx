@@ -30,6 +30,7 @@ export const kindLabels: Record<ResourceKind, string> = {
   environment: "Environment",
   stack: "Compose stack",
   repository: "Git repository",
+  checkout: "Checkout",
   sync: "Resource sync",
   automation: "GitOps automation",
   procedure: "Procedure",
@@ -285,7 +286,7 @@ export function DetailsEditor({
             </button>
           )}
         </fieldset>
-        <div className="modal-actions">
+        <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel
           </button>

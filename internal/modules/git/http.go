@@ -283,7 +283,7 @@ func (m *Module) deleteRepo(w http.ResponseWriter, r *http.Request) {
 	}
 	tag, err := m.DB.Exec(r.Context(), `DELETE FROM git_repositories WHERE id=$1`, r.PathValue("id"))
 	if err != nil {
-		platform.Error(w, 409, "Could not delete repository. Remove resource syncs that read from it first")
+		platform.Error(w, 409, "Could not delete repository. Remove resource syncs and checkouts that use it first")
 		return
 	}
 	if tag.RowsAffected() == 0 {

@@ -328,10 +328,22 @@ Implemented on 2026-10-07. See [RESOURCES.md](RESOURCES.md). Go tests drive the 
 - [x] WMI-0061 — Pagination for large container inventories.
 - [x] WMI-0062 — Server-side sorting for large installations.
 
+## Repository resources — implementation complete
+
+Implemented on 2026-10-08. See [CHECKOUTS.md](CHECKOUTS.md). Repository resources are **checkouts**: a Git repository kept on an agent-managed server, with on-clone and on-pull scripts and a saved command. Core fetches each commit with the repository's credentials and sends an archive, so servers need neither Git nor credentials. Go tests drive a private HTTPS repository, the full server and a real enrolled agent; browser checks drive the agent binary. Builder execution (WMI-0130) waits for Builders; live acceptance is tracked by CHK-LIVE.
+
+- [x] WMI-0125 — Clone repositories onto managed servers.
+- [x] WMI-0126 — Pull repository updates (deleted files removed, script outputs kept).
+- [x] WMI-0127 — Store scripts/tools in repositories.
+- [x] WMI-0128 — Execute repository-based scripts (on-clone, on-pull, saved and ad-hoc commands; Procedure steps).
+- [x] WMI-0129 — Execute scripts on a selected server.
+- [x] WMI-0131 — Use repos for arbitrary automation, compilation or binary generation in addition to Docker images.
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] CHK-LIVE — Verify checkouts on real Linux servers with the systemd drop-in and its sandbox, large repositories near the archive limit, long-running builds, and agents reconnecting during a transfer.
 - [ ] RO-LIVE — Verify search, paging and the summary on installations with thousands of resources and containers across many real engines and slow agents, and review the themes with screen readers and Windows high-contrast mode.
 - [ ] CONN-LIVE — Verify async agents over real intermittent links, the Kubernetes agent image in real clusters (k3s, EKS, GKE, AKS) with rotating service account tokens, and kubeconfig files from managed providers.
 - [ ] GA-LIVE — Verify polling against GitHub, GitLab and self-hosted providers over long periods, real Compose redeploys and drift correction, change windows across daylight-saving changes, deferred webhooks, and several Core replicas.
@@ -451,14 +463,8 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 ### Container registry support — remaining build dependency
 - [ ] WMI-0107 — Push builds to registries.
 
-### Repository resources
-- [ ] WMI-0125 — Clone repositories onto managed servers.
-- [ ] WMI-0126 — Pull repository updates.
-- [ ] WMI-0127 — Store scripts/tools in repositories.
-- [ ] WMI-0128 — Execute repository-based scripts.
-- [ ] WMI-0129 — Execute scripts on a selected server.
-- [ ] WMI-0130 — Execute them via Builder infrastructure.
-- [ ] WMI-0131 — Use repos for arbitrary automation, compilation or binary generation in addition to Docker images.
+### Repository resources — remaining Builder dependency
+- [ ] WMI-0130 — Execute them via Builder infrastructure (checkouts run on the server that holds them until Builders exist).
 
 ### Git webhooks — remaining Build and Action dependencies
 - [ ] WMI-0136 — Trigger image Builds.

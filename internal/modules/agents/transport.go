@@ -28,6 +28,8 @@ type pending struct {
 	resultMu  sync.Mutex
 	// terminal receives the agent's terminal connection for terminal tasks.
 	terminal chan terminalHandoff
+	// artifact is a local file the agent may download for this task.
+	artifact string
 }
 
 func (m *Module) authenticate(r *http.Request, body []byte) (string, error) {
@@ -124,6 +126,8 @@ func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		platform.JSON(w, 200, map[string]bool{"ok": true})
+	case "artifact":
+		m.artifact(w, id, body)
 	case "renew":
 		var in struct{ CSR string }
 		if json.Unmarshal(body, &in) != nil {
@@ -257,6 +261,7 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 	task.ID = platform.ID()
 	task.Deadline = deadline
 	p := &pending{agent: id, task: task, ctx: ctx, cancel: cancel, results: make(chan agentprotocol.Result)}
+	p.artifact, _ = ctx.Value(artifactKey{}).(string)
 	if task.Kind == "terminal" {
 		p.terminal = make(chan terminalHandoff)
 	}

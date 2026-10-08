@@ -22,6 +22,24 @@ type Task struct {
 	Header                                              http.Header
 	Body                                                []byte
 	Deadline                                            time.Time
+	// Artifact is set when the agent downloads a file for this task from
+	// Core (the "artifact" operation), such as a checkout's archive.
+	Artifact bool
+}
+
+// Checkout is the body of a "checkout" task. Actions:
+//   - sync: download the commit's tar archive (Task.Artifact) into
+//     <checkouts root>/<Name>, then run Script (the on-clone script for a new
+//     checkout, the on-pull script otherwise);
+//   - run: run Script in the checkout;
+//   - remove: delete the checkout.
+//
+// Scripts run with sh -c in the checkout directory, with Env plus
+// WMI_CHECKOUT, WMI_COMMIT and WMI_REPOSITORY.
+type Checkout struct {
+	Name, Repository, Commit string
+	OnClone, OnPull, Script  string
+	Env                      map[string]string
 }
 type Result struct {
 	ID       string

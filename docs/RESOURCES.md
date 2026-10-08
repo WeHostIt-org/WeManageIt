@@ -96,7 +96,7 @@ The themes are generated rather than hand-written:
 - `GET /api/audit?before=<id>`: continues activity history.
 - `GET /api/stacks`: each stack now includes the `services` it declares.
 
-The new operations are also available in `wmi call` and the Actions client, for example `wmi call searchTheWorkspace -q q=redis`. See the [OpenAPI contract](openapi.json).
+The new operations are also available in `wmi call` and the Actions client, for example `wmi call searchWorkspace -q q=redis`. See the [OpenAPI contract](openapi.json).
 
 ## Not included
 
