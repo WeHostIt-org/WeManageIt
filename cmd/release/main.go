@@ -141,7 +141,7 @@ func plan(args []string) error {
 			names = append(names, n)
 		}
 	}
-	if err = os.MkdirAll(*dir, 0o755); err != nil {
+	if err = os.MkdirAll(*dir, 0o750); err != nil {
 		return err
 	}
 	// The full changelog: this release, then every earlier one from its tags.
@@ -184,7 +184,7 @@ func plan(args []string) error {
 		"RELEASE_NOTES.md": r.Notes(date, commitURL, names),
 	}
 	for name, content := range files {
-		if err = os.WriteFile(filepath.Join(*dir, name), []byte(content), 0o644); err != nil {
+		if err = os.WriteFile(filepath.Join(*dir, name), []byte(content), 0o640); err != nil {
 			return err
 		}
 	}

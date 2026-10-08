@@ -56,6 +56,9 @@ include:
 
 variables:
   SECRET_DETECTION_ENABLED: "true"
+  # Test code, test helpers and the build-time theme script never ship; see
+  # docs/SECURITY-SCAN.md. The first four entries are GitLab's defaults.
+  SAST_EXCLUDED_PATHS: "spec, test, tests, tmp, *_test.go, web/tests, web/scripts, internal/terminal/dockertest"
   IMAGE_PLATFORMS: linux/amd64,linux/arm64
   SERVER_IMAGE: $CI_REGISTRY_IMAGE/server
   AGENT_IMAGE: $CI_REGISTRY_IMAGE/agent

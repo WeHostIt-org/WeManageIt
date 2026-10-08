@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"github.com/jackc/pgx/v5"
 	"io"
 	"log/slog"
@@ -31,6 +30,14 @@ type Delivery struct {
 	JobID      string    `json:"jobId"`
 	JobState   string    `json:"jobState"`
 	ReceivedAt time.Time `json:"receivedAt"`
+}
+
+// guardQueries lock a target row by table; table names are never interpolated.
+var guardQueries = map[string]string{
+	"stacks":       `SELECT version FROM stacks WHERE id=$1 FOR SHARE`,
+	"procedures":   `SELECT version FROM procedures WHERE id=$1 FOR SHARE`,
+	"gitops_syncs": `SELECT version FROM gitops_syncs WHERE id=$1 FOR SHARE`,
+	"builds":       `SELECT version FROM builds WHERE id=$1 FOR SHARE`,
 }
 
 func (m *Module) history(w http.ResponseWriter, r *http.Request) {
@@ -264,12 +271,12 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, g := range guards {
-		if g.Table != "stacks" && g.Table != "procedures" && g.Table != "gitops_syncs" && g.Table != "builds" {
+		query, ok := guardQueries[g.Table]
+		if !ok {
 			platform.Error(w, 500, "Invalid target guard")
 			return
 		}
 		var version int
-		query := fmt.Sprintf("SELECT version FROM %s WHERE id=$1 FOR SHARE", g.Table)
 		if tx.QueryRow(ctx, query, g.ID).Scan(&version) != nil || version != g.Version {
 			platform.Error(w, 409, "Target changed; retry delivery")
 			return
