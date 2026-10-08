@@ -17,6 +17,7 @@ import (
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 )
 
 type inspection struct {
@@ -94,6 +95,9 @@ func inputFromInspection(in *inspection) (CreateInput, error) {
 	out := CreateInput{Name: strings.TrimPrefix(in.Name, "/"), Image: stringValue(in.Config["Image"]), Env: stringsValue(in.Config["Env"]), Command: stringsValue(in.Config["Cmd"]), Network: stringValue(in.HostConfig["NetworkMode"]), Start: in.State.Running, Labels: map[string]string{}}
 	for k, v := range object(in.Config["Labels"]) {
 		out.Labels[k] = stringValue(v)
+	}
+	if err := readBindings(in, &out); err != nil {
+		return out, err
 	}
 	for _, value := range append(append([]string{}, out.Env...), out.Command...) {
 		if strings.ContainsAny(value, "\r\n") {
@@ -204,7 +208,12 @@ func (m *Module) queueContainer(w http.ResponseWriter, r *http.Request, replace 
 	if !platform.Decode(w, r, &request) {
 		return
 	}
-	config, err := BuildConfig(request.CreateInput)
+	resolved, err := m.resolveInput(r.Context(), request.CreateInput)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	config, err := BuildConfig(resolved)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
@@ -248,7 +257,7 @@ func (m *Module) queueContainer(w http.ResponseWriter, r *http.Request, replace 
 			platform.Error(w, 409, "Container changed. Reopen the editor and review it again")
 			return
 		}
-		config, err = replacementConfig(old, request.CreateInput)
+		config, err = replacementConfig(old, resolved)
 		if err != nil {
 			platform.Error(w, 400, err.Error())
 			return
@@ -287,7 +296,7 @@ func replacementConfig(old *inspection, in CreateInput) (map[string]any, error) 
 	if hostname := stringValue(cfg["Hostname"]); hostname == old.ID || hostname == old.ID[:12] {
 		delete(cfg, "Hostname")
 	}
-	if !reflect.DeepEqual(in.Env, before.Env) {
+	if !reflect.DeepEqual(in.Env, stringsValue(old.Config["Env"])) {
 		cfg["Env"] = in.Env
 	}
 	if !reflect.DeepEqual(in.Command, before.Command) {
@@ -390,11 +399,14 @@ func replacementConfig(old *inspection, in CreateInput) (map[string]any, error) 
 	cfg["NetworkingConfig"] = map[string]any{"EndpointsConfig": endpoints}
 	return cfg, nil
 }
-func (m *Module) executeContainer(ctx context.Context, raw json.RawMessage, out io.Writer) error {
+func (m *Module) executeContainer(ctx context.Context, raw json.RawMessage, out io.Writer) (result error) {
 	var in containerExecution
 	if json.Unmarshal(raw, &in) != nil || in.Config == nil {
 		return errors.New("Invalid saved container execution")
 	}
+	redactor := sharedvalues.NewRedactor(out, boundValues(in.Input, stringsValue(in.Config["Env"])))
+	out = redactor
+	defer redactor.Finish(&result)
 	v, _ := m.locks.LoadOrStore(containerResource(in.Environment.Endpoint), make(chan struct{}, 1))
 	lock := v.(chan struct{})
 	select {

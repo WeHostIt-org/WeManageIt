@@ -225,7 +225,7 @@ func (m *Module) exportDocument(r *http.Request) (Document, error) {
 			continue
 		}
 		envID, _, _ := strings.Cut(strings.TrimPrefix(key, "deployment|"), "/")
-		d := DeploymentResource{Name: o.Name, Environment: st.envNames[envID], Image: in.Image, Restart: in.Restart, Network: in.Network, Env: in.Env, Command: in.Command, Labels: in.Labels}
+		d := DeploymentResource{Name: o.Name, Environment: st.envNames[envID], Image: in.Image, Restart: in.Restart, Network: in.Network, Env: in.Env, Bindings: in.Bindings, Command: in.Command, Labels: in.Labels}
 		if in.Name != o.Name {
 			d.Container = in.Name
 		}

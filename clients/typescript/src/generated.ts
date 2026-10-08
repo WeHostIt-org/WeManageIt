@@ -26,11 +26,11 @@ export type Code = { code: string; };
 export type ComposeProject = { containers: number; name: string; services: number; };
 export type ComposeService = { containers: ({ Id: string; Image: string; Labels: Record<string, string> | null; Names: string[] | null; State: string; Status: string; })[] | null; ignored: boolean; name: string; state: string; };
 export type ContainerDefinition = { input: ContainerInput; revision: string; };
-export type ContainerInput = { command?: string[] | null; env?: string[] | null; image?: string; labels?: Record<string, string> | null; mounts?: ({ readOnly?: boolean; source?: string; target?: string; type?: string; })[] | null; name?: string; network?: string; ports?: ({ bind?: string; container?: number; host?: number; protocol?: string; })[] | null; pull?: boolean; restart?: string; start?: boolean; };
+export type ContainerInput = { bindings?: Record<string, string> | null; command?: string[] | null; env?: string[] | null; image?: string; labels?: Record<string, string> | null; mounts?: ({ readOnly?: boolean; source?: string; target?: string; type?: string; })[] | null; name?: string; network?: string; ports?: ({ bind?: string; container?: number; host?: number; protocol?: string; })[] | null; pull?: boolean; restart?: string; start?: boolean; };
 export type ContainerPage = { items: Record<string, unknown>; limit: number; offset: number; states: Record<string, unknown>; total: number; };
 export type ContainerRegistry = { address: string; environmentIds: string[] | null; hasCA: boolean; hasSecret: boolean; id: string; name: string; provider: "dockerhub" | "ghcr" | "quay" | "gitlab" | "google" | "azure" | "ecr" | "custom"; secretFile: string; updatedAt: string; updatedBy: string; username: string; version: number; };
 export type ContainerRegistryInput = { address: string; ca?: string; environmentIds?: string[] | null; name: string; provider: "dockerhub" | "ghcr" | "quay" | "gitlab" | "google" | "azure" | "ecr" | "custom"; secret?: string; secretFile?: string; username: string; version?: number; };
-export type ContainerReplacement = { command?: string[] | null; confirm: true; env?: string[] | null; image: string; labels?: Record<string, string> | null; mounts?: ({ readOnly?: boolean; source?: string; target?: string; type?: string; })[] | null; name: string; network?: string; ports?: ({ bind?: string; container?: number; host?: number; protocol?: string; })[] | null; pull?: boolean; restart?: string; revision: string; start?: boolean; };
+export type ContainerReplacement = { bindings?: Record<string, string> | null; command?: string[] | null; confirm: true; env?: string[] | null; image: string; labels?: Record<string, string> | null; mounts?: ({ readOnly?: boolean; source?: string; target?: string; type?: string; })[] | null; name: string; network?: string; ports?: ({ bind?: string; container?: number; host?: number; protocol?: string; })[] | null; pull?: boolean; restart?: string; revision: string; start?: boolean; };
 export type CreateUser = { password: string; role: "viewer" | "operator" | "admin"; username: string; };
 export type Credentials = { password: string; username: string; };
 export type Delivery = { commit: string; delivery: string; detail: string; jobId: string; jobState: string; outcome: string; receivedAt: string; ref: string; sequence: number; };
@@ -578,6 +578,24 @@ export interface Operations {
    */
   discoverComposeProjects(id: string, query?: Query): Promise<ComposeProject[]>;
   /**
+   * List shared configuration values.
+   * Secret values are never returned.
+   * `GET /api/shared-values` · requires administrator.
+   */
+  listSharedConfigurationValues(query?: Query): Promise<StackValue[]>;
+  /**
+   * Save shared configuration value.
+   * Versioned create/update. Omit value to retain an existing secret.
+   * `PUT /api/shared-values/{name}` · requires administrator.
+   */
+  saveSharedConfigurationValue(name: string, body: StackValueInput): Promise<Version>;
+  /**
+   * Delete shared configuration value.
+   * Future deployments referencing a deleted value fail.
+   * `DELETE /api/shared-values/{name}` · requires administrator.
+   */
+  deleteSharedConfigurationValue(name: string, body: Version): Promise<OK>;
+  /**
    * List shared stack values.
    * Secret values are never returned.
    * `GET /api/stack-values` · requires administrator.
@@ -1007,6 +1025,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteProcedure: ["DELETE","/api/procedures/{id}",["id"],true],
   deleteResourceSync: ["DELETE","/api/gitops/syncs/{id}",["id"],false],
   deleteSchedule: ["DELETE","/api/schedules/{id}",["id"],true],
+  deleteSharedConfigurationValue: ["DELETE","/api/shared-values/{name}",["name"],true],
   deleteSharedValue: ["DELETE","/api/stack-values/{name}",["name"],true],
   discoverComposeProjects: ["GET","/api/environments/{id}/compose-projects",["id"],false],
   downloadHostFile: ["GET","/api/environments/{id}/host/files/content",["id"],false],
@@ -1043,6 +1062,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listResources: ["GET","/api/resources",[],false],
   listSavedComposeStacks: ["GET","/api/stacks",[],false],
   listSchedules: ["GET","/api/schedules",[],false],
+  listSharedConfigurationValues: ["GET","/api/shared-values",[],false],
   listSharedStackValues: ["GET","/api/stack-values",[],false],
   listTerminals: ["GET","/api/terminals",[],false],
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
@@ -1100,6 +1120,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveImageUpdateSettings: ["PUT","/api/image-updates/settings",[],true],
   saveMonitoringSettings: ["PUT","/api/monitoring/settings",[],true],
   saveServerAlertThresholds: ["PUT","/api/monitoring/{id}/thresholds",["id"],true],
+  saveSharedConfigurationValue: ["PUT","/api/shared-values/{name}",["name"],true],
   saveTerminalSettings: ["PUT","/api/terminals/settings",[],true],
   saveWorkspaceSettings: ["PUT","/api/settings",[],true],
   searchWorkspace: ["GET","/api/search",[],false],

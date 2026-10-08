@@ -17,6 +17,7 @@ import (
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 )
 
 type execution struct {
@@ -82,11 +83,20 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 	j, err := m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), prepared.Kind, prepared.Resource, prepared.Label, prepared.Payload)
 	jobs.Accepted(w, j, err)
 }
-func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Writer) error {
+func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Writer) (result error) {
 	var in execution
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return errors.New("Invalid saved Compose execution")
 	}
+	values := []string{}
+	if in.Options != nil {
+		for _, v := range in.Options.Variables {
+			values = append(values, v)
+		}
+	}
+	redactor := sharedvalues.NewRedactor(output, values)
+	output = redactor
+	defer redactor.Finish(&result)
 	args, err := composeArgs(in.Action)
 	if err != nil {
 		return err
