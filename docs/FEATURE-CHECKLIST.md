@@ -372,10 +372,36 @@ Implemented on 2026-10-08. See [CLIENTS.md](CLIENTS.md). The TypeScript and Rust
 - [x] WMI-0285 — Ansible role and modules (`wemanageit.wemanageit`: agent role; environment, stack and call modules).
 - [x] WMI-0286 — Third-party import/migration tooling (`wmi import komodo` and `wmi import portainer`).
 
+## Integrated Docker image builds — implementation complete
+
+Implemented on 2026-10-08. See [BUILDS.md](BUILDS.md). Builds from Git repositories (with branch and commit overrides), Dockerfiles written in WeManageIt or contexts on a server, with Buildx or `docker build`, arguments, write-only secrets, labels, extra flags, pre-build commands, tag templates and pushes with registry credentials. Core builds on directly connected engines; agents build on their servers when started with `-builds`. Builds are executions (cancellable), Procedure steps and webhook actions, where a newer push cancels an older build. Tests use a stand-in docker CLI; live acceptance is tracked by BUILD-LIVE. Builder pools (WMI-0101–0106) remain.
+
+- [x] WMI-0083 — Build Docker images directly from WeManageIt.
+- [x] WMI-0084 — Build from Git repositories.
+- [x] WMI-0085 — Define a Dockerfile directly in the UI.
+- [x] WMI-0086 — Build using Dockerfiles and contexts already stored on a server.
+- [x] WMI-0087 — Select Git branch.
+- [x] WMI-0088 — Pin a specific Git commit.
+- [x] WMI-0089 — Configure build context.
+- [x] WMI-0090 — Configure Dockerfile path.
+- [x] WMI-0091 — Docker Buildx support.
+- [x] WMI-0092 — Standard `docker build` support.
+- [x] WMI-0093 — Configure regular build arguments.
+- [x] WMI-0094 — Configure Docker build secrets.
+- [x] WMI-0095 — Run pre-build commands.
+- [x] WMI-0096 — Add image labels.
+- [x] WMI-0097 — Add arbitrary Docker build flags.
+- [x] WMI-0098 — Cancel running builds.
+- [x] WMI-0099 — Automatically cancel builds when rapid consecutive webhooks arrive (the newest commit is built).
+- [x] WMI-0100 — Push produced images to configured registries.
+- [x] WMI-0107 — Push builds to registries.
+- [x] WMI-0136 — Git webhooks trigger image Builds.
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] BUILD-LIVE — Run builds on real Docker engines and agent servers with Buildx multi-platform builds, BuildKit secrets and pushes to Docker Hub, GHCR and private registries, and webhook bursts from real providers.
 - [ ] CLIENT-LIVE — Publish and install the npm package, crate, Terraform provider and Ansible collection from their registries; run Terraform and Ansible against a production-like workspace with real engines and agent hosts; import real Komodo exports and Portainer instances and apply them through Resource Syncs.
 - [ ] IMGUP-LIVE — Verify scheduled checks against real registries (Docker Hub rate limits, GHCR, ECR) with multi-architecture images, automatic container and stack redeploys on real engines and upgraded agents, and notifications to real Slack, Mattermost and Discord webhooks.
 - [ ] CHK-LIVE — Verify checkouts on real Linux servers with the systemd drop-in and its sandbox, large repositories near the archive limit, long-running builds, and agents reconnecting during a transfer.
@@ -459,26 +485,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0081 — Attach Swarm configs/secrets to services.
 - [ ] WMI-0082 — Alert when Swarm health becomes unhealthy/down.
 
-### Integrated Docker image builds
-- [ ] WMI-0083 — Build Docker images directly from Komodo.
-- [ ] WMI-0084 — Build from Git repositories.
-- [ ] WMI-0085 — Define a Dockerfile directly in the Komodo UI.
-- [ ] WMI-0086 — Build using Dockerfiles and contexts already stored on a server.
-- [ ] WMI-0087 — Select Git branch.
-- [ ] WMI-0088 — Pin a specific Git commit.
-- [ ] WMI-0089 — Configure build context.
-- [ ] WMI-0090 — Configure Dockerfile path.
-- [ ] WMI-0091 — Docker Buildx support.
-- [ ] WMI-0092 — Standard `docker build` support.
-- [ ] WMI-0093 — Configure regular build arguments.
-- [ ] WMI-0094 — Configure Docker build secrets.
-- [ ] WMI-0095 — Run pre-build commands.
-- [ ] WMI-0096 — Add image labels.
-- [ ] WMI-0097 — Add arbitrary Docker build flags.
-- [ ] WMI-0098 — Cancel running builds.
-- [ ] WMI-0099 — Automatically cancel/restart builds when rapid consecutive webhooks arrive.
-- [ ] WMI-0100 — Push produced images to configured registries.
-
 ### Build workers / Builders
 - [ ] WMI-0101 — Use an existing managed Komodo server as a Builder.
 - [ ] WMI-0102 — Assign multiple servers to a Builder pool.
@@ -487,14 +493,10 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0105 — AWS Spot Instance support for elastic build capacity.
 - [ ] WMI-0106 — Tear down temporary builders after builds complete.
 
-### Container registry support — remaining build dependency
-- [ ] WMI-0107 — Push builds to registries.
-
 ### Repository resources — remaining Builder dependency
 - [ ] WMI-0130 — Execute them via Builder infrastructure (checkouts run on the server that holds them until Builders exist).
 
 ### Git webhooks — remaining Build and Action dependencies
-- [ ] WMI-0136 — Trigger image Builds.
 - [ ] WMI-0139 — Trigger Repo build.
 - [ ] WMI-0145 — Trigger Actions.
 

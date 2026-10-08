@@ -28,6 +28,7 @@ type Target = {
   repositoryId?: string;
   planDigest?: string;
   planCommit?: string;
+  source?: string;
 };
 type Repo = Target & { provider: string; branch: string; commit: string };
 type Delivery = {
@@ -49,6 +50,7 @@ const actions: Record<string, string> = {
   "gitops.refresh": "Refresh Resource Sync plan",
   "gitops.apply": "Apply reviewed Resource Sync plan",
   "procedure.run": "Run Procedure",
+  "build.run": "Build image",
 };
 function Editor({
   trigger,
@@ -56,6 +58,7 @@ function Editor({
   stacks,
   syncs,
   procedures,
+  builds,
   saved,
   close,
 }: {
@@ -64,6 +67,7 @@ function Editor({
   stacks: Target[];
   syncs: Target[];
   procedures: Target[];
+  builds: Target[];
   saved: () => Promise<void>;
   close: () => void;
 }) {
@@ -82,7 +86,11 @@ function Editor({
       ? stacks
       : action === "procedure.run"
         ? procedures
-        : syncs.filter((s) => s.repositoryId === repositoryId);
+        : action === "build.run"
+          ? builds.filter(
+              (b) => b.source === "git" && b.repositoryId === repositoryId,
+            )
+          : syncs.filter((s) => s.repositoryId === repositoryId);
   const target = targets.find((t) => t.id === targetId);
   const needsTarget = !action.startsWith("git.");
   async function save(e: FormEvent) {
@@ -201,6 +209,13 @@ function Editor({
             inside the Procedure keep their own configured refs.
           </p>
         )}
+        {action === "build.run" && (
+          <p>
+            Builds the pushed commit. A push that arrives while an earlier build
+            of this trigger is still queued or running cancels it, so only the
+            newest commit finishes.
+          </p>
+        )}
         {action === "gitops.refresh" && (
           <p>
             Builds a plan for the pushed commit. Review and apply it from
@@ -263,7 +278,8 @@ export default function Webhooks() {
     [repos, setRepos] = useState<Repo[]>([]),
     [stacks, setStacks] = useState<Target[]>([]),
     [syncs, setSyncs] = useState<Target[]>([]),
-    [procedures, setProcedures] = useState<Target[]>([]);
+    [procedures, setProcedures] = useState<Target[]>([]),
+    [builds, setBuilds] = useState<Target[]>([]);
   const [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -279,18 +295,20 @@ export default function Webhooks() {
     [historyBusy, setHistoryBusy] = useState(false),
     [job, setJob] = useState("");
   async function load() {
-    const [t, r, s, g, p] = await Promise.all([
+    const [t, r, s, g, p, b] = await Promise.all([
       api<Trigger[]>("/webhooks"),
       api<Repo[]>("/git/repositories"),
       api<Target[]>("/stacks"),
       api<Target[]>("/gitops/syncs"),
       api<Target[]>("/procedures"),
+      api<Target[]>("/builds"),
     ]);
     setTriggers(t);
     setRepos(r);
     setStacks(s);
     setSyncs(g);
     setProcedures(p);
+    setBuilds(b);
   }
   useEffect(() => {
     load()
@@ -371,7 +389,7 @@ export default function Webhooks() {
         <div className="webhook-list">
           {triggers.map((t) => {
             const repo = repos.find((r) => r.id === t.repositoryId);
-            const target = [...stacks, ...syncs, ...procedures].find(
+            const target = [...stacks, ...syncs, ...procedures, ...builds].find(
               (s) => s.id === t.targetId,
             );
             return (
@@ -424,6 +442,7 @@ export default function Webhooks() {
           stacks={stacks}
           syncs={syncs}
           procedures={procedures}
+          builds={builds}
           saved={load}
           close={() => setEditing(undefined)}
         />

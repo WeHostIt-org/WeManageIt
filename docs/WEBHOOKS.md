@@ -9,6 +9,7 @@ Administrators can connect authenticated GitHub, GitLab, Gitea and Forgejo push 
 | Refresh saved stack | Replace an editor stack's base Compose definition from the pushed commit, preserving overrides, environment settings and bindings. The environment/project must match the source repository. Does not deploy. Host-file stacks are excluded. |
 | Refresh Resource Sync plan | Plan against the pushed commit of the sync's source repository. Additional source repositories retain their configured refs. Does not apply. |
 | Apply reviewed Resource Sync plan | Apply only the saved, administrator-approved plan digest for the exact incoming commit. Existing drift/ownership checks still apply. Review a newer plan and update the trigger before it can apply that plan. |
+| Build image | Build the pushed commit with a saved [image build](BUILDS.md) of this repository. A push arriving while an earlier build from the same build is queued or running cancels it, so only the newest commit finishes. |
 | Run Procedure | Submit the existing Procedure with its normal immutable target snapshots, ordered stages and cancellation behavior. Its Git steps retain their configured refs; the incoming SHA is not injected into those steps. |
 
 Image Builds, Repo build scripts and scripting Actions depend on unimplemented modules and remain in the feature backlog. This module does not provide periodic polling, automatic drift reconciliation or automatic retries.

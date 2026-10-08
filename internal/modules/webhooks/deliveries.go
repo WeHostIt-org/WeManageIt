@@ -264,7 +264,7 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, g := range guards {
-		if g.Table != "stacks" && g.Table != "procedures" && g.Table != "gitops_syncs" {
+		if g.Table != "stacks" && g.Table != "procedures" && g.Table != "gitops_syncs" && g.Table != "builds" {
 			platform.Error(w, 500, "Invalid target guard")
 			return
 		}

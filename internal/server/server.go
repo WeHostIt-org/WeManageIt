@@ -17,6 +17,7 @@ import (
 	apimodule "wemanageit/internal/modules/api"
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/automation"
+	"wemanageit/internal/modules/builds"
 	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
@@ -48,6 +49,7 @@ type App struct {
 	Terminals  *terminals.Module
 	Automation *automation.Module
 	Updates    *updates.Module
+	Builds     *builds.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -166,6 +168,13 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	checkoutModule.Agent = agentModule.Checkout
 	checkoutModule.Register(private)
+	buildModule, err := builds.New(migrationCtx, db, vault, queue, gitModule, env)
+	if err != nil {
+		return nil, err
+	}
+	buildModule.RegistryConfig = registryModule.DockerConfig
+	buildModule.Agent = agentModule.Build
+	buildModule.Register(private)
 	procedureModule, err := procedures.New(migrationCtx, db, vault, queue, func(ctx context.Context, action, id, image string) (jobs.Prepared, error) {
 		switch {
 		case strings.HasPrefix(action, "git."):
@@ -174,6 +183,8 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return stackModule.PrepareProcedure(ctx, id, strings.TrimPrefix(action, "compose."))
 		case strings.HasPrefix(action, "checkout."):
 			return checkoutModule.PrepareProcedure(ctx, id, strings.TrimPrefix(action, "checkout."))
+		case action == "build.run":
+			return buildModule.PrepareProcedure(ctx, id)
 		case action == "image.updates":
 			return updateModule.PrepareProcedure(ctx, id)
 		default:
@@ -183,7 +194,14 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	if err != nil {
 		return nil, err
 	}
-	procedureModule.Targets = checkoutModule.Targets
+	procedureModule.Targets = func(ctx context.Context) ([]procedures.Target, error) {
+		out, err := checkoutModule.Targets(ctx)
+		if err != nil {
+			return nil, err
+		}
+		more, err := buildModule.Targets(ctx)
+		return append(out, more...), err
+	}
 	procedureModule.Register(private, public)
 	scheduleModule, err := schedules.New(migrationCtx, db, queue, procedureModule.PrepareSchedule)
 	if err != nil {
@@ -199,6 +217,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 				guards = append(guards, webhooks.Guard{Table: "stacks", ID: t.TargetID, Version: v})
 			}
 			return p, guards, e
+		case "build.run":
+			p, v, e := buildModule.PrepareWebhook(ctx, t.TargetID, t.RepositoryID, commit, actor)
+			return p, []webhooks.Guard{{Table: "builds", ID: t.TargetID, Version: v}}, e
 		case "procedure.run":
 			p, v, e := procedureModule.PrepareSchedule(ctx, t.TargetID)
 			return p, []webhooks.Guard{{Table: "procedures", ID: t.TargetID, Version: v}}, e
@@ -211,6 +232,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	hooks.Defer = automationModule.Defer
+	hooks.BuildTarget = buildModule.ValidWebhookTarget
 	hooks.Register(private, public)
 	actionModule, err := actions.New(migrationCtx, db, vault, queue, sync.OnceValues(apimodule.TypeScript))
 	if err != nil {
@@ -255,7 +277,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

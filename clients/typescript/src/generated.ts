@@ -54,6 +54,8 @@ export type HostListing = { entries: ({ mode: string; modified: string; name: st
 export type HostSettings = { enabled: boolean; };
 export type ID = { id: string; };
 export type IDVersion = { id: string; version: number; };
+export type ImageBuild = { args: Record<string, string> | null; branch: string; builder: string; commit: string; context: string; dockerfile: string; dockerfileContent: string; environment: string; environmentId: string; flags: string[] | null; id: string; image: string; labels: Record<string, string> | null; lastBuiltAt: string | null; lastCommit: string; lastImages: string[] | null; name: string; number: number; preBuild: string; push: boolean; repository: string; repositoryId: string; secretNames: string[] | null; secrets: Record<string, string> | null; source: string; tags: string[] | null; version: number; };
+export type ImageBuildInput = { args?: Record<string, unknown>; branch?: string; builder?: string; commit?: string; context?: string; dockerfile?: string; dockerfileContent?: string; environmentId: string; flags?: string[]; image: string; labels?: Record<string, unknown>; name: string; preBuild?: string; push?: boolean; repositoryId?: string; secrets?: Record<string, unknown>; source: string; tags?: string[]; version?: number; };
 export type ImageLayer = { comment: string; created: string; createdBy: string; id: string; size: number; tags: string[] | null; };
 export type ImagePrune = { all?: boolean; };
 export type ImagePull = { image: string; };
@@ -707,6 +709,36 @@ export interface Operations {
    */
   queueCheckoutOperation(id: string, action: string, body?: CheckoutRun): Promise<Job>;
   /**
+   * List image builds.
+   * Builds with their source, settings, last commit, images and build number. Secret values are never returned; secretNames lists them.
+   * `GET /api/builds` · requires administrator.
+   */
+  listImageBuilds(query?: Query): Promise<ImageBuild[]>;
+  /**
+   * Create an image build.
+   * source git (repositoryId, optional branch and full commit overrides, context and dockerfile in the repository), inline (dockerfileContent) or host (an absolute context on a server running the agent, or on Core with the local socket). builder buildx or docker. tags may use {number}, {commit}, {branch} and {date}. push uses matching registry credentials. Saving does not build.
+   * `POST /api/builds` · requires administrator.
+   */
+  createImageBuild(body: ImageBuildInput): Promise<IDVersion>;
+  /**
+   * Update an image build.
+   * Current version required. An empty secret value keeps the saved one; omit a secret to remove it.
+   * `PUT /api/builds/{id}` · requires administrator.
+   */
+  updateImageBuild(id: string, body: ImageBuildInput): Promise<IDVersion>;
+  /**
+   * Delete an image build.
+   * Built images are left alone.
+   * `DELETE /api/builds/{id}` · requires administrator.
+   */
+  deleteImageBuild(id: string): Promise<OK>;
+  /**
+   * Queue an image build.
+   * 409 while the build is running. Cancel a running build by cancelling its execution. Builds on agent-managed servers need the agent started with -builds.
+   * `POST /api/builds/{id}/run` · requires administrator.
+   */
+  queueImageBuild(id: string): Promise<Job>;
+  /**
    * List Actions.
    * Scripts are omitted; includes each Action's latest run.
    * `GET /api/actions` · requires administrator.
@@ -1009,6 +1041,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createGitAccount: ["POST","/api/git/accounts",[],true],
   createGitRepository: ["POST","/api/git/repositories",[],true],
   createGitWebhookTrigger: ["POST","/api/webhooks",[],true],
+  createImageBuild: ["POST","/api/builds",[],true],
   createOnboardingKey: ["POST","/api/agent-keys",[],true],
   createOrImportStack: ["POST","/api/stacks",[],true],
   createOrUpdateSharedValue: ["PUT","/api/stack-values/{name}",["name"],true],
@@ -1022,6 +1055,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteGitOpsAutomation: ["DELETE","/api/gitops/automations/{kind}/{id}",["kind","id"],true],
   deleteGitRepository: ["DELETE","/api/git/repositories/{id}",["id"],false],
   deleteGitWebhookTrigger: ["DELETE","/api/webhooks/{id}",["id"],true],
+  deleteImageBuild: ["DELETE","/api/builds/{id}",["id"],false],
   deleteProcedure: ["DELETE","/api/procedures/{id}",["id"],true],
   deleteResourceSync: ["DELETE","/api/gitops/syncs/{id}",["id"],false],
   deleteSchedule: ["DELETE","/api/schedules/{id}",["id"],true],
@@ -1049,6 +1083,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listGitRepositories: ["GET","/api/git/repositories",[],false],
   listGitWebhookTriggers: ["GET","/api/webhooks",[],false],
   listHostPCIDevices: ["GET","/api/environments/{id}/host/devices",["id"],false],
+  listImageBuilds: ["GET","/api/builds",[],false],
   listKubeconfigContexts: ["POST","/api/kubeconfig/contexts",[],true],
   listLocalImages: ["GET","/api/environments/{id}/images",["id"],false],
   listManagedServers: ["GET","/api/agents",[],false],
@@ -1074,6 +1109,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   queueContainerCreation: ["POST","/api/environments/{id}/containers",["id"],true],
   queueContainerReplacement: ["POST","/api/environments/{id}/containers/{container}/replace",["id","container"],true],
   queueGitSyncOrDeployment: ["POST","/api/git/repositories/{id}/{action}",["id","action"],false],
+  queueImageBuild: ["POST","/api/builds/{id}/run",["id"],false],
   queueImagePrune: ["POST","/api/environments/{id}/images/prune",["id"],true],
   queueImageUpdateCheck: ["POST","/api/image-updates/check",[],true],
   queueProcedure: ["POST","/api/procedures/{id}/run",["id"],true],
@@ -1135,6 +1171,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateGitAccount: ["PUT","/api/git/accounts/{id}",["id"],true],
   updateGitRepository: ["PUT","/api/git/repositories/{id}",["id"],true],
   updateGitWebhookTrigger: ["PUT","/api/webhooks/{id}",["id"],true],
+  updateImageBuild: ["PUT","/api/builds/{id}",["id"],true],
   updateProcedure: ["PUT","/api/procedures/{id}",["id"],true],
   updateResourceDetails: ["PUT","/api/resources/{kind}/{id}",["kind","id"],true],
   updateResourceSync: ["PUT","/api/gitops/syncs/{id}",["id"],true],

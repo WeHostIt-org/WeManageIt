@@ -231,6 +231,34 @@ WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, p
 - Fixed while verifying: the automation summary rendered in link colour.
 - Not verified: real providers over long periods, real Docker redeploys and drift, windows across daylight-saving transitions in production, and several Core replicas. These are tracked as GA-LIVE.
 
+## Integrated Docker image builds — 2026-10-08
+
+- Built on `main` after !25–!27. Checks that passed against PostgreSQL 18.1 on Windows:
+  - the complete Go suite, `go vet ./...` and gofmt;
+  - OpenAPI freshness and Swagger Parser validation (185 operations), and the regenerated clients (`TestClientsFresh`);
+  - the theme check, the TypeScript check and the Vite build.
+- No Docker daemon was available, so every test drives a stand-in docker process that records its arguments, working directory and environment.
+- `internal/imagebuild` checked:
+  - Buildx with push and secrets passed only through the environment (one occurrence, never in output);
+  - the classic builder with BuildKit and per-tag pushes, and inline Dockerfiles;
+  - exit statuses, and every validation rule.
+- `internal/agent` `TestBuildsThroughAgent` used a real enrolled agent. It checked:
+  - the disabled message;
+  - the downloaded source extracted for the build, the server's socket, the registry config and secrets;
+  - a context on the server, and mismatched sources refused.
+- `internal/server` `TestImageBuilds` used a Git repository over HTTPS through `git http-backend` and the full server. It covered:
+  - validation (reserved flags, tag templates, commit pins, traversal, image names, host contexts on TLS engines, empty secrets);
+  - a Git build with branch, context, arguments, a secret, labels, extra flags, a pre-build command, push with registry credentials, and numbered and commit tags;
+  - write-only secrets kept on edit, the classic builder pushing each tag, inline and host builds;
+  - cancellation of a running build, a refused concurrent run, and a Procedure step;
+  - a webhook push cancelled by a newer push that built the newest commit, the repository deletion guard, and Resources.
+- `web/tests/builds.mjs` passed in headless Edge. It covered:
+  - tag and reserved-flag validation, write-only secrets kept on edit, and the builder choice;
+  - a run's progress, the Procedure action, Resources, the 390px layout and deletion.
+
+  `web/tests/smoke.mjs` passed on a second run; the first timed out in its TOTP step, which this change does not touch.
+- Not verified: real builds, pushes and multi-platform Buildx, BuildKit secret mounts and provider webhook bursts. These are tracked as BUILD-LIVE.
+
 ## Client libraries / integrations — 2026-10-08
 
 - Built on `feature/image-update-monitoring`. Checks that passed against PostgreSQL 18.1 on Windows:

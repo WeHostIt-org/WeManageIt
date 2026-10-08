@@ -28,6 +28,7 @@ import {
   Ship,
   Repeat,
   FolderGit2,
+  Hammer,
   BellRing,
   Tags,
   Moon,
@@ -67,6 +68,7 @@ import GitIntegration from "./modules/git/GitIntegration";
 import ResourceSyncs from "./modules/gitops/ResourceSyncs";
 import Automation from "./modules/gitops/Automation";
 import Checkouts from "./modules/checkouts/Checkouts";
+import Builds from "./modules/builds/Builds";
 import ImageUpdates from "./modules/updates/ImageUpdates";
 import Servers from "./modules/agents/Servers";
 import Hosts from "./modules/hosts/Hosts";
@@ -94,6 +96,7 @@ type Page =
   | "Compose stacks"
   | "Git repositories"
   | "Checkouts"
+  | "Image builds"
   | "Resource syncs"
   | "GitOps automation"
   | "Procedures"
@@ -243,6 +246,7 @@ export default function App() {
     stack: "Compose stacks",
     repository: "Git repositories",
     checkout: "Checkouts",
+    build: "Image builds",
     sync: "Resource syncs",
     automation: "GitOps automation",
     procedure: "Procedures",
@@ -335,6 +339,7 @@ export default function App() {
           ["Executions", History] as [Page, typeof Server],
           ["Git repositories", GitBranch] as [Page, typeof Server],
           ["Checkouts", FolderGit2] as [Page, typeof Server],
+          ["Image builds", Hammer] as [Page, typeof Server],
           ["Resource syncs", Workflow] as [Page, typeof Server],
           ["GitOps automation", Repeat] as [Page, typeof Server],
           ["Procedures", Workflow] as [Page, typeof Server],

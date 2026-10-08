@@ -18,6 +18,7 @@ wemanageit_agent_terminal: false # host shells; lifts the unit sandbox
 wemanageit_agent_host_root: "" # such as / for host management
 wemanageit_agent_checkouts: "" # such as /var/lib/wemanageit-agent/checkouts
 wemanageit_agent_checkouts_writable_paths: [] # extra ReadWritePaths for checkout scripts
+wemanageit_agent_builds: false # image builds and their pre-build commands
 wemanageit_agent_async: false
 wemanageit_agent_checkin: 5m
 wemanageit_agent_socket: /var/run/docker.sock

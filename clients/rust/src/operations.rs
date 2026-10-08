@@ -935,6 +935,56 @@ impl Client {
         self.call("POST", &crate::path("/api/checkouts/{id}/{action}", &[("id", id), ("action", action)]), &[], match body { Some(b) => Some(serde_json::to_value(b)?), None => None }).await
     }
 
+    /// List image builds.
+    ///
+    /// Builds with their source, settings, last commit, images and build number. Secret values are never returned; secretNames lists them.
+    ///
+    /// `GET /api/builds` · requires administrator.
+    pub async fn list_image_builds(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/builds", query, None).await
+    }
+
+    /// Create an image build.
+    ///
+    /// source git (repositoryId, optional branch and full commit overrides, context and dockerfile in the repository), inline (dockerfileContent) or host (an absolute context on a server running the agent, or on Core with the local socket). builder buildx or docker. tags may use {number}, {commit}, {branch} and {date}. push uses matching registry credentials. Saving does not build.
+    ///
+    /// `POST /api/builds` · requires administrator.
+    ///
+    /// Body schema: `ImageBuildInput` in the OpenAPI contract.
+    pub async fn create_image_build<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/builds", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update an image build.
+    ///
+    /// Current version required. An empty secret value keeps the saved one; omit a secret to remove it.
+    ///
+    /// `PUT /api/builds/{id}` · requires administrator.
+    ///
+    /// Body schema: `ImageBuildInput` in the OpenAPI contract.
+    pub async fn update_image_build<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/builds/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an image build.
+    ///
+    /// Built images are left alone.
+    ///
+    /// `DELETE /api/builds/{id}` · requires administrator.
+    pub async fn delete_image_build(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/builds/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Queue an image build.
+    ///
+    /// 409 while the build is running. Cancel a running build by cancelling its execution. Builds on agent-managed servers need the agent started with -builds.
+    ///
+    /// `POST /api/builds/{id}/run` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn queue_image_build(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/builds/{id}/run", &[("id", id)]), &[], None).await
+    }
+
     /// List Actions.
     ///
     /// Scripts are omitted; includes each Action's latest run.

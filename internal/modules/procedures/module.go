@@ -86,6 +86,8 @@ func actionKind(action string) string {
 		return "environment"
 	case "checkout.pull", "checkout.run":
 		return "checkout"
+	case "build.run":
+		return "build"
 	}
 	return ""
 }
