@@ -1,8 +1,8 @@
-# Verification â€” Docker foundation and Jobs & Executions
+# Verification — Docker foundation and Jobs & Executions
 
 Verified locally on Windows on 2026-09-28; container module checks extended on 2026-09-29. Tests used isolated PostgreSQL 18.4 databases/schemas, a local Go toolchain, Node.js 24, and headless Microsoft Edge. No existing user containers were changed.
 
-## Container module verification â€” 2026-09-29
+## Container module verification — 2026-09-29
 
 - Complete Go suite against disposable PostgreSQL schemas and `go vet`; native Windows build and Linux/amd64 cross-build.
 - Docker API fixture tests: advanced-setting preservation, named/anonymous storage reuse, explicit configuration changes, unsupported workload rejection, endpoint exclusion, staged replacement, retained backup restart policy, failed creation/start, cancellation recovery, failed recovery reporting and partial creation results.
@@ -49,7 +49,7 @@ Automated verification covers PostgreSQL-backed account/repository lifecycle, cr
 
 These tests use disposable databases, local Git repositories and API/Compose fixtures. Live Git provider delivery, real private-provider authorization and Git-backed Docker workloads remain pending user deployment testing; follow GIT.md.
 
-## Multi-server agent module â€” 2026-10-01
+## Multi-server agent module — 2026-10-01
 
 - PostgreSQL tests: distinct identities, reusable-key use limits under concurrent enrollment, transactional rollback, secret hashing/non-disclosure, tag edits, endpoint spoof prevention, role restrictions, expiry, renewal overlap, revocation and cascading identity deletion.
 - Protocol tests: signature tampering/replay rejection, cross-host routing isolation, response ordering, streaming Docker output, Compose snapshot delegation/progress/error propagation and canceled leases.
@@ -58,9 +58,9 @@ These tests use disposable databases, local Git repositories and API/Compose fix
 - Validation: `go test ./...` with PostgreSQL, `go vet ./...`, TypeScript/Vite production build and Linux amd64/arm64 agent cross-compilation. Race checks remain configured in Linux CI; this Windows environment lacks a race-compatible C compiler.
 - Not verified: live Linux systemd installation, Docker/Compose/Git execution on real hosts, NAT/proxy interruption, timed leaf renewal, long-term/root CA migration, Podman compatibility. These remain explicit checklist acceptance gates.
 
-## Resource syncs module â€” 2026-10-01
+## Resource syncs module — 2026-10-01
 
-- Unit tests: strict TOML decoding (unknown keys, duplicates across files, invalid container settings, size limits), defaults, `after` ordering across environments, implicit repository dependencies, unknown/ambiguous/self/cyclic references, JSON Schema â‡„ format parity, line diffs and TOML export round-trips.
+- Unit tests: strict TOML decoding (unknown keys, duplicates across files, invalid container settings, size limits), defaults, `after` ordering across environments, implicit repository dependencies, unknown/ambiguous/self/cyclic references, JSON Schema ⇄ format parity, line diffs and TOML export round-trips.
 - PostgreSQL integration (`TestResourceSyncLifecycle`): queued plan/apply, ordered execution, a push after review not affecting the applied commit, convergence to an all-unchanged plan, deploy-only-on-change, stale-plan refusal after an out-of-band stack edit, cross-sync ownership conflicts, retain/prune/release, failure reporting without recording the failed definition, repository creation and sync recording, encrypted plans, admin-only routes, protected repository deletion and credential-free export.
 - Jobs lease test: leases refused for resources held by running jobs, submissions rejected while leased, idempotent re-lease, early release and release at completion. Existing jobs/Git suites pass with the lease migration and the refactored Git fetch.
 - Container convergence against a Docker API fixture: create when absent, staged replacement by exact name when present, preserving unmanaged settings.
@@ -70,7 +70,7 @@ These tests use disposable databases, local Git repositories and API/Compose fix
 - Fixed while verifying: the jobs dispatcher returned `context canceled` as an error when stopped mid-poll, intermittently failing `TestWorkspaceLifecycle` (about one run in three on the base commit). Stopping is now a clean exit. Unchanged and pre-existing: `TestConcurrencyPauseAndSingleDispatcher` fails when repeated with `-count>1` in one process; single runs pass.
 - Not verified: Compose deployments and container replacement on a live Docker engine or agent from a resource sync (the browser walkthrough used `deploy = false` stacks), and live provider (GitHub/GitLab) fetches of older reviewed commits.
 
-## Host management â€” 2026-10-04
+## Host management — 2026-10-04
 
 - Complete Go suite with `-race` and `go vet ./...` passed on Linux (golang:1.26) against disposable PostgreSQL 18 schemas, and the Linux arm64 agent cross-build passed. The Windows native suite and server build also passed; the PCI fixture test is skipped there because Windows file names cannot contain PCI address colons.
 - `internal/hostinfo`: fake sysfs PCI trees with `pci.ids` name resolution and class names, disk filtering (loop/device-mapper excluded), WWID/serial, partitions, directory ordering, traversal and symlink-escape refusal through `os.Root`, 8 MiB download limit and path validation.
@@ -81,18 +81,18 @@ These tests use disposable databases, local Git repositories and API/Compose fix
 - `web/tests/smoke.mjs` stops at "Authentication policy saved." on this branch and on the pre-rebase base commit (9a3dc67); this pre-existing failure is outside the module and was not investigated further.
 - Not verified: a real Linux host with `-host-root /`, physical PCI/disk inventories, systemd `ProtectHome` behaviour and an actual older-agent upgrade. These are tracked as HM-LIVE.
 
-## Host/server monitoring â€” 2026-10-04
+## Host/server monitoring — 2026-10-04
 
 - The current `main` (0bb2c0a) does not compile, run or pass its own tests. Its server wiring, `go.mod`/`go.sum`, jobs migration 2 and `App.tsx` were damaged in merges. To test this branch, a scratch copy applied those repairs, which are not part of this branch: Procedures/Schedules wiring, the four missing requirements, the jobs `parent_id`/`stage_index` columns and the `App.tsx` page type. With them, the complete Go suite passed against PostgreSQL 18.1 on Windows, except `TestContractCoversRegisteredManagementRoutes`. That test fails only on GitOps routes `main` never added to the contract. The same suite on `main` with the same repairs gives identical results for every pre-existing package. `go vet ./...` and gofmt passed. Docker was unavailable, so no Linux race-detector run was made.
 - `internal/hoststats`: `/proc/stat` CPU accounting, `/proc/meminfo` with and without `MemAvailable`, `/proc/mounts` filtering and de-duplication with octal escapes, skipped inaccessible mounts, disk aggregation and cancellation.
 - `internal/agent`: a stats sample fetched through Core over the signed outbound transport.
 - `internal/modules/monitoring` (PostgreSQL): collection from healthy, offline and older agents with direct connections skipped, invalid samples rejected, threshold validation/roles/404, alert open/escalate/resolve with one active alert per resource, overview, bucketed history and range validation, settings validation, pruning of samples and resolved alerts, audit records and environment deletion cascade. Writing this test found and fixed a bug where a server with no active alert failed to record samples.
 - OpenAPI export freshness and Swagger Parser validation passed (113 operations).
-- `web/tests/monitoring.mjs` passed in headless Edge. It checked the alert strip, three multi-server charts with legend, direct labels, gap breaks, crosshair tooltip and table view, server status/meters/collection errors, range filtering, threshold editing, the real settings API (validation, persistence, audit), viewer restrictions and 390px mobile layout. Agent metric responses are Playwright UI fixtures. `web/tests/hosts.mjs` was rerun and passed. Screenshots `monitoring.png` and `monitoring-mobile.png` were visually reviewed; the review caught overlapping mobile axis labels, which were fixed. The chart palette passed the categorical palette validator on white (adjacent CVD Î”E 9.1); its contrast warning is covered by the legend and table views.
+- `web/tests/monitoring.mjs` passed in headless Edge. It checked the alert strip, three multi-server charts with legend, direct labels, gap breaks, crosshair tooltip and table view, server status/meters/collection errors, range filtering, threshold editing, the real settings API (validation, persistence, audit), viewer restrictions and 390px mobile layout. Agent metric responses are Playwright UI fixtures. `web/tests/hosts.mjs` was rerun and passed. Screenshots `monitoring.png` and `monitoring-mobile.png` were visually reviewed; the review caught overlapping mobile axis labels, which were fixed. The chart palette passed the categorical palette validator on white (adjacent CVD ΔE 9.1); its contrast warning is covered by the legend and table views.
 - Not verified: real Linux agents under load compared with `top`/`free`/`df`, long-running collection across restarts, and long-term retention. These are tracked as MON-LIVE.
 WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, private Git credentials, upgraded agent stack refresh and Docker deployment. See [WEBHOOKS.md](WEBHOOKS.md). The local Windows race detector was not run; Linux CI supplies the race check.
 
-## Actions / scripting â€” 2026-10-04
+## Actions / scripting — 2026-10-04
 
 - Rebased onto `main` 26bec2c, which includes Host management, monitoring and Git webhooks. That `main` does not compile because its merge dropped the `gitops` import from `internal/modules/api/spec.go`. This branch does not change that line. Verification temporarily added the import (not committed). With it, the complete Go suite passed against PostgreSQL 18.1 on Windows with Deno 2.9.7 (19 packages), as did `go vet ./...`, gofmt, the TypeScript check, the Vite production build and Swagger Parser validation (135 operations). Docker was unavailable, so neither the Docker image (Alpine's `deno` package) nor a Linux race-detector run was verified.
 - `internal/modules/api`: the generated client covers every bearer-callable route with unique method names and excludes session, public and WebSocket routes. Real `deno check` compiled the generated declarations with a sample Action, including rejection of unknown operations and missing path parameters.
@@ -101,7 +101,7 @@ WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, p
 - Fixed while verifying: null path-parameter lists broke generated client calls; listing failed for Actions that had never run; the editor's explicit `lib` setting hid `console`; the mobile editor overflowed; argument fields and buttons were oversized.
 - Not verified: the Docker image build, Actions behind a TLS reverse proxy with `ACTIONS_API_URL`, Linux process-group cancellation in the container, and long-running scripts across Core restarts. These are tracked as ACT-LIVE.
 
-## Command-line client â€” 2026-10-04
+## Command-line client — 2026-10-04
 
 - Built on `main` 3cef079, which still did not compile: its merge had dropped the `gitops` import from `internal/modules/api/spec.go`. This branch restores that import because the CLI compiles the API catalog. The complete Go suite passed against PostgreSQL 18.1 on Windows with Deno 2.9.7, as did `go vet ./...`, gofmt and the OpenAPI freshness check. Docker was unavailable, so the image build (with `wmi` at `/usr/local/bin/wmi`), the CI cross-compilation job and a Linux race-detector run were not verified.
 - `internal/cli` unit tests: flags accepted before, between and after arguments; streamed output stays correct after the server truncates a long log; every listed operation is callable with an API key, with unique names and matching path parameters.
@@ -114,9 +114,9 @@ WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, p
   - real Deno Action runs: merged `--arg`/`--args` and defaults, an authenticated API call, streamed output, exit 0 and 1, detached runs followed with `jobs wait`;
   - an environment-variable viewer key overrode the saved key and got 403; logout;
   - database administration: promotion (idempotent), password reset from stdin with old and new sign-in checked, a generated password with MFA removal, session revocation and four `wmi-cli` audit records.
-- Not verified: interactive no-echo prompts in a real terminal, the Core image's `docker compose exec app wmi â€¦` path, a private CA through `WMI_CA_FILE`, and macOS or Linux binaries. These are tracked as CLI-LIVE.
+- Not verified: interactive no-echo prompts in a real terminal, the Core image's `docker compose exec app wmi …` path, a private CA through `WMI_CA_FILE`, and macOS or Linux binaries. These are tracked as CLI-LIVE.
 
-## Browser terminals â€” 2026-10-05
+## Browser terminals — 2026-10-05
 
 - Built on `feature/cli` (MR !17, not yet merged), which restores the `gitops` import `main` is missing. The complete Go suite passed against PostgreSQL 18.1 on Windows (22 packages), with Git for Windows' `sh` behind the fake engine. `go vet ./...`, gofmt, OpenAPI freshness, Swagger Parser validation (143 operations), the TypeScript check and the Vite build also passed. Server, agent and `wmi` cross-compiled for Linux amd64/arm64 and macOS arm64. Docker was unavailable, so neither the image build nor a real engine was used, and the Linux race detector did not run.
 - `internal/terminal` passed on Windows and, as a cross-compiled test binary, on Linux in WSL (Ubuntu 20.04):
@@ -149,7 +149,7 @@ WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, p
 
   These are tracked as TERM-LIVE.
 
-## Container registries â€” 2026-10-05
+## Container registries — 2026-10-05
 
 - Built on `feature/browser-terminals` (MR !18, which builds on !17). The complete Go suite passed against PostgreSQL 18.1 on Windows (23 packages). `go vet ./...`, gofmt, OpenAPI freshness, Swagger Parser validation (150 operations), the TypeScript check and the Vite build also passed. Server, agent and `wmi` cross-compiled for Linux amd64/arm64 and macOS arm64. Docker was unavailable: no real registry or engine was used, the image build was not run, and neither was the Linux race detector.
 - `internal/modules/registries`:
@@ -179,7 +179,7 @@ WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, p
   - switching provider kept Google's `_json_key` user name.
 - Not verified: real Docker Hub, GHCR, GitLab, Google, Azure and Amazon ECR accounts; pulls by real Docker engines and agents; Compose pulls through `config.json` with real registries. These are tracked as REG-LIVE.
 
-## Docker image management â€” 2026-10-05
+## Docker image management — 2026-10-05
 
 - Built on `feature/container-registries` (MR !19, after !17 and !18). The complete Go suite passed against PostgreSQL 18.1 on Windows (23 packages). `go vet ./...`, gofmt, OpenAPI freshness, Swagger Parser validation (156 operations), the TypeScript check and the Vite build also passed. No real Docker engine or registry was available.
 - `internal/modules/registries`: image-reference parsing, and manifest digest lookups with stored credentials, anonymously, for a missing tag and for a private image without credentials.
@@ -206,9 +206,9 @@ WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, p
   - the update count was not pluralised correctly.
 - Not verified: real engines, multi-architecture images on real registries, and large inventories. These are tracked as IMG-LIVE.
 
-## GitOps deployment automation â€” 2026-10-06
+## GitOps deployment automation — 2026-10-06
 
-- Built on `feature/image-management` (MR !20, after !17â€“!19). The complete Go suite passed against PostgreSQL 18.1 on Windows with Git 2.x (24 packages). `go vet ./...`, gofmt, OpenAPI freshness, Swagger Parser validation (160 operations), the TypeScript check and the Vite build also passed.
+- Built on `feature/image-management` (MR !20, after !17–!19). The complete Go suite passed against PostgreSQL 18.1 on Windows with Git 2.x (24 packages). `go vet ./...`, gofmt, OpenAPI freshness, Swagger Parser validation (160 operations), the TypeScript check and the Vite build also passed.
 - `internal/modules/git`: `RemoteHead` read the branch head from a real `git http-backend` over HTTPS with Basic authentication and a private CA, after a push. It rejected a missing branch and a wrong token. `OpenTree` and fetches keep passing after the shared-runner refactor.
 - `internal/modules/automation`: change-window evaluation (inclusive starts, exclusive ends, overnight windows, Europe/Berlin daylight time, invalid zones) and input validation.
 - `internal/modules/webhooks`: a delivery outside a window is recorded as `deferred` without queuing work, and a redelivery inside the window is accepted.
@@ -231,9 +231,9 @@ WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, p
 - Fixed while verifying: the automation summary rendered in link colour.
 - Not verified: real providers over long periods, real Docker redeploys and drift, windows across daylight-saving transitions in production, and several Core replicas. These are tracked as GA-LIVE.
 
-## Resource organization/UI â€” 2026-10-07
+## Resource organization/UI — 2026-10-07
 
-- Built on `feature/connection-methods` (MR !22, after !17â€“!21). Checks that passed against PostgreSQL 18.1 on Windows:
+- Built on `feature/connection-methods` (MR !22, after !17–!21). Checks that passed against PostgreSQL 18.1 on Windows:
   - the complete Go suite (25 packages), `go vet ./...` and gofmt;
   - OpenAPI freshness and Swagger Parser validation (169 operations);
   - the theme check, the TypeScript check and the Vite build.
@@ -264,9 +264,9 @@ WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, p
   - high-contrast light darkened sidebar text, so the sidebar now lightens its own.
 - Not verified: very large real installations, screen readers and Windows high-contrast mode. These are tracked as RO-LIVE.
 
-## Multiple connection methods â€” 2026-10-06
+## Multiple connection methods — 2026-10-06
 
-- Built on `feature/gitops-automation` (MR !21, after !17â€“!20). The complete Go suite passed against PostgreSQL 18.1 on Windows (25 packages), as did `go vet ./...` and gofmt. OpenAPI freshness and Swagger Parser validation (164 operations), the TypeScript check and the Vite build passed too. Server, agent and `wmi` cross-compiled for Linux amd64/arm64 and macOS arm64. No real Kubernetes cluster or Docker engine was available, so the Kubernetes API, Docker and the agent image were fakes or unbuilt.
+- Built on `feature/gitops-automation` (MR !21, after !17–!20). The complete Go suite passed against PostgreSQL 18.1 on Windows (25 packages), as did `go vet ./...` and gofmt. OpenAPI freshness and Swagger Parser validation (164 operations), the TypeScript check and the Vite build passed too. Server, agent and `wmi` cross-compiled for Linux amd64/arm64 and macOS arm64. No real Kubernetes cluster or Docker engine was available, so the Kubernetes API, Docker and the agent image were fakes or unbuilt.
 - `internal/agent`:
   - `TestAsyncAgent` ran a real enrolled agent over TLS in async mode with one-second check-ins. It checked:
     - snapshots stored and reads answered while asleep without engine requests;
