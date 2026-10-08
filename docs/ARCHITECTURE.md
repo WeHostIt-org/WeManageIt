@@ -64,3 +64,7 @@ The hosts module reads engine details through the existing engine adapter. It se
 ## Container registries
 
 `internal/modules/registries` stores credentials (encrypted, or a path to a file on Core) with an optional environment scope, and resolves them when work runs: `EngineAuth` builds Docker's `X-Registry-Auth` for `containers.executePull`, the single path used by pulls, container create/replace, Procedures and Resource Syncs; `DockerConfig` builds a `config.json` that `stacks` writes into each Compose run's private `DOCKER_CONFIG`. Agent-managed servers receive the header through the existing Docker task (now forwarded by both sides) and the config inside the versioned Compose task, which legacy single-definition runs adopt only when credentials apply. Credentials never enter job payloads. Browsing uses the Registry HTTP API v2 token handshake, the Docker Hub API, or Amazon ECR with a built-in Signature Version 4 signer. See [REGISTRIES.md](REGISTRIES.md).
+
+## Image management
+
+`internal/modules/containers/inventory.go` adds image endpoints beside the existing pull: listing joins `/images/json` with `/containers/json` usage, inspection and history pass through the engine, removal untags only references belonging to the image, and pruning runs as an `image.prune` job locked per engine. Update checks call `registries.RemoteDigest`, which `HEAD`s the tag's manifest (index and manifest media types) with a matching registry's credentials or anonymously, and compare the returned digest with the image's `RepoDigests`. See [IMAGES.md](IMAGES.md).

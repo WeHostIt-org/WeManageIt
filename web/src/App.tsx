@@ -24,6 +24,7 @@ import {
   Zap,
   SquareTerminal,
   Package,
+  Disc3,
 } from "lucide-react";
 import {
   api,
@@ -41,6 +42,7 @@ import Environments, {
   EnvironmentForm,
 } from "./modules/environments/Environments";
 import Containers from "./modules/containers/Containers";
+import Images from "./modules/containers/Images";
 import Stacks from "./modules/stacks/Stacks";
 import Settings from "./modules/settings/Settings";
 import Audit from "./modules/settings/Audit";
@@ -64,6 +66,7 @@ type Page =
   | "Hosts"
   | "Monitoring"
   | "Containers"
+  | "Images"
   | "Compose stacks"
   | "Git repositories"
   | "Resource syncs"
@@ -243,6 +246,7 @@ export default function App() {
     ["Security", ShieldCheck],
     ["API", Code2],
     ["Containers", Box],
+    ["Images", Disc3],
     ...(admin
       ? [
           ["Compose stacks", Layers3] as [Page, typeof Server],
@@ -574,6 +578,14 @@ export default function App() {
               refreshSeconds={settings.refreshSeconds}
               allowRemoval={settings.allowContainerRemoval}
               onTerminal={openTerminal}
+            />
+          )}
+          {page === "Images" && (
+            <Images
+              environments={environments}
+              selected={selected}
+              onSelect={setSelected}
+              user={user}
             />
           )}
           {page === "Compose stacks" && admin && (

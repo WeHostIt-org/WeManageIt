@@ -22,15 +22,24 @@ type Module struct {
 	Environments *environments.Module
 	// RegistryAuth returns the X-Registry-Auth header and registry name for a pull.
 	RegistryAuth func(ctx context.Context, environmentID, image string) (string, string, error)
+	// RemoteDigest returns the digest a registry serves for an image tag.
+	RemoteDigest func(ctx context.Context, environmentID, image string) (string, error)
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
 	m.Jobs.Handle("image.pull", m.executePull)
+	m.Jobs.Handle("image.prune", m.executePrune)
 	m.Jobs.Handle("container.create", m.executeContainer)
 	m.Jobs.Handle("container.replace", m.executeContainer)
 	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/definition", m.definition)
 	mux.HandleFunc("POST /api/environments/{id}/containers/{container}/replace", m.replace)
 	mux.HandleFunc("POST /api/environments/{id}/images/pull", m.pull)
+	mux.HandleFunc("GET /api/environments/{id}/images", m.listImages)
+	mux.HandleFunc("POST /api/environments/{id}/images/prune", m.pruneImages)
+	mux.HandleFunc("POST /api/environments/{id}/images/updates", m.checkUpdates)
+	mux.HandleFunc("GET /api/environments/{id}/images/{image}/inspect", m.inspectImage)
+	mux.HandleFunc("GET /api/environments/{id}/images/{image}/history", m.imageHistory)
+	mux.HandleFunc("DELETE /api/environments/{id}/images/{image}", m.removeImage)
 	mux.HandleFunc("GET /api/environments/{id}/health", m.health)
 	mux.HandleFunc("GET /api/environments/{id}/containers", m.list)
 	mux.HandleFunc("POST /api/environments/{id}/containers", m.create)

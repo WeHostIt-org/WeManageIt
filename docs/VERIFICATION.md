@@ -178,3 +178,30 @@ WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, p
   - radio buttons in option groups rendered oversized; this affected the new-terminal dialog too;
   - switching provider kept Google's `_json_key` user name.
 - Not verified: real Docker Hub, GHCR, GitLab, Google, Azure and Amazon ECR accounts; pulls by real Docker engines and agents; Compose pulls through `config.json` with real registries. These are tracked as REG-LIVE.
+
+## Docker image management — 2026-10-05
+
+- Built on `feature/container-registries` (MR !19, after !17 and !18). The complete Go suite passed against PostgreSQL 18.1 on Windows (23 packages). `go vet ./...`, gofmt, OpenAPI freshness, Swagger Parser validation (156 operations), the TypeScript check and the Vite build also passed. No real Docker engine or registry was available.
+- `internal/modules/registries`: image-reference parsing, and manifest digest lookups with stored credentials, anonymously, for a missing tag and for a private image without credentials.
+- `internal/server` `TestImageManagement` ran the full server against TLS engine and registry fixtures:
+  - listing order, tag and dangling handling, and usage counts;
+  - viewer, operator and administrator boundaries;
+  - layers and inspection;
+  - removal: refused while in use (409), a foreign tag rejected, a forced untag and a forced removal, with the exact Docker calls;
+  - dangling and all-unused prunes as jobs, with reclaimed space;
+  - update statuses (current, available, local) using registry credentials;
+  - audit records.
+- `web/tests/images.mjs` passed in headless Edge against the real server with HTTPS fixtures:
+  - listing, sizes and filters;
+  - an update check, then pulling an update with the registry's credentials;
+  - layers and inspection;
+  - removal refused, then a forced untag;
+  - pruning unused images, checked against the exact engine calls;
+  - operator and viewer restrictions, and the 390px layout.
+
+  Screenshots `images.png` and `images-mobile.png` were reviewed.
+- Fixed while verifying:
+  - header action rows overflowed at phone width when a page had three actions; they now wrap;
+  - untagging sent repository slashes escaped, unlike the Docker CLI;
+  - the update count was not pluralised correctly.
+- Not verified: real engines, multi-architecture images on real registries, and large inventories. These are tracked as IMG-LIVE.

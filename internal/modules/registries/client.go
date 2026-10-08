@@ -61,12 +61,16 @@ var challengeParam = regexp.MustCompile(`(\w+)="([^"]*)"`)
 // get requests a registry API path, answering a Bearer or Basic challenge
 // with the stored credentials.
 func (s *session) get(ctx context.Context, path, scope string) (*http.Response, error) {
+	return s.request(ctx, "GET", path, scope, "application/json")
+}
+
+func (s *session) request(ctx context.Context, method, path, scope, accept string) (*http.Response, error) {
 	do := func() (*http.Response, error) {
-		req, err := http.NewRequestWithContext(ctx, "GET", s.base+path, nil)
+		req, err := http.NewRequestWithContext(ctx, method, s.base+path, nil)
 		if err != nil {
 			return nil, err
 		}
-		req.Header.Set("Accept", "application/json")
+		req.Header.Set("Accept", accept)
 		if s.token == "basic" {
 			req.SetBasicAuth(s.c.Username, s.c.password)
 		} else if s.token != "" {
@@ -87,6 +91,9 @@ func (s *session) get(ctx context.Context, path, scope string) (*http.Response, 
 	scheme, rest, _ := strings.Cut(challenge, " ")
 	switch strings.ToLower(scheme) {
 	case "basic":
+		if s.c.Username == "" {
+			return nil, fmt.Errorf("%s requires credentials; add it under Registries", s.c.Address)
+		}
 		s.token = "basic"
 	case "bearer":
 		params := map[string]string{}
@@ -121,7 +128,10 @@ func (s *session) authenticate(ctx context.Context, params map[string]string) er
 	if err != nil {
 		return err
 	}
-	req.SetBasicAuth(s.c.Username, s.c.password)
+	// Without stored credentials, ask for an anonymous token (public images).
+	if s.c.Username != "" {
+		req.SetBasicAuth(s.c.Username, s.c.password)
+	}
 	res, err := s.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("Cannot reach the %s token service: %w", s.c.Address, err)
@@ -151,7 +161,7 @@ func statusError(c *credential, res *http.Response) error {
 	case http.StatusUnauthorized, http.StatusForbidden:
 		return fmt.Errorf("%s rejected the user name or token", c.Address)
 	case http.StatusNotFound:
-		return fmt.Errorf("%s has no such repository, or the account cannot see it", c.Address)
+		return fmt.Errorf("%s has no such repository or tag, or the account cannot see it", c.Address)
 	}
 	return fmt.Errorf("%s returned HTTP %d", c.Address, res.StatusCode)
 }
@@ -355,4 +365,65 @@ func (m *Module) tags(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.JSON(w, 200, out)
+}
+
+// manifestTypes are the manifest formats Docker records digests for: image
+// indexes and manifest lists first, then single-platform manifests.
+const manifestTypes = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
+
+// splitReference returns an image's repository path and tag. Docker Hub
+// official images live under library/.
+func splitReference(image string) (host, repository, tag string, err error) {
+	host, name := ImageHost(image), image
+	if first, rest, ok := strings.Cut(image, "/"); ok && (strings.ContainsAny(first, ".:") || first == "localhost") {
+		name = rest
+	}
+	if strings.Contains(name, "@") {
+		return "", "", "", errors.New("Images pinned by digest do not change")
+	}
+	tag = "latest"
+	if i := strings.LastIndex(name, ":"); i > strings.LastIndex(name, "/") {
+		name, tag = name[:i], name[i+1:]
+	}
+	if host == dockerHub && !strings.Contains(name, "/") {
+		name = "library/" + name
+	}
+	if !repositoryName.MatchString(name) || tag == "" || len(tag) > 128 {
+		return "", "", "", errors.New("Invalid image reference")
+	}
+	return host, name, tag, nil
+}
+
+// RemoteDigest returns the digest the registry currently serves for an image
+// tag, using a matching registry's credentials or anonymous access. A HEAD
+// request does not count as a pull for Docker Hub rate limits.
+func (m *Module) RemoteDigest(ctx context.Context, environmentID, image string) (string, error) {
+	host, repo, tag, err := splitReference(image)
+	if err != nil {
+		return "", err
+	}
+	c, err := m.open(ctx, `address=$2 AND `+scoped+` ORDER BY cardinality(environment_ids)=0, name LIMIT 1`, environmentID, host)
+	if errors.Is(err, pgx.ErrNoRows) {
+		c, err = &credential{Registry: Registry{Address: host, Name: host}}, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	s := m.session(c)
+	res, err := s.request(ctx, "HEAD", "/v2/"+repo+"/manifests/"+url.PathEscape(tag), "repository:"+repo+":pull", manifestTypes)
+	if err != nil {
+		return "", err
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 {
+		if res.StatusCode == http.StatusUnauthorized && c.Username == "" {
+			return "", fmt.Errorf("%s requires credentials; add it under Registries", host)
+		}
+		return "", statusError(c, res)
+	}
+	digest := res.Header.Get("Docker-Content-Digest")
+	if !strings.HasPrefix(digest, "sha256:") {
+		return "", fmt.Errorf("%s did not report a digest", host)
+	}
+	return digest, nil
 }
