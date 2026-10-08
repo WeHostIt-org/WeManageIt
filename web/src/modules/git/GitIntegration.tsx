@@ -1,6 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { GitBranch, Plus, RefreshCw } from "lucide-react";
-import { api, message, type Environment } from "../../lib/api";
+import { api, message, type Environment, type Resource } from "../../lib/api";
+import {
+  Details,
+  DetailsEditor,
+  useResourceDetails,
+} from "../resources/Resources";
 import {
   SectionTitle,
   Empty,
@@ -367,6 +372,7 @@ export default function GitIntegration({
 }) {
   const [accounts, setAccounts] = useState<Account[]>([]),
     [repos, setRepos] = useState<Repo[]>([]),
+    [describing, setDescribing] = useState<Resource | null>(null),
     [error, setError] = useState(""),
     [tab, setTab] = useState("repositories"),
     [account, setAccount] = useState<Account | "new" | null>(null),
@@ -381,6 +387,10 @@ export default function GitIntegration({
     [detail, setDetail] = useState<{ title: string; content: string } | null>(
       null,
     );
+  const { details, reload } = useResourceDetails(
+    "repository",
+    repos.map((r) => r.id).join(),
+  );
   async function load() {
     try {
       const [a, r] = await Promise.all([
@@ -521,6 +531,12 @@ export default function GitIntegration({
                 <Badge>{r.lastCommit ? "Synced" : "Not synced"}</Badge>
               </div>
               <p className="git-address">{r.url}</p>
+              <Details
+                resource={details[r.id]}
+                onEdit={
+                  details[r.id] ? () => setDescribing(details[r.id]) : undefined
+                }
+              />
               <dl>
                 <dt>Source</dt>
                 <dd>
@@ -631,6 +647,13 @@ export default function GitIntegration({
             setAccount(null);
             void load();
           }}
+        />
+      )}
+      {describing && (
+        <DetailsEditor
+          resource={describing}
+          onClose={() => setDescribing(null)}
+          onSaved={() => void reload()}
         />
       )}
       {repo && (

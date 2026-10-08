@@ -627,21 +627,25 @@ try {
   // UI-only Docker fixtures: exercise edit prefill, confirmation and conflict feedback.
   // Real API authorization, revision checks and queueing are covered by Go integration tests.
   const editId = "a".repeat(64);
-  await page.route("**/api/environments/*/containers", (route) =>
-    route.request().method() === "GET"
-      ? route.fulfill({
-          json: [
-            {
-              Id: editId,
-              Names: ["/fixture"],
-              Image: "nginx:alpine",
-              State: "running",
-              Status: "Up",
-              Ports: [],
-            },
-          ],
-        })
-      : route.continue(),
+  await page.route("**/api/environments/*/containers/page?*", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            Id: editId,
+            Names: ["/fixture"],
+            Image: "nginx:alpine",
+            State: "running",
+            Status: "Up",
+            Ports: [],
+          },
+        ],
+        total: 1,
+        offset: 0,
+        limit: 50,
+        states: { running: 1 },
+      },
+    }),
   );
   await page.route("**/containers/" + editId + "/definition", (route) =>
     route.fulfill({
@@ -721,7 +725,7 @@ try {
     });
   await page.getByRole("button", { name: "Close dialog", exact: true }).click();
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.unroute("**/api/environments/*/containers");
+  await page.unroute("**/api/environments/*/containers/page?*");
   await page.unroute("**/containers/" + editId + "/definition");
   await page.unroute("**/containers/" + editId + "/replace");
   await page

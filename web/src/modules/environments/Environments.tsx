@@ -1,6 +1,17 @@
 import { useState, type FormEvent } from "react";
 import { Plus, Server, ArrowUpRight, Pencil, Trash2 } from "lucide-react";
-import { api, message, type Environment, type Health } from "../../lib/api";
+import {
+  api,
+  message,
+  type Environment,
+  type Health,
+  type Resource,
+} from "../../lib/api";
+import {
+  Details,
+  DetailsEditor,
+  useResourceDetails,
+} from "../resources/Resources";
 import {
   Modal,
   Field,
@@ -395,7 +406,12 @@ export default function Environments({
   const [edit, setEdit] = useState<Environment | true | null>(null),
     [remove, setRemove] = useState<Environment | null>(null),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [describing, setDescribing] = useState<Resource | null>(null);
+  const { details, reload } = useResourceDetails(
+    "environment",
+    environments.map((e) => e.id).join(),
+  );
   async function forget() {
     if (!remove) return;
     setBusy(true);
@@ -466,6 +482,15 @@ export default function Environments({
                 <span key={t}>{t}</span>
               ))}
             </div>
+            <Details
+              resource={details[e.id]}
+              hide={["tags"]}
+              onEdit={
+                admin && details[e.id]
+                  ? () => setDescribing(details[e.id])
+                  : undefined
+              }
+            />
             {health[e.id] ? (
               <div className="env-facts">
                 <span>
@@ -545,6 +570,16 @@ export default function Environments({
           existing={edit === true ? undefined : edit}
           onClose={() => setEdit(null)}
           onSaved={onRefresh}
+        />
+      )}
+      {describing && (
+        <DetailsEditor
+          resource={describing}
+          onClose={() => setDescribing(null)}
+          onSaved={() => {
+            void reload();
+            onRefresh();
+          }}
         />
       )}
       {remove && (

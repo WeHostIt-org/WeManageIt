@@ -17,9 +17,11 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import { bytes } from "../hosts/Hosts";
+import { useTheme } from "../../lib/theme";
 
 // Categorical slots in fixed order (validated for adjacent CVD separation on
-// white). Colors follow the server, never its rank in a filtered view.
+// white, and the dark steps on the dark card surface). Colors follow the
+// server, never its rank in a filtered view.
 const palette = [
   "#2a78d6",
   "#eb6834",
@@ -29,6 +31,16 @@ const palette = [
   "#008300",
   "#4a3aa7",
   "#e34948",
+];
+const darkPalette = [
+  "#3987e5",
+  "#d95926",
+  "#199e70",
+  "#c98500",
+  "#d55181",
+  "#008300",
+  "#9085e9",
+  "#e66767",
 ];
 const ranges = ["1h", "6h", "24h", "7d", "30d"] as const;
 type Range = (typeof ranges)[number];
@@ -382,13 +394,14 @@ export default function Monitoring({ admin }: { admin: boolean }) {
     const timer = setInterval(load, 30000);
     return () => clearInterval(timer);
   }, [range]);
+  const { theme } = useTheme();
   const supported = servers.filter((s) => s.supported),
     charted = supported.slice(0, palette.length);
   const lines = (metric: Metric): Line[] =>
     charted.map((s, i) => ({
       id: s.environmentId,
       name: s.name,
-      color: palette[i],
+      color: (theme === "dark" ? darkPalette : palette)[i],
       points: (
         history?.series.find((x) => x.environmentId === s.environmentId)
           ?.points || []

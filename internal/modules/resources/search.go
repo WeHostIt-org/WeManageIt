@@ -1,0 +1,168 @@
+package resources
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/platform"
+)
+
+// Result is one global search match.
+type Result struct {
+	// Kind is a catalog kind, "service" or "container".
+	Kind    string `json:"kind"`
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Context string `json:"context"`
+	// Detail says what matched when it is not the name: an image, a tag.
+	Detail        string `json:"detail,omitempty"`
+	EnvironmentID string `json:"environmentId,omitempty"`
+	StackID       string `json:"stackId,omitempty"`
+}
+
+// Results groups global search matches.
+type Results struct {
+	Results []Result `json:"results"`
+	// Truncated is set when a group had more matches than are shown.
+	Truncated bool `json:"truncated"`
+	// Unreachable names environments whose containers could not be searched.
+	Unreachable []string `json:"unreachable"`
+}
+
+const perGroup = 20
+
+// search finds resources, stack services and containers matching q. Live
+// container lists are read concurrently with a short deadline, so one slow
+// engine cannot hold up the rest.
+func (m *Module) search(w http.ResponseWriter, r *http.Request) {
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if n := utf8.RuneCountInString(q); n < 2 || n > 100 {
+		platform.Error(w, 400, "Search for 2 to 100 characters")
+		return
+	}
+	admin := platform.CurrentUser(r).Role == "admin"
+	needle := strings.ToLower(q)
+	out := Results{Results: []Result{}, Unreachable: []string{}}
+	rows, err := m.DB.Query(r.Context(), catalog+`SELECT kind,id,name,context,tags,description,links FROM catalog`+filter+
+		` ORDER BY (lower(name)=lower($6)) DESC,(name ILIKE $7) DESC,lower(name),kind LIMIT $5`, "", admin, "", like(q), perGroup+1, q, escape(q)+"%")
+	if err != nil {
+		platform.Error(w, 500, "Search failed")
+		return
+	}
+	var found []Result
+	for rows.Next() {
+		item, err := scan(rows)
+		if err != nil {
+			rows.Close()
+			platform.Error(w, 500, "Search failed")
+			return
+		}
+		found = append(found, Result{Kind: item.Kind, ID: item.ID, Name: item.Name, Context: item.Context, Detail: why(item, needle)})
+	}
+	rows.Close()
+	if rows.Err() != nil {
+		platform.Error(w, 500, "Search failed")
+		return
+	}
+	out.add(found)
+
+	if admin && m.Services != nil {
+		if stacks, err := m.Services(r.Context()); err == nil {
+			found = nil
+			for _, s := range stacks {
+				for _, svc := range s.Services {
+					if strings.Contains(strings.ToLower(svc.Name), needle) || strings.Contains(strings.ToLower(svc.Image), needle) {
+						found = append(found, Result{Kind: "service", ID: s.ID + "/" + svc.Name, Name: svc.Name, Context: s.Name, Detail: svc.Image, EnvironmentID: s.EnvironmentID, StackID: s.ID})
+					}
+				}
+			}
+			out.add(found)
+		}
+	}
+
+	if m.Containers != nil {
+		found = m.containers(r.Context(), needle, &out)
+		out.add(found)
+	}
+	platform.JSON(w, 200, out)
+}
+
+func (o *Results) add(found []Result) {
+	if len(found) > perGroup {
+		found, o.Truncated = found[:perGroup], true
+	}
+	o.Results = append(o.Results, found...)
+}
+
+// why explains a match that is not in the name.
+func why(r Resource, needle string) string {
+	switch {
+	case strings.Contains(strings.ToLower(r.Name), needle):
+		return ""
+	case strings.Contains(strings.ToLower(r.Description), needle):
+		return r.Description
+	}
+	for _, t := range r.Tags {
+		if strings.Contains(strings.ToLower(t), needle) {
+			return "Tag: " + t
+		}
+	}
+	for _, l := range r.Links {
+		if strings.Contains(strings.ToLower(l.Title+" "+l.URL), needle) {
+			return "Link: " + l.Title
+		}
+	}
+	return ""
+}
+
+func (m *Module) containers(ctx context.Context, needle string, out *Results) []Result {
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name FROM environments WHERE kind<>'kubernetes' ORDER BY name`)
+	if err != nil {
+		return nil
+	}
+	type environment struct{ id, name string }
+	var envs []environment
+	for rows.Next() {
+		var e environment
+		if rows.Scan(&e.id, &e.name) == nil {
+			envs = append(envs, e)
+		}
+	}
+	rows.Close()
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	found := make([][]Result, len(envs))
+	failed := make([]bool, len(envs))
+	var wg sync.WaitGroup
+	for i, e := range envs {
+		wg.Go(func() {
+			list, err := m.Containers(ctx, e.id)
+			if err != nil {
+				failed[i] = true
+				return
+			}
+			for _, c := range list {
+				name, image := containers.ContainerName(c), text(c, "Image")
+				if strings.Contains(strings.ToLower(name), needle) || strings.Contains(strings.ToLower(image), needle) {
+					found[i] = append(found[i], Result{Kind: "container", ID: text(c, "Id"), Name: name, Context: e.name, Detail: image + " · " + text(c, "State"), EnvironmentID: e.id})
+				}
+			}
+		})
+	}
+	wg.Wait()
+	var all []Result
+	for i := range envs {
+		if failed[i] {
+			out.Unreachable = append(out.Unreachable, envs[i].name)
+		}
+		all = append(all, found[i]...)
+	}
+	return all
+}
+
+func text(row map[string]any, key string) string { s, _ := row[key].(string); return s }

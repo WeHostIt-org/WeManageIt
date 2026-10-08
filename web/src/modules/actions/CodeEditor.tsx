@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useTheme } from "../../lib/theme";
 import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 import "monaco-editor/esm/vs/editor/editor.all";
 import "monaco-editor/esm/vs/language/typescript/monaco.contribution";
@@ -86,6 +87,18 @@ export default function CodeEditor({
     const model = editor.current?.getModel();
     if (model && model.getValue() !== value) model.setValue(value);
   }, [value]);
+  const { theme, contrast } = useTheme();
+  useEffect(() => {
+    monaco.editor.setTheme(
+      contrast === "more"
+        ? theme === "dark"
+          ? "hc-black"
+          : "hc-light"
+        : theme === "dark"
+          ? "vs-dark"
+          : "vs",
+    );
+  }, [theme, contrast]);
   return (
     <div className="code-editor-host" ref={host} data-testid="action-editor" />
   );

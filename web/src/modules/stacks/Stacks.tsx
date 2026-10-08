@@ -9,6 +9,7 @@ import {
   Upload,
   Trash2,
   SquareTerminal,
+  Search,
 } from "lucide-react";
 import {
   api,
@@ -18,7 +19,13 @@ import {
   type StackConfiguration,
   type Container,
   type TerminalRequest,
+  type Resource,
 } from "../../lib/api";
+import {
+  Details,
+  DetailsEditor,
+  useResourceDetails,
+} from "../resources/Resources";
 import {
   ConfigurationFields,
   SharedValues,
@@ -45,11 +52,16 @@ type Project = { name: string; services: number; containers: number };
 export default function Stacks({
   environments,
   onTerminal,
+  focus,
 }: {
   environments: Environment[];
   onTerminal: (request: TerminalRequest) => void;
+  // focus opens a stack (from search), optionally filtering to a service.
+  focus?: { stack: string; service?: string };
 }) {
   const [stacks, setStacks] = useState<Stack[]>([]),
+    [query, setQuery] = useState(focus?.service ?? ""),
+    [describing, setDescribing] = useState<Resource | null>(null),
     [selected, setSelected] = useState(""),
     [name, setName] = useState(""),
     [env, setEnv] = useState(environments[0]?.id || ""),
@@ -112,10 +124,7 @@ export default function Stacks({
     if (!files?.length) return;
     try {
       const uploads = Array.from(files);
-      if (
-        uploads.some((f) => f.size > 256 * 1024) ||
-        uploads.length > 8
-      )
+      if (uploads.some((f) => f.size > 256 * 1024) || uploads.length > 8)
         throw new Error("Use at most eight YAML files up to 256 KiB each");
       const contents = await Promise.all(
         uploads.map(async (f) => ({ name: f.name, content: await f.text() })),
@@ -136,14 +145,47 @@ export default function Stacks({
   }
   async function load() {
     try {
-      setStacks(await api<Stack[]>("/stacks"));
+      const list = await api<Stack[]>("/stacks");
+      setStacks(list);
+      return list;
     } catch (e) {
       setError(message(e));
+      return [];
     }
   }
   useEffect(() => {
-    void load();
-  }, []);
+    void load().then((list) => {
+      const s = list.find((s) => s.id === focus?.stack);
+      if (s) choose(s);
+    });
+  }, [focus?.stack]);
+  useEffect(() => {
+    if (focus?.service) setQuery(focus.service);
+  }, [focus]);
+  const { details, reload } = useResourceDetails(
+    "stack",
+    stacks.map((s) => s.id).join(),
+  );
+  // Search matches stack and environment names, and each stack's services by
+  // name or image.
+  const needle = query.trim().toLowerCase();
+  const matches = (s: string) => s.toLowerCase().includes(needle);
+  const listed = stacks
+    .map((s) => ({
+      stack: s,
+      services: needle
+        ? (s.services ?? []).filter((v) => matches(v.name) || matches(v.image))
+        : [],
+    }))
+    .filter(
+      ({ stack, services }) =>
+        !needle ||
+        services.length > 0 ||
+        matches(stack.name) ||
+        matches(
+          environments.find((e) => e.id === stack.environmentId)?.name ?? "",
+        ),
+    );
   function choose(s?: Stack) {
     setSelected(s?.id || "");
     setName(s?.name || "");
@@ -230,6 +272,13 @@ export default function Stacks({
   return (
     <>
       {jobId && <JobDialog id={jobId} onClose={() => setJobId("")} />}
+      {describing && (
+        <DetailsEditor
+          resource={describing}
+          onClose={() => setDescribing(null)}
+          onSaved={() => void reload()}
+        />
+      )}
       <SectionTitle
         eyebrow="APPLICATIONS"
         title="Compose stacks"
@@ -264,7 +313,16 @@ export default function Stacks({
             <div className="eyebrow">
               SAVED STACKS <span>{stacks.length}</span>
             </div>
-            {stacks.map((s) => (
+            <div className="search">
+              <Search size={16} />
+              <input
+                aria-label="Search stacks and services"
+                placeholder="Stack, service or image…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
+            {listed.map(({ stack: s, services: found }) => (
               <button
                 disabled={dirty || busy}
                 className={
@@ -280,11 +338,19 @@ export default function Stacks({
                     {environments.find((e) => e.id === s.environmentId)?.name ||
                       "Unknown environment"}
                   </small>
+                  {found.map((v) => (
+                    <small className="service-match" key={v.name}>
+                      {v.name} · {v.image || (v.build ? "built" : "no image")}
+                    </small>
+                  ))}
                 </span>
               </button>
             ))}
             {stacks.length === 0 && (
               <p className="muted">Saved definitions will appear here.</p>
+            )}
+            {stacks.length > 0 && listed.length === 0 && (
+              <p className="muted">No stack or service matches.</p>
             )}
             {dirty && (
               <p className="notice">
@@ -294,6 +360,16 @@ export default function Stacks({
           </aside>
           <section className="editor-panel">
             <ErrorBox error={error} />
+            {selected && (
+              <Details
+                resource={details[selected]}
+                onEdit={
+                  details[selected]
+                    ? () => setDescribing(details[selected])
+                    : undefined
+                }
+              />
+            )}
             <div className="form-grid">
               <Field label="Project name">
                 <input

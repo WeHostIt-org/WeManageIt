@@ -1,0 +1,128 @@
+package resources
+
+import (
+	"net/http"
+	"time"
+
+	"wemanageit/internal/platform"
+)
+
+// Summary counts what needs attention across the workspace. Execution,
+// automation, schedule and certificate counts are for administrators.
+type Summary struct {
+	Environments struct {
+		Total      int `json:"total"`
+		Docker     int `json:"docker"`
+		Kubernetes int `json:"kubernetes"`
+	} `json:"environments"`
+	Servers struct {
+		Total   int `json:"total"`
+		Online  int `json:"online"`
+		Offline int `json:"offline"`
+		Asleep  int `json:"asleep"`
+		Revoked int `json:"revoked"`
+	} `json:"servers"`
+	Alerts struct {
+		Open     int `json:"open"`
+		Critical int `json:"critical"`
+	} `json:"alerts"`
+	Executions *Executions `json:"executions,omitempty"`
+	Automation *Automation `json:"automation,omitempty"`
+	Schedules  *Schedules  `json:"schedules,omitempty"`
+	// Certificates counts server certificates expiring within 14 days.
+	Certificates *Certificates `json:"certificates,omitempty"`
+	GeneratedAt  time.Time     `json:"generatedAt"`
+}
+
+// summary returns workspace status counts for the dashboard. Finished executions,
+// and failed or blocked schedule runs, cover the last 24 hours.
+func (m *Module) summary(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	var s Summary
+	s.GeneratedAt = time.Now().UTC()
+	fail := func() { platform.Error(w, 500, "Could not load the summary") }
+	if m.DB.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE kind<>'kubernetes'),count(*) FILTER (WHERE kind='kubernetes') FROM environments`).
+		Scan(&s.Environments.Total, &s.Environments.Docker, &s.Environments.Kubernetes) != nil {
+		fail()
+		return
+	}
+	// Online uses the agents page's window: a minute, or twice the check-in
+	// interval plus a minute for asynchronous servers.
+	rows, err := m.DB.Query(ctx, `SELECT id::text,revoked,last_seen>now()-CASE WHEN mode='async' THEN make_interval(secs=>checkin_seconds*2+60) ELSE interval '60 seconds' END,mode FROM agents`)
+	if err != nil {
+		fail()
+		return
+	}
+	for rows.Next() {
+		var id, mode string
+		var revoked, online bool
+		if rows.Scan(&id, &revoked, &online, &mode) != nil {
+			rows.Close()
+			fail()
+			return
+		}
+		s.Servers.Total++
+		switch {
+		case revoked:
+			s.Servers.Revoked++
+		case !online:
+			s.Servers.Offline++
+		default:
+			s.Servers.Online++
+			if mode == "async" && m.Asleep != nil && m.Asleep(ctx, id) {
+				s.Servers.Asleep++
+			}
+		}
+	}
+	rows.Close()
+	if m.DB.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE level='critical') FROM monitoring_alerts WHERE resolved_at IS NULL`).Scan(&s.Alerts.Open, &s.Alerts.Critical) != nil {
+		fail()
+		return
+	}
+	if platform.CurrentUser(r).Role != "admin" {
+		platform.JSON(w, 200, s)
+		return
+	}
+	s.Executions, s.Automation, s.Schedules, s.Certificates = &Executions{}, &Automation{}, &Schedules{}, &Certificates{}
+	err = m.DB.QueryRow(ctx, `SELECT
+ (SELECT count(*) FROM jobs WHERE state='running'),
+ (SELECT count(*) FROM jobs WHERE state='pending'),
+ (SELECT count(*) FROM jobs WHERE state='failed' AND finished_at>now()-interval '24 hours'),
+ (SELECT count(*) FROM jobs WHERE state='succeeded' AND finished_at>now()-interval '24 hours'),
+ (SELECT count(*) FROM gitops_automations),
+ (SELECT count(*) FROM gitops_automations a LEFT JOIN jobs j ON j.id=a.last_job_id WHERE a.enabled AND (a.status='error' OR j.state='failed')),
+ (SELECT count(*) FROM gitops_automations WHERE enabled AND pending AND status='waiting'),
+ (SELECT count(*) FROM schedules WHERE enabled),
+ (SELECT count(*) FROM schedule_occurrences WHERE outcome IN ('failed','blocked') AND recorded_at>now()-interval '24 hours'),
+ (SELECT count(*) FROM agents a WHERE NOT a.revoked AND (SELECT max(expires_at) FROM agent_certificates WHERE agent_id=a.id)<now()+interval '14 days')`).
+		Scan(&s.Executions.Running, &s.Executions.Queued, &s.Executions.Failed, &s.Executions.Succeeded,
+			&s.Automation.Total, &s.Automation.Failing, &s.Automation.Waiting, &s.Schedules.Enabled, &s.Schedules.Failed, &s.Certificates.Expiring)
+	if err != nil {
+		fail()
+		return
+	}
+	platform.JSON(w, 200, s)
+}
+
+type Executions struct {
+	Running   int `json:"running"`
+	Queued    int `json:"queued"`
+	Failed    int `json:"failed"`
+	Succeeded int `json:"succeeded"`
+}
+
+type Automation struct {
+	Total   int `json:"total"`
+	Failing int `json:"failing"`
+	Waiting int `json:"waiting"`
+}
+
+type Schedules struct {
+	Enabled int `json:"enabled"`
+	Failed  int `json:"failed"`
+}
+
+// Certificates counts server certificates expiring within 14 days.
+type Certificates struct {
+	Expiring int `json:"expiring"`
+}

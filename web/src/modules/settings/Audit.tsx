@@ -11,10 +11,17 @@ type Event = {
 };
 export default function Audit() {
   const [events, setEvents] = useState<Event[]>([]),
+    [more, setMore] = useState(false),
     [error, setError] = useState("");
-  async function load() {
+  // Pages of 200, newest first; older pages continue from the last entry.
+  async function load(older = false) {
     try {
-      setEvents(await api<Event[]>("/audit"));
+      const last = events[events.length - 1];
+      const page = await api<Event[]>(
+        older && last ? "/audit?before=" + last.id : "/audit",
+      );
+      setEvents(older ? [...events, ...page] : page);
+      setMore(page.length === 200);
       setError("");
     } catch (e) {
       setError(message(e));
@@ -28,8 +35,8 @@ export default function Audit() {
       <SectionTitle
         eyebrow="ACCOUNTABILITY"
         title="Activity"
-        description="A record of who changed what. The latest 200 recorded events."
-        action={<button onClick={load}>Refresh activity</button>}
+        description="A record of who changed what, newest first."
+        action={<button onClick={() => void load()}>Refresh activity</button>}
       />
       <ErrorBox error={error} />
       <div className="table-wrap">
@@ -67,6 +74,12 @@ export default function Audit() {
           </Empty>
         )}
       </div>
+      {more && (
+        <div className="table-footer">
+          {events.length} events shown
+          <button onClick={() => void load(true)}>Load older activity</button>
+        </div>
+      )}
     </>
   );
 }

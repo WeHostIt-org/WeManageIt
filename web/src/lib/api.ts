@@ -164,6 +164,7 @@ export type Container = {
   Status: string;
   Ports: { PublicPort?: number; PrivatePort: number; Type: string }[];
   Labels: Record<string, string>;
+  Created?: number;
 };
 export type TerminalRequest = {
   environmentId: string;
@@ -184,6 +185,7 @@ export type Stack = {
   updated: string;
   version: number;
   configuration: StackConfiguration;
+  services?: { name: string; image: string; build?: boolean }[];
 };
 export type StackConfiguration = {
   source: string;
@@ -193,6 +195,74 @@ export type StackConfiguration = {
   bindings: Record<string, string>;
   arguments: Record<string, string[]>;
   ignoredServices: string[];
+};
+export type ResourceKind =
+  | "environment"
+  | "stack"
+  | "repository"
+  | "sync"
+  | "automation"
+  | "procedure"
+  | "action"
+  | "schedule"
+  | "registry"
+  | "webhook";
+export type ResourceLink = { title: string; url: string };
+export type ResourceDetails = {
+  description: string;
+  tags: string[];
+  links: ResourceLink[];
+};
+export type Resource = ResourceDetails & {
+  kind: ResourceKind;
+  id: string;
+  name: string;
+  context: string;
+};
+export type ResourcePage = {
+  items: Resource[];
+  total: number;
+  offset: number;
+  limit: number;
+  kinds: Partial<Record<ResourceKind, number>>;
+  tags: string[];
+};
+export type SearchResult = {
+  kind: ResourceKind | "service" | "container";
+  id: string;
+  name: string;
+  context: string;
+  detail?: string;
+  environmentId?: string;
+  stackId?: string;
+};
+export type Summary = {
+  environments: { total: number; docker: number; kubernetes: number };
+  servers: {
+    total: number;
+    online: number;
+    offline: number;
+    asleep: number;
+    revoked: number;
+  };
+  alerts: { open: number; critical: number };
+  executions?: {
+    running: number;
+    queued: number;
+    failed: number;
+    succeeded: number;
+  };
+  automation?: { total: number; failing: number; waiting: number };
+  schedules?: { enabled: number; failed: number };
+  certificates?: { expiring: number };
+  generatedAt: string;
+};
+export type ContainerPage = {
+  items: Container[];
+  total: number;
+  offset: number;
+  limit: number;
+  states: Record<string, number>;
 };
 export async function api<T = unknown>(
   path: string,

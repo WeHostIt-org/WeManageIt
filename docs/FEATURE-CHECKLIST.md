@@ -312,10 +312,27 @@ Implemented on 2026-10-06. See [CONNECTIONS.md](CONNECTIONS.md). WeManageIt-nati
 - [x] WMI-0612 — Remote Docker environments (through agents).
 - [x] WMI-0613 — Intermittently connected environments (async snapshots; executions wait for check-in).
 
+## Resource organization/UI — implementation complete
+
+Implemented on 2026-10-07. See [RESOURCES.md](RESOURCES.md). Go tests drive the full server against PostgreSQL and a fake TLS engine; browser checks cover search, details, paging, the summary and themes. Live acceptance at scale is tracked by RO-LIVE.
+
+- [x] WMI-0300 — Tags on every resource kind: environments (their existing tags), Compose stacks, Git repositories, Resource Syncs, GitOps automations, Procedures, Actions, schedules, registries and Git webhooks.
+- [x] WMI-0301 — Resource descriptions (Procedures and Actions keep their own).
+- [x] WMI-0302 — Quick links (up to 10 http/https links per resource).
+- [x] WMI-0303 — Global search in the top bar (`/` or Ctrl+K): pages, resources by name, description, tag or link, stack services and containers across environments.
+- [x] WMI-0304 — Search stack services by name or image, on the Compose stacks page and in global search.
+- [x] WMI-0305 — Server-side pagination: the resource catalog, containers and activity history (executions already had it).
+- [x] WMI-0306 — Server-side sorting for the resource catalog and containers.
+- [x] WMI-0307 — Dashboard status summary: servers, alerts, executions, GitOps automation, schedules and expiring certificates.
+- [x] WMI-0309 — Dark and high-contrast themes, following the system or chosen per browser, with checked contrast.
+- [x] WMI-0061 — Pagination for large container inventories.
+- [x] WMI-0062 — Server-side sorting for large installations.
+
 ## Deployment verification still required
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] RO-LIVE — Verify search, paging and the summary on installations with thousands of resources and containers across many real engines and slow agents, and review the themes with screen readers and Windows high-contrast mode.
 - [ ] CONN-LIVE — Verify async agents over real intermittent links, the Kubernetes agent image in real clusters (k3s, EKS, GKE, AKS) with rotating service account tokens, and kubeconfig files from managed providers.
 - [ ] GA-LIVE — Verify polling against GitHub, GitLab and self-hosted providers over long periods, real Compose redeploys and drift correction, change windows across daylight-saving changes, deferred webhooks, and several Core replicas.
 - [ ] IMG-LIVE — Verify image listing, layers, removal, pruning and update checks on real local-socket, TLS and agent engines, with multi-architecture images from Docker Hub and GHCR and large inventories.
@@ -380,8 +397,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 ### Docker resource management
 - [ ] WMI-0059 — View/manage Docker networks.
 - [ ] WMI-0060 — View/manage Docker volumes.
-- [ ] WMI-0061 — Add pagination for large container/resource inventories (container search is implemented).
-- [ ] WMI-0062 — Server-side sorting for large installations.
 
 ### Docker Swarm management
 - [ ] WMI-0063 — Connect multiple Docker Swarms.
@@ -537,17 +552,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 ### Database choices
 - [ ] WMI-0298 — MongoDB as the recommended native backend.
 - [ ] WMI-0299 — FerretDB backed by PostgreSQL for systems where current MongoDB is not suitable.
-
-### Resource organization/UI
-- [ ] WMI-0300 — Extend tags beyond servers/environments to other resource types.
-- [ ] WMI-0301 — Resource descriptions.
-- [ ] WMI-0302 — Quick links associated with resources.
-- [ ] WMI-0303 — Global/omni search.
-- [ ] WMI-0304 — Search stack services.
-- [ ] WMI-0305 — Pagination for very large installations.
-- [ ] WMI-0306 — Server-side sorting.
-- [ ] WMI-0307 — Dashboard health/status summaries.
-- [ ] WMI-0309 — Dark/high-contrast modern UI.
 
 ## Portainer — remaining features
 
