@@ -902,3 +902,540 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0675 — Business Edition licensing.
 - [ ] WMI-0676 — First three BE nodes currently available under Portainer's free three-node offering.
 - [ ] WMI-0677 — CE remains open-source and community-oriented. [Portainer](https://www.portainer.io/install?utm_source=chatgpt.com)
+
+## Windmill — comprehensive feature list
+
+Researched on 2026-10-08 from [Windmill](https://www.windmill.dev/), its [documentation](https://www.windmill.dev/docs) and [edition comparison](https://www.windmill.dev/pricing). This section is a source-product feature inventory for WMI planning, rather than an implementation audit: unchecked entries have not yet been reconciled against WMI's completed modules. Similar capabilities may already exist under earlier IDs. Existing completion records and IDs remain authoritative.
+
+**Edition and maturity key:** `EE` identifies features documented for Enterprise (cloud availability can differ); `Self-hosted` identifies deployment-specific capabilities. Unmarked entries are not a promise of availability in every plan. Community quotas and commercial entitlements vary; consult the linked edition comparison. Alpha, beta and legacy labels reflect the current documentation. Categories cover documented product capabilities rather than every third-party integration, API method or configuration field.
+
+### Platform and workspace organization
+
+- [ ] WMI-0678 — Unified workspace for scripts, flows, apps, agents and data pipelines.
+- [ ] WMI-0679 — Multiple workspaces with separate membership and configuration.
+- [ ] WMI-0680 — Workspace invitations and member administration.
+- [ ] WMI-0681 — Organize reusable items into folders with shared ownership.
+- [ ] WMI-0682 — Apply labels to scripts, flows, apps, resources, variables and triggers.
+- [ ] WMI-0683 — Search and navigate workspace items.
+- [ ] WMI-0684 — Restore deleted workspace items from a trashbin.
+- [ ] WMI-0685 — EE: search within workspace content.
+- [ ] WMI-0686 — EE: collaborative multiplayer editing in the Web IDE.
+
+Sources: [Windmill overview](https://www.windmill.dev/); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/roles_and_permissions); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/workspace_settings).
+
+### Script languages and execution targets
+
+- [ ] WMI-0687 — Execute TypeScript and JavaScript with Bun, Deno or Node.js.
+- [ ] WMI-0688 — Execute Python scripts.
+- [ ] WMI-0689 — Execute Go scripts.
+- [ ] WMI-0690 — Execute Rust scripts.
+- [ ] WMI-0691 — Execute PHP scripts.
+- [ ] WMI-0692 — Execute C# scripts.
+- [ ] WMI-0693 — Execute Java scripts.
+- [ ] WMI-0694 — Execute Ruby scripts.
+- [ ] WMI-0695 — Execute R scripts.
+- [ ] WMI-0696 — Execute Bash scripts.
+- [ ] WMI-0697 — Execute PowerShell scripts.
+- [ ] WMI-0698 — Execute Nushell scripts.
+- [ ] WMI-0699 — Run SQL against PostgreSQL, MySQL, BigQuery and Snowflake.
+- [ ] WMI-0700 — Use DuckDB for analytical SQL.
+- [ ] WMI-0701 — EE: native Microsoft SQL Server and Oracle SQL runtimes.
+- [ ] WMI-0702 — Run Ansible playbooks.
+- [ ] WMI-0703 — Run container images as script workloads.
+- [ ] WMI-0704 — Make REST and GraphQL requests.
+- [ ] WMI-0705 — Run Chromium-based browser automation from scripts.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/getting_started/scripts_quickstart); [Windmill documentation 2](https://www.windmill.dev/llms.txt); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/browser_automation).
+
+### Script editor, input forms and results
+
+- [ ] WMI-0706 — Browser-based script authoring and editing.
+- [ ] WMI-0707 — Infer runnable parameters from a script's main function.
+- [ ] WMI-0708 — Generate input forms automatically from script and flow schemas.
+- [ ] WMI-0709 — Customize input labels, descriptions, defaults and required fields.
+- [ ] WMI-0710 — Support typed and nested inputs through JSON Schema.
+- [ ] WMI-0711 — Select typed resources through generated input forms.
+- [ ] WMI-0712 — Preview and test scripts before deployment.
+- [ ] WMI-0713 — Save drafts separately from deployed scripts.
+- [ ] WMI-0714 — Render results as tables, images, HTML and other rich displays.
+- [ ] WMI-0715 — Reuse workspace scripts as flow steps and app backends.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/script_editor); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/auto_generated_uis); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/rich_display_rendering).
+
+### Dependencies and shared code
+
+- [ ] WMI-0716 — Infer and install dependencies from supported script imports.
+- [ ] WMI-0717 — Generate dependency lockfiles for deployed script versions.
+- [ ] WMI-0718 — Pin dependency versions for reproducible execution.
+- [ ] WMI-0719 — Cache installed dependencies on workers.
+- [ ] WMI-0720 — Manage shared dependency definitions at workspace level.
+- [ ] WMI-0721 — Import common logic from other workspace scripts.
+- [ ] WMI-0722 — Generate metadata and lockfiles during local development.
+- [ ] WMI-0723 — EE: install dependencies from private package registries.
+- [ ] WMI-0724 — EE: distribute dependency caches through S3.
+- [ ] WMI-0725 — EE: deploy bundled codebases.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/imports); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/workspace_dependencies); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/sharing_common_logic).
+
+### Visual workflow orchestration
+
+- [ ] WMI-0726 — Build workflows with a visual graph editor.
+- [ ] WMI-0727 — Combine steps written in different supported languages.
+- [ ] WMI-0728 — Pass flow inputs and previous step outputs into later steps.
+- [ ] WMI-0729 — Reuse nested flows as subflows.
+- [ ] WMI-0730 — Expand subflows for inspection and navigation.
+- [ ] WMI-0731 — Choose conditional branches.
+- [ ] WMI-0732 — Execute parallel branches.
+- [ ] WMI-0733 — Iterate steps with for loops.
+- [ ] WMI-0734 — Repeat steps with while loops.
+- [ ] WMI-0735 — Configure step retries.
+- [ ] WMI-0736 — Set individual step timeouts.
+- [ ] WMI-0737 — Handle failures through flow error handlers.
+- [ ] WMI-0738 — Stop or break execution conditionally.
+- [ ] WMI-0739 — Return a response early while subsequent steps continue asynchronously.
+- [ ] WMI-0740 — Suspend execution for timed delays.
+- [ ] WMI-0741 — Cache step results.
+- [ ] WMI-0742 — Mock steps with pinned results during testing.
+- [ ] WMI-0743 — Annotate workflows with Markdown sticky notes.
+- [ ] WMI-0744 — Group and collapse related steps.
+- [ ] WMI-0745 — Move, duplicate and delete multiple selected nodes.
+- [ ] WMI-0746 — Represent workflows in the serializable OpenFlow format.
+
+Sources: [Windmill documentation](https://www.windmill.dev/docs/flows/flow_editor).
+
+### Durable workflows as code
+
+- [ ] WMI-0747 — Author orchestration in TypeScript.
+- [ ] WMI-0748 — Author orchestration in Python.
+- [ ] WMI-0749 — Use checkpoint/replay orchestration for durable execution.
+- [ ] WMI-0750 — Call scripts and workflows from code-defined orchestration.
+- [ ] WMI-0751 — Compose parallel work from code.
+- [ ] WMI-0752 — Inspect code-defined workflow execution through Windmill runs.
+- [ ] WMI-0753 — Generate a live workflow diagram from orchestration code.
+- [ ] WMI-0754 — Suspend durable sleeps and waits without occupying a worker.
+
+Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/workflows_as_code).
+
+### Approvals and human interaction
+
+- [ ] WMI-0755 — Pause workflows until an external approval or resume event.
+- [ ] WMI-0756 — Resume or cancel waiting workflow execution.
+- [ ] WMI-0757 — Pass approval responses into subsequent steps.
+- [ ] WMI-0758 — EE: collect structured data with approval forms.
+- [ ] WMI-0759 — EE: display interactive prompts during execution.
+- [ ] WMI-0760 — EE: require approvers to authenticate.
+- [ ] WMI-0761 — EE: disallow self-approval.
+- [ ] WMI-0762 — EE: restrict approvals to specified groups.
+
+Sources: [Windmill documentation](https://www.windmill.dev/docs/flows/flow_approval).
+
+### Schedules and polling
+
+- [ ] WMI-0763 — Schedule scripts and flows with cron expressions.
+- [ ] WMI-0764 — Build schedules through a simplified visual interface.
+- [ ] WMI-0765 — Preview upcoming scheduled executions.
+- [ ] WMI-0766 — Configure primary and additional schedules for a runnable.
+- [ ] WMI-0767 — Set distinct arguments for each schedule.
+- [ ] WMI-0768 — Enable or disable individual schedules.
+- [ ] WMI-0769 — Queue one-time execution for a future date.
+- [ ] WMI-0770 — Poll external systems with scheduled trigger scripts.
+- [ ] WMI-0771 — Use validation scripts to dynamically skip scheduled runs.
+- [ ] WMI-0772 — Inspect past and future scheduled jobs.
+- [ ] WMI-0773 — EE: invoke schedule error handlers.
+- [ ] WMI-0774 — Invoke recovery handlers after scheduled failures recover.
+
+Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/scheduling).
+
+### Webhooks, HTTP APIs and streaming
+
+- [ ] WMI-0775 — Expose scripts and flows as callable HTTP endpoints.
+- [ ] WMI-0776 — Run webhooks asynchronously and return a job identifier.
+- [ ] WMI-0777 — Run webhooks synchronously and return the result.
+- [ ] WMI-0778 — Authenticate webhook calls with scoped tokens.
+- [ ] WMI-0779 — Define custom HTTP route paths and methods.
+- [ ] WMI-0780 — Map request payloads into runnable arguments.
+- [ ] WMI-0781 — Transform incoming requests with preprocessors.
+- [ ] WMI-0782 — Serve static content through HTTP routes.
+- [ ] WMI-0783 — Stream script output using server-sent events.
+- [ ] WMI-0784 — Stream flow progress and AI agent output to clients.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/webhooks); [Windmill documentation 2](https://www.windmill.dev/docs/triggers/http_routing); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/streaming).
+
+### Event and message triggers
+
+- [ ] WMI-0785 — Trigger execution from incoming email.
+- [ ] WMI-0786 — Trigger execution from WebSocket messages.
+- [ ] WMI-0787 — React to PostgreSQL inserts, updates and deletes through logical replication.
+- [ ] WMI-0788 — Self-hosted: consume MQTT messages.
+- [ ] WMI-0789 — EE: consume Kafka messages.
+- [ ] WMI-0790 — EE: consume NATS messages.
+- [ ] WMI-0791 — EE: consume AWS SQS messages.
+- [ ] WMI-0792 — EE: consume Google Cloud Pub/Sub messages.
+- [ ] WMI-0793 — EE: react to Azure Event Grid events.
+- [ ] WMI-0794 — Self-hosted: consume AMQP 0-9-1 / RabbitMQ messages.
+- [ ] WMI-0795 — Use native Nextcloud event integrations.
+- [ ] WMI-0796 — Use native Google Drive and Google Calendar event integrations.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/triggers); [Edition comparison](https://www.windmill.dev/pricing); [Windmill documentation 3](https://www.windmill.dev/docs/triggers/amqp_triggers).
+
+### Full-code internal applications
+
+- [ ] WMI-0797 — Build custom React frontends.
+- [ ] WMI-0798 — Build custom Svelte frontends.
+- [ ] WMI-0799 — Scaffold apps in the browser or CLI.
+- [ ] WMI-0800 — Edit app source in the browser.
+- [ ] WMI-0801 — Develop locally with hot reload.
+- [ ] WMI-0802 — Run app backend scripts on Windmill workers.
+- [ ] WMI-0803 — Call backends through generated typed frontend functions.
+- [ ] WMI-0804 — Bundle and serve deployed single-page applications.
+- [ ] WMI-0805 — Configure application execution policies.
+- [ ] WMI-0806 — Query permitted data tables from applications.
+- [ ] WMI-0807 — Configure custom application paths.
+- [ ] WMI-0808 — Publish applications with anonymous access when enabled.
+- [ ] WMI-0809 — Isolate browser-side app code from the viewer's Windmill session.
+- [ ] WMI-0810 — Style applications with custom CSS and frontend libraries.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/full_code_apps); [Windmill documentation 2](https://www.windmill.dev/docs/getting_started/full_code_apps_quickstart).
+
+### Low-code applications — legacy, still supported
+
+- [ ] WMI-0811 — Build internal interfaces with drag-and-drop components.
+- [ ] WMI-0812 — Move, resize and nest components in containers.
+- [ ] WMI-0813 — Connect component inputs to other component outputs.
+- [ ] WMI-0814 — Bind components to scripts and flows.
+- [ ] WMI-0815 — Run background queries on refresh or input changes.
+- [ ] WMI-0816 — Manage client-side state with frontend scripts.
+- [ ] WMI-0817 — Access user, workspace and URL context in apps.
+- [ ] WMI-0818 — Inspect component state and runnable outputs.
+- [ ] WMI-0819 — Style individual components.
+- [ ] WMI-0820 — EE: apply global app CSS.
+- [ ] WMI-0821 — EE: import custom React components.
+- [ ] WMI-0822 — EE: deliver scheduled PNG/PDF app reports.
+- [ ] WMI-0823 — EE: configure a workspace default app.
+
+Sources: [Windmill documentation](https://www.windmill.dev/docs/apps/app_editor).
+
+### AI-assisted development and sessions — beta where indicated
+
+- [ ] WMI-0824 — Generate and edit scripts with AI assistance.
+- [ ] WMI-0825 — Generate and edit workflows with AI assistance.
+- [ ] WMI-0826 — Generate and edit full-code applications with AI assistance.
+- [ ] WMI-0827 — Beta: pair an AI session with live previews.
+- [ ] WMI-0828 — Beta: bind sessions to a workspace or workspace fork.
+- [ ] WMI-0829 — Beta: maintain multiple sessions and switch between them.
+- [ ] WMI-0830 — Beta: test generated work through background preview jobs.
+- [ ] WMI-0831 — Beta: review AI-created drafts before deployment.
+- [ ] WMI-0832 — Attach images and text files to AI conversations.
+- [ ] WMI-0833 — Configure AI model providers and credentials.
+- [ ] WMI-0834 — Track AI usage and cost by user and model.
+- [ ] WMI-0835 — Provide workspace-specific tools, integrations and skills to AI.
+- [ ] WMI-0836 — Allow administrators to hide AI sessions for a workspace.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/ai_sessions); [Windmill overview](https://www.windmill.dev/).
+
+### AI agents and model tools
+
+- [ ] WMI-0837 — Add AI agent steps to workflows.
+- [ ] WMI-0838 — Select among supported hosted AI providers.
+- [ ] WMI-0839 — Use custom OpenAI-compatible model endpoints.
+- [ ] WMI-0840 — Configure system prompts and dynamic user messages.
+- [ ] WMI-0841 — Adjust reasoning effort for models that support it.
+- [ ] WMI-0842 — Expose inline, workspace and Hub scripts as agent tools.
+- [ ] WMI-0843 — Use nested agents as tools within the documented nesting limit.
+- [ ] WMI-0844 — Connect streamable HTTP MCP servers as tools.
+- [ ] WMI-0845 — Filter MCP tools by inclusion or exclusion.
+- [ ] WMI-0846 — Choose enabled tools dynamically per run.
+- [ ] WMI-0847 — Use provider-native web search where supported.
+- [ ] WMI-0848 — Require structured output using JSON Schema.
+- [ ] WMI-0849 — Maintain automatic or caller-supplied conversation memory.
+- [ ] WMI-0850 — Stream tokens and tool execution events.
+- [ ] WMI-0851 — Generate images on supported providers with configured storage.
+- [ ] WMI-0852 — Save reusable agent configurations.
+
+Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/ai_agents).
+
+### AI agent evaluations — beta
+
+- [ ] WMI-0853 — Attach evaluation datasets to reusable agents.
+- [ ] WMI-0854 — Maintain input cases and optional expected answers.
+- [ ] WMI-0855 — Score agent runs with AI judges.
+- [ ] WMI-0856 — Score agent runs with custom code.
+- [ ] WMI-0857 — Evaluate deployed agents or current editor changes.
+- [ ] WMI-0858 — Retain evaluation run history.
+- [ ] WMI-0859 — Compare evaluation runs after agent changes.
+- [ ] WMI-0860 — Inspect per-case tool calls, errors, duration and token metrics.
+
+Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/ai_agent_evals).
+
+### AI sandboxes and persistent agent state
+
+- [ ] WMI-0861 — Execute filesystem-based coding agents inside isolated jobs.
+- [ ] WMI-0862 — Use sandbox templates from script and flow editors.
+- [ ] WMI-0863 — Mount persistent volumes for agent memory and sessions.
+- [ ] WMI-0864 — Synchronize generated artifacts to object storage.
+- [ ] WMI-0865 — Run agent SDKs, command-line tools or custom agent code.
+- [ ] WMI-0866 — Reuse sandboxed agent steps within larger workflows.
+
+Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/ai_sandbox).
+
+### Data tables and database tooling
+
+- [ ] WMI-0867 — Configure workspace-scoped PostgreSQL-backed data tables.
+- [ ] WMI-0868 — Manage database credentials centrally.
+- [ ] WMI-0869 — Query data tables from scripts, flows and apps.
+- [ ] WMI-0870 — Use parameterized queries through client helpers.
+- [ ] WMI-0871 — Explore table schemas and data in Database Studio.
+- [ ] WMI-0872 — Edit rows through Database Studio.
+- [ ] WMI-0873 — Manage database schemas through the visual interface.
+- [ ] WMI-0874 — Organize tables with schemas and configurable search paths.
+- [ ] WMI-0875 — Track data-table reads and writes as assets.
+
+Sources: [Windmill documentation](https://www.windmill.dev/platform/datatables).
+
+### Data pipelines and asset orchestration — alpha
+
+- [ ] WMI-0876 — Build pipelines from annotated scripts in a folder.
+- [ ] WMI-0877 — Infer execution dependencies from asset reads and writes.
+- [ ] WMI-0878 — Trigger downstream consumers when assets are produced.
+- [ ] WMI-0879 — Visualize scripts, datasets and lineage as a pipeline graph.
+- [ ] WMI-0880 — Run pipeline steps in supported script languages.
+- [ ] WMI-0881 — Transform datasets with DuckDB.
+- [ ] WMI-0882 — Materialize DuckLake tables with replace, merge or append behavior.
+- [ ] WMI-0883 — Capture materialization snapshots and row counts.
+- [ ] WMI-0884 — Query earlier table snapshots and roll back data versions.
+- [ ] WMI-0885 — Track historical row versions with SCD2.
+- [ ] WMI-0886 — Infer column-level lineage from SQL.
+- [ ] WMI-0887 — Validate data with uniqueness, null, value and relationship tests.
+- [ ] WMI-0888 — Capture schemas and validate consumer contracts.
+- [ ] WMI-0889 — Partition pipelines by time or key.
+- [ ] WMI-0890 — EE: backfill ranges of partitions.
+- [ ] WMI-0891 — Share reusable DuckDB macro libraries.
+- [ ] WMI-0892 — Declare canonical measures and dimensions.
+- [ ] WMI-0893 — Display asset freshness.
+- [ ] WMI-0894 — EE: automatically refresh stale pipeline assets.
+- [ ] WMI-0895 — EE: roll back materializations when publication data tests fail.
+
+Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/pipelines).
+
+### dbt and external data processing
+
+- [ ] WMI-0896 — Import existing dbt projects for execution on workers.
+- [ ] WMI-0897 — Track dbt models and their lineage.
+- [ ] WMI-0898 — Refresh a dbt project's model graph from the editor.
+- [ ] WMI-0899 — Connect external SQL databases and warehouses through resources.
+- [ ] WMI-0900 — Use external NoSQL and key-value stores from scripts.
+- [ ] WMI-0901 — EE: stream native SQL results to S3.
+- [ ] WMI-0902 — EE: pass S3 files into native SQL scripts.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/getting_started/scripts_quickstart/dbt); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/sql_to_s3_streaming); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/persistent_storage/structured_databases); [Windmill documentation 4](https://www.windmill.dev/docs/core_concepts/persistent_storage/key_value_stores).
+
+### Object storage, files and volumes
+
+- [ ] WMI-0903 — Configure workspace object storage.
+- [ ] WMI-0904 — Store large files in Amazon S3.
+- [ ] WMI-0905 — Use S3-compatible stores such as R2 and MinIO.
+- [ ] WMI-0906 — Use Azure Blob Storage.
+- [ ] WMI-0907 — Use Google Cloud Storage.
+- [ ] WMI-0908 — Pass file references between scripts, workflows and apps.
+- [ ] WMI-0909 — Handle binary inputs and outputs.
+- [ ] WMI-0910 — Persist files between jobs with named volumes.
+- [ ] WMI-0911 — Track stored objects as assets.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/persistent_storage/large_data_files); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/files_binary_data); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/volumes).
+
+### Resources, integrations and secrets
+
+- [ ] WMI-0912 — Define reusable typed connection resources.
+- [ ] WMI-0913 — Describe custom resource types with JSON Schema.
+- [ ] WMI-0914 — Reuse integration credentials across scripts, flows and apps.
+- [ ] WMI-0915 — Import resource types and integration scripts from Windmill Hub.
+- [ ] WMI-0916 — Store reusable workspace variables.
+- [ ] WMI-0917 — Store encrypted secret variables.
+- [ ] WMI-0918 — Apply access permissions to variables and resources.
+- [ ] WMI-0919 — Resolve resources and secrets through client libraries.
+- [ ] WMI-0920 — Mask supported secret values in persisted job logs.
+- [ ] WMI-0921 — Configure and rotate workspace encryption keys.
+- [ ] WMI-0922 — EE: use HashiCorp Vault as an external secret backend.
+- [ ] WMI-0923 — EE: use Azure Key Vault as an external secret backend.
+- [ ] WMI-0924 — EE: use AWS Secrets Manager as an external secret backend.
+- [ ] WMI-0925 — Self-hosted EE: authenticate to RDS/Aurora using AWS IAM.
+- [ ] WMI-0926 — Self-hosted EE: authenticate to Azure PostgreSQL/MS SQL using Entra ID.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/resources_and_types); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/variables_and_secrets); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/workspace_secret_encryption).
+
+### Identity, permissions and application access
+
+- [ ] WMI-0927 — Manage instance superadmin and devops roles.
+- [ ] WMI-0928 — Manage workspace admin, developer and operator roles.
+- [ ] WMI-0929 — Grant permissions through users and groups.
+- [ ] WMI-0930 — Apply granular folder and item permissions.
+- [ ] WMI-0931 — Separate permission to run an item from permission to edit it.
+- [ ] WMI-0932 — Authenticate users through supported OAuth/SSO providers.
+- [ ] WMI-0933 — Create API tokens with restricted scopes.
+- [ ] WMI-0934 — EE: configure custom OAuth providers.
+- [ ] WMI-0935 — EE: authenticate with SAML.
+- [ ] WMI-0936 — EE: provision users and synchronize groups through SCIM.
+- [ ] WMI-0937 — EE: assign instance roles through instance groups.
+- [ ] WMI-0938 — EE: create workspace service accounts.
+- [ ] WMI-0939 — EE: authenticate external callers with signed JWTs.
+- [ ] WMI-0940 — Support identity-provider-authenticated guest application users.
+- [ ] WMI-0941 — EE: use OpenID Connect for supported workload authentication.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/roles_and_permissions); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/setup_oauth); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/saml_and_scim); [Windmill documentation 4](https://www.windmill.dev/docs/core_concepts/user_tokens); [Windmill documentation 5](https://www.windmill.dev/docs/advanced/external_auth_with_jwt); [Windmill documentation 6](https://www.windmill.dev/docs/core_concepts/oidc).
+
+### Versioning, Git sync and environment promotion
+
+- [ ] WMI-0942 — Retain deployment versions and messages.
+- [ ] WMI-0943 — Inspect differences between versions.
+- [ ] WMI-0944 — Redeploy an earlier version.
+- [ ] WMI-0945 — Track resource value changes with version history.
+- [ ] WMI-0946 — Synchronize workspace items with Git repositories.
+- [ ] WMI-0947 — Commit deployed changes back to Git.
+- [ ] WMI-0948 — Deploy repository changes through polling or webhooks.
+- [ ] WMI-0949 — Self-hosted: fork workspaces for isolated development.
+- [ ] WMI-0950 — Review and merge changes from workspace forks.
+- [ ] WMI-0951 — EE: promote selected items through staging and production in the UI.
+- [ ] WMI-0952 — EE: promote across Windmill instances.
+- [ ] WMI-0953 — EE: select the execution identity when promoting across workspaces.
+- [ ] WMI-0954 — EE: integrate through a GitHub App.
+- [ ] WMI-0955 — EE: use managed GitLab project access tokens.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/git_sync); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/versioning); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/workspace_forks); [Windmill documentation 4](https://www.windmill.dev/docs/core_concepts/staging_prod).
+
+### Deployment governance and CI
+
+- [ ] WMI-0956 — Associate CI test scripts with deployed items.
+- [ ] WMI-0957 — Automatically trigger CI checks on deployment.
+- [ ] WMI-0958 — Inspect CI results before promotion.
+- [ ] WMI-0959 — Self-hosted: pair a development workspace with production.
+- [ ] WMI-0960 — EE: protect production against direct changes.
+- [ ] WMI-0961 — EE: apply deployment protection rulesets.
+- [ ] WMI-0962 — Review deployment changes before approving promotion.
+- [ ] WMI-0963 — EE: restrict workspace forking.
+- [ ] WMI-0964 — EE: restrict anonymous and guest app publication.
+- [ ] WMI-0965 — EE: restrict public sharing of run links.
+- [ ] WMI-0966 — EE: allow designated users or groups to bypass protection rules.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/protection_rulesets); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/ci_tests); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/dev_workspaces).
+
+### CLI, local development, API and MCP
+
+- [ ] WMI-0967 — Manage workspace items with the Windmill CLI.
+- [ ] WMI-0968 — Pull and push workspace definitions.
+- [ ] WMI-0969 — Run scripts and flows from the command line.
+- [ ] WMI-0970 — Inspect and debug jobs from the CLI.
+- [ ] WMI-0971 — Validate Windmill YAML with CLI linting.
+- [ ] WMI-0972 — Manage environment-specific resource and variable definitions.
+- [ ] WMI-0973 — Develop scripts locally with editor tooling.
+- [ ] WMI-0974 — Use the Windmill VS Code extension.
+- [ ] WMI-0975 — Call the platform through its documented REST/OpenAPI interface.
+- [ ] WMI-0976 — Use TypeScript, Python and Rust client libraries.
+- [ ] WMI-0977 — Expose scripts and flows to external AI clients through MCP.
+- [ ] WMI-0978 — Use MCP to develop and manage workspace items from compatible AI tools.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/cli); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/local_development); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/mcp).
+
+### Job execution and runtime controls
+
+- [ ] WMI-0979 — Queue and execute jobs independently of browser sessions.
+- [ ] WMI-0980 — Persist job state, arguments, results and logs.
+- [ ] WMI-0981 — Cancel job execution.
+- [ ] WMI-0982 — Route scripts, flows and steps to tagged worker queues.
+- [ ] WMI-0983 — Configure execution timeouts.
+- [ ] WMI-0984 — Expose progress updates from running code.
+- [ ] WMI-0985 — EE: limit concurrent execution.
+- [ ] WMI-0986 — EE: debounce redundant pending jobs.
+- [ ] WMI-0987 — Self-hosted EE: prioritize workflow steps.
+- [ ] WMI-0988 — EE: restart deployed flows from selected nodes and versions.
+- [ ] WMI-0989 — EE: delete selected step arguments, logs and results after use.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/jobs); [Windmill documentation 2](https://www.windmill.dev/docs/flows/flow_editor); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/worker_groups).
+
+### Workers, scaling and remote execution
+
+- [ ] WMI-0990 — Scale execution horizontally with additional workers.
+- [ ] WMI-0991 — Separate worker pools by workload and available hardware.
+- [ ] WMI-0992 — Route jobs to GPU or high-memory machines.
+- [ ] WMI-0993 — Customize worker images with required binaries.
+- [ ] WMI-0994 — EE: manage worker groups and tags through the UI.
+- [ ] WMI-0995 — EE: configure worker initialization and periodic scripts.
+- [ ] WMI-0996 — EE: dedicate workers to specific scripts for higher throughput.
+- [ ] WMI-0997 — Self-hosted EE: automatically scale workers.
+- [ ] WMI-0998 — EE: use agent workers for remote execution.
+- [ ] WMI-0999 — Self-hosted EE: run native Windows workers.
+- [ ] WMI-1000 — EE: execute scripts through configured SSH hosts.
+- [ ] WMI-1001 — Open an interactive shell on worker hosts for debugging.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/worker_groups); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/scaling); [Windmill documentation 3](https://www.windmill.dev/docs/misc/windows_workers); [Windmill documentation 4](https://www.windmill.dev/docs/advanced/ssh_execution).
+
+### Run history and operational visibility
+
+- [ ] WMI-1002 — Browse queued, running, completed and future jobs.
+- [ ] WMI-1003 — Filter run history by status, runnable and time.
+- [ ] WMI-1004 — Inspect each run's input, output and failure details.
+- [ ] WMI-1005 — View execution logs.
+- [ ] WMI-1006 — Inspect workflow steps and execution timing.
+- [ ] WMI-1007 — Review job duration and memory usage.
+- [ ] WMI-1008 — Mark failed runs as resolved.
+- [ ] WMI-1009 — Inspect server and worker service logs in the UI.
+- [ ] WMI-1010 — EE: search job and service-log content.
+- [ ] WMI-1011 — EE: retain run details beyond Community retention limits.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/monitor_past_and_future_runs); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/service_logs); [Windmill documentation 3](https://www.windmill.dev/docs/misc/full_text_search).
+
+### Metrics, tracing, error handling and alerts
+
+- [ ] WMI-1012 — EE: monitor queue delay and worker concurrency.
+- [ ] WMI-1013 — EE: expose Prometheus metrics.
+- [ ] WMI-1014 — EE: trace outbound HTTP requests.
+- [ ] WMI-1015 — EE: export traces and logs through OpenTelemetry.
+- [ ] WMI-1016 — EE: archive service logs in S3.
+- [ ] WMI-1017 — EE: configure workspace-wide error handlers.
+- [ ] WMI-1018 — Send failure notifications through configured Slack, Teams or email integrations.
+- [ ] WMI-1019 — EE: report critical instance and worker failures.
+- [ ] WMI-1020 — EE: send instance events to a configured webhook.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/guides/otel); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/error_handling); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/critical_alerts).
+
+### Audit, isolation and security controls
+
+- [ ] WMI-1021 — EE: record user and administrative actions in audit logs.
+- [ ] WMI-1022 — EE: filter and inspect audit events.
+- [ ] WMI-1023 — EE: export audit events through service logging.
+- [ ] WMI-1024 — Isolate script execution with supported process sandboxing.
+- [ ] WMI-1025 — Configure sandbox filesystem and network access.
+- [ ] WMI-1026 — Run workloads inside configured container sandboxes.
+- [ ] WMI-1027 — Keep workers and connected systems within private infrastructure.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/audit_logs); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/security_isolation); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/ai_sandbox).
+
+### Hosting and infrastructure administration
+
+- [ ] WMI-1028 — Use the managed Windmill Cloud service.
+- [ ] WMI-1029 — Self-host with Docker Compose.
+- [ ] WMI-1030 — Deploy on Kubernetes using Helm.
+- [ ] WMI-1031 — Deploy on AWS container infrastructure such as Fargate.
+- [ ] WMI-1032 — Operate separate server and worker processes.
+- [ ] WMI-1033 — Use PostgreSQL for platform state and the execution queue.
+- [ ] WMI-1034 — Scale server replicas independently of workers.
+- [ ] WMI-1035 — Configure high availability with PostgreSQL replication and failover.
+- [ ] WMI-1036 — Manage instance settings as a superadmin.
+- [ ] WMI-1037 — Declare instance and worker configuration as YAML.
+- [ ] WMI-1038 — Apply infrastructure configuration through the CLI.
+- [ ] WMI-1039 — Manage declarative configuration with a Kubernetes operator.
+- [ ] WMI-1040 — Back up platform state through PostgreSQL backup tooling.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/self_host); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/infrastructure_as_code); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/high_availability).
+
+### Hub, branding and commercial offerings
+
+- [ ] WMI-1041 — Discover reusable community scripts, flows, apps and resource types.
+- [ ] WMI-1042 — Publish reusable components to Windmill Hub.
+- [ ] WMI-1043 — EE: operate a private Hub for approved internal components.
+- [ ] WMI-1044 — EE: white-label Windmill, subject to the commercial offering.
+- [ ] WMI-1045 — Use the open-source Community edition for self-hosting.
+- [ ] WMI-1046 — License Enterprise capabilities for self-hosted deployments.
+- [ ] WMI-1047 — Obtain Enterprise onboarding and priority support.
+- [ ] WMI-1048 — Access Windmill's SOC 2 Type II report through its commercial offering.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_hub); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/private_hub); [Edition comparison](https://www.windmill.dev/pricing).
