@@ -16,6 +16,7 @@ export type ContainerInput = {
   restart: string;
   network: string;
   env: string[] | null;
+  bindings?: Record<string, string>;
   command: string[] | null;
   labels: Record<string, string> | null;
   ports: Port[] | null;
@@ -64,6 +65,26 @@ export default function ContainerEditor({
       }
       labels[key] = line.slice(index + 1);
     }
+
+    const bindings: Record<string, string> = Object.create(null);
+    for (const line of lines("bindings")) {
+      const parts = line.split("=");
+      if (
+        parts.length !== 2 ||
+        !parts.every((part) =>
+          /^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(part.trim()),
+        )
+      ) {
+        setError("Shared bindings must use ENV_KEY=SHARED_NAME, one per line.");
+        return;
+      }
+      const [key, name] = parts.map((part) => part.trim());
+      if (Object.hasOwn(bindings, key)) {
+        setError("Each shared binding environment key must be unique.");
+        return;
+      }
+      bindings[key] = name;
+    }
     const command = lines("command");
     const input: ContainerInput = {
       name: String(form.get("name")),
@@ -71,6 +92,7 @@ export default function ContainerEditor({
       restart: String(form.get("restart")),
       network: String(form.get("network")).trim(),
       env: lines("env"),
+      bindings,
       command,
       labels,
       ports,
@@ -377,6 +399,20 @@ export default function ContainerEditor({
               name="env"
               rows={3}
               defaultValue={initial?.env?.join("\n") ?? ""}
+              spellCheck={false}
+            />
+          </Field>
+          <Field
+            label="Shared value bindings"
+            hint="One ENV_KEY=SHARED_NAME per line. Manage values in Shared configuration. Bindings override literal environment values; removing a binding removes its injected value. Redeploy to apply rotations."
+          >
+            <textarea
+              name="bindings"
+              rows={3}
+              placeholder="DATABASE_PASSWORD=PRODUCTION_DB_PASSWORD"
+              defaultValue={Object.entries(initial?.bindings ?? {})
+                .map(([key, name]) => key + "=" + name)
+                .join("\n")}
               spellCheck={false}
             />
           </Field>

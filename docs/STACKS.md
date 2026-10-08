@@ -18,7 +18,7 @@ Stack `.env` contents accept one `KEY=value` assignment per line, with blank lin
 
 Bind an environment name to a shared value using `PASSWORD=PRODUCTION_DB_PASSWORD`, then use `${PASSWORD}` in the Compose YAML. Bound values override matching stack `.env` values and are snapshotted when a direct job or Procedure is submitted. Updating or deleting a shared value does not modify accepted jobs. Deleting a referenced value rejects future submissions until the binding is fixed. Compose/Docker/process-control environment names are reserved, so bindings and `.env` contents cannot override the selected endpoint, project, credential directory or Compose file list.
 
-Secret protection here is storage and API access control, not complete output redaction. Compose validation/errors and workload configuration can contain secret values. Execution output is encrypted and administrator-only under the existing Jobs policy. This module provides Compose bindings, not the separate broader variable/secret integrations for builds, container definitions or a CLI.
+Bound values are masked in execution output and errors, including matches split across writes. Transformed values and workload logs are not covered; Docker inspection and runtime configuration can still expose environment secrets. Execution output remains encrypted and administrator-only. The same store now supports central management, standalone container bindings and host-file Compose builds; see [Shared configuration](SHARED-CONFIGURATION.md).
 
 ## CLI options and service operations
 

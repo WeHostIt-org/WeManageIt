@@ -13,6 +13,7 @@ import (
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 )
 
 type Module struct {
@@ -228,17 +229,18 @@ func (m *Module) inspect(w http.ResponseWriter, r *http.Request) {
 }
 
 type CreateInput struct {
-	Labels  map[string]string `json:"labels"`
-	Start   bool              `json:"start"`
-	Pull    bool              `json:"pull"`
-	Name    string            `json:"name"`
-	Image   string            `json:"image"`
-	Env     []string          `json:"env"`
-	Ports   []Port            `json:"ports"`
-	Mounts  []Mount           `json:"mounts"`
-	Restart string            `json:"restart"`
-	Command []string          `json:"command"`
-	Network string            `json:"network"`
+	Bindings map[string]string `json:"bindings,omitempty"`
+	Labels   map[string]string `json:"labels"`
+	Start    bool              `json:"start"`
+	Pull     bool              `json:"pull"`
+	Name     string            `json:"name"`
+	Image    string            `json:"image"`
+	Env      []string          `json:"env"`
+	Ports    []Port            `json:"ports"`
+	Mounts   []Mount           `json:"mounts"`
+	Restart  string            `json:"restart"`
+	Command  []string          `json:"command"`
+	Network  string            `json:"network"`
 }
 type Port struct {
 	Host      int    `json:"host"`
@@ -254,6 +256,9 @@ type Mount struct {
 }
 
 func BuildConfig(in CreateInput) (map[string]any, error) {
+	if err := sharedvalues.Validate(in.Bindings); err != nil {
+		return nil, err
+	}
 	if !regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$`).MatchString(in.Name) {
 		return nil, &validationError{"Use a container name with letters, numbers, dots, underscores or hyphens"}
 	}
@@ -312,9 +317,13 @@ func BuildConfig(in CreateInput) (map[string]any, error) {
 		if k == "" || strings.ContainsRune(k+v, 0) || strings.HasPrefix(k, "com.docker.compose.") || strings.HasPrefix(k, "com.docker.swarm.") {
 			return nil, &validationError{"Invalid or orchestration-owned label"}
 		}
-		if k != "io.wemanageit.managed" {
+		if k != "io.wemanageit.managed" && k != bindingsLabel {
 			labels[k] = v
 		}
+	}
+	if len(in.Bindings) > 0 {
+		raw, _ := json.Marshal(in.Bindings)
+		labels[bindingsLabel] = string(raw)
 	}
 	for _, arg := range in.Command {
 		if strings.ContainsRune(arg, 0) {

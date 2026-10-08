@@ -87,6 +87,7 @@
         "restart": { "enum": ["no", "always", "unless-stopped", "on-failure"], "default": "unless-stopped" },
         "network": { "type": "string", "description": "One network name. Host and container networking are not supported." },
         "env": { "type": "array", "items": { "type": "string", "pattern": "^[^=\\s]+=" }, "description": "KEY=value entries." },
+        "bindings": { "type": "object", "maxProperties": 64, "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$" }, "additionalProperties": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$" }, "description": "Environment keys mapped to shared value names. Resolved at apply time; plans retain only references." },
         "command": { "type": "array", "items": { "type": "string" } },
         "labels": { "type": "object", "additionalProperties": { "type": "string" } },
         "ports": {

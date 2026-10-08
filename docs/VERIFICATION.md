@@ -430,3 +430,13 @@ WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, p
   - managed-provider kubeconfigs.
 
   These are tracked as CONN-LIVE.
+
+## Shared configuration variables and secrets — 2026-10-08
+
+- PostgreSQL-backed tests verify the shared API and legacy store, hidden secrets, visible variables, role restrictions, stale writes, literal overrides, duplicate references, encrypted queued container snapshots and missing-reference rejection after deletion.
+- Container tests verify reference-only edit forms and labels, multiline secret handling, binding removal and replacement with rotated values. GitOps parsing retains references and rejects invalid bindings.
+- Output tests cover every two-write split of an overlapping secret, concurrent writers, partial trailing values and masked errors preserving error identity. An agent Compose build fixture receives resolved values and `--build` while its output/errors are masked.
+- `go test -p 1 ./...` with PostgreSQL and `go vet ./...` passed. The first concurrent full run hit timing failures in the existing jobs dispatcher and terminal resize tests; both packages passed in isolation and in the serialized full run.
+- TypeScript checking and the Vite production build passed. OpenAPI validation passed for 183 operations; generated TypeScript/Rust clients were refreshed and freshness tests passed. Theme checks passed.
+- `web/tests/stacks.mjs` passed against a fresh PostgreSQL workspace and TLS Docker fixture with execution paused: central variable/secret management, hidden secret reads, compatible Compose modal, Compose file/environment workflows, container binding submission, reload persistence and mobile overflow. Desktop and 390px mobile screenshots were visually reviewed.
+- Real Linux engine/agent deployment and BuildKit secret consumption remain **SV-LIVE**. The build example uses the existing host-file Compose build path; no standalone Build resource or automatic rotation rollout is claimed.

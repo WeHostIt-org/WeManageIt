@@ -125,7 +125,11 @@ const engine = https.createServer({ key, cert: certificate }, (req, res) => {
       }),
     );
   else if (route.endsWith("/containers/json"))
-    res.end(JSON.stringify(containers));
+    res.end(
+      JSON.stringify(
+        containers.map((container) => ({ ...container, Ports: [] })),
+      ),
+    );
   else {
     res.writeHead(404);
     res.end("{}");
@@ -158,10 +162,7 @@ try {
   });
   await page.reload();
   await navigation()
-    .getByRole("button", { name: "Compose stacks", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Shared values", exact: true })
+    .getByRole("button", { name: "Shared configuration", exact: true })
     .click();
   await page
     .getByLabel("Shared value name", { exact: true })
@@ -183,6 +184,25 @@ try {
       "browser-shared-secret",
     ),
   );
+  await page.getByRole("button", { name: "New value", exact: true }).click();
+  await page
+    .getByLabel("Shared value name", { exact: true })
+    .fill("APP_REGION");
+  await page.getByLabel("Value type", { exact: true }).selectOption("variable");
+  await page.getByLabel("Shared value", { exact: true }).fill("ca-central");
+  await page
+    .getByRole("button", { name: "Save shared value", exact: true })
+    .click();
+  await expect(page.getByText("ca-central", { exact: true })).toBeVisible();
+  await navigation()
+    .getByRole("button", { name: "Compose stacks", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Shared values", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Edit APP_REGION", exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Close dialog", exact: true }).click();
   await page.getByLabel("Project name", { exact: true }).fill("app");
   await page.getByLabel("Upload Compose files", { exact: true }).setInputFiles([
@@ -286,12 +306,58 @@ try {
       path: path.join(process.env.WMI_SCREENSHOT_DIR, "compose-stacks.png"),
       fullPage: true,
     });
-    await page
-      .locator(".stack-services")
-      .screenshot({
-        path: path.join(process.env.WMI_SCREENSHOT_DIR, "compose-services.png"),
-      });
+    await page.locator(".stack-services").screenshot({
+      path: path.join(process.env.WMI_SCREENSHOT_DIR, "compose-services.png"),
+    });
   }
+
+  await navigation()
+    .getByRole("button", { name: "Containers", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Create container", exact: true })
+    .click();
+  const editor = page.getByRole("dialog");
+  await editor.getByLabel("Name", { exact: true }).fill("shared-app");
+  await editor.getByLabel("Image", { exact: true }).fill("nginx:alpine");
+  await editor
+    .getByLabel("Shared value bindings", { exact: true })
+    .fill("PASSWORD=PRODUCTION_DB_PASSWORD\nREGION=APP_REGION");
+  const created = page.waitForResponse(
+    (r) =>
+      r.request().method() === "POST" &&
+      /\/containers$/.test(new URL(r.url()).pathname),
+  );
+  await editor
+    .getByRole("button", { name: "Create container", exact: true })
+    .click();
+  const response = await created;
+  assert.equal(response.status(), 202);
+  assert.deepEqual(response.request().postDataJSON().bindings, {
+    PASSWORD: "PRODUCTION_DB_PASSWORD",
+    REGION: "APP_REGION",
+  });
+  const containerJob = await response.json();
+  await page.getByRole("dialog").waitFor();
+  await page.getByRole("button", { name: "Close dialog", exact: true }).click();
+  await api(`/jobs/${containerJob.id}/cancel`, "POST");
+  await navigation()
+    .getByRole("button", { name: "Shared configuration", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", {
+      name: "Edit PRODUCTION_DB_PASSWORD",
+      exact: true,
+    }),
+  ).toBeVisible();
+  if (process.env.WMI_SCREENSHOT_DIR)
+    await page.screenshot({
+      path: path.join(
+        process.env.WMI_SCREENSHOT_DIR,
+        "shared-configuration.png",
+      ),
+      fullPage: true,
+    });
   await page.setViewportSize({ width: 390, height: 844 });
   await page
     .getByRole("button", { name: "Open navigation", exact: true })
@@ -311,14 +377,22 @@ try {
     await page.screenshot({
       path: path.join(
         process.env.WMI_SCREENSHOT_DIR,
-        "compose-stacks-mobile.png",
+        "shared-configuration-mobile.png",
       ),
       fullPage: true,
     });
   assert.deepEqual(errors, []);
   console.log(
-    "Compose browser checks passed: shared secrets, upload, overrides, env/bindings, service health, service deployment, import, host restrictions, reload and mobile.",
+    "Compose browser checks passed: central shared configuration, hidden secrets, container bindings, upload, overrides, env/bindings, service health, service deployment, import, host restrictions, reload and mobile.",
   );
+} catch (error) {
+  console.error("Browser page errors:", errors);
+  if (process.env.WMI_SCREENSHOT_DIR)
+    await page.screenshot({
+      path: path.join(process.env.WMI_SCREENSHOT_DIR, "stacks-failure.png"),
+      fullPage: true,
+    });
+  throw error;
 } finally {
   await browser.close();
   server?.kill();

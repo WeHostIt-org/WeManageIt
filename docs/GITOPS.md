@@ -126,3 +126,7 @@ Still to verify in your deployment:
 2. Apply a stack and a deployment to a disposable Docker host and an agent-managed server with `after` between them; confirm order, services, volumes and the retained backup container.
 3. Push a change after reviewing a plan and confirm the reviewed commit is what deploys. Edit a stack in the UI after review and confirm apply refuses.
 4. Enable pruning, remove a declaration, and confirm only the configuration is forgotten.
+
+### Shared deployment configuration
+
+Deployment declarations accept `bindings = { ENV_KEY = "SHARED_NAME" }`. Plans and exports retain names; apply resolves values when the deployment step executes. Shared-value rotation alone does not trigger an unchanged declaration. See [Shared configuration](SHARED-CONFIGURATION.md).

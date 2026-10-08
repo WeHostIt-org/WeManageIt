@@ -777,6 +777,37 @@ impl Client {
         self.call("GET", &crate::path("/api/environments/{id}/compose-projects", &[("id", id)]), query, None).await
     }
 
+    /// List shared configuration values.
+    ///
+    /// Secret values are never returned.
+    ///
+    /// `GET /api/shared-values` · requires administrator.
+    pub async fn list_shared_configuration_values(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/shared-values", query, None).await
+    }
+
+    /// Save shared configuration value.
+    ///
+    /// Versioned create/update. Omit value to retain an existing secret.
+    ///
+    /// `PUT /api/shared-values/{name}` · requires administrator.
+    ///
+    /// Body schema: `StackValueInput` in the OpenAPI contract.
+    pub async fn save_shared_configuration_value<B: Serialize + ?Sized>(&self, name: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/shared-values/{name}", &[("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete shared configuration value.
+    ///
+    /// Future deployments referencing a deleted value fail.
+    ///
+    /// `DELETE /api/shared-values/{name}` · requires administrator.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    pub async fn delete_shared_configuration_value<B: Serialize + ?Sized>(&self, name: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/shared-values/{name}", &[("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List shared stack values.
     ///
     /// Secret values are never returned.
