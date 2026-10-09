@@ -12,7 +12,7 @@ services:
     image: registry.wehostit.org/wehostit_staff/wemanageit/server:latest
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:9387:8080"
     environment:
       DATABASE_HOST: db:5432
       DATABASE_PASSWORD_FILE: /run/secrets/db_password
