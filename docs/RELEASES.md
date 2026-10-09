@@ -52,13 +52,15 @@ To decide the bump yourself, run a pipeline on the default branch with the CI/CD
 
 ## Using the images
 
-Core with Docker Compose: set `WEMANAGEIT_IMAGE` to the server image, then run:
+The registry (`registry.wehostit.org`) is private: log in with a personal access or deploy token that has `read_registry` before pulling.
+
+Core with Docker Compose: `compose.yaml` runs the server image (`registry.wehostit.org/wehostit_staff/wemanageit/server:1` by default) and PostgreSQL:
 
 ```sh
-export WEMANAGEIT_IMAGE=registry.example.org/group/wemanageit/server:1
+docker login registry.wehostit.org
 docker compose pull app && docker compose up -d
 ```
 
-Without `WEMANAGEIT_IMAGE`, `compose.yaml` builds the image from the checkout as before. For an agent on a Docker host, see `deploy/agent-compose.yaml`. For Kubernetes, see `deploy/kubernetes-agent.yaml`.
+Set `WEMANAGEIT_IMAGE` to pin another tag, or to an image built from the checkout (`docker build -t wemanageit-server:local .`). For an agent on a Docker host, see `compose.agent.yaml` (`WEMANAGEIT_AGENT_IMAGE` overrides its image). For Kubernetes, see `deploy/kubernetes-agent.yaml`.
 
 Upgrading is pulling a newer tag and recreating the container; database changes are applied when the server starts. Back up the database and the `/data` volume before a major upgrade.

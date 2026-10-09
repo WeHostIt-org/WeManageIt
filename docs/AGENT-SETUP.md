@@ -4,7 +4,7 @@ The **Servers** screen manages Linux hosts that connect outbound to Core over HT
 
 ## Docker container
 
-The release pipeline publishes an agent image (`<registry>/<project>/agent:<version>`, see [Releases](RELEASES.md)) with the docker CLI, Compose, Buildx and a shell, so stacks, builds and checkouts work from the container. Use the same version as Core. Steps 1 and 3 below still apply. Then copy `deploy/agent-compose.yaml` to the host, set the image, Core address and server name, put the onboarding key in `./secrets/enrollment.key`, and run `docker compose up -d`.
+The release pipeline publishes an agent image (`<registry>/<project>/agent:<version>`, see [Releases](RELEASES.md)) with the docker CLI, Compose, Buildx and a shell, so stacks, builds and checkouts work from the container. Use the same version as Core. Steps 1 and 3 below still apply. Then copy `compose.agent.yaml` to the host, run `docker login registry.wehostit.org` with a token that has `read_registry`, set the Core address and server name (the image defaults to `registry.wehostit.org/wehostit_staff/wemanageit/agent:1`), put the onboarding key in `./secrets/enrollment.key`, and run `docker compose -f compose.agent.yaml up -d`.
 
 Differences from the systemd service:
 
