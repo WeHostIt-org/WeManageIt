@@ -1,4 +1,5 @@
 import ContainerEditor, { type Definition } from "./ContainerEditor";
+import LogViewer from "./LogViewer";
 import { every } from "../environments/Environments";
 import { JobDialog, type Job } from "../jobs/Executions";
 import { useEffect, useState, type FormEvent } from "react";
@@ -14,6 +15,8 @@ import {
   Pause,
   RefreshCw,
   SquareTerminal,
+  Terminal,
+  Eye,
 } from "lucide-react";
 import {
   api,
@@ -23,6 +26,8 @@ import {
   type TerminalRequest,
   type User,
   type ContainerPage,
+  type Settings,
+  allows,
 } from "../../lib/api";
 import { Pager, SortHeader } from "../resources/Resources";
 import {
@@ -41,7 +46,7 @@ export default function Containers({
   onSelect,
   user,
   refreshSeconds,
-  allowRemoval,
+  settings,
   onTerminal,
   search,
   onSearch,
@@ -51,7 +56,7 @@ export default function Containers({
   onSelect: (s: string) => void;
   user: User;
   refreshSeconds: number;
-  allowRemoval: boolean;
+  settings: Settings;
   onTerminal: (request: TerminalRequest) => void;
   search: string;
   onSearch: (search: string) => void;
@@ -72,9 +77,20 @@ export default function Containers({
     [loading, setLoading] = useState(false),
     [filter, setFilter] = useState("all"),
     [create, setCreate] = useState(false),
-    [inspect, setInspect] = useState<{ title: string; text: string } | null>(
-      null,
-    ),
+    [inspect, setInspect] = useState<{
+      title: string;
+      text: string;
+      row?: Container;
+      revealed?: boolean;
+    } | null>(null),
+    [logs, setLogs] = useState<Container | null>(null),
+    [command, setCommand] = useState<Container | null>(null),
+    [run, setRun] = useState({
+      command: "",
+      shell: true,
+      user: "",
+      workdir: "",
+    }),
     [confirm, setConfirm] = useState<{ row: Container; action: string } | null>(
       null,
     ),
@@ -83,7 +99,11 @@ export default function Containers({
     [pull, setPull] = useState(false),
     [image, setImage] = useState("");
   const admin = user.role === "admin",
-    operator = user.role !== "viewer";
+    operator = user.role !== "viewer",
+    allowRemoval = settings.allowContainerRemoval,
+    canLogs = allows(user.role, settings.logsRole ?? "operator"),
+    canInspect = allows(user.role, settings.inspectRole ?? "admin"),
+    canReveal = admin && !settings.maskEnvironment;
   const base = "/environments/" + selected + "/containers";
   // Core filters, sorts and pages the list, so very large hosts send one page.
   async function load() {
@@ -148,24 +168,45 @@ export default function Containers({
       setError(message(e));
     }
   }
-  async function view(row: Container, kind: string) {
-    setInspect({
-      title: kind === "logs" ? "Container logs" : "Container inspection",
-      text: "Loading…",
-    });
+  const nameOf = (row: Container) =>
+    row.Names[0]?.replace(/^\//, "") || row.Id.slice(0, 12);
+  // Inspections mask environment values; administrators may reveal them
+  // when Settings allow it, which is audited.
+  async function view(row: Container, reveal = false) {
+    setInspect({ title: "Container inspection", text: "Loading…" });
     try {
-      const data = await api<{ logs: string }>(
-        base + "/" + row.Id + "/" + kind,
+      const data = await api(
+        base + "/" + row.Id + "/inspect" + (reveal ? "?reveal=true" : ""),
       );
       setInspect({
-        title: row.Names[0]?.replace(/^\//, "") + " · " + kind,
-        text:
-          kind === "logs"
-            ? data.logs || "No logs available."
-            : JSON.stringify(data, null, 2),
+        title: nameOf(row) + " · inspect",
+        text: JSON.stringify(data, null, 2),
+        row,
+        revealed: reveal,
       });
     } catch (e) {
-      setInspect({ title: "Could not load " + kind, text: message(e) });
+      setInspect({ title: "Could not inspect", text: message(e) });
+    }
+  }
+  async function runCommand(e: FormEvent) {
+    e.preventDefault();
+    if (!command) return;
+    setBusy(true);
+    try {
+      const job = await api<Job>(base + "/" + command.Id + "/exec", "POST", {
+        command: run.command,
+        shell: run.shell,
+        user: run.user,
+        workdir: run.workdir,
+      });
+      setCommand(null);
+      setJobId(job.id);
+      setError("");
+    } catch (e) {
+      setError(message(e));
+      setCommand(null);
+    } finally {
+      setBusy(false);
     }
   }
   async function pullImage(e: FormEvent) {
@@ -403,12 +444,12 @@ export default function Containers({
                               <Play size={16} />
                             </button>
                           ))}
-                        {operator && (
+                        {canLogs && (
                           <button
                             className="icon-button"
                             title="Logs"
                             aria-label="View logs"
-                            onClick={() => view(c, "logs")}
+                            onClick={() => setLogs(c)}
                           >
                             <ScrollText size={16} />
                           </button>
@@ -430,12 +471,22 @@ export default function Containers({
                             <SquareTerminal size={16} />
                           </button>
                         )}
-                        {admin && (
+                        {admin && c.State === "running" && (
+                          <button
+                            className="icon-button"
+                            title="Run a command"
+                            aria-label="Run a command"
+                            onClick={() => setCommand(c)}
+                          >
+                            <Terminal size={16} />
+                          </button>
+                        )}
+                        {canInspect && (
                           <button
                             className="icon-button"
                             title="Inspect"
                             aria-label="Inspect container"
-                            onClick={() => view(c, "inspect")}
+                            onClick={() => view(c)}
                           >
                             <Code2 size={16} />
                           </button>
@@ -520,7 +571,81 @@ export default function Containers({
       )}
       {inspect && (
         <Modal title={inspect.title} onClose={() => setInspect(null)} wide>
+          {inspect.row && (
+            <p className="muted">
+              {inspect.revealed
+                ? "Environment values are shown. This view was recorded in Activity."
+                : "Environment values are masked."}{" "}
+              {canReveal && !inspect.revealed && (
+                <button
+                  className="text-button"
+                  onClick={() => inspect.row && view(inspect.row, true)}
+                >
+                  <Eye size={14} /> Reveal values
+                </button>
+              )}
+            </p>
+          )}
           <pre className="log-output">{inspect.text}</pre>
+        </Modal>
+      )}
+      {logs && (
+        <LogViewer
+          title={nameOf(logs) + " · logs"}
+          path={base + "/" + logs.Id + "/logs"}
+          onClose={() => setLogs(null)}
+        />
+      )}
+      {command && (
+        <Modal
+          title={"Run a command in " + nameOf(command)}
+          onClose={() => setCommand(null)}
+        >
+          <form onSubmit={runCommand}>
+            <Field
+              label="Command"
+              hint="Runs once without a terminal, like docker exec. Output and the exit status are saved in Executions."
+            >
+              <textarea
+                className="mono"
+                rows={3}
+                value={run.command}
+                onChange={(e) => setRun({ ...run, command: e.target.value })}
+                placeholder="ls -la /var/log"
+                required
+              />
+            </Field>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={run.shell}
+                onChange={(e) => setRun({ ...run, shell: e.target.checked })}
+              />
+              Run with /bin/sh -c (pipes, variables and quotes work)
+            </label>
+            <div className="form-grid">
+              <Field label="User" hint="Optional, such as root or 1000:1000">
+                <input
+                  value={run.user}
+                  onChange={(e) => setRun({ ...run, user: e.target.value })}
+                />
+              </Field>
+              <Field label="Working directory" hint="Optional absolute path">
+                <input
+                  value={run.workdir}
+                  onChange={(e) => setRun({ ...run, workdir: e.target.value })}
+                />
+              </Field>
+            </div>
+            <div className="form-actions">
+              <button type="button" onClick={() => setCommand(null)}>
+                Cancel
+              </button>
+              <button className="primary" disabled={busy}>
+                {busy ? "Starting…" : "Run command"}
+              </button>
+            </div>
+          </form>
         </Modal>
       )}
       {confirm && (

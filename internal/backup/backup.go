@@ -1,0 +1,465 @@
+// Package backup writes and restores snapshots of Core's PostgreSQL schema.
+//
+// A snapshot is a plain SQL script, normally gzip-compressed: sequences and
+// tables, their rows as COPY blocks, then constraints, indexes and sequence
+// positions, in the order pg_dump uses. Restore reads the same script, so a
+// snapshot also loads with `gunzip -c file | psql`. Only the objects Core
+// creates are covered (tables, sequences, constraints and indexes); a schema
+// with views, functions or triggers is refused rather than copied partly.
+package backup
+
+import (
+	"bufio"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// Header identifies a snapshot. It is the first line of every script.
+const Header = "-- WeManageIt database snapshot"
+
+// Summary describes a snapshot. Dump writes it as the script's last line,
+// which Inspect and Restore use to tell a complete snapshot from a cut one.
+type Summary struct {
+	Format  int       `json:"format"`
+	Version string    `json:"version"`
+	Created time.Time `json:"created"`
+	Tables  int       `json:"tables"`
+	Rows    int64     `json:"rows"`
+}
+
+type column struct {
+	name, kind, def string
+	notNull         bool
+}
+
+type table struct {
+	name    string
+	columns []column
+}
+
+type sequence struct {
+	name, kind, owner, column  string
+	start, increment, min, max int64
+	cache                      int64
+	cycle                      bool
+}
+
+func ident(name string) string { return pgx.Identifier{name}.Sanitize() }
+
+func literal(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+
+// unsupported reports objects in the schema that a snapshot would not carry.
+func unsupported(ctx context.Context, tx pgx.Tx) error {
+	var kind, name string
+	err := tx.QueryRow(ctx, `SELECT kind,name FROM (
+ SELECT 'view' AS kind,c.relname::text AS name FROM pg_class c WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind IN ('v','m','f','p')
+ UNION ALL SELECT 'function',p.proname::text FROM pg_proc p WHERE p.pronamespace=current_schema()::regnamespace
+ UNION ALL SELECT 'trigger',t.tgname::text FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid WHERE c.relnamespace=current_schema()::regnamespace AND NOT t.tgisinternal
+ UNION ALL SELECT 'type',t.typname::text FROM pg_type t WHERE t.typnamespace=current_schema()::regnamespace AND t.typtype IN ('e','d','c') AND t.typrelid=0
+ UNION ALL SELECT 'generated column',c.relname||'.'||a.attname FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid
+  WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind='r' AND a.attnum>0 AND NOT a.attisdropped AND (a.attidentity<>'' OR a.attgenerated<>'')
+) o ORDER BY 1,2 LIMIT 1`).Scan(&kind, &name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("the schema contains a %s (%s), which snapshots do not cover", kind, name)
+}
+
+func tables(ctx context.Context, tx pgx.Tx) ([]table, error) {
+	rows, err := tx.Query(ctx, `SELECT c.relname,a.attname,format_type(a.atttypid,a.atttypmod),a.attnotnull,COALESCE(pg_get_expr(d.adbin,d.adrelid),'')
+ FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
+ LEFT JOIN pg_attrdef d ON d.adrelid=c.oid AND d.adnum=a.attnum
+ WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind='r' ORDER BY c.relname,a.attnum`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []table{}
+	for rows.Next() {
+		var name string
+		var c column
+		if err = rows.Scan(&name, &c.name, &c.kind, &c.notNull, &c.def); err != nil {
+			return nil, err
+		}
+		if len(out) == 0 || out[len(out)-1].name != name {
+			out = append(out, table{name: name})
+		}
+		out[len(out)-1].columns = append(out[len(out)-1].columns, c)
+	}
+	return out, rows.Err()
+}
+
+func sequences(ctx context.Context, tx pgx.Tx) ([]sequence, error) {
+	rows, err := tx.Query(ctx, `SELECT c.relname,format_type(s.seqtypid,NULL),s.seqstart,s.seqincrement,s.seqmin,s.seqmax,s.seqcache,s.seqcycle,
+ COALESCE(t.relname::text,''),COALESCE(a.attname::text,'')
+ FROM pg_class c JOIN pg_sequence s ON s.seqrelid=c.oid
+ LEFT JOIN pg_depend d ON d.objid=c.oid AND d.classid='pg_class'::regclass AND d.refclassid='pg_class'::regclass AND d.deptype='a'
+ LEFT JOIN pg_class t ON t.oid=d.refobjid LEFT JOIN pg_attribute a ON a.attrelid=d.refobjid AND a.attnum=d.refobjsubid
+ WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind='S' ORDER BY c.relname`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []sequence{}
+	for rows.Next() {
+		var s sequence
+		if err = rows.Scan(&s.name, &s.kind, &s.start, &s.increment, &s.min, &s.max, &s.cache, &s.cycle, &s.owner, &s.column); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// definitions returns constraints (primary, unique, check and exclusion
+// before foreign keys) and the indexes that do not back a constraint.
+func definitions(ctx context.Context, tx pgx.Tx) ([]string, error) {
+	rows, err := tx.Query(ctx, `SELECT stmt FROM (
+ SELECT CASE WHEN co.contype='f' THEN 2 ELSE 1 END AS phase,c.relname AS rel,co.conname AS name,
+  'ALTER TABLE ONLY '||quote_ident(c.relname)||' ADD CONSTRAINT '||quote_ident(co.conname)||' '||pg_get_constraintdef(co.oid)||';' AS stmt
+  FROM pg_constraint co JOIN pg_class c ON c.oid=co.conrelid
+  WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind='r' AND co.contype IN ('p','u','c','x','f')
+ UNION ALL
+ -- Index definitions always name the table with its schema; snapshots
+ -- restore into whatever schema is current.
+ SELECT 3,c.relname,i.relname,replace(pg_get_indexdef(x.indexrelid),' ON '||quote_ident(current_schema())||'.',' ON ')||';'
+  FROM pg_index x JOIN pg_class i ON i.oid=x.indexrelid JOIN pg_class c ON c.oid=x.indrelid
+  WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind='r'
+  AND NOT EXISTS(SELECT 1 FROM pg_constraint co WHERE co.conindid=x.indexrelid AND co.contype IN ('p','u','x'))
+) d ORDER BY phase,rel,name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var s string
+		if err = rows.Scan(&s); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// Dump writes a snapshot of the connection's current schema to w as plain
+// SQL. It reads everything in one repeatable-read transaction, so the
+// snapshot is consistent while Core keeps running.
+func Dump(ctx context.Context, conn *pgx.Conn, w io.Writer, version string) (Summary, error) {
+	summary := Summary{Format: 1, Version: version, Created: time.Now().UTC().Truncate(time.Second)}
+	tx, err := conn.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return summary, err
+	}
+	defer tx.Rollback(ctx)
+	if err = unsupported(ctx, tx); err != nil {
+		return summary, err
+	}
+	list, err := tables(ctx, tx)
+	if err != nil {
+		return summary, err
+	}
+	if len(list) == 0 {
+		return summary, errors.New("the database has no tables to back up")
+	}
+	seqs, err := sequences(ctx, tx)
+	if err != nil {
+		return summary, err
+	}
+	defs, err := definitions(ctx, tx)
+	if err != nil {
+		return summary, err
+	}
+	summary.Tables = len(list)
+	out := bufio.NewWriterSize(w, 64<<10)
+	fmt.Fprintf(out, "%s\n-- format: %d\n-- version: %s\n-- created: %s\n-- tables: %d\n\n", Header, summary.Format, version, summary.Created.Format(time.RFC3339), summary.Tables)
+	fmt.Fprint(out, "SET client_encoding = 'UTF8';\nSET standard_conforming_strings = on;\nSET check_function_bodies = false;\n\n")
+	for _, s := range seqs {
+		cycle := "NO CYCLE"
+		if s.cycle {
+			cycle = "CYCLE"
+		}
+		fmt.Fprintf(out, "CREATE SEQUENCE %s AS %s START WITH %d INCREMENT BY %d MINVALUE %d MAXVALUE %d CACHE %d %s;\n", ident(s.name), s.kind, s.start, s.increment, s.min, s.max, s.cache, cycle)
+	}
+	for _, t := range list {
+		cols := make([]string, len(t.columns))
+		for i, c := range t.columns {
+			cols[i] = "    " + ident(c.name) + " " + c.kind
+			if c.def != "" {
+				cols[i] += " DEFAULT " + c.def
+			}
+			if c.notNull {
+				cols[i] += " NOT NULL"
+			}
+		}
+		fmt.Fprintf(out, "\nCREATE TABLE %s (\n%s\n);\n", ident(t.name), strings.Join(cols, ",\n"))
+	}
+	for _, t := range list {
+		names := make([]string, len(t.columns))
+		for i, c := range t.columns {
+			names[i] = ident(c.name)
+		}
+		copy := fmt.Sprintf("COPY %s (%s)", ident(t.name), strings.Join(names, ", "))
+		fmt.Fprintf(out, "\n%s FROM stdin;\n", copy)
+		if err = out.Flush(); err != nil {
+			return summary, err
+		}
+		tag, err := tx.Conn().PgConn().CopyTo(ctx, out, copy+" TO STDOUT")
+		if err != nil {
+			return summary, fmt.Errorf("copy %s: %w", t.name, err)
+		}
+		summary.Rows += tag.RowsAffected()
+		fmt.Fprint(out, "\\.\n")
+	}
+	fmt.Fprintln(out)
+	for _, s := range seqs {
+		var last int64
+		var called bool
+		if err = tx.QueryRow(ctx, `SELECT last_value,is_called FROM `+ident(s.name)).Scan(&last, &called); err != nil {
+			return summary, err
+		}
+		if s.owner != "" {
+			fmt.Fprintf(out, "ALTER SEQUENCE %s OWNED BY %s.%s;\n", ident(s.name), ident(s.owner), ident(s.column))
+		}
+		fmt.Fprintf(out, "SELECT pg_catalog.setval(%s, %d, %t);\n", literal(ident(s.name)), last, called)
+	}
+	for _, d := range defs {
+		fmt.Fprintln(out, d)
+	}
+	meta, _ := json.Marshal(summary)
+	fmt.Fprintf(out, "\n-- summary: %s\n", meta)
+	if err = out.Flush(); err != nil {
+		return summary, err
+	}
+	return summary, tx.Commit(ctx)
+}
+
+// WriteGzip writes a gzip-compressed snapshot.
+func WriteGzip(ctx context.Context, conn *pgx.Conn, w io.Writer, version string) (Summary, error) {
+	zw := gzip.NewWriter(w)
+	zw.Name = "wemanageit.sql"
+	zw.ModTime = time.Now().UTC()
+	summary, err := Dump(ctx, conn, zw, version)
+	if err != nil {
+		return summary, err
+	}
+	return summary, zw.Close()
+}
+
+// Reader returns a reader for a snapshot that may be gzip-compressed.
+func Reader(r io.Reader) (io.Reader, error) {
+	b := bufio.NewReaderSize(r, 64<<10)
+	magic, err := b.Peek(2)
+	if err != nil {
+		return nil, errors.New("the file is not a WeManageIt snapshot")
+	}
+	if magic[0] == 0x1f && magic[1] == 0x8b {
+		z, err := gzip.NewReader(b)
+		if err != nil {
+			return nil, err
+		}
+		return z, nil
+	}
+	return b, nil
+}
+
+// Inspect reads a snapshot's header and the summary from its last line,
+// verifying the whole stream (and its gzip checksum) on the way.
+func Inspect(r io.Reader) (Summary, error) {
+	var s Summary
+	plain, err := Reader(r)
+	if err != nil {
+		return s, err
+	}
+	in := bufio.NewReaderSize(plain, 64<<10)
+	first, err := in.ReadString('\n')
+	if err != nil || strings.TrimRight(first, "\r\n") != Header {
+		return s, errors.New("the file is not a WeManageIt snapshot")
+	}
+	last := ""
+	for {
+		line, err := in.ReadString('\n')
+		if strings.HasPrefix(line, "-- summary: ") {
+			last = line
+		}
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return s, err
+		}
+	}
+	if last == "" || json.Unmarshal([]byte(strings.TrimPrefix(strings.TrimSpace(last), "-- summary: ")), &s) != nil {
+		return s, errors.New("the snapshot is incomplete")
+	}
+	return s, nil
+}
+
+// copyData yields the rows of one COPY block and stops at its terminator.
+type copyData struct {
+	in   *bufio.Reader
+	buf  []byte
+	done bool
+}
+
+func (c *copyData) Read(p []byte) (int, error) {
+	for len(c.buf) == 0 {
+		if c.done {
+			return 0, io.EOF
+		}
+		line, err := c.in.ReadBytes('\n')
+		if bytes.Equal(bytes.TrimRight(line, "\r\n"), []byte(`\.`)) {
+			c.done = true
+			return 0, io.EOF
+		}
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return 0, errors.New("the snapshot ends inside a table's rows")
+			}
+			return 0, err
+		}
+		c.buf = line
+	}
+	n := copy(p, c.buf)
+	c.buf = c.buf[n:]
+	return n, nil
+}
+
+// drain skips the rest of a COPY block, for example after a failed copy.
+func (c *copyData) drain() {
+	for !c.done {
+		if _, err := c.Read(make([]byte, 32<<10)); err != nil {
+			return
+		}
+	}
+}
+
+// Restore replaces every table and sequence in the connection's current
+// schema with the snapshot's, in one transaction: on any error nothing
+// changes. The caller must make sure Core is not running.
+func Restore(ctx context.Context, conn *pgx.Conn, r io.Reader) (Summary, error) {
+	var summary Summary
+	plain, err := Reader(r)
+	if err != nil {
+		return summary, err
+	}
+	in := bufio.NewReaderSize(plain, 256<<10)
+	first, err := in.ReadString('\n')
+	if err != nil || strings.TrimRight(first, "\r\n") != Header {
+		return summary, errors.New("the file is not a WeManageIt snapshot")
+	}
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return summary, err
+	}
+	defer tx.Rollback(ctx)
+	if err = unsupported(ctx, tx); err != nil {
+		return summary, fmt.Errorf("cannot replace the current schema: %w", err)
+	}
+	var existing []string
+	rows, err := tx.Query(ctx, `SELECT quote_ident(relname) FROM pg_class WHERE relnamespace=current_schema()::regnamespace AND relkind='r' ORDER BY relname`)
+	if err != nil {
+		return summary, err
+	}
+	existing, err = pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return summary, err
+	}
+	if len(existing) > 0 {
+		if _, err = tx.Exec(ctx, `DROP TABLE `+strings.Join(existing, ",")+` CASCADE`); err != nil {
+			return summary, err
+		}
+	}
+	rows, err = tx.Query(ctx, `SELECT quote_ident(relname) FROM pg_class WHERE relnamespace=current_schema()::regnamespace AND relkind='S'`)
+	if err != nil {
+		return summary, err
+	}
+	seqs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return summary, err
+	}
+	if len(seqs) > 0 {
+		if _, err = tx.Exec(ctx, `DROP SEQUENCE `+strings.Join(seqs, ",")); err != nil {
+			return summary, err
+		}
+	}
+	var statement strings.Builder
+	complete := false
+	for {
+		line, err := in.ReadString('\n')
+		if err != nil && !errors.Is(err, io.EOF) {
+			return summary, err
+		}
+		trimmed := strings.TrimRight(line, "\r\n")
+		switch {
+		case statement.Len() == 0 && strings.HasPrefix(trimmed, "-- summary: "):
+			if json.Unmarshal([]byte(strings.TrimPrefix(trimmed, "-- summary: ")), &summary) == nil {
+				complete = true
+			}
+		case statement.Len() == 0 && (trimmed == "" || strings.HasPrefix(trimmed, "--")):
+		default:
+			statement.WriteString(line)
+			if !strings.HasSuffix(strings.TrimSpace(trimmed), ";") {
+				break
+			}
+			sql := strings.TrimSpace(statement.String())
+			statement.Reset()
+			if strings.HasPrefix(sql, "COPY ") && strings.HasSuffix(sql, " FROM stdin;") {
+				data := &copyData{in: in}
+				_, copyErr := tx.Conn().PgConn().CopyFrom(ctx, data, strings.TrimSuffix(sql, " FROM stdin;")+" FROM STDIN")
+				if copyErr != nil {
+					data.drain()
+					return summary, fmt.Errorf("%s: %w", strings.Fields(sql)[1], copyErr)
+				}
+				continue
+			}
+			if _, err := tx.Exec(ctx, sql); err != nil {
+				return summary, fmt.Errorf("%s: %w", firstLine(sql), err)
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			break
+		}
+	}
+	if statement.Len() > 0 || !complete {
+		return summary, errors.New("the snapshot is incomplete")
+	}
+	return summary, tx.Commit(ctx)
+}
+
+func firstLine(s string) string {
+	s, _, _ = strings.Cut(s, "\n")
+	if len(s) > 120 {
+		s = s[:120] + "…"
+	}
+	return s
+}
+
+// Copy replaces the destination's current schema with the source's.
+func Copy(ctx context.Context, source, destination *pgx.Conn, version string) (Summary, error) {
+	reader, writer := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		_, err := Dump(ctx, source, writer, version)
+		writer.CloseWithError(err)
+		done <- err
+	}()
+	summary, err := Restore(ctx, destination, reader)
+	reader.CloseWithError(errors.New("restore stopped"))
+	if dumpErr := <-done; dumpErr != nil && err != nil {
+		return summary, fmt.Errorf("read the source: %w", dumpErr)
+	}
+	return summary, err
+}

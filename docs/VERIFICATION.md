@@ -491,3 +491,25 @@ WH-LIVE remains: real Git provider delivery/redelivery through an HTTPS proxy, p
 - TypeScript checking and the Vite production build passed. OpenAPI validation passed for 183 operations; generated TypeScript/Rust clients were refreshed and freshness tests passed. Theme checks passed.
 - `web/tests/stacks.mjs` passed against a fresh PostgreSQL workspace and TLS Docker fixture with execution paused: central variable/secret management, hidden secret reads, compatible Compose modal, Compose file/environment workflows, container binding submission, reload persistence and mobile overflow. Desktop and 390px mobile screenshots were visually reviewed.
 - Real Linux engine/agent deployment and BuildKit secret consumption remain **SV-LIVE**. The build example uses the existing host-file Compose build path; no standalone Build resource or automatic rotation rollout is claimed.
+
+## Backups, alerting, logs and container management — 2026-10-09
+
+Run on Windows with Go 1.26.9 and PostgreSQL 18.6 (`TEST_DATABASE_URL`), Node 24 and Microsoft Edge for Playwright:
+
+- `go vet ./...` and `go test -p 1 ./...` against PostgreSQL. New suites:
+  - `internal/backup`: round trip, psql-compatible script, failed restores changing nothing, refused objects.
+  - `internal/modules/alerts`: rules, every destination against local HTTP and SMTP servers, retry and backoff, poller transitions.
+  - `internal/modules/containers`: run options and their replacement, log options, masking, exec stream decoding.
+  - `internal/server`: `TestDatabaseBackups`, `TestAlertingAPI` and `TestWorkloadLogsInspectionAndCommands`. The last uses a TLS Docker fixture with multiplexed logs and exec streams.
+- A snapshot written by `wmi admin database backup` was loaded with `gunzip -c | psql` into a fresh schema. The data digest, the sequence position and all four indexes matched.
+- `npm run build`, `npm run test:openapi` and the TypeScript client tests pass. `go run ./cmd/openapi` and `go run ./cmd/clients` regenerated the contract and clients. The Rust client was not compiled here (no toolchain).
+- `node tests/operations.mjs` against the built server and a fresh schema checks:
+  - backups: snapshot, download, retention, the default Procedure and delete
+  - a signed webhook Alerter: test, and an edit that keeps its secret
+  - alert rendering and resolve
+  - log and inspect settings
+  - container log search, inspection reveal and command runs
+  - docker run options in the editor
+  - mobile layout
+
+Not verified here: real Docker engines and agents (logs, exec and run options on live containers), delivery to real Slack, Discord, Telegram, ntfy, Gotify, Apprise and SMTP services, and backups of a large production database. These are tracked as BACKUP-LIVE, ALERT-LIVE and LOGS-LIVE. The other browser suites still wait for the pre-Graphite heading "A little more in control." and need updating separately.

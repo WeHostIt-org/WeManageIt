@@ -54,3 +54,29 @@ On a disposable Linux Docker engine:
 ## Shared configuration
 
 The editor and create/replace APIs accept `bindings` mapping environment keys to centrally managed value names. Bindings override literal environment entries. Only reference names appear in editor responses and labels; removing a binding removes its injected value. New jobs capture resolved values in encrypted snapshots. See [Shared configuration](SHARED-CONFIGURATION.md) for rotation, GitOps, build usage and runtime exposure boundaries.
+
+## Additional docker run options
+
+**Additional docker run options** in the editor (`args` in the API) takes `docker run` options such as `--memory 512m --cpus 1.5 --cap-drop ALL --health-cmd 'curl -f http://localhost/'`. The editor splits them like a shell; the API takes an argument array. Core translates them into the Engine API's create configuration:
+
+- Resources: `--cpus`, `--memory`/`-m`, `--memory-reservation`, `--memory-swap`, `--memory-swappiness`, `--kernel-memory`, `--shm-size`, `--cpu-shares`/`-c`, `--cpu-period`, `--cpu-quota`, `--cpuset-cpus`, `--cpuset-mems`, `--pids-limit`, `--blkio-weight`, `--oom-score-adj`, `--oom-kill-disable`, `--ulimit`.
+- Process: `--user`/`-u`, `--workdir`/`-w`, `--entrypoint`, `--hostname`/`-h`, `--domainname`, `--init`, `--tty`/`-t`, `--interactive`/`-i`, `--stop-signal`, `--stop-timeout`.
+- Health: `--health-cmd`, `--health-interval`, `--health-timeout`, `--health-start-period`, `--health-start-interval`, `--health-retries`, `--no-healthcheck`.
+- Security and devices: `--read-only`, `--privileged`, `--cap-add`, `--cap-drop`, `--security-opt`, `--group-add`, `--device`, `--device-cgroup-rule`, `--gpus`, `--userns`, `--pid`, `--ipc`, `--uts`, `--cgroupns`, `--runtime`, `--sysctl`, `--tmpfs`.
+- Networking and logging: `--dns`, `--dns-search`, `--dns-option`, `--add-host`, `--log-driver`, `--log-opt`.
+
+Options with their own field (`-e`, `-p`, `-v`, `--mount`, `-l`, `--name`, `--network`, `--restart`) point to that field. Options that do not apply to managed containers (`--rm`, `-d`, `-a`, `--platform`) and unknown options are refused, so nothing is silently dropped. Values are validated: sizes, durations, IP addresses and absolute paths.
+
+The options are kept on the container in the `io.wemanageit.run-args` label, so **Edit / redeploy** shows them. A replacement re-applies changed options and resets the settings of removed ones to Docker's defaults. Settings the container got another way are kept.
+
+## Deploying from a build
+
+When saved [image builds](BUILDS.md) exist, the editor's **Image source** can be a build instead of an image reference (`build` in the API: the build's ID). Each create or redeploy uses the first image the build's last successful run produced, so redeploying picks up the newest build. A build that does not push keeps its image on its own server: deploying it elsewhere is refused until Push is turned on. The container keeps the link in the `io.wemanageit.build` label.
+
+## Running commands
+
+**Run a command** on a running container (administrators) runs one command without a terminal, like `docker exec`. It runs as a `container.exec` execution, so the output streams into Executions and the CLI can follow it. With **Run with /bin/sh -c**, pipes, variables and quotes work; otherwise the command is split on spaces, or the API's `args` array runs as it is. A user and working directory are optional. A non-zero exit status fails the execution. Cancelling stops following the output; Docker cannot stop an exec, so the command may keep running. Commands follow the **container terminals** switch in Terminal settings. For interactive shells, use [Terminals](TERMINALS.md).
+
+`POST /api/environments/{id}/containers/{container}/exec` with `{command, shell, args, user, workdir}` returns `202 Job`.
+
+Logs and inspection are described in [Logs and inspection](LOGS.md).

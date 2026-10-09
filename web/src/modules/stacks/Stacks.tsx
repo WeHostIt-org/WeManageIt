@@ -1,4 +1,5 @@
 import { JobDialog, type Job } from "../jobs/Executions";
+import LogViewer from "../containers/LogViewer";
 import { useEffect, useState } from "react";
 import {
   Plus,
@@ -10,6 +11,7 @@ import {
   Trash2,
   SquareTerminal,
   Search,
+  ScrollText,
 } from "lucide-react";
 import {
   api,
@@ -81,6 +83,7 @@ export default function Stacks({
     [importCandidate, setImportCandidate] = useState(false),
     [projects, setProjects] = useState<Project[]>([]),
     [projectError, setProjectError] = useState("");
+  const [logService, setLogService] = useState<string | null>(null);
   const [services, setServices] = useState<Service[]>([]),
     [health, setHealth] = useState("unknown"),
     [serviceError, setServiceError] = useState(""),
@@ -272,6 +275,17 @@ export default function Stacks({
   return (
     <>
       {jobId && <JobDialog id={jobId} onClose={() => setJobId("")} />}
+      {logService !== null && selected && (
+        <LogViewer
+          title={
+            (stacks.find((x) => x.id === selected)?.name ?? "Stack") + " · logs"
+          }
+          path={`/stacks/${selected}/logs`}
+          services={services.map((s) => s.name)}
+          service={logService}
+          onClose={() => setLogService(null)}
+        />
+      )}
       {describing && (
         <DetailsEditor
           resource={describing}
@@ -566,6 +580,10 @@ export default function Stacks({
                   <button disabled={busy} onClick={() => void loadServices()}>
                     Refresh services
                   </button>
+                  <button onClick={() => setLogService("")}>
+                    <ScrollText size={16} />
+                    All logs
+                  </button>
                 </div>
                 <ErrorBox error={serviceError} />
                 <p className="muted small">
@@ -622,6 +640,10 @@ export default function Stacks({
                         </div>
                       ))}
                       <div className="stack-service-actions">
+                        <button onClick={() => setLogService(s.name)}>
+                          <ScrollText size={16} />
+                          Logs
+                        </button>
                         {["deploy", "start", "stop"].map((action) => (
                           <button
                             key={action}

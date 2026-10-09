@@ -294,20 +294,32 @@ impl Client {
 
     /// Read bounded container logs.
     ///
-    /// Last 500 lines.
+    /// The last tail lines (default 500, at most 10000) in the since–until range, from stdout, stderr or both, optionally filtered by q (a substring, or a regular expression with regex=true; ignoreCase, invert). lines counts the lines read and matched those returned; limited means older lines exist. Readable by the role chosen in Settings (operators and administrators by default).
     ///
-    /// `GET /api/environments/{id}/containers/{container}/logs` · requires operator or administrator.
+    /// `GET /api/environments/{id}/containers/{container}/logs` · requires any role.
     pub async fn read_bounded_container_logs(&self, id: &str, container: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/environments/{id}/containers/{container}/logs", &[("id", id), ("container", container)]), query, None).await
     }
 
     /// Inspect a container.
     ///
-    /// Raw Docker inspection; may contain secrets.
+    /// Raw Docker inspection with environment values masked. reveal=true shows them to administrators unless Settings forbid it, and is audited. Readable by the role chosen in Settings (administrators by default).
     ///
-    /// `GET /api/environments/{id}/containers/{container}/inspect` · requires administrator.
+    /// `GET /api/environments/{id}/containers/{container}/inspect` · requires any role.
     pub async fn inspect_container(&self, id: &str, container: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/environments/{id}/containers/{container}/inspect", &[("id", id), ("container", container)]), query, None).await
+    }
+
+    /// Run a command in a container.
+    ///
+    /// Runs once without a terminal, like docker exec, as a container.exec execution with streamed output. shell=true runs command with /bin/sh -c; otherwise args, or command split on spaces, run directly. A non-zero exit status fails the execution; cancelling stops following but may leave the command running. 403 when container terminals are disabled; 409 when the container is not running.
+    ///
+    /// `POST /api/environments/{id}/containers/{container}/exec` · requires administrator.
+    ///
+    /// Body schema: `ExecInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_command_in_container<B: Serialize + ?Sized>(&self, id: &str, container: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/containers/{container}/exec", &[("id", id), ("container", container)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Queue a public-image pull.
@@ -827,6 +839,15 @@ impl Client {
     /// `GET /api/stacks/{id}/services` · requires administrator.
     pub async fn read_stack_services_and_health(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/stacks/{id}/services", &[("id", id)]), query, None).await
+    }
+
+    /// Read Compose service logs.
+    ///
+    /// Merges the logs of the stack's containers, or of one service, in time order like docker compose logs; each line starts with the container name and the newest tail lines are kept. Takes the container log query parameters; readable by the role chosen in Settings.
+    ///
+    /// `GET /api/stacks/{id}/logs` · requires any role.
+    pub async fn read_compose_service_logs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/stacks/{id}/logs", &[("id", id)]), query, None).await
     }
 
     /// Discover Compose projects.
@@ -1510,13 +1531,119 @@ impl Client {
 
     /// Save workspace settings.
     ///
-    /// refreshSeconds 5–300.
+    /// refreshSeconds 5–300. logsRole and inspectRole (viewer, operator or admin) choose who reads logs and inspections; maskEnvironment stops administrators from revealing environment values.
     ///
     /// `PUT /api/settings` · requires administrator.
     ///
     /// Body schema: `Settings` in the OpenAPI contract.
     pub async fn save_workspace_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("PUT", "/api/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List database backups.
+    ///
+    /// Snapshots in Core's backup directory, newest first, with their size, contents and how they were taken; the retention setting; and the Schedules whose Procedure includes a database backup step.
+    ///
+    /// `GET /api/backups` · requires administrator.
+    pub async fn list_database_backups(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/backups", query, None).await
+    }
+
+    /// Back up the database now.
+    ///
+    /// Queues a database.backup execution: a gzip-compressed SQL snapshot of Core's database is written to the backup directory, then snapshots beyond the retention count are removed. One backup runs at a time.
+    ///
+    /// `POST /api/backups` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn back_up_database_now(&self) -> Result<Value> {
+        self.call("POST", "/api/backups", &[], None).await
+    }
+
+    /// Save backup settings.
+    ///
+    /// retention keeps 1–365 snapshots. Current version required.
+    ///
+    /// `PUT /api/backups/settings` · requires administrator.
+    ///
+    /// Body schema: `BackupSettings` in the OpenAPI contract.
+    pub async fn save_backup_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/backups/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a database backup.
+    ///
+    /// Removes the snapshot from Core. Audited.
+    ///
+    /// `DELETE /api/backups/{name}` · requires administrator.
+    pub async fn delete_database_backup(&self, name: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/backups/{name}", &[("name", name)]), &[], None).await
+    }
+
+    /// List alerts.
+    ///
+    /// Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved.
+    ///
+    /// `GET /api/alerts` · requires any role.
+    pub async fn list_alerts(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/alerts", query, None).await
+    }
+
+    /// Resolve an alert.
+    ///
+    /// Closes an open alert and notifies Alerters that send resolutions. A condition that persists opens a new alert at the next check.
+    ///
+    /// `POST /api/alerts/{id}/resolve` · requires operator or administrator.
+    pub async fn resolve_alert(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/alerts/{id}/resolve", &[("id", id)]), &[], None).await
+    }
+
+    /// List Alerters.
+    ///
+    /// Secret destination fields are never returned; configured lists those that are set.
+    ///
+    /// `GET /api/alerters` · requires administrator.
+    pub async fn list_alerters(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/alerters", query, None).await
+    }
+
+    /// Create an Alerter.
+    ///
+    /// kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise, email or webhook. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, and containers as <environment ID>/<name>.
+    ///
+    /// `POST /api/alerters` · requires administrator.
+    ///
+    /// Body schema: `AlerterInput` in the OpenAPI contract.
+    pub async fn create_alerter<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/alerters", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update an Alerter.
+    ///
+    /// Current version required. Empty secret fields keep their saved values while the kind is unchanged.
+    ///
+    /// `PUT /api/alerters/{id}` · requires administrator.
+    ///
+    /// Body schema: `AlerterInput` in the OpenAPI contract.
+    pub async fn update_alerter<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/alerters/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an Alerter.
+    ///
+    /// Also removes its delivery history.
+    ///
+    /// `DELETE /api/alerters/{id}` · requires administrator.
+    pub async fn delete_alerter(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/alerters/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Send a test notification.
+    ///
+    /// Sends immediately; 502 reports the destination's error.
+    ///
+    /// `POST /api/alerters/{id}/test` · requires administrator.
+    pub async fn send_test_notification(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/alerters/{id}/test", &[("id", id)]), &[], None).await
     }
 
     /// Read activity history.

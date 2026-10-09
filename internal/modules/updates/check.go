@@ -366,6 +366,9 @@ func (m *Module) notify(ctx context.Context, found []Status, out io.Writer) {
 	if len(found) == 0 {
 		return
 	}
+	if m.OnFound != nil {
+		m.OnFound(ctx, found)
+	}
 	_, address, err := m.settings(ctx)
 	if err != nil || address == "" {
 		return

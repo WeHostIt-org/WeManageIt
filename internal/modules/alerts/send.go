@@ -1,0 +1,315 @@
+package alerts
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"crypto/tls"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net"
+	"net/http"
+	"net/mail"
+	"net/smtp"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"wemanageit/internal/platform"
+)
+
+// Notification is what an Alerter sends: an alert being opened or resolved,
+// or a test.
+type Notification struct {
+	Event string `json:"event"`
+	Alert Alert  `json:"alert"`
+}
+
+func (n Notification) title() string {
+	prefix := map[string]string{"info": "ℹ️", "warning": "⚠️", "critical": "🔴"}[n.Alert.Level]
+	switch n.Event {
+	case "resolve":
+		return "✅ Resolved: " + n.Alert.Title
+	case "test":
+		return n.Alert.Title
+	}
+	return prefix + " " + strings.ToUpper(n.Alert.Level) + ": " + n.Alert.Title
+}
+
+func (n Notification) body() string {
+	lines := []string{}
+	if n.Alert.Message != "" {
+		lines = append(lines, n.Alert.Message)
+	}
+	if n.Alert.Environment != "" {
+		lines = append(lines, "Environment: "+n.Alert.Environment)
+	}
+	at := n.Alert.StartedAt
+	if n.Event == "resolve" && n.Alert.ResolvedAt != nil {
+		at = *n.Alert.ResolvedAt
+	}
+	lines = append(lines, "Time: "+at.UTC().Format(time.RFC1123))
+	return strings.Join(lines, "\n")
+}
+
+// Deliver sends due deliveries. Failures are retried after 30 seconds, 2,
+// 10 and 60 minutes; the fifth failure is final.
+func (m *Module) Deliver(ctx context.Context) error {
+	for {
+		rows, err := m.DB.Query(ctx, `UPDATE alert_deliveries SET next_attempt=now()+interval '5 minutes' WHERE id IN (
+ SELECT id FROM alert_deliveries WHERE state='pending' AND next_attempt<=now() ORDER BY next_attempt,id LIMIT 20 FOR UPDATE SKIP LOCKED)
+ RETURNING id,alert_id,alerter_id,event,attempts`)
+		if err != nil {
+			return err
+		}
+		type due struct {
+			id, alert      int64
+			alerter, event string
+			attempts       int
+		}
+		batch := []due{}
+		for rows.Next() {
+			var d due
+			if err = rows.Scan(&d.id, &d.alert, &d.alerter, &d.event, &d.attempts); err != nil {
+				rows.Close()
+				return err
+			}
+			batch = append(batch, d)
+		}
+		rows.Close()
+		if err = rows.Err(); err != nil || len(batch) == 0 {
+			return err
+		}
+		list, err := m.alerters(ctx, m.DB, true)
+		if err != nil {
+			return err
+		}
+		byID := map[string]Alerter{}
+		for _, a := range list {
+			byID[a.ID] = a
+		}
+		for _, d := range batch {
+			var a Alert
+			err = m.DB.QueryRow(ctx, `SELECT a.id,a.type,a.level,COALESCE(a.environment_id::text,''),COALESCE(e.name,''),a.resource_kind,a.resource_id,a.resource_name,a.title,a.message,a.started_at,a.resolved_at
+ FROM alerts a LEFT JOIN environments e ON e.id=a.environment_id WHERE a.id=$1`, d.alert).Scan(&a.ID, &a.Type, &a.Level, &a.EnvironmentID, &a.Environment, &a.ResourceKind, &a.ResourceID, &a.ResourceName, &a.Title, &a.Message, &a.StartedAt, &a.ResolvedAt)
+			alerter, ok := byID[d.alerter]
+			if err == nil && !ok {
+				err = errors.New("the Alerter was removed")
+			}
+			if err == nil {
+				sendCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+				err = m.send(sendCtx, alerter, Notification{Event: d.event, Alert: a})
+				cancel()
+			}
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if err == nil {
+				_, err = m.DB.Exec(ctx, `UPDATE alert_deliveries SET state='sent',attempts=attempts+1,sent_at=now(),last_error='' WHERE id=$1`, d.id)
+			} else {
+				delays := []time.Duration{30 * time.Second, 2 * time.Minute, 10 * time.Minute, time.Hour}
+				state, next := "pending", time.Duration(0)
+				if d.attempts < len(delays) {
+					next = delays[d.attempts]
+				} else {
+					state = "failed"
+				}
+				message := err.Error()
+				if len(message) > 500 {
+					message = message[:500]
+				}
+				_, err = m.DB.Exec(ctx, `UPDATE alert_deliveries SET state=$2,attempts=attempts+1,last_error=$3,next_attempt=now()+$4::interval WHERE id=$1`, d.id, state, message, fmt.Sprintf("%d seconds", int(next.Seconds())))
+			}
+			if err != nil {
+				return err
+			}
+		}
+	}
+}
+
+func (m *Module) client() *http.Client {
+	if m.Client != nil {
+		return m.Client
+	}
+	return &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+func (m *Module) post(ctx context.Context, address string, headers map[string]string, body []byte, contentType string) error {
+	req, err := http.NewRequestWithContext(ctx, "POST", address, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", contentType)
+	req.Header.Set("User-Agent", "WeManageIt")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	res, err := m.client().Do(req)
+	if err != nil {
+		// Do not echo addresses, which can carry tokens.
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode < 200 || res.StatusCode > 299 {
+		detail, _ := io.ReadAll(io.LimitReader(res.Body, 300))
+		return fmt.Errorf("HTTP %d %s", res.StatusCode, strings.TrimSpace(string(detail)))
+	}
+	return nil
+}
+
+func postJSON(ctx context.Context, m *Module, address string, headers map[string]string, v any) error {
+	body, _ := json.Marshal(v)
+	return m.post(ctx, address, headers, body, "application/json")
+}
+
+// send delivers one notification through an Alerter.
+func (m *Module) send(ctx context.Context, a Alerter, n Notification) error {
+	d := a.Destination
+	title, body := n.title(), n.body()
+	switch a.Kind {
+	case "slack":
+		// Slack and Mattermost incoming webhooks.
+		return postJSON(ctx, m, d.URL, nil, map[string]string{"text": "*" + title + "*\n" + body})
+	case "discord":
+		text := "**" + title + "**\n" + body
+		if len(text) > 2000 {
+			text = text[:1997] + "…"
+		}
+		return postJSON(ctx, m, d.URL, nil, map[string]any{"content": text, "allowed_mentions": map[string]any{"parse": []string{}}})
+	case "telegram":
+		base := strings.TrimRight(d.URL, "/")
+		if base == "" {
+			base = m.Telegram
+		}
+		if base == "" {
+			base = "https://api.telegram.org"
+		}
+		return postJSON(ctx, m, base+"/bot"+d.Token+"/sendMessage", nil, map[string]any{"chat_id": d.ChatID, "text": title + "\n\n" + body, "disable_web_page_preview": true})
+	case "ntfy":
+		headers := map[string]string{"Title": mime.QEncoding.Encode("utf-8", title), "Priority": map[string]string{"info": "3", "warning": "4", "critical": "5"}[n.Alert.Level], "Tags": map[string]string{"open": "warning", "resolve": "white_check_mark", "test": "bell"}[n.Event]}
+		if n.Event == "resolve" {
+			headers["Priority"] = "3"
+		}
+		if d.Token != "" {
+			headers["Authorization"] = "Bearer " + d.Token
+		} else if d.Username != "" {
+			req, _ := http.NewRequest("GET", "/", nil)
+			req.SetBasicAuth(d.Username, d.Password)
+			headers["Authorization"] = req.Header.Get("Authorization")
+		}
+		return m.post(ctx, d.URL, headers, []byte(body), "text/plain; charset=utf-8")
+	case "gotify":
+		priority := map[string]int{"info": 2, "warning": 5, "critical": 8}[n.Alert.Level]
+		if n.Event != "open" {
+			priority = 2
+		}
+		return postJSON(ctx, m, strings.TrimRight(d.URL, "/")+"/message", map[string]string{"X-Gotify-Key": d.Token}, map[string]any{"title": title, "message": body, "priority": priority})
+	case "apprise":
+		kind := map[string]string{"info": "info", "warning": "warning", "critical": "failure"}[n.Alert.Level]
+		if n.Event == "resolve" {
+			kind = "success"
+		}
+		payload := map[string]any{"title": title, "body": body, "type": kind}
+		if d.Targets != "" {
+			payload["urls"] = d.Targets
+		}
+		return postJSON(ctx, m, d.URL, nil, payload)
+	case "webhook":
+		payload, _ := json.Marshal(map[string]any{"event": n.Event, "title": title, "body": body, "alert": n.Alert, "sentAt": m.now().UTC()})
+		headers := map[string]string{"X-WMI-Event": "alert." + n.Event}
+		for k, v := range d.Headers {
+			headers[k] = v
+		}
+		if d.Secret != "" {
+			mac := hmac.New(sha256.New, []byte(d.Secret))
+			mac.Write(payload)
+			headers["X-WMI-Signature"] = "sha256=" + hex.EncodeToString(mac.Sum(nil))
+		}
+		return m.post(ctx, d.URL, headers, payload, "application/json")
+	case "email":
+		return m.email(ctx, d, title, body)
+	}
+	return fmt.Errorf("unsupported destination %q", a.Kind)
+}
+
+// email sends a plain-text message over SMTP, with STARTTLS, implicit TLS,
+// or (for local relays) neither.
+func (m *Module) email(ctx context.Context, d Destination, subject, body string) error {
+	address := net.JoinHostPort(d.Host, strconv.Itoa(d.Port))
+	dialer := &net.Dialer{Timeout: 15 * time.Second}
+	var conn net.Conn
+	var err error
+	config := &tls.Config{ServerName: d.Host, MinVersion: tls.VersionTLS12}
+	if d.Security == "tls" {
+		conn, err = (&tls.Dialer{NetDialer: dialer, Config: config}).DialContext(ctx, "tcp", address)
+	} else {
+		conn, err = dialer.DialContext(ctx, "tcp", address)
+	}
+	if err != nil {
+		return err
+	}
+	if deadline, ok := ctx.Deadline(); ok {
+		conn.SetDeadline(deadline)
+	}
+	c, err := smtp.NewClient(conn, d.Host)
+	if err != nil {
+		conn.Close()
+		return err
+	}
+	defer c.Close()
+	if d.Security == "starttls" {
+		if ok, _ := c.Extension("STARTTLS"); !ok {
+			return errors.New("the server does not offer STARTTLS")
+		}
+		if err = c.StartTLS(config); err != nil {
+			return err
+		}
+	}
+	if d.Username != "" {
+		if err = c.Auth(smtp.PlainAuth("", d.Username, d.Password, d.Host)); err != nil {
+			return err
+		}
+	}
+	from, err := mail.ParseAddress(d.From)
+	if err != nil {
+		return err
+	}
+	if err = c.Mail(from.Address); err != nil {
+		return err
+	}
+	recipients := []string{}
+	for _, to := range d.To {
+		addr, err := mail.ParseAddress(to)
+		if err != nil {
+			return err
+		}
+		if err = c.Rcpt(addr.Address); err != nil {
+			return err
+		}
+		recipients = append(recipients, addr.String())
+	}
+	w, err := c.Data()
+	if err != nil {
+		return err
+	}
+	message := "From: " + from.String() + "\r\nTo: " + strings.Join(recipients, ", ") + "\r\nSubject: " + mime.QEncoding.Encode("utf-8", subject) +
+		"\r\nDate: " + m.now().Format(time.RFC1123Z) + "\r\nMessage-ID: <" + platform.ID() + "@wemanageit>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n" +
+		strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\n", "\r\n") + "\r\n"
+	if _, err = io.WriteString(w, message); err != nil {
+		return err
+	}
+	if err = w.Close(); err != nil {
+		return err
+	}
+	return c.Quit()
+}

@@ -5,6 +5,66 @@ Completed module checklists appear first. The remaining-features sections contai
 Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), [Host management](HOSTS.md), and [Monitoring](MONITORING.md). Git history retains the original comprehensive checklist.
 Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), and [Procedures](PROCEDURES.md), [Actions](ACTIONS.md). Git history retains the original comprehensive checklist.
 
+## Database backup and restore — implementation complete
+
+Implemented on 2026-10-09. See [BACKUPS.md](BACKUPS.md). Core writes gzip-compressed, psql-compatible SQL snapshots of its own schema without external tools. Snapshots are kept in `$DATA_DIR/backups` with a retention count. They are taken from the Backups page, as a Procedure step, or by a default daily Procedure and Schedule created once per installation. The CLI backs up remotely through the API, and backs up, restores and copies directly against the database. Restores are transactional and refuse to run under a live Core. Snapshots carry encrypted secrets; reading them on another installation needs `master.key`. Live acceptance is tracked by BACKUP-LIVE.
+
+- [x] WMI-0287 — Scheduled Core database backups (Schedules running a Procedure with the backup step).
+- [x] WMI-0288 — Default daily backup Procedure on newer installations (and once on upgraded ones; not recreated after deletion).
+- [x] WMI-0289 — Gzip-compressed database snapshots.
+- [x] WMI-0290 — Local backup storage (`$DATA_DIR/backups`).
+- [x] WMI-0291 — Backup from remote systems through the CLI (`wmi backups create|download` with an API key, or `wmi admin database backup` with database access).
+- [x] WMI-0292 — Configurable number of retained backups.
+- [x] WMI-0293 — Automatic pruning of old backup snapshots.
+- [x] WMI-0294 — Restore latest snapshot (`wmi admin database restore --latest`).
+- [x] WMI-0295 — Restore a selected dated snapshot.
+- [x] WMI-0296 — Database copy functionality through CLI (`wmi admin database copy --to`).
+- [x] WMI-0297 — Backup action can be placed inside larger Procedures, such as before an application backup job.
+- [x] WMI-0274 — CLI: back up database.
+- [x] WMI-0275 — CLI: restore database.
+- [x] WMI-0276 — CLI: copy databases.
+- [x] WMI-0173 — Schedules are used for database backups (image update checks keep their own schedule).
+- [x] WMI-0641 — Data backup (Portainer).
+- [x] WMI-0642 — Restore configuration (from the CLI while Core is stopped).
+- [x] WMI-0643 — Scheduled backups (Portainer).
+
+## Alerting — implementation complete
+
+Implemented on 2026-10-09. See [ALERTS.md](ALERTS.md). Alerts open once per condition and resolve when it clears. Alerters deliver them through a stored queue with retries, and each has its own rules. Swarm alerts (WMI-0218) wait for Swarm support. Live delivery is tracked by ALERT-LIVE.
+
+- [x] WMI-0213 — **Alerter** resource type.
+- [x] WMI-0214 — Server resource usage alerts (monitoring thresholds).
+- [x] WMI-0215 — Server connectivity/health alerts (agents missing check-ins, engines failing checks).
+- [x] WMI-0216 — Deployment/container state change alerts.
+- [x] WMI-0217 — Stack state alerts.
+- [x] WMI-0219 — Docker image update alerts.
+- [x] WMI-0220 — Rules per Alerter.
+- [x] WMI-0221 — Resource allowlists.
+- [x] WMI-0222 — Resource blocklists.
+- [x] WMI-0223 — Alert-type filtering (and a minimum level).
+- [x] WMI-0224 — Custom Alerter implementations (signed JSON webhooks with custom headers).
+- [x] WMI-0225 — Integrations: Discord, Telegram, ntfy, Gotify, Apprise and email, plus Slack and Mattermost.
+
+## Logs and inspection — implementation complete
+
+Implemented on 2026-10-09. See [LOGS.md](LOGS.md). Swarm service logs (WMI-0201) wait for Swarm support. Live acceptance is tracked by LOGS-LIVE.
+
+- [x] WMI-0199 — Docker container logs: tail, time range, stream, timestamps, follow and download.
+- [x] WMI-0200 — Compose service logs, merged in time order, for a stack or one service.
+- [x] WMI-0202 — Search/grep: substring or regular expression, case-insensitive and inverted, with highlighting.
+- [x] WMI-0203 — Docker inspect support.
+- [x] WMI-0204 — Permission controls for logs and inspect data (minimum roles in Settings, enforced by the server).
+- [x] WMI-0205 — Inspections mask environment values; administrators may reveal them unless Settings forbid it, and reveals are audited.
+
+## Docker container management — implementation complete
+
+Implemented on 2026-10-09. See [CONTAINERS.md](CONTAINERS.md). Live acceptance is tracked by LOGS-LIVE.
+
+- [x] WMI-0023 — Exec into containers: interactive terminals (WMI-0187) and one-off commands as executions with streamed output and exit status.
+- [x] WMI-0032 — Additional `docker run` options, translated into the Engine API: resources, process, health, security, devices, DNS and logging. Options with their own field point to it, and unknown options are refused rather than dropped.
+- [x] WMI-0034 — Deploy directly from a saved image build, redeploying its newest image.
+- [x] WMI-0348 — Configure runtime/resource limits (Portainer), through the same options.
+
 ## Shared configuration variables and secrets — implementation complete
 
 Implemented on 2026-10-08. See [SHARED-CONFIGURATION.md](SHARED-CONFIGURATION.md) for supported interpolation, snapshot timing and security boundaries.
@@ -228,7 +288,7 @@ Implemented on 2026-10-04. See [ACTIONS.md](ACTIONS.md). Actions are administrat
 
 ## Command-line client — implementation complete
 
-Implemented on 2026-10-04. See [CLI.md](CLI.md). `wmi` uses role-limited API keys over the HTTP API, and its `admin` commands run on Core with direct database access for recovery. Go tests run the CLI in-process against the full server, PostgreSQL and real Deno Action runs. Database backup/restore/copy (WMI-0274–0276) and terminals/exec (WMI-0279–0280) stay with the Database backup and Browser terminals features. Live acceptance is tracked by CLI-LIVE.
+Implemented on 2026-10-04. See [CLI.md](CLI.md). `wmi` uses role-limited API keys over the HTTP API, and its `admin` commands run on Core with direct database access for recovery. Go tests run the CLI in-process against the full server, PostgreSQL and real Deno Action runs. Database backup, restore and copy (WMI-0274–0276) are listed under Database backup and restore, and terminals/exec (WMI-0279–0280) under Browser terminals. Live acceptance is tracked by CLI-LIVE.
 
 - [x] WMI-0268 — Dedicated command (`wmi`, the WeManageIt equivalent of `km`).
 - [x] WMI-0269 — Deploy stacks (and start, stop, down, validate, selected services).
@@ -427,6 +487,9 @@ Implemented on 2026-10-08. See [VOLUMES.md](VOLUMES.md). A Volumes page and API 
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] BACKUP-LIVE — Back up and restore a production-sized database with the Docker image (scheduled Procedure, retention, download, `docker compose run` restore and `copy` to a new PostgreSQL server), and restore on a second installation with its master.key.
+- [ ] ALERT-LIVE — Deliver alerts to real Slack, Mattermost, Discord, Telegram, ntfy, Gotify, Apprise and SMTP (STARTTLS and TLS) services; check container, stack and server alerts on real engines and with agents going offline.
+- [ ] LOGS-LIVE — Verify logs, Compose service logs, inspection masking, one-off commands, docker run options (limits, GPUs, devices, health checks) and build deployments on real Docker engines and agent-managed servers.
 - [ ] VOL-LIVE — Verify volume management on real Docker engines and agents, NFS and plugin volume drivers, attaching volumes to running containers, and browsing volume data through a real agent with host management.
 - [ ] NET-LIVE — Verify network management on real Docker engines and agents, macvlan and ipvlan networks with real parent interfaces, IPv6 networks and connecting running containers.
 - [ ] BUILD-LIVE — Run builds on real Docker engines and agent servers with Buildx multi-platform builds, BuildKit secrets and pushes to Docker Hub, GHCR and private registries, and webhook bursts from real providers.
@@ -482,11 +545,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 ### Multi-server management
 - [ ] WMI-0007 — Verify and extend Podman compatibility (Docker management is implemented).
 
-### Docker container management
-- [ ] WMI-0023 — Exec into containers.
-- [ ] WMI-0032 — Pass arbitrary additional `docker run` arguments.
-- [ ] WMI-0034 — Deploy directly from a Komodo Build resource.
-
 ### Docker Swarm management
 - [ ] WMI-0063 — Connect multiple Docker Swarms.
 - [ ] WMI-0064 — Configure one or more manager nodes used to manage each Swarm.
@@ -526,31 +584,12 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 
 ### Scheduled automation
 - [ ] WMI-0171 — Actions can run on schedules.
-- [ ] WMI-0173 — Used internally for such tasks as image update checks and Komodo database backup.
 
-### Logs and inspection
-- [ ] WMI-0199 — Docker container logs.
-- [ ] WMI-0200 — Compose service logs.
+### Logs and inspection — remaining Swarm dependency
 - [ ] WMI-0201 — Swarm service logs.
-- [ ] WMI-0202 — Search/grep support in applicable log views.
-- [ ] WMI-0203 — Docker inspect support.
-- [ ] WMI-0204 — Permission controls specifically for logs and inspect data.
-- [ ] WMI-0205 — Important because Docker inspection can expose container environment/secrets.
 
-### Alerting
-- [ ] WMI-0213 — **Alerter** resource type.
-- [ ] WMI-0214 — Server resource usage alerts.
-- [ ] WMI-0215 — Server connectivity/health alerts.
-- [ ] WMI-0216 — Deployment/container state change alerts.
-- [ ] WMI-0217 — Stack state alerts.
+### Alerting — remaining Swarm dependency
 - [ ] WMI-0218 — Swarm unhealthy alerts.
-- [ ] WMI-0219 — Docker image update alerts.
-- [ ] WMI-0220 — Rules per Alerter.
-- [ ] WMI-0221 — Resource allowlists.
-- [ ] WMI-0222 — Resource blocklists.
-- [ ] WMI-0223 — Alert-type filtering.
-- [ ] WMI-0224 — Custom Alerter implementations.
-- [ ] WMI-0225 — Community integrations include Discord, Telegram, ntfy, Gotify, Apprise and email.
 
 ### Audit trail
 - [ ] WMI-0226 — Make configuration-change auditing comprehensive and transactional (best-effort activity history exists).
@@ -574,24 +613,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0247 — Default group permissions.
 - [ ] WMI-0249 — Optional transparent/read-access mode.
 
-### CLI — remaining database backup dependencies
-- [ ] WMI-0274 — Back up database.
-- [ ] WMI-0275 — Restore database.
-- [ ] WMI-0276 — Copy databases.
-
-### Database backup and restore
-- [ ] WMI-0287 — Scheduled Core database backups.
-- [ ] WMI-0288 — Default daily backup Procedure on newer installations.
-- [ ] WMI-0289 — Gzip-compressed database snapshots.
-- [ ] WMI-0290 — Local backup storage.
-- [ ] WMI-0291 — Backup from remote systems through the CLI.
-- [ ] WMI-0292 — Configurable number of retained backups.
-- [ ] WMI-0293 — Automatic pruning of old backup snapshots.
-- [ ] WMI-0294 — Restore latest snapshot.
-- [ ] WMI-0295 — Restore a selected dated snapshot.
-- [ ] WMI-0296 — Database copy functionality through CLI.
-- [ ] WMI-0297 — Backup action can be placed inside larger Procedures, such as before an application backup job.
-
 ### Database choices
 - [ ] WMI-0298 — MongoDB as the recommended native backend.
 - [ ] WMI-0299 — FerretDB backed by PostgreSQL for systems where current MongoDB is not suitable.
@@ -613,7 +634,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0334 — Add a duplicate-container workflow (editing/redeployment is implemented).
 - [ ] WMI-0338 — Live/interactive console access.
 - [ ] WMI-0339 — View container statistics.
-- [ ] WMI-0348 — Configure runtime/resource limits.
 
 ### Docker Compose / Stack management
 - [ ] WMI-0353 — Deploy using custom templates.
@@ -888,9 +908,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0640 — Useful for dev/staging/prod, customer, location, or business-unit segmentation.
 
 ### Backups
-- [ ] WMI-0641 — Portainer data backup.
-- [ ] WMI-0642 — Restore Portainer configuration.
-- [ ] WMI-0643 — BE: scheduled backups.
 - [ ] WMI-0644 — BE: automatic remote backup to supported object stores such as S3/Azure Blob depending on current configuration.
 - [ ] WMI-0645 — Disaster recovery workflows. [Portainer Learn](https://learn.portainer.io/?utm_source=chatgpt.com)
 

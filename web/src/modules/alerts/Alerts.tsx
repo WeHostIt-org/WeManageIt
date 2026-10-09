@@ -1,0 +1,937 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { BellPlus, Pencil, Send, Trash2, X } from "lucide-react";
+import {
+  api,
+  message,
+  type Environment,
+  type Stack,
+  type User,
+} from "../../lib/api";
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Field,
+  Modal,
+  SectionTitle,
+} from "../../components/ui";
+
+type Delivery = {
+  alerter: string;
+  event: string;
+  state: "pending" | "sent" | "failed";
+  attempts: number;
+  error: string;
+  sentAt: string | null;
+};
+type Alert = {
+  id: number;
+  type: string;
+  level: "info" | "warning" | "critical";
+  environmentId: string;
+  environment: string;
+  resourceKind: string;
+  resourceName: string;
+  title: string;
+  message: string;
+  startedAt: string;
+  resolvedAt: string | null;
+  deliveries: Delivery[];
+};
+type Ref = {
+  kind: "environment" | "stack" | "container";
+  id: string;
+  name: string;
+};
+type Destination = {
+  url: string;
+  token: string;
+  chatId: string;
+  secret: string;
+  headers: Record<string, string> | null;
+  targets: string;
+  host: string;
+  port: number;
+  security: string;
+  username: string;
+  password: string;
+  from: string;
+  to: string[] | null;
+};
+type Alerter = {
+  id: string;
+  name: string;
+  kind: string;
+  enabled: boolean;
+  destination: Destination;
+  configured: string[];
+  types: string[];
+  minLevel: string;
+  allow: Ref[];
+  block: Ref[];
+  sendResolved: boolean;
+  version: number;
+  lastSent: string | null;
+  lastError: string;
+};
+
+export const alertTypes: [string, string][] = [
+  ["server_usage", "Server resource usage"],
+  ["server_unreachable", "Server offline or unreachable"],
+  ["container_state", "Container stopped or unhealthy"],
+  ["stack_state", "Stack unhealthy or down"],
+  ["image_update", "Image update found"],
+];
+const kinds: [string, string][] = [
+  ["slack", "Slack or Mattermost"],
+  ["discord", "Discord"],
+  ["telegram", "Telegram"],
+  ["ntfy", "ntfy"],
+  ["gotify", "Gotify"],
+  ["apprise", "Apprise"],
+  ["email", "Email (SMTP)"],
+  ["webhook", "Custom webhook"],
+];
+const tones = { info: "neutral", warning: "warn", critical: "bad" };
+const emptyDestination: Destination = {
+  url: "",
+  token: "",
+  chatId: "",
+  secret: "",
+  headers: null,
+  targets: "",
+  host: "",
+  port: 587,
+  security: "starttls",
+  username: "",
+  password: "",
+  from: "",
+  to: [],
+};
+
+function since(from: string, to: string | null) {
+  const ms = new Date(to ?? Date.now()).getTime() - new Date(from).getTime();
+  const m = Math.round(ms / 60000);
+  if (m < 1) return "under a minute";
+  if (m < 60) return m + " min";
+  if (m < 1440) return Math.round(m / 60) + " h";
+  return Math.round(m / 1440) + " d";
+}
+
+// Alerts lists open and recent alerts, and lets administrators set up
+// Alerters that deliver them.
+export default function Alerts({
+  user,
+  environments,
+}: {
+  user: User;
+  environments: Environment[];
+}) {
+  const admin = user.role === "admin",
+    operator = user.role !== "viewer";
+  const [tab, setTab] = useState<"alerts" | "alerters">("alerts"),
+    [state, setState] = useState<"open" | "all">("open"),
+    [alerts, setAlerts] = useState<Alert[]>([]),
+    [alerters, setAlerters] = useState<Alerter[]>([]),
+    [stacks, setStacks] = useState<Stack[]>([]),
+    [editing, setEditing] = useState<Alerter | null>(null),
+    [remove, setRemove] = useState<Alerter | null>(null),
+    [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function load() {
+    try {
+      setAlerts(await api<Alert[]>("/alerts?state=" + state));
+      if (admin) setAlerters(await api<Alerter[]>("/alerters"));
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  useEffect(() => {
+    void load();
+    const timer = setInterval(load, 15000);
+    return () => clearInterval(timer);
+  }, [state]);
+  useEffect(() => {
+    if (admin)
+      api<Stack[]>("/stacks")
+        .then(setStacks)
+        .catch(() => setStacks([]));
+  }, [admin]);
+  async function act(fn: () => Promise<unknown>, done: string) {
+    setBusy(true);
+    setNotice("");
+    try {
+      await fn();
+      setNotice(done);
+      setError("");
+      await load();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const open = alerts.filter((a) => !a.resolvedAt);
+  return (
+    <>
+      <SectionTitle
+        eyebrow="STAY INFORMED"
+        title="Alerts"
+        description="Problems with servers, containers and stacks, and where WeManageIt tells you about them."
+        action={
+          admin && (
+            <button
+              className="primary"
+              onClick={() => {
+                setTab("alerters");
+                setEditing({
+                  id: "",
+                  name: "",
+                  kind: "slack",
+                  enabled: true,
+                  destination: { ...emptyDestination },
+                  configured: [],
+                  types: [],
+                  minLevel: "warning",
+                  allow: [],
+                  block: [],
+                  sendResolved: true,
+                  version: 0,
+                  lastSent: null,
+                  lastError: "",
+                });
+              }}
+            >
+              <BellPlus size={17} />
+              Add Alerter
+            </button>
+          )
+        }
+      />
+      <ErrorBox error={error} />
+      {notice && (
+        <div className="success" role="status">
+          {notice}
+        </div>
+      )}
+      {admin && (
+        <div className="host-tabs" role="tablist">
+          <button
+            role="tab"
+            aria-selected={tab === "alerts"}
+            className={tab === "alerts" ? "active" : ""}
+            onClick={() => setTab("alerts")}
+          >
+            Alerts
+          </button>
+          <button
+            role="tab"
+            aria-selected={tab === "alerters"}
+            className={tab === "alerters" ? "active" : ""}
+            onClick={() => setTab("alerters")}
+          >
+            Alerters ({alerters.length})
+          </button>
+        </div>
+      )}
+      {tab === "alerts" ? (
+        <>
+          <div className="toolbar">
+            <select
+              aria-label="Alerts to show"
+              value={state}
+              onChange={(e) => setState(e.target.value as "open" | "all")}
+            >
+              <option value="open">Open alerts</option>
+              <option value="all">Open and recent</option>
+            </select>
+            <span className="muted">
+              {open.length} open
+              {open.some((a) => a.level === "critical") &&
+                ` · ${open.filter((a) => a.level === "critical").length} critical`}
+            </span>
+          </div>
+          {alerts.length === 0 ? (
+            <Empty title={state === "open" ? "All clear" : "No alerts yet"}>
+              Alerts appear when a server goes offline or crosses a usage
+              threshold, a container stops, a stack becomes unhealthy, or an
+              image update is found.
+            </Empty>
+          ) : (
+            <div className="table-wrap">
+              <table aria-label="Alerts">
+                <thead>
+                  <tr>
+                    <th>ALERT</th>
+                    <th>LEVEL</th>
+                    <th>WHEN</th>
+                    <th>NOTIFIED</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {alerts.map((a) => (
+                    <tr key={a.id}>
+                      <td>
+                        <strong>{a.title}</strong>
+                        {a.message && <small>{a.message}</small>}
+                      </td>
+                      <td>
+                        <Badge tone={a.resolvedAt ? "good" : tones[a.level]}>
+                          {a.resolvedAt
+                            ? a.type === "image_update"
+                              ? "notice"
+                              : "resolved"
+                            : a.level}
+                        </Badge>
+                      </td>
+                      <td>
+                        {new Date(a.startedAt).toLocaleString()}
+                        <small>
+                          {a.resolvedAt
+                            ? a.type === "image_update"
+                              ? "One-time event"
+                              : "Lasted " + since(a.startedAt, a.resolvedAt)
+                            : "Open for " + since(a.startedAt, null)}
+                        </small>
+                      </td>
+                      <td>
+                        {a.deliveries.length === 0 ? (
+                          <small className="muted">
+                            No Alerter selected it
+                          </small>
+                        ) : (
+                          a.deliveries.map((d, i) => (
+                            <span
+                              key={i}
+                              className={
+                                "update-chip" +
+                                (d.state === "sent" ? "" : " outdated")
+                              }
+                              title={
+                                d.error
+                                  ? `${d.error} (${d.attempts} attempts)`
+                                  : `${d.event} · ${d.state}`
+                              }
+                            >
+                              {d.alerter}
+                              {d.event === "resolve" ? " ✓" : ""}
+                              {d.state !== "sent" ? " · " + d.state : ""}
+                            </span>
+                          ))
+                        )}
+                      </td>
+                      <td>
+                        {operator && !a.resolvedAt && (
+                          <button
+                            disabled={busy}
+                            onClick={() =>
+                              void act(
+                                () => api(`/alerts/${a.id}/resolve`, "POST"),
+                                "Alert resolved. It opens again if the problem is still there at the next check.",
+                              )
+                            }
+                          >
+                            Resolve
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      ) : alerters.length === 0 ? (
+        <Empty title="No Alerters yet">
+          Add an Alerter to send alerts to Slack, Discord, Telegram, ntfy,
+          Gotify, Apprise, email or your own webhook.
+        </Empty>
+      ) : (
+        <div className="table-wrap">
+          <table aria-label="Alerters">
+            <thead>
+              <tr>
+                <th>ALERTER</th>
+                <th>RULES</th>
+                <th>LAST DELIVERY</th>
+                <th>ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody>
+              {alerters.map((a) => (
+                <tr key={a.id}>
+                  <td>
+                    <strong>{a.name}</strong>
+                    <small>
+                      {kinds.find(([k]) => k === a.kind)?.[1]}
+                      {!a.enabled && " · paused"}
+                    </small>
+                  </td>
+                  <td>
+                    <small>
+                      {a.types.length === 0
+                        ? "All alert types"
+                        : a.types
+                            .map((t) => alertTypes.find(([k]) => k === t)?.[1])
+                            .join(", ")}
+                      {" · "}
+                      {a.minLevel} and above
+                      {a.allow.length > 0 &&
+                        " · only " + a.allow.map((r) => r.name).join(", ")}
+                      {a.block.length > 0 &&
+                        " · except " + a.block.map((r) => r.name).join(", ")}
+                    </small>
+                  </td>
+                  <td>
+                    {a.lastSent ? (
+                      new Date(a.lastSent).toLocaleString()
+                    ) : (
+                      <span className="muted">Never</span>
+                    )}
+                    {a.lastError && (
+                      <small className="connection-error">{a.lastError}</small>
+                    )}
+                  </td>
+                  <td>
+                    <div className="button-row">
+                      <button
+                        className="icon-button"
+                        title="Send a test"
+                        aria-label={"Send a test through " + a.name}
+                        disabled={busy}
+                        onClick={() =>
+                          void act(
+                            () => api(`/alerters/${a.id}/test`, "POST"),
+                            "Test notification sent through " + a.name + ".",
+                          )
+                        }
+                      >
+                        <Send size={16} />
+                      </button>
+                      <button
+                        className="icon-button"
+                        title="Edit"
+                        aria-label={"Edit " + a.name}
+                        onClick={() => setEditing(a)}
+                      >
+                        <Pencil size={16} />
+                      </button>
+                      <button
+                        className="icon-button destructive"
+                        title="Delete"
+                        aria-label={"Delete " + a.name}
+                        onClick={() => setRemove(a)}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {editing && (
+        <AlerterEditor
+          alerter={editing}
+          environments={environments}
+          stacks={stacks}
+          onClose={() => setEditing(null)}
+          onSaved={(name) => {
+            setEditing(null);
+            setNotice(name + " saved. Send a test to check it.");
+            void load();
+          }}
+        />
+      )}
+      {remove && (
+        <Modal title="Delete Alerter?" onClose={() => setRemove(null)}>
+          <p>
+            <strong>{remove.name}</strong> stops receiving alerts, and its
+            delivery history is removed.
+          </p>
+          <div className="form-actions">
+            <button onClick={() => setRemove(null)}>Cancel</button>
+            <button
+              className="danger"
+              disabled={busy}
+              onClick={() =>
+                void act(async () => {
+                  await api(`/alerters/${remove.id}`, "DELETE");
+                  setRemove(null);
+                }, "Alerter deleted.")
+              }
+            >
+              Delete Alerter
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function RefPicker({
+  label,
+  refs,
+  onChange,
+  environments,
+  stacks,
+}: {
+  label: string;
+  refs: Ref[];
+  onChange: (refs: Ref[]) => void;
+  environments: Environment[];
+  stacks: Stack[];
+}) {
+  const [kind, setKind] = useState<Ref["kind"]>("environment"),
+    [choice, setChoice] = useState(""),
+    [container, setContainer] = useState("");
+  const docker = environments.filter((e) => e.kind !== "kubernetes");
+  function add() {
+    let ref: Ref | null = null;
+    if (kind === "environment") {
+      const e = docker.find((x) => x.id === choice);
+      if (e) ref = { kind, id: e.id, name: e.name };
+    } else if (kind === "stack") {
+      const s = stacks.find((x) => x.id === choice);
+      const env = environments.find((e) => e.id === s?.environmentId);
+      if (s) ref = { kind, id: s.id, name: `${s.name} (${env?.name ?? "?"})` };
+    } else {
+      const e = docker.find((x) => x.id === choice);
+      if (e && container.trim())
+        ref = {
+          kind,
+          id: e.id + "/" + container.trim(),
+          name: `${container.trim()} (${e.name})`,
+        };
+    }
+    if (ref && !refs.some((r) => r.kind === ref.kind && r.id === ref.id)) {
+      onChange([...refs, ref]);
+      setContainer("");
+    }
+  }
+  return (
+    <fieldset className="ref-picker">
+      <legend>{label}</legend>
+      <div className="chips">
+        {refs.length === 0 && <span className="muted">None</span>}
+        {refs.map((r) => (
+          <span className="update-chip" key={r.kind + r.id}>
+            {r.kind}: {r.name}
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={"Remove " + r.name}
+              onClick={() => onChange(refs.filter((x) => x !== r))}
+            >
+              <X size={12} />
+            </button>
+          </span>
+        ))}
+      </div>
+      <div className="button-row">
+        <select
+          aria-label={label + " kind"}
+          value={kind}
+          onChange={(e) => {
+            setKind(e.target.value as Ref["kind"]);
+            setChoice("");
+          }}
+        >
+          <option value="environment">Environment</option>
+          <option value="stack">Stack</option>
+          <option value="container">Container</option>
+        </select>
+        <select
+          aria-label={label + " resource"}
+          value={choice}
+          onChange={(e) => setChoice(e.target.value)}
+        >
+          <option value="">Choose…</option>
+          {(kind === "stack"
+            ? stacks.map((s) => [s.id, s.name] as const)
+            : docker.map((e) => [e.id, e.name] as const)
+          ).map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+        {kind === "container" && (
+          <input
+            aria-label={label + " container name"}
+            placeholder="Container name"
+            value={container}
+            onChange={(e) => setContainer(e.target.value)}
+          />
+        )}
+        <button type="button" onClick={add}>
+          Add
+        </button>
+      </div>
+    </fieldset>
+  );
+}
+
+function AlerterEditor({
+  alerter,
+  environments,
+  stacks,
+  onClose,
+  onSaved,
+}: {
+  alerter: Alerter;
+  environments: Environment[];
+  stacks: Stack[];
+  onClose: () => void;
+  onSaved: (name: string) => void;
+}) {
+  const [a, setA] = useState<Alerter>({
+    ...alerter,
+    destination: { ...emptyDestination, ...alerter.destination },
+  });
+  const [headers, setHeaders] = useState(""),
+    [to, setTo] = useState((alerter.destination.to ?? []).join(", ")),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const d = a.destination;
+  const set = (patch: Partial<Destination>) =>
+    setA({ ...a, destination: { ...d, ...patch } });
+  // Saved secrets are not sent back; leaving the field empty keeps them.
+  const kept = (field: string) =>
+    alerter.id && alerter.kind === a.kind && alerter.configured.includes(field)
+      ? "Saved; leave blank to keep"
+      : undefined;
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    const parsed: Record<string, string> = {};
+    for (const line of headers.split("\n").filter((l) => l.trim())) {
+      const i = line.indexOf(":");
+      if (i < 1) {
+        setError("Headers use Name: value, one per line.");
+        setBusy(false);
+        return;
+      }
+      parsed[line.slice(0, i).trim()] = line.slice(i + 1).trim();
+    }
+    const body = {
+      ...a,
+      destination: {
+        ...d,
+        headers: Object.keys(parsed).length ? parsed : null,
+        to: to
+          .split(/[,\n]/)
+          .map((s) => s.trim())
+          .filter(Boolean),
+      },
+    };
+    try {
+      await api(
+        a.id ? `/alerters/${a.id}` : "/alerters",
+        a.id ? "PUT" : "POST",
+        body,
+      );
+      onSaved(a.name);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const urlLabel: Record<string, [string, string]> = {
+    slack: ["Incoming webhook URL", "https://hooks.slack.com/services/…"],
+    discord: ["Webhook URL", "https://discord.com/api/webhooks/…"],
+    ntfy: ["Topic URL", "https://ntfy.sh/my-alerts"],
+    gotify: ["Server URL", "https://gotify.example.org"],
+    apprise: ["Apprise API notify URL", "http://apprise:8000/notify/apprise"],
+    webhook: ["URL", "https://example.org/hooks/wemanageit"],
+    telegram: ["Bot API URL (optional)", "https://api.telegram.org"],
+  };
+  return (
+    <Modal
+      title={a.id ? "Edit Alerter" : "Add an Alerter"}
+      onClose={onClose}
+      wide
+    >
+      <form onSubmit={save}>
+        <ErrorBox error={error} />
+        <div className="form-grid">
+          <Field label="Name">
+            <input
+              value={a.name}
+              onChange={(e) => setA({ ...a, name: e.target.value })}
+              required
+              maxLength={80}
+            />
+          </Field>
+          <Field label="Destination">
+            <select
+              value={a.kind}
+              onChange={(e) => setA({ ...a, kind: e.target.value })}
+            >
+              {kinds.map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        {urlLabel[a.kind] && (
+          <Field
+            label={urlLabel[a.kind][0]}
+            hint={
+              a.kind === "webhook"
+                ? "Receives the alert as JSON. With a signing secret, X-WMI-Signature carries sha256=<HMAC of the body>."
+                : kept("url")
+            }
+          >
+            <input
+              type="url"
+              value={d.url}
+              placeholder={kept("url") ?? urlLabel[a.kind][1]}
+              onChange={(e) => set({ url: e.target.value })}
+            />
+          </Field>
+        )}
+        {a.kind === "telegram" && (
+          <div className="form-grid">
+            <Field label="Bot token" hint={kept("token")}>
+              <input
+                type="password"
+                autoComplete="off"
+                value={d.token}
+                onChange={(e) => set({ token: e.target.value })}
+              />
+            </Field>
+            <Field
+              label="Chat ID"
+              hint="A number such as -1001234567890, or @channel"
+            >
+              <input
+                value={d.chatId}
+                onChange={(e) => set({ chatId: e.target.value })}
+              />
+            </Field>
+          </div>
+        )}
+        {(a.kind === "ntfy" || a.kind === "gotify") && (
+          <div className="form-grid">
+            <Field
+              label={a.kind === "gotify" ? "Application token" : "Access token"}
+              hint={
+                kept("token") ?? (a.kind === "ntfy" ? "Optional" : undefined)
+              }
+            >
+              <input
+                type="password"
+                autoComplete="off"
+                value={d.token}
+                onChange={(e) => set({ token: e.target.value })}
+              />
+            </Field>
+            {a.kind === "ntfy" && (
+              <>
+                <Field label="User name" hint="Optional, instead of a token">
+                  <input
+                    value={d.username}
+                    onChange={(e) => set({ username: e.target.value })}
+                  />
+                </Field>
+                <Field label="Password" hint={kept("password")}>
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={d.password}
+                    onChange={(e) => set({ password: e.target.value })}
+                  />
+                </Field>
+              </>
+            )}
+          </div>
+        )}
+        {a.kind === "apprise" && (
+          <Field
+            label="Apprise URLs"
+            hint={
+              kept("targets") ??
+              "Optional, for the stateless /notify endpoint: services separated by spaces or commas."
+            }
+          >
+            <input
+              value={d.targets}
+              onChange={(e) => set({ targets: e.target.value })}
+            />
+          </Field>
+        )}
+        {a.kind === "webhook" && (
+          <div className="form-grid">
+            <Field label="Signing secret" hint={kept("secret") ?? "Optional"}>
+              <input
+                type="password"
+                autoComplete="off"
+                value={d.secret}
+                onChange={(e) => set({ secret: e.target.value })}
+              />
+            </Field>
+            <Field
+              label="Headers"
+              hint={kept("headers") ?? "Optional; Name: value, one per line"}
+            >
+              <textarea
+                rows={2}
+                value={headers}
+                onChange={(e) => setHeaders(e.target.value)}
+              />
+            </Field>
+          </div>
+        )}
+        {a.kind === "email" && (
+          <>
+            <div className="form-grid">
+              <Field label="SMTP host">
+                <input
+                  value={d.host}
+                  onChange={(e) => set({ host: e.target.value })}
+                  placeholder="smtp.example.org"
+                />
+              </Field>
+              <Field label="Port">
+                <input
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={d.port}
+                  onChange={(e) => set({ port: Number(e.target.value) })}
+                />
+              </Field>
+              <Field label="Security">
+                <select
+                  value={d.security}
+                  onChange={(e) => set({ security: e.target.value })}
+                >
+                  <option value="starttls">STARTTLS (usually 587)</option>
+                  <option value="tls">TLS (usually 465)</option>
+                  <option value="none">None (local relays only)</option>
+                </select>
+              </Field>
+              <Field label="User name" hint="Optional">
+                <input
+                  value={d.username}
+                  onChange={(e) => set({ username: e.target.value })}
+                />
+              </Field>
+              <Field label="Password" hint={kept("password")}>
+                <input
+                  type="password"
+                  autoComplete="off"
+                  value={d.password}
+                  onChange={(e) => set({ password: e.target.value })}
+                />
+              </Field>
+              <Field label="From">
+                <input
+                  value={d.from}
+                  onChange={(e) => set({ from: e.target.value })}
+                  placeholder="WeManageIt <alerts@example.org>"
+                />
+              </Field>
+            </div>
+            <Field label="To" hint="Addresses separated by commas">
+              <input value={to} onChange={(e) => setTo(e.target.value)} />
+            </Field>
+          </>
+        )}
+        <fieldset>
+          <legend>Rules</legend>
+          <div className="checks">
+            {alertTypes.map(([t, label]) => (
+              <label className="check" key={t}>
+                <input
+                  type="checkbox"
+                  checked={a.types.length === 0 || a.types.includes(t)}
+                  onChange={(e) => {
+                    const all =
+                      a.types.length === 0
+                        ? alertTypes.map(([k]) => k)
+                        : a.types;
+                    const next = e.target.checked
+                      ? [...all, t]
+                      : all.filter((x) => x !== t);
+                    setA({
+                      ...a,
+                      types: next.length === alertTypes.length ? [] : next,
+                    });
+                  }}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+          <div className="form-grid">
+            <Field label="Minimum level">
+              <select
+                value={a.minLevel}
+                onChange={(e) => setA({ ...a, minLevel: e.target.value })}
+              >
+                <option value="info">Info and above</option>
+                <option value="warning">Warning and above</option>
+                <option value="critical">Critical only</option>
+              </select>
+            </Field>
+            <div>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={a.sendResolved}
+                  onChange={(e) =>
+                    setA({ ...a, sendResolved: e.target.checked })
+                  }
+                />
+                Also send when an alert resolves
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={a.enabled}
+                  onChange={(e) => setA({ ...a, enabled: e.target.checked })}
+                />
+                Enabled
+              </label>
+            </div>
+          </div>
+          <RefPicker
+            label="Only for these resources (allowlist)"
+            refs={a.allow}
+            onChange={(allow) => setA({ ...a, allow })}
+            environments={environments}
+            stacks={stacks}
+          />
+          <RefPicker
+            label="Never for these resources (blocklist)"
+            refs={a.block}
+            onChange={(block) => setA({ ...a, block })}
+            environments={environments}
+            stacks={stacks}
+          />
+        </fieldset>
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" disabled={busy}>
+            {busy ? "Saving…" : "Save Alerter"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

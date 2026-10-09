@@ -30,7 +30,7 @@ Core evaluates every new sample in the same transaction that stores it:
 - Falling below the warning level resolves the alert. Each server has at most one active alert per resource.
 - Alerts are evaluated on single samples. There is no smoothing or minimum duration, so a short spike opens and resolves an alert within one interval.
 
-Active alerts appear at the top of Monitoring and on each server's card. `GET /api/monitoring/alerts` lists active alerts and recent history. **Notification delivery is not part of this module.** Discord, email and other Alerters (WMI-0213 onwards) remain planned work.
+Active alerts appear at the top of Monitoring and on each server's card. `GET /api/monitoring/alerts` lists active alerts and recent history. Threshold alerts are also recorded as **Server resource usage** alerts, which [Alerters](ALERTS.md) deliver to Slack, Discord, Telegram, ntfy, Gotify, Apprise, email or webhooks.
 
 ## Roles
 

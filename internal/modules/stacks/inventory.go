@@ -3,6 +3,7 @@ package stacks
 import (
 	"context"
 	"encoding/json"
+	"github.com/jackc/pgx/v5"
 	"net/http"
 	"net/url"
 	"sort"
@@ -157,4 +158,53 @@ func (m *Module) services(w http.ResponseWriter, r *http.Request) {
 	}
 	services, health := serviceInventory(rows, s.Configuration.IgnoredServices)
 	platform.JSON(w, 200, map[string]any{"services": services, "health": health})
+}
+
+// StackHealth is a saved stack's state, from its containers.
+type StackHealth struct {
+	ID   string
+	Name string
+	// Health is healthy, starting, unhealthy or unknown (no containers).
+	Health     string
+	Running    int
+	Containers int
+}
+
+// Health reports the saved stacks of an environment from a container list
+// (the rows containers.Module.List returns), skipping ignored services.
+func (m *Module) Health(ctx context.Context, environmentID string, rows []map[string]any) ([]StackHealth, error) {
+	b, _ := json.Marshal(rows)
+	var all []Container
+	if err := json.Unmarshal(b, &all); err != nil {
+		return nil, err
+	}
+	list, err := m.DB.Query(ctx, `SELECT id FROM stacks WHERE environment_id=$1 ORDER BY name`, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(list, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	out := []StackHealth{}
+	for _, id := range ids {
+		s, err := m.load(ctx, id)
+		if err != nil {
+			continue
+		}
+		mine := []Container{}
+		running := 0
+		for _, c := range all {
+			if c.Labels["com.docker.compose.project"] != s.Name || !serviceName.MatchString(c.Labels["com.docker.compose.service"]) || strings.EqualFold(c.Labels["com.docker.compose.oneoff"], "true") {
+				continue
+			}
+			mine = append(mine, c)
+			if c.State == "running" {
+				running++
+			}
+		}
+		_, health := serviceInventory(mine, s.Configuration.IgnoredServices)
+		out = append(out, StackHealth{ID: s.ID, Name: s.Name, Health: health, Running: running, Containers: len(mine)})
+	}
+	return out, nil
 }

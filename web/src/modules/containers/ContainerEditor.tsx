@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { api, message } from "../../lib/api";
 import { Modal, Field, ErrorBox } from "../../components/ui";
 import type { Job } from "../jobs/Executions";
@@ -23,7 +23,47 @@ export type ContainerInput = {
   mounts: Mount[] | null;
   start: boolean;
   pull: boolean;
+  args?: string[];
+  build?: string;
 };
+type Build = {
+  id: string;
+  name: string;
+  environmentId: string;
+  environment: string;
+  push: boolean;
+  lastImages: string[] | null;
+};
+
+// splitArgs splits docker run options like a shell: whitespace separates
+// arguments, and single or double quotes keep spaces.
+export function splitArgs(text: string): string[] {
+  const out: string[] = [];
+  let current = "",
+    quote = "",
+    started = false;
+  for (const ch of text) {
+    if (quote) {
+      if (ch === quote) quote = "";
+      else current += ch;
+    } else if (ch === "'" || ch === '"') {
+      quote = ch;
+      started = true;
+    } else if (/\s/.test(ch)) {
+      if (started || current) out.push(current);
+      current = "";
+      started = false;
+    } else {
+      current += ch;
+    }
+  }
+  if (started || current) out.push(current);
+  return out;
+}
+const joinArgs = (args: string[]) =>
+  args
+    .map((a) => (/^[\w.:/=,+@-]+$/.test(a) ? a : JSON.stringify(a)))
+    .join(" ");
 export type Definition = { input: ContainerInput; revision: string };
 export default function ContainerEditor({
   environment,
@@ -43,6 +83,14 @@ export default function ContainerEditor({
   const [mounts, setMounts] = useState<Mount[]>(initial?.mounts ?? []);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [builds, setBuilds] = useState<Build[]>([]);
+  const [build, setBuild] = useState(initial?.build ?? "");
+  useEffect(() => {
+    api<Build[]>("/builds")
+      .then(setBuilds)
+      .catch(() => setBuilds([]));
+  }, []);
+  const chosen = builds.find((b) => b.id === build);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -88,7 +136,9 @@ export default function ContainerEditor({
     const command = lines("command");
     const input: ContainerInput = {
       name: String(form.get("name")),
-      image: String(form.get("image")),
+      image: build ? "" : String(form.get("image")),
+      build: build || undefined,
+      args: splitArgs(String(form.get("args") ?? "")),
       restart: String(form.get("restart")),
       network: String(form.get("network")).trim(),
       env: lines("env"),
@@ -160,16 +210,52 @@ export default function ContainerEditor({
                 placeholder="my-service"
               />
             </Field>
-            <Field label="Image">
-              <input
-                name="image"
-                required
-                maxLength={512}
-                defaultValue={initial?.image}
-                placeholder="nginx:alpine"
-              />
-            </Field>
+            {build ? (
+              <Field
+                label="Image"
+                hint="Each deployment uses the image the build last produced."
+              >
+                <input
+                  readOnly
+                  value={
+                    chosen?.lastImages?.[0] ??
+                    (chosen ? "Not built yet" : "Loading…")
+                  }
+                />
+              </Field>
+            ) : (
+              <Field label="Image">
+                <input
+                  name="image"
+                  required
+                  maxLength={512}
+                  defaultValue={initial?.image}
+                  placeholder="nginx:alpine"
+                />
+              </Field>
+            )}
           </div>
+          {(builds.length > 0 || build) && (
+            <Field
+              label="Image source"
+              hint="Deploy a saved image build. Redeploying picks up its newest image."
+            >
+              <select value={build} onChange={(e) => setBuild(e.target.value)}>
+                <option value="">Image reference</option>
+                {builds.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    Build: {b.name} ({b.environment})
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          {chosen && !chosen.push && chosen.environmentId !== environment && (
+            <p className="editor-hint">
+              {chosen.name} does not push its image, so it only exists on{" "}
+              {chosen.environment}. Turn on Push in the build, or deploy there.
+            </p>
+          )}
           <div className="editor-grid">
             <Field label="Restart policy">
               <select
@@ -424,6 +510,18 @@ export default function ContainerEditor({
               name="command"
               rows={3}
               defaultValue={initial?.command?.join("\n") ?? ""}
+              spellCheck={false}
+            />
+          </Field>
+          <Field
+            label="Additional docker run options"
+            hint="For example --memory 512m --cpus 1.5 --cap-add NET_ADMIN --health-cmd 'curl -f http://localhost/'. Limits, capabilities, devices, user, hostname, healthcheck, logging, DNS and similar options are supported; ports, storage, environment and labels use their own fields."
+          >
+            <textarea
+              name="args"
+              className="mono"
+              rows={2}
+              defaultValue={joinArgs(initial?.args ?? [])}
               spellCheck={false}
             />
           </Field>

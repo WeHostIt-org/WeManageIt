@@ -14,10 +14,15 @@ export type AgentInput = { name: string; tags?: string[]; };
 export type AgentKey = { expiresAt: string; id: string; maxUses: number; name: string; revoked: boolean; tags: string[]; uses: number; };
 export type AgentKeyInput = { days: number; maxUses?: number; name: string; tags?: string[]; };
 export type AgentWake = { next: string; ok: boolean; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update"; };
+export type Alerter = { allow: ({ id: string; kind: string; name: string; })[] | null; block: ({ id: string; kind: string; name: string; })[] | null; configured: string[] | null; destination: { chatId: string; from: string; headers: Record<string, string> | null; host: string; password: string; port: number; secret: string; security: string; targets: string; to: string[] | null; token: string; url: string; username: string; }; enabled: boolean; id: string; kind: "slack" | "discord" | "telegram" | "ntfy" | "gotify" | "apprise" | "email" | "webhook"; lastError: string; lastSent: string | null; minLevel: "info" | "warning" | "critical"; name: string; sendResolved: boolean; types: string[] | null; version: number; };
+export type AlerterInput = { allow?: ({ id?: string; kind?: string; name?: string; })[] | null; block?: ({ id?: string; kind?: string; name?: string; })[] | null; configured?: string[] | null; destination: { chatId?: string; from?: string; headers?: Record<string, string> | null; host?: string; password?: string; port?: number; secret?: string; security?: string; targets?: string; to?: string[] | null; token?: string; url?: string; username?: string; }; enabled?: boolean; id?: string; kind: "slack" | "discord" | "telegram" | "ntfy" | "gotify" | "apprise" | "email" | "webhook"; lastError?: string; lastSent?: string | null; minLevel?: "info" | "warning" | "critical"; name: string; sendResolved?: boolean; types?: string[] | null; version?: number; };
 export type AuditEvent = { action: string; actor: string; at: string; id: number; outcome: string; resource: string; };
 export type AuthSettings = { approval?: boolean; publicURL?: string; registration?: boolean; };
 export type AuthStatus = { approval: boolean; providers: ({ id: string; kind: string; name: string; })[]; registration: boolean; setupRequired: boolean; };
 export type AuthUser = { id: string; role: "viewer" | "operator" | "admin"; status: string; username: string; };
+export type BackupOverview = { directory: string; schedules: ({ enabled: boolean; expression: string; id: string; name: string; nextRun: string; timezone: string; })[] | null; settings: { retention: number; version: number; }; snapshots: ({ actor: string; created: string; name: string; rows: number; size: number; tables: number; trigger: string; version: string; })[] | null; };
+export type BackupSettings = { retention: number; version: number; };
 export type Challenge = { mfaRequired: boolean; passkey: boolean; totp: boolean; };
 export type Checkout = { command: string; env: Record<string, string> | null; environmentId: string; id: string; lastCommit: string; name: string; onClone: string; onPull: string; repository: string; repositoryId: string; server: string; syncedAt: string | null; version: number; };
 export type CheckoutInput = { command?: string; env?: Record<string, unknown>; environmentId: string; name: string; onClone?: string; onPull?: string; repositoryId: string; version?: number; };
@@ -26,11 +31,11 @@ export type Code = { code: string; };
 export type ComposeProject = { containers: number; name: string; services: number; };
 export type ComposeService = { containers: ({ Id: string; Image: string; Labels: Record<string, string> | null; Names: string[] | null; State: string; Status: string; })[] | null; ignored: boolean; name: string; state: string; };
 export type ContainerDefinition = { input: ContainerInput; revision: string; };
-export type ContainerInput = { bindings?: Record<string, string> | null; command?: string[] | null; env?: string[] | null; image?: string; labels?: Record<string, string> | null; mounts?: ({ readOnly?: boolean; source?: string; target?: string; type?: string; })[] | null; name?: string; network?: string; ports?: ({ bind?: string; container?: number; host?: number; protocol?: string; })[] | null; pull?: boolean; restart?: string; start?: boolean; };
+export type ContainerInput = { args?: string[] | null; bindings?: Record<string, string> | null; build?: string; command?: string[] | null; env?: string[] | null; image?: string; labels?: Record<string, string> | null; mounts?: ({ readOnly?: boolean; source?: string; target?: string; type?: string; })[] | null; name?: string; network?: string; ports?: ({ bind?: string; container?: number; host?: number; protocol?: string; })[] | null; pull?: boolean; restart?: string; start?: boolean; };
 export type ContainerPage = { items: Record<string, unknown>; limit: number; offset: number; states: Record<string, unknown>; total: number; };
 export type ContainerRegistry = { address: string; environmentIds: string[] | null; hasCA: boolean; hasSecret: boolean; id: string; name: string; provider: "dockerhub" | "ghcr" | "quay" | "gitlab" | "google" | "azure" | "ecr" | "custom"; secretFile: string; updatedAt: string; updatedBy: string; username: string; version: number; };
 export type ContainerRegistryInput = { address: string; ca?: string; environmentIds?: string[] | null; name: string; provider: "dockerhub" | "ghcr" | "quay" | "gitlab" | "google" | "azure" | "ecr" | "custom"; secret?: string; secretFile?: string; username: string; version?: number; };
-export type ContainerReplacement = { bindings?: Record<string, string> | null; command?: string[] | null; confirm: true; env?: string[] | null; image: string; labels?: Record<string, string> | null; mounts?: ({ readOnly?: boolean; source?: string; target?: string; type?: string; })[] | null; name: string; network?: string; ports?: ({ bind?: string; container?: number; host?: number; protocol?: string; })[] | null; pull?: boolean; restart?: string; revision: string; start?: boolean; };
+export type ContainerReplacement = { args?: string[] | null; bindings?: Record<string, string> | null; build?: string; command?: string[] | null; confirm: true; env?: string[] | null; image: string; labels?: Record<string, string> | null; mounts?: ({ readOnly?: boolean; source?: string; target?: string; type?: string; })[] | null; name: string; network?: string; ports?: ({ bind?: string; container?: number; host?: number; protocol?: string; })[] | null; pull?: boolean; restart?: string; revision: string; start?: boolean; };
 export type CreateUser = { password: string; role: "viewer" | "operator" | "admin"; username: string; };
 export type Credentials = { password: string; username: string; };
 export type Delivery = { commit: string; delivery: string; detail: string; jobId: string; jobState: string; outcome: string; receivedAt: string; ref: string; sequence: number; };
@@ -44,6 +49,8 @@ export type DockerVolume = { anonymous: boolean; containers: ({ id: string; name
 export type Environment = { connection: { asleep: boolean; checkinSeconds: number; lastSeen: string; mode: string; snapshotAt: string | null; } | null; endpoint: string; hasTLS: boolean; id: string; kind: string; name: string; tags: string[] | null; };
 export type EnvironmentInput = { endpoint?: string; kind?: string; name?: string; tags?: string[] | null; tls?: { ca?: string; certificate?: string; key?: string; token?: string; } | null; };
 export type Error = { error: string; };
+export type ExecInput = { args?: string[] | null; command?: string; shell?: boolean; user?: string; workdir?: string; };
+export type File = string;
 export type GitAccount = { address: string; hasCA: boolean; hasToken: boolean; id: string; name: string; username: string; };
 export type GitAccountInput = { address: string; ca?: string; name: string; token?: string; username?: string; };
 export type GitOpsAutomation = { autoApply: boolean; enabled: boolean; gitOnly: boolean; headCommit: string; id: string; inWindow: boolean; lastCheckedAt: string | null; lastJobId: string; lastJobState: string; lastRunAt: string | null; message: string; owner: string; pending: boolean; pollMinutes: number; reconcileMinutes: number; status: "idle" | "current" | "waiting" | "queued" | "error"; targetId: string; targetKind: "repository" | "sync"; targetName: string; timezone: string; version: number; windows: ({ days: string[] | null; end: string; start: string; })[] | null; };
@@ -78,7 +85,7 @@ export type KubeconfigImport = { context?: string; kubeconfig: string; name?: st
 export type KubeconfigInput = { kubeconfig: string; };
 export type KubernetesOverview = { namespaces: string[] | null; nodes: ({ architecture: string; cpus: number; kubeletVersion: string; memory: number; name: string; osImage: string; ready: boolean; roles: string[] | null; runtime: string; })[] | null; platform: string; podTotal: number; pods: Record<string, number> | null; snapshotAt: string | null; truncated: boolean; version: string; };
 export type LocalImage = { containers: number; created: string; dangling: boolean; digests: string[] | null; id: string; size: number; tags: string[] | null; };
-export type Logs = { logs: string; };
+export type Logs = { limited: boolean; lines: number; logs: string; matched: number; };
 export type MetricHistory = { bucketSeconds: number; range: "1h" | "6h" | "24h" | "7d" | "30d"; series: ({ environmentId: string; points: ({ at: string; cpu: number; disk: number | null; memory: number; })[] | null; })[] | null; };
 export type MonitoredServer = { alerts: ({ environment: string; environmentId: string; id: number; level: string; resolvedAt: string | null; resource: string; startedAt: string; threshold: number; value: number; })[] | null; environmentId: string; lastAttempt: string | null; lastError: string; latest: { at: string; cpu: number; diskTotal: number; diskUsed: number; disks: ({ device: string; fsType: string; mount: string; total: number; used: number; })[] | null; memoryTotal: number; memoryUsed: number; } | null; name: string; supported: boolean; tags: string[] | null; thresholds: { cpuCritical: number; cpuWarning: number; diskCritical: number; diskWarning: number; memoryCritical: number; memoryWarning: number; }; };
 export type MonitoringAlert = { environment: string; environmentId: string; id: number; level: "warning" | "critical"; resolvedAt: string | null; resource: "cpu" | "memory" | "disk"; startedAt: string; threshold: number; value: number; };
@@ -120,7 +127,7 @@ export type SchedulePreview = { expression: string; timezone: string; };
 export type SearchResults = { results: ({ context: string; detail: string; environmentId: string; id: string; kind: string; name: string; stackId: string; })[] | null; truncated: boolean; unreachable: string[] | null; };
 export type Secret = { path: string; secret: string; };
 export type SecurityInfo = { identities: ({ id: string; kind: string; name: string; })[]; localPassword: boolean; passkey: boolean; passkeys: ({ id: string; name: string; })[]; providers: ({ id: string; kind: string; name: string; })[]; recoveryRemaining: number; totp: boolean; };
-export type Settings = { allowContainerRemoval?: boolean; instanceName?: string; refreshSeconds?: number; };
+export type Settings = { allowContainerRemoval?: boolean; inspectRole?: "viewer" | "operator" | "admin"; instanceName?: string; logsRole?: "viewer" | "operator" | "admin"; maskEnvironment?: boolean; refreshSeconds?: number; };
 export type Setup = { password: string; setupToken: string; username: string; };
 export type Stack = { configuration: { arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; envFile: string; files: ({ content: string; name: string; })[] | null; hostFiles: string[] | null; ignoredServices: string[] | null; source: string; }; definition: string; environmentId: string; id: string; name: string; services: ({ build: boolean; image: string; name: string; })[] | null; updated: string; version: number; };
 export type StackConfiguration = { arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; envFile: string; files: ({ content: string; name: string; })[] | null; hostFiles: string[] | null; ignoredServices: string[] | null; source: "" | "editor" | "host"; };
@@ -331,16 +338,22 @@ export interface Operations {
   runContainerLifecycleAction(id: string, container: string, action: string): Promise<OK>;
   /**
    * Read bounded container logs.
-   * Last 500 lines.
-   * `GET /api/environments/{id}/containers/{container}/logs` · requires operator or administrator.
+   * The last tail lines (default 500, at most 10000) in the since–until range, from stdout, stderr or both, optionally filtered by q (a substring, or a regular expression with regex=true; ignoreCase, invert). lines counts the lines read and matched those returned; limited means older lines exist. Readable by the role chosen in Settings (operators and administrators by default).
+   * `GET /api/environments/{id}/containers/{container}/logs` · requires any role.
    */
   readBoundedContainerLogs(id: string, container: string, query?: Query): Promise<Logs>;
   /**
    * Inspect a container.
-   * Raw Docker inspection; may contain secrets.
-   * `GET /api/environments/{id}/containers/{container}/inspect` · requires administrator.
+   * Raw Docker inspection with environment values masked. reveal=true shows them to administrators unless Settings forbid it, and is audited. Readable by the role chosen in Settings (administrators by default).
+   * `GET /api/environments/{id}/containers/{container}/inspect` · requires any role.
    */
   inspectContainer(id: string, container: string, query?: Query): Promise<DockerObject>;
+  /**
+   * Run a command in a container.
+   * Runs once without a terminal, like docker exec, as a container.exec execution with streamed output. shell=true runs command with /bin/sh -c; otherwise args, or command split on spaces, run directly. A non-zero exit status fails the execution; cancelling stops following but may leave the command running. 403 when container terminals are disabled; 409 when the container is not running.
+   * `POST /api/environments/{id}/containers/{container}/exec` · requires administrator.
+   */
+  runCommandInContainer(id: string, container: string, body: ExecInput): Promise<Job>;
   /**
    * Queue a public-image pull.
    * Despite the historical name, private images work too: credentials from a container registry matching the image host and environment are applied when the pull runs.
@@ -655,6 +668,12 @@ export interface Operations {
    * `GET /api/stacks/{id}/services` · requires administrator.
    */
   readStackServicesAndHealth(id: string, query?: Query): Promise<StackServices>;
+  /**
+   * Read Compose service logs.
+   * Merges the logs of the stack's containers, or of one service, in time order like docker compose logs; each line starts with the container name and the newest tail lines are kept. Takes the container log query parameters; readable by the role chosen in Settings.
+   * `GET /api/stacks/{id}/logs` · requires any role.
+   */
+  readComposeServiceLogs(id: string, query?: Query): Promise<Logs>;
   /**
    * Discover Compose projects.
    * Uses engine Compose labels; excludes one-off containers.
@@ -1067,10 +1086,76 @@ export interface Operations {
   readWorkspaceSettings(query?: Query): Promise<Settings>;
   /**
    * Save workspace settings.
-   * refreshSeconds 5–300.
+   * refreshSeconds 5–300. logsRole and inspectRole (viewer, operator or admin) choose who reads logs and inspections; maskEnvironment stops administrators from revealing environment values.
    * `PUT /api/settings` · requires administrator.
    */
   saveWorkspaceSettings(body: Settings): Promise<Settings>;
+  /**
+   * List database backups.
+   * Snapshots in Core's backup directory, newest first, with their size, contents and how they were taken; the retention setting; and the Schedules whose Procedure includes a database backup step.
+   * `GET /api/backups` · requires administrator.
+   */
+  listDatabaseBackups(query?: Query): Promise<BackupOverview>;
+  /**
+   * Back up the database now.
+   * Queues a database.backup execution: a gzip-compressed SQL snapshot of Core's database is written to the backup directory, then snapshots beyond the retention count are removed. One backup runs at a time.
+   * `POST /api/backups` · requires administrator.
+   */
+  backUpDatabaseNow(): Promise<Job>;
+  /**
+   * Save backup settings.
+   * retention keeps 1–365 snapshots. Current version required.
+   * `PUT /api/backups/settings` · requires administrator.
+   */
+  saveBackupSettings(body: BackupSettings): Promise<BackupSettings>;
+  /**
+   * Delete a database backup.
+   * Removes the snapshot from Core. Audited.
+   * `DELETE /api/backups/{name}` · requires administrator.
+   */
+  deleteDatabaseBackup(name: string): Promise<OK>;
+  /**
+   * List alerts.
+   * Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved.
+   * `GET /api/alerts` · requires any role.
+   */
+  listAlerts(query?: Query): Promise<Alert[]>;
+  /**
+   * Resolve an alert.
+   * Closes an open alert and notifies Alerters that send resolutions. A condition that persists opens a new alert at the next check.
+   * `POST /api/alerts/{id}/resolve` · requires operator or administrator.
+   */
+  resolveAlert(id: string): Promise<OK>;
+  /**
+   * List Alerters.
+   * Secret destination fields are never returned; configured lists those that are set.
+   * `GET /api/alerters` · requires administrator.
+   */
+  listAlerters(query?: Query): Promise<Alerter[]>;
+  /**
+   * Create an Alerter.
+   * kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise, email or webhook. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, and containers as <environment ID>/<name>.
+   * `POST /api/alerters` · requires administrator.
+   */
+  createAlerter(body: AlerterInput): Promise<Alerter>;
+  /**
+   * Update an Alerter.
+   * Current version required. Empty secret fields keep their saved values while the kind is unchanged.
+   * `PUT /api/alerters/{id}` · requires administrator.
+   */
+  updateAlerter(id: string, body: AlerterInput): Promise<Alerter>;
+  /**
+   * Delete an Alerter.
+   * Also removes its delivery history.
+   * `DELETE /api/alerters/{id}` · requires administrator.
+   */
+  deleteAlerter(id: string): Promise<OK>;
+  /**
+   * Send a test notification.
+   * Sends immediately; 502 reports the destination's error.
+   * `POST /api/alerters/{id}/test` · requires administrator.
+   */
+  sendTestNotification(id: string): Promise<OK>;
   /**
    * Read activity history.
    * Newest first, 200 per page. before=<id> continues after the last entry shown.
@@ -1113,12 +1198,14 @@ export interface Operations {
 export const routes: Record<keyof Operations, [string, string, string[], boolean]> = {
   applyReviewedResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/apply",["id"],true],
   attachVolumeToContainer: ["POST","/api/environments/{id}/volumes/{volume}/attach",["id","volume"],true],
+  backUpDatabaseNow: ["POST","/api/backups",[],false],
   browseHostDirectory: ["GET","/api/environments/{id}/host/files",["id"],false],
   cancelExecution: ["POST","/api/jobs/{id}/cancel",["id"],false],
   checkImagesForUpdates: ["POST","/api/environments/{id}/images/updates",["id"],false],
   closeTerminal: ["DELETE","/api/terminals/{id}",["id"],false],
   connectOrDisconnectContainer: ["POST","/api/environments/{id}/networks/{network}/{action}",["id","network","action"],true],
   createAction: ["POST","/api/actions",[],true],
+  createAlerter: ["POST","/api/alerters",[],true],
   createCheckout: ["POST","/api/checkouts",[],true],
   createContainerRegistry: ["POST","/api/registries",[],true],
   createDockerNetwork: ["POST","/api/environments/{id}/networks",["id"],true],
@@ -1135,8 +1222,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createResourceSync: ["POST","/api/gitops/syncs",[],true],
   createSchedule: ["POST","/api/schedules",[],true],
   deleteAction: ["DELETE","/api/actions/{id}",["id"],true],
+  deleteAlerter: ["DELETE","/api/alerters/{id}",["id"],false],
   deleteCheckout: ["DELETE","/api/checkouts/{id}",["id"],false],
   deleteContainerRegistry: ["DELETE","/api/registries/{id}",["id"],true],
+  deleteDatabaseBackup: ["DELETE","/api/backups/{name}",["name"],false],
   deleteGitAccount: ["DELETE","/api/git/accounts/{id}",["id"],false],
   deleteGitOpsAutomation: ["DELETE","/api/gitops/automations/{kind}/{id}",["kind","id"],true],
   deleteGitRepository: ["DELETE","/api/git/repositories/{id}",["id"],false],
@@ -1161,8 +1250,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   inspectImage: ["GET","/api/environments/{id}/images/{image}/inspect",["id","image"],false],
   listActionRuns: ["GET","/api/actions/{id}/runs",["id"],false],
   listActions: ["GET","/api/actions",[],false],
+  listAlerters: ["GET","/api/alerters",[],false],
+  listAlerts: ["GET","/api/alerts",[],false],
   listCheckouts: ["GET","/api/checkouts",[],false],
   listContainerRegistries: ["GET","/api/registries",[],false],
+  listDatabaseBackups: ["GET","/api/backups",[],false],
   listDockerContainers: ["GET","/api/environments/{id}/containers",["id"],false],
   listDockerNetworks: ["GET","/api/environments/{id}/networks",["id"],false],
   listDockerVolumes: ["GET","/api/environments/{id}/volumes",["id"],false],
@@ -1209,6 +1301,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readActionsRuntime: ["GET","/api/actions/runtime",[],false],
   readActivityHistory: ["GET","/api/audit",[],false],
   readBoundedContainerLogs: ["GET","/api/environments/{id}/containers/{container}/logs",["id","container"],false],
+  readComposeServiceLogs: ["GET","/api/stacks/{id}/logs",["id"],false],
   readCurrentIdentity: ["GET","/api/me",[],false],
   readDashboardSummary: ["GET","/api/summary",[],false],
   readDockerEngineHealth: ["GET","/api/environments/{id}/health",["id"],false],
@@ -1236,15 +1329,18 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeImage: ["DELETE","/api/environments/{id}/images/{image}",["id","image"],true],
   removeUnusedDockerNetworks: ["POST","/api/environments/{id}/networks/prune",["id"],false],
   removeUnusedDockerVolumes: ["POST","/api/environments/{id}/volumes/prune",["id"],true],
+  resolveAlert: ["POST","/api/alerts/{id}/resolve",["id"],false],
   revokeOnboardingKey: ["DELETE","/api/agent-keys/{id}",["id"],false],
   revokeServerIdentity: ["POST","/api/agents/{id}/revoke",["id"],false],
   rotateGitWebhookSecret: ["POST","/api/git/repositories/{id}/webhook-secret",["id"],false],
   rotateProcedureWebhookSecret: ["POST","/api/procedures/{id}/webhook-secret",["id"],false],
   rotateWebhookSecret: ["POST","/api/webhooks/{id}/secret",["id"],true],
   runAction: ["POST","/api/actions/{id}/run",["id"],true],
+  runCommandInContainer: ["POST","/api/environments/{id}/containers/{container}/exec",["id","container"],true],
   runCommandInTerminal: ["POST","/api/terminals/{id}/execute",["id"],true],
   runContainerLifecycleAction: ["POST","/api/environments/{id}/containers/{container}/{action}",["id","container","action"],false],
   runGitOpsAutomationNow: ["POST","/api/gitops/automations/{kind}/{id}/run",["kind","id"],false],
+  saveBackupSettings: ["PUT","/api/backups/settings",[],true],
   saveExecutionSettings: ["PUT","/api/jobs/settings",[],true],
   saveGitOpsAutomation: ["PUT","/api/gitops/automations/{kind}/{id}",["kind","id"],true],
   saveImageUpdateSettings: ["PUT","/api/image-updates/settings",[],true],
@@ -1254,10 +1350,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveTerminalSettings: ["PUT","/api/terminals/settings",[],true],
   saveWorkspaceSettings: ["PUT","/api/settings",[],true],
   searchWorkspace: ["GET","/api/search",[],false],
+  sendTestNotification: ["POST","/api/alerters/{id}/test",["id"],false],
   testContainerRegistry: ["POST","/api/registries/{id}/test",["id"],false],
   turnOffAutomaticImageUpdates: ["DELETE","/api/image-updates/policies/{id}",["id"],false],
   turnOnAutomaticImageUpdates: ["PUT","/api/image-updates/policies",[],true],
   updateAction: ["PUT","/api/actions/{id}",["id"],true],
+  updateAlerter: ["PUT","/api/alerters/{id}",["id"],true],
   updateCheckout: ["PUT","/api/checkouts/{id}",["id"],true],
   updateComposeStack: ["PUT","/api/stacks/{id}",["id"],true],
   updateContainerRegistry: ["PUT","/api/registries/{id}",["id"],true],

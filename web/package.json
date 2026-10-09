@@ -29,7 +29,8 @@
     "test:updates": "node tests/updates.mjs",
     "test:builds": "node tests/builds.mjs",
     "test:networks": "node tests/networks.mjs",
-    "test:volumes": "node tests/volumes.mjs"
+    "test:volumes": "node tests/volumes.mjs",
+    "test:operations": "node tests/operations.mjs"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",
