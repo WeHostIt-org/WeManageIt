@@ -124,7 +124,13 @@ func startAgent(t *testing.T, configure ...func(*Client, *agents.Module)) (conte
 		}
 	})
 	deadline := time.Now().Add(10 * time.Second)
-	for client.identity.ID == "" && time.Now().Before(deadline) {
+	// Enrollment saves the identity on the agent goroutine, under client.mu.
+	enrolled := func() bool {
+		client.mu.RLock()
+		defer client.mu.RUnlock()
+		return client.identity.ID != ""
+	}
+	for !enrolled() && time.Now().Before(deadline) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	return ctx, core, client, engine

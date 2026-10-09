@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -78,7 +79,7 @@ type fakeSession struct {
 	in      chan []byte
 	out     chan []byte
 	resizes []string
-	closed  bool
+	closed  atomic.Bool
 }
 
 func (f *fakeSession) Read(p []byte) (int, error) {
@@ -96,7 +97,9 @@ func (f *fakeSession) Resize(c, r int) error {
 	f.resizes = append(f.resizes, strings.Repeat("x", 0)+string(rune('0'+c%10))+string(rune('0'+r%10)))
 	return nil
 }
-func (f *fakeSession) Close() error  { f.closed = true; return nil }
+
+// Close is called from both Serve goroutines, like a real session.
+func (f *fakeSession) Close() error  { f.closed.Store(true); return nil }
 func (f *fakeSession) ExitCode() int { return 4 }
 
 // TestServeAndRemoteRoundTrip runs the agent-side bridge and the Core-side
@@ -148,8 +151,8 @@ func TestServeAndRemoteRoundTrip(t *testing.T) {
 		t.Fatalf("exit %d", s.ExitCode())
 	}
 	<-served
-	if !fake.closed || strings.Join(fake.resizes, ",") != "15" {
-		t.Fatalf("closed=%v resizes=%v", fake.closed, fake.resizes)
+	if !fake.closed.Load() || strings.Join(fake.resizes, ",") != "15" {
+		t.Fatalf("closed=%v resizes=%v", fake.closed.Load(), fake.resizes)
 	}
 	s.Close()
 	s.Close()
