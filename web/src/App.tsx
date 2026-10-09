@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import {
   GitBranch,
   Workflow,
@@ -9,7 +9,6 @@ import {
   Layers3,
   Settings as SettingsIcon,
   History,
-  LogOut,
   ChevronRight,
   ArrowUpRight,
   Plus,
@@ -33,8 +32,6 @@ import {
   Hammer,
   BellRing,
   Tags,
-  Moon,
-  Sun,
 } from "lucide-react";
 import {
   api,
@@ -47,7 +44,7 @@ import {
   type Resource,
   type ResourceKind,
 } from "./lib/api";
-import { saveAppearance, appearance, useTheme } from "./lib/theme";
+import AccountActions from "./components/AccountActions";
 import Resources from "./modules/resources/Resources";
 import GlobalSearch, {
   type Destination,
@@ -148,7 +145,6 @@ export default function App() {
       service?: string;
     }>(),
     [containerQuery, setContainerQuery] = useState("");
-  const { theme } = useTheme();
   useEffect(() => {
     const media = window.matchMedia("(max-width: 800px)");
     const update = () => setNarrow(media.matches);
@@ -372,31 +368,48 @@ export default function App() {
         >
           <X />
         </button>
-        <div className="workspace-label">
-          <span className="workspace-avatar">W</span>
-          <div>
-            <strong>{settings.instanceName}</strong>
-            <small>Infrastructure workspace</small>
-          </div>
-        </div>
-        <div className="nav-label">WORKSPACE</div>
         <nav aria-label="Main navigation">
           {nav.map(([label, Icon]) => (
-            <button
-              key={label}
-              className={page === label ? "active" : ""}
-              onClick={() => {
-                setStackFocus(undefined);
-                setContainerQuery("");
-                go(label);
-              }}
-            >
-              <Icon size={19} />
-              {label}
-              {label === "Environments" && (
-                <span className="nav-count">{environments.length}</span>
+            <Fragment key={label}>
+              {(
+                {
+                  Overview: "Overview",
+                  Environments: "Infrastructure",
+                  Containers: "Workloads",
+                  "Compose stacks": "Deployment",
+                  "Git repositories": "Automation",
+                } as Record<string, string>
+              )[label] && (
+                <div className="nav-label">
+                  {
+                    (
+                      {
+                        Overview: "Overview",
+                        Environments: "Infrastructure",
+                        Containers: "Workloads",
+                        "Compose stacks": "Deployment",
+                        "Git repositories": "Automation",
+                      } as Record<string, string>
+                    )[label]
+                  }
+                </div>
               )}
-            </button>
+              <button
+                key={label}
+                className={page === label ? "active" : ""}
+                onClick={() => {
+                  setStackFocus(undefined);
+                  setContainerQuery("");
+                  go(label);
+                }}
+              >
+                <Icon size={19} />
+                {label}
+                {label === "Environments" && (
+                  <span className="nav-count">{environments.length}</span>
+                )}
+              </button>
+            </Fragment>
           ))}
         </nav>
         <div className="nav-label lower">ADMINISTRATION</div>
@@ -418,46 +431,16 @@ export default function App() {
             Settings
           </button>
         </nav>
-        <div className="sidebar-note">
-          <ShieldCheck size={20} />
-          <strong>Built to be yours.</strong>
-          <p>
-            Open source. Self-hosted.
-            <br />
-            No seat limits.
-          </p>
-          <span>v0.1 · FIRST MILESTONE</span>
-        </div>
-        <div className="profile">
-          <span className="avatar">{user.username[0].toUpperCase()}</span>
-          <div>
-            <strong>{user.username}</strong>
-            <small>{user.role}</small>
-          </div>
-          <button
-            className="icon-button"
-            aria-label="Sign out"
-            title="Sign out"
-            onClick={logout}
-          >
-            <LogOut size={18} />
-          </button>
-        </div>
       </aside>
       <div className="main-shell">
         <header className="topbar">
-          <div>
-            <button
-              className="mobile-menu icon-button"
-              aria-label="Open navigation"
-              onClick={() => setMobile(true)}
-            >
-              <Menu />
-            </button>
-            <span>Workspace</span>
-            <ChevronRight size={14} />
-            <strong>{page}</strong>
-          </div>
+          <button
+            className="mobile-menu icon-button"
+            aria-label="Open navigation"
+            onClick={() => setMobile(true)}
+          >
+            <Menu />
+          </button>
           <GlobalSearch
             pages={[
               ...nav.map(([p]) => p),
@@ -466,33 +449,14 @@ export default function App() {
             ]}
             onOpen={open}
           />
-          <div>
-            <button
-              className="icon-button"
-              aria-label={
-                theme === "dark" ? "Use light theme" : "Use dark theme"
-              }
-              title={theme === "dark" ? "Use light theme" : "Use dark theme"}
-              onClick={() =>
-                saveAppearance({
-                  ...appearance(),
-                  theme: theme === "dark" ? "light" : "dark",
-                })
-              }
-            >
-              {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
-            </button>
-            <span className="live-indicator" />
-            {connected}/{environments.length} connected
-            <button
-              className="icon-button"
-              aria-label="Refresh workspace"
-              disabled={refreshing}
-              onClick={refresh}
-            >
-              <RefreshCw size={16} className={refreshing ? "spin" : ""} />
-            </button>
-          </div>
+          <AccountActions
+            user={user}
+            refreshSeconds={settings.refreshSeconds}
+            onAdd={() => setConnect(true)}
+            onSecurity={() => go("Security")}
+            onAlerts={() => go("Monitoring")}
+            onLogout={logout}
+          />
         </header>
         <main>
           <ErrorBox error={error} />
@@ -500,48 +464,46 @@ export default function App() {
             <>
               <SectionTitle
                 eyebrow="THE BIG PICTURE"
-                title="A little more in control"
-                description="Your infrastructure at a glance. Less noise, more clarity."
+                title="Overview"
+                description="Your infrastructure at a glance."
                 action={
-                  admin && (
-                    <button
-                      className="primary"
-                      onClick={() => setConnect(true)}
-                    >
-                      <Plus size={18} />
-                      Connect environment
-                    </button>
-                  )
+                  <button
+                    className="icon-button"
+                    aria-label="Refresh workspace"
+                    disabled={refreshing}
+                    onClick={refresh}
+                  >
+                    <RefreshCw size={18} className={refreshing ? "spin" : ""} />
+                  </button>
                 }
               />
-              <section className="welcome-strip">
-                <div className="welcome-mark">
-                  <Activity size={27} />
-                </div>
-                <div>
-                  <strong>
-                    {environments.length === 0
-                      ? "Let’s give your infrastructure a home."
-                      : Object.keys(failures).length
-                        ? "A connection needs your attention."
-                        : connected === environments.length
-                          ? "Your connected engines are reporting in."
-                          : "Getting a read on your infrastructure."}
-                  </strong>
-                  <p>
-                    {environments.length === 0
-                      ? "Connect your first Docker engine. We’ll take it from there."
-                      : Object.keys(failures).length
-                        ? "Open Environments to review connection details."
-                        : "Manage your workloads, check their status, and keep moving."}
-                  </p>
-                </div>
-                <span className="strip-label">YOUR WORKSPACE</span>
-              </section>
-              <StatusSummary
-                refreshSeconds={settings.refreshSeconds}
-                onOpen={(p) => go(p as Page)}
-              />
+              {(environments.length === 0 ||
+                Object.keys(failures).length > 0) && (
+                <section className="welcome-strip">
+                  <div className="welcome-mark">
+                    <Activity size={27} />
+                  </div>
+                  <div>
+                    <strong>
+                      {environments.length === 0
+                        ? "Let’s give your infrastructure a home."
+                        : Object.keys(failures).length
+                          ? "A connection needs your attention."
+                          : connected === environments.length
+                            ? "Your connected engines are reporting in."
+                            : "Getting a read on your infrastructure."}
+                    </strong>
+                    <p>
+                      {environments.length === 0
+                        ? "Connect your first Docker engine. We’ll take it from there."
+                        : Object.keys(failures).length
+                          ? "Open Environments to review connection details."
+                          : "Manage your workloads, check their status, and keep moving."}
+                    </p>
+                  </div>
+                  <span className="strip-label">YOUR WORKSPACE</span>
+                </section>
+              )}
               <section className="stats-grid">
                 <article>
                   <span>Environments</span>
@@ -585,6 +547,10 @@ export default function App() {
                   <small>Workspace-wide role</small>
                 </article>
               </section>
+              <StatusSummary
+                refreshSeconds={settings.refreshSeconds}
+                onOpen={(p) => go(p as Page)}
+              />
               <div className="overview-columns">
                 <section className="panel fleet-panel">
                   <div className="panel-heading">

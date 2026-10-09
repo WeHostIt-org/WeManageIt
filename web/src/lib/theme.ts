@@ -14,13 +14,15 @@ export function appearance(): Appearance {
   try {
     const saved = JSON.parse(localStorage.getItem(key) || "{}");
     return {
-      theme: ["light", "dark"].includes(saved.theme) ? saved.theme : "system",
+      theme: ["system", "light", "dark"].includes(saved.theme)
+        ? saved.theme
+        : "dark",
       contrast: ["standard", "more"].includes(saved.contrast)
         ? saved.contrast
         : "system",
     };
   } catch {
-    return { theme: "system", contrast: "system" };
+    return { theme: "dark", contrast: "system" };
   }
 }
 

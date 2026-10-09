@@ -11,12 +11,9 @@ import { X, ArrowUpRight, Layers3 } from "lucide-react";
 export function Brand() {
   return (
     <div className="brand">
-      <span className="brand-symbol">
-        <Layers3 size={23} />
-      </span>
       <span>
-        WeManage<span className="brand-it">It</span>
-        <small>YOUR INFRASTRUCTURE, TOGETHER</small>
+        We<span className="brand-manage">Manage</span>
+        <span className="brand-it">It</span>
       </span>
     </div>
   );
@@ -126,7 +123,6 @@ export function ErrorBox({ error }: { error: string }) {
   ) : null;
 }
 export function SectionTitle({
-  eyebrow,
   title,
   description,
   action,
@@ -139,11 +135,7 @@ export function SectionTitle({
   return (
     <div className="section-title">
       <div>
-        <div className="eyebrow">{eyebrow}</div>
-        <h1>
-          {title}
-          <span>.</span>
-        </h1>
+        <h1>{title}</h1>
         <p>{description}</p>
       </div>
       {action}

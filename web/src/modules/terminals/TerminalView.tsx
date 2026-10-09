@@ -26,9 +26,9 @@ export default function TerminalView({
       fontSize: 13,
       scrollback: 5000,
       theme: {
-        background: "#142c2b",
-        foreground: "#e8efe9",
-        cursor: "#9fd9b4",
+        background: "#0f1215",
+        foreground: "#f3f5f7",
+        cursor: "#00cbea",
       },
     });
     const fit = new FitAddon();
