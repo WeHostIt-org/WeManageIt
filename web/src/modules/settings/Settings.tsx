@@ -1,12 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import {
-  ShieldCheck,
-  Users,
-  SlidersHorizontal,
-  KeyRound,
-  Palette,
-} from "lucide-react";
-import { appearance, saveAppearance, type Appearance } from "../../lib/theme";
+import { ShieldCheck, Users, SlidersHorizontal, KeyRound } from "lucide-react";
+import ReadingPreferences from "../../components/ReadingPreferences";
 import {
   api,
   message,
@@ -28,18 +22,8 @@ export default function Settings({
     [users, setUsers] = useState<User[]>([]),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
-    [busy, setBusy] = useState(false),
-    [look, setLook] = useState<Appearance>(appearance);
+    [busy, setBusy] = useState(false);
   const admin = user.role === "admin";
-  useEffect(() => {
-    const update = () => setLook(appearance());
-    window.addEventListener("wmi-appearance", update);
-    return () => window.removeEventListener("wmi-appearance", update);
-  }, []);
-  function choose(next: Appearance) {
-    setLook(next);
-    saveAppearance(next);
-  }
   async function loadUsers() {
     try {
       setUsers(await api<User[]>("/users"));
@@ -115,6 +99,7 @@ export default function Settings({
           {notice}
         </div>
       )}
+      <ReadingPreferences />
       <div className="settings-grid">
         {admin && (
           <section className="panel">
@@ -211,49 +196,6 @@ export default function Settings({
             </form>
           </section>
         )}
-        <section className="panel">
-          <h3>
-            <Palette size={20} />
-            Appearance
-          </h3>
-          <p className="muted small">
-            Saved in this browser. System follows your device settings.
-          </p>
-          <fieldset className="segmented">
-            <legend>Theme</legend>
-            {(["system", "light", "dark"] as const).map((t) => (
-              <label key={t}>
-                <input
-                  type="radio"
-                  name="theme"
-                  checked={look.theme === t}
-                  onChange={() => choose({ ...look, theme: t })}
-                />
-                {t[0].toUpperCase() + t.slice(1)}
-              </label>
-            ))}
-          </fieldset>
-          <fieldset className="segmented">
-            <legend>Contrast</legend>
-            {(
-              [
-                ["system", "System"],
-                ["standard", "Standard"],
-                ["more", "High"],
-              ] as const
-            ).map(([c, label]) => (
-              <label key={c}>
-                <input
-                  type="radio"
-                  name="contrast"
-                  checked={look.contrast === c}
-                  onChange={() => choose({ ...look, contrast: c })}
-                />
-                {label}
-              </label>
-            ))}
-          </fieldset>
-        </section>
         <section className="panel">
           <h3>
             <ShieldCheck size={20} />

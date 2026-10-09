@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { readingFontSize, resolved } from "../../lib/theme";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -23,7 +24,7 @@ export default function TerminalView({
     const term = new Terminal({
       cursorBlink: true,
       fontFamily: '"Cascadia Code", Consolas, "DejaVu Sans Mono", monospace',
-      fontSize: 13,
+      fontSize: readingFontSize(),
       scrollback: 5000,
       theme: {
         background: "#0f1215",
@@ -52,6 +53,21 @@ export default function TerminalView({
           JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }),
         );
     };
+    const updateReading = () => {
+      term.options.fontSize = readingFontSize();
+      term.options.cursorBlink =
+        document.documentElement.dataset.reduceMotion !== "true" &&
+        !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const dark = resolved().theme === "dark";
+      term.options.theme = {
+        background: dark ? "#0f1215" : "#ffffff",
+        foreground: dark ? "#f3f5f7" : "#172027",
+        cursor: dark ? "#00cbea" : "#00788c",
+      };
+      resize();
+    };
+    updateReading();
+    window.addEventListener("wmi-appearance", updateReading);
     latest.current("connecting");
     socket.onopen = () => {
       latest.current("connected");
@@ -87,6 +103,7 @@ export default function TerminalView({
     const observer = new ResizeObserver(resize);
     observer.observe(host.current);
     return () => {
+      window.removeEventListener("wmi-appearance", updateReading);
       observer.disconnect();
       input.dispose();
       socket.onclose = null;
