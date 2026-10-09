@@ -12,6 +12,7 @@ import {
   message,
   type Settings as General,
   type User,
+  type Role,
 } from "../../lib/api";
 import { SectionTitle, Field, ErrorBox, Badge } from "../../components/ui";
 export default function Settings({
@@ -159,6 +160,50 @@ export default function Settings({
               <p className="muted small">
                 Removal still requires confirmation. Running containers must be
                 stopped first.
+              </p>
+              <Field
+                label="Who can read logs"
+                hint="Container and Compose service logs can contain sensitive output."
+              >
+                <select
+                  value={form.logsRole ?? "operator"}
+                  onChange={(e) =>
+                    setForm({ ...form, logsRole: e.target.value as Role })
+                  }
+                >
+                  <option value="viewer">Everyone (viewers and above)</option>
+                  <option value="operator">Operators and administrators</option>
+                  <option value="admin">Administrators only</option>
+                </select>
+              </Field>
+              <Field
+                label="Who can inspect containers"
+                hint="Inspection shows the full container configuration with environment values masked."
+              >
+                <select
+                  value={form.inspectRole ?? "admin"}
+                  onChange={(e) =>
+                    setForm({ ...form, inspectRole: e.target.value as Role })
+                  }
+                >
+                  <option value="viewer">Everyone (viewers and above)</option>
+                  <option value="operator">Operators and administrators</option>
+                  <option value="admin">Administrators only</option>
+                </select>
+              </Field>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={form.maskEnvironment ?? false}
+                  onChange={(e) =>
+                    setForm({ ...form, maskEnvironment: e.target.checked })
+                  }
+                />
+                Never reveal environment values in inspections
+              </label>
+              <p className="muted small">
+                Otherwise administrators can reveal them; each reveal is
+                recorded in Activity.
               </p>
               <button className="primary" disabled={busy}>
                 Save settings

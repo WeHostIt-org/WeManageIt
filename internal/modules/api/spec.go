@@ -8,8 +8,10 @@ import (
 
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/modules/actions"
+	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/automation"
+	"wemanageit/internal/modules/backups"
 	"wemanageit/internal/modules/builds"
 	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/containers"
@@ -177,8 +179,9 @@ var catalog = []route{
 	{"GET", "/api/environments/{id}/containers/{container}/definition", "Read editable container definition", "", "ContainerDefinition", "admin", 200, "May contain secrets. Use returned revision for replacement."},
 	{"POST", "/api/environments/{id}/containers/{container}/replace", "Queue container replacement", "ContainerReplacement", "Job", "admin", 202, "Requires current revision and confirm=true. Preserves unsupported settings and existing storage."},
 	{"POST", "/api/environments/{id}/containers/{container}/{action}", "Run a container lifecycle action", "", "OK", "operator", 200, "remove requires administrator role and workspace removal setting."},
-	{"GET", "/api/environments/{id}/containers/{container}/logs", "Read bounded container logs", "", "Logs", "operator", 200, "Last 500 lines."},
-	{"GET", "/api/environments/{id}/containers/{container}/inspect", "Inspect a container", "", "DockerObject", "admin", 200, "Raw Docker inspection; may contain secrets."},
+	{"GET", "/api/environments/{id}/containers/{container}/logs", "Read bounded container logs", "", "Logs", "user", 200, "The last tail lines (default 500, at most 10000) in the since–until range, from stdout, stderr or both, optionally filtered by q (a substring, or a regular expression with regex=true; ignoreCase, invert). lines counts the lines read and matched those returned; limited means older lines exist. Readable by the role chosen in Settings (operators and administrators by default)."},
+	{"GET", "/api/environments/{id}/containers/{container}/inspect", "Inspect a container", "", "DockerObject", "user", 200, "Raw Docker inspection with environment values masked. reveal=true shows them to administrators unless Settings forbid it, and is audited. Readable by the role chosen in Settings (administrators by default)."},
+	{"POST", "/api/environments/{id}/containers/{container}/exec", "Run a command in a container", "ExecInput", "Job", "admin", 202, "Runs once without a terminal, like docker exec, as a container.exec execution with streamed output. shell=true runs command with /bin/sh -c; otherwise args, or command split on spaces, run directly. A non-zero exit status fails the execution; cancelling stops following but may leave the command running. 403 when container terminals are disabled; 409 when the container is not running."},
 	{"POST", "/api/environments/{id}/images/pull", "Queue a public-image pull", "ImagePull", "Job", "admin", 202, "Despite the historical name, private images work too: credentials from a container registry matching the image host and environment are applied when the pull runs."},
 	{"GET", "/api/environments/{id}/images", "List local images", "", "LocalImage[]", "user", 200, "Newest first. containers counts the containers (running or not) using each image; dangling images have no tags."},
 	{"GET", "/api/environments/{id}/images/{image}/inspect", "Inspect an image", "", "DockerObject", "admin", 200, "Raw Docker inspection; may contain build arguments or environment values baked into the image."},
@@ -232,6 +235,7 @@ var catalog = []route{
 	{"DELETE", "/api/stacks/{id}", "Forget a Compose stack", "", "OK", "admin", 200, "Preserves running workloads and volumes."},
 	{"POST", "/api/stacks/{id}/{action}", "Queue a Compose action", "StackRun", "Job", "admin", 202, "Body is optional for older callers. services selects individual services for deploy/start/stop. down is always whole-project and preserves volumes."},
 	{"GET", "/api/stacks/{id}/services", "Read stack services and health", "", "StackServices", "admin", 200, "Observed containers only; ignored services do not affect aggregate health."},
+	{"GET", "/api/stacks/{id}/logs", "Read Compose service logs", "", "Logs", "user", 200, "Merges the logs of the stack's containers, or of one service, in time order like docker compose logs; each line starts with the container name and the newest tail lines are kept. Takes the container log query parameters; readable by the role chosen in Settings."},
 	{"GET", "/api/environments/{id}/compose-projects", "Discover Compose projects", "", "ComposeProject[]", "admin", 200, "Uses engine Compose labels; excludes one-off containers."},
 	{"GET", "/api/shared-values", "List shared configuration values", "", "StackValue[]", "admin", 200, "Secret values are never returned."},
 	{"PUT", "/api/shared-values/{name}", "Save shared configuration value", "StackValueInput", "Version", "admin", 200, "Versioned create/update. Omit value to retain an existing secret."},
@@ -303,7 +307,19 @@ var catalog = []route{
 	{"GET", "/api/jobs/settings", "Read execution settings", "", "JobSettings", "admin", 200, ""},
 	{"PUT", "/api/jobs/settings", "Save execution settings", "JobSettings", "JobSettings", "admin", 200, "concurrency 1–4; timeoutMinutes 1–120. Pausing prevents new dispatch."},
 	{"GET", "/api/settings", "Read workspace settings", "", "Settings", "user", 200, ""},
-	{"PUT", "/api/settings", "Save workspace settings", "Settings", "Settings", "admin", 200, "refreshSeconds 5–300."},
+	{"PUT", "/api/settings", "Save workspace settings", "Settings", "Settings", "admin", 200, "refreshSeconds 5–300. logsRole and inspectRole (viewer, operator or admin) choose who reads logs and inspections; maskEnvironment stops administrators from revealing environment values."},
+	{"GET", "/api/backups", "List database backups", "", "BackupOverview", "admin", 200, "Snapshots in Core's backup directory, newest first, with their size, contents and how they were taken; the retention setting; and the Schedules whose Procedure includes a database backup step."},
+	{"POST", "/api/backups", "Back up the database now", "", "Job", "admin", 202, "Queues a database.backup execution: a gzip-compressed SQL snapshot of Core's database is written to the backup directory, then snapshots beyond the retention count are removed. One backup runs at a time."},
+	{"PUT", "/api/backups/settings", "Save backup settings", "BackupSettings", "BackupSettings", "admin", 200, "retention keeps 1–365 snapshots. Current version required."},
+	{"GET", "/api/backups/{name}/download", "Download a database backup", "", "File", "admin", 200, "The gzip-compressed SQL snapshot. It holds every resource, setting and encrypted secret; reading the secrets on another installation also needs master.key from Core's data directory. Audited."},
+	{"DELETE", "/api/backups/{name}", "Delete a database backup", "", "OK", "admin", 200, "Removes the snapshot from Core. Audited."},
+	{"GET", "/api/alerts", "List alerts", "", "Alert[]", "user", 200, "Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved."},
+	{"POST", "/api/alerts/{id}/resolve", "Resolve an alert", "", "OK", "operator", 200, "Closes an open alert and notifies Alerters that send resolutions. A condition that persists opens a new alert at the next check."},
+	{"GET", "/api/alerters", "List Alerters", "", "Alerter[]", "admin", 200, "Secret destination fields are never returned; configured lists those that are set."},
+	{"POST", "/api/alerters", "Create an Alerter", "AlerterInput", "Alerter", "admin", 200, "kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise, email or webhook. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, and containers as <environment ID>/<name>."},
+	{"PUT", "/api/alerters/{id}", "Update an Alerter", "AlerterInput", "Alerter", "admin", 200, "Current version required. Empty secret fields keep their saved values while the kind is unchanged."},
+	{"DELETE", "/api/alerters/{id}", "Delete an Alerter", "", "OK", "admin", 200, "Also removes its delivery history."},
+	{"POST", "/api/alerters/{id}/test", "Send a test notification", "", "OK", "admin", 200, "Sends immediately; 502 reports the destination's error."},
 	{"GET", "/api/audit", "Read activity history", "", "AuditEvent[]", "admin", 200, "Newest first, 200 per page. before=<id> continues after the last entry shown."},
 	{"GET", "/api/resources", "List resources", "", "ResourcePage", "user", 200, "The catalog of environments, stacks, repositories, resource syncs, GitOps automations, procedures, Actions, schedules, registries and Git webhooks with their tags, descriptions and quick links. Viewers and operators see environments only. Filter with kind, tag and q (name, context, description, tags, links); sort name, kind or context; order asc or desc; limit 1–500 (default 50); offset. kinds counts matches per kind; tags lists every tag in use."},
 	{"PUT", "/api/resources/{kind}/{id}", "Update resource details", "ResourceDetails", "ResourceDetails", "admin", 200, "Replaces the description (500 characters), tags (20 of 40 characters) and quick links (10 http or https addresses). Environment tags are the same tags servers and onboarding keys use."},
@@ -392,6 +408,26 @@ func Specification() schema {
 		if strings.HasSuffix(r.path, "/host/files") || strings.HasSuffix(r.path, "/host/files/content") {
 			params = append(params, schema{"name": "path", "in": "query", "required": strings.HasSuffix(r.path, "/content"), "description": "Absolute host path; listings default to /.", "schema": schema{"type": "string", "pattern": "^/", "maxLength": 4096}})
 		}
+		if strings.HasSuffix(r.path, "/logs") {
+			params = append(params, schema{"name": "tail", "in": "query", "schema": schema{"type": "integer", "minimum": 1, "maximum": 10000, "default": 500}},
+				schema{"name": "since", "in": "query", "description": "A duration before now (15m, 2h, 7d) or an RFC 3339 time.", "schema": schema{"type": "string"}},
+				schema{"name": "until", "in": "query", "description": "A duration before now or an RFC 3339 time.", "schema": schema{"type": "string"}},
+				schema{"name": "stream", "in": "query", "schema": schema{"type": "string", "enum": []string{"both", "stdout", "stderr"}, "default": "both"}},
+				schema{"name": "timestamps", "in": "query", "schema": schema{"type": "boolean", "default": true}},
+				schema{"name": "q", "in": "query", "description": "Keep lines containing this text.", "schema": schema{"type": "string", "maxLength": 500}},
+				schema{"name": "regex", "in": "query", "description": "Treat q as a regular expression (RE2 syntax).", "schema": schema{"type": "boolean"}},
+				schema{"name": "ignoreCase", "in": "query", "schema": schema{"type": "boolean"}},
+				schema{"name": "invert", "in": "query", "description": "Keep the lines that do not match.", "schema": schema{"type": "boolean"}})
+			if strings.HasPrefix(r.path, "/api/stacks/") {
+				params = append(params, schema{"name": "service", "in": "query", "description": "One service; all by default.", "schema": schema{"type": "string"}})
+			}
+		}
+		if strings.HasSuffix(r.path, "/containers/{container}/inspect") {
+			params = append(params, schema{"name": "reveal", "in": "query", "description": "Show environment values (administrators; audited).", "schema": schema{"type": "boolean"}})
+		}
+		if r.path == "/api/alerts" {
+			params = append(params, schema{"name": "state", "in": "query", "schema": schema{"type": "string", "enum": []string{"all", "open"}, "default": "all"}}, schema{"name": "limit", "in": "query", "schema": schema{"type": "integer", "minimum": 1, "maximum": 1000, "default": 200}})
+		}
 		if r.input == "PasskeyFinish" {
 			params = append(params, schema{"name": "X-WMI-Challenge", "in": "header", "required": true, "schema": schema{"type": "string"}})
 		}
@@ -418,6 +454,9 @@ func Specification() schema {
 				out = array(ref(strings.TrimSuffix(r.output, "[]")))
 			}
 			success := schema{"description": "Success", "content": schema{"application/json": schema{"schema": out}}}
+			if r.output == "File" {
+				success["content"] = schema{"application/gzip": schema{"schema": schema{"type": "string", "contentMediaType": "application/gzip"}}}
+			}
 			if r.status == 202 {
 				success["description"] = "Accepted, not completed. Poll Location or subscribe to the job; never blindly retry."
 				success["headers"] = schema{"Location": schema{"description": "Job status URL", "schema": schema{"type": "string"}}}
@@ -459,7 +498,9 @@ func schemas() schema {
 		"User":      typed(platform.User{}), "Credentials": required(fields("username password"), "username", "password"), "Setup": required(fields("username password setupToken"), "username", "password", "setupToken"), "CreateUser": required(fields("username password role"), "username", "password", "role"), "Password": required(fields("current password"), "password"),
 		"AuthStatus": fields("setupRequired:bool registration:bool approval:bool providers:object"), "Registration": fields("pending:bool message"), "Challenge": fields("mfaRequired:bool totp:bool passkey:bool"), "Code": required(fields("code"), "code"), "TOTPFinish": required(fields("challenge code"), "challenge", "code"), "TOTPEnrollment": fields("challenge secret uri"), "RecoveryCodes": fields("recoveryCodes:strings"), "PasskeyOptions": fields("challenge options:object"), "PasskeyFinish": schema{"type": "object", "description": "WebAuthn PublicKeyCredential JSON. Supply the ceremony challenge in X-WMI-Challenge.", "properties": schema{"id": schema{"type": "string"}, "rawId": schema{"type": "string"}, "type": schema{"type": "string", "const": "public-key"}, "response": schema{"type": "object", "additionalProperties": true}, "clientExtensionResults": schema{"type": "object", "additionalProperties": true}}, "required": []string{"id", "rawId", "type", "response"}, "additionalProperties": true},
 		"SecurityInfo": fields("localPassword:bool totp:bool passkey:bool recoveryRemaining:int passkeys:object identities:object providers:object"), "APIKey": fields("id name role expiresAt lastUsed"), "NewAPIKey": required(fields("name role days:int"), "name", "role", "days"), "AccountStatus": required(fields("status"), "status"), "AuthUser": fields("id username role status"), "AuthSettings": typed(auth.AuthSettings{}), "Provider": typed(auth.Provider{}), "DirectorySync": fields("accounts:int"),
-		"Environment": typed(environments.Environment{}), "KubernetesOverview": typed(kubernetes.Overview{}), "KubeContext": typed(kubernetes.Context{}), "KubeconfigInput": required(fields("kubeconfig"), "kubeconfig"), "KubeconfigImport": required(fields("name kubeconfig context tags:strings"), "kubeconfig"), "EnvironmentInput": typed(environments.Input{}), "Health": fields("name version os cpus:int memory:int containers:int running:int"), "ContainerInput": typed(containers.CreateInput{}), "ContainerDefinition": fields("input:ContainerInput revision"), "ContainerReplacement": required(fields("input:ContainerInput revision confirm:bool"), "input", "revision", "confirm"), "ImagePull": required(fields("image"), "image"), "Logs": fields("logs"),
+		"Environment": typed(environments.Environment{}), "KubernetesOverview": typed(kubernetes.Overview{}), "KubeContext": typed(kubernetes.Context{}), "KubeconfigInput": required(fields("kubeconfig"), "kubeconfig"), "KubeconfigImport": required(fields("name kubeconfig context tags:strings"), "kubeconfig"), "EnvironmentInput": typed(environments.Input{}), "Health": fields("name version os cpus:int memory:int containers:int running:int"), "ContainerInput": typed(containers.CreateInput{}), "ContainerDefinition": fields("input:ContainerInput revision"), "ContainerReplacement": required(fields("input:ContainerInput revision confirm:bool"), "input", "revision", "confirm"), "ImagePull": required(fields("image"), "image"), "Logs": typed(containers.Logs{}), "ExecInput": typed(containers.ExecInput{}),
+		"BackupOverview": typed(backups.Overview{}), "BackupSettings": required(typed(backups.Settings{}), "retention", "version"), "File": schema{"type": "string", "contentMediaType": "application/gzip"},
+		"Alert": typed(alerts.Alert{}), "Alerter": typed(alerts.Alerter{}), "AlerterInput": required(typed(alerts.Alerter{}), "name", "kind", "destination"),
 		"DockerObject": schema{"type": "object", "additionalProperties": true, "description": "Docker Engine JSON object; extension fields vary by engine version."}, "DockerContainer": schema{"type": "object", "properties": schema{"Id": schema{"type": "string"}, "Names": array(schema{"type": "string"}), "Image": schema{"type": "string"}, "State": schema{"type": "string"}, "Status": schema{"type": "string"}}, "additionalProperties": true},
 		"MonitoredServer": typed(monitoring.Server{}), "MetricHistory": typed(monitoring.History{}), "MonitoringAlert": typed(monitoring.Alert{}), "MonitoringSettings": required(typed(monitoring.Settings{}), "intervalSeconds", "retentionDays"), "Thresholds": required(typed(monitoring.Thresholds{}), "cpuWarning", "cpuCritical", "memoryWarning", "memoryCritical", "diskWarning", "diskCritical"),
 		"HostDetails": typed(hosts.Details{}), "HostSettings": required(typed(hosts.SettingsInput{}), "enabled"), "PCIDevice": typed(hostinfo.PCIDevice{}), "Disk": typed(hostinfo.Disk{}), "HostListing": typed(hostinfo.Listing{}), "HostFile": typed(hostinfo.File{}),
@@ -533,6 +574,22 @@ func schemas() schema {
 	set("HostFile", "content", schema{"type": "string", "contentEncoding": "base64"})
 	set("MonitoringAlert", "resource", schema{"type": "string", "enum": []string{"cpu", "memory", "disk"}})
 	set("MonitoringAlert", "level", schema{"type": "string", "enum": []string{"warning", "critical"}})
+	set("Alerter", "kind", schema{"type": "string", "enum": alerts.Kinds})
+	set("AlerterInput", "kind", schema{"type": "string", "enum": alerts.Kinds})
+	for _, name := range []string{"Alert", "Alerter", "AlerterInput"} {
+		level := "level"
+		if name != "Alert" {
+			level = "minLevel"
+		}
+		set(name, level, schema{"type": "string", "enum": []string{"info", "warning", "critical"}})
+	}
+	set("Alert", "type", schema{"type": "string", "enum": alerts.Types})
+	set("Settings", "logsRole", schema{"type": "string", "enum": []string{"viewer", "operator", "admin"}})
+	set("Settings", "inspectRole", schema{"type": "string", "enum": []string{"viewer", "operator", "admin"}})
+	destination := s["AlerterInput"].(schema)["properties"].(schema)["destination"].(schema)["properties"].(schema)
+	for _, k := range []string{"url", "token", "secret", "password", "targets"} {
+		destination[k] = schema{"type": "string", "description": "Write-only for kinds where it is a secret; empty keeps the saved value."}
+	}
 	set("MetricHistory", "range", schema{"type": "string", "enum": []string{"1h", "6h", "24h", "7d", "30d"}})
 	s["HostListing"].(schema)["properties"].(schema)["entries"] = array(func() schema {
 		entry := typed(hostinfo.Entry{})

@@ -83,6 +83,9 @@ Resources:
   vars list
   vars set <name> [value] [--secret|--plain]   Value is prompted or read from stdin when omitted
   vars rm <name>
+  backups list
+  backups create [--detach]   Take a snapshot of Core's database on Core
+  backups download <snapshot|latest> [--out FILE]
 
 Terminals (Ctrl+] detaches and leaves the session running):
   ssh <server> [--name NAME] [--shell PATH] [--new]
@@ -105,12 +108,17 @@ Migration (writes Resource Sync TOML to review and apply; changes nothing):
 Administration (runs on Core with database access):
   admin reset-password <username> [--password-stdin] [--remove-mfa]
   admin promote <username>    Make a user an active administrator
+  admin database backup [--dir DIR] [--keep N] [--out FILE|-]
+  admin database restore <FILE> | --latest [--dir DIR] [--yes]
+                              Replace every table; refuses while Core is running
+  admin database copy --to URL [--yes]
+                              Copy the database to another PostgreSQL database
 
 List commands accept --json. Commands that queue an execution wait for it and
 stream its output unless --detach is given; the exit status is 0 only when it
 succeeds. Environment: WMI_URL, WMI_API_KEY, WMI_CA_FILE, WMI_CONFIG,
 WMI_PORTAINER_TOKEN; admin commands use DATABASE_URL or DATABASE_PASSWORD_FILE
-and DATABASE_HOST.
+and DATABASE_HOST, and DATA_DIR for the snapshot directory.
 `
 
 // Run executes one command and returns the process exit status.
@@ -155,6 +163,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.ssh(ctx, args[1:])
 	case "exec":
 		err = c.exec(ctx, args[1:])
+	case "backups", "backup":
+		err = c.backups(ctx, args[1:])
 	case "admin":
 		err = c.admin(ctx, args[1:])
 	case "import":

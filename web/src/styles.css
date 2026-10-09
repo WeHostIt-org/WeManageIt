@@ -291,6 +291,18 @@ button.icon-button {
   min-height: 30px;
   border-radius: 6px;
 }
+a.icon-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px;
+  min-height: 30px;
+  border-radius: 6px;
+  color: var(--ink);
+}
+a.icon-link:hover {
+  background: var(--surface-edf3ec);
+}
 button.text-button {
   border: 0;
   background: transparent;
@@ -1097,6 +1109,22 @@ td.mono {
   width: 16px;
   min-height: 16px;
   accent-color: var(--green);
+}
+.log-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.log-controls input[type="search"] {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.log-output mark {
+  background: var(--surface-fbf1dd);
+  color: var(--text-a78034);
+  border-radius: 2px;
 }
 .log-output {
   background: var(--surface-152b29);
@@ -3190,6 +3218,35 @@ td .resource-details {
   border-color: var(--border-c98500);
   background: var(--surface-fbf1dd);
   color: var(--text-a78034);
+}
+.checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 4px 14px;
+  margin-bottom: 10px;
+}
+.ref-picker {
+  margin-top: 12px;
+}
+.ref-picker .button-row {
+  flex-wrap: wrap;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.chips .update-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+.chips .icon-button {
+  min-height: 18px;
+  padding: 1px;
 }
 .update-target {
   display: flex;

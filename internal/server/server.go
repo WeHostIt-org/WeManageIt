@@ -14,9 +14,11 @@ import (
 	"time"
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/agents"
+	"wemanageit/internal/modules/alerts"
 	apimodule "wemanageit/internal/modules/api"
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/automation"
+	"wemanageit/internal/modules/backups"
 	"wemanageit/internal/modules/builds"
 	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/containers"
@@ -51,6 +53,8 @@ type App struct {
 	Automation *automation.Module
 	Updates    *updates.Module
 	Builds     *builds.Module
+	Backups    *backups.Module
+	Alerts     *alerts.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -163,6 +167,27 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, errors.New("Stack not found")
 	}
 	updateModule.Register(private)
+	alertModule, err := alerts.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	alertModule.Register(private)
+	alertModule.Watch = alerts.Sources{Containers: containerModule.List, Stacks: func(ctx context.Context, id string, rows []map[string]any) ([]alerts.StackHealth, error) {
+		list, err := stackModule.Health(ctx, id, rows)
+		out := make([]alerts.StackHealth, len(list))
+		for i, s := range list {
+			out[i] = alerts.StackHealth(s)
+		}
+		return out, err
+	}}
+	monitorModule.OnAlert = func(ctx context.Context, t monitoring.Transition) {
+		alertModule.UsageChange(ctx, t.EnvironmentID, t.Resource, t.Level, t.Value, t.Threshold)
+	}
+	updateModule.OnFound = func(ctx context.Context, found []updates.Status) {
+		for _, s := range found {
+			alertModule.ImageUpdate(ctx, s.EnvironmentID, s.Environment, s.Image, s.RemoteDigest, s.Outdated)
+		}
+	}
 	checkoutModule, err := checkouts.New(migrationCtx, db, vault, queue, gitModule)
 	if err != nil {
 		return nil, err
@@ -175,7 +200,17 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	buildModule.RegistryConfig = registryModule.DockerConfig
 	buildModule.Agent = agentModule.Build
+	containerModule.BuildImage = buildModule.Image
 	buildModule.Register(private)
+	dataDir := os.Getenv("DATA_DIR")
+	if dataDir == "" {
+		dataDir = "data"
+	}
+	backupModule, err := backups.New(migrationCtx, db, queue, filepath.Join(dataDir, "backups"), version.Version)
+	if err != nil {
+		return nil, err
+	}
+	backupModule.Register(private)
 	procedureModule, err := procedures.New(migrationCtx, db, vault, queue, func(ctx context.Context, action, id, image string) (jobs.Prepared, error) {
 		switch {
 		case strings.HasPrefix(action, "git."):
@@ -188,6 +223,8 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return buildModule.PrepareProcedure(ctx, id)
 		case action == "image.updates":
 			return updateModule.PrepareProcedure(ctx, id)
+		case action == "database.backup":
+			return backupModule.PrepareProcedure(ctx)
 		default:
 			return containerModule.PrepareProcedurePull(ctx, id, image)
 		}
@@ -201,7 +238,11 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return nil, err
 		}
 		more, err := buildModule.Targets(ctx)
-		return append(out, more...), err
+		if err != nil {
+			return nil, err
+		}
+		database, err := backupModule.Targets(ctx)
+		return append(append(out, more...), database...), err
 	}
 	procedureModule.Register(private, public)
 	scheduleModule, err := schedules.New(migrationCtx, db, queue, procedureModule.PrepareSchedule)
@@ -278,7 +319,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

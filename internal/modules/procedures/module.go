@@ -88,6 +88,8 @@ func actionKind(action string) string {
 		return "checkout"
 	case "build.run":
 		return "build"
+	case "database.backup":
+		return "database"
 	}
 	return ""
 }

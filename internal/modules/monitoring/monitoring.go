@@ -22,9 +22,12 @@ import (
 type Module struct {
 	DB           *pgxpool.Pool
 	Environments *environments.Module
-	mu           sync.Mutex
-	lastCollect  time.Time
-	lastPrune    time.Time
+	// OnAlert is told about each threshold alert that opens, changes level
+	// or resolves, after it is stored.
+	OnAlert     func(context.Context, Transition)
+	mu          sync.Mutex
+	lastCollect time.Time
+	lastPrune   time.Time
 }
 
 type Settings struct {
@@ -210,6 +213,16 @@ func level(value, warning, critical float64) (string, float64) {
 	return "", 0
 }
 
+// Transition is a threshold alert that opened, changed level or resolved
+// (Level is empty).
+type Transition struct {
+	EnvironmentID string
+	Resource      string
+	Level         string
+	Value         float64
+	Threshold     float64
+}
+
 // record stores a sample and opens, changes or resolves alerts in one transaction.
 func (m *Module) record(ctx context.Context, env string, at time.Time, s *hoststats.Sample) error {
 	tx, err := m.DB.Begin(ctx)
@@ -225,6 +238,7 @@ func (m *Module) record(ctx context.Context, env string, at time.Time, s *hostst
 	if err != nil {
 		return err
 	}
+	changes := []Transition{}
 	values := []struct {
 		resource              string
 		value, warn, critical float64
@@ -256,12 +270,21 @@ func (m *Module) record(ctx context.Context, env string, at time.Time, s *hostst
 			if err == nil && want != "" {
 				_, err = tx.Exec(ctx, `INSERT INTO monitoring_alerts(environment_id,resource,level,value,threshold,started_at) VALUES($1,$2,$3,$4,$5,$6)`, env, v.resource, want, v.value, limit, at)
 			}
+			changes = append(changes, Transition{env, v.resource, want, v.value, limit})
 		}
 		if err != nil {
 			return err
 		}
 	}
-	return tx.Commit(ctx)
+	if err = tx.Commit(ctx); err != nil {
+		return err
+	}
+	if m.OnAlert != nil {
+		for _, c := range changes {
+			m.OnAlert(ctx, c)
+		}
+	}
+	return nil
 }
 
 type querier interface {

@@ -50,6 +50,7 @@ const actions = [
   ["checkout.pull", "Pull checkout on its server", "checkout"],
   ["checkout.run", "Run a checkout's saved command", "checkout"],
   ["build.run", "Build an image", "build"],
+  ["database.backup", "Back up the Core database", "database"],
 ];
 const newStep = (): Step => ({ action: "git.sync", targets: [], tags: [] });
 const newStage = (index: number): Stage => ({

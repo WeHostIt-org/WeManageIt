@@ -34,6 +34,8 @@ type Module struct {
 	UpdateStack     func(ctx context.Context, id string, services []string) (jobs.Prepared, error)
 	// Services lists the services a saved stack declares.
 	Services func(ctx context.Context, stackID string) ([]string, error)
+	// OnFound is told about newly found updates, once per new digest.
+	OnFound func(context.Context, []Status)
 	// Now and Client are replaced in tests.
 	Now    func() time.Time
 	Client *http.Client

@@ -1,0 +1,795 @@
+// Package alerts records alerts about servers, containers, stacks and image
+// updates, and delivers them through Alerters: notification destinations
+// (Slack, Discord, Telegram, ntfy, Gotify, Apprise, email or a custom
+// webhook), each with its own rules for alert types, levels and resources.
+//
+// An alert opens once per key (such as container:<environment>/<name>) and
+// stays open until its condition clears. Deliveries are stored with the
+// alert and sent by a background worker with retries, so a notification
+// survives a slow destination or a Core restart.
+package alerts
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"net/mail"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"wemanageit/internal/platform"
+)
+
+// Alert types.
+const (
+	ServerUsage       = "server_usage"
+	ServerUnreachable = "server_unreachable"
+	ContainerState    = "container_state"
+	StackState        = "stack_state"
+	ImageUpdate       = "image_update"
+	Test              = "test"
+)
+
+// Types lists the alert types rules can select. Swarm alerts arrive with
+// Swarm support.
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate}
+
+// Kinds lists the destinations an Alerter can deliver to.
+var Kinds = []string{"slack", "discord", "telegram", "ntfy", "gotify", "apprise", "email", "webhook"}
+
+var levels = map[string]int{"info": 1, "warning": 2, "critical": 3}
+
+// Event raises or reports an alert.
+type Event struct {
+	// Key identifies the condition; one alert per key is open at a time.
+	Key           string
+	Type          string
+	Level         string
+	EnvironmentID string
+	// ResourceKind is environment, stack or container; ResourceID is the
+	// environment or stack ID, or <environment ID>/<name> for containers.
+	ResourceKind string
+	ResourceID   string
+	ResourceName string
+	Title        string
+	Message      string
+}
+
+// Alert is a stored alert.
+type Alert struct {
+	ID            int64      `json:"id"`
+	Type          string     `json:"type"`
+	Level         string     `json:"level"`
+	EnvironmentID string     `json:"environmentId"`
+	Environment   string     `json:"environment"`
+	ResourceKind  string     `json:"resourceKind"`
+	ResourceID    string     `json:"resourceId"`
+	ResourceName  string     `json:"resourceName"`
+	Title         string     `json:"title"`
+	Message       string     `json:"message"`
+	StartedAt     time.Time  `json:"startedAt"`
+	ResolvedAt    *time.Time `json:"resolvedAt"`
+	Deliveries    []Delivery `json:"deliveries"`
+}
+
+// Delivery is one notification of an alert through an Alerter.
+type Delivery struct {
+	Alerter  string     `json:"alerter"`
+	Event    string     `json:"event"`
+	State    string     `json:"state"`
+	Attempts int        `json:"attempts"`
+	Error    string     `json:"error"`
+	SentAt   *time.Time `json:"sentAt"`
+}
+
+// Ref names a resource in an allowlist or blocklist.
+type Ref struct {
+	// Kind is environment, stack or container.
+	Kind string `json:"kind"`
+	// ID is an environment or stack ID, or <environment ID>/<container name>.
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// Destination holds where an Alerter delivers. Secret fields (URL for
+// webhook-style kinds, Token, Secret, Password, Targets and Headers) are
+// write-only: the API returns them empty, listed in Configured, and an empty
+// value on update keeps the saved one.
+type Destination struct {
+	URL      string            `json:"url"`
+	Token    string            `json:"token"`
+	ChatID   string            `json:"chatId"`
+	Secret   string            `json:"secret"`
+	Headers  map[string]string `json:"headers"`
+	Targets  string            `json:"targets"`
+	Host     string            `json:"host"`
+	Port     int               `json:"port"`
+	Security string            `json:"security"`
+	Username string            `json:"username"`
+	Password string            `json:"password"`
+	From     string            `json:"from"`
+	To       []string          `json:"to"`
+}
+
+// Alerter is a notification destination with its rules.
+type Alerter struct {
+	ID          string      `json:"id"`
+	Name        string      `json:"name"`
+	Kind        string      `json:"kind"`
+	Enabled     bool        `json:"enabled"`
+	Destination Destination `json:"destination"`
+	Configured  []string    `json:"configured"`
+	// Types selects alert types; empty means all.
+	Types        []string   `json:"types"`
+	MinLevel     string     `json:"minLevel"`
+	Allow        []Ref      `json:"allow"`
+	Block        []Ref      `json:"block"`
+	SendResolved bool       `json:"sendResolved"`
+	Version      int        `json:"version"`
+	LastSent     *time.Time `json:"lastSent"`
+	LastError    string     `json:"lastError"`
+}
+
+type Module struct {
+	DB    *pgxpool.Pool
+	Vault *platform.Vault
+	// Client sends HTTP notifications; Now and SMTP are replaced in tests.
+	Client *http.Client
+	Now    func() time.Time
+	// Telegram is the Bot API address (https://api.telegram.org).
+	Telegram string
+	// Watch reads environments, containers and stacks for the poller.
+	Watch   Sources
+	wake    chan struct{}
+	mu      sync.Mutex
+	polling sync.Mutex
+	seen    map[string]string
+	// started is when this process began watching; agents that have not
+	// reconnected since a restart get a full window from then.
+	started time.Time
+	fails   map[string]int
+}
+
+const schema = `CREATE TABLE alerters(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,kind text NOT NULL,enabled boolean NOT NULL DEFAULT true,
+ destination text NOT NULL,types text[] NOT NULL DEFAULT '{}',min_level text NOT NULL DEFAULT 'warning' CHECK(min_level IN ('info','warning','critical')),
+ allow jsonb NOT NULL DEFAULT '[]',block jsonb NOT NULL DEFAULT '[]',send_resolved boolean NOT NULL DEFAULT true,version integer NOT NULL DEFAULT 1,
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE alerts(id bigserial PRIMARY KEY,key text NOT NULL,type text NOT NULL,level text NOT NULL CHECK(level IN ('info','warning','critical')),
+ environment_id uuid REFERENCES environments(id) ON DELETE CASCADE,resource_kind text NOT NULL DEFAULT '',resource_id text NOT NULL DEFAULT '',
+ resource_name text NOT NULL DEFAULT '',title text NOT NULL,message text NOT NULL DEFAULT '',started_at timestamptz NOT NULL DEFAULT now(),resolved_at timestamptz);
+CREATE UNIQUE INDEX alerts_open ON alerts(key) WHERE resolved_at IS NULL;
+CREATE INDEX alerts_time ON alerts(started_at DESC);
+CREATE TABLE alert_deliveries(id bigserial PRIMARY KEY,alert_id bigint NOT NULL REFERENCES alerts(id) ON DELETE CASCADE,
+ alerter_id uuid NOT NULL REFERENCES alerters(id) ON DELETE CASCADE,event text NOT NULL CHECK(event IN ('open','resolve')),
+ state text NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','sent','failed')),attempts integer NOT NULL DEFAULT 0,
+ next_attempt timestamptz NOT NULL DEFAULT now(),last_error text NOT NULL DEFAULT '',sent_at timestamptz,created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX alert_deliveries_due ON alert_deliveries(next_attempt) WHERE state='pending';
+CREATE INDEX alert_deliveries_alert ON alert_deliveries(alert_id);`
+
+func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.alerts.schema'))`); err != nil {
+		return nil, err
+	}
+	var applied bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='alerts' AND version=1)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schema+`INSERT INTO module_migrations VALUES('alerts',1);`); err != nil {
+			return nil, err
+		}
+	}
+	return &Module{DB: db, Vault: vault, wake: make(chan struct{}, 1), seen: map[string]string{}, fails: map[string]int{}, started: time.Now()}, tx.Commit(ctx)
+}
+
+func (m *Module) now() time.Time {
+	if m.Now != nil {
+		return m.Now()
+	}
+	return time.Now()
+}
+
+func (m *Module) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/alerts", m.list)
+	mux.HandleFunc("POST /api/alerts/{id}/resolve", m.resolve)
+	mux.HandleFunc("GET /api/alerters", m.listAlerters)
+	mux.HandleFunc("POST /api/alerters", m.save)
+	mux.HandleFunc("PUT /api/alerters/{id}", m.save)
+	mux.HandleFunc("DELETE /api/alerters/{id}", m.remove)
+	mux.HandleFunc("POST /api/alerters/{id}/test", m.test)
+}
+
+// Run delivers notifications as they are queued and retries failed ones,
+// and watches servers, containers and stacks every interval.
+func (m *Module) Run(ctx context.Context, interval time.Duration) {
+	deliver := time.NewTicker(5 * time.Second)
+	defer deliver.Stop()
+	watch := time.NewTicker(interval)
+	defer watch.Stop()
+	prune := time.NewTicker(time.Hour)
+	defer prune.Stop()
+	go m.Poll(ctx)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-m.wake:
+		case <-deliver.C:
+		case <-watch.C:
+			go m.Poll(ctx)
+			continue
+		case <-prune.C:
+			_, _ = m.DB.Exec(ctx, `DELETE FROM alerts WHERE resolved_at < now() - interval '90 days'`)
+			continue
+		}
+		if err := m.Deliver(ctx); err != nil && ctx.Err() == nil {
+			log.Printf("Alerts: %v", err)
+		}
+	}
+}
+
+func (m *Module) signal() {
+	select {
+	case m.wake <- struct{}{}:
+	default:
+	}
+}
+
+// matches reports whether an Alerter's rules select an alert.
+func (a Alerter) matches(e Event) bool {
+	if !a.Enabled || (len(a.Types) > 0 && !slices.Contains(a.Types, e.Type)) || levels[e.Level] < levels[a.MinLevel] {
+		return false
+	}
+	refs := []Ref{}
+	if e.EnvironmentID != "" {
+		refs = append(refs, Ref{Kind: "environment", ID: e.EnvironmentID})
+	}
+	if e.ResourceKind == "stack" || e.ResourceKind == "container" {
+		refs = append(refs, Ref{Kind: e.ResourceKind, ID: e.ResourceID})
+	}
+	listed := func(list []Ref) bool {
+		for _, l := range list {
+			for _, r := range refs {
+				if l.Kind == r.Kind && strings.EqualFold(l.ID, r.ID) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return (len(a.Allow) == 0 || listed(a.Allow)) && !listed(a.Block)
+}
+
+// queue adds deliveries of an alert event for every Alerter whose rules
+// select it.
+func (m *Module) queue(ctx context.Context, tx pgx.Tx, id int64, e Event, event string) error {
+	list, err := m.alerters(ctx, tx, false)
+	if err != nil {
+		return err
+	}
+	for _, a := range list {
+		if !a.matches(e) || (event == "resolve" && !a.SendResolved) {
+			continue
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO alert_deliveries(alert_id,alerter_id,event) VALUES($1,$2,$3)`, id, a.ID, event); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func valid(e Event) error {
+	if e.Key == "" || len(e.Key) > 512 || levels[e.Level] == 0 || e.Title == "" || (e.Type != Test && !slices.Contains(Types, e.Type)) {
+		return fmt.Errorf("invalid alert %+v", e)
+	}
+	return nil
+}
+
+func nullable(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// Raise opens an alert for a condition, or changes the level of the open
+// one. A new alert, or a higher level, is delivered.
+func (m *Module) Raise(ctx context.Context, e Event) error {
+	if err := valid(e); err != nil {
+		return err
+	}
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.alerts:' || $1))`, e.Key); err != nil {
+		return err
+	}
+	var id int64
+	var current string
+	err = tx.QueryRow(ctx, `SELECT id,level FROM alerts WHERE key=$1 AND resolved_at IS NULL`, e.Key).Scan(&id, &current)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		err = tx.QueryRow(ctx, `INSERT INTO alerts(key,type,level,environment_id,resource_kind,resource_id,resource_name,title,message,started_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+			e.Key, e.Type, e.Level, nullable(e.EnvironmentID), e.ResourceKind, e.ResourceID, e.ResourceName, e.Title, e.Message, m.now()).Scan(&id)
+		if err == nil {
+			err = m.queue(ctx, tx, id, e, "open")
+		}
+	case err != nil:
+	case current != e.Level:
+		_, err = tx.Exec(ctx, `UPDATE alerts SET level=$2,title=$3,message=$4 WHERE id=$1`, id, e.Level, e.Title, e.Message)
+		if err == nil && levels[e.Level] > levels[current] {
+			err = m.queue(ctx, tx, id, e, "open")
+		}
+	default:
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err = tx.Commit(ctx); err == nil {
+		m.signal()
+	}
+	return err
+}
+
+// Resolve closes the open alert for a condition, if there is one.
+func (m *Module) Resolve(ctx context.Context, key, message string) error {
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var e Event
+	var id int64
+	var env *string
+	err = tx.QueryRow(ctx, `UPDATE alerts SET resolved_at=$2,message=CASE WHEN $3<>'' THEN $3 ELSE message END WHERE key=$1 AND resolved_at IS NULL
+ RETURNING id,type,level,environment_id::text,resource_kind,resource_id,resource_name,title`, key, m.now(), message).Scan(&id, &e.Type, &e.Level, &env, &e.ResourceKind, &e.ResourceID, &e.ResourceName, &e.Title)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if env != nil {
+		e.EnvironmentID = *env
+	}
+	if err = m.queue(ctx, tx, id, e, "resolve"); err != nil {
+		return err
+	}
+	if err = tx.Commit(ctx); err == nil {
+		m.signal()
+	}
+	return err
+}
+
+// Notify records a one-time event, such as a newly found image update, as
+// an alert that is already resolved, and delivers it.
+func (m *Module) Notify(ctx context.Context, e Event) error {
+	if err := valid(e); err != nil {
+		return err
+	}
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var id int64
+	at := m.now()
+	if err = tx.QueryRow(ctx, `INSERT INTO alerts(key,type,level,environment_id,resource_kind,resource_id,resource_name,title,message,started_at,resolved_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10) RETURNING id`,
+		e.Key, e.Type, e.Level, nullable(e.EnvironmentID), e.ResourceKind, e.ResourceID, e.ResourceName, e.Title, e.Message, at).Scan(&id); err != nil {
+		return err
+	}
+	if err = m.queue(ctx, tx, id, e, "open"); err != nil {
+		return err
+	}
+	if err = tx.Commit(ctx); err == nil {
+		m.signal()
+	}
+	return err
+}
+
+// ---- API -------------------------------------------------------------------
+
+func (m *Module) list(w http.ResponseWriter, r *http.Request) {
+	state := r.URL.Query().Get("state")
+	if state == "" {
+		state = "all"
+	}
+	if state != "all" && state != "open" {
+		platform.Error(w, 400, "state must be open or all")
+		return
+	}
+	limit := 200
+	if v := r.URL.Query().Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 1000 {
+			platform.Error(w, 400, "limit must be from 1 to 1000")
+			return
+		}
+		limit = n
+	}
+	rows, err := m.DB.Query(r.Context(), `SELECT a.id,a.type,a.level,COALESCE(a.environment_id::text,''),COALESCE(e.name,''),a.resource_kind,a.resource_id,a.resource_name,a.title,a.message,a.started_at,a.resolved_at,
+ COALESCE((SELECT json_agg(json_build_object('alerter',x.name,'event',d.event,'state',d.state,'attempts',d.attempts,'error',d.last_error,'sentAt',d.sent_at) ORDER BY d.id)
+  FROM alert_deliveries d JOIN alerters x ON x.id=d.alerter_id WHERE d.alert_id=a.id),'[]')
+ FROM alerts a LEFT JOIN environments e ON e.id=a.environment_id
+ WHERE $1='all' OR a.resolved_at IS NULL ORDER BY (a.resolved_at IS NULL) DESC,a.started_at DESC,a.id DESC LIMIT $2`, state, limit)
+	if err != nil {
+		platform.Error(w, 500, "Could not load alerts")
+		return
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Alert, error) {
+		var a Alert
+		var deliveries []byte
+		err := row.Scan(&a.ID, &a.Type, &a.Level, &a.EnvironmentID, &a.Environment, &a.ResourceKind, &a.ResourceID, &a.ResourceName, &a.Title, &a.Message, &a.StartedAt, &a.ResolvedAt, &deliveries)
+		if err == nil {
+			err = json.Unmarshal(deliveries, &a.Deliveries)
+		}
+		return a, err
+	})
+	if err != nil {
+		platform.Error(w, 500, "Could not read alerts")
+		return
+	}
+	platform.JSON(w, 200, out)
+}
+
+func (m *Module) resolve(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin", "operator") {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		platform.Error(w, 400, "Invalid alert")
+		return
+	}
+	var key string
+	if err = m.DB.QueryRow(r.Context(), `SELECT key FROM alerts WHERE id=$1 AND resolved_at IS NULL`, id).Scan(&key); err != nil {
+		platform.Error(w, 404, "No open alert with that ID")
+		return
+	}
+	if err = m.Resolve(r.Context(), key, "Resolved by "+platform.CurrentUser(r).Username); err != nil {
+		platform.Error(w, 500, "Could not resolve the alert")
+		return
+	}
+	// A condition that persists opens a new alert at the next check.
+	m.mu.Lock()
+	delete(m.seen, key)
+	m.mu.Unlock()
+	platform.Audit(m.DB, r, "alert.resolve", key, "success")
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+const alerterColumns = `a.id,a.name,a.kind,a.enabled,a.destination,a.types,a.min_level,a.allow,a.block,a.send_resolved,a.version,
+ (SELECT max(sent_at) FROM alert_deliveries d WHERE d.alerter_id=a.id),
+ COALESCE((SELECT last_error FROM alert_deliveries d WHERE d.alerter_id=a.id AND d.last_error<>'' ORDER BY d.id DESC LIMIT 1),'')`
+
+type rowQuerier interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}
+
+// alerters loads Alerters with their destinations.
+func (m *Module) alerters(ctx context.Context, q rowQuerier, includeDisabled bool) ([]Alerter, error) {
+	rows, err := q.Query(ctx, `SELECT `+alerterColumns+` FROM alerters a WHERE $1 OR a.enabled ORDER BY a.name`, includeDisabled)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Alerter, error) {
+		var a Alerter
+		var sealed string
+		var allow, block []byte
+		err := row.Scan(&a.ID, &a.Name, &a.Kind, &a.Enabled, &sealed, &a.Types, &a.MinLevel, &allow, &block, &a.SendResolved, &a.Version, &a.LastSent, &a.LastError)
+		if err != nil {
+			return a, err
+		}
+		_ = json.Unmarshal(allow, &a.Allow)
+		_ = json.Unmarshal(block, &a.Block)
+		a.Destination.URL = sealed
+		return a, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		sealed := list[i].Destination.URL
+		list[i].Destination = Destination{}
+		raw, err := m.Vault.Open(sealed)
+		if err == nil {
+			err = json.Unmarshal([]byte(raw), &list[i].Destination)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("Alerter %s: cannot read its destination", list[i].Name)
+		}
+	}
+	return list, nil
+}
+
+// secrets lists the write-only destination fields of a kind.
+func secrets(kind string) []string {
+	switch kind {
+	case "slack", "discord", "apprise":
+		return []string{"url", "targets"}
+	case "webhook":
+		return []string{"url", "secret", "headers"}
+	case "telegram":
+		return []string{"token"}
+	case "ntfy", "gotify":
+		return []string{"token", "password"}
+	case "email":
+		return []string{"password"}
+	}
+	return nil
+}
+
+func field(d *Destination, name string) (get func() bool, clear func(), keep func(old Destination)) {
+	switch name {
+	case "url":
+		return func() bool { return d.URL != "" }, func() { d.URL = "" }, func(o Destination) { d.URL = o.URL }
+	case "targets":
+		return func() bool { return d.Targets != "" }, func() { d.Targets = "" }, func(o Destination) { d.Targets = o.Targets }
+	case "secret":
+		return func() bool { return d.Secret != "" }, func() { d.Secret = "" }, func(o Destination) { d.Secret = o.Secret }
+	case "headers":
+		return func() bool { return len(d.Headers) > 0 }, func() { d.Headers = nil }, func(o Destination) { d.Headers = o.Headers }
+	case "token":
+		return func() bool { return d.Token != "" }, func() { d.Token = "" }, func(o Destination) { d.Token = o.Token }
+	case "password":
+		return func() bool { return d.Password != "" }, func() { d.Password = "" }, func(o Destination) { d.Password = o.Password }
+	}
+	return func() bool { return false }, func() {}, func(Destination) {}
+}
+
+// redact clears secret fields and lists the ones that are set.
+func redact(a Alerter) Alerter {
+	a.Configured = []string{}
+	for _, name := range secrets(a.Kind) {
+		set, clear, _ := field(&a.Destination, name)
+		if set() {
+			a.Configured = append(a.Configured, name)
+		}
+		clear()
+	}
+	return a
+}
+
+func (m *Module) listAlerters(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	list, err := m.alerters(r.Context(), m.DB, true)
+	if err != nil {
+		platform.Error(w, 500, err.Error())
+		return
+	}
+	for i := range list {
+		list[i] = redact(list[i])
+	}
+	platform.JSON(w, 200, list)
+}
+
+var (
+	headerName  = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
+	chatPattern = regexp.MustCompile(`^(-?\d{1,20}|@[A-Za-z0-9_]{5,64})$`)
+)
+
+func checkURL(raw, what string, required bool) error {
+	if raw == "" && !required {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || len(raw) > 2048 {
+		return fmt.Errorf("%s must be an http or https URL", what)
+	}
+	return nil
+}
+
+// validate checks an Alerter after secret fields kept their saved values.
+func validate(a Alerter) error {
+	if strings.TrimSpace(a.Name) == "" || len(a.Name) > 80 {
+		return errors.New("Use a name up to 80 characters")
+	}
+	if !slices.Contains(Kinds, a.Kind) {
+		return errors.New("Choose a supported destination")
+	}
+	if levels[a.MinLevel] == 0 {
+		return errors.New("The minimum level must be info, warning or critical")
+	}
+	for _, t := range a.Types {
+		if !slices.Contains(Types, t) {
+			return fmt.Errorf("Unknown alert type %q", t)
+		}
+	}
+	if len(a.Allow)+len(a.Block) > 200 {
+		return errors.New("Use at most 200 listed resources")
+	}
+	for _, ref := range append(append([]Ref{}, a.Allow...), a.Block...) {
+		if (ref.Kind != "environment" && ref.Kind != "stack" && ref.Kind != "container") || ref.ID == "" || len(ref.ID) > 300 || len(ref.Name) > 300 {
+			return errors.New("List environments, stacks or containers")
+		}
+	}
+	d := a.Destination
+	switch a.Kind {
+	case "slack", "discord", "apprise", "webhook", "ntfy", "gotify":
+		if err := checkURL(d.URL, "The address", true); err != nil {
+			return err
+		}
+	case "telegram":
+		if d.Token == "" || !chatPattern.MatchString(d.ChatID) {
+			return errors.New("Telegram needs a bot token and a chat ID (a number or @channel)")
+		}
+		if err := checkURL(d.URL, "The Bot API address", false); err != nil {
+			return err
+		}
+	case "email":
+		if d.Host == "" || strings.ContainsAny(d.Host, " /:") || d.Port < 1 || d.Port > 65535 {
+			return errors.New("Email needs an SMTP host and port")
+		}
+		if d.Security != "starttls" && d.Security != "tls" && d.Security != "none" {
+			return errors.New("SMTP security must be starttls, tls or none")
+		}
+		if _, err := mail.ParseAddress(d.From); err != nil {
+			return errors.New("Enter a sender address")
+		}
+		if len(d.To) == 0 || len(d.To) > 20 {
+			return errors.New("Enter 1–20 recipient addresses")
+		}
+		for _, to := range d.To {
+			if _, err := mail.ParseAddress(to); err != nil {
+				return fmt.Errorf("%q is not an email address", to)
+			}
+		}
+		if d.Password != "" && d.Username == "" {
+			return errors.New("Enter the SMTP user name for the password")
+		}
+	}
+	for k, v := range d.Headers {
+		if !headerName.MatchString(k) || strings.ContainsAny(v, "\r\n") || len(v) > 4096 {
+			return errors.New("Header names use letters, digits and hyphens; values are single lines")
+		}
+	}
+	if len(d.Headers) > 20 || len(d.Token)+len(d.Secret)+len(d.Password)+len(d.Targets)+len(d.ChatID)+len(d.Username) > 16384 {
+		return errors.New("The destination is too large")
+	}
+	return nil
+}
+
+func (m *Module) save(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in Alerter
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	id := r.PathValue("id")
+	in.Name = strings.TrimSpace(in.Name)
+	if in.Types == nil {
+		in.Types = []string{}
+	}
+	if in.Allow == nil {
+		in.Allow = []Ref{}
+	}
+	if in.Block == nil {
+		in.Block = []Ref{}
+	}
+	if in.MinLevel == "" {
+		in.MinLevel = "warning"
+	}
+	if id != "" {
+		var sealed, kind string
+		if err := m.DB.QueryRow(r.Context(), `SELECT destination,kind FROM alerters WHERE id=$1`, id).Scan(&sealed, &kind); err != nil {
+			platform.Error(w, 404, "Alerter not found")
+			return
+		}
+		var old Destination
+		if raw, err := m.Vault.Open(sealed); err == nil {
+			_ = json.Unmarshal([]byte(raw), &old)
+		}
+		if kind == in.Kind {
+			for _, name := range secrets(in.Kind) {
+				set, _, keep := field(&in.Destination, name)
+				if !set() {
+					keep(old)
+				}
+			}
+		}
+	}
+	if err := validate(in); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	dest, _ := json.Marshal(in.Destination)
+	allow, _ := json.Marshal(in.Allow)
+	block, _ := json.Marshal(in.Block)
+	var err error
+	if id == "" {
+		id = platform.ID()
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO alerters(id,name,kind,enabled,destination,types,min_level,allow,block,send_resolved) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+			id, in.Name, in.Kind, in.Enabled, m.Vault.Seal(string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved)
+	} else {
+		var tag pgconn.CommandTag
+		tag, err = m.DB.Exec(r.Context(), `UPDATE alerters SET name=$2,kind=$3,enabled=$4,destination=$5,types=$6,min_level=$7,allow=$8,block=$9,send_resolved=$10,version=version+1 WHERE id=$1 AND version=$11`,
+			id, in.Name, in.Kind, in.Enabled, m.Vault.Seal(string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.Version)
+		if err == nil && tag.RowsAffected() == 0 {
+			platform.Error(w, 409, "This Alerter changed; reload it and try again")
+			return
+		}
+	}
+	if err != nil {
+		platform.Error(w, 409, "Could not save the Alerter; names must be unique")
+		return
+	}
+	platform.Audit(m.DB, r, "alerter.save", id, "success")
+	list, err := m.alerters(r.Context(), m.DB, true)
+	if err != nil {
+		platform.Error(w, 500, err.Error())
+		return
+	}
+	for _, a := range list {
+		if a.ID == id {
+			platform.JSON(w, 200, redact(a))
+			return
+		}
+	}
+	platform.Error(w, 404, "Alerter not found")
+}
+
+func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	tag, err := m.DB.Exec(r.Context(), `DELETE FROM alerters WHERE id=$1`, r.PathValue("id"))
+	if err != nil || tag.RowsAffected() == 0 {
+		platform.Error(w, 404, "Alerter not found")
+		return
+	}
+	platform.Audit(m.DB, r, "alerter.remove", r.PathValue("id"), "success")
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// test sends a test notification immediately and reports the result.
+func (m *Module) test(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	list, err := m.alerters(r.Context(), m.DB, true)
+	if err != nil {
+		platform.Error(w, 500, err.Error())
+		return
+	}
+	for _, a := range list {
+		if a.ID != r.PathValue("id") {
+			continue
+		}
+		n := Notification{Event: "test", Alert: Alert{Type: Test, Level: "info", Title: "Test notification from WeManageIt", Message: "Alerter " + a.Name + " is set up. Sent by " + platform.CurrentUser(r).Username + ".", StartedAt: m.now()}}
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		if err := m.send(ctx, a, n); err != nil {
+			platform.Audit(m.DB, r, "alerter.test", a.ID, "failed")
+			platform.Error(w, 502, "The test notification failed: "+err.Error())
+			return
+		}
+		platform.Audit(m.DB, r, "alerter.test", a.ID, "success")
+		platform.JSON(w, 200, map[string]bool{"ok": true})
+		return
+	}
+	platform.Error(w, 404, "Alerter not found")
+}

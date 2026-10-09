@@ -47,6 +47,9 @@ wmi vars list
 wmi vars set REGION eu-west
 wmi vars set DB_PASSWORD --secret < password.txt   # or type it at the prompt
 wmi vars rm REGION
+wmi backups create                          # snapshot Core's database on Core
+wmi backups list
+wmi backups download latest --out wmi.sql.gz
 ```
 
 - Resources are named by ID or by name (exact, or case-insensitive when unambiguous).
@@ -56,6 +59,7 @@ wmi vars rm REGION
 - `--arg key=value` passes strings to Actions. `--args` takes a JSON object, `@file` or `-` for stdin. Both are merged over the Action's saved defaults.
 - `vars` manages the shared values that Compose stacks bind to (see [STACKS.md](STACKS.md)). Secret values are never shown. When no value is given, `vars set` prompts for it without echo, or reads it from stdin, so secrets stay out of shell history. A changed value takes effect on each stack's next deploy.
 - List commands accept `--json`.
+- `backups` needs an administrator key. `download` checks the whole file before keeping it. See [Backups](BACKUPS.md).
 
 ## Terminals
 
@@ -116,11 +120,24 @@ docker compose exec app wmi admin promote alice                     # active adm
 - **Promote:** makes the account an active administrator and signs it out. Existing API keys keep their own, possibly lower, role. WeManageIt's highest role is administrator; a separate Super Administrator role is still planned (WMI-0233).
 - **Audit:** both commands write audit events with the actor `wmi-cli`.
 
+### Database backup, restore and copy
+
+```sh
+docker compose exec app wmi admin database backup --keep 14        # into /data/backups
+docker compose exec -T app wmi admin database backup --out - > wmi.sql.gz
+docker compose stop app
+docker compose run --rm --entrypoint wmi app admin database restore --latest
+docker compose start app
+wmi admin database copy --to postgres://wmi:secret@new-db:5432/wemanageit --yes
+```
+
+- **backup** writes a gzip-compressed SQL snapshot into `$DATA_DIR/backups` (or `--dir`), or to `--out` (`-` for stdout). `--keep N` then removes older snapshots in that directory.
+- **restore** replaces every table, in one transaction, from a file, a snapshot name in the directory, or `--latest`. It refuses while a Core server uses the database, and asks for `yes` unless `--yes` is given.
+- **copy** streams the current database into the one at `--to`, replacing its tables. Use it to move to a new PostgreSQL server, and copy `master.key` along.
+
+See [Backups](BACKUPS.md).
+
 Anyone who can run commands in the Core container or read its database password already controls the installation. These commands add no access beyond that.
-
-## Not included
-
-- Database backup, restore and copy (WMI-0274–0276). These depend on the planned Database backup feature.
 
 ## Verification
 
@@ -133,4 +150,5 @@ Anyone who can run commands in the Core container or read its database password 
   - real Deno Action runs with merged arguments, streamed output and exit codes;
   - viewer-key 403s, logout;
   - direct-database promotion, password resets (supplied, generated and with MFA removal), sign-out and audit records.
+- `internal/server` `TestDatabaseBackups` runs `wmi backups create`, `list` and `download` with an API key. It then runs `wmi admin database restore` (refused while Core runs, cancelled without confirmation, then reverting later changes), `backup --keep`, and `copy` to a schema that a second Core starts on.
 - `internal/server` `TestTerminals` runs `wmi exec` (one-shot and interactive), detaching, `wmi ssh` refusal on a direct engine, `terminals list` and `terminals rm` against the terminals API.

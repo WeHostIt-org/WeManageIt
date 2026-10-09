@@ -1,0 +1,321 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { DatabaseBackup, Download, Trash2 } from "lucide-react";
+import { api, message } from "../../lib/api";
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Field,
+  Modal,
+  SectionTitle,
+} from "../../components/ui";
+import { JobDialog, type Job } from "../jobs/Executions";
+
+type Snapshot = {
+  name: string;
+  size: number;
+  created: string;
+  version: string;
+  tables: number;
+  rows: number;
+  trigger: string;
+  actor: string;
+};
+type Schedule = {
+  id: string;
+  name: string;
+  expression: string;
+  timezone: string;
+  enabled: boolean;
+  nextRun: string;
+};
+type Overview = {
+  settings: { retention: number; version: number };
+  directory: string;
+  snapshots: Snapshot[];
+  schedules: Schedule[];
+};
+
+export function size(n: number) {
+  if (n >= 1 << 30) return (n / (1 << 30)).toFixed(1) + " GiB";
+  if (n >= 1 << 20) return (n / (1 << 20)).toFixed(1) + " MiB";
+  if (n >= 1 << 10) return (n / (1 << 10)).toFixed(1) + " KiB";
+  return n + " B";
+}
+
+const triggers: Record<string, string> = {
+  manual: "Back up now",
+  procedure: "Procedure",
+  cli: "CLI",
+};
+
+// Backups lists the snapshots of Core's database kept on Core, takes new
+// ones and explains how to restore them.
+export default function Backups() {
+  const [data, setData] = useState<Overview | null>(null),
+    [retention, setRetention] = useState(14),
+    [job, setJob] = useState(""),
+    [remove, setRemove] = useState<Snapshot | null>(null),
+    [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function load() {
+    try {
+      const d = await api<Overview>("/backups");
+      setData(d);
+      setRetention(d.settings.retention);
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+  async function act<T>(fn: () => Promise<T>, done?: (v: T) => void) {
+    setBusy(true);
+    setNotice("");
+    try {
+      done?.(await fn());
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function save(e: FormEvent) {
+    e.preventDefault();
+    if (!data) return;
+    void act(
+      () =>
+        api("/backups/settings", "PUT", {
+          retention,
+          version: data.settings.version,
+        }),
+      () => {
+        setNotice("Backup retention saved. It applies after the next backup.");
+        void load();
+      },
+    );
+  }
+  const latest = data?.snapshots[0];
+  const schedules = data?.schedules.filter((s) => s.enabled) ?? [];
+  return (
+    <>
+      {job && (
+        <JobDialog
+          id={job}
+          onClose={() => {
+            setJob("");
+            void load();
+          }}
+        />
+      )}
+      <SectionTitle
+        eyebrow="KEEP IT SAFE"
+        title="Backups"
+        description="Compressed snapshots of Core's database: every resource, setting, credential and history entry."
+        action={
+          <button
+            className="primary"
+            disabled={busy}
+            onClick={() =>
+              void act(
+                () => api<Job>("/backups", "POST"),
+                (j) => setJob(j.id),
+              )
+            }
+          >
+            <DatabaseBackup size={17} />
+            Back up now
+          </button>
+        }
+      />
+      <ErrorBox error={error} />
+      {notice && (
+        <div className="success" role="status">
+          {notice}
+        </div>
+      )}
+      {data && (
+        <>
+          <section className="update-summary" aria-label="Backup summary">
+            <div>
+              <span>Latest snapshot</span>
+              <strong>
+                {latest ? new Date(latest.created).toLocaleDateString() : "—"}
+              </strong>
+              <small>
+                {latest
+                  ? `${new Date(latest.created).toLocaleTimeString()} · ${size(latest.size)}`
+                  : "No snapshot yet"}
+              </small>
+            </div>
+            <div>
+              <span>Kept on Core</span>
+              <strong>{data.snapshots.length}</strong>
+              <small>
+                Newest {data.settings.retention} kept in {data.directory}
+              </small>
+            </div>
+            <div>
+              <span>Schedule</span>
+              <strong>{schedules.length ? "On" : "Off"}</strong>
+              <small>
+                {schedules.length
+                  ? `${schedules[0].name}: next ${new Date(schedules[0].nextRun).toLocaleString()}`
+                  : "Add the backup step to a scheduled Procedure"}
+              </small>
+            </div>
+          </section>
+          {data.snapshots.length === 0 ? (
+            <Empty title="No snapshots yet">
+              Back up now, or wait for the daily backup Procedure to run.
+            </Empty>
+          ) : (
+            <div className="table-wrap">
+              <table aria-label="Snapshots">
+                <thead>
+                  <tr>
+                    <th>SNAPSHOT</th>
+                    <th>SIZE</th>
+                    <th>CONTENTS</th>
+                    <th>TAKEN BY</th>
+                    <th>ACTIONS</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.snapshots.map((s, i) => (
+                    <tr key={s.name}>
+                      <td>
+                        <strong className="mono">{s.name}</strong>
+                        <small>
+                          {new Date(s.created).toLocaleString()}
+                          {s.version && " · version " + s.version}
+                        </small>
+                      </td>
+                      <td>{size(s.size)}</td>
+                      <td>
+                        {s.tables ? (
+                          <small>
+                            {s.tables} tables · {s.rows.toLocaleString()} rows
+                          </small>
+                        ) : (
+                          <small className="muted">Unknown</small>
+                        )}
+                      </td>
+                      <td>
+                        <Badge tone={i === 0 ? "good" : "neutral"}>
+                          {triggers[s.trigger] ?? "Copied in"}
+                        </Badge>
+                        {s.actor && <small>{s.actor}</small>}
+                      </td>
+                      <td>
+                        <div className="button-row">
+                          <a
+                            className="icon-link"
+                            href={`/api/backups/${encodeURIComponent(s.name)}/download`}
+                            download={s.name}
+                            title="Download"
+                            aria-label={"Download " + s.name}
+                          >
+                            <Download size={16} />
+                          </a>
+                          <button
+                            className="icon-button destructive"
+                            title="Delete"
+                            aria-label={"Delete " + s.name}
+                            onClick={() => setRemove(s)}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <div className="settings-grid">
+            <section className="panel">
+              <h3>Retention</h3>
+              <form onSubmit={save}>
+                <Field
+                  label="Snapshots to keep"
+                  hint="After each backup, older snapshots beyond this number are deleted from Core."
+                >
+                  <input
+                    type="number"
+                    min={1}
+                    max={365}
+                    value={retention}
+                    onChange={(e) => setRetention(Number(e.target.value))}
+                  />
+                </Field>
+                <div className="form-actions">
+                  <button className="primary" disabled={busy}>
+                    Save retention
+                  </button>
+                </div>
+              </form>
+            </section>
+            <section className="panel">
+              <h3>Restore</h3>
+              <p>
+                Restoring replaces every table, so it runs from the command line
+                while Core is stopped. With Docker Compose:
+              </p>
+              <pre className="log-output">
+                {`docker compose stop app
+docker compose run --rm --entrypoint wmi app \\
+  admin database restore --latest
+docker compose start app`}
+              </pre>
+              <p className="muted">
+                Name a snapshot instead of <code>--latest</code> to restore an
+                older one. On another installation, copy the snapshot into its
+                backups directory and also bring <code>master.key</code> from
+                this data directory: saved credentials cannot be read without
+                it. Snapshots are plain SQL, so{" "}
+                <code>gunzip -c snapshot.sql.gz | psql</code> also loads them.
+              </p>
+            </section>
+          </div>
+        </>
+      )}
+      {remove && (
+        <Modal title="Delete snapshot?" onClose={() => setRemove(null)}>
+          <p>
+            <strong className="mono">{remove.name}</strong> is deleted from
+            Core. Downloaded copies are not affected.
+          </p>
+          <div className="form-actions">
+            <button onClick={() => setRemove(null)}>Cancel</button>
+            <button
+              className="danger"
+              disabled={busy}
+              onClick={() =>
+                void act(
+                  () =>
+                    api(
+                      `/backups/${encodeURIComponent(remove.name)}`,
+                      "DELETE",
+                    ),
+                  () => {
+                    setRemove(null);
+                    setNotice("Snapshot deleted.");
+                    void load();
+                  },
+                )
+              }
+            >
+              Delete snapshot
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}

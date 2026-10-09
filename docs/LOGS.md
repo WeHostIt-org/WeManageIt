@@ -1,0 +1,53 @@
+# Logs and inspection
+
+## Container logs
+
+**Containers → Logs** opens a log viewer for a container. Docker does the selection, Core does the search:
+
+- **Lines**: the last 100, 500 (default), 1,000, 5,000 or 10,000 lines.
+- **Time range**: any time, or the last 15 minutes, hour, 6 hours, 24 hours or 7 days. The API also takes `since` and `until` as durations (`15m`, `2h`, `7d`) or RFC 3339 times.
+- **Stream**: stdout and stderr, or one of them.
+- **Search**: a substring, or a regular expression (RE2 syntax), optionally ignoring case. **Hide matches** inverts the search. Matches are highlighted, and the viewer shows how many of the lines read matched.
+- **Timestamps** on or off, **Follow** (refresh every 3 seconds) and **Download** as a `.log` file.
+
+When the line count is reached, the viewer says older lines exist.
+
+## Compose service logs
+
+**Compose stacks → Services → All logs** or a service's **Logs** merge the logs of the stack's containers in time order, like `docker compose logs`. Each line starts with its container name. The same options apply, plus a service filter. The newest lines across all containers are kept. Swarm service logs arrive with Swarm support.
+
+## Inspection
+
+**Inspect** shows a container's full Docker inspection. Environment variable values are masked (`KEY=••••••`), since they often hold passwords and tokens. Administrators can **Reveal values**, which is recorded in Activity as `container.inspect.reveal`. Every inspection is audited.
+
+## Who can see what
+
+Settings → Workspace decides:
+
+| Setting | Choices | Default |
+|---|---|---|
+| Who can read logs | viewers and above, operators and above, administrators | operators and above |
+| Who can inspect containers | viewers and above, operators and above, administrators | administrators |
+| Never reveal environment values in inspections | on or off | off: administrators may reveal |
+
+The server enforces these settings for container logs, Compose service logs and inspections, whether through the browser, the API or API keys. Changes are audited. Per-resource permissions are part of granular RBAC (WMI-0240–0241).
+
+## API
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/environments/{id}/containers/{container}/logs` | `tail`, `since`, `until`, `stream`, `timestamps`, `q`, `regex`, `ignoreCase`, `invert` |
+| GET | `/api/stacks/{id}/logs` | the same, plus `service` |
+| GET | `/api/environments/{id}/containers/{container}/inspect` | `reveal=true` for administrators |
+
+Log responses are `{logs, lines, matched, limited}`.
+
+## Verification
+
+Go tests cover option parsing (tails, durations, streams, invalid regular expressions), Docker's query, merged ordering, literal and regular-expression search, inversion and masking. The server tests use a TLS Docker fixture with multiplexed log frames and check:
+
+- the default and configured log roles, and the inspect role
+- searches across containers and services, and the newest-lines limit
+- masking for every role, reveal for administrators only, the never-reveal setting, and the reveal audit entry
+
+Browser checks drive the log viewer's search, highlighting, line count and time range, inspection reveal, and the access settings. Live acceptance is tracked by LOGS-LIVE.
