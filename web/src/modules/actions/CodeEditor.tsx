@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useTheme } from "../../lib/theme";
+import { useTheme, readingFontSize } from "../../lib/theme";
 import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 import "monaco-editor/esm/vs/editor/editor.all";
 import "monaco-editor/esm/vs/language/typescript/monaco.contribution";
@@ -65,7 +65,7 @@ export default function CodeEditor({
       model,
       automaticLayout: true,
       minimap: { enabled: false },
-      fontSize: 13,
+      fontSize: readingFontSize(),
       fontFamily: '"Cascadia Code", Consolas, monospace',
       scrollBeyondLastLine: false,
       tabSize: 2,
@@ -88,6 +88,20 @@ export default function CodeEditor({
     if (model && model.getValue() !== value) model.setValue(value);
   }, [value]);
   const { theme, contrast } = useTheme();
+  useEffect(() => {
+    const update = () =>
+      editor.current?.updateOptions({
+        fontSize: readingFontSize(),
+        cursorBlinking:
+          document.documentElement.dataset.reduceMotion === "true" ||
+          matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "solid"
+            : "blink",
+      });
+    update();
+    window.addEventListener("wmi-appearance", update);
+    return () => window.removeEventListener("wmi-appearance", update);
+  }, []);
   useEffect(() => {
     monaco.editor.setTheme(
       contrast === "more"

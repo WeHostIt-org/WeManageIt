@@ -470,6 +470,7 @@ export default function App() {
             refreshSeconds={settings.refreshSeconds}
             onAdd={() => setConnect(true)}
             onSecurity={() => go("Security")}
+            onReading={() => go("Settings")}
             onAlerts={() => go("Alerts")}
             onLogout={logout}
           />

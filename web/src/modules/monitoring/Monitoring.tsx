@@ -17,7 +17,7 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import { bytes } from "../hosts/Hosts";
-import { useTheme } from "../../lib/theme";
+import { useTheme, readingFontSize } from "../../lib/theme";
 
 // Categorical slots in fixed order (validated for adjacent CVD separation on
 // white, and the dark steps on the dark card surface). Colors follow the
@@ -95,9 +95,16 @@ function Chart({
   const [ref, width] = useWidth(),
     [hover, setHover] = useState<number | null>(null),
     [table, setTable] = useState(false);
-  const height = 220,
-    labels = lines.length <= 4 && width >= 520, // Narrow charts rely on the legend.
-    pad = { top: 12, right: labels ? 92 : 16, bottom: 26, left: 40 };
+  useTheme(); // Reflow plot labels when reading preferences change.
+  const scale = readingFontSize() / 15;
+  const height = 220 * scale,
+    labels = lines.length <= 4 && width >= 620 * scale,
+    pad = {
+      top: 12 * scale,
+      right: labels ? 120 * scale : 16,
+      bottom: 32 * scale,
+      left: 56 * scale,
+    };
   const end = Date.now(),
     span =
       { "1h": 3600, "6h": 21600, "24h": 86400, "7d": 604800, "30d": 2592000 }[
@@ -143,7 +150,7 @@ function Chart({
             point: l.points.find((p) => p.at === hover),
           }))
           .filter((r) => r.point);
-  const tickCount = width < 520 ? 2 : 4,
+  const tickCount = width < 520 * scale ? 2 : 4,
     ticks = Array.from(
       { length: tickCount },
       (_, i) => start + (span * (i + 0.5)) / tickCount,
@@ -238,11 +245,14 @@ function Chart({
                 {time(t, range)}
               </text>
             ))}
-            {lines.map((l) => (
+            {lines.map((l, index) => (
               <path
                 key={l.id}
                 d={path(l.points)}
                 stroke={l.color}
+                strokeDasharray={
+                  [undefined, "8 4", "2 4", "8 3 2 3"][index % 4]
+                }
                 className="series"
               />
             ))}
