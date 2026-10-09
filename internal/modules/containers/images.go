@@ -98,6 +98,11 @@ func (m *Module) executePull(ctx context.Context, raw json.RawMessage, output io
 		}
 		fmt.Fprintf(output, "%s %s %s\n", event.ID, event.Status, event.Progress)
 	}
+	// A cancelled request can end the stream cleanly instead of with a read
+	// error, which must not count as a finished pull.
+	if err = ctx.Err(); err != nil {
+		return fmt.Errorf("Image pull cancelled: %w", err)
+	}
 	if err = scanner.Err(); err != nil {
 		return fmt.Errorf("Image pull stream interrupted: %w", err)
 	}
