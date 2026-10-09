@@ -96,6 +96,8 @@ Path parameters follow the operation name in order. `-d` takes JSON, `@file` or 
 
 ## Migrating from Komodo or Portainer
 
+For a full import with a reviewed plan, use **Administration → Import** in the app ([Import](IMPORT.md)).
+
 `wmi import` writes Resource Sync TOML to review, commit and apply through a Resource Sync's plan. It changes nothing in WeManageIt and needs no sign-in.
 
 ```sh

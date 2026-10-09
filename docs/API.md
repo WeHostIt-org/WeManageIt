@@ -70,6 +70,10 @@ The TypeScript (`clients/typescript`) and Rust (`clients/rust`) clients are gene
 
 `GET /api/image-updates` (everyone) returns the scheduled check's settings, results, automatic update policies and recent events. Administrators save settings (`PUT /api/image-updates/settings`), queue checks (`POST /api/image-updates/check`, 202 Job), turn automatic updates on or off (`PUT /api/image-updates/policies`, `DELETE /api/image-updates/policies/{id}`) and update now (`POST /api/image-updates/apply`, 202 Job). See [IMAGE-UPDATES.md](IMAGE-UPDATES.md).
 
+## Imports
+
+Administrator routes under `/api/imports`: read Komodo (API key and secret, or resource TOML) or Portainer (access token) into a saved, encrypted scan with a plan (`POST`), list, read the plan (`GET …/{id}`), map source servers to environments (`PUT …/{id}/mapping`), apply selected items (`POST …/{id}/apply`, 202 Job) and delete. See [IMPORT.md](IMPORT.md).
+
 ## Backups
 
 Administrator routes under `/api/backups`: list snapshots, retention and backup schedules (`GET`), back up now (`POST`, 202 Job), save retention (`PUT /api/backups/settings`), download (`GET …/{name}/download`, `application/gzip`) and delete. Downloads and deletes are audited. See [BACKUPS.md](BACKUPS.md).
