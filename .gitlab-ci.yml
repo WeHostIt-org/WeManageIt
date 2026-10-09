@@ -232,12 +232,13 @@ release:
     - echo "Publishing $SERVER_IMAGE and $AGENT_IMAGE"
     - export RELEASE_IMAGES="$SERVER_IMAGE,$AGENT_IMAGE"
     - ./dist/release plan -out release
-    - . release/release.env
+    # release.env is dotenv, not shell: RELEASE_REASON has unquoted spaces.
+    # It is only set when nothing is released, so check before sourcing.
     - |
-      if [ "$RELEASE" != true ]; then
-        echo "No release: $RELEASE_REASON"
+      if ! grep -qx 'RELEASE=true' release/release.env; then
         exit 0
       fi
+    - . release/release.env
     # Log in under both spellings of the registry address.
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$REGISTRY"
     - if [ "$REGISTRY" != "$CI_REGISTRY" ]; then echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"; fi
