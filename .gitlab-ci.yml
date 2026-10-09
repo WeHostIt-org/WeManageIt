@@ -255,12 +255,25 @@ release:
     - |
       for image in server agent; do
         if [ "$image" = server ]; then file=Dockerfile; name=$SERVER_IMAGE; else file=Dockerfile.agent; name=$AGENT_IMAGE; fi
-        docker buildx build --file "$file" --platform "$IMAGE_PLATFORMS" --build-arg VERSION="$VERSION" \
-          --label "org.opencontainers.image.revision=$CI_COMMIT_SHA" \
-          --label "org.opencontainers.image.source=$CI_PROJECT_URL" \
-          --label "org.opencontainers.image.created=$CI_PIPELINE_CREATED_AT" \
-          --tag "$name:$VERSION" --tag "$name:$VERSION_MINOR" --tag "$name:$VERSION_MAJOR" --tag "$name:latest" \
-          --push .
+        # The registry sometimes rejects the multi-platform index with "blob
+        # unknown to registry" for a manifest pushed moments earlier. The
+        # build is cached, so retrying only repeats the push.
+        for attempt in 1 2 3; do
+          if docker buildx build --file "$file" --platform "$IMAGE_PLATFORMS" --build-arg VERSION="$VERSION" \
+            --label "org.opencontainers.image.revision=$CI_COMMIT_SHA" \
+            --label "org.opencontainers.image.source=$CI_PROJECT_URL" \
+            --label "org.opencontainers.image.created=$CI_PIPELINE_CREATED_AT" \
+            --tag "$name:$VERSION" --tag "$name:$VERSION_MINOR" --tag "$name:$VERSION_MAJOR" --tag "$name:latest" \
+            --push .; then
+            break
+          fi
+          if [ "$attempt" = 3 ]; then
+            echo "Pushing $name failed three times."
+            exit 1
+          fi
+          echo "Pushing $name failed (attempt $attempt); retrying in 20 seconds."
+          sleep 20
+        done
       done
     - ./dist/release publish -dir release
   artifacts:
