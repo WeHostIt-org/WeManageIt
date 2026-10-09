@@ -76,9 +76,10 @@ func TestDockerExecUpgradesAndReportsExit(t *testing.T) {
 }
 
 type fakeSession struct {
-	in      chan []byte
-	out     chan []byte
-	resizes []string
+	in  chan []byte
+	out chan []byte
+	// resized reports each resize; the bridge applies it on its own goroutine.
+	resized chan string
 	closed  atomic.Bool
 }
 
@@ -94,7 +95,7 @@ func (f *fakeSession) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 func (f *fakeSession) Resize(c, r int) error {
-	f.resizes = append(f.resizes, strings.Repeat("x", 0)+string(rune('0'+c%10))+string(rune('0'+r%10)))
+	f.resized <- string(rune('0'+c%10)) + string(rune('0'+r%10))
 	return nil
 }
 
@@ -105,7 +106,7 @@ func (f *fakeSession) ExitCode() int { return 4 }
 // TestServeAndRemoteRoundTrip runs the agent-side bridge and the Core-side
 // adapter over a real WebSocket.
 func TestServeAndRemoteRoundTrip(t *testing.T) {
-	fake := &fakeSession{in: make(chan []byte, 4), out: make(chan []byte, 4)}
+	fake := &fakeSession{in: make(chan []byte, 4), out: make(chan []byte, 4), resized: make(chan string, 4)}
 	reject := false
 	served := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -141,6 +142,15 @@ func TestServeAndRemoteRoundTrip(t *testing.T) {
 	if err = s.Resize(81, 25); err != nil {
 		t.Fatal(err)
 	}
+	// Ending the output closes the session, so wait for the resize first.
+	select {
+	case got := <-fake.resized:
+		if got != "15" {
+			t.Fatalf("resize %q", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the resize did not reach the session")
+	}
 	fake.out <- []byte("file.txt\n")
 	readUntil(t, s, "file.txt")
 	close(fake.out)
@@ -151,8 +161,8 @@ func TestServeAndRemoteRoundTrip(t *testing.T) {
 		t.Fatalf("exit %d", s.ExitCode())
 	}
 	<-served
-	if !fake.closed.Load() || strings.Join(fake.resizes, ",") != "15" {
-		t.Fatalf("closed=%v resizes=%v", fake.closed.Load(), fake.resizes)
+	if !fake.closed.Load() || len(fake.resized) != 0 {
+		t.Fatalf("closed=%v extra resizes=%d", fake.closed.Load(), len(fake.resized))
 	}
 	s.Close()
 	s.Close()
