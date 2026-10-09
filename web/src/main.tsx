@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./theme.css";
 import "./styles.css";
+import "./graphite.css";
 import { applyAppearance } from "./lib/theme";
 applyAppearance();
 createRoot(document.getElementById("root")!).render(

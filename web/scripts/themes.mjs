@@ -120,7 +120,18 @@ const rules = {
 };
 function derive(theme, role, light) {
   const p = parse("#" + light);
-  return format(fromOklch(rules[theme][role](toOklch(p))), p.a);
+  const c = theme === "light" ? toOklch(p) : rules[theme][role](toOklch(p));
+  // Replace the former sage/forest identity with neutral graphite. Preserve
+  // saturated red/amber/blue status colours and their accessible lightness.
+  const original = toOklch(p);
+  const degrees = ((original.H * 180) / Math.PI + 360) % 360;
+  if ((degrees > 100 && degrees < 190) || original.C < 0.035) {
+    c.C = 0.004;
+    c.H = (250 * Math.PI) / 180;
+    if (role === "surface" && theme === "dark" && original.L < 0.62)
+      c.L = Math.min(c.L, 0.25);
+  }
+  return format(fromOklch(c), p.a);
 }
 
 // ---- normalise styles.css ---------------------------------------------
@@ -180,7 +191,7 @@ const block = (selector, theme) =>
   tokens
     .map((t) => {
       const [role, light] = t.split("-");
-      return `  --${t}: ${theme === "light" ? "#" + light : derive(theme, role, light)};`;
+      return `  --${t}: ${derive(theme, role, light)};`;
     })
     .join("\n") +
   "\n}\n";
@@ -225,7 +236,7 @@ const value = (theme, token, inSidebar) => {
   const [role, light] = token.split("-");
   if (inSidebar && theme === "contrast" && role === "text")
     return sidebar.match(new RegExp(`--${token}: (#[0-9a-f]+)`))[1];
-  return theme === "light" ? "#" + light : derive(theme, role, light);
+  return derive(theme, role, light);
 };
 const pairs = [
   ["body text on page", "text-243633", "surface-f5f6f2", 4.5, 7],
