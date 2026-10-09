@@ -9,7 +9,7 @@
 name: wemanageit
 services:
   app:
-    image: ${WEMANAGEIT_IMAGE:-registry.wehostit.org/wehostit_staff/wemanageit/server:1}
+    image: registry.wehostit.org/wehostit_staff/wemanageit/server:latest
     restart: unless-stopped
     ports:
       - "127.0.0.1:8080:8080"

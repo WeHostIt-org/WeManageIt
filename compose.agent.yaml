@@ -9,7 +9,7 @@
 name: wemanageit-agent
 services:
   agent:
-    image: ${WEMANAGEIT_AGENT_IMAGE:-registry.wehostit.org/wehostit_staff/wemanageit/agent:1}
+    image: registry.wehostit.org/wehostit_staff/wemanageit/agent:latest
     restart: unless-stopped
     command:
       - -core=https://manage.example.org
