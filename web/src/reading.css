@@ -1,0 +1,198 @@
+/* Shared reading roles. Root text scaling also reaches feature-specific rem sizes. */
+:root {
+  --text-body: 1rem;
+  --text-data: 0.9375rem;
+  --text-detail: 0.875rem;
+}
+:root[data-theme="dark"] {
+  --secondary: #c3ccd5;
+}
+:root[data-theme="dark"][data-contrast="more"] {
+  --secondary: #e0e6ec;
+}
+body {
+  font-size: var(--text-body);
+  line-height: 1.5;
+}
+button,
+input,
+select,
+textarea {
+  font-size: var(--text-body);
+}
+button,
+select,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+summary {
+  min-height: 2.75rem;
+}
+.sidebar nav button {
+  font-size: var(--text-body);
+  font-weight: 500;
+  height: auto;
+}
+td {
+  font-size: var(--text-data);
+  padding-block: 0.875rem;
+}
+th,
+.badge,
+.endpoint,
+.tags span,
+small,
+.small {
+  font-size: var(--text-detail);
+}
+.fleet-row strong {
+  font-size: var(--text-data);
+  font-weight: 600;
+}
+.fleet-row small {
+  font-size: var(--text-detail);
+}
+.endpoint,
+.account-identity strong,
+.fleet-row strong {
+  overflow-wrap: anywhere;
+}
+code,
+pre {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-data);
+}
+p {
+  line-height: 1.6;
+}
+.field label,
+.field > span {
+  font-size: var(--text-data);
+}
+.muted {
+  color: var(--secondary);
+}
+:root[data-underline-links="true"] a:not(.primary):not(.icon-button) {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+:root[data-reading-spacing="true"] body {
+  letter-spacing: 0.035em;
+  word-spacing: 0.08em;
+}
+:root[data-reading-spacing="true"] :is(p, td, label, li, .muted) {
+  line-height: 1.8;
+}
+:root[data-reading-spacing="true"] :is(pre, code, .xterm, .monaco-editor) {
+  letter-spacing: normal;
+  word-spacing: normal;
+}
+:root[data-reduce-motion="true"] *,
+:root[data-reduce-motion="true"] *::before,
+:root[data-reduce-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+.reading-preferences {
+  margin-bottom: 1.5rem;
+  min-width: 0;
+}
+.reading-preferences h2 {
+  font-size: 1.5rem;
+  margin-top: 0;
+}
+.reading-preferences > p {
+  max-width: 70ch;
+}
+.reading-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 2rem;
+  margin-block: 1.5rem;
+}
+.reading-preferences .segmented {
+  flex-wrap: wrap;
+}
+.reading-preferences .segmented label {
+  min-height: 2.75rem;
+}
+.text-size-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-weight: 600;
+}
+#reading-size {
+  width: 100%;
+  min-height: 2.75rem;
+  accent-color: var(--cyan);
+}
+.reading-options .check {
+  font-weight: 600;
+}
+.reading-options p {
+  margin-top: 0.5rem;
+}
+.reading-sample {
+  border-top: 1px solid var(--edge);
+  padding-top: 1rem;
+  margin-top: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.settings-grid > *,
+.reading-columns > * {
+  min-width: 0;
+}
+.account-popover {
+  max-width: calc(100vw - 2rem);
+  width: max-content;
+}
+@media (max-width: 1000px) {
+  .reading-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+  }
+  .badge {
+    border: 1px solid CanvasText;
+  }
+}
+.topbar {
+  height: auto;
+  min-height: 76px;
+  padding-block: 0.75rem;
+}
+.header-actions svg {
+  flex-shrink: 0;
+}
+@media (max-width: 800px) {
+  .topbar .header-actions {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .header-add {
+    white-space: normal;
+    min-width: 0;
+  }
+  .header-add span {
+    overflow-wrap: anywhere;
+  }
+  .header-actions .icon-button,
+  .account-menu {
+    flex-shrink: 0;
+  }
+}

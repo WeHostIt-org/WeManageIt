@@ -5,15 +5,35 @@ import { useEffect, useState } from "react";
 export type Appearance = {
   theme: "system" | "light" | "dark";
   contrast: "system" | "standard" | "more";
+  textSize: number;
+  readingSpacing: boolean;
+  underlineLinks: boolean;
+  reduceMotion: boolean;
 };
+export const textSizes = [14, 16, 18, 20, 22, 24, 26, 28];
+export const defaultAppearance: Appearance = {
+  theme: "dark",
+  contrast: "system",
+  textSize: 16,
+  readingSpacing: false,
+  underlineLinks: true,
+  reduceMotion: false,
+};
+let sessionAppearance: Appearance | undefined;
 const key = "wmi.appearance";
 const dark = window.matchMedia("(prefers-color-scheme: dark)"),
   more = window.matchMedia("(prefers-contrast: more)");
 
 export function appearance(): Appearance {
+  if (sessionAppearance) return sessionAppearance;
   try {
     const saved = JSON.parse(localStorage.getItem(key) || "{}");
     return {
+      ...defaultAppearance,
+      textSize: textSizes.includes(saved.textSize) ? saved.textSize : 16,
+      readingSpacing: saved.readingSpacing === true,
+      underlineLinks: saved.underlineLinks !== false,
+      reduceMotion: saved.reduceMotion === true,
       theme: ["system", "light", "dark"].includes(saved.theme)
         ? saved.theme
         : "dark",
@@ -22,7 +42,7 @@ export function appearance(): Appearance {
         : "system",
     };
   } catch {
-    return { theme: "dark", contrast: "system" };
+    return { ...defaultAppearance };
   }
 }
 
@@ -39,13 +59,20 @@ export function resolved(a = appearance()) {
 }
 
 export function applyAppearance() {
-  const r = resolved();
+  const a = appearance();
+  const r = resolved(a);
+  const root = document.documentElement;
+  root.style.fontSize = `${(a.textSize / 16) * 100}%`;
+  root.dataset.readingSpacing = String(a.readingSpacing);
+  root.dataset.underlineLinks = String(a.underlineLinks);
+  root.dataset.reduceMotion = String(a.reduceMotion);
   document.documentElement.dataset.theme = r.theme;
   document.documentElement.dataset.contrast = r.contrast;
   window.dispatchEvent(new Event("wmi-appearance"));
 }
 
 export function saveAppearance(a: Appearance) {
+  sessionAppearance = a;
   try {
     localStorage.setItem(key, JSON.stringify(a));
   } catch {
@@ -56,6 +83,9 @@ export function saveAppearance(a: Appearance) {
 
 dark.addEventListener("change", applyAppearance);
 more.addEventListener("change", applyAppearance);
+window
+  .matchMedia("(prefers-reduced-motion: reduce)")
+  .addEventListener("change", applyAppearance);
 
 // useTheme returns the theme in effect, for canvases and editors that cannot
 // read CSS variables.
@@ -67,4 +97,16 @@ export function useTheme() {
     return () => window.removeEventListener("wmi-appearance", update);
   }, []);
   return current;
+}
+
+window.addEventListener("storage", (event) => {
+  if (event.key === key || event.key === null) {
+    sessionAppearance = undefined;
+    applyAppearance();
+  }
+});
+export function readingFontSize() {
+  return (
+    parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.9375
+  );
 }

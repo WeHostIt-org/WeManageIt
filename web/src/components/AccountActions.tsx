@@ -16,6 +16,7 @@ export default function AccountActions({
   refreshSeconds,
   onAdd,
   onSecurity,
+  onReading,
   onAlerts,
   onLogout,
 }: {
@@ -23,6 +24,7 @@ export default function AccountActions({
   refreshSeconds: number;
   onAdd: () => void;
   onSecurity: () => void;
+  onReading: () => void;
   onAlerts: () => void;
   onLogout: () => void;
 }) {
@@ -116,6 +118,9 @@ export default function AccountActions({
           >
             {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
             {theme === "dark" ? "Use light theme" : "Use dark theme"}
+          </button>
+          <button onClick={() => close(onReading)}>
+            <Sun size={17} /> Appearance &amp; reading
           </button>
           <button onClick={() => close(onLogout)}>
             <LogOut size={17} />
