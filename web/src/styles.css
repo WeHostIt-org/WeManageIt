@@ -3320,3 +3320,13 @@ td .resource-details {
 .shared-configuration .stack-value-list {
   margin-top: 24px;
 }
+.move-plan h4 {
+  margin: 16px 0 6px;
+}
+.plain-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}

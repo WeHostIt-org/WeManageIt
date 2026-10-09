@@ -70,6 +70,10 @@ The TypeScript (`clients/typescript`) and Rust (`clients/rust`) clients are gene
 
 `GET /api/image-updates` (everyone) returns the scheduled check's settings, results, automatic update policies and recent events. Administrators save settings (`PUT /api/image-updates/settings`), queue checks (`POST /api/image-updates/check`, 202 Job), turn automatic updates on or off (`PUT /api/image-updates/policies`, `DELETE /api/image-updates/policies/{id}`) and update now (`POST /api/image-updates/apply`, 202 Job). See [IMAGE-UPDATES.md](IMAGE-UPDATES.md).
 
+## Moves
+
+`POST /api/moves/plan` checks moving a stack (`kind: stack`), Git deployment (`git`) or standalone container (`container`) to `destination`: containers, data copied or not, networks, ports, warnings and blockers. `POST /api/moves` (202 Job, 409 with blockers) stops it, recreates it on the destination, copies its data, starts and checks it, then removes or stops the source (`removeSource`). The stack action `create` (`docker compose up --no-start`) supports it. See [MOVES.md](MOVES.md).
+
 ## Backups
 
 Administrator routes under `/api/backups`: list snapshots, retention and backup schedules (`GET`), back up now (`POST`, 202 Job), save retention (`PUT /api/backups/settings`), download (`GET …/{name}/download`, `application/gzip`) and delete. Downloads and deletes are audited. See [BACKUPS.md](BACKUPS.md).

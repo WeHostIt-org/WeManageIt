@@ -90,6 +90,8 @@ export type MetricHistory = { bucketSeconds: number; range: "1h" | "6h" | "24h" 
 export type MonitoredServer = { alerts: ({ environment: string; environmentId: string; id: number; level: string; resolvedAt: string | null; resource: string; startedAt: string; threshold: number; value: number; })[] | null; environmentId: string; lastAttempt: string | null; lastError: string; latest: { at: string; cpu: number; diskTotal: number; diskUsed: number; disks: ({ device: string; fsType: string; mount: string; total: number; used: number; })[] | null; memoryTotal: number; memoryUsed: number; } | null; name: string; supported: boolean; tags: string[] | null; thresholds: { cpuCritical: number; cpuWarning: number; diskCritical: number; diskWarning: number; memoryCritical: number; memoryWarning: number; }; };
 export type MonitoringAlert = { environment: string; environmentId: string; id: number; level: "warning" | "critical"; resolvedAt: string | null; resource: "cpu" | "memory" | "disk"; startedAt: string; threshold: number; value: number; };
 export type MonitoringSettings = { intervalSeconds: number; retentionDays: number; };
+export type MovePlan = { binds: ({ copy: boolean; reason: string; source: string; target: string; })[] | null; blockers: string[] | null; containers: ({ image: string; name: string; service: string; state: string; })[] | null; deployed: boolean; destination: { id: string; name: string; }; kind: string; name: string; networks: ({ action: string; name: string; })[] | null; ports: string[] | null; source: { id: string; name: string; }; volumes: ({ copy: boolean; driver: string; name: string; reason: string; target: string; })[] | null; warnings: string[] | null; };
+export type MoveRequest = { container?: string; destination: string; environmentId?: string; id?: string; kind: "stack" | "git" | "container"; removeSource?: boolean; };
 export type Name = { name: string; };
 export type NetworkConnection = { aliases?: string[] | null; container: string; force?: boolean; ipv4?: string; ipv6?: string; };
 export type NetworkCreated = { id: string; warning: string; };
@@ -1115,6 +1117,18 @@ export interface Operations {
    */
   deleteDatabaseBackup(name: string): Promise<OK>;
   /**
+   * Plan moving a workload.
+   * Checks moving a saved Compose stack (kind stack, id), a Git deployment (kind git, the repository id) or a standalone container (kind container, environmentId and container name) to the destination environment, against both engines now: its containers, the volumes and directory bind mounts whose data is copied (and those that are not, with reasons), the networks created, published ports, warnings and blockers. Changes nothing.
+   * `POST /api/moves/plan` · requires administrator.
+   */
+  planMovingWorkload(body: MoveRequest): Promise<MovePlan>;
+  /**
+   * Move a workload.
+   * Queues a workload.move execution: stop on the source, create on the destination without starting, copy volume and directory bind mount data with owners and permissions, start, and check it runs and is healthy, then remove the source's containers (removeSource) or keep them stopped without restarting. Source volumes are kept. Saved stacks and deployments keep their IDs. A failure rolls back. 409 when the plan has blockers.
+   * `POST /api/moves` · requires administrator.
+   */
+  moveWorkload(body: MoveRequest): Promise<Job>;
+  /**
    * List alerts.
    * Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved.
    * `GET /api/alerts` · requires any role.
@@ -1283,8 +1297,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSharedStackValues: ["GET","/api/stack-values",[],false],
   listTerminals: ["GET","/api/terminals",[],false],
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
+  moveWorkload: ["POST","/api/moves",[],true],
   openTerminal: ["POST","/api/terminals",[],true],
   pageDockerContainers: ["GET","/api/environments/{id}/containers/page",["id"],false],
+  planMovingWorkload: ["POST","/api/moves/plan",[],true],
   previewScheduleOccurrences: ["POST","/api/schedules/preview",[],true],
   queueCheckoutOperation: ["POST","/api/checkouts/{id}/{action}",["id","action"],true],
   queueComposeAction: ["POST","/api/stacks/{id}/{action}",["id","action"],true],

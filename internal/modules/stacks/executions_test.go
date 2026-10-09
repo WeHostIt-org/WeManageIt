@@ -83,3 +83,10 @@ func TestComposeProcessCancellation(t *testing.T) {
 		t.Fatal("missing remote-state warning")
 	}
 }
+
+func TestCreateAction(t *testing.T) {
+	args, err := composeArgs("create")
+	if err != nil || strings.Join(args, " ") != "up --no-start" {
+		t.Fatalf("create: %v %v", args, err)
+	}
+}

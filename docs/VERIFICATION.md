@@ -513,3 +513,10 @@ Run on Windows with Go 1.26.9 and PostgreSQL 18.6 (`TEST_DATABASE_URL`), Node 24
   - mobile layout
 
 Not verified here: real Docker engines and agents (logs, exec and run options on live containers), delivery to real Slack, Discord, Telegram, ntfy, Gotify, Apprise and SMTP services, and backups of a large production database. These are tracked as BACKUP-LIVE, ALERT-LIVE and LOGS-LIVE. The other browser suites still wait for the pre-Graphite heading "A little more in control." and need updating separately.
+
+## Moving workloads — 2026-10-09
+
+- `internal/server` `TestMoveWorkloads` moves a stack (Compose, anonymous and NFS volumes, directory and socket binds, Compose and external networks) and a standalone container between two in-memory TLS Docker engines with real tar archives, and checks a failed start rolls back.
+- `internal/agent` `TestOutboundAgentEngineAndIdentityPersistence` uploads a 4.8 MB archive to a real enrolled agent through the artifact channel.
+- `internal/modules/stacks` checks the `create` action; `node tests/moves.mjs` drives the Move dialog.
+- Not verified here: real Docker engines (archive behaviour of volumes and binds on created containers), agent-to-agent moves, very large volumes and real Compose `up --no-start`. Tracked as MOVE-LIVE.

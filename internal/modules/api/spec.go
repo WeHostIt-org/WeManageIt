@@ -22,6 +22,7 @@ import (
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/kubernetes"
 	"wemanageit/internal/modules/monitoring"
+	"wemanageit/internal/modules/moves"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/registries"
 	"wemanageit/internal/modules/resources"
@@ -313,6 +314,8 @@ var catalog = []route{
 	{"PUT", "/api/backups/settings", "Save backup settings", "BackupSettings", "BackupSettings", "admin", 200, "retention keeps 1–365 snapshots. Current version required."},
 	{"GET", "/api/backups/{name}/download", "Download a database backup", "", "File", "admin", 200, "The gzip-compressed SQL snapshot. It holds every resource, setting and encrypted secret; reading the secrets on another installation also needs master.key from Core's data directory. Audited."},
 	{"DELETE", "/api/backups/{name}", "Delete a database backup", "", "OK", "admin", 200, "Removes the snapshot from Core. Audited."},
+	{"POST", "/api/moves/plan", "Plan moving a workload", "MoveRequest", "MovePlan", "admin", 200, "Checks moving a saved Compose stack (kind stack, id), a Git deployment (kind git, the repository id) or a standalone container (kind container, environmentId and container name) to the destination environment, against both engines now: its containers, the volumes and directory bind mounts whose data is copied (and those that are not, with reasons), the networks created, published ports, warnings and blockers. Changes nothing."},
+	{"POST", "/api/moves", "Move a workload", "MoveRequest", "Job", "admin", 202, "Queues a workload.move execution: stop on the source, create on the destination without starting, copy volume and directory bind mount data with owners and permissions, start, and check it runs and is healthy, then remove the source's containers (removeSource) or keep them stopped without restarting. Source volumes are kept. Saved stacks and deployments keep their IDs. A failure rolls back. 409 when the plan has blockers."},
 	{"GET", "/api/alerts", "List alerts", "", "Alert[]", "user", 200, "Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved."},
 	{"POST", "/api/alerts/{id}/resolve", "Resolve an alert", "", "OK", "operator", 200, "Closes an open alert and notifies Alerters that send resolutions. A condition that persists opens a new alert at the next check."},
 	{"GET", "/api/alerters", "List Alerters", "", "Alerter[]", "admin", 200, "Secret destination fields are never returned; configured lists those that are set."},
@@ -367,7 +370,7 @@ func Specification() schema {
 					case strings.Contains(r.path, "/checkouts/"):
 						ps["enum"] = []string{"pull", "run", "remove"}
 					case strings.Contains(r.path, "/stacks/"):
-						ps["enum"] = []string{"validate", "deploy", "start", "stop", "down"}
+						ps["enum"] = []string{"validate", "deploy", "create", "start", "stop", "down"}
 					default:
 						ps["enum"] = []string{"sync", "deploy"}
 					}
@@ -500,6 +503,7 @@ func schemas() schema {
 		"SecurityInfo": fields("localPassword:bool totp:bool passkey:bool recoveryRemaining:int passkeys:object identities:object providers:object"), "APIKey": fields("id name role expiresAt lastUsed"), "NewAPIKey": required(fields("name role days:int"), "name", "role", "days"), "AccountStatus": required(fields("status"), "status"), "AuthUser": fields("id username role status"), "AuthSettings": typed(auth.AuthSettings{}), "Provider": typed(auth.Provider{}), "DirectorySync": fields("accounts:int"),
 		"Environment": typed(environments.Environment{}), "KubernetesOverview": typed(kubernetes.Overview{}), "KubeContext": typed(kubernetes.Context{}), "KubeconfigInput": required(fields("kubeconfig"), "kubeconfig"), "KubeconfigImport": required(fields("name kubeconfig context tags:strings"), "kubeconfig"), "EnvironmentInput": typed(environments.Input{}), "Health": fields("name version os cpus:int memory:int containers:int running:int"), "ContainerInput": typed(containers.CreateInput{}), "ContainerDefinition": fields("input:ContainerInput revision"), "ContainerReplacement": required(fields("input:ContainerInput revision confirm:bool"), "input", "revision", "confirm"), "ImagePull": required(fields("image"), "image"), "Logs": typed(containers.Logs{}), "ExecInput": typed(containers.ExecInput{}),
 		"BackupOverview": typed(backups.Overview{}), "BackupSettings": required(typed(backups.Settings{}), "retention", "version"), "File": schema{"type": "string", "contentMediaType": "application/gzip"},
+		"MoveRequest": required(typed(moves.Request{}), "kind", "destination"), "MovePlan": typed(moves.Plan{}),
 		"Alert": typed(alerts.Alert{}), "Alerter": typed(alerts.Alerter{}), "AlerterInput": required(typed(alerts.Alerter{}), "name", "kind", "destination"),
 		"DockerObject": schema{"type": "object", "additionalProperties": true, "description": "Docker Engine JSON object; extension fields vary by engine version."}, "DockerContainer": schema{"type": "object", "properties": schema{"Id": schema{"type": "string"}, "Names": array(schema{"type": "string"}), "Image": schema{"type": "string"}, "State": schema{"type": "string"}, "Status": schema{"type": "string"}}, "additionalProperties": true},
 		"MonitoredServer": typed(monitoring.Server{}), "MetricHistory": typed(monitoring.History{}), "MonitoringAlert": typed(monitoring.Alert{}), "MonitoringSettings": required(typed(monitoring.Settings{}), "intervalSeconds", "retentionDays"), "Thresholds": required(typed(monitoring.Thresholds{}), "cpuWarning", "cpuCritical", "memoryWarning", "memoryCritical", "diskWarning", "diskCritical"),
@@ -583,6 +587,7 @@ func schemas() schema {
 		}
 		set(name, level, schema{"type": "string", "enum": []string{"info", "warning", "critical"}})
 	}
+	set("MoveRequest", "kind", schema{"type": "string", "enum": []string{"stack", "git", "container"}})
 	set("Alert", "type", schema{"type": "string", "enum": alerts.Types})
 	set("Settings", "logsRole", schema{"type": "string", "enum": []string{"viewer", "operator", "admin"}})
 	set("Settings", "inspectRole", schema{"type": "string", "enum": []string{"viewer", "operator", "admin"}})

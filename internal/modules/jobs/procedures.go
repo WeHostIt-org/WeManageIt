@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/jackc/pgx/v5"
+	"io"
 	"wemanageit/internal/platform"
 )
 
@@ -119,4 +120,15 @@ func cancelChildren(ctx context.Context, tx pgx.Tx, parent string) error {
 		}
 	}
 	return nil
+}
+
+// RunNow runs a prepared operation inside the current execution, with its
+// registered handler, for work that coordinates several operations (such
+// as moving a stack). The caller holds the locks the operation needs.
+func (m *Module) RunNow(ctx context.Context, p Prepared, out io.Writer) error {
+	h, ok := m.handlers[p.Kind]
+	if !ok {
+		return errors.New("Unknown operation " + p.Kind)
+	}
+	return h(ctx, p.Payload, out)
 }

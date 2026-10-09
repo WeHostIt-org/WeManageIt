@@ -79,4 +79,6 @@ When saved [image builds](BUILDS.md) exist, the editor's **Image source** can be
 
 `POST /api/environments/{id}/containers/{container}/exec` with `{command, shell, args, user, workdir}` returns `202 Job`.
 
+To move a standalone container to another server with its data, see [Moves](MOVES.md).
+
 Logs and inspection are described in [Logs and inspection](LOGS.md).

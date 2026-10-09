@@ -91,3 +91,14 @@ func (m *Module) artifact(w http.ResponseWriter, id string, body []byte) {
 	w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
 	_, _ = io.Copy(w, f)
 }
+
+// Upload sends a Docker request whose body is a file on Core, such as a
+// volume archive. The agent downloads it through the artifact operation, so
+// its size is not limited like other request bodies. Agents from before
+// this operation send no body.
+func (m *Module) Upload(ctx context.Context, id, method, path, contentType, file string) (*http.Response, error) {
+	ctx = context.WithValue(ctx, artifactKey{}, file)
+	headers := http.Header{}
+	headers.Set("Content-Type", contentType)
+	return m.stream(ctx, id, agentprotocol.Task{Kind: "docker", Method: method, Path: path, Header: headers, Artifact: true})
+}
