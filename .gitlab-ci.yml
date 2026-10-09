@@ -222,6 +222,14 @@ release:
     - apk add --no-cache git
     - git config --global --add safe.directory "$CI_PROJECT_DIR"
     - git fetch --tags --force origin
+    # Drop a redundant :443 from the registry address (as in
+    # registry.example.org:443/group/project). BuildKit looks credentials up
+    # by registry host and can miss ones saved under host:443, which makes
+    # pushes fail with "unauthorized: authentication required".
+    - export REGISTRY="${CI_REGISTRY%:443}"
+    - export SERVER_IMAGE="$(echo "$SERVER_IMAGE" | sed 's#^\([^/]*\):443/#\1/#')"
+    - export AGENT_IMAGE="$(echo "$AGENT_IMAGE" | sed 's#^\([^/]*\):443/#\1/#')"
+    - echo "Publishing $SERVER_IMAGE and $AGENT_IMAGE"
     - export RELEASE_IMAGES="$SERVER_IMAGE,$AGENT_IMAGE"
     - ./dist/release plan -out release
     - . release/release.env
@@ -230,7 +238,9 @@ release:
         echo "No release: $RELEASE_REASON"
         exit 0
       fi
-    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    # Log in under both spellings of the registry address.
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$REGISTRY"
+    - if [ "$REGISTRY" != "$CI_REGISTRY" ]; then echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"; fi
     # Emulation for the other architectures' package installs; Go and the
     # web app cross-compile without it.
     - docker run --privileged --rm tonistiigi/binfmt --install all
