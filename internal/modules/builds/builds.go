@@ -380,3 +380,20 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	platform.Audit(m.DB, r, "build.delete", r.PathValue("id"), "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
+
+// Image returns the image a container deployment uses for a build: the first
+// tag its last successful run produced. A build that does not push only
+// leaves its image on its own environment.
+func (m *Module) Image(ctx context.Context, id, environmentID string) (string, error) {
+	b, err := m.Get(ctx, id)
+	if err != nil {
+		return "", errors.New("Build not found")
+	}
+	if len(b.LastImages) == 0 {
+		return "", fmt.Errorf("Build %s has not produced an image yet; run it first", b.Name)
+	}
+	if !b.Push && b.EnvironmentID != environmentID {
+		return "", fmt.Errorf("Build %s keeps its image on %s; deploy there, or turn on Push", b.Name, b.Environment)
+	}
+	return b.LastImages[0], nil
+}

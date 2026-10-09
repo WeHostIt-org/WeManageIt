@@ -20,6 +20,9 @@ import (
 // Core's database directly instead of using an API key. Run them where Core
 // runs, for example: docker compose exec app wmi admin promote alice.
 func (c *CLI) admin(ctx context.Context, args []string) error {
+	if len(args) > 0 && args[0] == "database" {
+		return c.database(ctx, args[1:])
+	}
 	fs := flag.NewFlagSet("admin", flag.ContinueOnError)
 	fromStdin := fs.Bool("password-stdin", false, "read the new password from stdin")
 	removeMFA := fs.Bool("remove-mfa", false, "also remove TOTP, passkeys and recovery codes")

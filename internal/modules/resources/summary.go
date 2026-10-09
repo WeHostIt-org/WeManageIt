@@ -81,7 +81,9 @@ func (m *Module) summary(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	rows.Close()
-	if m.DB.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE level='critical') FROM monitoring_alerts WHERE resolved_at IS NULL`).Scan(&s.Alerts.Open, &s.Alerts.Critical) != nil {
+	// Open alerts, and usage thresholds crossed before alerts mirrored them.
+	if m.DB.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE level='critical') FROM (SELECT level FROM alerts WHERE resolved_at IS NULL UNION ALL
+ SELECT level FROM monitoring_alerts m WHERE resolved_at IS NULL AND NOT EXISTS(SELECT 1 FROM alerts a WHERE a.key='usage:'||m.environment_id||':'||m.resource AND a.resolved_at IS NULL)) o`).Scan(&s.Alerts.Open, &s.Alerts.Critical) != nil {
 		fail()
 		return
 	}

@@ -172,11 +172,19 @@ export type TerminalRequest = {
   container?: string;
   name?: string;
 };
+export type Role = "viewer" | "operator" | "admin";
 export type Settings = {
   instanceName: string;
   refreshSeconds: number;
   allowContainerRemoval: boolean;
+  logsRole?: Role;
+  inspectRole?: Role;
+  maskEnvironment?: boolean;
 };
+const ranks: Record<Role, number> = { viewer: 1, operator: 2, admin: 3 };
+// allows reports whether a role is at least the minimum.
+export const allows = (role: Role, minimum: Role = "admin") =>
+  ranks[role] >= ranks[minimum];
 export type Stack = {
   id: string;
   environmentId: string;

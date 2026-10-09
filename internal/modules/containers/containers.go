@@ -27,6 +27,9 @@ type Module struct {
 	RemoteDigest func(ctx context.Context, environmentID, image string) (string, error)
 	// Guard refuses manual changes to containers deployed only from Git.
 	Guard platform.Guard
+	// BuildImage returns the image a saved build last produced, checking
+	// that the environment can run it.
+	BuildImage func(ctx context.Context, buildID, environmentID string) (string, error)
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -34,6 +37,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.Jobs.Handle("image.prune", m.executePrune)
 	m.Jobs.Handle("container.create", m.executeContainer)
 	m.Jobs.Handle("container.replace", m.executeContainer)
+	m.Jobs.Handle("container.exec", m.executeExec)
 	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/definition", m.definition)
 	mux.HandleFunc("POST /api/environments/{id}/containers/{container}/replace", m.replace)
 	mux.HandleFunc("POST /api/environments/{id}/images/pull", m.pull)
@@ -62,6 +66,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/environments/{id}/containers/{container}/{action}", m.action)
 	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/logs", m.logs)
 	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/inspect", m.inspect)
+	mux.HandleFunc("POST /api/environments/{id}/containers/{container}/exec", m.runCommand)
 }
 func (m *Module) engine(w http.ResponseWriter, r *http.Request) *Engine {
 	e, c, err := m.Environments.Get(r.Context(), r.PathValue("id"))
@@ -195,44 +200,6 @@ func (m *Module) action(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
-func (m *Module) logs(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin", "operator") || !validID(w, r) {
-		return
-	}
-	e := m.engine(w, r)
-	if e == nil {
-		return
-	}
-	defer e.Close()
-	b, err := e.Call(r.Context(), "GET", "/containers/"+r.PathValue("container")+"/logs?stdout=true&stderr=true&tail=500&timestamps=true", nil)
-	if err != nil {
-		platform.Error(w, 502, err.Error())
-		return
-	}
-	platform.JSON(w, 200, map[string]string{"logs": DecodeLogs(b)})
-}
-func (m *Module) inspect(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") || !validID(w, r) {
-		return
-	}
-	e := m.engine(w, r)
-	if e == nil {
-		return
-	}
-	defer e.Close()
-	b, err := e.Call(r.Context(), "GET", "/containers/"+r.PathValue("container")+"/json", nil)
-	if err != nil {
-		platform.Error(w, 502, err.Error())
-		return
-	}
-	platform.Audit(m.DB, r, "container.inspect", r.PathValue("container"), "success")
-	var data any
-	if json.Unmarshal(b, &data) != nil {
-		platform.Error(w, 502, "Invalid engine response")
-		return
-	}
-	platform.JSON(w, 200, data)
-}
 
 type CreateInput struct {
 	Bindings map[string]string `json:"bindings,omitempty"`
@@ -247,6 +214,11 @@ type CreateInput struct {
 	Restart  string            `json:"restart"`
 	Command  []string          `json:"command"`
 	Network  string            `json:"network"`
+	// Args are additional docker run options, such as --memory 512m.
+	Args []string `json:"args,omitempty"`
+	// Build deploys the image of a saved build (its ID); the image is
+	// resolved when the deployment is queued.
+	Build string `json:"build,omitempty"`
 }
 type Port struct {
 	Host      int    `json:"host"`
@@ -323,7 +295,7 @@ func BuildConfig(in CreateInput) (map[string]any, error) {
 		if k == "" || strings.ContainsRune(k+v, 0) || strings.HasPrefix(k, "com.docker.compose.") || strings.HasPrefix(k, "com.docker.swarm.") {
 			return nil, &validationError{"Invalid or orchestration-owned label"}
 		}
-		if k != "io.wemanageit.managed" && k != bindingsLabel {
+		if k != "io.wemanageit.managed" && k != bindingsLabel && k != argsLabel && k != buildLabel {
 			labels[k] = v
 		}
 	}
@@ -331,12 +303,27 @@ func BuildConfig(in CreateInput) (map[string]any, error) {
 		raw, _ := json.Marshal(in.Bindings)
 		labels[bindingsLabel] = string(raw)
 	}
+	if len(in.Args) > 0 {
+		raw, _ := json.Marshal(in.Args)
+		labels[argsLabel] = string(raw)
+	}
+	if in.Build != "" {
+		if !buildID.MatchString(in.Build) {
+			return nil, &validationError{"Invalid build"}
+		}
+		labels[buildLabel] = in.Build
+	}
 	for _, arg := range in.Command {
 		if strings.ContainsRune(arg, 0) {
 			return nil, &validationError{"Command arguments cannot contain NUL"}
 		}
 	}
-	return map[string]any{"Image": in.Image, "Env": in.Env, "Cmd": in.Command, "ExposedPorts": exposed, "HostConfig": host, "Labels": labels}, nil
+	cfg := map[string]any{"Image": in.Image, "Env": in.Env, "Cmd": in.Command, "ExposedPorts": exposed, "Labels": labels}
+	if err := applyRunArgs(cfg, host, in.Args); err != nil {
+		return nil, &validationError{err.Error()}
+	}
+	cfg["HostConfig"] = host
+	return cfg, nil
 }
 
 type validationError struct{ message string }

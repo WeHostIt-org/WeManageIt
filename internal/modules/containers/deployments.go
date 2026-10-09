@@ -99,6 +99,9 @@ func inputFromInspection(in *inspection) (CreateInput, error) {
 	if err := readBindings(in, &out); err != nil {
 		return out, err
 	}
+	if err := readRunArgs(in, &out); err != nil {
+		return out, err
+	}
 	for _, value := range append(append([]string{}, out.Env...), out.Command...) {
 		if strings.ContainsAny(value, "\r\n") {
 			return out, errors.New("This container has multiline values; use its original deployment definition")
@@ -207,6 +210,14 @@ func (m *Module) queueContainer(w http.ResponseWriter, r *http.Request, replace 
 	}
 	if !platform.Decode(w, r, &request) {
 		return
+	}
+	if request.Build != "" {
+		image, err := m.buildImage(r.Context(), request.Build, r.PathValue("id"))
+		if err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+		request.Image = image
 	}
 	resolved, err := m.resolveInput(r.Context(), request.CreateInput)
 	if err != nil {
@@ -370,6 +381,12 @@ func replacementConfig(old *inspection, in CreateInput) (map[string]any, error) 
 			}
 		}
 		host["Mounts"] = mounts
+	}
+	if !reflect.DeepEqual(in.Args, before.Args) {
+		resetRunArgs(cfg, host, before.Args)
+		if err := applyRunArgs(cfg, host, in.Args); err != nil {
+			return nil, err
+		}
 	}
 	host["NetworkMode"] = in.Network
 	endpoints := map[string]any{}

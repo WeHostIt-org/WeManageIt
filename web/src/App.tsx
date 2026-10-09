@@ -31,7 +31,9 @@ import {
   HardDrive,
   Hammer,
   BellRing,
+  Siren,
   Tags,
+  DatabaseBackup,
 } from "lucide-react";
 import {
   api,
@@ -82,6 +84,8 @@ import APIExplorer from "./modules/api/APIExplorer";
 import Webhooks from "./modules/webhooks/Webhooks";
 import Terminals from "./modules/terminals/Terminals";
 import Registries from "./modules/registries/Registries";
+import Backups from "./modules/backups/Backups";
+import Alerts from "./modules/alerts/Alerts";
 type Page =
   | "Overview"
   | "Resources"
@@ -90,6 +94,7 @@ type Page =
   | "Servers"
   | "Hosts"
   | "Monitoring"
+  | "Alerts"
   | "Containers"
   | "Images"
   | "Networks"
@@ -111,6 +116,7 @@ type Page =
   | "Git webhooks"
   | "Executions"
   | "Activity"
+  | "Backups"
   | "Settings"
   | "Security";
 export default function App() {
@@ -328,6 +334,7 @@ export default function App() {
     ["Servers", Server],
     ["Hosts", Cpu],
     ["Monitoring", Gauge],
+    ["Alerts", Siren],
     ["Security", ShieldCheck],
     ["API", Code2],
     ["Containers", Box],
@@ -423,6 +430,15 @@ export default function App() {
               Activity
             </button>
           )}
+          {admin && (
+            <button
+              className={page === "Backups" ? "active" : ""}
+              onClick={() => go("Backups")}
+            >
+              <DatabaseBackup size={19} />
+              Backups
+            </button>
+          )}
           <button
             className={page === "Settings" ? "active" : ""}
             onClick={() => go("Settings")}
@@ -444,7 +460,7 @@ export default function App() {
           <GlobalSearch
             pages={[
               ...nav.map(([p]) => p),
-              ...(admin ? ["Activity"] : []),
+              ...(admin ? ["Activity", "Backups"] : []),
               "Settings",
             ]}
             onOpen={open}
@@ -454,7 +470,7 @@ export default function App() {
             refreshSeconds={settings.refreshSeconds}
             onAdd={() => setConnect(true)}
             onSecurity={() => go("Security")}
-            onAlerts={() => go("Monitoring")}
+            onAlerts={() => go("Alerts")}
             onLogout={logout}
           />
         </header>
@@ -673,7 +689,7 @@ export default function App() {
               onSelect={setSelected}
               user={user}
               refreshSeconds={settings.refreshSeconds}
-              allowRemoval={settings.allowContainerRemoval}
+              settings={settings}
               onTerminal={openTerminal}
               search={containerQuery}
               onSearch={setContainerQuery}
@@ -730,6 +746,9 @@ export default function App() {
             />
           )}
           {page === "Monitoring" && <Monitoring admin={admin} />}
+          {page === "Alerts" && (
+            <Alerts user={user} environments={environments} />
+          )}
           {page === "Hosts" && (
             <Hosts
               environments={docker}
@@ -772,6 +791,7 @@ export default function App() {
           {page === "Resource syncs" && admin && <ResourceSyncs />}
           {page === "GitOps automation" && admin && <Automation />}
           {page === "Activity" && admin && <Audit />}
+          {page === "Backups" && admin && <Backups />}
           <footer className="main-footer">
             <span>
               WeManageIt <b> / </b> Infrastructure, together.

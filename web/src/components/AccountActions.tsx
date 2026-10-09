@@ -74,10 +74,10 @@ export default function AccountActions({
         className="icon-button notification-button"
         aria-label={
           alerts === null
-            ? "Notifications: view monitoring alerts"
+            ? "Notifications: view alerts"
             : `Notifications: ${alerts} active alerts`
         }
-        title="Monitoring alerts"
+        title="Alerts"
         onClick={onAlerts}
       >
         <Bell size={21} />

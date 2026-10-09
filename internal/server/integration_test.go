@@ -169,7 +169,7 @@ func TestWorkspaceLifecycle(t *testing.T) {
 	}
 	call(admin, "GET", base+"/containers", nil, 200)
 	logs := call(admin, "GET", base+"/containers/aaaaaaaaaaaa/logs", nil, 200)
-	if logs["logs"] != "fixture log line" {
+	if logs["logs"] != "fixture log line\n" || logs["matched"] != float64(1) {
 		t.Fatal("missing log output")
 	}
 	creation := call(admin, "POST", base+"/containers", map[string]any{"name": "example", "image": "nginx:alpine", "restart": "unless-stopped"}, 202)

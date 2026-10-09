@@ -70,6 +70,18 @@ The TypeScript (`clients/typescript`) and Rust (`clients/rust`) clients are gene
 
 `GET /api/image-updates` (everyone) returns the scheduled check's settings, results, automatic update policies and recent events. Administrators save settings (`PUT /api/image-updates/settings`), queue checks (`POST /api/image-updates/check`, 202 Job), turn automatic updates on or off (`PUT /api/image-updates/policies`, `DELETE /api/image-updates/policies/{id}`) and update now (`POST /api/image-updates/apply`, 202 Job). See [IMAGE-UPDATES.md](IMAGE-UPDATES.md).
 
+## Backups
+
+Administrator routes under `/api/backups`: list snapshots, retention and backup schedules (`GET`), back up now (`POST`, 202 Job), save retention (`PUT /api/backups/settings`), download (`GET …/{name}/download`, `application/gzip`) and delete. Downloads and deletes are audited. See [BACKUPS.md](BACKUPS.md).
+
+## Alerts
+
+`GET /api/alerts` (everyone; `state=open|all`, `limit`) lists alerts with their deliveries, and operators resolve them with `POST /api/alerts/{id}/resolve`. Administrators manage Alerters under `/api/alerters`: list, create, update (current version; empty secret fields keep saved values), delete, and `POST …/{id}/test`, which sends at once (502 with the destination's error). See [ALERTS.md](ALERTS.md).
+
+## Logs, inspection and commands
+
+Container logs (`GET …/containers/{container}/logs`) and Compose service logs (`GET /api/stacks/{id}/logs`) take `tail`, `since`, `until`, `stream`, `timestamps`, `q`, `regex`, `ignoreCase` and `invert` (plus `service` for stacks), and return `{logs, lines, matched, limited}`. Inspections mask environment values; `?reveal=true` is for administrators. The roles that may read logs and inspections are set in Settings and enforced for API keys too. `POST …/containers/{container}/exec` runs a command as a 202 Job. Container input takes `args` (additional docker run options) and `build` (a saved build's ID). See [LOGS.md](LOGS.md) and [CONTAINERS.md](CONTAINERS.md).
+
 ## Docker volumes
 
 `/api/environments/{id}/volumes`: list (`?sizes=true` measures disk usage) and inspect (everyone); create, remove, prune (`{"all": true}` for named volumes) and `POST …/{volume}/attach`, which queues a container replacement (administrators). 409 for duplicates, volumes in use and taken mount paths. See [VOLUMES.md](VOLUMES.md).

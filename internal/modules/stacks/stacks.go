@@ -46,6 +46,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/stacks/{id}", m.remove)
 	mux.HandleFunc("POST /api/stacks/{id}/{action}", m.run)
 	mux.HandleFunc("GET /api/stacks/{id}/services", m.services)
+	mux.HandleFunc("GET /api/stacks/{id}/logs", m.logs)
 	mux.HandleFunc("GET /api/environments/{id}/compose-projects", m.projects)
 	mux.HandleFunc("GET /api/shared-values", m.listValues)
 	mux.HandleFunc("PUT /api/shared-values/{name}", m.saveValue)
