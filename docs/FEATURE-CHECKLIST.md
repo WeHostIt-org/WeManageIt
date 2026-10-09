@@ -1,9 +1,8 @@
 # Feature checklist
 
-Completed module checklists appear first. The remaining-features sections contain only unfinished implementation work; completed features are not repeated there. Existing WMI IDs are preserved, so gaps are intentional. Deployment verification remains tracked separately and is not implied by implementation completion. Product names identify the source requirements, not upstream protocol compatibility.
+Completed module checklists appear first. The remaining-features sections contain only unfinished implementation work; completed features are not repeated there. Canonical WMI IDs are preserved; retired duplicate IDs resolve through [checklist reconciliation](FEATURE-RECONCILIATION.md), so gaps are intentional. Deployment verification remains tracked separately and is not implied by implementation completion. Product names identify the source requirements, not upstream protocol compatibility.
 
 Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), [Host management](HOSTS.md), and [Monitoring](MONITORING.md). Git history retains the original comprehensive checklist.
-Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), and [Procedures](PROCEDURES.md), [Actions](ACTIONS.md). Git history retains the original comprehensive checklist.
 
 ## Shared configuration variables and secrets — implementation complete
 
@@ -60,13 +59,7 @@ Implemented on 2026-09-29. Scoped automated checks cover the module; live-provid
 - [x] GI-009 - Provide account/repository management, snapshots, execution progress, webhook setup and responsive UI.
 - [x] GI-010 - Test PostgreSQL/API behavior, actual authenticated HTTPS Git fetches, signatures, concurrency, cancellation, deployment handoff and browser workflows.
 
-Reviewed against the current source on 2026-10-03: `internal/modules/git`, its server registration, and `web/src/modules/git/GitIntegration.tsx` implement the Git-backed Compose workflow below. Existing automated evidence is recorded in [VERIFICATION.md](VERIFICATION.md); tests could not be rerun during this review because `go` was unavailable on PATH.
-
-- [x] GO-001 - Deploy a configured branch or pinned commit as a single-file Compose stack through Jobs & Executions.
-- [x] GO-002 - Authenticate matching push webhooks and optionally synchronize/redeploy automatically, with delivery deduplication and shared Compose project locking.
-- [x] GO-003 - Expose repository configuration, saved snapshots, manual sync/deploy and webhook controls in the UI.
-
-This section covers webhook-driven GitOps. Declarative Resource Sync (WMI-0147–0157) is completed on `feature/gitops` and tracked in its own completed section below. Periodic polling (WMI-0366) and continuous reconciliation (WMI-0374) remain unfinished. Live-provider and Docker acceptance remains tracked by GI-LIVE.
+The completed GitOps polling and reconciliation scope is tracked under GitOps deployment automation. Live-provider and Docker acceptance remains GI-LIVE.
 
 ## Multi-server management — implementation complete
 
@@ -100,7 +93,7 @@ Implemented on 2026-10-01 for both requested sections (WMI-0250–0260 and WMI-0
 Implemented on 2026-10-03. See [PROCEDURES.md](PROCEDURES.md) for supported actions, stage semantics, signed webhooks, limits and deployment acceptance. PostgreSQL tests cover orchestration and failure/recovery paths; browser checks cover desktop/mobile workflows. Live Docker/Compose acceptance remains PR-LIVE.
 
 - [x] WMI-0158 — Combine many Komodo actions into one workflow.
-- [x] WMI-0159 — Compose deploy/lifecycle, Git sync/deploy and public-image pull workflows; build and backup actions depend on their separate unfinished modules.
+- [x] WMI-0159 — Compose deploy/lifecycle, Git sync/deploy and public-image pull workflows; image builds are implemented; backup actions remain WMI-0297.
 - [x] WMI-0160 — Organize executions into stages.
 - [x] WMI-0161 — Executions within a stage run in parallel.
 - [x] WMI-0162 — Stages execute sequentially.
@@ -134,44 +127,21 @@ Implemented on 2026-10-04. See [STACKS.md](STACKS.md) for supported CLI options,
 - [x] WMI-0047 — Deploy individual stack services.
 - [x] WMI-0048 — Import/manage existing Compose projects by matching project name.
 - [x] WMI-0351 — Upload Compose definitions.
-- [x] WMI-0354 — Environment variables.
-- [x] WMI-0355 — `.env` support.
 - [x] WMI-0357 — Start/stop services.
-- [x] WMI-0360 — View services/containers belonging to stacks.
-- [x] WMI-0364 — Multiple Compose/manifest files for applicable workflows. [Portainer Docs](https://docs.portainer.io/user/edge/stacks/add?utm_source=chatgpt.com)
-
-## Declarative infrastructure configuration / GitOps — implementation complete
-
-Implemented on `feature/gitops` (commit `96b51c1`). The completed Resource Sync scope covers repositories, Compose stacks and single-container deployments, with reviewed plans and ordered apply. See [Resource Sync documentation](https://git.wehostit.org/wehostit_staff/WeManageIt/-/blob/feature/gitops/docs/GITOPS.md). Live deployment acceptance is tracked separately by RS-LIVE; automatic reconciliation and additional resource kinds remain outside this scope.
-
-- [x] WMI-0147 — **Resource Sync** lets you define Komodo infrastructure in TOML.
-- [x] WMI-0148 — Store the resource definitions in Git.
-- [x] WMI-0149 — Compare Git definitions against current Komodo configuration.
-- [x] WMI-0150 — Apply configuration changes.
-- [x] WMI-0151 — Create/update resources from Git.
-- [x] WMI-0152 — Deploy Stacks when configuration changes.
-- [x] WMI-0153 — Deploy Deployments when configuration changes.
-- [x] WMI-0154 — Define cross-server dependency/deployment ordering using `after`.
-- [x] WMI-0155 — Sync repositories before dependent resources.
-- [x] WMI-0156 — JSON schema is available for TOML editor autocomplete/documentation.
-- [x] WMI-0157 — Essentially allows the Komodo configuration itself to be Infrastructure as Code.
 
 ## API — implementation complete
 
-Implemented on 2026-10-04 for the management modules in this checkout. See [API integration](API-INTEGRATION.md) and the [OpenAPI 3.1 contract](openapi.json). The authenticated explorer, role-limited bearer keys, HTTP resource operations, WebSocket RPC and job subscriptions support external integrations. Source product names identify requirements; this is not Komodo/Portainer wire compatibility. Kubernetes proxying and official language SDKs remain separate work.
+Implemented on 2026-10-04 for the management modules in this checkout. See [API integration](API-INTEGRATION.md) and the [OpenAPI 3.1 contract](openapi.json). The authenticated explorer, role-limited bearer keys, HTTP resource operations, WebSocket RPC and job subscriptions support external integrations. Source product names identify requirements; this is not Komodo/Portainer wire compatibility. Kubernetes proxying remains WMI-0535; TypeScript and Rust SDKs are implemented in Client libraries.
 
 - [x] WMI-0261 — Full REST-style/RPC HTTP API.
 - [x] WMI-0262 — WebSocket API.
 - [x] WMI-0263 — Full OpenAPI 3.x specification.
 - [x] WMI-0264 — Interactive API documentation.
 - [x] WMI-0283 — OpenAPI spec usable for other language generators.
-- [x] WMI-0655 — Portainer HTTP API.
-- [x] WMI-0657 — Integrate Portainer into external systems.
-- [x] WMI-0659 — Machine-oriented management integration capabilities.
 
 ## Git webhooks / continuous deployment — implementation complete
 
-Implemented on 2026-10-04. See [Git webhooks](WEBHOOKS.md) for supported actions, provider setup, delivery semantics and scope. Builds remain dependency-blocked below; webhook-triggered Actions (WMI-0145) are not yet wired to the implemented Actions module; live acceptance is tracked by WH-LIVE.
+Implemented on 2026-10-04. See [Git webhooks](WEBHOOKS.md) for supported actions, provider setup, delivery semantics and scope. Build webhooks are implemented at WMI-0136; webhook-triggered Actions (WMI-0145) are not yet wired to the implemented Actions module; live acceptance is tracked by WH-LIVE.
 
 - [x] WMI-0137 — Trigger Repo pull through isolated snapshot refresh (no persistent host checkout).
 - [x] WMI-0138 — Trigger Repo clone through initial isolated snapshot fetch (no persistent host checkout).
@@ -228,7 +198,7 @@ Implemented on 2026-10-04. See [ACTIONS.md](ACTIONS.md). Actions are administrat
 
 ## Command-line client — implementation complete
 
-Implemented on 2026-10-04. See [CLI.md](CLI.md). `wmi` uses role-limited API keys over the HTTP API, and its `admin` commands run on Core with direct database access for recovery. Go tests run the CLI in-process against the full server, PostgreSQL and real Deno Action runs. Database backup/restore/copy (WMI-0274–0276) and terminals/exec (WMI-0279–0280) stay with the Database backup and Browser terminals features. Live acceptance is tracked by CLI-LIVE.
+Implemented on 2026-10-04. See [CLI.md](CLI.md). `wmi` uses role-limited API keys over the HTTP API, and its `admin` commands run on Core with direct database access for recovery. Go tests run the CLI in-process against the full server, PostgreSQL and real Deno Action runs. Database backup/restore/copy (WMI-0274–0276) stay with Database backup; terminals/exec are implemented in Browser terminals. Live acceptance is tracked by CLI-LIVE.
 
 - [x] WMI-0268 — Dedicated command (`wmi`, the WeManageIt equivalent of `km`).
 - [x] WMI-0269 — Deploy stacks (and start, stop, down, validate, selected services).
@@ -236,7 +206,6 @@ Implemented on 2026-10-04. See [CLI.md](CLI.md). `wmi` uses role-limited API key
 - [x] WMI-0271 — Run Procedures and follow, show and cancel executions.
 - [x] WMI-0272 — Modify resources (every API-key operation through `wmi call`, with versioned updates).
 - [x] WMI-0273 — Update variables (shared stack values and secrets).
-- [x] WMI-0212 — CLI can update variables programmatically (shared stack values; global variables remain WMI-0206).
 - [x] WMI-0277 — Reset user passwords (on Core, with optional second-factor removal).
 - [x] WMI-0278 — Promote users to administrator (WeManageIt's highest role; a separate Super Administrator role is WMI-0233).
 
@@ -253,23 +222,21 @@ Implemented on 2026-10-05. See [TERMINALS.md](TERMINALS.md). Terminals are admin
 - [x] WMI-0192 — Shared access where permissions permit (administrators can attach to any session at once).
 - [x] WMI-0193 — Configure default shell.
 - [x] WMI-0194 — Execute commands programmatically through the API.
-- [x] WMI-0195 — Execute through the TypeScript client (the Actions client; an npm package remains WMI-0282).
+- [x] WMI-0195 — Execute through the TypeScript client (the Actions client and the published-source npm client at WMI-0282).
 - [x] WMI-0196 — CLI `wmi ssh` (WeManageIt equivalent of `km ssh`).
 - [x] WMI-0197 — CLI container exec/attach (`wmi exec`, `wmi terminals attach`).
 - [x] WMI-0198 — Globally disable server or container terminals when desired.
-- [x] WMI-0279 — SSH/open terminals through the CLI.
-- [x] WMI-0280 — Exec into containers through the CLI.
 
 ## Container registries — implementation complete
 
-Implemented on 2026-10-05. See [REGISTRIES.md](REGISTRIES.md). Registries are administrator-only and audited. Credentials are resolved when a pull or Compose run executes, never stored with jobs, and reach agent-managed servers per request. Go tests use a TLS registry fixture with token authentication, Docker Hub and Amazon ECR API fixtures, the AWS Signature Version 4 example, and a real enrolled agent. Browser checks use the real server with HTTPS registry and engine fixtures. Pushing (WMI-0107) waits for builds; Business Edition governance remains (WMI-0438–0440). Live acceptance is tracked by REG-LIVE.
+Implemented on 2026-10-05. See [REGISTRIES.md](REGISTRIES.md). Registries are administrator-only and audited. Credentials are resolved when a pull or Compose run executes, never stored with jobs, and reach agent-managed servers per request. Go tests use a TLS registry fixture with token authentication, Docker Hub and Amazon ECR API fixtures, the AWS Signature Version 4 example, and a real enrolled agent. Browser checks use the real server with HTTPS registry and engine fixtures. Pushing is implemented at WMI-0100; Business Edition governance remains (WMI-0438–0440). Live acceptance is tracked by REG-LIVE.
 
 - [x] WMI-0035 — Use private registry credentials (container create, redeploy and pulls).
 - [x] WMI-0108 — Pull private images.
 - [x] WMI-0109 — Centrally store registry account credentials.
 - [x] WMI-0110 — Configure credentials globally or per server (per environment, with environment-specific precedence).
 - [x] WMI-0111 — Custom/self-hosted registry domains (with optional private CA for browsing).
-- [x] WMI-0112 — Credentials consumed by Deployments and Stacks (Builds are not implemented yet).
+- [x] WMI-0112 — Credentials consumed by Deployments, Stacks and implemented image Builds.
 - [x] WMI-0113 — Tokens configured in files cannot be retrieved through the UI/API (secret files on Core; stored secrets are write-only too).
 - [x] WMI-0384 — Search/pull from configured registries (repository filter, tags and pull to an environment).
 - [x] WMI-0431 — Configure Docker Hub.
@@ -278,13 +245,11 @@ Implemented on 2026-10-05. See [REGISTRIES.md](REGISTRIES.md). Registries are ad
 - [x] WMI-0434 — Cloud registries (Amazon ECR with automatic token exchange, Azure Container Registry, Google Artifact Registry/GCR).
 - [x] WMI-0435 — Associate credentials with registries.
 - [x] WMI-0436 — Use registry credentials during deployments (containers, Compose stacks, Procedures, Resource Syncs, Git deployments).
-- [x] WMI-0437 — Registry browsing/pulling.
 
 ## Docker image management — implementation complete
 
 Implemented on 2026-10-05. See [IMAGES.md](IMAGES.md). Listing is open to everyone who can see an environment; inspection, layers, removal and pruning are administrator-only, and update checks need an operator. Works on socket, TLS and agent-managed engines. Go tests use TLS engine and registry fixtures through the full server; browser checks use HTTPS fixtures. Scheduled update checks, alerts and automatic redeploys followed in Docker image update monitoring; live acceptance is tracked by IMG-LIVE.
 
-- [x] WMI-0058 — View/manage Docker images.
 - [x] WMI-0379 — Browse local images (tags, size, age, containers using each, dangling images).
 - [x] WMI-0381 — Remove images (or untag one tag; forced removal when in use).
 - [x] WMI-0382 — Inspect image details.
@@ -292,7 +257,6 @@ Implemented on 2026-10-05. See [IMAGES.md](IMAGES.md). Listing is open to everyo
 - [x] WMI-0385 — Identify newer-image availability (on-demand registry digest check).
 - [x] WMI-0386 — Image-pruning/cleanup operations (dangling or all unused, as executions).
 - [x] WMI-0051 — Show update-available indicators (on demand here; scheduled under Image updates).
-- [x] WMI-0653 — New-image indicators (the same on-demand check).
 
 ## GitOps deployment automation — implementation complete
 
@@ -315,13 +279,7 @@ Implemented on 2026-10-06. See [CONNECTIONS.md](CONNECTIONS.md). WeManageIt-nati
 - [x] WMI-0321 — Edge Agent Async (`-async`: interval check-ins with snapshots, wake on demand).
 - [x] WMI-0324 — Kubernetes Agent (in-cluster, read-only service account, `deploy/kubernetes-agent.yaml`).
 - [x] WMI-0325 — kubeconfig-based Kubernetes import.
-- [x] WMI-0326 — Async Edge mode for intermittently connected or outbound-only environments.
 - [x] WMI-0316 — Mix different environment types in the same UI (Docker and Kubernetes environments).
-- [x] WMI-0609 — Edge Agent Standard.
-- [x] WMI-0610 — Edge Agent Async.
-- [x] WMI-0611 — Useful for NAT/firewall-restricted sites (agents only connect out).
-- [x] WMI-0612 — Remote Docker environments (through agents).
-- [x] WMI-0613 — Intermittently connected environments (async snapshots; executions wait for check-in).
 
 ## Resource organization/UI — implementation complete
 
@@ -336,8 +294,6 @@ Implemented on 2026-10-07. See [RESOURCES.md](RESOURCES.md). Go tests drive the 
 - [x] WMI-0306 — Server-side sorting for the resource catalog and containers.
 - [x] WMI-0307 — Dashboard status summary: servers, alerts, executions, GitOps automation, schedules and expiring certificates.
 - [x] WMI-0309 — Dark and high-contrast themes, following the system or chosen per browser, with checked contrast.
-- [x] WMI-0061 — Pagination for large container inventories.
-- [x] WMI-0062 — Server-side sorting for large installations.
 
 ## Repository resources — implementation complete
 
@@ -394,14 +350,12 @@ Implemented on 2026-10-08. See [BUILDS.md](BUILDS.md). Builds from Git repositor
 - [x] WMI-0098 — Cancel running builds.
 - [x] WMI-0099 — Automatically cancel builds when rapid consecutive webhooks arrive (the newest commit is built).
 - [x] WMI-0100 — Push produced images to configured registries.
-- [x] WMI-0107 — Push builds to registries.
 - [x] WMI-0136 — Git webhooks trigger image Builds.
 
 ## Docker network management — implementation complete
 
 Implemented on 2026-10-08. See [NETWORKS.md](NETWORKS.md). A Networks page and API list, inspect, create (driver, subnet, gateway, IP range, flags, driver options, labels), remove and prune networks, and connect and disconnect containers with aliases and fixed addresses, on socket, TLS and agent-managed engines. Go tests and browser checks use fake engines over TLS; live acceptance is tracked by NET-LIVE. Overlay networks (WMI-0425) stay with Swarm.
 
-- [x] WMI-0059 — View/manage Docker networks.
 - [x] WMI-0387 — View networks.
 - [x] WMI-0388 — Create networks.
 - [x] WMI-0389 — Remove networks.
@@ -413,7 +367,6 @@ Implemented on 2026-10-08. See [NETWORKS.md](NETWORKS.md). A Networks page and A
 
 Implemented on 2026-10-08. See [VOLUMES.md](VOLUMES.md). A Volumes page and API list volumes with the containers using them and optional sizes, inspect, create (driver, driver options such as NFS, labels), remove and prune them, and attach a volume to a container through the reviewed container replacement. Changes are for administrators only and audited. With host management enabled, administrators browse a local volume's files on the host. Go tests and browser checks use fake engines over TLS; live acceptance is tracked by VOL-LIVE.
 
-- [x] WMI-0060 — View/manage Docker volumes.
 - [x] WMI-0393 — View volumes.
 - [x] WMI-0394 — Create volumes.
 - [x] WMI-0395 — Remove volumes.
@@ -421,7 +374,24 @@ Implemented on 2026-10-08. See [VOLUMES.md](VOLUMES.md). A Volumes page and API 
 - [x] WMI-0397 — Attach volumes to workloads.
 - [x] WMI-0398 — Restrict volume management for non-admin users.
 - [x] WMI-0399 — Browse applicable host storage when Host Management is enabled.
-- [x] WMI-0416 — Restrict volume management.
+
+## Resource syncs (declarative configuration / GitOps) — implementation complete
+
+Implemented on 2026-10-01. Scoped automated and browser checks cover the module; live Docker/agent application remains for the user's deployment testing. See [GITOPS.md](GITOPS.md).
+
+- [x] RS-001 — Define Git repositories, Compose stacks and single-container deployments in strictly validated TOML stored in Git, across one file or a directory of files.
+- [x] RS-002 — Plan as a queued execution: fetch definitions, resolve environments/accounts/repositories by name and compare with current configuration without changing it.
+- [x] RS-003 — Review each resource's action, target, deploy flag, dependencies, notes and line diff; store plans encrypted with a digest.
+- [x] RS-004 — Apply only the reviewed digest: re-fetch the reviewed commits, reject any recomputed difference, then create/update resources and stop at the first failure.
+- [x] RS-005 — Deploy stacks when their definition changes (unless `deploy = false`) and create or replace deployments when their declaration changes, reusing staged container replacement.
+- [x] RS-006 — Order resources with `after` (including across servers), add implicit repository-before-stack dependencies, and reject unknown, ambiguous and cyclic references.
+- [x] RS-007 — Sync source repositories before dependent stacks and record their commits/snapshots.
+- [x] RS-008 — Track ownership per sync, adopt unmanaged resources visibly, reject cross-sync conflicts, and retain or prune undeclared resources without tearing down workloads.
+- [x] RS-009 — Lease each changed Compose project or container endpoint through Jobs so applies cannot overlap other executions on those resources.
+- [x] RS-010 — Serve a JSON Schema for editor autocomplete/validation, export current configuration as TOML, and provide responsive management/review UI.
+- [x] RS-011 — Test parsing, ordering, schema parity, PostgreSQL plan/apply/staleness/ownership/pruning/permissions, leases, container convergence, real HTTPS Git trees and a browser workflow.
+
+These are the canonical completion records for retired WMI-0147 through WMI-0157. Live-runtime acceptance remains RS-LIVE. Broader declarable resource kinds remain separate work; automatic reconciliation is implemented in GitOps deployment automation.
 
 ## Deployment verification still required
 
@@ -458,32 +428,12 @@ Removing a completed implementation from the backlog does not mark live deployme
 
 These advance WMI-0001–0006 with a WeManageIt-native agent, not the upstream Periphery protocol. Original acceptance boxes retain their live-runtime gates. Automatic PKI rotation covers leaf identities; ten-year root CA replacement is an operator migration.
 
-## Resource syncs (declarative configuration / GitOps) — implementation complete
-
-Implemented on 2026-10-01. Scoped automated and browser checks cover the module; live Docker/agent application remains for the user's deployment testing. See [GITOPS.md](GITOPS.md).
-
-- [x] RS-001 — Define Git repositories, Compose stacks and single-container deployments in strictly validated TOML stored in Git, across one file or a directory of files.
-- [x] RS-002 — Plan as a queued execution: fetch definitions, resolve environments/accounts/repositories by name and compare with current configuration without changing it.
-- [x] RS-003 — Review each resource's action, target, deploy flag, dependencies, notes and line diff; store plans encrypted with a digest.
-- [x] RS-004 — Apply only the reviewed digest: re-fetch the reviewed commits, reject any recomputed difference, then create/update resources and stop at the first failure.
-- [x] RS-005 — Deploy stacks when their definition changes (unless `deploy = false`) and create or replace deployments when their declaration changes, reusing staged container replacement.
-- [x] RS-006 — Order resources with `after` (including across servers), add implicit repository-before-stack dependencies, and reject unknown, ambiguous and cyclic references.
-- [x] RS-007 — Sync source repositories before dependent stacks and record their commits/snapshots.
-- [x] RS-008 — Track ownership per sync, adopt unmanaged resources visibly, reject cross-sync conflicts, and retain or prune undeclared resources without tearing down workloads.
-- [x] RS-009 — Lease each changed Compose project or container endpoint through Jobs so applies cannot overlap other executions on those resources.
-- [x] RS-010 — Serve a JSON Schema for editor autocomplete/validation, export current configuration as TOML, and provide responsive management/review UI.
-- [x] RS-011 — Test parsing, ordering, schema parity, PostgreSQL plan/apply/staleness/ownership/pruning/permissions, leases, container convergence, real HTTPS Git trees and a browser workflow.
-- [ ] RS-LIVE — Apply stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
-
-These advance WMI-0147 through WMI-0157 within the documented scope. Original acceptance boxes remain pending live-runtime verification, broader declarable resources (servers, builds, procedures, variables) and automatic reconciliation.
-
-## Komodo — comprehensive feature list
+## Komodo — remaining features
 
 ### Multi-server management
 - [ ] WMI-0007 — Verify and extend Podman compatibility (Docker management is implemented).
 
 ### Docker container management
-- [ ] WMI-0023 — Exec into containers.
 - [ ] WMI-0032 — Pass arbitrary additional `docker run` arguments.
 - [ ] WMI-0034 — Deploy directly from a Komodo Build resource.
 
@@ -492,12 +442,9 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0064 — Configure one or more manager nodes used to manage each Swarm.
 - [ ] WMI-0065 — View Swarm health.
 - [ ] WMI-0066 — View/manage Swarm nodes.
-- [ ] WMI-0067 — View/manage Swarm services.
-- [ ] WMI-0068 — View task counts and task state.
-- [ ] WMI-0069 — View desired/running/completed tasks.
-- [ ] WMI-0070 — Inspect service configuration.
+- [ ] WMI-0067 — List Swarm services and inspect service configuration; create/update/remove is WMI-0421.
+- [ ] WMI-0069 — View task counts and desired/running/completed state across Swarm services.
 - [ ] WMI-0071 — View/search service logs.
-- [ ] WMI-0072 — Grep service logs.
 - [ ] WMI-0073 — Deploy normal Komodo Deployment resources as Swarm services.
 - [ ] WMI-0074 — Deploy Compose-based stacks through `docker stack deploy`.
 - [ ] WMI-0075 — View services/tasks belonging to a Swarm stack.
@@ -525,39 +472,31 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0145 — Trigger Actions.
 
 ### Scheduled automation
-- [ ] WMI-0171 — Actions can run on schedules.
-- [ ] WMI-0173 — Used internally for such tasks as image update checks and Komodo database backup.
+- [ ] WMI-0171 — Add direct Action schedule targets; Actions inside scheduled Procedures already use the existing scheduler.
 
 ### Logs and inspection
-- [ ] WMI-0199 — Docker container logs.
 - [ ] WMI-0200 — Compose service logs.
-- [ ] WMI-0201 — Swarm service logs.
 - [ ] WMI-0202 — Search/grep support in applicable log views.
-- [ ] WMI-0203 — Docker inspect support.
-- [ ] WMI-0204 — Permission controls specifically for logs and inspect data.
-- [ ] WMI-0205 — Important because Docker inspection can expose container environment/secrets.
 
 ### Alerting
-- [ ] WMI-0213 — **Alerter** resource type.
-- [ ] WMI-0214 — Server resource usage alerts.
-- [ ] WMI-0215 — Server connectivity/health alerts.
+- [ ] WMI-0213 — Configure reusable notification destinations/rules, including signed outbound event webhooks and a test delivery; reuse the existing image-update webhook where applicable.
+- [ ] WMI-0214 — Deliver host resource-threshold notifications through configured channels; threshold evaluation and the alert log are already implemented in WMI-0013.
+- [ ] WMI-0215 — Notify on agent offline/reconnected and server health transitions; critical instance/worker failures remain WMI-1019.
 - [ ] WMI-0216 — Deployment/container state change alerts.
 - [ ] WMI-0217 — Stack state alerts.
-- [ ] WMI-0218 — Swarm unhealthy alerts.
-- [ ] WMI-0219 — Docker image update alerts.
 - [ ] WMI-0220 — Rules per Alerter.
 - [ ] WMI-0221 — Resource allowlists.
 - [ ] WMI-0222 — Resource blocklists.
-- [ ] WMI-0223 — Alert-type filtering.
+- [ ] WMI-0223 — Filter notification event types globally and support per-backup-policy inherit/always/never success/failure overrides.
 - [ ] WMI-0224 — Custom Alerter implementations.
-- [ ] WMI-0225 — Community integrations include Discord, Telegram, ntfy, Gotify, Apprise and email.
+- [ ] WMI-0225 — Deliver operational notifications through SMTP/email, Slack, Teams, Discord, Telegram, ntfy, Gotify and Apprise; configure recipients and credentials centrally.
 
 ### Audit trail
 - [ ] WMI-0226 — Make configuration-change auditing comprehensive and transactional (best-effort activity history exists).
 - [ ] WMI-0227 — Extend transactional execution auditing beyond jobs to all operations.
 
 ### Granular RBAC
-- [ ] WMI-0232 — User groups.
+- [ ] WMI-0232 — Create user groups/teams, manage membership, and grant shared resource permissions.
 - [ ] WMI-0233 — Super Administrators.
 - [ ] WMI-0235 — Resource-specific permissions.
 - [ ] WMI-0236 — Resource-type-wide permissions.
@@ -574,23 +513,16 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0247 — Default group permissions.
 - [ ] WMI-0249 — Optional transparent/read-access mode.
 
-### CLI — remaining database backup dependencies
-- [ ] WMI-0274 — Back up database.
-- [ ] WMI-0275 — Restore database.
-- [ ] WMI-0276 — Copy databases.
-
 ### Database backup and restore
-- [ ] WMI-0287 — Scheduled Core database backups.
-- [ ] WMI-0288 — Default daily backup Procedure on newer installations.
+- [ ] WMI-0287 — Back up Core PostgreSQL on demand and on a schedule, including local/remote CLI entry points; capture a consistent database dump together with required data-directory, CA and encryption-key recovery material.
+- [ ] WMI-0288 — Offer an opt-in daily Core-backup Procedure for new installations, using the common backup policy and schedule engine.
 - [ ] WMI-0289 — Gzip-compressed database snapshots.
-- [ ] WMI-0290 — Local backup storage.
-- [ ] WMI-0291 — Backup from remote systems through the CLI.
-- [ ] WMI-0292 — Configurable number of retained backups.
-- [ ] WMI-0293 — Automatic pruning of old backup snapshots.
-- [ ] WMI-0294 — Restore latest snapshot.
-- [ ] WMI-0295 — Restore a selected dated snapshot.
+- [ ] WMI-0290 — Support local backup repositories on agent hosts, including explicitly mounted host paths for containerized agents.
+- [ ] WMI-0292 — Configure per-destination retention with last/hourly/daily/weekly/monthly/yearly buckets, independently scheduled maintenance agents and policy/source-specific snapshot pools.
+- [ ] WMI-0293 — Prune expired backup snapshots and unreferenced repository data with repository locking, per-policy/source outcomes and review of ambiguous shared-destination retention changes; never prune append-only repositories.
+- [ ] WMI-0295 — Restore Core state from the latest or a selected dated snapshot through UI/CLI recovery workflows, validating schema compatibility and key availability.
 - [ ] WMI-0296 — Database copy functionality through CLI.
-- [ ] WMI-0297 — Backup action can be placed inside larger Procedures, such as before an application backup job.
+- [ ] WMI-0297 — Add backup, verification and restore steps to existing Procedures so they can precede application changes; enforcement policy remains WMI-1086.
 
 ### Database choices
 - [ ] WMI-0298 — MongoDB as the recommended native backend.
@@ -599,11 +531,8 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 ## Portainer — remaining features
 
 ### Centralized multi-environment management
-- [ ] WMI-0312 — Docker Swarm.
-- [ ] WMI-0313 — Kubernetes.
-- [ ] WMI-0314 — Podman in supported configurations.
 - [ ] WMI-0315 — Azure Container Instances support.
-- [ ] WMI-0317 — Add environment groups (environment tags are implemented).
+- [ ] WMI-0317 — Create environment groups for dev/staging/prod, customer, site or business-unit segmentation; tags remain a separate implemented feature.
 
 ### Multiple connection methods — remaining Portainer Agent compatibility
 - [ ] WMI-0319 — Add upstream Portainer Agent protocol compatibility, if required (WeManageIt-native outbound agents are implemented).
@@ -611,18 +540,15 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 ### Docker container management
 - [ ] WMI-0332 — Kill.
 - [ ] WMI-0334 — Add a duplicate-container workflow (editing/redeployment is implemented).
-- [ ] WMI-0338 — Live/interactive console access.
 - [ ] WMI-0339 — View container statistics.
 - [ ] WMI-0348 — Configure runtime/resource limits.
 
 ### Docker Compose / Stack management
-- [ ] WMI-0353 — Deploy using custom templates.
 - [ ] WMI-0363 — Relative-path support in Git-backed stacks where supported.
 
 ### GitOps deployment — remaining Kubernetes and Edge items
 - [ ] WMI-0372 — Git-based Kubernetes manifests.
-- [ ] WMI-0373 — Git-based Helm deployments.
-- [ ] WMI-0378 — BE: device-specific configuration with Edge GitOps. [Portainer](https://www.portainer.io/features?utm_source=chatgpt.com)
+- [ ] WMI-0373 — Install Helm releases from configured repositories or Git sources; chart browsing, values editing and upgrades remain the detailed Helm items.
 
 ### Docker security controls
 - [ ] WMI-0413 — Disable/restrict bind mounts for non-admin users.
@@ -631,60 +557,42 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0417 — Environment-level setup/security options. [Portainer Docs](https://docs.portainer.io/user/docker/host/setup?utm_source=chatgpt.com)
 
 ### Docker Swarm management
-- [ ] WMI-0418 — Connect existing Swarms.
-- [ ] WMI-0419 — View managers/workers.
-- [ ] WMI-0420 — Manage Swarm services.
 - [ ] WMI-0421 — Create/update/remove services.
 - [ ] WMI-0422 — Scale replica counts.
-- [ ] WMI-0423 — View service tasks.
-- [ ] WMI-0424 — Manage Swarm stacks.
 - [ ] WMI-0425 — Manage overlay networks.
 - [ ] WMI-0426 — Manage volumes.
-- [ ] WMI-0427 — Manage Docker configs.
-- [ ] WMI-0428 — Manage Docker secrets.
-- [ ] WMI-0429 — View cluster/node details.
 - [ ] WMI-0430 — Manage service placement/resource configuration.
 
 ### Container registries — remaining Business Edition governance
-- [ ] WMI-0438 — BE: private registry management/governance.
 - [ ] WMI-0439 — BE: centralized registry access control.
 - [ ] WMI-0440 — BE: registry governance policies across fleets. [Portainer](https://www.portainer.io/take-3?hsLang=en&utm_source=chatgpt.com)
 
 ### Application templates
 - [ ] WMI-0441 — Built-in/community application templates.
-- [ ] WMI-0442 — Custom templates.
-- [ ] WMI-0443 — Docker/Compose templates.
-- [ ] WMI-0444 — Kubernetes application templates.
+- [ ] WMI-0443 — Create and deploy parameterized custom Docker/Compose application templates.
+- [ ] WMI-0444 — Create and deploy parameterized custom Kubernetes application templates.
 - [ ] WMI-0445 — Predefined parameters for users.
 - [ ] WMI-0446 — Publish internal application catalogs.
 - [ ] WMI-0447 — Self-service app deployment.
 - [ ] WMI-0448 — BE adds stronger catalog/governance capabilities. [Portainer](https://portainer.io/solutions/enterprise-kubernetes-platform?utm_source=chatgpt.com)
 
 ### Kubernetes environment management
-- [ ] WMI-0449 — Connect existing Kubernetes clusters.
-- [ ] WMI-0450 — Import through kubeconfig.
-- [ ] WMI-0451 — Manage managed-cloud and on-prem Kubernetes environments.
-- [ ] WMI-0452 — Support EKS, AKS, GKE and other distributions.
-- [ ] WMI-0453 — Manage multiple Kubernetes clusters from one UI.
+- [ ] WMI-0451 — Extend Kubernetes management operations across managed-cloud and on-prem environments; basic connections and read-only overview already exist.
+- [ ] WMI-0452 — Add EKS/AKS/GKE-specific authentication and lifecycle support beyond current generic token/client-certificate connections; retain real-provider acceptance in CONN-LIVE.
 - [ ] WMI-0454 — BE: provision Talos Kubernetes via Sidero Omni integration.
-- [ ] WMI-0455 — Cluster-level dashboard. [Portainer](https://www.portainer.io/features?utm_source=chatgpt.com)
 
 ### Kubernetes dashboard
-- [ ] WMI-0456 — Namespace count/status.
-- [ ] WMI-0457 — Application/workload overview.
+- [ ] WMI-0457 — Extend the pod-phase overview to Deployment, StatefulSet, DaemonSet, Job and application rollout health.
 - [ ] WMI-0458 — Service overview.
 - [ ] WMI-0459 — Ingress overview.
 - [ ] WMI-0460 — ConfigMap overview.
 - [ ] WMI-0461 — Secret overview.
 - [ ] WMI-0462 — Volume overview.
-- [ ] WMI-0463 — Environment metadata. [Portainer Docs](https://docs.portainer.io/user/kubernetes/dashboard?utm_source=chatgpt.com)
 
 ### Kubernetes application/workload deployment
 - [ ] WMI-0464 — Create applications using guided forms.
 - [ ] WMI-0465 — Deploy raw YAML manifests.
 - [ ] WMI-0466 — Web-based manifest editor.
-- [ ] WMI-0467 — Deploy from Git.
-- [ ] WMI-0468 — Deploy via Helm.
 - [ ] WMI-0469 — Edit applications.
 - [ ] WMI-0470 — Inspect applications.
 - [ ] WMI-0471 — Inspect Helm releases.
@@ -703,8 +611,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0482 — View default `values.yaml`.
 - [ ] WMI-0483 — Override Helm values.
 - [ ] WMI-0484 — Preview generated manifest.
-- [ ] WMI-0485 — Install releases.
-- [ ] WMI-0486 — Inspect Helm releases.
 - [ ] WMI-0487 — Upgrade/update releases.
 - [ ] WMI-0488 — BE: deploy Helm charts sourced directly from Git.
 - [ ] WMI-0489 — BE: OCI-based Helm registries where configured.
@@ -713,11 +619,9 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 
 ### Kubernetes namespaces
 - [ ] WMI-0492 — Create namespaces.
-- [ ] WMI-0493 — View namespaces.
 - [ ] WMI-0494 — Delete namespaces.
 - [ ] WMI-0495 — Assign user/team access.
-- [ ] WMI-0496 — Apply resource quotas.
-- [ ] WMI-0497 — Control ingress availability per namespace.
+- [ ] WMI-0496 — Configure and enforce CPU, memory and other resource quotas per namespace/team, with clear capacity and overcommit limits.
 - [ ] WMI-0498 — Restrict access to default namespace.
 - [ ] WMI-0499 — Namespace-level tenancy/RBAC.
 
@@ -728,7 +632,6 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0503 — Permit/block external load balancers.
 - [ ] WMI-0504 — Restrict ingress creation to administrators.
 - [ ] WMI-0505 — Configure ingress availability per namespace.
-- [ ] WMI-0506 — Create Ingress resources through forms or manifests. [Portainer Docs](https://docs.portainer.io/user/kubernetes/cluster/setup?utm_source=chatgpt.com)
 
 ### Kubernetes storage
 - [ ] WMI-0507 — View storage classes.
@@ -742,19 +645,17 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 ### Kubernetes ConfigMaps
 - [ ] WMI-0514 — View ConfigMaps.
 - [ ] WMI-0515 — Filter by namespace.
-- [ ] WMI-0516 — Create via forms.
+- [ ] WMI-0516 — Create ConfigMaps via forms.
 - [ ] WMI-0517 — Create via YAML manifests.
 - [ ] WMI-0518 — Edit/manage them.
-- [ ] WMI-0519 — Attach them to applications.
 - [ ] WMI-0520 — Expose values as environment variables.
 - [ ] WMI-0521 — Mount values into the filesystem. [Portainer Docs](https://docs.portainer.io/user/kubernetes/configurations?utm_source=chatgpt.com)
 
 ### Kubernetes Secrets
 - [ ] WMI-0522 — View/manage Secrets.
-- [ ] WMI-0523 — Create via forms.
+- [ ] WMI-0523 — Create Kubernetes Secrets via forms.
 - [ ] WMI-0524 — Create through manifests.
 - [ ] WMI-0525 — Filter by namespace.
-- [ ] WMI-0526 — Attach to applications.
 - [ ] WMI-0527 — Expose as environment variables.
 - [ ] WMI-0528 — Mount as files.
 - [ ] WMI-0529 — Optionally hide secret contents from non-admins in the Portainer UI. [Portainer Docs](https://docs.portainer.io/user/kubernetes/configurations?utm_source=chatgpt.com)
@@ -767,68 +668,29 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0534 — Prometheus-aware metrics functionality in supported configurations. [Portainer Docs](https://docs.portainer.io/user/kubernetes/cluster/setup?utm_source=chatgpt.com)
 
 ### kubectl access
-- [ ] WMI-0535 — Browser-accessible Kubernetes shell.
-- [ ] WMI-0536 — Portainer acts as an authenticated Kubernetes API proxy in supported configurations.
+- [ ] WMI-0535 — Provide a browser Kubernetes shell and authenticated Kubernetes API proxy; apply the cluster/namespace authorization rules in WMI-0537.
 - [ ] WMI-0537 — User permissions applied through the Portainer/Kubernetes authorization layer. [Portainer Learn](https://learn.portainer.io/?utm_source=chatgpt.com)
 
 ### Kubernetes RBAC / tenancy
 - [ ] WMI-0538 — CE provides basic Admin/User Kubernetes access models.
-- [ ] WMI-0539 — BE provides granular Portainer RBAC.
-- [ ] WMI-0540 — Environment Administrator role.
-- [ ] WMI-0541 — Operator role.
-- [ ] WMI-0542 — User role.
+- [ ] WMI-0540 — Add an environment-scoped administrator role.
+- [ ] WMI-0541 — Add environment-scoped operator permissions; the workspace operator role already exists.
+- [ ] WMI-0542 — Add environment-scoped user permissions; workspace-wide roles already exist.
 - [ ] WMI-0543 — Helpdesk role.
 - [ ] WMI-0544 — Roles mapped to appropriate Kubernetes cluster/namespace bindings.
-- [ ] WMI-0545 — Different users/teams can receive different roles per environment.
-- [ ] WMI-0546 — Namespace access control.
+- [ ] WMI-0545 — Allow different per-environment roles for each user or team.
 - [ ] WMI-0547 — Cluster-level and environment-level tenancy. [Portainer Docs](https://docs.portainer.io/advanced/kubernetes-roles-and-bindings?utm_source=chatgpt.com)
-
-### User and team management
-- [ ] WMI-0548 — Local users.
-- [ ] WMI-0549 — Teams.
-- [ ] WMI-0550 — Associate users with teams.
-- [ ] WMI-0551 — Assign environment access.
-- [ ] WMI-0552 — Assign namespace access.
-- [ ] WMI-0553 — Centralized user management.
-- [ ] WMI-0554 — BE: granular role-based access controls across resources/environments. [Portainer Docs](https://docs.portainer.io/admin/user/roles?utm_source=chatgpt.com)
-
-### RBAC — Business Edition
-- [ ] WMI-0562 — Fine-grained roles.
-- [ ] WMI-0563 — Roles applied per environment.
-- [ ] WMI-0564 — Add teams and team membership (individual users are implemented).
-- [ ] WMI-0565 — Environment Administrator.
-- [ ] WMI-0566 — Add environment-scoped Operator roles (a workspace-wide operator role exists).
-- [ ] WMI-0567 — Helpdesk.
-- [ ] WMI-0568 — Add environment-scoped user roles (workspace roles are implemented).
-- [ ] WMI-0569 — Same person can hold different roles on different environments.
-- [ ] WMI-0570 — Central RBAC over Docker/Kubernetes resources.
-- [ ] WMI-0571 — Kubernetes bindings generated/managed by Portainer. [Portainer Docs](https://docs.portainer.io/admin/user/roles?utm_source=chatgpt.com)
 
 ### Activity/audit logs — Business Edition
 - [ ] WMI-0572 — Add comprehensive failed-authentication and rejected-authorization logging (successful sign-ins are recorded).
-- [ ] WMI-0573 — Extend activity logging to exhaustive user actions and failures.
 - [ ] WMI-0574 — Make the administrative audit trail comprehensive and tamper-evident.
 - [ ] WMI-0575 — Export logs externally.
 - [ ] WMI-0576 — Syslog/SIEM integration. [Portainer Docs](https://docs.portainer.io/admin/logs?utm_source=chatgpt.com)
 
-### Fleet management — Business Edition
-- [ ] WMI-0577 — Manage large groups of clusters/hosts from one control plane.
-- [ ] WMI-0578 — Environment groups.
-- [ ] WMI-0579 — Edge groups.
-- [ ] WMI-0580 — Tags.
-- [ ] WMI-0581 — Apply configuration/policy across multiple environments.
-- [ ] WMI-0582 — Docker, Kubernetes and edge fleet management.
-- [ ] WMI-0583 — Governance at fleet/group scope. [Portainer](https://portainer.io/solutions/enterprise-kubernetes-platform?utm_source=chatgpt.com)
-
 ### Policy management — Business Edition
-- [ ] WMI-0584 — Fleet governance policies.
-- [ ] WMI-0585 — Apply policies to environment groups.
-- [ ] WMI-0586 — Automatic reconciliation/remediation of policy drift.
+- [ ] WMI-0584 — Define fleet governance policies, target environment groups, apply consistent multi-environment configuration and detect/remediate policy drift; reuse implemented GitOps reconciliation where applicable.
 - [ ] WMI-0587 — Docker setup policies.
 - [ ] WMI-0588 — Kubernetes setup policies.
-- [ ] WMI-0589 — Registry policies/governance.
-- [ ] WMI-0590 — Resource/access policies.
-- [ ] WMI-0591 — Consistent configuration across large fleets. [Portainer](https://www.portainer.io/features?utm_source=chatgpt.com)
 
 ### Kubernetes admission/security policies — Business Edition
 - [ ] WMI-0592 — Pod Security Standards.
@@ -837,100 +699,57 @@ These advance WMI-0147 through WMI-0157 within the documented scope. Original ac
 - [ ] WMI-0595 — Portainer manages policy definitions/reconciliation for administrators. [Portainer](https://portainer.io/solutions/enterprise-kubernetes-platform?utm_source=chatgpt.com)
 
 ### Resource quotas — Business Edition
-- [ ] WMI-0596 — Kubernetes resource quotas.
-- [ ] WMI-0597 — Limit CPU/memory/resources per namespace/team.
-- [ ] WMI-0598 — Quota enforcement.
 - [ ] WMI-0599 — Guardrails for self-service deployments. [Portainer](https://www.portainer.io/features?utm_source=chatgpt.com)
 
 ### Code-based deployment enforcement — Business/advanced environments
-- [ ] WMI-0600 — Enforce deployment from declarative code.
+- [ ] WMI-0600 — Extend Git-only deployment enforcement to Kubernetes manifests and Helm; Docker/Compose Git-only locks are implemented in WMI-0377.
 - [ ] WMI-0601 — Hide form-based application creation.
 - [ ] WMI-0602 — Optionally retain the web editor.
 - [ ] WMI-0603 — Optionally allow custom templates.
 - [ ] WMI-0604 — Optionally permit manifest URLs.
-- [ ] WMI-0605 — Helps establish Git/IaC as source of truth. [Portainer Docs](https://docs.portainer.io/user/kubernetes/cluster/setup?utm_source=chatgpt.com)
 
 ### Edge computing — remaining Edge groups, stacks, jobs and configurations
-- [ ] WMI-0614 — Edge groups.
-- [ ] WMI-0615 — Edge Stacks.
-- [ ] WMI-0616 — Edge Jobs.
-- [ ] WMI-0617 — Edge Configurations.
-- [ ] WMI-0618 — GitOps-based Edge stacks.
 - [ ] WMI-0619 — Per-device/per-group Git-managed configuration in BE. [Portainer Docs](https://docs.portainer.io/user/edge/stacks/add?utm_source=chatgpt.com)
 
 ### Edge Stacks
 - [ ] WMI-0620 — Deploy Compose/stack definitions to many Edge environments.
-- [ ] WMI-0621 — Target environment/edge groups.
-- [ ] WMI-0622 — Git-based source.
-- [ ] WMI-0623 — GitOps synchronization in BE.
-- [ ] WMI-0624 — Environment-specific configuration.
-- [ ] WMI-0625 — Apply workloads across a distributed fleet. [Portainer Docs](https://docs.portainer.io/user/edge/stacks/add?utm_source=chatgpt.com)
+- [ ] WMI-0621 — Create Edge groups and target groups or selected environments for distributed workload deployment.
+- [ ] WMI-0623 — Source distributed Edge stacks from Git and reconcile them through GitOps.
 
 ### Edge Jobs
 - [ ] WMI-0626 — Execute jobs/scripts across selected Edge nodes.
-- [ ] WMI-0627 — Centralized execution over remote infrastructure.
 - [ ] WMI-0628 — Scheduling/management features depending on edition.
 
 ### Templates / self-service
-- [ ] WMI-0629 — Allow non-platform teams to deploy pre-approved applications.
-- [ ] WMI-0630 — Parameterized templates.
-- [ ] WMI-0631 — Central app catalog.
-- [ ] WMI-0632 — Helm catalog.
-- [ ] WMI-0633 — Governance through quotas and access controls.
 - [ ] WMI-0634 — Particularly extensive in BE. [Portainer](https://portainer.io/solutions/enterprise-kubernetes-platform?utm_source=chatgpt.com)
 
 ### Environment grouping
-- [ ] WMI-0635 — Environment groups.
-- [ ] WMI-0636 — Tags.
 - [ ] WMI-0637 — Group-wide access.
-- [ ] WMI-0638 — Group-wide policy application.
-- [ ] WMI-0639 — Group-wide Edge workload targeting.
-- [ ] WMI-0640 — Useful for dev/staging/prod, customer, location, or business-unit segmentation.
-
-### Backups
-- [ ] WMI-0641 — Portainer data backup.
-- [ ] WMI-0642 — Restore Portainer configuration.
-- [ ] WMI-0643 — BE: scheduled backups.
-- [ ] WMI-0644 — BE: automatic remote backup to supported object stores such as S3/Azure Blob depending on current configuration.
-- [ ] WMI-0645 — Disaster recovery workflows. [Portainer Learn](https://learn.portainer.io/?utm_source=chatgpt.com)
 
 ### Observability / day-2 operations
 - [ ] WMI-0647 — Pod logs.
 - [ ] WMI-0648 — Exec/console sessions.
-- [ ] WMI-0649 — Container statistics.
-- [ ] WMI-0650 — Kubernetes metrics.
-- [ ] WMI-0652 — Workload/application status.
 - [ ] WMI-0654 — Current enterprise product line includes integrated monitoring/alerting capabilities around Prometheus/Alertmanager. [Portainer Learn](https://learn.portainer.io/?utm_source=chatgpt.com)
 
-### API
-
-- [ ] WMI-0658 — Kubernetes API proxy functionality.
-
 ### TLS/security
-- [ ] WMI-0660 — HTTPS for Portainer server.
+- [ ] WMI-0660 — Add native Core HTTPS serving beyond the existing supported TLS reverse-proxy deployment.
 - [ ] WMI-0661 — Custom certificates.
 - [ ] WMI-0662 — Self-signed certificate support.
 - [ ] WMI-0665 — Environment-specific security restrictions.
-- [ ] WMI-0666 — Edge connections designed for remote/NAT environments. [Portainer Docs](https://docs.portainer.io/start/install/server/kubernetes/baremetal?utm_source=chatgpt.com)
 
 ### Deployment methods for Portainer itself
-- [ ] WMI-0667 — Docker Standalone.
 - [ ] WMI-0668 — Docker Swarm.
-- [ ] WMI-0669 — Kubernetes.
 - [ ] WMI-0670 — Helm.
 - [ ] WMI-0671 — Kubernetes YAML manifests.
-- [ ] WMI-0672 — Linux/Windows deployment options depending on runtime.
-- [ ] WMI-0673 — Agent and Server can both run containerized. [Portainer Docs](https://docs.portainer.io/start/install/server/kubernetes/baremetal?utm_source=chatgpt.com)
+- [ ] WMI-0672 — Package supported native server deployment for Linux, Windows and macOS; backup-agent OS/architecture support is tracked separately at WMI-1104.
 
 ### Business support / commercial features
-- [ ] WMI-0674 — Commercial support.
 - [ ] WMI-0675 — Business Edition licensing.
 - [ ] WMI-0676 — First three BE nodes currently available under Portainer's free three-node offering.
-- [ ] WMI-0677 — CE remains open-source and community-oriented. [Portainer](https://www.portainer.io/install?utm_source=chatgpt.com)
 
-## Windmill — comprehensive feature list
+## Windmill — remaining features
 
-Researched on 2026-10-08 from [Windmill](https://www.windmill.dev/), its [documentation](https://www.windmill.dev/docs) and [edition comparison](https://www.windmill.dev/pricing). This section is a source-product feature inventory for WMI planning, rather than an implementation audit: unchecked entries have not yet been reconciled against WMI's completed modules. Similar capabilities may already exist under earlier IDs. Existing completion records and IDs remain authoritative.
+Researched on 2026-10-08 from [Windmill](https://www.windmill.dev/), its [documentation](https://www.windmill.dev/docs) and [edition comparison](https://www.windmill.dev/pricing). Reconciled against WeManageIt's completed modules on 2026-10-08. Existing capabilities and duplicate scopes have been removed or narrowed to their unfinished extensions; retired IDs are recorded in FEATURE-RECONCILIATION.md.
 
 **Edition and maturity key:** `EE` identifies features documented for Enterprise (cloud availability can differ); `Self-hosted` identifies deployment-specific capabilities. Unmarked entries are not a promise of availability in every plan. Community quotas and commercial entitlements vary; consult the linked edition comparison. Alpha, beta and legacy labels reflect the current documentation. Categories cover documented product capabilities rather than every third-party integration, API method or configuration field.
 
@@ -940,8 +759,7 @@ Researched on 2026-10-08 from [Windmill](https://www.windmill.dev/), its [docume
 - [ ] WMI-0679 — Multiple workspaces with separate membership and configuration.
 - [ ] WMI-0680 — Workspace invitations and member administration.
 - [ ] WMI-0681 — Organize reusable items into folders with shared ownership.
-- [ ] WMI-0682 — Apply labels to scripts, flows, apps, resources, variables and triggers.
-- [ ] WMI-0683 — Search and navigate workspace items.
+- [ ] WMI-0682 — Extend existing labels/tags to new script, flow, app and trigger kinds as they are implemented; resource tagging already exists at WMI-0300.
 - [ ] WMI-0684 — Restore deleted workspace items from a trashbin.
 - [ ] WMI-0685 — EE: search within workspace content.
 - [ ] WMI-0686 — EE: collaborative multiplayer editing in the Web IDE.
@@ -950,7 +768,7 @@ Sources: [Windmill overview](https://www.windmill.dev/); [Windmill documentation
 
 ### Script languages and execution targets
 
-- [ ] WMI-0687 — Execute TypeScript and JavaScript with Bun, Deno or Node.js.
+- [ ] WMI-0687 — Add Bun and Node.js JavaScript/TypeScript runtimes; Deno TypeScript Actions are already implemented.
 - [ ] WMI-0688 — Execute Python scripts.
 - [ ] WMI-0689 — Execute Go scripts.
 - [ ] WMI-0690 — Execute Rust scripts.
@@ -967,14 +785,12 @@ Sources: [Windmill overview](https://www.windmill.dev/); [Windmill documentation
 - [ ] WMI-0701 — EE: native Microsoft SQL Server and Oracle SQL runtimes.
 - [ ] WMI-0702 — Run Ansible playbooks.
 - [ ] WMI-0703 — Run container images as script workloads.
-- [ ] WMI-0704 — Make REST and GraphQL requests.
 - [ ] WMI-0705 — Run Chromium-based browser automation from scripts.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/getting_started/scripts_quickstart); [Windmill documentation 2](https://www.windmill.dev/llms.txt); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/browser_automation).
 
 ### Script editor, input forms and results
 
-- [ ] WMI-0706 — Browser-based script authoring and editing.
 - [ ] WMI-0707 — Infer runnable parameters from a script's main function.
 - [ ] WMI-0708 — Generate input forms automatically from script and flow schemas.
 - [ ] WMI-0709 — Customize input labels, descriptions, defaults and required fields.
@@ -983,16 +799,15 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/getting_starte
 - [ ] WMI-0712 — Preview and test scripts before deployment.
 - [ ] WMI-0713 — Save drafts separately from deployed scripts.
 - [ ] WMI-0714 — Render results as tables, images, HTML and other rich displays.
-- [ ] WMI-0715 — Reuse workspace scripts as flow steps and app backends.
+- [ ] WMI-0715 — Use scripts as app backends and nested flow components; ordinary Action steps in Procedures already exist.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/script_editor); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/auto_generated_uis); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/rich_display_rendering).
 
 ### Dependencies and shared code
 
-- [ ] WMI-0716 — Infer and install dependencies from supported script imports.
-- [ ] WMI-0717 — Generate dependency lockfiles for deployed script versions.
-- [ ] WMI-0718 — Pin dependency versions for reproducible execution.
-- [ ] WMI-0719 — Cache installed dependencies on workers.
+- [ ] WMI-0716 — Extend automatic dependency resolution beyond existing Deno/npm/jsr imports to the additional supported runtimes.
+- [ ] WMI-0717 — Generate dependency lockfiles with pinned versions for reproducible deployed scripts.
+- [ ] WMI-0719 — Add dependency caching for new worker runtimes; Core already caches Deno imports.
 - [ ] WMI-0720 — Manage shared dependency definitions at workspace level.
 - [ ] WMI-0721 — Import common logic from other workspace scripts.
 - [ ] WMI-0722 — Generate metadata and lockfiles during local development.
@@ -1056,16 +871,13 @@ Sources: [Windmill documentation](https://www.windmill.dev/docs/flows/flow_appro
 
 ### Schedules and polling
 
-- [ ] WMI-0763 — Schedule scripts and flows with cron expressions.
 - [ ] WMI-0764 — Build schedules through a simplified visual interface.
-- [ ] WMI-0765 — Preview upcoming scheduled executions.
 - [ ] WMI-0766 — Configure primary and additional schedules for a runnable.
 - [ ] WMI-0767 — Set distinct arguments for each schedule.
-- [ ] WMI-0768 — Enable or disable individual schedules.
 - [ ] WMI-0769 — Queue one-time execution for a future date.
 - [ ] WMI-0770 — Poll external systems with scheduled trigger scripts.
 - [ ] WMI-0771 — Use validation scripts to dynamically skip scheduled runs.
-- [ ] WMI-0772 — Inspect past and future scheduled jobs.
+- [ ] WMI-0772 — Display a unified future-run timeline alongside existing past execution history.
 - [ ] WMI-0773 — EE: invoke schedule error handlers.
 - [ ] WMI-0774 — Invoke recovery handlers after scheduled failures recover.
 
@@ -1073,8 +885,8 @@ Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/sc
 
 ### Webhooks, HTTP APIs and streaming
 
-- [ ] WMI-0775 — Expose scripts and flows as callable HTTP endpoints.
-- [ ] WMI-0776 — Run webhooks asynchronously and return a job identifier.
+- [ ] WMI-0775 — Expose dedicated script/flow HTTP endpoints beyond the existing generic run API, with endpoint-level policy and input schemas.
+- [ ] WMI-0776 — Accept generic asynchronous webhook-triggered script/flow jobs; existing signed Git/Procedure webhooks already return executions.
 - [ ] WMI-0777 — Run webhooks synchronously and return the result.
 - [ ] WMI-0778 — Authenticate webhook calls with scoped tokens.
 - [ ] WMI-0779 — Define custom HTTP route paths and methods.
@@ -1082,7 +894,7 @@ Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/sc
 - [ ] WMI-0781 — Transform incoming requests with preprocessors.
 - [ ] WMI-0782 — Serve static content through HTTP routes.
 - [ ] WMI-0783 — Stream script output using server-sent events.
-- [ ] WMI-0784 — Stream flow progress and AI agent output to clients.
+- [ ] WMI-0784 — Stream structured flow progress and AI-agent token/tool events; ordinary execution logs already stream.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/webhooks); [Windmill documentation 2](https://www.windmill.dev/docs/triggers/http_routing); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/streaming).
 
@@ -1223,7 +1035,6 @@ Sources: [Windmill documentation](https://www.windmill.dev/platform/datatables).
 - [ ] WMI-0877 — Infer execution dependencies from asset reads and writes.
 - [ ] WMI-0878 — Trigger downstream consumers when assets are produced.
 - [ ] WMI-0879 — Visualize scripts, datasets and lineage as a pipeline graph.
-- [ ] WMI-0880 — Run pipeline steps in supported script languages.
 - [ ] WMI-0881 — Transform datasets with DuckDB.
 - [ ] WMI-0882 — Materialize DuckLake tables with replace, merge or append behavior.
 - [ ] WMI-0883 — Capture materialization snapshots and row counts.
@@ -1274,9 +1085,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/
 - [ ] WMI-0913 — Describe custom resource types with JSON Schema.
 - [ ] WMI-0914 — Reuse integration credentials across scripts, flows and apps.
 - [ ] WMI-0915 — Import resource types and integration scripts from Windmill Hub.
-- [ ] WMI-0916 — Store reusable workspace variables.
-- [ ] WMI-0917 — Store encrypted secret variables.
-- [ ] WMI-0918 — Apply access permissions to variables and resources.
 - [ ] WMI-0919 — Resolve resources and secrets through client libraries.
 - [ ] WMI-0920 — Mask supported secret values in persisted job logs.
 - [ ] WMI-0921 — Configure and rotate workspace encryption keys.
@@ -1292,12 +1100,7 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/
 
 - [ ] WMI-0927 — Manage instance superadmin and devops roles.
 - [ ] WMI-0928 — Manage workspace admin, developer and operator roles.
-- [ ] WMI-0929 — Grant permissions through users and groups.
 - [ ] WMI-0930 — Apply granular folder and item permissions.
-- [ ] WMI-0931 — Separate permission to run an item from permission to edit it.
-- [ ] WMI-0932 — Authenticate users through supported OAuth/SSO providers.
-- [ ] WMI-0933 — Create API tokens with restricted scopes.
-- [ ] WMI-0934 — EE: configure custom OAuth providers.
 - [ ] WMI-0935 — EE: authenticate with SAML.
 - [ ] WMI-0936 — EE: provision users and synchronize groups through SCIM.
 - [ ] WMI-0937 — EE: assign instance roles through instance groups.
@@ -1314,9 +1117,9 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/
 - [ ] WMI-0943 — Inspect differences between versions.
 - [ ] WMI-0944 — Redeploy an earlier version.
 - [ ] WMI-0945 — Track resource value changes with version history.
-- [ ] WMI-0946 — Synchronize workspace items with Git repositories.
+- [ ] WMI-0946 — Extend Git synchronization to scripts, flows, apps and other workspace definitions beyond implemented repositories/Compose/container Resource Syncs.
 - [ ] WMI-0947 — Commit deployed changes back to Git.
-- [ ] WMI-0948 — Deploy repository changes through polling or webhooks.
+- [ ] WMI-0948 — Extend polling and webhook deployment to those additional workspace definitions; Docker/Compose GitOps is implemented.
 - [ ] WMI-0949 — Self-hosted: fork workspaces for isolated development.
 - [ ] WMI-0950 — Review and merge changes from workspace forks.
 - [ ] WMI-0951 — EE: promote selected items through staging and production in the UI.
@@ -1333,7 +1136,7 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/git_s
 - [ ] WMI-0957 — Automatically trigger CI checks on deployment.
 - [ ] WMI-0958 — Inspect CI results before promotion.
 - [ ] WMI-0959 — Self-hosted: pair a development workspace with production.
-- [ ] WMI-0960 — EE: protect production against direct changes.
+- [ ] WMI-0960 — Protect app/script/flow production deployments from direct changes; Docker/Compose Git-only protection is implemented.
 - [ ] WMI-0961 — EE: apply deployment protection rulesets.
 - [ ] WMI-0962 — Review deployment changes before approving promotion.
 - [ ] WMI-0963 — EE: restrict workspace forking.
@@ -1345,16 +1148,13 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/
 
 ### CLI, local development, API and MCP
 
-- [ ] WMI-0967 — Manage workspace items with the Windmill CLI.
+- [ ] WMI-0967 — Extend wmi item-management commands to future scripts/flows/apps rather than introducing another CLI.
 - [ ] WMI-0968 — Pull and push workspace definitions.
-- [ ] WMI-0969 — Run scripts and flows from the command line.
-- [ ] WMI-0970 — Inspect and debug jobs from the CLI.
 - [ ] WMI-0971 — Validate Windmill YAML with CLI linting.
 - [ ] WMI-0972 — Manage environment-specific resource and variable definitions.
 - [ ] WMI-0973 — Develop scripts locally with editor tooling.
 - [ ] WMI-0974 — Use the Windmill VS Code extension.
-- [ ] WMI-0975 — Call the platform through its documented REST/OpenAPI interface.
-- [ ] WMI-0976 — Use TypeScript, Python and Rust client libraries.
+- [ ] WMI-0976 — Add an official Python client; TypeScript and Rust clients already exist at WMI-0281–0282.
 - [ ] WMI-0977 — Expose scripts and flows to external AI clients through MCP.
 - [ ] WMI-0978 — Use MCP to develop and manage workspace items from compatible AI tools.
 
@@ -1362,13 +1162,9 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/cli);
 
 ### Job execution and runtime controls
 
-- [ ] WMI-0979 — Queue and execute jobs independently of browser sessions.
-- [ ] WMI-0980 — Persist job state, arguments, results and logs.
-- [ ] WMI-0981 — Cancel job execution.
+- [ ] WMI-0980 — Persist structured script/flow results and expose safe input inspection beyond existing encrypted job snapshots, state and logs.
 - [ ] WMI-0982 — Route scripts, flows and steps to tagged worker queues.
-- [ ] WMI-0983 — Configure execution timeouts.
-- [ ] WMI-0984 — Expose progress updates from running code.
-- [ ] WMI-0985 — EE: limit concurrent execution.
+- [ ] WMI-0984 — Expose structured application-defined progress events beyond existing streamed execution logs.
 - [ ] WMI-0986 — EE: debounce redundant pending jobs.
 - [ ] WMI-0987 — Self-hosted EE: prioritize workflow steps.
 - [ ] WMI-0988 — EE: restart deployed flows from selected nodes and versions.
@@ -1389,66 +1185,53 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/
 - [ ] WMI-0998 — EE: use agent workers for remote execution.
 - [ ] WMI-0999 — Self-hosted EE: run native Windows workers.
 - [ ] WMI-1000 — EE: execute scripts through configured SSH hosts.
-- [ ] WMI-1001 — Open an interactive shell on worker hosts for debugging.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/worker_groups); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/scaling); [Windmill documentation 3](https://www.windmill.dev/docs/misc/windows_workers); [Windmill documentation 4](https://www.windmill.dev/docs/advanced/ssh_execution).
 
 ### Run history and operational visibility
 
-- [ ] WMI-1002 — Browse queued, running, completed and future jobs.
-- [ ] WMI-1003 — Filter run history by status, runnable and time.
-- [ ] WMI-1004 — Inspect each run's input, output and failure details.
-- [ ] WMI-1005 — View execution logs.
-- [ ] WMI-1006 — Inspect workflow steps and execution timing.
-- [ ] WMI-1007 — Review job duration and memory usage.
+- [ ] WMI-1003 — Add runnable and date-range history filters beyond the existing status/type filters.
+- [ ] WMI-1004 — Inspect structured inputs/results for future workflow runtimes; existing executions already show output and failures.
+- [ ] WMI-1007 — Measure per-run peak memory usage alongside existing job duration.
 - [ ] WMI-1008 — Mark failed runs as resolved.
 - [ ] WMI-1009 — Inspect server and worker service logs in the UI.
 - [ ] WMI-1010 — EE: search job and service-log content.
-- [ ] WMI-1011 — EE: retain run details beyond Community retention limits.
+- [ ] WMI-1011 — Configure run-history retention without upstream edition limits; severity-based log retention is WMI-1102.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/monitor_past_and_future_runs); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/service_logs); [Windmill documentation 3](https://www.windmill.dev/docs/misc/full_text_search).
 
 ### Metrics, tracing, error handling and alerts
 
 - [ ] WMI-1012 — EE: monitor queue delay and worker concurrency.
-- [ ] WMI-1013 — EE: expose Prometheus metrics.
+- [ ] WMI-1013 — Export Prometheus counters/histograms for HTTP requests, job counts/duration, agent connectivity, runtime/process health and backup outcomes; document scrape access controls.
 - [ ] WMI-1014 — EE: trace outbound HTTP requests.
 - [ ] WMI-1015 — EE: export traces and logs through OpenTelemetry.
 - [ ] WMI-1016 — EE: archive service logs in S3.
 - [ ] WMI-1017 — EE: configure workspace-wide error handlers.
-- [ ] WMI-1018 — Send failure notifications through configured Slack, Teams or email integrations.
 - [ ] WMI-1019 — EE: report critical instance and worker failures.
-- [ ] WMI-1020 — EE: send instance events to a configured webhook.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/guides/otel); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/error_handling); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/critical_alerts).
 
 ### Audit, isolation and security controls
 
-- [ ] WMI-1021 — EE: record user and administrative actions in audit logs.
-- [ ] WMI-1022 — EE: filter and inspect audit events.
-- [ ] WMI-1023 — EE: export audit events through service logging.
+- [ ] WMI-1022 — Extend audit filtering with actor, resource, event and time-range filters beyond existing paginated activity history.
 - [ ] WMI-1024 — Isolate script execution with supported process sandboxing.
 - [ ] WMI-1025 — Configure sandbox filesystem and network access.
 - [ ] WMI-1026 — Run workloads inside configured container sandboxes.
-- [ ] WMI-1027 — Keep workers and connected systems within private infrastructure.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/audit_logs); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/security_isolation); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/ai_sandbox).
 
 ### Hosting and infrastructure administration
 
 - [ ] WMI-1028 — Use the managed Windmill Cloud service.
-- [ ] WMI-1029 — Self-host with Docker Compose.
-- [ ] WMI-1030 — Deploy on Kubernetes using Helm.
 - [ ] WMI-1031 — Deploy on AWS container infrastructure such as Fargate.
 - [ ] WMI-1032 — Operate separate server and worker processes.
-- [ ] WMI-1033 — Use PostgreSQL for platform state and the execution queue.
 - [ ] WMI-1034 — Scale server replicas independently of workers.
 - [ ] WMI-1035 — Configure high availability with PostgreSQL replication and failover.
-- [ ] WMI-1036 — Manage instance settings as a superadmin.
+- [ ] WMI-1036 — Add instance-superadmin configuration across workspaces; single-workspace settings already exist.
 - [ ] WMI-1037 — Declare instance and worker configuration as YAML.
 - [ ] WMI-1038 — Apply infrastructure configuration through the CLI.
 - [ ] WMI-1039 — Manage declarative configuration with a Kubernetes operator.
-- [ ] WMI-1040 — Back up platform state through PostgreSQL backup tooling.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/self_host); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/infrastructure_as_code); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/high_availability).
 
@@ -1458,9 +1241,135 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/self_
 - [ ] WMI-1042 — Publish reusable components to Windmill Hub.
 - [ ] WMI-1043 — EE: operate a private Hub for approved internal components.
 - [ ] WMI-1044 — EE: white-label Windmill, subject to the commercial offering.
-- [ ] WMI-1045 — Use the open-source Community edition for self-hosting.
-- [ ] WMI-1046 — License Enterprise capabilities for self-hosted deployments.
-- [ ] WMI-1047 — Obtain Enterprise onboarding and priority support.
+- [ ] WMI-1046 — Evaluate optional commercial onboarding/support offerings; upstream Enterprise licensing is source context, not a WeManageIt feature-paywall requirement.
 - [ ] WMI-1048 — Access Windmill's SOC 2 Type II report through its commercial offering.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_hub); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/private_hub); [Edition comparison](https://www.windmill.dev/pricing).
+
+## Backup and recovery — Arkeep-derived remaining features
+
+Reviewed on 2026-10-08 against Arkeep commit [`e00713f`](https://github.com/arkeep-io/arkeep/tree/e00713feb7b636f2110282196937b8c835d09670). **AK-current** means documented or present in that source snapshot, not implemented or production-verified in WeManageIt. **AK-roadmap** means explicitly planned upstream. **WMI-extension** identifies requirements added for the requested complete backup/CVE solution. See [source coverage and reconciliation](FEATURE-RECONCILIATION.md) for the full mapping, existing capabilities reused, and upstream limitations. All boxes here remain unfinished.
+
+Use WeManageIt's existing agents, authentication, Jobs & Executions, Procedures, schedules, secret store, inventory and API. Extend these modules rather than adding parallel infrastructure. Core database backup, gzip export, local storage, retention/pruning, latest/dated restore, database copy and Procedure steps remain canonical at WMI-0287–0290, WMI-0292–0293 and WMI-0295–0297.
+
+### Backup engine, policies and sources — AK-current
+
+- [ ] WMI-1049 — Integrate a Restic-compatible backup engine with content deduplication, incremental snapshots and client-side repository encryption; allow recovery using the standalone Restic CLI without Core.
+- [ ] WMI-1050 — Manage named backup policies with an assigned agent, multiple sources, enabled state, manual runs and cron schedules; show last/next execution and policy history through the existing scheduler.
+- [ ] WMI-1051 — Select files/directories and discovered Docker volumes as backup sources, resolving current mountpoints at execution time and detecting added/removed volumes without restarting agents.
+- [ ] WMI-1052 — Stream named command-source output directly into backup snapshots, including database dumps, without requiring an intermediate dump file; record each source separately.
+- [ ] WMI-1053 — Configure administrator-only pre/post backup hooks with arguments, deadlines and explicit failure/cleanup semantics for database dumps and application quiescing; redact credentials and isolate internal engine secrets.
+- [ ] WMI-1054 — Apply per-policy exclusion patterns, validate source paths and display exactly which sources are protected or skipped.
+- [ ] WMI-1055 — Attach multiple prioritized destinations to a policy for independent backup copies and 3-2-1 coverage; report partial failure per destination instead of calling the whole policy successful.
+
+### Repository destinations and credentials — AK-current
+
+- [ ] WMI-1056 — Back up to S3-compatible repositories, covering AWS S3, MinIO, Backblaze B2 and Cloudflare R2 with endpoint, bucket, prefix and credential configuration.
+- [ ] WMI-1057 — Back up to SFTP repositories with password or SSH private-key authentication and a bundled client. WeManageIt must additionally verify host keys; upstream currently documents missing host-key verification.
+- [ ] WMI-1058 — Support authenticated Restic REST-server repositories, including append-only destination behavior.
+- [ ] WMI-1059 — Support Rclone destinations and their backend configuration, including Google Drive, OneDrive and Azure Blob, without making each provider a separate scheduler or policy engine.
+- [ ] WMI-1060 — Create/edit/disable repository destinations; test connectivity and distinguish an uninitialized repository from an existing repository that needs its password before accepting a policy.
+- [ ] WMI-1061 — Store repository passwords and backend credentials using the existing encrypted, write-only secret infrastructure; preserve credentials when editing masked fields and validate reuse of shared repositories.
+- [ ] WMI-1062 — Import existing Restic repositories and historical snapshots without requiring their original policy or agent; retain imported provenance and repository-access credentials.
+- [ ] WMI-1063 — Display deduplicated repository size, last measurement, attached-policy count and active maintenance job for each destination.
+- [ ] WMI-1064 — Recognize append-only/WORM/object-lock destinations and prevent incompatible forget/prune operations; this capability flag does not itself provision provider immutability policies.
+- [ ] WMI-1065 — Translate native host paths through explicitly authorized Docker-agent mounts, including Windows drive mappings; detect read-only mounts and unavailable host paths before writes.
+
+### Backup execution and snapshot lifecycle — AK-current
+
+- [ ] WMI-1066 — Add backup, retention, integrity-check and restore execution handlers, exposing per-destination and per-command-source results, snapshot IDs, sizes and actionable failures through existing live job logs/cancellation.
+- [ ] WMI-1067 — Serialize jobs sharing a backup repository, expose waiting/busy reasons and configurable queue deadlines, and safely revalidate policy/destination changes before dispatch.
+- [ ] WMI-1068 — Add explicit opt-in interrupted-backup recovery on agent reconnection, bounded retry attempts and terminal failure reporting; do not change the existing no-replay rule for deployment or restore jobs.
+- [ ] WMI-1069 — Reconcile the snapshot catalog after backups and retention, and support manual/per-destination or periodic all-enabled-destination synchronization; import external snapshots and remove stale catalog records without mutating repository contents.
+- [ ] WMI-1070 — List/filter/paginate snapshots by policy, destination, agent, time and import status; expose snapshot paths, tags, source host, size and originating execution.
+- [ ] WMI-1071 — Remove a snapshot catalog record with explicit confirmation and audit, clearly distinguishing catalog removal from physical repository deletion/pruning (WMI-0293).
+- [ ] WMI-1072 — Retain recoverable snapshot history after deleting a policy, agent or destination; request replacement credentials and another authorized agent when required.
+- [ ] WMI-1073 — Add backup dashboard totals, success/failure trends, transferred-size history, recent jobs and drill-down links alongside existing infrastructure status.
+
+### Integrity, browsing and recovery — AK-current unless marked
+
+- [ ] WMI-1074 — Run repository integrity checks manually or on independent destination schedules, with metadata-only, sampled-data and full-data modes; record the last result, affected packs and repair guidance.
+- [ ] WMI-1075 — Browse snapshot directories and metadata through an online agent with access to the repository, including an alternate agent when the original host is lost.
+- [ ] WMI-1076 — Stream individual files and ZIP directory downloads through Core without staging full copies; authorize short-lived single-use download tickets and enforce snapshot path boundaries.
+- [ ] WMI-1077 — Restore a complete snapshot or selected files/directories to the original location or an explicitly chosen target, on the original or a replacement agent, using reviewed restore jobs.
+- [ ] WMI-1078 — Guard in-place Docker volume restores against running containers and read-only mounts; identify every skipped source and partial result, and document the stop/restore/restart workflow.
+- [ ] WMI-1079 — Provide restore-test workflows using isolated target paths with cleanup and recorded outcomes. Arkeep advertises restore tests; WeManageIt acceptance must prove recovered data is readable rather than treating a restore exit code as sufficient.
+- [ ] WMI-1080 — WMI-extension: validate application-level recovery with database import/startup checks, file integrity/metadata checks and measured recovery time; retain evidence tied to the exact snapshot.
+
+### Coverage and safe change orchestration — AK-roadmap unless marked
+
+- [ ] WMI-1081 — Map host/container/volume backup coverage to active policies, latest successful copies and latest successful verification, clearly showing unprotected or stale resources.
+- [ ] WMI-1082 — Add host uptime and reboot-pending inventory fields; reuse existing OS/kernel, hardware, container/image/digest/port and volume inventory rather than recreating it.
+- [ ] WMI-1083 — Discover Proxmox VM/LXC inventory, status, storage relationships and resource usage through scoped integration credentials.
+- [ ] WMI-1084 — Detect pending OS/package updates and reboot requirements by supported operating system, showing evidence and inventory freshness.
+- [ ] WMI-1085 — Flag risky floating/unversioned image references alongside existing current-versus-registry-digest update detection.
+- [ ] WMI-1086 — Enforce configurable warn/block pre-update backup gates based on exact resource coverage, snapshot age, required destination copies and successful verification; an unverified or unknown backup does not satisfy the gate.
+- [ ] WMI-1087 — Extend existing one-click/automatic Docker updates with application-health checks and bounded rollback to the previous image/configuration; require an explicit data-restore decision when shared data has changed.
+- [ ] WMI-1088 — Orchestrate reviewed OS package updates with maintenance windows, reboot handling and post-update verification through existing jobs and Procedures.
+- [ ] WMI-1089 — Orchestrate Proxmox VM/LXC updates with the same backup gates, approval rules, health verification and recovery reporting.
+- [ ] WMI-1090 — Apply bandwidth limits to backup, restore and repository transfers, with per-agent/policy/destination settings and visible effective limits.
+- [ ] WMI-1091 — Add bring-your-own backup encryption keys with versioned rotation, access restrictions, revocation and recovery procedures; distinguish repository data keys from existing Core credential encryption.
+- [ ] WMI-1092 — WMI-extension informed by Arkeep recovery guidance: provide a tested full-Core disaster-recovery runbook covering PostgreSQL, data/master.key, CA material, credentials, agent reattachment and independent repository recovery, including lost-host/lost-Core drills.
+- [ ] WMI-1093 — WMI-extension: support consistent Proxmox VM/LXC backups and restores, including native backup/snapshot integration and verification; upstream currently lists VM/LXC inventory and updates as roadmap items, not a shipped VM-backup feature.
+- [ ] WMI-1094 — WMI-extension: support Kubernetes workload/PVC and application-aware database recovery with explicit consistency guarantees, namespace/cluster mapping and isolated restore drills; ordinary file copies of live databases are not verified application backups.
+
+### Notifications, operations and platform gaps — AK-current unless marked
+
+Use existing alert-channel items WMI-0213–0217 and WMI-0220–0225, auditing WMI-0226–0227, Prometheus WMI-1013 and deployment WMI-0670–0672; do not add a second copy of those features here.
+
+- [ ] WMI-1095 — Emit backup success/failure and repository-maintenance events through shared notification channels with policy, job, destination and error context.
+- [ ] WMI-1096 — Persist per-user in-app notifications with unread count, mark-read and mark-all-read; the existing monitoring-alert badge alone does not satisfy this inbox.
+- [ ] WMI-1097 — Queue notification delivery with bounded exponential-backoff retries and administrator-visible pending/failed/exhausted outcomes.
+- [ ] WMI-1098 — Integrate Healthchecks.io-compatible hosted/self-hosted ping URLs per policy, including test/start/success/failure/cancellation, run IDs and summaries; handle interrupted-backup recovery without falsely reporting success.
+- [ ] WMI-1099 — Provide backup/CVE-specific webhook payload examples and tested recipes for Slack, Discord, n8n and Zapier through the shared outbound webhook channel.
+- [ ] WMI-1100 — Add rate-limited self-service email password reset for local accounts using configured SMTP and a trusted external base URL, expiring single-use tokens and session invalidation; existing administrator CLI resets remain.
+- [ ] WMI-1101 — Separate process liveness from readiness checks that verify the database and scheduler, exposing actionable health states to container/Kubernetes probes.
+- [ ] WMI-1102 — Configure job-log retention separately for informational and warning/error logs, with scheduled pruning, manual prune and a documented keep-forever option.
+- [ ] WMI-1103 — Package the UI as an installable PWA, preserving existing responsive desktop/mobile layouts and authentication boundaries.
+- [ ] WMI-1104 — Extend backup-agent support beyond existing Linux amd64/arm64 to Windows, macOS, Linux armv7 and supported MIPS variants; package matching backup tools and document platform limits and hardware acceptance.
+- [ ] WMI-1105 — Show server/agent versions and update availability, and document compatible rolling upgrades with pre-upgrade backup and readiness checks.
+- [ ] WMI-1106 — Support optional anonymous deployment telemetry with an explicit user-controlled enable/disable setting and a documented, bounded payload; no backup contents, secrets or vulnerability inventories may be included.
+- [ ] WMI-1107 — Publish backup administration and recovery documentation covering binary/systemd, Docker/Compose and Helm deployments; expose the same operations through the existing API/CLI instead of copying Arkeep's wire protocol.
+- [ ] WMI-1108 — Add backup-specific unit/integration/browser coverage for encrypted repositories, partial multi-destination failures, retention isolation, locks, cancellation, disconnection recovery, tampered/corrupt data and authorized restores; run real-storage/platform acceptance separately.
+
+### Account administration gaps — AK-current
+
+- [ ] WMI-1128 — Add QR-code enrollment and administrator MFA-reset controls to the existing TOTP/recovery-code UI, with recent-authentication checks, session revocation and audit; underlying TOTP and CLI reset already exist.
+- [ ] WMI-1129 — Let users edit a profile display name independently of their immutable login identity; retain existing password-change and identity-provider boundaries.
+
+## CVE discovery, prioritization and mitigation — remaining features
+
+Arkeep's [roadmap](https://github.com/arkeep-io/arkeep/blob/e00713feb7b636f2110282196937b8c835d09670/README.md#roadmap) proposes CVE correlation and AI advice; it does not establish a shipped vulnerability scanner or remediation system. WMI-1109 and WMI-1124 carry that roadmap intent. The other items below are **WMI-extension** requirements for the complete solution requested here. A newer image digest, a successful redeploy, or this repository's CI SAST report is not proof that a managed workload's CVEs are fixed.
+
+### Discovery and evidence
+
+- [ ] WMI-1109 — AK-roadmap: correlate known CVEs with installed host packages and running container-image components, linking affected resources and versions to advisories.
+- [ ] WMI-1110 — Collect versioned OS/package and container-component inventories and generate/import SPDX or CycloneDX SBOMs; key image evidence by immutable digest and platform, not mutable tag alone.
+- [ ] WMI-1111 — Integrate maintained vulnerability scanners through versioned adapters, with on-demand, scheduled, image-build/pull/deploy and inventory-change scans; route execution through existing agents/jobs.
+- [ ] WMI-1112 — Refresh advisory databases with source provenance, timestamps and offline-cache support; display unsupported ecosystems, stale data and scanner errors distinctly from zero findings.
+- [ ] WMI-1113 — Normalize and deduplicate findings by advisory aliases, component/version, artifact identity and affected resource; preserve first/last-seen timestamps, scanner evidence and finding history.
+- [ ] WMI-1114 — Determine affected and fixed versions using ecosystem/distro advisories, including vendor backports; flag uncertainty and false-positive disputes without silently discarding evidence.
+
+### Prioritization and governance
+
+- [ ] WMI-1115 — Prioritize findings using severity/CVSS, known exploitation, EPSS where available, fix availability, workload exposure and asset criticality, with transparent source timestamps and rationale.
+- [ ] WMI-1116 — Provide a vulnerability dashboard with search/filtering by CVE, package, image digest, host, owner, severity, status and overdue remediation; track coverage separately from finding counts.
+- [ ] WMI-1117 — Assign owners, due dates and states for investigation, fix pending, mitigated, accepted risk and verified closure; retain activity history and evidence.
+- [ ] WMI-1118 — Manage scoped, expiring risk acceptances and suppressions with justification, approver and automatic reevaluation when versions/advisories change.
+- [ ] WMI-1119 — Enforce configurable scan/approval gates for builds and deployments, including explicit handling of stale/failed/unsupported scans and audited exceptions; reuse granular RBAC and deployment-governance controls.
+- [ ] WMI-1120 — Generate a reviewed remediation plan linking each finding to available package upgrades, fixed image digests, rebuilds, configuration mitigations or a documented no-fix condition.
+
+### Remediation, recovery and reporting
+
+- [ ] WMI-1121 — Execute approved remediation plans using existing image builds, updates, GitOps, Procedures and new OS update handlers; enforce backup gates, maintenance windows, canary/batch limits and explicit rollback conditions.
+- [ ] WMI-1122 — Support reviewed compensating mitigations when patches are unavailable, such as disabling vulnerable features or restricting network access; record residual risk and expiry instead of marking the CVE fixed.
+- [ ] WMI-1123 — Rescan exact deployed artifacts/packages after remediation and validate workload health before closing findings; reopen findings on recurrence and record before/after evidence, backup IDs and rollback results.
+- [ ] WMI-1124 — AK-roadmap: provide optional AI-generated weekly infrastructure reports, CVE triage, update-risk explanations and draft runbooks grounded in collected evidence; recommendations require review before execution and never receive unrestricted secrets.
+- [ ] WMI-1125 — Export vulnerability, SBOM, backup-coverage and remediation reports through UI/API/CLI and shared notification channels; include evidence freshness, unresolved risk and recovery readiness.
+- [ ] WMI-1126 — Apply resource-level access control, credential redaction, audit attribution and data-retention rules to scan results, SBOMs, mitigation plans, backup catalogs and recovery downloads using the existing security framework.
+- [ ] WMI-1127 — Validate the full discovery-to-remediation lifecycle against known-vulnerable/fixed fixtures, distro backports, stale advisories, false-positive exceptions, denied approvals, failed backup gates and failed rollback; separately verify representative real hosts, registries and workloads.
+
+### Acceptance gates
+
+- [ ] BK-LIVE — Verify encrypted backup/restore against real local, S3-compatible, SFTP, REST and representative Rclone repositories; exercise shared-repository retention, append-only restrictions, damaged packs, lost agents/Core, Windows paths and recoverability from the standalone backup CLI. Record RPO/RTO and application-level restore results.
+- [ ] CVE-LIVE — Validate authorized scans and reviewed mitigation on real host/package and container ecosystems, including changed tags/digests, private registries, updates requiring reboot, restored application data and finding closure after rescanning.
