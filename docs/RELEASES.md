@@ -7,7 +7,7 @@ GitLab CI builds two images and publishes them to the project's container regist
 | `$CI_REGISTRY_IMAGE/server` | Core: the API, web app and background workers. It includes git, Deno (for Actions), and the docker CLI with Compose and Buildx (for stacks and builds). |
 | `$CI_REGISTRY_IMAGE/agent` | The agent for Docker hosts (with the Docker socket mounted, see [Agent setup](AGENT-SETUP.md#docker-container)) and Kubernetes clusters (`deploy/kubernetes-agent.yaml`). It includes the docker CLI with Compose and Buildx, and a shell. |
 
-Both are built for `linux/amd64` and `linux/arm64`. Each release is tagged with its full version, such as `1.4.2`, and also `1.4`, `1` and `latest`. Pin a full version or a major version (`:1`) in production. Run agents at the same version as Core.
+When the registry address includes the default HTTPS port (`registry.example.org:443`), the release job drops `:443` from the image names, because BuildKit cannot match credentials saved under that spelling. Both are built for `linux/amd64` and `linux/arm64`. Each release is tagged with its full version, such as `1.4.2`, and also `1.4`, `1` and `latest`. Pin a full version or a major version (`:1`) in production. Run agents at the same version as Core.
 
 `GET /healthz`, `wmi version` and `wemanageit-agent -version` report the running version. Local builds report `dev`. Branch builds of the binaries report `0.0.0-git.<commit>`.
 
