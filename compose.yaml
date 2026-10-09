@@ -1,11 +1,15 @@
+# WeManageIt Core (server) and its PostgreSQL database. The agent for other
+# Docker hosts is in compose.agent.yaml.
+#
+# The image comes from the project's private GitLab registry, so log in first
+# with a token that has read_registry:
+#   docker login registry.wehostit.org
+# Set WEMANAGEIT_IMAGE to run another tag, or an image built from this
+# directory with `docker build -t wemanageit-server:local .`.
 name: wemanageit
 services:
   app:
-    # Built from this directory by default. To run a released image instead, set
-    # WEMANAGEIT_IMAGE (for example registry.example.org/group/wemanageit/server:1)
-    # and run `docker compose pull` before `docker compose up -d`.
-    image: ${WEMANAGEIT_IMAGE:-wemanageit-server:local}
-    build: .
+    image: ${WEMANAGEIT_IMAGE:-registry.wehostit.org/wehostit_staff/wemanageit/server:1}
     restart: unless-stopped
     ports:
       - "127.0.0.1:8080:8080"

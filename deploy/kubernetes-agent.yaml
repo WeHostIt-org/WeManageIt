@@ -3,9 +3,13 @@
 # its own service account. Before applying:
 #   1. Create an onboarding key under Servers and paste it below.
 #   2. Set your Core HTTPS address and a unique cluster name.
-#   3. Set the image: the agent image from the GitLab release pipeline
-#      ($CI_REGISTRY_IMAGE/agent:<version>, the same version as Core), or one
-#      you built from Dockerfile.agent.
+#   3. The image is the agent from the private GitLab registry; keep it at the
+#      same version as Core. Give the cluster pull access with a deploy token
+#      (read_registry) stored as the wemanageit-registry pull secret:
+#        kubectl -n wemanageit create secret docker-registry wemanageit-registry \
+#          --docker-server=registry.wehostit.org \
+#          --docker-username=<token user> --docker-password=<token>
+#      (create the namespace first, or apply this file once beforehand).
 # For intermittent links, add "-async" and "-checkin=5m" to the arguments.
 apiVersion: v1
 kind: Namespace
@@ -82,6 +86,8 @@ spec:
         app.kubernetes.io/name: wemanageit-agent
     spec:
       serviceAccountName: wemanageit-agent
+      imagePullSecrets:
+        - name: wemanageit-registry
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
@@ -91,7 +97,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: agent
-          image: registry.example.com/wemanageit/agent:1
+          image: registry.wehostit.org/wehostit_staff/wemanageit/agent:1
           args:
             - "-core=https://wmi.example.com"
             - "-name=production-cluster"

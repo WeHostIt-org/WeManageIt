@@ -6,7 +6,11 @@ This repository is the first Docker/Compose milestone, not full Komodo or Portai
 
 ## Start with Docker
 
-Requires Docker Engine and the Docker Compose plugin, or Docker Desktop using Linux containers.
+Requires Docker Engine and the Docker Compose plugin, or Docker Desktop using Linux containers. The images are in the private GitLab registry, so log in first with a token that has `read_registry`:
+
+```sh
+docker login registry.wehostit.org
+```
 
 Linux / macOS:
 
@@ -20,13 +24,13 @@ Windows PowerShell:
 .\scripts\start.ps1
 ```
 
-The script generates a random database password locally and starts the application and PostgreSQL. Open **http://localhost:8080**. Get the first-run setup token from `docker compose logs app`, create your administrator account, then connect `unix:///var/run/docker.sock` in **Environments**. The setup token changes on restart until setup is complete.
+The script generates a random database password locally, pulls the server image and starts the application and PostgreSQL from `compose.yaml`. Open **http://localhost:8080**. Get the first-run setup token from `docker compose logs app`, create your administrator account, then connect `unix:///var/run/docker.sock` in **Environments**. The setup token changes on restart until setup is complete.
 
 The app listens on localhost by default. To share it with other people, use an HTTPS reverse proxy, preserve the original Host header, and set `SECURE_COOKIES=true` in the application service. Publishing ports, mounting storage, and the initial database connection are installation concerns; supported day-to-day settings are in the UI.
 
 ### Released images
 
-GitLab CI publishes versioned server and agent images (`<registry>/<project>/server:<version>` and `…/agent:<version>`, for amd64 and arm64) and a GitLab release with a changelog whenever a change to shipped code reaches the default branch. Versions start at 1.0.0 and follow semantic versioning. To run a released server image with this compose file, set `WEMANAGEIT_IMAGE` and run `docker compose pull app && docker compose up -d`. See [Releases and images](docs/RELEASES.md).
+GitLab CI publishes versioned server and agent images (`<registry>/<project>/server:<version>` and `…/agent:<version>`, for amd64 and arm64) and a GitLab release with a changelog whenever a change to shipped code reaches the default branch. Versions start at 1.0.0 and follow semantic versioning. `compose.yaml` runs Core (`registry.wehostit.org/wehostit_staff/wemanageit/server:1`) with PostgreSQL, and `compose.agent.yaml` runs an agent on another Docker host. To pin another tag, set `WEMANAGEIT_IMAGE` and run `docker compose pull app && docker compose up -d`. See [Releases and images](docs/RELEASES.md).
 
 ## Implemented
 
