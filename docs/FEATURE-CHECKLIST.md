@@ -4,6 +4,31 @@ Completed module checklists appear first. The remaining-features sections contai
 
 Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), [Host management](HOSTS.md), and [Monitoring](MONITORING.md). Git history retains the original comprehensive checklist.
 
+## Script languages and execution targets — implementation complete
+
+Implemented on 2026-10-10. See [ACTIONS.md](ACTIONS.md#runtimes). Actions choose a runtime. Bun, Node.js, Python, Go, Rust, PHP, C#, Java, Ruby, R, Bash, PowerShell, Nushell, DuckDB, Ansible playbooks, Chromium browser automation (Python Playwright) and any container image run in short-lived containers on a chosen Docker server, with pinned default images, a run-scoped API token, arguments, shared-secret environment variables, streamed output and guaranteed cleanup. SQL runs on Core against PostgreSQL, MySQL, Microsoft SQL Server and Oracle, and through the BigQuery and Snowflake APIs, with connections from shared secrets. Dependencies beyond each image, input forms and rich results are in the following sections. Live acceptance is tracked by RT-LIVE.
+
+- [x] WMI-0687 — Add Bun and Node.js JavaScript/TypeScript runtimes; Deno TypeScript Actions are already implemented.
+- [x] WMI-0688 — Execute Python scripts.
+- [x] WMI-0689 — Execute Go scripts.
+- [x] WMI-0690 — Execute Rust scripts.
+- [x] WMI-0691 — Execute PHP scripts.
+- [x] WMI-0692 — Execute C# scripts.
+- [x] WMI-0693 — Execute Java scripts.
+- [x] WMI-0694 — Execute Ruby scripts.
+- [x] WMI-0695 — Execute R scripts.
+- [x] WMI-0696 — Execute Bash scripts.
+- [x] WMI-0697 — Execute PowerShell scripts.
+- [x] WMI-0698 — Execute Nushell scripts.
+- [x] WMI-0699 — Run SQL against PostgreSQL, MySQL, BigQuery and Snowflake.
+- [x] WMI-0700 — Use DuckDB for analytical SQL.
+- [x] WMI-0701 — EE: native Microsoft SQL Server and Oracle SQL runtimes.
+- [x] WMI-0702 — Run Ansible playbooks.
+- [x] WMI-0703 — Run container images as script workloads.
+- [x] WMI-0705 — Run Chromium-based browser automation from scripts.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/getting_started/scripts_quickstart); [Windmill documentation 2](https://www.windmill.dev/llms.txt); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/browser_automation).
+
 ## Automation workspaces and organization — implementation complete
 
 Implemented on 2026-10-10. See [WORKSPACES.md](WORKSPACES.md). Actions, Procedures and Schedules belong to automation workspaces with members, invitations to existing accounts, and roles. Non-administrators get read-only access; creating, editing, running and restoring stay with administrators. Workspaces also have folders with shared owners, a catalog with tags and filters, content search across scripts and definitions, a trash with restore and retention, and live co-editing of Actions. Existing items are in the default workspace and names are unique per workspace. The workspace is the container for every automation kind: scripts, flows, apps, agents and data pipelines join the same catalog, tags, search and trash as their own features are built. This covers stage A of the [Automation workspace design plan](AUTOMATION-DESIGN-PLAN.md) without Development/Production pairing.
@@ -569,6 +594,7 @@ Removing a completed implementation from the backlog does not mark live deployme
 - [ ] MON-LIVE — Compare monitoring readings with top/free/df on real Linux agents under load, and verify collection across agent and Core restarts, threshold alerts and long-term retention/pruning.
 - [ ] HM-LIVE — Verify host details, filesystem browsing/downloads, PCI devices and disks on a real Linux agent with `-host-root /`, systemd `ProtectHome` behaviour, older-agent upgrade messaging and both disable switches.
 - [ ] ACT-LIVE — Verify Actions in the Docker image (Alpine Deno package), behind a TLS reverse proxy with ACTIONS_API_URL, with long-running scripts across Core restarts and cancellation of real workloads.
+- [ ] RT-LIVE — Run every Action runtime's default image on real local-socket, TLS and agent-managed Docker servers (including streamed output through agents, pulls from private registries and cancellation), browser automation against real sites, Ansible against real inventories, and SQL against real MySQL, SQL Server, Oracle, BigQuery and Snowflake.
 - [ ] WH-LIVE — Verify live provider signatures/delivery retries through HTTPS, private repository access, agent-managed stack refresh and real Docker deployment.
 - [ ] API-LIVE — Verify HTTPS/WebSocket proxy upgrades, heartbeat/reconnect, a real external API-key client and live workload completion/cancellation.
 - [ ] RS-LIVE — Apply Resource Sync stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
@@ -888,29 +914,6 @@ These advance WMI-0001–0006 with a WeManageIt-native agent, not the upstream P
 Researched on 2026-10-08 from [Windmill](https://www.windmill.dev/), its [documentation](https://www.windmill.dev/docs) and [edition comparison](https://www.windmill.dev/pricing). Reconciled against WeManageIt's completed modules on 2026-10-08. Existing capabilities and duplicate scopes have been removed or narrowed to their unfinished extensions; retired IDs are recorded in FEATURE-RECONCILIATION.md.
 
 **Edition and maturity key:** `EE` identifies features documented for Enterprise (cloud availability can differ); `Self-hosted` identifies deployment-specific capabilities. Unmarked entries are not a promise of availability in every plan. Community quotas and commercial entitlements vary; consult the linked edition comparison. Alpha, beta and legacy labels reflect the current documentation. Categories cover documented product capabilities rather than every third-party integration, API method or configuration field.
-
-### Script languages and execution targets
-
-- [ ] WMI-0687 — Add Bun and Node.js JavaScript/TypeScript runtimes; Deno TypeScript Actions are already implemented.
-- [ ] WMI-0688 — Execute Python scripts.
-- [ ] WMI-0689 — Execute Go scripts.
-- [ ] WMI-0690 — Execute Rust scripts.
-- [ ] WMI-0691 — Execute PHP scripts.
-- [ ] WMI-0692 — Execute C# scripts.
-- [ ] WMI-0693 — Execute Java scripts.
-- [ ] WMI-0694 — Execute Ruby scripts.
-- [ ] WMI-0695 — Execute R scripts.
-- [ ] WMI-0696 — Execute Bash scripts.
-- [ ] WMI-0697 — Execute PowerShell scripts.
-- [ ] WMI-0698 — Execute Nushell scripts.
-- [ ] WMI-0699 — Run SQL against PostgreSQL, MySQL, BigQuery and Snowflake.
-- [ ] WMI-0700 — Use DuckDB for analytical SQL.
-- [ ] WMI-0701 — EE: native Microsoft SQL Server and Oracle SQL runtimes.
-- [ ] WMI-0702 — Run Ansible playbooks.
-- [ ] WMI-0703 — Run container images as script workloads.
-- [ ] WMI-0705 — Run Chromium-based browser automation from scripts.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/getting_started/scripts_quickstart); [Windmill documentation 2](https://www.windmill.dev/llms.txt); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/browser_automation).
 
 ### Script editor, input forms and results
 
