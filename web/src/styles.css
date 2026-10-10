@@ -3538,3 +3538,34 @@ pre.draft {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+/* Action runtimes: where and how a script runs. */
+.runtime-fields {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.runtime-env {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 12px 14px;
+  margin: 0;
+}
+.runtime-env legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.runtime-env > button {
+  justify-self: start;
+}
+.runtime-env-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.runtime-label {
+  color: var(--muted);
+}

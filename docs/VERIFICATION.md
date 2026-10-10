@@ -640,3 +640,31 @@ Not verified here: real Docker engines and agents (logs, exec and run options on
   - the Rust client compile
   - more than two simultaneous editors, and co-editing through a reverse proxy
   - browser suites that still click sidebar buttons outside the current product area: `backup-policies`, `operations`, `imports`, `moves` and others, broken by the area navigation (!54) rather than this change
+
+## Action runtimes — 2026-10-10
+
+- Complete Go suite (real Deno, Trivy and restic), `go vet`, gofmt, and Linux amd64 and arm64 builds. `TestComposeProcessCancellation` (unchanged module) timed out once while browser tests ran alongside and passed when rerun.
+- `internal/server` `TestActionRuntimes`, against a TLS Docker engine fixture that "runs" containers:
+  - validation of runtimes, servers, images, commands, SQL databases, connections and shared-value bindings
+  - a Python run: entrypoint and command, `/work` files and arguments, a shared secret as an environment variable, the image used without a pull when present, the API reached with the run's token, the token revoked afterwards, and the container labelled and removed
+  - a non-zero exit failing the run
+  - Ansible with an image pull, its inventory and command
+  - the container runtime with an image and `sh -c` command
+  - cancellation during a run, removing the container
+- SQL in the same test:
+  - real PostgreSQL: several statements with rows and affected counts, a parameter, a failing query
+  - BigQuery and Snowflake against local fakes of their APIs, which verify the service-account OAuth assertion and the key-pair JWT (issuer fingerprint and signature)
+  - MySQL, SQL Server and Oracle skipped without real servers
+- Default images: every image and tag resolved in its registry (Docker Hub, GHCR, MCR) on 2026-10-10. Entrypoints and paths were read from the image configs: DuckDB's binary is `/duckdb`, and PowerShell images name `pwsh-preview`, so the command uses whichever exists.
+- Browser:
+  - `action-runtimes.mjs`: choosing runtimes swaps templates and highlighting, with no TypeScript errors on other languages; container settings save and reload; Ansible and container fields; a real SQL run against PostgreSQL; the phone layout
+  - `actions.mjs` (real Deno), `automation-workspaces.mjs`, `procedures.mjs` and `schedules.mjs`
+  - Screenshots reviewed.
+- OpenAPI regenerated and validated (297 operations); TypeScript client tests, prettier and theme checks pass.
+- Not verified here:
+  - running the default images in real containers. Docker Desktop's WSL backend on this machine stopped responding during testing, and restarting it needs administrator rights.
+  - MySQL, SQL Server and Oracle against real servers, and the real BigQuery and Snowflake services
+  - agent-managed servers streaming container output
+  - `-race`, the container images, and the Rust client compile
+
+  These are tracked as RT-LIVE.

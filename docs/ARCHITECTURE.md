@@ -135,6 +135,16 @@ Remediation is the third schema version (`remediation.go`, `reports.go`, `ai.go`
 - **Access:** `scopeOf` reads a user's servers from the policy, and `artifactClause` limits queries to SBOMs linked to them.
 - **Retention:** `prune` deletes old rows at most daily, from the watcher.
 
+## Action runtimes
+
+`internal/modules/actions/runtimes.go` lists the runtimes: Deno, SQL, and container runtimes with an image, a script file name and a command. Actions store `runtime` and `settings` (JSONB), and runs snapshot both. `execute` dispatches each run:
+
+- **Deno:** unchanged, on Core.
+- **SQL** (`sql.go`): on Core. pgx (the simple protocol for several statements), `database/sql` with the pure-Go MySQL, SQL Server and Oracle drivers, BigQuery's `jobs.query` REST API with service-account OAuth, and Snowflake's SQL API with a key-pair JWT signed by go-jose.
+- **Containers** (`container.go`): through `containers.Engine`, built by a hook the server wires to any Docker environment, including agents. Images are pulled through the containers module's `Pull`, so registry credentials apply. A run creates a container with the runtime's entrypoint, copies a tar of `/work` into it, starts it, streams the multiplexed logs into the job output, reads the exit status from `/wait`, and always removes the container.
+
+The run token and the shared-value bindings are resolved when the run starts.
+
 ## Automation workspaces
 
 `internal/modules/workspaces` adds `workspaces`, `workspace_members`, `workspace_invitations`, `workspace_folders` and `workspace_trash`. The default workspace has a fixed ID (`DefaultID`).

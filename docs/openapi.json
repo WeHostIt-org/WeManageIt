@@ -141,8 +141,48 @@
           "name": {
             "type": "string"
           },
+          "runtime": {
+            "type": "string"
+          },
           "script": {
             "type": "string"
+          },
+          "settings": {
+            "additionalProperties": false,
+            "properties": {
+              "command": {
+                "type": "string"
+              },
+              "connection": {
+                "type": "string"
+              },
+              "dialect": {
+                "type": "string"
+              },
+              "env": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "environmentId": {
+                "type": "string"
+              },
+              "image": {
+                "type": "string"
+              },
+              "inventory": {
+                "type": "string"
+              }
+            },
+            "type": "object"
           },
           "updatedAt": {
             "format": "date-time",
@@ -180,8 +220,48 @@
           "name": {
             "type": "string"
           },
+          "runtime": {
+            "type": "string"
+          },
           "script": {
             "type": "string"
+          },
+          "settings": {
+            "additionalProperties": false,
+            "properties": {
+              "command": {
+                "type": "string"
+              },
+              "connection": {
+                "type": "string"
+              },
+              "dialect": {
+                "type": "string"
+              },
+              "env": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "environmentId": {
+                "type": "string"
+              },
+              "image": {
+                "type": "string"
+              },
+              "inventory": {
+                "type": "string"
+              }
+            },
+            "type": "object"
           },
           "version": {
             "type": "integer"
@@ -278,6 +358,69 @@
           },
           "denoVersion": {
             "type": "string"
+          },
+          "dialects": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "runtimes": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "command": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "file": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "image": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "language": {
+                      "type": "string"
+                    },
+                    "template": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object"
@@ -353,6 +496,9 @@
             ]
           },
           "name": {
+            "type": "string"
+          },
+          "runtime": {
             "type": "string"
           },
           "updatedAt": {

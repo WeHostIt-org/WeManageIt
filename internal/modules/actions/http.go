@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -12,6 +14,7 @@ import (
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 )
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -37,7 +40,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT a.id,a.workspace_id,a.folder_id,a.name,a.description,a.version,a.updated_at,a.updated_by,
+	rows, err := m.DB.Query(r.Context(), `SELECT a.id,a.workspace_id,a.folder_id,a.runtime,a.name,a.description,a.version,a.updated_at,a.updated_by,
  j.id,j.state,j.actor,j.cancel_requested,j.created_at,j.started_at,j.finished_at
 FROM actions a LEFT JOIN LATERAL (SELECT `+runColumns+` FROM jobs WHERE kind='action.run' AND resource='action:'||a.id ORDER BY sequence DESC LIMIT 1) j ON true
 WHERE $1='' OR a.workspace_id::text=$1 ORDER BY a.name`, r.URL.Query().Get("workspace"))
@@ -53,7 +56,7 @@ WHERE $1='' OR a.workspace_id::text=$1 ORDER BY a.name`, r.URL.Query().Get("work
 		var cancel *bool
 		var created *time.Time
 		var run Run
-		if err = rows.Scan(&s.ID, &s.WorkspaceID, &s.FolderID, &s.Name, &s.Description, &s.Version, &s.UpdatedAt, &s.UpdatedBy, &id, &state, &actor, &cancel, &created, &run.StartedAt, &run.FinishedAt); err != nil {
+		if err = rows.Scan(&s.ID, &s.WorkspaceID, &s.FolderID, &s.Runtime, &s.Name, &s.Description, &s.Version, &s.UpdatedAt, &s.UpdatedBy, &id, &state, &actor, &cancel, &created, &run.StartedAt, &run.FinishedAt); err != nil {
 			platform.Error(w, 500, "Could not read Actions")
 			return
 		}
@@ -70,7 +73,7 @@ func (m *Module) load(r *http.Request, id string) (Action, error) {
 	var a Action
 	var script string
 	var arguments []byte
-	err := m.DB.QueryRow(r.Context(), `SELECT id,workspace_id,folder_id,name,description,version,updated_at,updated_by,script,arguments FROM actions WHERE id::text=$1`, id).Scan(&a.ID, &a.WorkspaceID, &a.FolderID, &a.Name, &a.Description, &a.Version, &a.UpdatedAt, &a.UpdatedBy, &script, &arguments)
+	err := m.DB.QueryRow(r.Context(), `SELECT id,workspace_id,folder_id,runtime,settings,name,description,version,updated_at,updated_by,script,arguments FROM actions WHERE id::text=$1`, id).Scan(&a.ID, &a.WorkspaceID, &a.FolderID, &a.Runtime, &a.Settings, &a.Name, &a.Description, &a.Version, &a.UpdatedAt, &a.UpdatedBy, &script, &arguments)
 	if err != nil {
 		return a, err
 	}
@@ -91,6 +94,56 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.JSON(w, 200, a)
+}
+
+var imageRef = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._/:@-]{0,511}$`)
+
+// validateRuntime checks a runtime's settings and drops those it ignores.
+func (m *Module) validateRuntime(r *http.Request, in *Input) error {
+	if in.Runtime == "" {
+		in.Runtime = "deno"
+	}
+	rt, ok := RuntimeByID(in.Runtime)
+	if !ok {
+		return errors.New("Unknown runtime")
+	}
+	s := in.Settings
+	s.normalize()
+	switch rt.Kind {
+	case "deno":
+		in.Settings = Settings{}
+		return nil
+	case "sql":
+		in.Settings = Settings{Connection: s.Connection, Dialect: s.Dialect}
+		if !slices.Contains(Dialects, s.Dialect) {
+			return errors.New("Choose the SQL database: " + strings.Join(Dialects, ", "))
+		}
+		var exists bool
+		if err := sharedvalues.Validate(map[string]string{"CONNECTION": s.Connection}); err != nil || m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM stack_values WHERE name=$1)`, s.Connection).Scan(&exists) != nil || !exists {
+			return errors.New("Choose an existing shared secret with the connection")
+		}
+		return nil
+	}
+	in.Settings = Settings{EnvironmentID: s.EnvironmentID, Image: s.Image, Env: s.Env}
+	if rt.ID == "container" {
+		in.Settings.Command = s.Command
+	}
+	if rt.ID == "ansible" {
+		in.Settings.Inventory = s.Inventory
+	}
+	var docker bool
+	if m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM environments WHERE id::text=$1 AND kind<>'kubernetes')`, s.EnvironmentID).Scan(&docker) != nil || !docker {
+		return errors.New("Choose the Docker server this Action runs on")
+	}
+	switch {
+	case s.Image != "" && !imageRef.MatchString(s.Image):
+		return errors.New("Use a valid image reference")
+	case rt.ID == "container" && s.Image == "":
+		return errors.New("Choose the image to run")
+	case len(s.Command) > 4096 || len(s.Inventory) > 64<<10:
+		return errors.New("Keep the command under 4 KiB and the inventory under 64 KiB")
+	}
+	return sharedvalues.Validate(s.Env)
 }
 
 func validate(in *Input) (string, error) {
@@ -122,10 +175,14 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	arguments, err := validate(&in)
+	if err == nil {
+		err = m.validateRuntime(r, &in)
+	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	settings, _ := json.Marshal(in.Settings)
 	user := platform.CurrentUser(r).Username
 	id := r.PathValue("id")
 	script := m.Vault.Seal(in.Script)
@@ -137,10 +194,10 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		id = platform.ID()
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO actions(id,workspace_id,name,description,script,arguments,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7)`, id, in.WorkspaceID, in.Name, in.Description, script, arguments, user)
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO actions(id,workspace_id,runtime,settings,name,description,script,arguments,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, id, in.WorkspaceID, in.Runtime, settings, in.Name, in.Description, script, arguments, user)
 	} else {
 		var tag interface{ RowsAffected() int64 }
-		tag, err = m.DB.Exec(r.Context(), `UPDATE actions SET name=$2,description=$3,script=$4,arguments=$5,version=version+1,updated_at=now(),updated_by=$6 WHERE id::text=$1 AND version=$7`, id, in.Name, in.Description, script, arguments, user, in.Version)
+		tag, err = m.DB.Exec(r.Context(), `UPDATE actions SET name=$2,description=$3,script=$4,arguments=$5,runtime=$8,settings=$9,version=version+1,updated_at=now(),updated_by=$6 WHERE id::text=$1 AND version=$7`, id, in.Name, in.Description, script, arguments, user, in.Version, in.Runtime, settings)
 		if err == nil && tag.RowsAffected() == 0 {
 			if _, missing := m.load(r, id); missing != nil {
 				platform.Error(w, 404, "Action not found")
@@ -245,7 +302,7 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := platform.CurrentUser(r)
-	j, err := m.Jobs.Enqueue(r.Context(), u, "action.run", "action:"+a.ID, "Action: "+a.Name, payload{ActionID: a.ID, Name: a.Name, Script: a.Script, Arguments: merged, UserID: u.ID})
+	j, err := m.Jobs.Enqueue(r.Context(), u, "action.run", "action:"+a.ID, "Action: "+a.Name, payload{ActionID: a.ID, Name: a.Name, Runtime: a.Runtime, Settings: a.Settings, Script: a.Script, Arguments: merged, UserID: u.ID})
 	jobs.Accepted(w, j, err)
 }
 
@@ -276,5 +333,5 @@ func (m *Module) runtime(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	declarations, _ := m.Client()
-	platform.JSON(w, 200, Runtime{Declarations: declarations, DenoVersion: m.DenoVersion()})
+	platform.JSON(w, 200, RuntimeInfo{Declarations: declarations, DenoVersion: m.DenoVersion(), Runtimes: Runtimes, Dialects: Dialects})
 }

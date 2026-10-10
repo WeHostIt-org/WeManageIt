@@ -887,6 +887,7 @@ export default function App() {
               workspace={workspaceId || undefined}
               username={user.username}
               initial={openAction}
+              servers={docker}
             />
           )}
           {page === "Registries" && admin && (

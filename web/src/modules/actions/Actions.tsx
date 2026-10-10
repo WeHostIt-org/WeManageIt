@@ -11,6 +11,12 @@ import {
 } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
 import type { CollabStatus, Peer } from "./collaborate";
+import {
+  RuntimeFields,
+  type RuntimeOption,
+  type RuntimeSettings,
+} from "./RuntimeFields";
+import type { Environment } from "../../lib/api";
 
 const CodeEditor = lazy(() => import("./CodeEditor"));
 
@@ -25,6 +31,7 @@ type Run = {
 };
 type Summary = {
   id: string;
+  runtime: string;
   name: string;
   description: string;
   version: number;
@@ -33,12 +40,15 @@ type Summary = {
   lastRun: Run | null;
 };
 type Action = Omit<Summary, "lastRun"> & {
+  settings: RuntimeSettings;
   script: string;
   arguments: Record<string, unknown>;
 };
 type Draft = {
   id?: string;
   version: number;
+  runtime: string;
+  settings: RuntimeSettings;
   name: string;
   description: string;
   script: string;
@@ -57,6 +67,8 @@ console.log("target", args.target ?? "none");
 `;
 const blank: Draft = {
   version: 0,
+  runtime: "deno",
+  settings: {},
   name: "",
   description: "",
   script: template,
@@ -83,10 +95,13 @@ export default function Actions({
   workspace,
   username,
   initial,
+  servers = [],
 }: {
   workspace?: string;
   username?: string;
   initial?: string;
+  // Docker servers that container runtimes can run on.
+  servers?: Environment[];
 }) {
   const [actions, setActions] = useState<Summary[]>([]),
     [draft, setDraft] = useState<Draft | null>(null),
@@ -94,7 +109,10 @@ export default function Actions({
     [runtime, setRuntime] = useState<{
       declarations: string;
       denoVersion: string;
+      runtimes: RuntimeOption[];
+      dialects: string[];
     } | null>(null),
+    [secrets, setSecrets] = useState<string[]>([]),
     [error, setError] = useState(""),
     [saved, setSaved] = useState(""),
     [busy, setBusy] = useState(false),
@@ -116,6 +134,10 @@ export default function Actions({
       setActions(list);
       setRuntime(rt);
       setError("");
+      // Shared configuration names, for connections and bindings.
+      api<{ name: string }[]>("/stack-values")
+        .then((v) => setSecrets(v.map((x) => x.name)))
+        .catch(() => setSecrets([]));
     } catch (e) {
       setError(message(e));
     }
@@ -153,6 +175,8 @@ export default function Actions({
         description: a.description,
         script: a.script,
         arguments: JSON.stringify(a.arguments, null, 2),
+        runtime: a.runtime || "deno",
+        settings: a.settings ?? {},
       });
     } catch (e) {
       setError(message(e));
@@ -171,6 +195,8 @@ export default function Actions({
         arguments: parseArguments(draft.arguments),
         version: draft.version,
         workspaceId: workspace,
+        runtime: draft.runtime,
+        settings: draft.settings,
       };
       const a = await api<Action>(
         draft.id ? "/actions/" + draft.id : "/actions",
@@ -273,6 +299,10 @@ export default function Actions({
             >
               <strong>{a.name}</strong>
               <small>{a.description || "No description"}</small>
+              <small className="runtime-label">
+                {runtime?.runtimes.find((r) => r.id === (a.runtime || "deno"))
+                  ?.label ?? a.runtime}
+              </small>
               {a.lastRun && (
                 <Badge tone={tone(a.lastRun.state)}>{a.lastRun.state}</Badge>
               )}
@@ -305,6 +335,41 @@ export default function Actions({
                 />
               </Field>
             </div>
+            {runtime && (
+              <RuntimeFields
+                runtime={draft.runtime}
+                runtimes={runtime.runtimes}
+                dialects={runtime.dialects}
+                settings={draft.settings}
+                servers={servers}
+                secrets={secrets}
+                onRuntime={(id) =>
+                  setDraft((d) => {
+                    if (!d) return d;
+                    const from = runtime.runtimes.find(
+                        (r) => r.id === d.runtime,
+                      ),
+                      to = runtime.runtimes.find((r) => r.id === id);
+                    // Swap in the new template unless the script was edited.
+                    const untouched =
+                      d.script ===
+                      (from?.id === "deno" ? template : from?.template);
+                    return {
+                      ...d,
+                      runtime: id,
+                      script: untouched
+                        ? to?.id === "deno"
+                          ? template
+                          : to?.template || ""
+                        : d.script,
+                    };
+                  })
+                }
+                onSettings={(settings) =>
+                  setDraft((d) => (d ? { ...d, settings } : d))
+                }
+              />
+            )}
             {draft.id && live && (
               <p className="collab-status" role="status">
                 {live === "connecting" && "Joining live editing…"}
@@ -330,10 +395,16 @@ export default function Actions({
             )}
             <div className="actions-script-label">
               <span id="script-label">Script</span>
-              <small>
-                <TerminalSquare size={14} /> Type <code>wmi.</code> for API
-                operations with inline documentation.
-              </small>
+              {draft.runtime === "deno" ? (
+                <small>
+                  <TerminalSquare size={14} /> Type <code>wmi.</code> for API
+                  operations with inline documentation.
+                </small>
+              ) : (
+                <small>
+                  WMI_API_URL, WMI_TOKEN and WMI_ARGS are set for the run.
+                </small>
+              )}
             </div>
             <Suspense
               fallback={
@@ -346,6 +417,10 @@ export default function Actions({
                   label="Action script"
                   value={draft.script}
                   declarations={runtime.declarations}
+                  language={
+                    runtime.runtimes.find((r) => r.id === draft.runtime)
+                      ?.language ?? "typescript"
+                  }
                   onChange={(script) =>
                     setDraft((d) => (d ? { ...d, script } : d))
                   }
@@ -405,7 +480,9 @@ export default function Actions({
               </button>
               <button
                 type="button"
-                disabled={busy || !runtime?.denoVersion}
+                disabled={
+                  busy || (draft.runtime === "deno" && !runtime?.denoVersion)
+                }
                 onClick={async () => {
                   const a = await save();
                   if (a) setRunDialog(true);
@@ -478,8 +555,13 @@ export default function Actions({
               />
             </Field>
             <p className="muted small">
-              Actions run with your administrator permissions. Commands run on
-              Core. Cancel from the run log at any time.
+              Actions run with your administrator permissions.{" "}
+              {draft.runtime === "deno"
+                ? "Commands run on Core."
+                : draft.runtime === "sql"
+                  ? "The SQL runs on Core against the connection's database."
+                  : "A container runs on the chosen server and is removed afterwards."}{" "}
+              Cancel from the run log at any time.
             </p>
             <div className="form-actions">
               <button type="button" onClick={() => setRunDialog(false)}>

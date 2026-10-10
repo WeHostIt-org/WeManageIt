@@ -20,9 +20,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 )
 
 const (
@@ -48,6 +50,10 @@ type Module struct {
 	// Trash snapshots an item into its workspace's trash before it is
 	// deleted; nil deletes outright.
 	Trash func(ctx context.Context, tx pgx.Tx, kind, id, actor string) error
+	// Engine connects to a Docker server and Pull pulls an image onto it
+	// with matching registry credentials, for container runtimes.
+	Engine func(ctx context.Context, environmentID string) (*containers.Engine, error)
+	Pull   func(ctx context.Context, environmentID, image string, out io.Writer) error
 
 	versionOnce sync.Once
 	version     string
@@ -66,6 +72,7 @@ type Summary struct {
 	ID          string    `json:"id"`
 	WorkspaceID string    `json:"workspaceId"`
 	FolderID    *string   `json:"folderId"`
+	Runtime     string    `json:"runtime"`
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
 	Version     int       `json:"version"`
@@ -77,6 +84,8 @@ type Action struct {
 	ID          string         `json:"id"`
 	WorkspaceID string         `json:"workspaceId"`
 	FolderID    *string        `json:"folderId"`
+	Runtime     string         `json:"runtime"`
+	Settings    Settings       `json:"settings"`
 	Name        string         `json:"name"`
 	Description string         `json:"description"`
 	Version     int            `json:"version"`
@@ -88,7 +97,10 @@ type Action struct {
 type Input struct {
 	// WorkspaceID places a new Action; the default workspace when empty.
 	// Moving an existing one goes through the workspace API.
-	WorkspaceID string         `json:"workspaceId"`
+	WorkspaceID string `json:"workspaceId"`
+	// Runtime is deno (the default), sql, or a container runtime.
+	Runtime     string         `json:"runtime"`
+	Settings    Settings       `json:"settings"`
 	Name        string         `json:"name"`
 	Description string         `json:"description"`
 	Script      string         `json:"script"`
@@ -99,16 +111,25 @@ type RunInput struct {
 	Version   int            `json:"version"`
 	Arguments map[string]any `json:"arguments"`
 }
-type Runtime struct {
-	Declarations string `json:"declarations"`
-	DenoVersion  string `json:"denoVersion"`
+
+// RuntimeInfo is what the editor needs: the Deno declarations and version,
+// and the runtimes and SQL databases Actions can use.
+type RuntimeInfo struct {
+	Declarations string    `json:"declarations"`
+	DenoVersion  string    `json:"denoVersion"`
+	Runtimes     []Runtime `json:"runtimes"`
+	Dialects     []string  `json:"dialects"`
 }
 type payload struct {
 	ActionID  string         `json:"actionId"`
 	Name      string         `json:"name"`
+	Runtime   string         `json:"runtime,omitempty"`
+	Settings  Settings       `json:"settings"`
 	Script    string         `json:"script"`
 	Arguments map[string]any `json:"arguments"`
 	UserID    string         `json:"userId"`
+	// Job is set when the run starts.
+	Job string `json:"-"`
 }
 
 const schema = `
@@ -119,6 +140,8 @@ CREATE TABLE IF NOT EXISTS actions (
 );
 ALTER TABLE actions ADD COLUMN IF NOT EXISTS workspace_id uuid NOT NULL DEFAULT '` + workspaces.DefaultID + `',
  ADD COLUMN IF NOT EXISTS folder_id uuid;
+ALTER TABLE actions ADD COLUMN IF NOT EXISTS runtime text NOT NULL DEFAULT 'deno',
+ ADD COLUMN IF NOT EXISTS settings jsonb NOT NULL DEFAULT '{}';
 CREATE TABLE IF NOT EXISTS action_tokens (
  job_id uuid PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE, digest text NOT NULL UNIQUE,
  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at timestamptz NOT NULL
@@ -156,6 +179,39 @@ WHERE t.digest=$1 AND t.expires_at>now() AND j.state='running' AND NOT j.cancel_
 	return u, err == nil
 }
 
+// credentials issues the run's API token, valid only while the run lasts;
+// done revokes it.
+func (m *Module) credentials(ctx context.Context, p payload) (string, func(), error) {
+	token := make([]byte, 32)
+	if _, err := rand.Read(token); err != nil {
+		return "", nil, err
+	}
+	secret := "wmia_" + hex.EncodeToString(token)
+	expires := time.Now().Add(2 * time.Hour)
+	if d, ok := ctx.Deadline(); ok {
+		expires = d
+	}
+	if _, err := m.DB.Exec(ctx, `INSERT INTO action_tokens VALUES($1,$2,$3,$4)`, p.Job, digest(secret), p.UserID, expires); err != nil {
+		return "", nil, errors.New("Could not issue Action credentials")
+	}
+	return secret, func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, _ = m.DB.Exec(cleanup, `DELETE FROM action_tokens WHERE job_id=$1`, p.Job)
+	}, nil
+}
+
+// publicURL is the address containers call the API at: the public URL from
+// the authentication settings, or Core's own address.
+func (m *Module) publicURL(ctx context.Context) string {
+	var public string
+	_ = m.DB.QueryRow(ctx, `SELECT public_url FROM auth_settings`).Scan(&public)
+	if public = strings.TrimRight(strings.TrimSpace(public), "/"); public != "" {
+		return public
+	}
+	return strings.TrimRight(m.APIBase, "/")
+}
+
 // DenoVersion reports the configured Deno, or "" when it cannot be started.
 func (m *Module) DenoVersion() string {
 	m.versionOnce.Do(func() {
@@ -176,6 +232,35 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return errors.New("Invalid Action payload")
 	}
+	p.Job = jobs.Current(ctx)
+	rt, ok := RuntimeByID(p.Runtime)
+	if p.Runtime == "" {
+		rt, ok = Runtimes[0], true
+	}
+	if !ok {
+		return errors.New("Unknown Action runtime " + p.Runtime)
+	}
+	switch rt.Kind {
+	case "sql":
+		return m.runSQL(ctx, p, out)
+	case "container":
+		token, done, err := m.credentials(ctx, p)
+		if err != nil {
+			return err
+		}
+		defer done()
+		env, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, p.Settings.Env)
+		if err != nil {
+			return err
+		}
+		args, _ := json.Marshal(p.Arguments)
+		vars := []string{"WMI_API_URL=" + m.publicURL(ctx), "WMI_TOKEN=" + token, "WMI_ARGS=" + string(args)}
+		for k, v := range env {
+			vars = append(vars, k+"="+v)
+		}
+		fmt.Fprintf(out, "Running Action %q with %s\n", p.Name, rt.Label)
+		return m.runContainer(ctx, rt, p, vars, out)
+	}
 	deno, err := exec.LookPath(m.Deno)
 	if err != nil {
 		return errors.New("Deno is not installed on Core. Install Deno 2 or set DENO_BIN.")
@@ -192,24 +277,11 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 			return err
 		}
 	}
-	token := make([]byte, 32)
-	if _, err = rand.Read(token); err != nil {
+	secret, done, err := m.credentials(ctx, p)
+	if err != nil {
 		return err
 	}
-	secret := "wmia_" + hex.EncodeToString(token)
-	expires := time.Now().Add(2 * time.Hour)
-	if d, ok := ctx.Deadline(); ok {
-		expires = d
-	}
-	job := jobs.Current(ctx)
-	if _, err = m.DB.Exec(ctx, `INSERT INTO action_tokens VALUES($1,$2,$3,$4)`, job, digest(secret), p.UserID, expires); err != nil {
-		return errors.New("Could not issue Action credentials")
-	}
-	defer func() {
-		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_, _ = m.DB.Exec(cleanup, `DELETE FROM action_tokens WHERE job_id=$1`, job)
-	}()
+	defer done()
 	args, _ := json.Marshal(p.Arguments)
 	if err = os.MkdirAll(m.DenoDir, 0700); err != nil {
 		return err

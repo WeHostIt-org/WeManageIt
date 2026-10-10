@@ -362,6 +362,15 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	if err != nil {
 		return nil, err
 	}
+	// Container runtimes run on Docker servers with registry credentials.
+	actionModule.Engine = func(ctx context.Context, id string) (*containers.Engine, error) {
+		e, credentials, err := env.Get(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		return containers.NewEngine(ctx, e, credentials, env.AgentTransport)
+	}
+	actionModule.Pull = containerModule.Pull
 	actionModule.Register(private)
 	a.RunTokens = actionModule.VerifyToken
 	resourceModule, err := resources.New(migrationCtx, db)

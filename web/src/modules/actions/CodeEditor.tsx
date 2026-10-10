@@ -4,6 +4,19 @@ import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 import "monaco-editor/esm/vs/editor/editor.all";
 import "monaco-editor/esm/vs/language/typescript/monaco.contribution";
 import "monaco-editor/esm/vs/basic-languages/typescript/typescript.contribution";
+// Highlighting for the other Action runtimes.
+import "monaco-editor/esm/vs/basic-languages/python/python.contribution";
+import "monaco-editor/esm/vs/basic-languages/go/go.contribution";
+import "monaco-editor/esm/vs/basic-languages/rust/rust.contribution";
+import "monaco-editor/esm/vs/basic-languages/php/php.contribution";
+import "monaco-editor/esm/vs/basic-languages/csharp/csharp.contribution";
+import "monaco-editor/esm/vs/basic-languages/java/java.contribution";
+import "monaco-editor/esm/vs/basic-languages/ruby/ruby.contribution";
+import "monaco-editor/esm/vs/basic-languages/r/r.contribution";
+import "monaco-editor/esm/vs/basic-languages/shell/shell.contribution";
+import "monaco-editor/esm/vs/basic-languages/powershell/powershell.contribution";
+import "monaco-editor/esm/vs/basic-languages/sql/sql.contribution";
+import "monaco-editor/esm/vs/basic-languages/yaml/yaml.contribution";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import TypeScriptWorker from "monaco-editor/esm/vs/language/typescript/ts.worker?worker";
 import { collaborate, type CollabEvents } from "./collaborate";
@@ -39,11 +52,14 @@ export default function CodeEditor({
   declarations,
   label,
   collaboration,
+  language = "typescript",
 }: {
   value: string;
   onChange: (value: string) => void;
   declarations: string;
   label: string;
+  // Monaco's language ID for highlighting.
+  language?: string;
   // Co-edits a saved Action with everyone else who has it open.
   collaboration?: { actionId: string } & CollabEvents;
 }) {
@@ -65,7 +81,7 @@ export default function CodeEditor({
     if (!host.current) return;
     const model = monaco.editor.createModel(
       value,
-      "typescript",
+      language,
       monaco.Uri.parse("file:///action-" + Date.now() + ".ts"),
     );
     const instance = monaco.editor.create(host.current, {
@@ -90,6 +106,27 @@ export default function CodeEditor({
       editor.current = null;
     };
   }, []);
+  // The language changes before the script does, so a new runtime's template
+  // is never checked as TypeScript. Checks already in flight can still
+  // report afterwards; their markers are dropped for other languages.
+  useEffect(() => {
+    const model = editor.current?.getModel();
+    if (!model) return;
+    monaco.editor.setModelLanguage(model, language);
+    if (language === "typescript") return;
+    monaco.editor.setModelMarkers(model, "typescript", []);
+    const watch = monaco.editor.onDidChangeMarkers((uris) => {
+      if (
+        uris.some((u) => u.toString() === model.uri.toString()) &&
+        monaco.editor.getModelMarkers({
+          owner: "typescript",
+          resource: model.uri,
+        }).length
+      )
+        monaco.editor.setModelMarkers(model, "typescript", []);
+    });
+    return () => watch.dispose();
+  }, [language]);
   // While co-editing, the shared document drives the editor; pushing the
   // form value back could undo someone else's edit.
   useEffect(() => {

@@ -1,0 +1,225 @@
+package actions
+
+import (
+	"slices"
+	"strings"
+)
+
+// Runtime describes how an Action's script runs. Deno runs on Core; SQL
+// runs on Core through database drivers; every other runtime starts a
+// short-lived container from an image on a Docker server the Action names.
+type Runtime struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	// Kind is deno, container or sql.
+	Kind string `json:"kind"`
+	// Image is the default image for container runtimes.
+	Image string `json:"image,omitempty"`
+	// File is the script's name under /work.
+	File string `json:"file,omitempty"`
+	// Command runs the script; the first element replaces the image's
+	// entrypoint. Empty keeps the image's own (the container runtime).
+	Command []string `json:"command,omitempty"`
+	// Language is the editor's syntax highlighting.
+	Language string `json:"language"`
+	Template string `json:"template"`
+	env      []string
+}
+
+// Dialects are the SQL databases an Action can query.
+var Dialects = []string{"postgresql", "mysql", "mssql", "oracle", "bigquery", "snowflake"}
+
+const apiNote = "WMI_API_URL and WMI_TOKEN call the WeManageIt API as you; WMI_ARGS (and /work/args.json) holds the arguments."
+
+// Runtimes lists every runtime, Deno first.
+var Runtimes = []Runtime{
+	{ID: "deno", Label: "TypeScript (Deno, on Core)", Kind: "deno", Language: "typescript"},
+	{ID: "bun", Label: "TypeScript (Bun)", Kind: "container", Image: "oven/bun:1-alpine", File: "main.ts", Command: []string{"bun", "run", "/work/main.ts"}, Language: "typescript", Template: `// ` + apiNote + `
+const args = JSON.parse(process.env.WMI_ARGS ?? "{}");
+const res = await fetch(process.env.WMI_API_URL + "/api/environments", {
+  headers: { Authorization: "Bearer " + process.env.WMI_TOKEN },
+});
+console.log("Found", (await res.json()).length, "environments; target", args.target ?? "none");
+`},
+	{ID: "node", Label: "TypeScript (Node.js)", Kind: "container", Image: "node:24-alpine", File: "main.ts", Command: []string{"node", "/work/main.ts"}, Language: "typescript", Template: `// ` + apiNote + `
+// Node.js runs TypeScript by removing its types.
+const args = JSON.parse(process.env.WMI_ARGS ?? "{}");
+const res = await fetch(process.env.WMI_API_URL + "/api/environments", {
+  headers: { Authorization: "Bearer " + process.env.WMI_TOKEN },
+});
+console.log("Found", (await res.json()).length, "environments; target", args.target ?? "none");
+`},
+	{ID: "python", Label: "Python", Kind: "container", Image: "python:3.13-slim", File: "main.py", Command: []string{"python", "-u", "/work/main.py"}, Language: "python", Template: `# ` + apiNote + `
+import json, os, urllib.request
+
+args = json.loads(os.environ.get("WMI_ARGS", "{}"))
+request = urllib.request.Request(
+    os.environ["WMI_API_URL"] + "/api/environments",
+    headers={"Authorization": "Bearer " + os.environ["WMI_TOKEN"]},
+)
+with urllib.request.urlopen(request) as response:
+    print("Found", len(json.load(response)), "environments; target", args.get("target", "none"))
+`},
+	{ID: "go", Label: "Go", Kind: "container", Image: "golang:1.26-alpine", File: "main.go", Command: []string{"sh", "-c", "cd /work && go run main.go"}, Language: "go", env: []string{"GOCACHE=/tmp/go-build", "GOFLAGS=-buildvcs=false", "GOTOOLCHAIN=local", "CGO_ENABLED=0"}, Template: `// ` + apiNote + `
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+)
+
+func main() {
+	var args map[string]any
+	json.Unmarshal([]byte(os.Getenv("WMI_ARGS")), &args)
+	req, _ := http.NewRequest("GET", os.Getenv("WMI_API_URL")+"/api/environments", nil)
+	req.Header.Set("Authorization", "Bearer "+os.Getenv("WMI_TOKEN"))
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	defer res.Body.Close()
+	var environments []any
+	json.NewDecoder(res.Body).Decode(&environments)
+	fmt.Println("Found", len(environments), "environments; target", args["target"])
+}
+`},
+	{ID: "rust", Label: "Rust", Kind: "container", Image: "rust:1-slim", File: "main.rs", Command: []string{"sh", "-c", "rustc -O -o /tmp/main /work/main.rs && exec /tmp/main"}, Language: "rust", Template: `// ` + apiNote + `
+// The standard library only; crates arrive with dependency support.
+fn main() {
+    let args = std::env::var("WMI_ARGS").unwrap_or_default();
+    println!("Arguments: {}", args);
+}
+`},
+	{ID: "php", Label: "PHP", Kind: "container", Image: "php:8.4-cli-alpine", File: "main.php", Command: []string{"php", "/work/main.php"}, Language: "php", Template: `<?php
+// ` + apiNote + `
+$args = json_decode(getenv("WMI_ARGS") ?: "{}", true);
+$context = stream_context_create(["http" => ["header" => "Authorization: Bearer " . getenv("WMI_TOKEN")]]);
+$environments = json_decode(file_get_contents(getenv("WMI_API_URL") . "/api/environments", false, $context), true);
+echo "Found " . count($environments) . " environments; target " . ($args["target"] ?? "none") . "\n";
+`},
+	{ID: "csharp", Label: "C# (.NET)", Kind: "container", Image: "mcr.microsoft.com/dotnet/sdk:10.0", File: "main.cs", Command: []string{"dotnet", "run", "/work/main.cs"}, Language: "csharp", env: []string{"DOTNET_CLI_HOME=/tmp", "DOTNET_NOLOGO=1", "DOTNET_CLI_TELEMETRY_OPTOUT=1", "DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1"}, Template: `// ` + apiNote + `
+using System.Net.Http.Headers;
+using System.Text.Json;
+
+var args = JsonDocument.Parse(Environment.GetEnvironmentVariable("WMI_ARGS") ?? "{}").RootElement;
+using var http = new HttpClient();
+http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Environment.GetEnvironmentVariable("WMI_TOKEN"));
+var environments = JsonDocument.Parse(await http.GetStringAsync(Environment.GetEnvironmentVariable("WMI_API_URL") + "/api/environments")).RootElement;
+Console.WriteLine($"Found {environments.GetArrayLength()} environments; arguments {args}");
+`},
+	{ID: "java", Label: "Java", Kind: "container", Image: "eclipse-temurin:25-jdk", File: "Main.java", Command: []string{"java", "/work/Main.java"}, Language: "java", Template: `// ` + apiNote + `
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+
+public class Main {
+    public static void main(String[] args) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create(System.getenv("WMI_API_URL") + "/api/environments"))
+            .header("Authorization", "Bearer " + System.getenv("WMI_TOKEN")).build();
+        var body = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()).body();
+        System.out.println("Environments: " + body.length() + " bytes; arguments " + System.getenv("WMI_ARGS"));
+    }
+}
+`},
+	{ID: "ruby", Label: "Ruby", Kind: "container", Image: "ruby:3.4-alpine", File: "main.rb", Command: []string{"ruby", "/work/main.rb"}, Language: "ruby", Template: `# ` + apiNote + `
+require "json"
+require "net/http"
+
+args = JSON.parse(ENV.fetch("WMI_ARGS", "{}"))
+uri = URI(ENV["WMI_API_URL"] + "/api/environments")
+request = Net::HTTP::Get.new(uri, "Authorization" => "Bearer #{ENV["WMI_TOKEN"]}")
+response = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https") { |http| http.request(request) }
+puts "Found #{JSON.parse(response.body).length} environments; target #{args.fetch("target", "none")}"
+`},
+	{ID: "r", Label: "R", Kind: "container", Image: "rocker/r-ver:4", File: "main.R", Command: []string{"Rscript", "/work/main.R"}, Language: "r", Template: `# ` + apiNote + `
+connection <- url(paste0(Sys.getenv("WMI_API_URL"), "/api/environments"),
+                  headers = c(Authorization = paste("Bearer", Sys.getenv("WMI_TOKEN"))))
+body <- paste(readLines(connection, warn = FALSE), collapse = "")
+close(connection)
+cat("Environments:", nchar(body), "bytes; arguments", Sys.getenv("WMI_ARGS"), "\n")
+`},
+	{ID: "bash", Label: "Bash", Kind: "container", Image: "bash:5", File: "main.sh", Command: []string{"bash", "/work/main.sh"}, Language: "shell", Template: `# ` + apiNote + `
+set -euo pipefail
+echo "Arguments: $WMI_ARGS"
+wget -qO- --header "Authorization: Bearer $WMI_TOKEN" "$WMI_API_URL/api/environments" | head -c 200
+echo
+`},
+	{ID: "powershell", Label: "PowerShell", Kind: "container", Image: "mcr.microsoft.com/powershell:7.5-ubuntu-noble", File: "main.ps1", Command: []string{"sh", "-c", "exec \"$(command -v pwsh || command -v pwsh-preview)\" -NoLogo -NonInteractive -File /work/main.ps1"}, Language: "powershell", env: []string{"POWERSHELL_TELEMETRY_OPTOUT=1"}, Template: `# ` + apiNote + `
+$arguments = $env:WMI_ARGS | ConvertFrom-Json
+$environments = Invoke-RestMethod -Uri "$env:WMI_API_URL/api/environments" -Headers @{ Authorization = "Bearer $env:WMI_TOKEN" }
+Write-Output "Found $($environments.Count) environments; target $($arguments.target)"
+`},
+	{ID: "nushell", Label: "Nushell", Kind: "container", Image: "ghcr.io/nushell/nushell:0.116.1-alpine", File: "main.nu", Command: []string{"nu", "/work/main.nu"}, Language: "shell", Template: `# ` + apiNote + `
+let args = ($env.WMI_ARGS | from json)
+let environments = (http get --headers [Authorization $"Bearer ($env.WMI_TOKEN)"] $"($env.WMI_API_URL)/api/environments")
+print $"Found ($environments | length) environments; arguments ($args | to json -r)"
+`},
+	{ID: "sql", Label: "SQL (on Core)", Kind: "sql", Language: "sql", Template: `-- Runs against the database in the connection's shared secret.
+-- Arguments: {"params": [...]} binds positional parameters.
+SELECT 1 AS answer;
+`},
+	{ID: "duckdb", Label: "DuckDB SQL", Kind: "container", Image: "duckdb/duckdb:1.5.6", File: "main.sql", Command: []string{"/duckdb", "-box", "-f", "/work/main.sql"}, Language: "sql", env: []string{"HOME=/tmp"}, Template: `-- Analytical SQL in an in-memory DuckDB; read files and URLs directly.
+SELECT 42 AS answer, current_date AS today;
+`},
+	{ID: "ansible", Label: "Ansible playbook", Kind: "container", Image: "alpine/ansible:2.21.0", File: "playbook.yml", Command: []string{"ansible-playbook", "-i", "/work/inventory", "/work/playbook.yml", "-e", "@/work/args.json"}, Language: "yaml", env: []string{"ANSIBLE_HOST_KEY_CHECKING=False", "ANSIBLE_NOCOLOR=1", "ANSIBLE_LOCAL_TEMP=/tmp/ansible"}, Template: `# Arguments are extra variables; the inventory is set below the editor.
+- hosts: all
+  gather_facts: false
+  tasks:
+    - name: Show the target
+      ansible.builtin.debug:
+        msg: "Target {{ target | default('none') }}"
+`},
+	{ID: "browser", Label: "Browser automation (Chromium, Python Playwright)", Kind: "container", Image: "mcr.microsoft.com/playwright/python:v1.63.0-noble", File: "main.py", Command: []string{"python", "-u", "/work/main.py"}, Language: "python", Template: `# Chromium with Playwright. ` + apiNote + `
+import json, os
+from playwright.sync_api import sync_playwright
+
+args = json.loads(os.environ.get("WMI_ARGS", "{}"))
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    page = browser.new_page()
+    page.goto(args.get("url", "https://example.com"))
+    print("Title:", page.title())
+    browser.close()
+`},
+	{ID: "container", Label: "Container image", Kind: "container", File: "script", Language: "shell", Template: `# Saved as /work/script. Choose an image and a command below, for example
+# sh /work/script; with no command the image's own command runs.
+echo "Arguments: $WMI_ARGS"
+`},
+}
+
+// RuntimeByID finds a runtime.
+func RuntimeByID(id string) (Runtime, bool) {
+	i := slices.IndexFunc(Runtimes, func(r Runtime) bool { return r.ID == id })
+	if i < 0 {
+		return Runtime{}, false
+	}
+	return Runtimes[i], true
+}
+
+// Settings configure how a runtime runs an Action.
+type Settings struct {
+	// EnvironmentID is the Docker server container runtimes run on.
+	EnvironmentID string `json:"environmentId,omitempty"`
+	// Image overrides the runtime's image; the container runtime needs one.
+	Image string `json:"image,omitempty"`
+	// Command runs in the container runtime with sh -c; empty keeps the
+	// image's own command.
+	Command string `json:"command,omitempty"`
+	// Env binds environment variables to Shared configuration values.
+	Env map[string]string `json:"env,omitempty"`
+	// Inventory is the Ansible inventory (INI).
+	Inventory string `json:"inventory,omitempty"`
+	// Connection names the Shared configuration secret SQL connects with.
+	Connection string `json:"connection,omitempty"`
+	// Dialect is the SQL database.
+	Dialect string `json:"dialect,omitempty"`
+}
+
+func (s *Settings) normalize() {
+	s.EnvironmentID, s.Image, s.Command = strings.TrimSpace(s.EnvironmentID), strings.TrimSpace(s.Image), strings.TrimSpace(s.Command)
+	s.Connection, s.Dialect = strings.TrimSpace(s.Connection), strings.TrimSpace(s.Dialect)
+}
