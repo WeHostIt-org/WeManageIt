@@ -231,10 +231,10 @@ func (h *hub) broadcast(key string, v any) {
 	}
 }
 
-// Saved tells everyone editing an Action that a version was saved, so their
-// next save is checked against it.
-func (m *Module) Saved(actionID string, version int, by string) {
-	m.collab.broadcast("action:"+actionID, map[string]any{"type": "saved", "version": version, "by": by})
+// Saved tells everyone editing an Action that a version was deployed, so
+// their next save is checked against it, or that the shared draft was saved.
+func (m *Module) Saved(actionID string, version int, by string, draft bool) {
+	m.collab.broadcast("action:"+actionID, map[string]any{"type": "saved", "version": version, "by": by, "draft": draft})
 }
 
 // Deleted tells everyone editing an Action that it moved to the trash.

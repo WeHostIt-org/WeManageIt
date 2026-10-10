@@ -7,9 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -24,7 +22,6 @@ import (
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
-	"wemanageit/internal/sharedvalues"
 )
 
 const (
@@ -45,7 +42,7 @@ type Module struct {
 	DenoDir string
 	// Saved and Deleted tell people co-editing an Action about a new
 	// version or its deletion.
-	Saved   func(id string, version int, by string)
+	Saved   func(id string, version int, by string, draft bool)
 	Deleted func(id, by string)
 	// Trash snapshots an item into its workspace's trash before it is
 	// deleted; nil deletes outright.
@@ -60,7 +57,12 @@ type Module struct {
 }
 
 type Run struct {
-	ID              string     `json:"id"`
+	ID string `json:"id"`
+	// Test marks a test run of the draft; Version is the deployed version
+	// a run used.
+	Test            bool       `json:"test"`
+	Version         int        `json:"version"`
+	HasResult       bool       `json:"hasResult"`
 	State           string     `json:"state"`
 	Actor           string     `json:"actor"`
 	CancelRequested bool       `json:"cancelRequested"`
@@ -93,6 +95,9 @@ type Action struct {
 	UpdatedBy   string         `json:"updatedBy"`
 	Script      string         `json:"script"`
 	Arguments   map[string]any `json:"arguments"`
+	Schema      *Schema        `json:"schema"`
+	// Draft is the unsaved work everyone editing the Action shares.
+	Draft *Draft `json:"draft"`
 }
 type Input struct {
 	// WorkspaceID places a new Action; the default workspace when empty.
@@ -105,6 +110,7 @@ type Input struct {
 	Description string         `json:"description"`
 	Script      string         `json:"script"`
 	Arguments   map[string]any `json:"arguments"`
+	Schema      *Schema        `json:"schema"`
 	Version     int            `json:"version"`
 }
 type RunInput struct {
@@ -128,6 +134,11 @@ type payload struct {
 	Script    string         `json:"script"`
 	Arguments map[string]any `json:"arguments"`
 	UserID    string         `json:"userId"`
+	// Schema orders the inputs for a main function and marks secrets.
+	Schema *Schema `json:"schema,omitempty"`
+	// Test runs the draft; Version is the deployed version run.
+	Test    bool `json:"test,omitempty"`
+	Version int  `json:"version,omitempty"`
 	// Job is set when the run starts.
 	Job string `json:"-"`
 }
@@ -142,6 +153,18 @@ ALTER TABLE actions ADD COLUMN IF NOT EXISTS workspace_id uuid NOT NULL DEFAULT 
  ADD COLUMN IF NOT EXISTS folder_id uuid;
 ALTER TABLE actions ADD COLUMN IF NOT EXISTS runtime text NOT NULL DEFAULT 'deno',
  ADD COLUMN IF NOT EXISTS settings jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE actions ADD COLUMN IF NOT EXISTS schema jsonb NOT NULL DEFAULT '{}',
+ ADD COLUMN IF NOT EXISTS draft jsonb;
+CREATE TABLE IF NOT EXISTS action_versions (
+ action_id uuid NOT NULL, version integer NOT NULL, name text NOT NULL, description text NOT NULL,
+ runtime text NOT NULL, settings jsonb NOT NULL, script text NOT NULL, arguments jsonb NOT NULL, schema jsonb NOT NULL,
+ message text NOT NULL DEFAULT '', deployed_by text NOT NULL, deployed_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(action_id, version)
+);
+CREATE TABLE IF NOT EXISTS action_results (
+ job_id uuid PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE, action_id uuid NOT NULL,
+ test boolean NOT NULL DEFAULT false, version integer NOT NULL DEFAULT 0, result json
+);
 CREATE TABLE IF NOT EXISTS action_tokens (
  job_id uuid PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE, digest text NOT NULL UNIQUE,
  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at timestamptz NOT NULL
@@ -223,92 +246,4 @@ func (m *Module) DenoVersion() string {
 		}
 	})
 	return m.version
-}
-
-// execute runs one Action. Cancellation or timeout kills Deno's process group,
-// including commands started with wmi.run().
-func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer) error {
-	var p payload
-	if err := json.Unmarshal(raw, &p); err != nil {
-		return errors.New("Invalid Action payload")
-	}
-	p.Job = jobs.Current(ctx)
-	rt, ok := RuntimeByID(p.Runtime)
-	if p.Runtime == "" {
-		rt, ok = Runtimes[0], true
-	}
-	if !ok {
-		return errors.New("Unknown Action runtime " + p.Runtime)
-	}
-	switch rt.Kind {
-	case "sql":
-		return m.runSQL(ctx, p, out)
-	case "container":
-		token, done, err := m.credentials(ctx, p)
-		if err != nil {
-			return err
-		}
-		defer done()
-		env, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, p.Settings.Env)
-		if err != nil {
-			return err
-		}
-		args, _ := json.Marshal(p.Arguments)
-		vars := []string{"WMI_API_URL=" + m.publicURL(ctx), "WMI_TOKEN=" + token, "WMI_ARGS=" + string(args)}
-		for k, v := range env {
-			vars = append(vars, k+"="+v)
-		}
-		fmt.Fprintf(out, "Running Action %q with %s\n", p.Name, rt.Label)
-		return m.runContainer(ctx, rt, p, vars, out)
-	}
-	deno, err := exec.LookPath(m.Deno)
-	if err != nil {
-		return errors.New("Deno is not installed on Core. Install Deno 2 or set DENO_BIN.")
-	}
-	dir, err := os.MkdirTemp("", "wmi-action-*")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(dir)
-	_, runtime := m.Client()
-	files := map[string]string{"wmi.js": runtime, "action.ts": p.Script, "main.ts": "import \"./wmi.js\";\nawait import(\"./action.ts\");\n"}
-	for name, content := range files {
-		if err = os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
-			return err
-		}
-	}
-	secret, done, err := m.credentials(ctx, p)
-	if err != nil {
-		return err
-	}
-	defer done()
-	args, _ := json.Marshal(p.Arguments)
-	if err = os.MkdirAll(m.DenoDir, 0700); err != nil {
-		return err
-	}
-	cmd := exec.CommandContext(ctx, deno, "run", "--quiet", "--no-prompt", "--no-config", "--no-lock",
-		"--allow-net", "--allow-run", "--allow-env=WMI_API_URL,WMI_TOKEN,WMI_ARGS",
-		"--allow-read="+dir, "--allow-write="+dir, "main.ts")
-	cmd.Dir = dir
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "DENO_DIR=" + m.DenoDir, "NO_COLOR=1", "DENO_NO_UPDATE_CHECK=1",
-		"WMI_API_URL=" + strings.TrimRight(m.APIBase, "/"), "WMI_TOKEN=" + secret, "WMI_ARGS=" + string(args)}
-	for _, name := range []string{"SystemRoot", "PATHEXT", "ComSpec", "windir", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA"} {
-		if v := os.Getenv(name); v != "" { // Required by Deno on Windows development hosts.
-			cmd.Env = append(cmd.Env, name+"="+v)
-		}
-	}
-	cmd.Stdout = out
-	cmd.Stderr = out
-	cmd.WaitDelay = 5 * time.Second
-	platform.IsolateCommand(cmd)
-	fmt.Fprintf(out, "Running Action %q with %s\n", p.Name, m.DenoVersion())
-	err = cmd.Run()
-	if ctx.Err() != nil {
-		return errors.New("Action stopped")
-	}
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
-		return fmt.Errorf("Action exited with status %d", exit.ExitCode())
-	}
-	return err
 }

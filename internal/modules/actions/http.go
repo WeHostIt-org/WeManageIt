@@ -26,9 +26,22 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/actions/{id}", m.remove)
 	mux.HandleFunc("POST /api/actions/{id}/run", m.run)
 	mux.HandleFunc("GET /api/actions/{id}/runs", m.runs)
+	mux.HandleFunc("GET /api/actions/{id}/runs/{job}/result", m.result)
+	mux.HandleFunc("POST /api/actions/infer", m.infer)
+	mux.HandleFunc("PUT /api/actions/{id}/draft", m.saveDraft)
+	mux.HandleFunc("DELETE /api/actions/{id}/draft", m.discardDraft)
+	mux.HandleFunc("POST /api/actions/{id}/deploy", m.deploy)
+	mux.HandleFunc("POST /api/actions/{id}/test", m.test)
+	mux.HandleFunc("GET /api/actions/{id}/versions", m.versions)
+	mux.HandleFunc("GET /api/actions/{id}/versions/{version}", m.versionDetail)
+	mux.HandleFunc("POST /api/actions/{id}/call", m.call)
 }
 
 const runColumns = `id,state,actor,cancel_requested,created_at,started_at,finished_at`
+
+// runDetail adds what action_results knows about a run.
+const runDetail = `j.id,j.state,j.actor,j.cancel_requested,j.created_at,j.started_at,j.finished_at,
+ COALESCE(r.test,false),COALESCE(r.version,0),r.result IS NOT NULL`
 
 func scanRun(row pgx.Row) (Run, error) {
 	var r Run
@@ -72,13 +85,19 @@ WHERE $1='' OR a.workspace_id::text=$1 ORDER BY a.name`, r.URL.Query().Get("work
 func (m *Module) load(r *http.Request, id string) (Action, error) {
 	var a Action
 	var script string
-	var arguments []byte
-	err := m.DB.QueryRow(r.Context(), `SELECT id,workspace_id,folder_id,runtime,settings,name,description,version,updated_at,updated_by,script,arguments FROM actions WHERE id::text=$1`, id).Scan(&a.ID, &a.WorkspaceID, &a.FolderID, &a.Runtime, &a.Settings, &a.Name, &a.Description, &a.Version, &a.UpdatedAt, &a.UpdatedBy, &script, &arguments)
+	var arguments, draft []byte
+	err := m.DB.QueryRow(r.Context(), `SELECT id,workspace_id,folder_id,runtime,settings,name,description,version,updated_at,updated_by,script,arguments,schema,draft FROM actions WHERE id::text=$1`, id).Scan(&a.ID, &a.WorkspaceID, &a.FolderID, &a.Runtime, &a.Settings, &a.Name, &a.Description, &a.Version, &a.UpdatedAt, &a.UpdatedBy, &script, &arguments, &a.Schema, &draft)
 	if err != nil {
 		return a, err
 	}
 	if a.Script, err = m.Vault.Open(script); err != nil {
 		return a, err
+	}
+	if a.Draft, err = m.openDraft(draft); err != nil {
+		return a, err
+	}
+	if a.Schema != nil && a.Schema.Type == "" && len(a.Schema.Properties) == 0 {
+		a.Schema = nil
 	}
 	err = json.Unmarshal(arguments, &a.Arguments)
 	return a, err
@@ -178,11 +197,19 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = m.validateRuntime(r, &in)
 	}
+	if err == nil {
+		err = in.Schema.Validate()
+	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	in.Schema = InferSchema(in.Runtime, in.Script, in.Schema)
 	settings, _ := json.Marshal(in.Settings)
+	schema := []byte("{}")
+	if in.Schema != nil {
+		schema, _ = json.Marshal(in.Schema)
+	}
 	user := platform.CurrentUser(r).Username
 	id := r.PathValue("id")
 	script := m.Vault.Seal(in.Script)
@@ -194,10 +221,10 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		id = platform.ID()
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO actions(id,workspace_id,runtime,settings,name,description,script,arguments,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, id, in.WorkspaceID, in.Runtime, settings, in.Name, in.Description, script, arguments, user)
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO actions(id,workspace_id,runtime,settings,name,description,script,arguments,updated_by,schema) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, id, in.WorkspaceID, in.Runtime, settings, in.Name, in.Description, script, arguments, user, schema)
 	} else {
 		var tag interface{ RowsAffected() int64 }
-		tag, err = m.DB.Exec(r.Context(), `UPDATE actions SET name=$2,description=$3,script=$4,arguments=$5,runtime=$8,settings=$9,version=version+1,updated_at=now(),updated_by=$6 WHERE id::text=$1 AND version=$7`, id, in.Name, in.Description, script, arguments, user, in.Version, in.Runtime, settings)
+		tag, err = m.DB.Exec(r.Context(), `UPDATE actions SET name=$2,description=$3,script=$4,arguments=$5,runtime=$8,settings=$9,schema=$10,version=version+1,updated_at=now(),updated_by=$6 WHERE id::text=$1 AND version=$7`, id, in.Name, in.Description, script, arguments, user, in.Version, in.Runtime, settings, schema)
 		if err == nil && tag.RowsAffected() == 0 {
 			if _, missing := m.load(r, id); missing != nil {
 				platform.Error(w, 404, "Action not found")
@@ -216,13 +243,14 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		action = "action.update"
 	}
 	platform.Audit(m.DB, r, action, id, "success")
+	m.recordVersion(r, id, "", user)
 	a, err := m.load(r, id)
 	if err != nil {
 		platform.Error(w, 500, "Could not load the saved Action")
 		return
 	}
 	if m.Saved != nil {
-		m.Saved(a.ID, a.Version, user)
+		m.Saved(a.ID, a.Version, user, false)
 	}
 	platform.JSON(w, 200, a)
 }
@@ -290,19 +318,14 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "This Action changed since you opened it. Reload it before running.")
 		return
 	}
-	merged := map[string]any{}
-	for k, v := range a.Arguments {
-		merged[k] = v
-	}
-	for k, v := range in.Arguments {
-		merged[k] = v
-	}
-	if b, _ := json.Marshal(merged); len(b) > maxArguments {
-		platform.Error(w, 400, "Arguments must be 16 KiB or less")
+	p, err := runPayload(a.ID, a.Name, a.Runtime, a.Settings, a.Script, a.Arguments, a.Schema, in.Arguments)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
 		return
 	}
 	u := platform.CurrentUser(r)
-	j, err := m.Jobs.Enqueue(r.Context(), u, "action.run", "action:"+a.ID, "Action: "+a.Name, payload{ActionID: a.ID, Name: a.Name, Runtime: a.Runtime, Settings: a.Settings, Script: a.Script, Arguments: merged, UserID: u.ID})
+	p.UserID, p.Version = u.ID, a.Version
+	j, err := m.Jobs.Enqueue(r.Context(), u, "action.run", "action:"+a.ID, "Action: "+a.Name, p)
 	jobs.Accepted(w, j, err)
 }
 
@@ -310,7 +333,7 @@ func (m *Module) runs(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT `+runColumns+` FROM jobs WHERE kind='action.run' AND resource='action:'||$1 ORDER BY sequence DESC LIMIT 50`, r.PathValue("id"))
+	rows, err := m.DB.Query(r.Context(), `SELECT `+runDetail+` FROM jobs j LEFT JOIN action_results r ON r.job_id=j.id WHERE j.kind='action.run' AND j.resource='action:'||$1 ORDER BY j.sequence DESC LIMIT 50`, r.PathValue("id"))
 	if err != nil {
 		platform.Error(w, 500, "Could not load runs")
 		return
@@ -318,8 +341,8 @@ func (m *Module) runs(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	out := []Run{}
 	for rows.Next() {
-		run, err := scanRun(rows)
-		if err != nil {
+		var run Run
+		if err := rows.Scan(&run.ID, &run.State, &run.Actor, &run.CancelRequested, &run.CreatedAt, &run.StartedAt, &run.FinishedAt, &run.Test, &run.Version, &run.HasResult); err != nil {
 			platform.Error(w, 500, "Could not read runs")
 			return
 		}

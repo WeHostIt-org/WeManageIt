@@ -72,6 +72,10 @@ func typeSchema(t reflect.Type) schema {
 	if t == reflect.TypeOf(time.Time{}) {
 		return schema{"type": "string", "format": "date-time"}
 	}
+	// An Action's inputs are themselves a JSON Schema, which nests.
+	if t == reflect.TypeOf(actions.Schema{}) {
+		return schema{"type": "object", "additionalProperties": true, "description": "A JSON Schema of the inputs: type, title, description, default, enum, format, minimum, maximum, minLength, maxLength, pattern, properties, required, items, and x-wmi-order, x-wmi-resource, x-wmi-inferred and x-wmi-main."}
+	}
 	switch t.Kind() {
 	case reflect.Pointer:
 		return schema{"anyOf": []any{typeSchema(t.Elem()), schema{"type": "null"}}}
@@ -276,8 +280,17 @@ var catalog = []route{
 	{"GET", "/api/actions/{id}", "Read an Action", "", "Action", "admin", 200, "Scripts are encrypted at rest and may contain secrets."},
 	{"PUT", "/api/actions/{id}", "Update an Action", "ActionInput", "Action", "admin", 200, "Current version required."},
 	{"DELETE", "/api/actions/{id}", "Delete an Action", "Version", "OK", "admin", 200, "Current version required. Moves it to its workspace's trash; run history remains in Executions."},
-	{"POST", "/api/actions/{id}/run", "Run an Action", "ActionRun", "Job", "admin", 202, "Current version required. Supplied arguments override defaults. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel."},
-	{"GET", "/api/actions/{id}/runs", "List Action runs", "", "ActionRunSummary[]", "admin", 200, "Latest 50 runs; read output through GET /api/jobs/{id}."},
+	{"POST", "/api/actions/{id}/run", "Run an Action", "ActionRun", "Job", "admin", 202, "Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel."},
+	{"GET", "/api/actions/{id}/runs", "List Action runs", "", "ActionRunSummary[]", "admin", 200, "Latest 50 runs, with whether each was a test run of the draft, the deployed version it used and whether it has a result; read output through GET /api/jobs/{id}."},
+	{"GET", "/api/actions/{id}/runs/{job}/result", "Read an Action run's result", "", "ActionRunResult", "admin", 200, "What the script's main function returned, or wrote to WMI_RESULT, as JSON (up to 1 MiB); SQL returns its last result as {\"table-row\": [[columns], rows...]}. result is null when there is none."},
+	{"POST", "/api/actions/infer", "Read an Action's inputs from its script", "ActionInfer", "ActionInferred", "admin", 200, "Reads main's parameters (TypeScript, Python, PHP, Ruby), a PowerShell param() block, Nushell def main, Bash \"${1:-default}\" variables or SQL -- $1 name (type) = default comments, and merges them into schema, keeping titles, descriptions, formats, pickers, defaults and required set by hand."},
+	{"PUT", "/api/actions/{id}/draft", "Save the draft", "ActionInput", "Action", "admin", 200, "The shared draft; runs keep using the deployed version. version is the deployed version the draft starts from."},
+	{"DELETE", "/api/actions/{id}/draft", "Discard the draft", "", "OK", "admin", 200, ""},
+	{"POST", "/api/actions/{id}/deploy", "Deploy the draft", "ActionDeploy", "Action", "admin", 200, "Makes the draft the next version with a message and keeps it in the history. 409 when the deployed version is not version or not the one the draft started from."},
+	{"POST", "/api/actions/{id}/test", "Test the draft", "ActionRun", "Job", "admin", 202, "Runs the draft (or the deployed version when there is no draft) as a test run, with arguments checked against its inputs."},
+	{"GET", "/api/actions/{id}/versions", "List deployed versions", "", "ActionVersion[]", "admin", 200, "Newest first, with messages; scripts are omitted."},
+	{"GET", "/api/actions/{id}/versions/{version}", "Read a deployed version", "", "ActionVersion", "admin", 200, "With its script, arguments and inputs, for comparison."},
+	{"POST", "/api/actions/{id}/call", "Run an Action and wait for its result", "ActionCall", "ActionCallResult", "admin", 200, "Runs the deployed version and waits up to timeoutSeconds (default 60, at most 300). 200 with the result and output when it finished; 202 with the job while it still runs."},
 	{"GET", "/api/terminals", "List terminals", "", "TerminalSession[]", "admin", 200, "Open and recently ended sessions from every administrator. Sessions live in Core's memory: they survive browser disconnects but end when Core restarts."},
 	{"POST", "/api/terminals", "Open a terminal", "TerminalInput", "TerminalSession", "admin", 201, "target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. At most 32 open terminals, 8 per environment."},
 	{"GET", "/api/terminals/settings", "Read terminal settings", "", "TerminalSettings", "admin", 200, ""},
@@ -632,6 +645,8 @@ func schemas() schema {
 		"WorkspaceFolder": typed(workspaces.Folder{}), "WorkspaceFolderInput": required(typed(workspaces.FolderInput{}), "name"), "WorkspaceItem": typed(workspaces.Item{}), "WorkspaceItemDetail": typed(workspaces.ItemDetail{}),
 		"WorkspaceFolderAssignment": typed(workspaces.FolderAssignment{}), "WorkspaceMove": required(typed(workspaces.MoveInput{}), "workspaceId"), "WorkspaceMoveResult": typed(workspaces.MoveResult{}),
 		"WorkspaceTrashEntry": typed(workspaces.TrashEntry{}), "WorkspaceSearchResult": typed(workspaces.SearchResult{}),
+		"ActionRunResult": typed(actions.RunResult{}), "ActionInfer": required(typed(actions.InferInput{}), "runtime", "script"), "ActionInferred": typed(actions.Inferred{}),
+		"ActionDeploy": required(typed(actions.DeployInput{}), "version"), "ActionVersion": typed(actions.Version{}), "ActionCall": typed(actions.CallInput{}), "ActionCallResult": typed(actions.CallResult{}),
 		"Job": typed(jobs.Job{}), "JobPage": fields("items:object nextCursor:int"), "JobSettings": typed(jobs.Settings{}), "Settings": typed(settings.General{}), "AuditEvent": fields("id:int actor action resource outcome at"), "ContainerPage": fields("items:object total:int offset:int limit:int states:object"), "ResourcePage": typed(resources.Page{}), "ResourceDetails": typed(resources.Details{}), "SearchResults": typed(resources.Results{}), "Summary": typed(resources.Summary{}), "OpenAPI": schema{"type": "object", "additionalProperties": true, "description": "An OpenAPI 3.1 document."},
 		"WebSocketMessage": required(fields("id type method path body:object"), "id", "type"), "WebSocketReply": required(fields("id type status:int body:object location"), "id", "type", "status", "body"),
 	}

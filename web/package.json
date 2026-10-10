@@ -36,7 +36,8 @@
     "test:backup-policies": "node tests/backup-policies.mjs",
     "test:vulnerabilities": "node tests/vulnerabilities.mjs",
     "test:automation-workspaces": "node tests/automation-workspaces.mjs",
-    "test:action-runtimes": "node tests/action-runtimes.mjs"
+    "test:action-runtimes": "node tests/action-runtimes.mjs",
+    "test:action-authoring": "node tests/action-authoring.mjs"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",

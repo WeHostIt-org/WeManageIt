@@ -37,7 +37,7 @@ Workspace admins change roles and remove members; anyone can leave. A member who
 Selecting an item shows its details:
 
 - its definition: an Action's script and default arguments, a Procedure's stages, or a Schedule's timing
-- its last 20 runs, with their output
+- its last 20 runs, with their output and, for Actions, their results
 - for workspace admins, its folder
 - for administrators, **Open in Actions/Procedures/Schedules**, **Edit tags**, **Move** and **Delete**
 

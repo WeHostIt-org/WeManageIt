@@ -141,7 +141,7 @@ export default function CodeEditor({
     const stop = collaborate(actionId, editor.current, {
       onPeers: (p) => events.current?.onPeers(p),
       onStatus: (s) => events.current?.onStatus(s),
-      onSaved: (v, by) => events.current?.onSaved(v, by),
+      onSaved: (v, by, draft) => events.current?.onSaved(v, by, draft),
       onDeleted: (by) => events.current?.onDeleted(by),
     });
     return () => {

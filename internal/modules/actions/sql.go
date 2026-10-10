@@ -123,19 +123,25 @@ func params(arguments map[string]any) ([]any, error) {
 }
 
 // runSQL runs the script against the database in the connection's shared
-// secret, on Core.
-func (m *Module) runSQL(ctx context.Context, p payload, out io.Writer) error {
+// secret, on Core. The last result with columns becomes the run's result,
+// as a table.
+func (m *Module) runSQL(ctx context.Context, p payload, out io.Writer) ([]byte, error) {
 	if p.Settings.Connection == "" {
-		return errors.New("Choose the shared secret with the database connection")
+		return nil, errors.New("Choose the shared secret with the database connection")
 	}
 	values, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, map[string]string{"CONNECTION": p.Settings.Connection})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	connection := strings.TrimSpace(values["CONNECTION"])
-	args, err := params(p.Arguments)
-	if err != nil {
-		return err
+	var args []any
+	if p.Schema != nil && p.Schema.Main {
+		// Inputs declared in -- $1 name comments bind in that order.
+		for _, name := range p.Schema.Order {
+			args = append(args, p.Arguments[name])
+		}
+	} else if args, err = params(p.Arguments); err != nil {
+		return nil, err
 	}
 	fmt.Fprintf(out, "Running SQL on %s with the connection in %s\n", p.Settings.Dialect, p.Settings.Connection)
 	var results []resultSet
@@ -149,21 +155,27 @@ func (m *Module) runSQL(ctx context.Context, p payload, out io.Writer) error {
 	case "snowflake":
 		results, err = snowflake(ctx, connection, p.Script, args)
 	default:
-		return errors.New("Unsupported SQL database")
+		return nil, errors.New("Unsupported SQL database")
 	}
+	var table []byte
 	for i, r := range results {
 		if len(results) > 1 {
 			fmt.Fprintf(out, "\nResult %d\n", i+1)
 		}
 		r.print(out)
+		if len(r.columns) > 0 {
+			rows := [][]string{r.columns}
+			rows = append(rows, r.rows...)
+			table, _ = json.Marshal(map[string]any{"table-row": rows})
+		}
 	}
 	if err != nil {
 		if ctx.Err() != nil {
-			return errors.New("Action stopped")
+			return table, errors.New("Action stopped")
 		}
-		return fmt.Errorf("SQL failed: %w", err)
+		return table, fmt.Errorf("SQL failed: %w", err)
 	}
-	return nil
+	return table, nil
 }
 
 // postgres runs a script of several statements with the simple protocol,

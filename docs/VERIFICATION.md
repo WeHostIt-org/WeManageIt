@@ -668,3 +668,44 @@ Not verified here: real Docker engines and agents (logs, exec and run options on
   - `-race`, the container images, and the Rust client compile
 
   These are tracked as RT-LIVE.
+
+## Action inputs, drafts and results — 2026-10-10
+
+- Complete Go suite with real Deno, Trivy, restic and the language interpreters below, `go vet`, gofmt, and Linux amd64 and arm64 builds. `TestAccountsRepositoriesAndExecution` (Git) and `TestStagesParallelAndSequential` (Procedures) timed out while browser tests ran alongside. Both passed when rerun on their own.
+- `internal/modules/actions` unit tests:
+  - parameters read in every supported language (TypeScript, Python, PHP, Ruby, Bash, PowerShell, Nushell, SQL comments)
+  - scripts without `main`
+  - schema validation, defaults, nested errors and secret inputs
+  - merging customisations across signature changes
+  - each language's entry point
+  - a `main` without parameters (found by the browser test and fixed)
+- `TestWrappers` ran the generated wrappers on real interpreters, passing inputs and reading `result.json`:
+  - Node.js 24
+  - Python 3.13.16
+  - PHP 8.4.26
+  - Ruby 3.4.11
+  - PowerShell 7.6.6
+  - Git Bash
+  - All downloads were checksum-verified.
+- `internal/server` `TestActionAuthoring`, real Deno and PostgreSQL:
+  - inference on save through the API, customisation kept on later saves
+  - validation errors (400), and a secret input whose decrypted value reaches the script without appearing in the output
+  - stored results, including in the workspace run details
+  - drafts and draft tests
+  - deploy with a message, version history and detail
+  - a stale draft rejected with 409
+  - the call endpoint (200 with result)
+  - a Procedure `action.run` step with inputs
+  - SQL inputs declared in comments, with a result table
+- `TestActionRuntimes` now also checks that a container run's `/work/result.json` is read back through the archive API before removal.
+- Browser:
+  - `action-authoring.mjs`: inputs read from `main()` and customised, the form preview, draft status, a test through the generated form with required-field errors, result tables, comparison, deploying with a message and history, running the deployed version with the form and JSON views, a sandboxed HTML result whose script cannot reach the app, and the phone layout
+  - `actions.mjs` (real Deno), `action-runtimes.mjs`, `automation-workspaces.mjs` (a partner deploying a shared draft), `procedures.mjs`, `schedules.mjs`, `vulnerabilities.mjs`, `workspaces.cjs`, `reading.cjs`
+  - Screenshots of the Inputs tab, test form, result table, comparison and HTML result reviewed. This fixed the Inputs hint shown before inference answers, and the row-count padding.
+- OpenAPI regenerated and validated (306 operations), clients regenerated; TypeScript client tests, prettier, typecheck and theme checks pass.
+- Not verified here:
+  - wrappers inside the default container images. Docker Desktop's WSL backend is still unresponsive on this machine and needs a reboot or an administrator restart. The wrappers ran on the same interpreter versions outside containers.
+  - Bun, Nushell and the browser-automation image's Python wrapper on their real runtimes
+  - results from agent-managed servers
+
+  These join RT-LIVE.

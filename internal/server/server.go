@@ -282,7 +282,25 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return nil, err
 		}
 		policies, err := policyModule.Targets(ctx)
-		return append(append(append(out, more...), database...), policies...), err
+		if err != nil {
+			return nil, err
+		}
+		// Actions, with their Resources tags for tag filters.
+		rows, err := db.Query(ctx, `SELECT a.id::text,a.name,'action',COALESCE(md.tags,'{}') FROM actions a
+ LEFT JOIN resource_metadata md ON md.kind='action' AND md.id=a.id::text ORDER BY a.name`)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var actionTargets []procedures.Target
+		for rows.Next() {
+			var t procedures.Target
+			if err = rows.Scan(&t.ID, &t.Name, &t.Kind, &t.Tags); err != nil {
+				return nil, err
+			}
+			actionTargets = append(actionTargets, t)
+		}
+		return append(append(append(append(out, more...), database...), policies...), actionTargets...), rows.Err()
 	}
 	procedureModule.Register(private, public)
 	scheduleModule, err := schedules.New(migrationCtx, db, queue, procedureModule.PrepareSchedule)
@@ -390,6 +408,8 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	workspaceModule.Secure = secure
 	workspaceModule.Register(private)
 	actionModule.Saved = workspaceModule.Saved
+	// Procedures run Actions as steps.
+	procedureModule.PrepareAction = actionModule.PrepareRun
 	actionModule.Deleted = workspaceModule.Deleted
 	actionModule.Trash, procedureModule.Trash, scheduleModule.Trash = workspaces.Trash, workspaces.Trash, workspaces.Trash
 	importModule, err := imports.New(migrationCtx, db, vault, queue)

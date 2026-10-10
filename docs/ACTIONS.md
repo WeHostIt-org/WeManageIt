@@ -32,6 +32,84 @@ console.log(df.stdout);
 
 `wmi.waitForJob` needs a second execution worker. With concurrency set to 1, a queued job cannot start while the Action that waits for it holds the only worker.
 
+## Inputs and main functions
+
+A script can declare a `main` function. WeManageIt reads its parameters as you type, lists them under the **Inputs** tab, and calls `main` with the run's inputs. Whatever `main` returns becomes the run's [result](#results).
+
+```ts
+export async function main(host: string, port = 22, mode: "fast" | "safe" = "safe", tags: string[] = []) {
+  return { host, port, mode, tags };
+}
+```
+
+| Runtime | Parameters read from | Called as |
+|---|---|---|
+| TypeScript (Deno, Bun, Node.js) | `export function main(...)`: types, defaults, optional `?`, string-literal unions as choices, `Date` as a date-time | `main(...inputs)` |
+| Python and browser automation | `def main(...)`: `str`, `int`, `float`, `bool`, `list[...]`, `dict`, `Literal[...]`, `X \| None` as optional | `main(**inputs)` |
+| PHP | `function main(...)` with type hints and defaults | `main(...inputs)` |
+| Ruby | `def main(...)`: defaults; keyword arguments are skipped | `main(*inputs)` |
+| Bash | `name="$1"` and `name="${2:-default}"` lines | positional arguments |
+| PowerShell | the script's `param(...)` block; `[Parameter(Mandatory)]` makes an input required | named parameters |
+| Nushell | `def main [...]` | positional arguments |
+| SQL | `-- $1 name (type) = default` comments | bound parameters |
+
+Go, Rust, C#, Java, R, DuckDB, Ansible and container-image Actions have no `main` to read. Their inputs are added by hand on the **Inputs** tab and arrive as `WMI_ARGS` and `/work/args.json`, as before. A script without a `main` (top-level code) still runs as a whole and reads `args`.
+
+Under **Inputs**, each field can be customised. Customisations survive later edits to the signature: a parameter keeps its settings while it exists, new parameters appear, and removed ones disappear.
+
+- **Type**, **Label**, **Description** and **Default**.
+- **Required**: parameters without a default start out required.
+- **Shown as**: text, multi-line text, password, code, date, date-time, time, email or URL.
+- **Choices**: a fixed list of values.
+- **Picker**: chooses a Shared configuration secret or a WeManageIt resource (environment, stack, repository, checkout, build, Procedure, Action, schedule or registry). Resource pickers pass the resource's ID.
+- Nested objects and lists.
+- **JSON Schema**: edits the underlying schema directly (`x-wmi-order`, `x-wmi-resource` and `x-wmi-main` are the extensions).
+
+A form preview shows the generated form as you edit.
+
+**Secret inputs.** For a secret picker, the form stores only the secret's name. The run receives the secret's decrypted value, which is resolved when the run starts and never saved with the run's arguments.
+
+**Validation.** Running checks the inputs against the schema: required fields, types, whole numbers, bounds, lengths, patterns, choices, and nested objects and lists. Defaults are filled in first. Arguments the schema doesn't declare are passed through. Invalid inputs are rejected with 400 before a run is queued.
+
+## Drafts, tests and deploys
+
+Editing a saved Action changes its **draft**. Runs, schedules and Procedure steps keep using the **deployed version** until you deploy.
+
+- **One shared draft per Action.** Everyone editing the Action works on the same draft. The status line shows the deployed version, who saved the draft and when, and whether you have unsaved changes. **Save draft** stores it, and **Discard draft** returns to the deployed version.
+- **Test** runs the current editor contents through the generated form without deploying. Test runs are labelled "draft test" in the run list.
+- **Compare** shows a side-by-side diff of the draft against the deployed version, or against any earlier version.
+- **Deploy** asks for an optional message and creates version N+1. The version history lists each version with its message, who deployed it and when.
+- **Stale drafts.** If someone deployed after your draft started, deploying returns 409 ("started from version N") instead of overwriting their work.
+- **Run deployed** runs the deployed version with its form, or with JSON under the form's **JSON** toggle.
+
+Saving through `PUT /api/actions/{id}` still deploys directly and records a version, so existing API clients keep working.
+
+## Results
+
+Runs show their result next to their log under **View result**. Results are stored with the run, up to 1 MiB of JSON.
+
+- **Deno, Bun, Node.js, Python, PHP, Ruby and PowerShell:** the value `main` returns.
+- **Other languages:** whatever the script writes as JSON to the file named by `WMI_RESULT` (`/work/result.json` in containers).
+- **SQL:** the last statement's rows.
+
+Plain values are shown as JSON. An array of objects is shown as a table. These shapes have their own display:
+
+| Result | Shown as |
+|---|---|
+| `{"table-row": [[columns], [row], ...]}` | A table from rows |
+| `{"table-col": {"column": [values], ...}}` | A table from columns |
+| `{"html": "..."}` | HTML in a sandboxed frame with no scripts, forms or network access |
+| `{"markdown": "..."}` | Markdown (rendered without raw HTML) |
+| `{"png" \| "jpeg" \| "gif" \| "webp": "<base64>"}`, `{"svg": "<svg ..."}` | An image |
+| `{"file": {"content": "<base64>", "filename": "report.csv"}}` | A download |
+| `{"error": {"message": "..."}}` | An error |
+| `{"render_all": [...]}` | Several of the above, in order |
+
+## Calling Actions
+
+- **From Procedures:** the **Run an Action** step runs the deployed version, with **Action inputs** given as JSON and checked against the schema when the Procedure runs. See [PROCEDURES.md](PROCEDURES.md).
+- **From app backends and other API clients:** `POST /api/actions/{id}/call` runs the deployed version and waits for it, up to `timeoutSeconds` (default 60, at most 300). It returns 200 with `state`, `result` and `output`, or 202 with the `jobId` when the run is still going. Pass `version` to get 409 instead of running a newer version than the one you expect.
+
 ## Workspaces and co-editing
 
 Actions belong to an [automation workspace](WORKSPACES.md): **Actions** lists the selected workspace's Actions and creates new ones in it. Names are unique per workspace. Deleting an Action moves it to the workspace's trash, where an administrator can restore it.
@@ -46,7 +124,7 @@ Requests made with the token act as that user: their role checks and audit recor
 
 ## Running and cancelling
 
-**Save and run** asks for per-run arguments (JSON, merged over the defaults) and queues an `action.run` execution. Runs:
+**Run deployed** (or **Save and run** for a new Action) asks for the run's inputs through the generated form, or as JSON merged over the defaults, and queues an `action.run` execution. Runs:
 
 - go through Jobs & Executions with the configured concurrency and timeout, and survive the browser closing;
 - snapshot the script and arguments when accepted, so later edits never change an accepted run;
@@ -98,7 +176,7 @@ Cancelling a run stops and removes its container.
 - **Ansible:** the script is the playbook and the arguments are extra variables (`-e @/work/args.json`). **Inventory** is an INI inventory; without one the playbook runs against the container itself.
 - **Browser automation:** Chromium with Python Playwright. The template opens a page and prints its title.
 - **Environment from shared configuration:** binds environment variables to Shared configuration values. Secrets are decrypted only for the run.
-- **Variables for every run:** `WMI_API_URL`, `WMI_TOKEN` (a bearer token valid only while the run lasts, revoked afterwards) and `WMI_ARGS` (the arguments as JSON, also in `/work/args.json`). Scripts call the API over HTTP; the generated `wmi.` client is Deno-only. The API address is the public URL from the authentication settings, or Core's own address (`ACTIONS_API_URL`) when none is set, so containers on other servers need a public URL they can reach.
+- **Variables for every run:** `WMI_API_URL`, `WMI_TOKEN` (a bearer token valid only while the run lasts, revoked afterwards), `WMI_ARGS` (the arguments as JSON, also in `/work/args.json`) and `WMI_RESULT` (where to write a JSON result). Scripts call the API over HTTP; the generated `wmi.` client is Deno-only. The API address is the public URL from the authentication settings, or Core's own address (`ACTIONS_API_URL`) when none is set, so containers on other servers need a public URL they can reach.
 - **Dependencies:** only what the image includes (standard libraries, and Playwright in the browser image). Installing packages per Action is separate work. Use **Image** for an image with your dependencies.
 
 ### SQL
@@ -114,7 +192,7 @@ SQL Actions run on Core. **Connection secret** names a Shared configuration valu
 | BigQuery | A service account key (JSON) with `project_id`, optionally `location` | A script |
 | Snowflake | JSON with `account`, `user`, `privateKey` (unencrypted PKCS#8 PEM for key-pair authentication), optionally `warehouse`, `database`, `schema`, `role` | One |
 
-Results print as tables, up to 1000 rows each, and statements without rows report the rows affected. `{"params": [...]}` in the arguments binds positional parameters to a single statement (`$1` in PostgreSQL, `?` in MySQL and BigQuery, `@p1` in SQL Server, `:1` in Oracle, `?` in Snowflake).
+Results print as tables in the log, up to 1000 rows each, and statements without rows report the rows affected. The last statement with rows becomes the run's result table. Inputs declared with `-- $1 name (type)` comments are bound in order. Otherwise `{"params": [...]}` in the arguments binds positional parameters to a single statement (`$1` in PostgreSQL, `?` in MySQL and BigQuery, `@p1` in SQL Server, `:1` in Oracle, `?` in Snowflake).
 
 DuckDB is a container runtime instead: its SQL runs in an in-memory DuckDB that can read files and URLs directly.
 
@@ -124,7 +202,7 @@ Actions are administrator-only, and so are their run tokens. Deno runs with:
 
 - `--allow-net`: outbound network, including the WeManageIt API;
 - `--allow-run`: commands are permitted;
-- `--allow-env` limited to the three variables the runtime reads;
+- `--allow-env` limited to the variables the runtime reads (`WMI_API_URL`, `WMI_TOKEN`, `WMI_ARGS`, `WMI_ORDER`, `WMI_MAIN` and `WMI_RESULT`);
 - read and write access only to the run's temporary directory, which is deleted afterwards;
 - no FFI, system-information or prompt permissions.
 
@@ -138,11 +216,23 @@ The Docker image installs Deno 2 from Alpine's community repository and sets `DE
 
 ## API
 
-See the [OpenAPI contract](openapi.json): `GET/POST /api/actions`, `GET/PUT/DELETE /api/actions/{id}` (versioned), `POST /api/actions/{id}/run` (202 job), `GET /api/actions/{id}/runs` and `GET /api/actions/runtime` (editor declarations, the Deno version, the runtimes and the SQL databases). Actions take `runtime` and `settings` (`environmentId`, `image`, `command`, `env`, `inventory`, `connection`, `dialect`).
+See the [OpenAPI contract](openapi.json): `GET/POST /api/actions`, `GET/PUT/DELETE /api/actions/{id}` (versioned), `POST /api/actions/{id}/run` (202 job), `GET /api/actions/{id}/runs`, `GET /api/actions/{id}/runs/{job}/result` and `GET /api/actions/runtime` (editor declarations, the Deno version, the runtimes and the SQL databases). Actions take `runtime`, `settings` (`environmentId`, `image`, `command`, `env`, `inventory`, `connection`, `dialect`) and `schema` (the inputs).
+
+Authoring:
+
+- `POST /api/actions/infer`: reads a script's parameters and merges them into a schema.
+- `PUT/DELETE /api/actions/{id}/draft`: saves or discards the shared draft.
+- `POST /api/actions/{id}/test`: runs the draft.
+- `POST /api/actions/{id}/deploy`: takes `version` and `message`.
+- `GET /api/actions/{id}/versions` and `GET /api/actions/{id}/versions/{version}`.
+- `POST /api/actions/{id}/call`: runs the deployed version and waits for its result.
 
 ## Not included
 
-Running Actions from Procedures, schedules (WMI-0171) or Git webhooks (WMI-0145) remains separate work. Installing dependencies per Action, generated input forms and rich result displays (tables beyond text, images, HTML) are in the following checklist sections.
+- Running Actions from schedules (WMI-0171) or Git webhooks (WMI-0145).
+- Installing dependencies per Action.
+- Apps that call Actions from a UI. App backends can use the call endpoint.
+- Reading the inputs of Go, Rust, C#, Java and R programs. Their inputs are defined by hand.
 
 ## Verification
 
@@ -158,6 +248,31 @@ Running Actions from Procedures, schedules (WMI-0171) or Git webhooks (WMI-0145)
   - SQL on real PostgreSQL: several statements, parameters and errors
   - BigQuery and Snowflake through local fakes of their APIs that check the service-account and key-pair sign-in
   - MySQL, SQL Server and Oracle against real servers when `WMI_TEST_MYSQL_DSN`, `WMI_TEST_MSSQL_DSN` and `WMI_TEST_ORACLE_DSN` are set
+- `internal/modules/actions` tests cover:
+  - reading parameters in every supported language
+  - schema validation and merging customisations
+  - each language's entry point
+  - running the TypeScript, Python, PHP, Ruby, PowerShell and Bash wrappers on real interpreters when `WMI_TEST_NODE`, `WMI_TEST_PYTHON`, `WMI_TEST_PHP`, `WMI_TEST_RUBY`, `WMI_TEST_PWSH` and `WMI_TEST_BASH` are set
+- `internal/server` `TestActionAuthoring` runs real Deno and PostgreSQL. It covers:
+  - inference and customisation
+  - input validation
+  - a secret input's value
+  - stored results
+  - drafts and draft tests
+  - deploys and version history
+  - stale drafts
+  - the call endpoint
+  - the Procedure Action step
+  - SQL with inputs declared in comments
+- `web/tests/action-authoring.mjs` (`npm run test:action-authoring`) covers:
+  - inputs read from `main` and customised, with the form preview
+  - draft status and a test run through the generated form
+  - result tables
+  - comparison
+  - deploying with a message, and version history
+  - running the deployed version with the form and JSON views
+  - sandboxed HTML results
+  - the phone layout
 - `web/tests/action-runtimes.mjs` covers choosing runtimes, their fields and templates, saving container settings, and a real SQL run against PostgreSQL.
 - `web/tests/actions.mjs` (`npm run test:actions`, which needs Deno for the server) covers Monaco hover docs, autocomplete and type errors, saving, a real run with arguments and output, run history, cancellation, viewer restrictions and mobile layout.
 

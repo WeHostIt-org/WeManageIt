@@ -18,7 +18,7 @@ export type CollabStatus = "connecting" | "live" | "offline";
 export type CollabEvents = {
   onPeers: (peers: Peer[]) => void;
   onStatus: (status: CollabStatus) => void;
-  onSaved: (version: number, by: string) => void;
+  onSaved: (version: number, by: string, draft: boolean) => void;
   onDeleted: (by: string) => void;
 };
 
@@ -152,7 +152,7 @@ export function collaborate(
           send(SNAPSHOT, Y.encodeStateAsUpdate(doc));
           break;
         case "saved":
-          events.onSaved(m.version, m.by);
+          events.onSaved(m.version, m.by, !!m.draft);
           break;
         case "deleted":
           events.onDeleted(m.by);

@@ -1187,7 +1187,7 @@ impl Client {
 
     /// Run an Action.
     ///
-    /// Current version required. Supplied arguments override defaults. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel.
+    /// Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel.
     ///
     /// `POST /api/actions/{id}/run` · requires administrator.
     ///
@@ -1199,11 +1199,101 @@ impl Client {
 
     /// List Action runs.
     ///
-    /// Latest 50 runs; read output through GET /api/jobs/{id}.
+    /// Latest 50 runs, with whether each was a test run of the draft, the deployed version it used and whether it has a result; read output through GET /api/jobs/{id}.
     ///
     /// `GET /api/actions/{id}/runs` · requires administrator.
     pub async fn list_action_runs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/actions/{id}/runs", &[("id", id)]), query, None).await
+    }
+
+    /// Read an Action run's result.
+    ///
+    /// What the script's main function returned, or wrote to WMI_RESULT, as JSON (up to 1 MiB); SQL returns its last result as {"table-row": [[columns], rows...]}. result is null when there is none.
+    ///
+    /// `GET /api/actions/{id}/runs/{job}/result` · requires administrator.
+    pub async fn read_action_run_s_result(&self, id: &str, job: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/actions/{id}/runs/{job}/result", &[("id", id), ("job", job)]), query, None).await
+    }
+
+    /// Read an Action's inputs from its script.
+    ///
+    /// Reads main's parameters (TypeScript, Python, PHP, Ruby), a PowerShell param() block, Nushell def main, Bash "${1:-default}" variables or SQL -- $1 name (type) = default comments, and merges them into schema, keeping titles, descriptions, formats, pickers, defaults and required set by hand.
+    ///
+    /// `POST /api/actions/infer` · requires administrator.
+    ///
+    /// Body schema: `ActionInfer` in the OpenAPI contract.
+    pub async fn read_action_s_inputs_from_its_script<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/actions/infer", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Save the draft.
+    ///
+    /// The shared draft; runs keep using the deployed version. version is the deployed version the draft starts from.
+    ///
+    /// `PUT /api/actions/{id}/draft` · requires administrator.
+    ///
+    /// Body schema: `ActionInput` in the OpenAPI contract.
+    pub async fn save_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/actions/{id}/draft", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Discard the draft.
+    ///
+    /// `DELETE /api/actions/{id}/draft` · requires administrator.
+    pub async fn discard_draft(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/actions/{id}/draft", &[("id", id)]), &[], None).await
+    }
+
+    /// Deploy the draft.
+    ///
+    /// Makes the draft the next version with a message and keeps it in the history. 409 when the deployed version is not version or not the one the draft started from.
+    ///
+    /// `POST /api/actions/{id}/deploy` · requires administrator.
+    ///
+    /// Body schema: `ActionDeploy` in the OpenAPI contract.
+    pub async fn deploy_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/actions/{id}/deploy", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Test the draft.
+    ///
+    /// Runs the draft (or the deployed version when there is no draft) as a test run, with arguments checked against its inputs.
+    ///
+    /// `POST /api/actions/{id}/test` · requires administrator.
+    ///
+    /// Body schema: `ActionRun` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn test_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/actions/{id}/test", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List deployed versions.
+    ///
+    /// Newest first, with messages; scripts are omitted.
+    ///
+    /// `GET /api/actions/{id}/versions` · requires administrator.
+    pub async fn list_deployed_versions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/actions/{id}/versions", &[("id", id)]), query, None).await
+    }
+
+    /// Read a deployed version.
+    ///
+    /// With its script, arguments and inputs, for comparison.
+    ///
+    /// `GET /api/actions/{id}/versions/{version}` · requires administrator.
+    pub async fn read_deployed_version(&self, id: &str, version: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/actions/{id}/versions/{version}", &[("id", id), ("version", version)]), query, None).await
+    }
+
+    /// Run an Action and wait for its result.
+    ///
+    /// Runs the deployed version and waits up to timeoutSeconds (default 60, at most 300). 200 with the result and output when it finished; 202 with the job while it still runs.
+    ///
+    /// `POST /api/actions/{id}/call` · requires administrator.
+    ///
+    /// Body schema: `ActionCall` in the OpenAPI contract.
+    pub async fn run_action_and_wait_for_its_result<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/actions/{id}/call", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// List terminals.

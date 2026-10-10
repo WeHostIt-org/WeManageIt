@@ -244,13 +244,18 @@ try {
     .locator(".view-lines")
     .click();
   await expect(editor.locator("[class*=yRemoteSelectionHead-]")).toHaveCount(1);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  // Saving keeps the shared draft; the partner deploys it.
+  await page.getByRole("button", { name: "Save draft" }).click();
   await expect(
-    partner.page.getByText("ws-admin saved version 2."),
+    partner.page.getByText("ws-admin saved the draft."),
   ).toBeVisible();
-  // The partner saves on top of the announced version.
-  await partner.page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(partner.page.getByText("Action saved.")).toBeVisible();
+  await partner.page
+    .getByRole("button", { name: "Deploy", exact: true })
+    .click();
+  await partner.page.getByLabel("Deploy message").fill("Rotate together");
+  await partner.page.getByRole("button", { name: "Deploy version 2" }).click();
+  await expect(partner.page.getByText("Deployed version 2.")).toBeVisible();
+  await expect(page.getByText("ws-partner deployed version 2.")).toBeVisible();
   const saved = await page.request.get(
     base +
       "/api/actions/" +
@@ -260,7 +265,8 @@ try {
       })),
   );
   const action = await saved.json();
-  assert.equal(action.version, 3);
+  assert.equal(action.version, 2);
+  assert.equal(action.draft, null);
   assert.match(action.script, /\/\/ rotated together$/);
   await partner.context.close();
 

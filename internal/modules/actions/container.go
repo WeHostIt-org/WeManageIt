@@ -92,17 +92,17 @@ func request(ctx context.Context, e *containers.Engine, client *http.Client, met
 
 // runContainer runs a script in a short-lived container: pull the image if
 // the server lacks it, create the container, copy /work in, start it,
-// stream its output and remove it, whatever happens.
-func (m *Module) runContainer(ctx context.Context, rt Runtime, p payload, env []string, out io.Writer) error {
+// stream its output, read /work/result.json and remove it, whatever happens.
+func (m *Module) runContainer(ctx context.Context, rt Runtime, p payload, env []string, out io.Writer) ([]byte, error) {
 	if m.Engine == nil {
-		return errors.New("Container runtimes are unavailable")
+		return nil, errors.New("Container runtimes are unavailable")
 	}
 	if p.Settings.EnvironmentID == "" {
-		return errors.New("Choose the Docker server this Action runs on")
+		return nil, errors.New("Choose the Docker server this Action runs on")
 	}
 	e, err := m.Engine(ctx, p.Settings.EnvironmentID)
 	if err != nil {
-		return fmt.Errorf("Server unavailable: %w", err)
+		return nil, fmt.Errorf("Server unavailable: %w", err)
 	}
 	defer e.Close()
 	stream := *e.HTTP
@@ -114,19 +114,19 @@ func (m *Module) runContainer(ctx context.Context, rt Runtime, p payload, env []
 	if _, err = e.Call(ctx, "GET", "/images/"+url.PathEscape(image)+"/json", nil); err != nil {
 		var engineErr *containers.EngineError
 		if !errors.As(err, &engineErr) || engineErr.Status != 404 || m.Pull == nil {
-			return err
+			return nil, err
 		}
 		fmt.Fprintf(out, "Pulling %s…\n", image)
 		if err = m.Pull(ctx, p.Settings.EnvironmentID, image, out); err != nil {
-			return fmt.Errorf("Could not pull %s: %w", image, err)
+			return nil, fmt.Errorf("Could not pull %s: %w", image, err)
 		}
 	}
+	files, command := entry(rt, p)
 	config := map[string]any{
 		"Image": image, "WorkingDir": "/work", "Env": append(append([]string{"HOME=/tmp"}, rt.env...), env...),
 		"Labels":     map[string]string{"wemanageit.action": p.ActionID, "wemanageit.job": p.Job},
 		"HostConfig": map[string]any{"Init": true},
 	}
-	command := rt.Command
 	if rt.ID == "container" && p.Settings.Command != "" {
 		command = []string{"sh", "-c", p.Settings.Command}
 	}
@@ -135,11 +135,11 @@ func (m *Module) runContainer(ctx context.Context, rt Runtime, p payload, env []
 	}
 	b, err := e.Call(ctx, "POST", "/containers/create?name="+url.QueryEscape("wmi-action-"+shortID(p.Job)), config)
 	if err != nil {
-		return fmt.Errorf("Could not create the container: %w", err)
+		return nil, fmt.Errorf("Could not create the container: %w", err)
 	}
 	var created struct{ ID string }
 	if err = json.Unmarshal(b, &created); err != nil || created.ID == "" {
-		return errors.New("Docker did not return the container")
+		return nil, errors.New("Docker did not return the container")
 	}
 	defer func() {
 		cleanup, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -147,7 +147,7 @@ func (m *Module) runContainer(ctx context.Context, rt Runtime, p payload, env []
 		_, _ = e.Call(cleanup, "DELETE", "/containers/"+created.ID+"?force=true&v=true", nil)
 	}()
 	args, _ := json.Marshal(p.Arguments)
-	files := map[string]string{rt.File: p.Script, "args.json": string(args)}
+	files["args.json"] = string(args)
 	if rt.ID == "ansible" {
 		inventory := p.Settings.Inventory
 		if strings.TrimSpace(inventory) == "" {
@@ -157,29 +157,29 @@ func (m *Module) runContainer(ctx context.Context, rt Runtime, p payload, env []
 	}
 	archive, err := workArchive(files)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	res, err := request(ctx, e, &stream, "PUT", "/containers/"+created.ID+"/archive?path=%2F", "application/x-tar", bytes.NewReader(archive))
 	if err != nil {
-		return fmt.Errorf("Could not copy the script into the container: %w", err)
+		return nil, fmt.Errorf("Could not copy the script into the container: %w", err)
 	}
 	res.Body.Close()
 	if _, err = e.Call(ctx, "POST", "/containers/"+created.ID+"/start", nil); err != nil {
-		return fmt.Errorf("Could not start the container: %w", err)
+		return nil, fmt.Errorf("Could not start the container: %w", err)
 	}
 	if res, err = request(ctx, e, &stream, "GET", "/containers/"+created.ID+"/logs?follow=true&stdout=true&stderr=true", "", nil); err != nil {
-		return fmt.Errorf("Could not read the output: %w", err)
+		return nil, fmt.Errorf("Could not read the output: %w", err)
 	}
 	err = streamLogs(res.Body, out)
 	res.Body.Close()
 	if ctx.Err() != nil {
-		return errors.New("Action stopped")
+		return nil, errors.New("Action stopped")
 	}
 	if err != nil {
-		return fmt.Errorf("Output interrupted: %w", err)
+		return nil, fmt.Errorf("Output interrupted: %w", err)
 	}
 	if res, err = request(ctx, e, &stream, "POST", "/containers/"+created.ID+"/wait", "", nil); err != nil {
-		return fmt.Errorf("Could not read the exit status: %w", err)
+		return nil, fmt.Errorf("Could not read the exit status: %w", err)
 	}
 	var waited struct {
 		StatusCode int
@@ -187,15 +187,40 @@ func (m *Module) runContainer(ctx context.Context, rt Runtime, p payload, env []
 	}
 	err = json.NewDecoder(res.Body).Decode(&waited)
 	res.Body.Close()
+	result := readResult(ctx, e, &stream, created.ID)
 	switch {
 	case err != nil:
-		return errors.New("Could not read the exit status")
+		return result, errors.New("Could not read the exit status")
 	case waited.Error != nil && waited.Error.Message != "":
-		return errors.New("Docker: " + waited.Error.Message)
+		return result, errors.New("Docker: " + waited.Error.Message)
 	case waited.StatusCode != 0:
-		return fmt.Errorf("Action exited with status %d", waited.StatusCode)
+		return result, fmt.Errorf("Action exited with status %d", waited.StatusCode)
 	}
-	return nil
+	return result, nil
+}
+
+// readResult copies /work/result.json out of a finished container, if the
+// script wrote one.
+func readResult(ctx context.Context, e *containers.Engine, client *http.Client, id string) []byte {
+	res, err := request(ctx, e, client, "GET", "/containers/"+id+"/archive?path=%2Fwork%2Fresult.json", "", nil)
+	if err != nil {
+		return nil
+	}
+	defer res.Body.Close()
+	tr := tar.NewReader(res.Body)
+	for {
+		h, err := tr.Next()
+		if err != nil {
+			return nil
+		}
+		if h.Typeflag == tar.TypeReg || h.Typeflag == tar.TypeRegA {
+			b, err := io.ReadAll(io.LimitReader(tr, maxResult+1))
+			if err != nil {
+				return nil
+			}
+			return b
+		}
+	}
 }
 
 func shortID(id string) string {

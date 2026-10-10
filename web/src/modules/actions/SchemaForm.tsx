@@ -1,0 +1,422 @@
+import { useEffect, useState } from "react";
+import { Plus, X } from "lucide-react";
+import { api, type ResourcePage } from "../../lib/api";
+
+// InputSchema is the subset of JSON Schema an Action's inputs use.
+export type InputSchema = {
+  type?: "string" | "number" | "integer" | "boolean" | "object" | "array";
+  title?: string;
+  description?: string;
+  default?: unknown;
+  enum?: unknown[];
+  format?: string;
+  minimum?: number;
+  maximum?: number;
+  minLength?: number;
+  maxLength?: number;
+  pattern?: string;
+  properties?: Record<string, InputSchema>;
+  required?: string[];
+  items?: InputSchema;
+  "x-wmi-order"?: string[];
+  "x-wmi-resource"?: string;
+  "x-wmi-inferred"?: boolean;
+  "x-wmi-main"?: boolean;
+};
+export type Values = Record<string, unknown>;
+
+// names lists an object's inputs in order.
+export function names(s?: InputSchema | null) {
+  const props = Object.keys(s?.properties ?? {});
+  const order = (s?.["x-wmi-order"] ?? []).filter((n) => props.includes(n));
+  return [...order, ...props.filter((n) => !order.includes(n)).sort()];
+}
+export const hasInputs = (s?: InputSchema | null) =>
+  Object.keys(s?.properties ?? {}).length > 0;
+
+// defaults fills an object's default values.
+export function defaults(s?: InputSchema | null, base: Values = {}): Values {
+  const out: Values = { ...base };
+  for (const n of names(s)) {
+    const p = s!.properties![n];
+    if (out[n] === undefined && p.default !== undefined) out[n] = p.default;
+    if (p.type === "object" && out[n] && typeof out[n] === "object")
+      out[n] = defaults(p, out[n] as Values);
+  }
+  return out;
+}
+
+// missing lists required inputs without values, for the form to flag.
+export function missing(
+  s?: InputSchema | null,
+  v: Values = {},
+  path = "",
+): string[] {
+  const out: string[] = [];
+  for (const n of names(s)) {
+    const p = s!.properties![n];
+    const value = v[n];
+    const label = path ? path + "." + n : n;
+    if (
+      (value === undefined || value === "" || value === null) &&
+      s!.required?.includes(n)
+    )
+      out.push(label);
+    if (p.type === "object" && value && typeof value === "object")
+      out.push(...missing(p, value as Values, label));
+  }
+  return out;
+}
+
+// Options for pickers: Shared configuration names or resources by kind.
+const cache = new Map<string, Promise<{ id: string; name: string }[]>>();
+function options(kind: string) {
+  if (!cache.has(kind))
+    cache.set(
+      kind,
+      kind === "secret"
+        ? api<{ name: string }[]>("/stack-values").then((l) =>
+            l.map((v) => ({ id: v.name, name: v.name })),
+          )
+        : api<ResourcePage>(`/resources?kind=${kind}&limit=500`).then((p) =>
+            p.items.map((r) => ({ id: r.id, name: r.name })),
+          ),
+    );
+  return cache.get(kind)!;
+}
+function Picker({
+  kind,
+  value,
+  label,
+  onChange,
+}: {
+  kind: string;
+  value: unknown;
+  label: string;
+  onChange: (v: string) => void;
+}) {
+  const [list, setList] = useState<{ id: string; name: string }[] | null>(null);
+  useEffect(() => {
+    void options(kind)
+      .then(setList)
+      .catch(() => setList([]));
+  }, [kind]);
+  return (
+    <select
+      aria-label={label}
+      value={typeof value === "string" ? value : ""}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      <option value="">
+        {kind === "secret" ? "Choose a shared secret" : "Choose a " + kind}
+      </option>
+      {(list ?? []).map((o) => (
+        <option key={o.id} value={o.id}>
+          {o.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function Input({
+  name,
+  schema,
+  value,
+  required,
+  onChange,
+}: {
+  name: string;
+  schema: InputSchema;
+  value: unknown;
+  required: boolean;
+  onChange: (v: unknown) => void;
+}) {
+  const label = (schema.title || name) + (required ? " *" : "");
+  const control = (() => {
+    if (schema["x-wmi-resource"])
+      return (
+        <Picker
+          kind={schema["x-wmi-resource"]}
+          value={value}
+          label={label}
+          onChange={(v) => onChange(v || undefined)}
+        />
+      );
+    if (schema.enum?.length)
+      return (
+        <select
+          aria-label={label}
+          value={value === undefined ? "" : JSON.stringify(value)}
+          onChange={(e) =>
+            onChange(e.target.value ? JSON.parse(e.target.value) : undefined)
+          }
+        >
+          <option value="">Choose…</option>
+          {schema.enum.map((o) => (
+            <option key={JSON.stringify(o)} value={JSON.stringify(o)}>
+              {String(o)}
+            </option>
+          ))}
+        </select>
+      );
+    switch (schema.type) {
+      case "boolean":
+        return (
+          <label className="check">
+            <input
+              type="checkbox"
+              aria-label={label}
+              checked={value === true}
+              onChange={(e) => onChange(e.target.checked)}
+            />
+            {schema.title || name}
+          </label>
+        );
+      case "number":
+      case "integer":
+        return (
+          <input
+            type="number"
+            aria-label={label}
+            step={schema.type === "integer" ? 1 : "any"}
+            min={schema.minimum}
+            max={schema.maximum}
+            value={typeof value === "number" ? value : ""}
+            onChange={(e) =>
+              onChange(
+                e.target.value === "" ? undefined : Number(e.target.value),
+              )
+            }
+          />
+        );
+      case "object":
+        return (
+          <fieldset className="schema-object">
+            <legend>{label}</legend>
+            <SchemaFields
+              schema={schema}
+              value={(value as Values) ?? {}}
+              onChange={(v) => onChange(v)}
+            />
+          </fieldset>
+        );
+      case "array": {
+        const list = Array.isArray(value) ? value : [];
+        const item = schema.items ?? { type: "string" };
+        return (
+          <fieldset className="schema-list">
+            <legend>{label}</legend>
+            {list.map((v, i) => (
+              <div className="schema-list-row" key={i}>
+                <Input
+                  name={`${name} ${i + 1}`}
+                  schema={item}
+                  value={v}
+                  required={false}
+                  onChange={(next) => {
+                    const copy = [...list];
+                    copy[i] = next;
+                    onChange(copy);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Remove ${name} ${i + 1}`}
+                  onClick={() => onChange(list.filter((_, j) => j !== i))}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={() =>
+                onChange([
+                  ...list,
+                  item.type === "object"
+                    ? {}
+                    : item.type === "number" || item.type === "integer"
+                      ? 0
+                      : item.type === "boolean"
+                        ? false
+                        : "",
+                ])
+              }
+            >
+              <Plus size={16} />
+              Add to {schema.title || name}
+            </button>
+          </fieldset>
+        );
+      }
+    }
+    const text =
+      typeof value === "string"
+        ? value
+        : value === undefined
+          ? ""
+          : String(value);
+    const set = (v: string) => onChange(v === "" ? undefined : v);
+    if (schema.format === "textarea" || schema.format === "code")
+      return (
+        <textarea
+          aria-label={label}
+          className={schema.format === "code" ? "actions-arguments" : ""}
+          rows={4}
+          value={text}
+          onChange={(e) => set(e.target.value)}
+        />
+      );
+    const type =
+      {
+        date: "date",
+        "date-time": "datetime-local",
+        time: "time",
+        email: "email",
+        uri: "url",
+        password: "password",
+      }[schema.format ?? ""] ?? "text";
+    return (
+      <input
+        type={type}
+        aria-label={label}
+        value={text}
+        maxLength={schema.maxLength}
+        onChange={(e) => set(e.target.value)}
+      />
+    );
+  })();
+  if (
+    schema.type === "object" ||
+    schema.type === "array" ||
+    schema.type === "boolean"
+  )
+    return (
+      <div className="field">
+        {control}
+        {schema.description && <small>{schema.description}</small>}
+      </div>
+    );
+  return (
+    <div className="field">
+      <label>
+        <span className="field-label">{label}</span>
+        {control}
+      </label>
+      {schema.description && <small>{schema.description}</small>}
+    </div>
+  );
+}
+
+function SchemaFields({
+  schema,
+  value,
+  onChange,
+}: {
+  schema: InputSchema;
+  value: Values;
+  onChange: (v: Values) => void;
+}) {
+  return (
+    <>
+      {names(schema).map((n) => (
+        <Input
+          key={n}
+          name={n}
+          schema={schema.properties![n]}
+          value={value[n]}
+          required={schema.required?.includes(n) ?? false}
+          onChange={(v) => {
+            const next = { ...value };
+            if (v === undefined) delete next[n];
+            else next[n] = v;
+            onChange(next);
+          }}
+        />
+      ))}
+    </>
+  );
+}
+
+// SchemaForm is the generated form for an Action's inputs, with the same
+// values as JSON. Inputs the schema does not declare stay in the JSON.
+export default function SchemaForm({
+  schema,
+  value,
+  onChange,
+}: {
+  schema?: InputSchema | null;
+  value: Values;
+  onChange: (v: Values) => void;
+}) {
+  const [json, setJson] = useState(!hasInputs(schema)),
+    [text, setText] = useState(JSON.stringify(value, null, 2)),
+    [error, setError] = useState("");
+  useEffect(() => {
+    if (!json) setText(JSON.stringify(value, null, 2));
+  }, [value, json]);
+  const gaps = missing(schema, value);
+  return (
+    <div className="schema-form">
+      {hasInputs(schema) && (
+        <div className="segmented" role="group" aria-label="Inputs view">
+          <button
+            type="button"
+            aria-pressed={!json}
+            onClick={() => {
+              if (json) {
+                try {
+                  onChange(JSON.parse(text || "{}"));
+                  setError("");
+                } catch {
+                  setError("Fix the JSON before switching to the form");
+                  return;
+                }
+              }
+              setJson(false);
+            }}
+          >
+            Form
+          </button>
+          <button
+            type="button"
+            aria-pressed={json}
+            onClick={() => setJson(true)}
+          >
+            JSON
+          </button>
+        </div>
+      )}
+      {json ? (
+        <label className="field">
+          <span className="field-label">Arguments (JSON)</span>
+          <textarea
+            className="actions-arguments"
+            rows={6}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              try {
+                const v = JSON.parse(e.target.value || "{}");
+                if (!v || typeof v !== "object" || Array.isArray(v))
+                  throw new Error();
+                setError("");
+                onChange(v);
+              } catch {
+                setError("Arguments must be a JSON object");
+              }
+            }}
+          />
+        </label>
+      ) : (
+        <SchemaFields schema={schema!} value={value} onChange={onChange} />
+      )}
+      {error && <p className="error">{error}</p>}
+      {!json && gaps.length > 0 && (
+        <p className="muted small">Required: {gaps.join(", ")}</p>
+      )}
+    </div>
+  );
+}

@@ -21,6 +21,8 @@ type Step = {
   targets: string[];
   tags: string[];
   image?: string;
+  // An action.run step's inputs for its Actions.
+  arguments?: Record<string, unknown>;
 };
 type Stage = { name: string; steps: Step[] };
 type Procedure = {
@@ -53,7 +55,47 @@ const actions = [
   ["database.backup", "Back up the Core database", "database"],
   ["backup.run", "Run a backup policy", "backup-policy"],
   ["vulnerability.scan", "Scan for vulnerabilities", "environment"],
+  ["action.run", "Run an Action", "action"],
 ];
+// ArgumentsField edits an Action step's inputs as JSON; each Action checks
+// them against its own inputs when the Procedure runs.
+function ArgumentsField({
+  value,
+  onChange,
+}: {
+  value?: Record<string, unknown>;
+  onChange: (v: Record<string, unknown> | undefined) => void;
+}) {
+  const [text, setText] = useState(JSON.stringify(value ?? {}, null, 2)),
+    [problem, setProblem] = useState("");
+  return (
+    <Field
+      label="Action inputs (JSON)"
+      hint={
+        problem ||
+        "Checked against each Action's inputs when the Procedure runs."
+      }
+    >
+      <textarea
+        className="actions-arguments"
+        rows={3}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          try {
+            const v = JSON.parse(e.target.value || "{}");
+            if (!v || typeof v !== "object" || Array.isArray(v))
+              throw new Error();
+            setProblem("");
+            onChange(Object.keys(v).length ? v : undefined);
+          } catch {
+            setProblem("Inputs must be a JSON object");
+          }
+        }}
+      />
+    </Field>
+  );
+}
 const newStep = (): Step => ({ action: "git.sync", targets: [], tags: [] });
 const newStage = (index: number): Stage => ({
   name: `Stage ${index + 1}`,
@@ -273,7 +315,9 @@ function Editor({
                                     ? "build"
                                     : kind === "backup-policy"
                                       ? "backup policy"
-                                      : "Docker environment"}{" "}
+                                      : kind === "action"
+                                        ? "Action"
+                                        : "Docker environment"}{" "}
                             first.
                           </p>
                         )}
@@ -317,6 +361,17 @@ function Editor({
                           </label>
                         ))}
                       </fieldset>
+                    )}
+                    {step.action === "action.run" && (
+                      <ArgumentsField
+                        value={step.arguments}
+                        onChange={(value) =>
+                          stepChange(index, stepIndex, {
+                            ...step,
+                            arguments: value,
+                          })
+                        }
+                      />
                     )}
                     {step.action === "image.pull" && (
                       <Field label="Public image reference">

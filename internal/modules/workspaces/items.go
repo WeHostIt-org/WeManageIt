@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 )
 
@@ -56,6 +57,12 @@ type ItemDetail struct {
 	Webhook   bool            `json:"webhook,omitempty"`
 	Schedule  *ScheduleDetail `json:"schedule,omitempty"`
 	Runs      []RunSummary    `json:"runs"`
+}
+
+// WorkspaceRun is an execution with the result its Action returned.
+type WorkspaceRun struct {
+	jobs.Job
+	Result json.RawMessage `json:"result,omitempty"`
 }
 
 type FolderAssignment struct {
@@ -234,7 +241,12 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Execution unavailable")
 		return
 	}
-	platform.JSON(w, 200, j)
+	out := WorkspaceRun{Job: j}
+	var raw []byte
+	if m.DB.QueryRow(r.Context(), `SELECT result FROM action_results WHERE job_id::text=$1`, j.ID).Scan(&raw) == nil && raw != nil {
+		out.Result = raw
+	}
+	platform.JSON(w, 200, out)
 }
 
 // assign puts an item in a folder of its workspace, or takes it out.

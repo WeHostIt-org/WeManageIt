@@ -4,12 +4,19 @@
 export type AIDraft = { content: string; createdAt: string; createdBy: string; error: string; evidence: unknown[] | null; id: string; kind: string; model: string; note: string; reviewedAt: string | null; reviewedBy: string; status: string; subject: string; title: string; };
 export type APIKey = { expiresAt: string; id: string; lastUsed: string; name: string; role: "viewer" | "operator" | "admin"; };
 export type AccountStatus = { status: "active" | "disabled"; };
-export type Action = { arguments: Record<string, unknown> | null; description: string; folderId: string | null; id: string; name: string; runtime: string; script: string; settings: { command: string; connection: string; dialect: string; env: Record<string, string> | null; environmentId: string; image: string; inventory: string; }; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
-export type ActionInput = { arguments?: Record<string, unknown> | null; description?: string; name: string; runtime?: string; script: string; settings?: { command?: string; connection?: string; dialect?: string; env?: Record<string, string> | null; environmentId?: string; image?: string; inventory?: string; }; version?: number; workspaceId?: string; };
+export type Action = { arguments: Record<string, unknown> | null; description: string; draft: { arguments: Record<string, unknown> | null; baseVersion: number; description: string; name: string; runtime: string; schema: Record<string, unknown> | null; script: string; settings: { command: string; connection: string; dialect: string; env: Record<string, string> | null; environmentId: string; image: string; inventory: string; }; updatedAt: string; updatedBy: string; } | null; folderId: string | null; id: string; name: string; runtime: string; schema: Record<string, unknown> | null; script: string; settings: { command: string; connection: string; dialect: string; env: Record<string, string> | null; environmentId: string; image: string; inventory: string; }; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
+export type ActionCall = { arguments?: Record<string, unknown> | null; timeoutSeconds?: number; version?: number; };
+export type ActionCallResult = { jobId: string; output: string; result: unknown[] | null; state: string; };
+export type ActionDeploy = { message?: string; version: number; };
+export type ActionInfer = { runtime: string; schema?: Record<string, unknown> | null; script: string; };
+export type ActionInferred = { main: boolean; schema: Record<string, unknown> | null; supported: boolean; };
+export type ActionInput = { arguments?: Record<string, unknown> | null; description?: string; name: string; runtime?: string; schema?: Record<string, unknown> | null; script: string; settings?: { command?: string; connection?: string; dialect?: string; env?: Record<string, string> | null; environmentId?: string; image?: string; inventory?: string; }; version?: number; workspaceId?: string; };
 export type ActionRun = { arguments?: Record<string, unknown> | null; version: number; };
-export type ActionRunSummary = { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; id: string; startedAt: string | null; state: "pending" | "running" | "succeeded" | "failed" | "cancelled"; };
+export type ActionRunResult = { result: unknown[] | null; test: boolean; version: number; };
+export type ActionRunSummary = { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; hasResult: boolean; id: string; startedAt: string | null; state: "pending" | "running" | "succeeded" | "failed" | "cancelled"; test: boolean; version: number; };
 export type ActionRuntime = { declarations: string; denoVersion: string; dialects: string[] | null; runtimes: ({ command: string[] | null; file: string; id: string; image: string; kind: string; label: string; language: string; template: string; })[] | null; };
-export type ActionSummary = { description: string; folderId: string | null; id: string; lastRun: { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; id: string; startedAt: string | null; state: string; } | null; name: string; runtime: string; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
+export type ActionSummary = { description: string; folderId: string | null; id: string; lastRun: { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; hasResult: boolean; id: string; startedAt: string | null; state: string; test: boolean; version: number; } | null; name: string; runtime: string; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
+export type ActionVersion = { arguments: Record<string, unknown> | null; deployedAt: string; deployedBy: string; description: string; message: string; name: string; runtime: string; schema: Record<string, unknown> | null; script: string; settings: { command: string; connection: string; dialect: string; env: Record<string, string> | null; environmentId: string; image: string; inventory: string; }; version: number; };
 export type Agent = { asleep: boolean; certificateExpires: string; checkinSeconds: number; id: string; kind: string; lastSeen: string; mode: "standard" | "async"; name: string; online: boolean; revoked: boolean; snapshotAt: string; tags: string[]; };
 export type AgentInput = { name: string; tags?: string[]; };
 export type AgentKey = { expiresAt: string; id: string; maxUses: number; name: string; revoked: boolean; tags: string[]; uses: number; };
@@ -136,7 +143,7 @@ export type Password = { current?: string; password: string; };
 export type PlanApproval = { digest: string; };
 export type PlanRequest = { filter?: { artifact?: string; environment?: string; priority?: string[] | null; severity?: string[] | null; }; name: string; };
 export type PlanReview = { note?: string; };
-export type Procedure = { description?: string; folderId?: string | null; hasSecret?: boolean; id?: string; name?: string; stages?: ({ name?: string; steps?: ({ action?: string; image?: string; tags?: string[] | null; targets?: string[] | null; })[] | null; })[] | null; version?: number; webhook?: boolean; workspaceId?: string; };
+export type Procedure = { description?: string; folderId?: string | null; hasSecret?: boolean; id?: string; name?: string; stages?: ({ name?: string; steps?: ({ action?: string; arguments?: Record<string, unknown> | null; image?: string; tags?: string[] | null; targets?: string[] | null; })[] | null; })[] | null; version?: number; webhook?: boolean; workspaceId?: string; };
 export type ProcedureTarget = { id: string; kind: string; name: string; tags: string[] | null; };
 export type Provider = { clientId: string; directory: { baseDN: string; bindDN: string; filter: string; idAttribute: string; provision: boolean; syncMinutes: number; userAttribute: string; }; enabled: boolean; hasCA: boolean; hasSecret: boolean; id: string; issuer: string; kind: string; lastSync: string; name: string; syncError: string; version: number; };
 export type ProviderInput = { bindPassword?: string; ca?: string; clearCA?: boolean; clientId?: string; clientSecret?: string; directory?: { baseDN?: string; bindDN?: string; filter?: string; idAttribute?: string; provision?: boolean; syncMinutes?: number; userAttribute?: string; }; enabled?: boolean; hasCA?: boolean; hasSecret?: boolean; id?: string; issuer?: string; kind?: string; lastSync?: string; name?: string; syncError?: string; version?: number; };
@@ -938,16 +945,69 @@ export interface Operations {
   deleteAction(id: string, body: Version): Promise<OK>;
   /**
    * Run an Action.
-   * Current version required. Supplied arguments override defaults. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel.
+   * Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel.
    * `POST /api/actions/{id}/run` · requires administrator.
    */
   runAction(id: string, body: ActionRun): Promise<Job>;
   /**
    * List Action runs.
-   * Latest 50 runs; read output through GET /api/jobs/{id}.
+   * Latest 50 runs, with whether each was a test run of the draft, the deployed version it used and whether it has a result; read output through GET /api/jobs/{id}.
    * `GET /api/actions/{id}/runs` · requires administrator.
    */
   listActionRuns(id: string, query?: Query): Promise<ActionRunSummary[]>;
+  /**
+   * Read an Action run's result.
+   * What the script's main function returned, or wrote to WMI_RESULT, as JSON (up to 1 MiB); SQL returns its last result as {"table-row": [[columns], rows...]}. result is null when there is none.
+   * `GET /api/actions/{id}/runs/{job}/result` · requires administrator.
+   */
+  readActionRunSResult(id: string, job: string, query?: Query): Promise<ActionRunResult>;
+  /**
+   * Read an Action's inputs from its script.
+   * Reads main's parameters (TypeScript, Python, PHP, Ruby), a PowerShell param() block, Nushell def main, Bash "${1:-default}" variables or SQL -- $1 name (type) = default comments, and merges them into schema, keeping titles, descriptions, formats, pickers, defaults and required set by hand.
+   * `POST /api/actions/infer` · requires administrator.
+   */
+  readActionSInputsFromItsScript(body: ActionInfer): Promise<ActionInferred>;
+  /**
+   * Save the draft.
+   * The shared draft; runs keep using the deployed version. version is the deployed version the draft starts from.
+   * `PUT /api/actions/{id}/draft` · requires administrator.
+   */
+  saveDraft(id: string, body: ActionInput): Promise<Action>;
+  /**
+   * Discard the draft.
+   * `DELETE /api/actions/{id}/draft` · requires administrator.
+   */
+  discardDraft(id: string): Promise<OK>;
+  /**
+   * Deploy the draft.
+   * Makes the draft the next version with a message and keeps it in the history. 409 when the deployed version is not version or not the one the draft started from.
+   * `POST /api/actions/{id}/deploy` · requires administrator.
+   */
+  deployDraft(id: string, body: ActionDeploy): Promise<Action>;
+  /**
+   * Test the draft.
+   * Runs the draft (or the deployed version when there is no draft) as a test run, with arguments checked against its inputs.
+   * `POST /api/actions/{id}/test` · requires administrator.
+   */
+  testDraft(id: string, body: ActionRun): Promise<Job>;
+  /**
+   * List deployed versions.
+   * Newest first, with messages; scripts are omitted.
+   * `GET /api/actions/{id}/versions` · requires administrator.
+   */
+  listDeployedVersions(id: string, query?: Query): Promise<ActionVersion[]>;
+  /**
+   * Read a deployed version.
+   * With its script, arguments and inputs, for comparison.
+   * `GET /api/actions/{id}/versions/{version}` · requires administrator.
+   */
+  readDeployedVersion(id: string, version: string, query?: Query): Promise<ActionVersion>;
+  /**
+   * Run an Action and wait for its result.
+   * Runs the deployed version and waits up to timeoutSeconds (default 60, at most 300). 200 with the result and output when it finished; 202 with the job while it still runs.
+   * `POST /api/actions/{id}/call` · requires administrator.
+   */
+  runActionAndWaitForItsResult(id: string, body: ActionCall): Promise<ActionCallResult>;
   /**
    * List terminals.
    * Open and recently ended sessions from every administrator. Sessions live in Core's memory: they survive browser disconnects but end when Core restarts.
@@ -1795,6 +1855,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteSharedConfigurationValue: ["DELETE","/api/shared-values/{name}",["name"],true],
   deleteSharedValue: ["DELETE","/api/stack-values/{name}",["name"],true],
   deleteWorkspace: ["DELETE","/api/workspaces/{id}",["id"],true],
+  deployDraft: ["POST","/api/actions/{id}/deploy",["id"],true],
+  discardDraft: ["DELETE","/api/actions/{id}/draft",["id"],false],
   discoverComposeProjects: ["GET","/api/environments/{id}/compose-projects",["id"],false],
   disputeFinding: ["PUT","/api/vulnerabilities/findings/{id}/dispute",["id"],true],
   downloadHostFile: ["GET","/api/environments/{id}/host/files/content",["id"],false],
@@ -1822,6 +1884,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listCheckouts: ["GET","/api/checkouts",[],false],
   listContainerRegistries: ["GET","/api/registries",[],false],
   listDatabaseBackups: ["GET","/api/backups",[],false],
+  listDeployedVersions: ["GET","/api/actions/{id}/versions",["id"],false],
   listDockerContainers: ["GET","/api/environments/{id}/containers",["id"],false],
   listDockerNetworks: ["GET","/api/environments/{id}/networks",["id"],false],
   listDockerVolumes: ["GET","/api/environments/{id}/volumes",["id"],false],
@@ -1884,6 +1947,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   queuePublicImagePull: ["POST","/api/environments/{id}/images/pull",["id"],true],
   queueResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/refresh",["id"],false],
   readAction: ["GET","/api/actions/{id}",["id"],false],
+  readActionRunSResult: ["GET","/api/actions/{id}/runs/{job}/result",["id","job"],false],
+  readActionSInputsFromItsScript: ["POST","/api/actions/infer",[],true],
   readActionsRuntime: ["GET","/api/actions/runtime",[],false],
   readActivityHistory: ["GET","/api/audit",[],false],
   readBackupPolicy: ["GET","/api/backup-policies/{id}",["id"],false],
@@ -1891,6 +1956,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readComposeServiceLogs: ["GET","/api/stacks/{id}/logs",["id"],false],
   readCurrentIdentity: ["GET","/api/me",[],false],
   readDashboardSummary: ["GET","/api/summary",[],false],
+  readDeployedVersion: ["GET","/api/actions/{id}/versions/{version}",["id","version"],false],
   readDockerEngineHealth: ["GET","/api/environments/{id}/health",["id"],false],
   readEditableContainerDefinition: ["GET","/api/environments/{id}/containers/{container}/definition",["id","container"],false],
   readEngineHostDetails: ["GET","/api/environments/{id}/host",["id"],false],
@@ -1942,12 +2008,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   rotateProcedureWebhookSecret: ["POST","/api/procedures/{id}/webhook-secret",["id"],false],
   rotateWebhookSecret: ["POST","/api/webhooks/{id}/secret",["id"],true],
   runAction: ["POST","/api/actions/{id}/run",["id"],true],
+  runActionAndWaitForItsResult: ["POST","/api/actions/{id}/call",["id"],true],
   runCommandInContainer: ["POST","/api/environments/{id}/containers/{container}/exec",["id","container"],true],
   runCommandInTerminal: ["POST","/api/terminals/{id}/execute",["id"],true],
   runContainerLifecycleAction: ["POST","/api/environments/{id}/containers/{container}/{action}",["id","container","action"],false],
   runGitOpsAutomationNow: ["POST","/api/gitops/automations/{kind}/{id}/run",["kind","id"],false],
   runRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/runs",["id"],true],
   saveBackupSettings: ["PUT","/api/backups/settings",[],true],
+  saveDraft: ["PUT","/api/actions/{id}/draft",["id"],true],
   saveExecutionSettings: ["PUT","/api/jobs/settings",[],true],
   saveGitOpsAutomation: ["PUT","/api/gitops/automations/{kind}/{id}",["kind","id"],true],
   saveImageUpdateSettings: ["PUT","/api/image-updates/settings",[],true],
@@ -1965,6 +2033,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   sendReportToAlerters: ["POST","/api/vulnerabilities/reports/{kind}/send",["kind"],false],
   sendTestNotification: ["POST","/api/alerters/{id}/test",["id"],false],
   testContainerRegistry: ["POST","/api/registries/{id}/test",["id"],false],
+  testDraft: ["POST","/api/actions/{id}/test",["id"],true],
   turnOffAutomaticImageUpdates: ["DELETE","/api/image-updates/policies/{id}",["id"],false],
   turnOnAutomaticImageUpdates: ["PUT","/api/image-updates/policies",[],true],
   updateAction: ["PUT","/api/actions/{id}",["id"],true],

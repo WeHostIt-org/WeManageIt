@@ -31,7 +31,9 @@ JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Re
 | GET /environments/{id}/host/devices, /host/disks | Admin | PCI devices and physical disks; requires host management |
 | GET /environments/{id}/host/files?path=, /host/files/content?path= | Admin | Read-only directory listing and audited file download (8 MiB); requires host management |
 | GET, POST /actions; GET, PUT, DELETE /actions/{id} | Admin | TypeScript Actions (versioned; scripts encrypted) |
-| POST /actions/{id}/run; GET /actions/{id}/runs; GET /actions/runtime | Admin | Queue a Deno run (202 Job), list runs, read editor declarations and Deno version |
+| POST /actions/{id}/run; GET /actions/{id}/runs; GET /actions/{id}/runs/{job}/result; GET /actions/runtime | Admin | Queue a run of the deployed version (202 Job, 400 for invalid inputs), list runs, read a run's result, read editor declarations, runtimes and the Deno version |
+| POST /actions/infer; PUT, DELETE /actions/{id}/draft; POST /actions/{id}/test; POST /actions/{id}/deploy; GET /actions/{id}/versions[/{version}] | Admin | Read a script's inputs, save or discard the shared draft, test it (202 Job), deploy it with a message (409 when stale), version history |
+| POST /actions/{id}/call | Admin | Run the deployed version and wait up to 300 seconds: 200 with the result, or 202 with the job while it runs |
 | GET /environments/{id}/images; GET .../images/{image}/inspect, .../history | Viewer (list); Admin (inspect, layers) | Local images with usage counts; raw inspection; layer history |
 | DELETE /environments/{id}/images/{image}; POST .../images/prune; POST .../images/updates | Admin (remove, prune); Operator (updates) | Remove or untag; prune dangling or unused images (202 Job); compare local digests with registries |
 | GET /environments/{id}/kubernetes; POST /kubeconfig/contexts, /kubeconfig/import | Viewer (overview); Admin (import) | Kubernetes cluster overview; list and import kubeconfig contexts |

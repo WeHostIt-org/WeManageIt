@@ -3569,3 +3569,124 @@ pre.draft {
 .runtime-label {
   color: var(--muted);
 }
+/* Action authoring: drafts, inputs, comparisons and results. */
+.segmented button[aria-pressed="true"] {
+  background: var(--mint);
+  color: var(--green);
+}
+.draft-status {
+  margin: 0 0 12px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.field-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.schema-form,
+.schema-editor {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.schema-form > .segmented,
+.schema-editor > .segmented {
+  justify-self: start;
+  margin-bottom: 10px;
+}
+.schema-object,
+.schema-list,
+.schema-field {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px 14px;
+  margin: 0 0 14px;
+}
+.schema-object legend,
+.schema-list legend,
+.schema-field legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.schema-list-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+.schema-field-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 13px;
+}
+.schema-field-actions,
+.schema-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 13px;
+}
+.schema-add .field {
+  flex: 1 1 200px;
+  margin: 0;
+}
+.schema-preview {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  padding-top: 10px;
+}
+.version-history {
+  margin: 12px 0 0;
+  padding-left: 1.4em;
+  display: grid;
+  gap: 4px;
+}
+.result-view {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.result-text {
+  margin: 0;
+  padding: 12px;
+  max-height: 480px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.result-table {
+  max-height: 480px;
+}
+.result-table > small {
+  display: block;
+  padding: 8px 12px;
+}
+.result-html {
+  width: 100%;
+  min-height: 320px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-ffffff);
+}
+.result-image {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+.result-markdown pre {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: auto;
+}
+@media (max-width: 800px) {
+  .schema-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

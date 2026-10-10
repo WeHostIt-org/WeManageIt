@@ -174,6 +174,7 @@ try {
   await expect(editor().locator(".squiggly-error")).toHaveCount(0, {
     timeout: 20000,
   });
+  await page.getByRole("tab", { name: /Inputs/ }).click();
   await page
     .getByLabel("Default arguments (JSON)")
     .fill('{"target":"default"}');
@@ -194,11 +195,9 @@ try {
   }
 
   // Run with arguments and read captured output.
-  await page.getByRole("button", { name: "Save and run" }).click();
+  await page.getByRole("button", { name: "Run deployed" }).click();
   const runDialog = page.locator("dialog", { hasText: "Run Inventory report" });
-  await runDialog
-    .getByLabel("Arguments for this run (JSON)")
-    .fill('{"target":"browser"}');
+  await runDialog.getByLabel("Arguments (JSON)").fill('{"target":"browser"}');
   await runDialog.getByRole("button", { name: "Run", exact: true }).click();
   const progress = page.locator("dialog", { hasText: "Execution progress" });
   await expect(progress).toContainText("Found 1 environments", {
@@ -230,7 +229,7 @@ try {
   await page.reload();
   await openAutomation("Actions");
   await page.getByRole("button", { name: /Long wait/ }).click();
-  await page.getByRole("button", { name: "Save and run" }).click();
+  await page.getByRole("button", { name: "Run deployed" }).click();
   await page
     .locator("dialog", { hasText: "Run Long wait" })
     .getByRole("button", { name: "Run", exact: true })

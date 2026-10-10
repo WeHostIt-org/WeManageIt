@@ -9,6 +9,7 @@ import {
 import { api, message, type Resource, type ResourcePage } from "../../lib/api";
 import { Badge, ErrorBox, Field, Modal } from "../../components/ui";
 import { DetailsEditor } from "../resources/Resources";
+import ResultView from "../actions/ResultView";
 import {
   canEdit,
   canManage,
@@ -22,7 +23,13 @@ import {
   type Workspace,
 } from "./shared";
 
-type Run = { id: string; state: string; output: string; label: string };
+type Run = {
+  id: string;
+  state: string;
+  output: string;
+  label: string;
+  result?: unknown;
+};
 
 // Inspector shows an item as members see it: its definition and runs.
 // Workspace admins file it in folders; administrators also edit its tags,
@@ -223,6 +230,7 @@ export default function Inspector({
                 <Badge tone={stateTone(run.state)}>{run.state}</Badge>
               </h4>
               <pre className="code-view">{run.output || "No output."}</pre>
+              {run.result !== undefined && <ResultView result={run.result} />}
             </section>
           )}
         </>

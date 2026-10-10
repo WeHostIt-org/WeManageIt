@@ -83,6 +83,17 @@ func (f *fakeRunner) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		id := fmt.Sprintf("c%d", f.next)
 		f.created[id] = config
 		json.NewEncoder(w).Encode(map[string]string{"Id": id})
+	case strings.HasSuffix(path, "/archive") && r.Method == "GET":
+		if !strings.Contains(f.files[id]["work/action.py"], "RESULT") || r.URL.Query().Get("path") != "/work/result.json" {
+			w.WriteHeader(404)
+			w.Write([]byte(`{"message":"Could not find the file"}`))
+			return
+		}
+		body := `[{"server":"web1","status":"ok"}]`
+		tw := tar.NewWriter(w)
+		tw.WriteHeader(&tar.Header{Name: "result.json", Mode: 0o644, Size: int64(len(body))})
+		tw.Write([]byte(body))
+		tw.Close()
 	case strings.HasSuffix(path, "/archive") && r.Method == "PUT":
 		files := map[string]string{}
 		tr := tar.NewReader(r.Body)
@@ -110,7 +121,7 @@ func (f *fakeRunner) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(200)
 		w.Write(frame(1, fmt.Sprintf("entrypoint %v cmd %v image %v\n", config["Entrypoint"], config["Cmd"], config["Image"])))
-		for _, name := range []string{"work/main.py", "work/args.json", "work/inventory", "work/script"} {
+		for _, name := range []string{"work/action.py", "work/args.json", "work/inventory", "work/script"} {
 			if body, ok := files[name]; ok {
 				w.Write(frame(1, fmt.Sprintf("file %s: %s\n", name, strings.TrimSpace(body))))
 			}
@@ -129,12 +140,12 @@ func (f *fakeRunner) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			flusher.Flush()
 		}
 		// A long-running script waits until it is cancelled.
-		if strings.Contains(files["work/main.py"], "sleep") {
+		if strings.Contains(files["work/action.py"], "sleep") {
 			<-r.Context().Done()
 		}
 	case strings.HasSuffix(path, "/wait"):
 		status := 0
-		if strings.Contains(f.files[id]["work/main.py"], "exit 3") {
+		if strings.Contains(f.files[id]["work/action.py"], "exit 3") {
 			status = 3
 		}
 		json.NewEncoder(w).Encode(map[string]int{"StatusCode": status})
@@ -291,7 +302,7 @@ func TestActionRuntimes(t *testing.T) {
 		t.Fatalf("saved %+v", saved)
 	}
 	state, output := wait(id(call("POST", "/api/actions/"+python+"/run", map[string]any{"version": 1, "arguments": map[string]any{"dryRun": true}}, 202)))
-	for _, want := range []string{"with Python", "entrypoint [python] cmd [-u /work/main.py] image python:3.13-slim", "file work/main.py: print('report')",
+	for _, want := range []string{"with Python", "entrypoint [python] cmd [-u /work/main.py] image python:3.13-slim", "file work/action.py: print('report')",
 		`file work/args.json: {"dryRun":true,"target":"staging"}`, "api 200 secret s3cr3t-key"} {
 		if !strings.Contains(output, want) {
 			t.Fatalf("%s lacks %q:\n%s", state, want, output)
@@ -317,6 +328,17 @@ func TestActionRuntimes(t *testing.T) {
 		t.Fatalf("token after the run: %v %v", res.StatusCode, err)
 	}
 
+	// A result written to /work/result.json is kept.
+	withResult := action(map[string]any{"name": "with result", "runtime": "python", "script": "# writes RESULT\nprint('done')", "settings": map[string]any{"environmentId": server}}, 200)
+	job := id(call("POST", "/api/actions/"+withResult+"/run", map[string]any{"version": 1}, 202))
+	if state, _ = wait(job); state != "succeeded" {
+		t.Fatalf("result run %s", state)
+	}
+	var kept struct{ Result []map[string]string }
+	json.Unmarshal(call("GET", "/api/actions/"+withResult+"/runs/"+job+"/result", nil, 200), &kept)
+	if len(kept.Result) != 1 || kept.Result[0]["server"] != "web1" {
+		t.Fatalf("container result %+v", kept)
+	}
 	// A failing script, a missing image and the other runtimes' commands.
 	failing := action(map[string]any{"name": "failing", "runtime": "python", "script": "import sys\nsys.exit(3) # exit 3", "settings": map[string]any{"environmentId": server}}, 200)
 	if state, output = wait(id(call("POST", "/api/actions/"+failing+"/run", map[string]any{"version": 1}, 202))); state != "failed" || !strings.Contains(output, "exited with status 3") {
@@ -335,10 +357,10 @@ func TestActionRuntimes(t *testing.T) {
 	}
 	// Cancelling stops the run and removes the container.
 	long := action(map[string]any{"name": "long", "runtime": "python", "script": "import time\ntime.sleep(600)", "settings": map[string]any{"environmentId": server}}, 200)
-	job := id(call("POST", "/api/actions/"+long+"/run", map[string]any{"version": 1}, 202))
+	job = id(call("POST", "/api/actions/"+long+"/run", map[string]any{"version": 1}, 202))
 	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 		runner.mu.Lock()
-		started := len(runner.created) == 5
+		started := len(runner.created) == 6
 		runner.mu.Unlock()
 		if started || time.Now().After(deadline) {
 			break
@@ -352,7 +374,7 @@ func TestActionRuntimes(t *testing.T) {
 	runner.mu.Lock()
 	removed := len(runner.removed)
 	runner.mu.Unlock()
-	if removed != 5 {
+	if removed != 6 {
 		t.Fatalf("every container is removed: %v", runner.removed)
 	}
 
