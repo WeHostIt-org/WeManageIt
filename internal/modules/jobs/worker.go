@@ -20,6 +20,9 @@ type Module struct {
 	Vault        *platform.Vault
 	handlers     map[string]Handler
 	PollInterval time.Duration
+	// Finished, when set, is called after an execution ends with its kind
+	// and final state (succeeded, failed or cancelled).
+	Finished func(kind, state string)
 }
 
 func (m *Module) Handle(kind string, h Handler) { m.handlers[kind] = h }
@@ -275,5 +278,9 @@ wait:
 	}
 	if err = tx.Commit(finishCtx); err != nil {
 		log.Printf("Execution %s final state could not be committed", id)
+		return
+	}
+	if m.Finished != nil {
+		go m.Finished(kind, state)
 	}
 }

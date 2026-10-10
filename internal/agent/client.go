@@ -476,6 +476,9 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.build(ctx, task, out)
 	case "backup":
 		err = c.backup(ctx, task, out, out.header)
+	case "packages":
+		out.header.Set("Content-Type", "application/x-tar")
+		err = c.packages(out)
 	case "host":
 		var body []byte
 		out.status, body = hostResult(c.config.HostRoot, task.Action, task.Path)

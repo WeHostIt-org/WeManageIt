@@ -109,6 +109,16 @@ Environments carry a `kind` (`docker` or `kubernetes`); `containers.NewEngine` r
 
 `containers.ReadLogs` asks Docker for timestamped lines (tail, since, until, stream), and `FormatLogs` merges, searches and renders them. Stack logs read each service container concurrently and merge them in time order. Access comes from `settings.Load` (`logsRole`, `inspectRole`, `maskEnvironment`) and is checked on every request. Inspections mask `Config.Env` values unless an administrator reveals them. `container.exec` executions create a Docker exec and stream the multiplexed `exec/start` response into the job output, then read the exit code. Additional `docker run` options are translated by a table of known flags into Config/HostConfig keys, stored in a label, and reset by key when removed on replacement. See [LOGS.md](LOGS.md) and [CONTAINERS.md](CONTAINERS.md).
 
+## Vulnerabilities
+
+`internal/vulnscan` holds scanner adapters behind one interface: Trivy, versioned as `trivy/1`. The adapter makes CycloneDX SBOMs offline from a docker save archive or a root filesystem, converts them to SPDX, and matches SBOMs with `trivy sbom --skip-db-update`. It reads Trivy's JSON into normalized findings, merged under their CVE when an advisory has several IDs, and reports coverage: supported, eosl or unsupported.
+
+`internal/modules/vulnerabilities` stores SBOMs in `vuln_artifacts`, keyed by kind and identity (image ID and platform, server ID, or content hash) and gzip-compressed. It links them to containers, images and servers in `vuln_links`, which each scan replaces. Each match is recorded in `vuln_scans` with the scanner, adapter and database.
+
+A scan merges the report into `vuln_findings` (unique per SBOM, advisory, package and version) in one transaction with events in `vuln_events`: detected, changed, resolved (only when the scan's coverage is not unsupported), reopened, disputed. Uncertainty is computed from the status, identifier, severity and coverage. Image SBOMs come from `GET /images/{id}/get` through any engine. Host SBOMs come from the agent's `packages` task, a tar of package databases read through `os.Root` under `-host-root`.
+
+A watcher compares each Docker server's image IDs with its links every five minutes. The jobs module's new `Finished` hook wakes it after image-changing executions. It queues scans as the first active administrator, and database refreshes when the database is due.
+
 ## Backup policies
 
 `internal/modules/backuppolicies` stores repositories and policies, with passwords, backend credentials and variables sealed in the vault. A policy with a schedule owns a Procedure (one `backup.run` step) and a Schedule, kept in step in the same transaction as the policy, so runs use the existing scheduler, missed-run policy and occurrence history. A `backup.run` execution builds an `agentprotocol.Backup` task with the repositories' secrets and sends it through `agents.Module.Backup`. Backup tasks may run 24 hours instead of 2. The agent (`internal/agent/backup.go`, enabled by `-backups`) works in five steps:

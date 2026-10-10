@@ -82,7 +82,7 @@ func actionKind(action string) string {
 		return "git"
 	case "compose.validate", "compose.deploy", "compose.start", "compose.stop", "compose.down":
 		return "stack"
-	case "image.pull", "image.updates":
+	case "image.pull", "image.updates", "vulnerability.scan":
 		return "environment"
 	case "checkout.pull", "checkout.run":
 		return "checkout"

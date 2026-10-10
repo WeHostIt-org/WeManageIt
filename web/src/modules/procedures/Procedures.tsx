@@ -52,6 +52,7 @@ const actions = [
   ["build.run", "Build an image", "build"],
   ["database.backup", "Back up the Core database", "database"],
   ["backup.run", "Run a backup policy", "backup-policy"],
+  ["vulnerability.scan", "Scan for vulnerabilities", "environment"],
 ];
 const newStep = (): Step => ({ action: "git.sync", targets: [], tags: [] });
 const newStage = (index: number): Stage => ({

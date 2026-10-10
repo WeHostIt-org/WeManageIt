@@ -121,3 +121,18 @@ func (m *Module) Backup(ctx context.Context, id, action string, spec agentprotoc
 	_, err = io.Copy(out, response.Body)
 	return err
 }
+
+// Packages streams a tar archive of a server's package databases, for its
+// host inventory. The agent needs -host-root.
+func (m *Module) Packages(ctx context.Context, id string, out io.Writer) error {
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: "packages"})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return errors.New("This server's agent predates host inventories; upgrade it")
+		}
+		return err
+	}
+	defer response.Body.Close()
+	_, err = io.Copy(out, response.Body)
+	return err
+}

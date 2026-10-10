@@ -1773,6 +1773,116 @@ impl Client {
         self.call("POST", "/api/moves", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Vulnerability overview.
+    ///
+    /// Open findings by severity (not resolved or disputed), uncertain and disputed counts, the scanner and its advisory database (version, update time, next update, source, stale against maxAgeHours), the settings, and every SBOM with its last scan, open findings and where it is used.
+    ///
+    /// `GET /api/vulnerabilities` · requires any role.
+    pub async fn vulnerability_overview(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/vulnerabilities", query, None).await
+    }
+
+    /// Save vulnerability settings.
+    ///
+    /// autoScan scans servers whose images changed (checked every five minutes and after pulls, deployments and builds). scope is containers (images used by containers) or images (every image). maxAgeHours (1–8760) marks results stale when the database is older. autoRefresh downloads the database when it is due; turn it off for offline installations. dbRepository is an optional registry mirror. Current version required.
+    ///
+    /// `PUT /api/vulnerabilities/settings` · requires administrator.
+    ///
+    /// Body schema: `VulnerabilitySettings` in the OpenAPI contract.
+    pub async fn save_vulnerability_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/vulnerabilities/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Scan a server.
+    ///
+    /// Queues a vulnerability.scan execution: an SBOM is made once per image ID and platform (docker save, then Trivy), agent servers with -host-root also send their package databases for a host SBOM, and every SBOM is matched against the advisory database. host=true reports servers without an agent as failures.
+    ///
+    /// `POST /api/vulnerabilities/scan` · requires administrator.
+    ///
+    /// Body schema: `VulnerabilityScanRequest` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn scan_server<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/vulnerabilities/scan", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Refresh the advisory database.
+    ///
+    /// Queues a vulnerability.refresh execution: downloads the database (from dbRepository when set), then matches every stored SBOM again, so new advisories show without scanning servers.
+    ///
+    /// `POST /api/vulnerabilities/refresh` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn refresh_advisory_database(&self) -> Result<Value> {
+        self.call("POST", "/api/vulnerabilities/refresh", &[], None).await
+    }
+
+    /// List findings.
+    ///
+    /// Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM.
+    ///
+    /// `GET /api/vulnerabilities/findings` · requires any role.
+    pub async fn list_findings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/vulnerabilities/findings", query, None).await
+    }
+
+    /// Read a finding.
+    ///
+    /// Adds each scanner's evidence (scanner and adapter version, advisory database, status, fixed version, severity, data source) and the history: detected, changed, resolved, reopened, disputed.
+    ///
+    /// `GET /api/vulnerabilities/findings/{id}` · requires any role.
+    pub async fn read_finding(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/vulnerabilities/findings/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Dispute a finding.
+    ///
+    /// disputed=true with a note marks it disputed (such as a false positive); it keeps its evidence and leaves the open counts. disputed=false withdraws the dispute. Recorded in its history and audited.
+    ///
+    /// `PUT /api/vulnerabilities/findings/{id}/dispute` · requires administrator.
+    ///
+    /// Body schema: `Dispute` in the OpenAPI contract.
+    pub async fn dispute_finding<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/vulnerabilities/findings/{id}/dispute", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import an SBOM.
+    ///
+    /// content is a CycloneDX or SPDX JSON SBOM (up to 32 MiB), kept by its content hash, then scanned in a queued vulnerability.rescan execution.
+    ///
+    /// `POST /api/vulnerabilities/sboms` · requires administrator.
+    ///
+    /// Body schema: `SBOMImport` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn import_s_b_o_m<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/vulnerabilities/sboms", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an SBOM.
+    ///
+    /// The SBOM's identity (image ID and platform, server, or content hash), digests, components, operating system, coverage and notes, where it is used, and its last 50 scans.
+    ///
+    /// `GET /api/vulnerabilities/artifacts/{id}` · requires any role.
+    pub async fn read_s_b_o_m(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/vulnerabilities/artifacts/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Download an SBOM.
+    ///
+    /// format cyclonedx (default for generated SBOMs) or spdx (converted by Trivy); imported SBOMs download in their own format.
+    ///
+    /// `GET /api/vulnerabilities/artifacts/{id}/sbom` · requires any role.
+    pub async fn download_s_b_o_m(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/vulnerabilities/artifacts/{id}/sbom", &[("id", id)]), query, None).await
+    }
+
+    /// Delete an SBOM.
+    ///
+    /// Deletes the SBOM with its findings and history. An image or server still in use gets a new SBOM at its next scan.
+    ///
+    /// `DELETE /api/vulnerabilities/artifacts/{id}` · requires administrator.
+    pub async fn delete_s_b_o_m(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/vulnerabilities/artifacts/{id}", &[("id", id)]), &[], None).await
+    }
+
     /// List alerts.
     ///
     /// Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved.

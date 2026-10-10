@@ -94,6 +94,10 @@ Repository checkouts are off unless the agent runs with `-checkouts`, because th
 
 Image builds are off unless the agent runs with `-builds`, because their pre-build commands run on the server. Add it to ExecStart in a drop-in (or set `wemanageit_agent_builds: true` with the Ansible role). Builds use the server's docker CLI with Buildx. See [BUILDS.md](BUILDS.md).
 
+## Vulnerabilities
+
+With `-host-root`, Core also reads the server's package databases (dpkg, apk and rpm, and the OS release files) for its vulnerability inventory; nothing else is read. Image scans need no agent option. See [VULNERABILITIES.md](VULNERABILITIES.md).
+
 ## Backups
 
 Backup policies are off unless the agent runs with `-backups`, and their hooks and command sources also need `-backup-commands`, because they run commands on the server. The agent image includes restic; other installs need restic 0.17 or later on PATH (or `-restic`). In a container, mount what policies back up at the same paths, including `/var/lib/docker/volumes` for volumes. With systemd, install [deploy/wemanageit-agent-backups.conf](../deploy/wemanageit-agent-backups.conf) as a drop-in. See [BACKUP-POLICIES.md](BACKUP-POLICIES.md).

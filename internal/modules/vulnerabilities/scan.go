@@ -1,0 +1,753 @@
+package vulnerabilities
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/platform"
+	"wemanageit/internal/vulnscan"
+)
+
+// Settings returns the vulnerability settings.
+func (m *Module) Settings(ctx context.Context) (Settings, error) { return m.settings(ctx) }
+
+func (m *Module) settings(ctx context.Context) (Settings, error) {
+	var s Settings
+	err := m.DB.QueryRow(ctx, `SELECT auto_scan,scope,max_age_hours,auto_refresh,db_repository,version FROM vuln_settings`).Scan(&s.AutoScan, &s.Scope, &s.MaxAgeHours, &s.AutoRefresh, &s.DBRepository, &s.Version)
+	return s, err
+}
+
+// stale reports whether a database is older than the settings allow.
+func (m *Module) stale(db *vulnscan.DB, s Settings) bool {
+	return db == nil || db.UpdatedAt == nil || m.now().Sub(*db.UpdatedAt) > time.Duration(s.MaxAgeHours)*time.Hour
+}
+
+// workdir is a temporary directory under Dir for one artifact.
+func (m *Module) workdir() (string, error) {
+	if err := os.MkdirAll(m.Dir, 0700); err != nil {
+		return "", err
+	}
+	return os.MkdirTemp(m.Dir, "work-")
+}
+
+func compress(b []byte) []byte {
+	var out bytes.Buffer
+	w := gzip.NewWriter(&out)
+	w.Write(b)
+	w.Close()
+	return out.Bytes()
+}
+
+func decompress(b []byte) ([]byte, error) {
+	r, err := gzip.NewReader(bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	return io.ReadAll(r)
+}
+
+// sbomInfo detects an SBOM's format and counts its components.
+func sbomInfo(b []byte) (format string, components int, err error) {
+	var doc struct {
+		BOMFormat   string            `json:"bomFormat"`
+		Components  []json.RawMessage `json:"components"`
+		SPDXVersion string            `json:"spdxVersion"`
+		Packages    []json.RawMessage `json:"packages"`
+	}
+	if json.Unmarshal(b, &doc) != nil {
+		return "", 0, errors.New("The SBOM is not JSON")
+	}
+	switch {
+	case doc.BOMFormat == "CycloneDX":
+		return "cyclonedx", len(doc.Components), nil
+	case strings.HasPrefix(doc.SPDXVersion, "SPDX-"):
+		return "spdx", len(doc.Packages), nil
+	}
+	return "", 0, errors.New("Use a CycloneDX or SPDX JSON SBOM")
+}
+
+// saveArtifact stores an SBOM. Images are kept once per image ID and
+// platform; hosts and imports replace their SBOM.
+func (m *Module) saveArtifact(ctx context.Context, kind, identity, platformName, name string, digests []string, sbom []byte, generator string) (string, error) {
+	format, components, err := sbomInfo(sbom)
+	if err != nil {
+		return "", err
+	}
+	if digests == nil {
+		digests = []string{}
+	}
+	raw, _ := json.Marshal(digests)
+	var id string
+	err = m.DB.QueryRow(ctx, `INSERT INTO vuln_artifacts(id,kind,identity,platform,name,digests,sbom,format,generator,components) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+ ON CONFLICT(kind,identity,platform) DO UPDATE SET name=EXCLUDED.name,digests=EXCLUDED.digests,sbom=EXCLUDED.sbom,format=EXCLUDED.format,generator=EXCLUDED.generator,components=EXCLUDED.components
+ RETURNING id`, platform.ID(), kind, identity, platformName, name, raw, compress(sbom), format, generator, components).Scan(&id)
+	return id, err
+}
+
+type imageUse struct{ kind, name, reference string }
+
+// inventory lists the image IDs on a server with the containers (or tags)
+// that use them.
+func inventory(ctx context.Context, e *containers.Engine, scope string) (map[string][]imageUse, error) {
+	out := map[string][]imageUse{}
+	if scope == "images" {
+		b, err := e.Call(ctx, "GET", "/images/json", nil)
+		if err != nil {
+			return nil, err
+		}
+		var list []struct {
+			ID       string `json:"Id"`
+			RepoTags []string
+		}
+		if err = json.Unmarshal(b, &list); err != nil {
+			return nil, err
+		}
+		for _, i := range list {
+			name := i.ID
+			if len(i.RepoTags) > 0 && i.RepoTags[0] != "<none>:<none>" {
+				name = i.RepoTags[0]
+			}
+			out[i.ID] = append(out[i.ID], imageUse{"image", name, name})
+		}
+		return out, nil
+	}
+	b, err := e.Call(ctx, "GET", "/containers/json?all=true", nil)
+	if err != nil {
+		return nil, err
+	}
+	var list []struct {
+		ImageID string
+		Image   string
+		Names   []string
+	}
+	if err = json.Unmarshal(b, &list); err != nil {
+		return nil, err
+	}
+	for _, c := range list {
+		if c.ImageID == "" {
+			continue
+		}
+		name := c.ImageID
+		if len(c.Names) > 0 {
+			name = strings.TrimPrefix(c.Names[0], "/")
+		}
+		out[c.ImageID] = append(out[c.ImageID], imageUse{"container", name, c.Image})
+	}
+	return out, nil
+}
+
+func short(id string) string {
+	id = strings.TrimPrefix(id, "sha256:")
+	return id[:min(12, len(id))]
+}
+
+// imageArtifact returns the artifact for an image, making its SBOM from a
+// docker save archive the first time the image ID is seen.
+func (m *Module) imageArtifact(ctx context.Context, e *containers.Engine, imageID string, out io.Writer) (string, bool, error) {
+	b, err := e.Call(ctx, "GET", "/images/"+url.PathEscape(imageID)+"/json", nil)
+	if err != nil {
+		return "", false, err
+	}
+	var image struct {
+		ID                        string `json:"Id"`
+		RepoTags, RepoDigests     []string
+		Os, Architecture, Variant string
+	}
+	if err = json.Unmarshal(b, &image); err != nil || image.ID == "" {
+		return "", false, errors.New("Invalid image inspection")
+	}
+	platformName := image.Os + "/" + image.Architecture
+	if image.Variant != "" {
+		platformName += "/" + image.Variant
+	}
+	name := image.ID
+	if len(image.RepoTags) > 0 && image.RepoTags[0] != "<none>:<none>" {
+		name = image.RepoTags[0]
+	} else if len(image.RepoDigests) > 0 {
+		name = image.RepoDigests[0]
+	}
+	var id string
+	err = m.DB.QueryRow(ctx, `SELECT id FROM vuln_artifacts WHERE kind='image' AND identity=$1 AND platform=$2`, image.ID, platformName).Scan(&id)
+	if err == nil {
+		// The same image ID is the same content; only names may differ.
+		raw, _ := json.Marshal(image.RepoDigests)
+		_, err = m.DB.Exec(ctx, `UPDATE vuln_artifacts SET name=$2,digests=$3 WHERE id=$1`, id, name, raw)
+		return id, false, err
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return "", false, err
+	}
+	fmt.Fprintf(out, "Making an SBOM of %s (%s, %s).\n", name, short(image.ID), platformName)
+	dir, err := m.workdir()
+	if err != nil {
+		return "", false, err
+	}
+	defer os.RemoveAll(dir)
+	archive := filepath.Join(dir, "image.tar")
+	req, err := http.NewRequestWithContext(ctx, "GET", e.Base+e.Prefix+"/images/"+url.PathEscape(image.ID)+"/get", nil)
+	if err != nil {
+		return "", false, err
+	}
+	res, err := e.HTTP.Do(req)
+	if err != nil {
+		return "", false, fmt.Errorf("Could not export the image: %w", err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		return "", false, fmt.Errorf("Could not export the image (HTTP %d)", res.StatusCode)
+	}
+	f, err := os.Create(archive)
+	if err != nil {
+		return "", false, err
+	}
+	_, err = io.Copy(f, res.Body)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("Could not export the image: %w", err)
+	}
+	sbomPath := filepath.Join(dir, "sbom.json")
+	if err = m.Scanner.ImageSBOM(ctx, archive, sbomPath); err != nil {
+		return "", false, err
+	}
+	sbom, err := os.ReadFile(sbomPath)
+	if err != nil {
+		return "", false, err
+	}
+	version, _, _ := m.Scanner.Version(ctx)
+	id, err = m.saveArtifact(ctx, "image", image.ID, platformName, name, image.RepoDigests, sbom, "trivy "+version)
+	return id, true, err
+}
+
+// hostArtifact makes the SBOM of a server's operating system packages from
+// the package databases its agent sends.
+func (m *Module) hostArtifact(ctx context.Context, envID, agentID, name string, out io.Writer) (string, error) {
+	if m.Packages == nil {
+		return "", errors.New("Server agents are unavailable")
+	}
+	fmt.Fprintf(out, "Reading the packages installed on %s.\n", name)
+	dir, err := m.workdir()
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(dir)
+	var archive bytes.Buffer
+	if err = m.Packages(ctx, agentID, &archive); err != nil {
+		return "", err
+	}
+	root := filepath.Join(dir, "root")
+	files, err := extractPackages(&archive, root)
+	if err != nil {
+		return "", err
+	}
+	if files == 0 {
+		return "", errors.New("The agent found no operating system or package database files under its -host-root")
+	}
+	sbomPath := filepath.Join(dir, "sbom.json")
+	if err = m.Scanner.RootfsSBOM(ctx, root, sbomPath); err != nil {
+		return "", err
+	}
+	sbom, err := os.ReadFile(sbomPath)
+	if err != nil {
+		return "", err
+	}
+	version, _, _ := m.Scanner.Version(ctx)
+	return m.saveArtifact(ctx, "host", envID, "host", name, nil, sbom, "trivy "+version)
+}
+
+// extractPackages writes the agent's archive of package files below root,
+// accepting only regular files with plain relative names.
+func extractPackages(r io.Reader, root string) (int, error) {
+	tr := tar.NewReader(r)
+	files := 0
+	var total int64
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			return files, nil
+		}
+		if err != nil {
+			return files, errors.New("The agent sent an unreadable package archive")
+		}
+		name := path.Clean(h.Name)
+		if h.Typeflag != tar.TypeReg || name == "." || path.IsAbs(name) || name == ".." || strings.HasPrefix(name, "../") {
+			continue
+		}
+		if total += h.Size; total > 512<<20 {
+			return files, errors.New("The package archive is too large")
+		}
+		target := filepath.Join(root, filepath.FromSlash(name))
+		if err = os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+			return files, err
+		}
+		f, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
+		if err != nil {
+			return files, err
+		}
+		_, err = io.Copy(f, io.LimitReader(tr, h.Size))
+		if closeErr := f.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			return files, err
+		}
+		files++
+	}
+}
+
+// uncertainty explains why a finding's affected or fixed state is not
+// settled, or returns "".
+func uncertainty(f vulnscan.Finding, coverage, os string) string {
+	reasons := []string{}
+	switch f.Status {
+	case "unknown", "under_investigation":
+		reasons = append(reasons, "The advisory source has not decided whether this version is affected")
+	case "fix_deferred", "will_not_fix", "end_of_life":
+		reasons = append(reasons, "The distribution reports "+strings.ReplaceAll(f.Status, "_", " ")+"; no fixed version is planned")
+	}
+	if vulnscan.Provisional(f.Advisory) {
+		reasons = append(reasons, "Provisional identifier: no CVE has been assigned yet")
+	}
+	if f.Severity == "UNKNOWN" {
+		reasons = append(reasons, "The severity has not been rated yet")
+	}
+	if coverage == "eosl" {
+		reasons = append(reasons, os+" is past its end of support, so fix information may be out of date")
+	}
+	return strings.Join(reasons, ". ")
+}
+
+type existing struct {
+	id, fixed, status, severity string
+	resolved                    bool
+	scanners                    []string
+	evidence                    map[string]Evidence
+}
+
+func describeDB(db *vulnscan.DB) string {
+	if db == nil || db.UpdatedAt == nil {
+		return "an unknown advisory database"
+	}
+	return "the advisory database of " + db.UpdatedAt.UTC().Format("2006-01-02 15:04 UTC")
+}
+
+// scanArtifact matches an artifact's SBOM against the advisory database and
+// records the scan and the findings' changes.
+func (m *Module) scanArtifact(ctx context.Context, id string, out io.Writer) (Scan, error) {
+	scan := Scan{ID: platform.ID(), JobID: jobs.Current(ctx), Scanner: "trivy", At: m.now()}
+	var name string
+	var stored []byte
+	if err := m.DB.QueryRow(ctx, `SELECT name,sbom FROM vuln_artifacts WHERE id=$1`, id).Scan(&name, &stored); err != nil {
+		return scan, errors.New("The artifact was deleted")
+	}
+	settings, err := m.settings(ctx)
+	if err != nil {
+		return scan, err
+	}
+	sbom, err := decompress(stored)
+	if err != nil {
+		return scan, err
+	}
+	dir, err := m.workdir()
+	if err != nil {
+		return scan, err
+	}
+	defer os.RemoveAll(dir)
+	file := filepath.Join(dir, "sbom.json")
+	if err = os.WriteFile(file, sbom, 0600); err != nil {
+		return scan, err
+	}
+	report, scanErr := m.Scanner.Scan(ctx, file)
+	scan.ScannerVersion, scan.Adapter = report.Version, report.Adapter
+	if report.Adapter == "" {
+		scan.Adapter = vulnscan.TrivyAdapter
+	}
+	if scanErr != nil {
+		scan.Status, scan.Error = "error", scanErr.Error()
+	} else {
+		db := report.DB
+		scan.DB = &db
+		scan.Status = report.Coverage
+		if m.stale(&db, settings) {
+			scan.Status = "stale"
+		}
+		notes, _ := json.Marshal(report.Notes)
+		ecosystems, _ := json.Marshal(report.Ecosystems)
+		if _, err = m.DB.Exec(ctx, `UPDATE vuln_artifacts SET os=$2,coverage=$3,notes=$4,ecosystems=$5 WHERE id=$1`, id, report.OS, report.Coverage, notes, ecosystems); err != nil {
+			return scan, err
+		}
+		if err = m.record(ctx, id, report, &scan); err != nil {
+			return scan, err
+		}
+	}
+	dbJSON, _ := json.Marshal(scan.DB)
+	var job any
+	if scan.JobID != "" {
+		job = scan.JobID
+	}
+	if _, err = m.DB.Exec(context.WithoutCancel(ctx), `INSERT INTO vuln_scans(id,artifact_id,job_id,scanner,scanner_version,adapter,db,status,error,findings,new,resolved,at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+		scan.ID, id, job, scan.Scanner, scan.ScannerVersion, scan.Adapter, dbJSON, scan.Status, scan.Error, scan.Findings, scan.New, scan.Resolved, scan.At); err != nil {
+		return scan, err
+	}
+	switch scan.Status {
+	case "error":
+		fmt.Fprintf(out, "  %s: not scanned: %s\n", name, scan.Error)
+		return scan, errors.New(name + ": " + scan.Error)
+	case "unsupported":
+		fmt.Fprintf(out, "  %s: not checked: %s\n", name, strings.Join(report.Notes, "; "))
+	default:
+		fmt.Fprintf(out, "  %s: %d findings (%d new, %d resolved)", name, scan.Findings, scan.New, scan.Resolved)
+		if scan.Status == "stale" {
+			fmt.Fprintf(out, "; the advisory database is older than %d hours", settings.MaxAgeHours)
+		}
+		if len(report.Notes) > 0 {
+			fmt.Fprintf(out, "; %s", strings.Join(report.Notes, "; "))
+		}
+		fmt.Fprintln(out, ".")
+	}
+	return scan, nil
+}
+
+// record merges a report into the artifact's findings: new findings,
+// changes, reappearances and findings no longer reported, each with an
+// event. Findings are never deleted.
+func (m *Module) record(ctx context.Context, artifact string, report vulnscan.Report, scan *Scan) error {
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT 1 FROM vuln_artifacts WHERE id=$1 FOR UPDATE`, artifact); err != nil {
+		return err
+	}
+	var os string
+	var coverage string
+	if err = tx.QueryRow(ctx, `SELECT os,coverage FROM vuln_artifacts WHERE id=$1`, artifact).Scan(&os, &coverage); err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, `SELECT id,advisory,package,installed,fixed,status,severity,resolved_at IS NOT NULL,scanners,evidence FROM vuln_findings WHERE artifact_id=$1`, artifact)
+	if err != nil {
+		return err
+	}
+	known := map[string]*existing{}
+	for rows.Next() {
+		var e existing
+		var advisory, pkg, installed string
+		var evidence []byte
+		if err = rows.Scan(&e.id, &advisory, &pkg, &installed, &e.fixed, &e.status, &e.severity, &e.resolved, &e.scanners, &evidence); err != nil {
+			rows.Close()
+			return err
+		}
+		_ = json.Unmarshal(evidence, &e.evidence)
+		if e.evidence == nil {
+			e.evidence = map[string]Evidence{}
+		}
+		known[advisory+"\x00"+pkg+"\x00"+installed] = &e
+	}
+	rows.Close()
+	now := m.now()
+	seen := map[string]bool{}
+	event := func(id, kind, detail string) error {
+		_, err := tx.Exec(ctx, `INSERT INTO vuln_events(finding_id,at,kind,detail) VALUES($1,$2,$3,$4)`, id, now, kind, detail)
+		return err
+	}
+	by := report.Scanner + " " + report.Version + " with " + describeDB(&report.DB)
+	for _, f := range report.Findings {
+		key := f.Advisory + "\x00" + f.Package + "\x00" + f.Installed
+		seen[key] = true
+		ev := Evidence{Version: report.Version, Adapter: report.Adapter, DB: &report.DB, Status: f.Status, Fixed: f.Fixed, Severity: f.Severity, Source: f.Source, SeenAt: now}
+		uncertain := uncertainty(f, coverage, os)
+		e := known[key]
+		if e == nil {
+			id := platform.ID()
+			evidence, _ := json.Marshal(map[string]Evidence{report.Scanner: ev})
+			if _, err = tx.Exec(ctx, `INSERT INTO vuln_findings(id,artifact_id,advisory,aliases,package,ecosystem,purl,installed,fixed,status,severity,score,title,url,source,source_url,published,scanners,evidence,uncertain,first_seen,last_seen)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$21)`,
+				id, artifact, f.Advisory, f.Aliases, f.Package, f.Ecosystem, f.PURL, f.Installed, f.Fixed, f.Status, f.Severity, f.Score, f.Title, f.URL, f.Source, f.SourceURL, f.Published,
+				[]string{report.Scanner}, evidence, uncertain, now); err != nil {
+				return err
+			}
+			if err = event(id, "detected", "Reported by "+by); err != nil {
+				return err
+			}
+			scan.New++
+			continue
+		}
+		e.evidence[report.Scanner] = ev
+		evidence, _ := json.Marshal(e.evidence)
+		scanners := e.scanners
+		if !slices.Contains(scanners, report.Scanner) {
+			scanners = append(scanners, report.Scanner)
+		}
+		if _, err = tx.Exec(ctx, `UPDATE vuln_findings SET aliases=$2,ecosystem=$3,purl=$4,fixed=$5,status=$6,severity=$7,score=$8,title=$9,url=$10,source=$11,source_url=$12,published=$13,
+ scanners=$14,evidence=$15,uncertain=$16,last_seen=$17,resolved_at=NULL WHERE id=$1`,
+			e.id, f.Aliases, f.Ecosystem, f.PURL, f.Fixed, f.Status, f.Severity, f.Score, f.Title, f.URL, f.Source, f.SourceURL, f.Published, scanners, evidence, uncertain, now); err != nil {
+			return err
+		}
+		changes := []string{}
+		if e.fixed != f.Fixed {
+			changes = append(changes, fmt.Sprintf("fixed version %q → %q", e.fixed, f.Fixed))
+		}
+		if e.status != f.Status {
+			changes = append(changes, fmt.Sprintf("status %s → %s", e.status, f.Status))
+		}
+		if e.severity != f.Severity {
+			changes = append(changes, fmt.Sprintf("severity %s → %s", e.severity, f.Severity))
+		}
+		switch {
+		case e.resolved:
+			err = event(e.id, "reopened", "Reported again by "+by)
+		case len(changes) > 0:
+			err = event(e.id, "changed", "Changed by "+by+": "+strings.Join(changes, ", "))
+		}
+		if err != nil {
+			return err
+		}
+	}
+	// A scan that could not read the operating system's packages says
+	// nothing about them, so it resolves nothing.
+	if report.Coverage != "unsupported" {
+		keys := make([]string, 0, len(known))
+		for k := range known {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			e := known[k]
+			if seen[k] || e.resolved {
+				continue
+			}
+			if _, err = tx.Exec(ctx, `UPDATE vuln_findings SET resolved_at=$2 WHERE id=$1`, e.id, now); err != nil {
+				return err
+			}
+			if err = event(e.id, "resolved", "No longer reported by "+by); err != nil {
+				return err
+			}
+			scan.Resolved++
+		}
+	}
+	scan.Findings = len(report.Findings)
+	return tx.Commit(ctx)
+}
+
+// executeScan scans a server's images and, for agent servers, its packages.
+func (m *Module) executeScan(ctx context.Context, raw json.RawMessage, out io.Writer) error {
+	var in ScanRequest
+	if json.Unmarshal(raw, &in) != nil {
+		return errors.New("Invalid scan")
+	}
+	if m.Scanner == nil {
+		return errors.New("No vulnerability scanner is configured")
+	}
+	env, credentials, err := m.Environments.Get(ctx, in.EnvironmentID)
+	if err != nil {
+		return errors.New("The environment was deleted")
+	}
+	if env.Kind == "kubernetes" {
+		return errors.New(env.Name + " is a Kubernetes cluster; scans cover Docker servers")
+	}
+	settings, err := m.settings(ctx)
+	if err != nil {
+		return err
+	}
+	scope := "images used by containers"
+	if settings.Scope == "images" {
+		scope = "every image"
+	}
+	fmt.Fprintf(out, "Scanning %s: %s.\n", env.Name, scope)
+	e, err := containers.NewEngine(ctx, env, credentials, m.Environments.AgentTransport)
+	if err != nil {
+		return err
+	}
+	defer e.Close()
+	// Image archives outlast the usual request timeout.
+	e.HTTP.Timeout = 0
+	images, err := inventory(ctx, e, settings.Scope)
+	if err != nil {
+		return err
+	}
+	ids := make([]string, 0, len(images))
+	for id := range images {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	artifacts, failures := []string{}, []string{}
+	type link struct{ artifact, kind, name, reference string }
+	links := []link{}
+	created := 0
+	for _, imageID := range ids {
+		id, isNew, err := m.imageArtifact(ctx, e, imageID, out)
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			fmt.Fprintf(out, "  %s: %v\n", short(imageID), err)
+			failures = append(failures, short(imageID)+": "+err.Error())
+			continue
+		}
+		if isNew {
+			created++
+		}
+		artifacts = append(artifacts, id)
+		for _, use := range images[imageID] {
+			links = append(links, link{id, use.kind, use.name, use.reference})
+		}
+	}
+	agentID, isAgent := strings.CutPrefix(env.Endpoint, "agent://")
+	if in.Host || isAgent {
+		id, err := m.hostArtifact(ctx, env.ID, agentID, env.Name, out)
+		switch {
+		case !isAgent:
+			fmt.Fprintln(out, "  Host packages: inventories of a server's own packages need the WeManageIt agent with -host-root.")
+			failures = append(failures, "host packages need the agent")
+		case err != nil:
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			fmt.Fprintf(out, "  Host packages: %v\n", err)
+			if in.Host {
+				failures = append(failures, "host packages: "+err.Error())
+			}
+		default:
+			artifacts = append(artifacts, id)
+			links = append(links, link{id, "host", env.Name, ""})
+		}
+	}
+	// The server's links now match what it runs.
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `DELETE FROM vuln_links WHERE environment_id=$1`, env.ID); err != nil {
+		return err
+	}
+	for _, l := range links {
+		if _, err = tx.Exec(ctx, `INSERT INTO vuln_links(artifact_id,environment_id,kind,resource,reference,seen_at) VALUES($1,$2,$3,$4,$5,now()) ON CONFLICT DO NOTHING`, l.artifact, env.ID, l.kind, l.name, l.reference); err != nil {
+			return err
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "%d images (%d new SBOMs). Matching against the advisory database:\n", len(ids), created)
+	for _, id := range artifacts {
+		if _, err := m.scanArtifact(ctx, id, out); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			failures = append(failures, err.Error())
+		}
+	}
+	if len(failures) > 0 {
+		return fmt.Errorf("Some of %s could not be scanned: %s", env.Name, strings.Join(failures, "; "))
+	}
+	fmt.Fprintln(out, "Scan complete.")
+	return nil
+}
+
+// executeRescan matches stored SBOMs again, without touching servers: all
+// of them, or the IDs given.
+func (m *Module) executeRescan(ctx context.Context, raw json.RawMessage, out io.Writer) error {
+	var in struct{ Artifacts []string }
+	if json.Unmarshal(raw, &in) != nil {
+		return errors.New("Invalid rescan")
+	}
+	if m.Scanner == nil {
+		return errors.New("No vulnerability scanner is configured")
+	}
+	return m.rescan(ctx, in.Artifacts, out)
+}
+
+func (m *Module) rescan(ctx context.Context, ids []string, out io.Writer) error {
+	if len(ids) == 0 {
+		rows, err := m.DB.Query(ctx, `SELECT id::text FROM vuln_artifacts ORDER BY name`)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id string
+			if err = rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			ids = append(ids, id)
+		}
+		rows.Close()
+	}
+	fmt.Fprintf(out, "Matching %d SBOMs against the advisory database:\n", len(ids))
+	failures := []string{}
+	for _, id := range ids {
+		if _, err := m.scanArtifact(ctx, id, out); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			failures = append(failures, err.Error())
+		}
+	}
+	if len(failures) > 0 {
+		return errors.New("Some SBOMs could not be scanned: " + strings.Join(failures, "; "))
+	}
+	return nil
+}
+
+// executeRefresh downloads the advisory database, then matches every SBOM
+// again so new advisories show up without scanning servers.
+func (m *Module) executeRefresh(ctx context.Context, _ json.RawMessage, out io.Writer) error {
+	if m.Scanner == nil {
+		return errors.New("No vulnerability scanner is configured")
+	}
+	settings, err := m.settings(ctx)
+	if err != nil {
+		return err
+	}
+	m.Scanner.SetRepository(settings.DBRepository)
+	source := settings.DBRepository
+	if source == "" {
+		source = vulnscan.DefaultTrivyRepository
+	}
+	fmt.Fprintf(out, "Downloading the advisory database from %s.\n", source)
+	_, _ = m.DB.Exec(ctx, `UPDATE vuln_settings SET refresh_attempt=now()`)
+	if err = m.Scanner.Refresh(ctx); err != nil {
+		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE vuln_settings SET refresh_error=$1`, err.Error())
+		return err
+	}
+	_, db, err := m.Scanner.Version(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err = m.DB.Exec(ctx, `UPDATE vuln_settings SET refreshed_at=now(),refresh_error='',origin=$1`, "Downloaded from "+source); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Database updated %s.\n", describeDB(db))
+	return m.rescan(ctx, nil, out)
+}
+
+// contentID identifies an imported SBOM by its content.
+func contentID(b []byte) string {
+	sum := sha256.Sum256(b)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
