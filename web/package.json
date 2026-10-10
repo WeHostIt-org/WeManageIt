@@ -31,7 +31,7 @@
     "test:networks": "node tests/networks.mjs",
     "test:volumes": "node tests/volumes.mjs",
     "test:operations": "node tests/operations.mjs",
-    "test:moves": "node tests/moves.mjs"
+    "test:imports": "node tests/imports.mjs"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",

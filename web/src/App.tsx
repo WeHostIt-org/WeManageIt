@@ -34,6 +34,7 @@ import {
   Siren,
   Tags,
   DatabaseBackup,
+  Import as ImportIcon,
 } from "lucide-react";
 import {
   api,
@@ -85,6 +86,7 @@ import Webhooks from "./modules/webhooks/Webhooks";
 import Terminals from "./modules/terminals/Terminals";
 import Registries from "./modules/registries/Registries";
 import Backups from "./modules/backups/Backups";
+import Import from "./modules/imports/Import";
 import Alerts from "./modules/alerts/Alerts";
 type Page =
   | "Overview"
@@ -117,6 +119,7 @@ type Page =
   | "Executions"
   | "Activity"
   | "Backups"
+  | "Import"
   | "Settings"
   | "Security";
 export default function App() {
@@ -439,6 +442,15 @@ export default function App() {
               Backups
             </button>
           )}
+          {admin && (
+            <button
+              className={page === "Import" ? "active" : ""}
+              onClick={() => go("Import")}
+            >
+              <ImportIcon size={19} />
+              Import
+            </button>
+          )}
           <button
             className={page === "Settings" ? "active" : ""}
             onClick={() => go("Settings")}
@@ -460,7 +472,7 @@ export default function App() {
           <GlobalSearch
             pages={[
               ...nav.map(([p]) => p),
-              ...(admin ? ["Activity", "Backups"] : []),
+              ...(admin ? ["Activity", "Backups", "Import"] : []),
               "Settings",
             ]}
             onOpen={open}
@@ -793,6 +805,7 @@ export default function App() {
           {page === "GitOps automation" && admin && <Automation />}
           {page === "Activity" && admin && <Audit />}
           {page === "Backups" && admin && <Backups />}
+          {page === "Import" && admin && <Import environments={environments} />}
           <footer className="main-footer">
             <span>
               WeManageIt <b> / </b> Infrastructure, together.

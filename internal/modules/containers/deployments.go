@@ -586,3 +586,58 @@ func gitKeys(environmentID string, c *inspection) [][2]string {
 	}
 	return keys
 }
+
+// CreateNow creates a container on an environment straight away, pulling
+// its image first when asked and starting it when Start is set. Imports call
+// it from their own execution; it applies the same validation as the create
+// API and waits for other container work on the engine.
+func (m *Module) CreateNow(ctx context.Context, environmentID string, in CreateInput, out io.Writer) (string, error) {
+	if in.Build != "" {
+		image, err := m.buildImage(ctx, in.Build, environmentID)
+		if err != nil {
+			return "", err
+		}
+		in.Image = image
+	}
+	resolved, err := m.resolveInput(ctx, in)
+	if err != nil {
+		return "", err
+	}
+	config, err := BuildConfig(resolved)
+	if err != nil {
+		return "", err
+	}
+	env, tls, err := m.Environments.Get(ctx, environmentID)
+	if err != nil {
+		return "", errors.New("Environment unavailable")
+	}
+	v, _ := m.locks.LoadOrStore(containerResource(env.Endpoint), make(chan struct{}, 1))
+	lock := v.(chan struct{})
+	select {
+	case lock <- struct{}{}:
+		defer func() { <-lock }()
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+	e, err := NewEngine(ctx, env, tls, m.agentTransport())
+	if err != nil {
+		return "", err
+	}
+	defer e.Close()
+	if in.Pull {
+		pull, _ := json.Marshal(imageExecution{in.Image, env, tls})
+		if err = m.executePull(ctx, pull, out); err != nil {
+			return "", err
+		}
+	}
+	id, err := createOnEngine(ctx, e, in.Name, config)
+	if err != nil {
+		return "", err
+	}
+	if in.Start {
+		if _, err = e.Call(ctx, "POST", "/containers/"+id+"/start", nil); err != nil {
+			return id, fmt.Errorf("Container %s was created but did not start: %w", in.Name, err)
+		}
+	}
+	return id, nil
+}

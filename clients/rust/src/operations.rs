@@ -1579,27 +1579,65 @@ impl Client {
         self.call("DELETE", &crate::path("/api/backups/{name}", &[("name", name)]), &[], None).await
     }
 
-    /// Plan moving a workload.
+    /// List imports.
     ///
-    /// Checks moving a saved Compose stack (kind stack, id), a Git deployment (kind git, the repository id) or a standalone container (kind container, environmentId and container name) to the destination environment, against both engines now: its containers, the volumes and directory bind mounts whose data is copied (and those that are not, with reasons), the networks created, published ports, warnings and blockers. Changes nothing.
+    /// The last 100 scans of Komodo or Portainer, newest first; items counts applied items.
     ///
-    /// `POST /api/moves/plan` · requires administrator.
-    ///
-    /// Body schema: `MoveRequest` in the OpenAPI contract.
-    pub async fn plan_moving_workload<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
-        self.call("POST", "/api/moves/plan", &[], Some(serde_json::to_value(body)?)).await
+    /// `GET /api/imports` · requires administrator.
+    pub async fn list_imports(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/imports", query, None).await
     }
 
-    /// Move a workload.
+    /// Scan Komodo or Portainer.
     ///
-    /// Queues a workload.move execution: stop on the source, create on the destination without starting, copy volume and directory bind mount data with owners and permissions, start, and check it runs and is healthy, then remove the source's containers (removeSource) or keep them stopped without restarting. Source volumes are kept. Saved stacks and deployments keep their IDs. A failure rolls back. 409 when the plan has blockers.
+    /// Reads the source once and saves what it found, encrypted, with a plan. Komodo: address with an API key and secret (an administrator's, so secrets and accounts are included), or resource TOML files. Portainer: address with an access token. Credentials are not stored. 502 reports the source's error.
     ///
-    /// `POST /api/moves` · requires administrator.
+    /// `POST /api/imports` · requires administrator.
     ///
-    /// Body schema: `MoveRequest` in the OpenAPI contract.
+    /// Body schema: `ImportSource` in the OpenAPI contract.
+    pub async fn scan_komodo_or_portainer<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/imports", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an import plan.
+    ///
+    /// Servers with their environment mapping (saved, or by matching name), and every item with its status: new, exists (skipped), unmapped (its server is not mapped) or unsupported, notes and the result of earlier applies. Secrets are never returned.
+    ///
+    /// `GET /api/imports/{id}` · requires administrator.
+    pub async fn read_import_plan(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/imports/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Map source servers to environments.
+    ///
+    /// servers maps source server names to Docker environment IDs; an empty ID leaves a server unmapped. Current version required.
+    ///
+    /// `PUT /api/imports/{id}/mapping` · requires administrator.
+    ///
+    /// Body schema: `ImportMapping` in the OpenAPI contract.
+    pub async fn map_source_servers_to_environments<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/imports/{id}/mapping", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Apply an import.
+    ///
+    /// Creates the selected items in dependency order through the API as you, and records each result. Existing resources are never changed. deploy starts containers and deploys stacks that ran at the source. Importing users needs a recent browser sign-in. Current version required.
+    ///
+    /// `POST /api/imports/{id}/apply` · requires administrator.
+    ///
+    /// Body schema: `ImportApply` in the OpenAPI contract.
     /// Returns the queued execution; see [`Client::wait_for_job`].
-    pub async fn move_workload<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
-        self.call("POST", "/api/moves", &[], Some(serde_json::to_value(body)?)).await
+    pub async fn apply_import<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/imports/{id}/apply", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an import.
+    ///
+    /// Removes the saved scan and its secrets; imported resources stay.
+    ///
+    /// `DELETE /api/imports/{id}` · requires administrator.
+    pub async fn delete_import(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/imports/{id}", &[("id", id)]), &[], None).await
     }
 
     /// List alerts.

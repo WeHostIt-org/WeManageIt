@@ -27,6 +27,7 @@ import (
 	gitmodule "wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/gitops"
 	"wemanageit/internal/modules/hosts"
+	"wemanageit/internal/modules/imports"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/kubernetes"
 	"wemanageit/internal/modules/monitoring"
@@ -57,7 +58,7 @@ type App struct {
 	Builds     *builds.Module
 	Backups    *backups.Module
 	Alerts     *alerts.Module
-	Moves      *moves.Module
+	Imports    *imports.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -293,29 +294,15 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	resourceModule.Services = stackModule.Services
 	resourceModule.Asleep = agentModule.Asleep
 	resourceModule.Register(private)
-	moveModule := &moves.Module{DB: db, Vault: vault, Jobs: queue, Environments: env, Upload: agentModule.Upload, Pull: containerModule.Pull, Guard: automationModule.Locked}
-	moveModule.StackCompose = func(ctx context.Context, id, action string, out io.Writer) error {
-		p, err := stackModule.PrepareProcedure(ctx, id, action)
-		if err != nil {
-			return err
-		}
-		return queue.RunNow(ctx, p, out)
+	importModule, err := imports.New(migrationCtx, db, vault, queue)
+	if err != nil {
+		return nil, err
 	}
-	moveModule.GitCompose = func(ctx context.Context, id, action string, out io.Writer) error {
-		err := gitModule.Compose(ctx, id, action, out)
-		if err != nil && strings.HasPrefix(err.Error(), "Sync the repository") {
-			// Never fetched: fetch the branch once, then run on that commit.
-			p, prepErr := gitModule.PrepareProcedure(ctx, id, "sync")
-			if prepErr != nil {
-				return prepErr
-			}
-			if err = queue.RunNow(ctx, p, out); err == nil {
-				err = gitModule.Compose(ctx, id, action, out)
-			}
-		}
-		return err
-	}
-	moveModule.Register(private)
+	importModule.API = private
+	importModule.CreateContainer = containerModule.CreateNow
+	importModule.CreateUser = a.ImportUser
+	importModule.Recent = a.Recent
+	importModule.Register(private)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
 	(&apimodule.Module{Handler: Security(a.Protect(private)), Secure: secure}).Register(private)
@@ -345,7 +332,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Moves: moveModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

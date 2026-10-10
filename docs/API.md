@@ -70,9 +70,9 @@ The TypeScript (`clients/typescript`) and Rust (`clients/rust`) clients are gene
 
 `GET /api/image-updates` (everyone) returns the scheduled check's settings, results, automatic update policies and recent events. Administrators save settings (`PUT /api/image-updates/settings`), queue checks (`POST /api/image-updates/check`, 202 Job), turn automatic updates on or off (`PUT /api/image-updates/policies`, `DELETE /api/image-updates/policies/{id}`) and update now (`POST /api/image-updates/apply`, 202 Job). See [IMAGE-UPDATES.md](IMAGE-UPDATES.md).
 
-## Moves
+## Imports
 
-`POST /api/moves/plan` checks moving a stack (`kind: stack`), Git deployment (`git`) or standalone container (`container`) to `destination`: containers, data copied or not, networks, ports, warnings and blockers. `POST /api/moves` (202 Job, 409 with blockers) stops it, recreates it on the destination, copies its data, starts and checks it, then removes or stops the source (`removeSource`). The stack action `create` (`docker compose up --no-start`) supports it. See [MOVES.md](MOVES.md).
+Administrator routes under `/api/imports`: read Komodo (API key and secret, or resource TOML) or Portainer (access token) into a saved, encrypted scan with a plan (`POST`), list, read the plan (`GET …/{id}`), map source servers to environments (`PUT …/{id}/mapping`), apply selected items (`POST …/{id}/apply`, 202 Job) and delete. See [IMPORT.md](IMPORT.md).
 
 ## Backups
 
