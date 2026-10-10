@@ -65,7 +65,8 @@ func (c *CLI) importer(ctx context.Context, args []string) error {
 		if *address == "" || token == "" {
 			return usageError("usage: WMI_PORTAINER_TOKEN=ptr_… wmi import portainer --url URL [--ca FILE] [--map environment=environment]... [--out FILE]")
 		}
-		client := &http.Client{Timeout: 60 * time.Second}
+		// Redirects are not followed, so the API key is never sent elsewhere.
+		client := &http.Client{Timeout: 60 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		if *caFile != "" {
 			pem, err := os.ReadFile(*caFile)
 			if err != nil {

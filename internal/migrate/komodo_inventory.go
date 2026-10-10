@@ -67,6 +67,9 @@ func (k KomodoClient) read(ctx context.Context, kind string, params, out any) er
 		return fmt.Errorf("cannot reach Komodo: %w", err)
 	}
 	defer res.Body.Close()
+	if err := redirected("Komodo", res); err != nil {
+		return err
+	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, 64<<20))
 	if err != nil {
 		return err
