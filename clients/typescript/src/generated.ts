@@ -1158,6 +1158,18 @@ export interface Operations {
    */
   deleteImport(id: string): Promise<OK>;
   /**
+   * Plan moving a workload.
+   * Checks moving a saved Compose stack (kind stack, id), a Git deployment (kind git, the repository id) or a standalone container (kind container, environmentId and container name) to the destination environment, against both engines now: its containers, the volumes and directory bind mounts whose data is copied (and those that are not, with reasons), the networks created, published ports, warnings and blockers. Changes nothing.
+   * `POST /api/moves/plan` · requires administrator.
+   */
+  planMovingWorkload(body: MoveRequest): Promise<MovePlan>;
+  /**
+   * Move a workload.
+   * Queues a workload.move execution: stop on the source, create on the destination without starting, copy volume and directory bind mount data with owners and permissions, start, and check it runs and is healthy, then remove the source's containers (removeSource) or keep them stopped without restarting. Source volumes are kept. Saved stacks and deployments keep their IDs. A failure rolls back. 409 when the plan has blockers.
+   * `POST /api/moves` · requires administrator.
+   */
+  moveWorkload(body: MoveRequest): Promise<Job>;
+  /**
    * List alerts.
    * Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved.
    * `GET /api/alerts` · requires any role.
@@ -1330,6 +1342,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTerminals: ["GET","/api/terminals",[],false],
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
   mapSourceServersToEnvironments: ["PUT","/api/imports/{id}/mapping",["id"],true],
+  moveWorkload: ["POST","/api/moves",[],true],
   openTerminal: ["POST","/api/terminals",[],true],
   pageDockerContainers: ["GET","/api/environments/{id}/containers/page",["id"],false],
   planMovingWorkload: ["POST","/api/moves/plan",[],true],
