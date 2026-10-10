@@ -4,6 +4,17 @@ Completed module checklists appear first. The remaining-features sections contai
 
 Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), [Host management](HOSTS.md), and [Monitoring](MONITORING.md). Git history retains the original comprehensive checklist.
 
+## CVE discovery and evidence — implementation complete
+
+Implemented on 2026-10-09. See [VULNERABILITIES.md](VULNERABILITIES.md). **Vulnerabilities** keeps CycloneDX SBOMs of every image (by image ID and platform) and of agent servers' packages, and matches them with Trivy through a versioned adapter. Each finding is kept with its aliases, evidence, history, uncertainty and disputes. Missing, stale and unsupported advisory data is shown distinctly from zero findings. Live acceptance is tracked by CVE-LIVE.
+
+- [x] WMI-1109 — AK-roadmap: correlate known CVEs with installed host packages and running container-image components, linking affected resources and versions to advisories.
+- [x] WMI-1110 — Collect versioned OS/package and container-component inventories and generate/import SPDX or CycloneDX SBOMs; key image evidence by immutable digest and platform, not mutable tag alone.
+- [x] WMI-1111 — Integrate maintained vulnerability scanners through versioned adapters, with on-demand, scheduled, image-build/pull/deploy and inventory-change scans; route execution through existing agents/jobs.
+- [x] WMI-1112 — Refresh advisory databases with source provenance, timestamps and offline-cache support; display unsupported ecosystems, stale data and scanner errors distinctly from zero findings.
+- [x] WMI-1113 — Normalize and deduplicate findings by advisory aliases, component/version, artifact identity and affected resource; preserve first/last-seen timestamps, scanner evidence and finding history.
+- [x] WMI-1114 — Determine affected and fixed versions using ecosystem/distro advisories, including vendor backports; flag uncertainty and false-positive disputes without silently discarding evidence.
+
 ## Backup engine, policies and sources — implementation complete
 
 Implemented on 2026-10-09. See [BACKUP-POLICIES.md](BACKUP-POLICIES.md). **Backups → Server backups** runs restic on agent-managed servers. Policies back up paths, Docker volumes (one, or every volume found at run time) and streamed command output to prioritized repositories. They have hooks, exclusions and write-only variables, run on cron schedules through a managed Procedure and Schedule, and record per-repository results. Live acceptance is tracked by BACKUP-POLICY-LIVE.
@@ -1417,15 +1428,6 @@ Use existing alert-channel items WMI-0213–0217 and WMI-0220–0225, auditing W
 ## CVE discovery, prioritization and mitigation — remaining features
 
 Arkeep's [roadmap](https://github.com/arkeep-io/arkeep/blob/e00713feb7b636f2110282196937b8c835d09670/README.md#roadmap) proposes CVE correlation and AI advice; it does not establish a shipped vulnerability scanner or remediation system. WMI-1109 and WMI-1124 carry that roadmap intent. The other items below are **WMI-extension** requirements for the complete solution requested here. A newer image digest, a successful redeploy, or this repository's CI SAST report is not proof that a managed workload's CVEs are fixed.
-
-### Discovery and evidence
-
-- [ ] WMI-1109 — AK-roadmap: correlate known CVEs with installed host packages and running container-image components, linking affected resources and versions to advisories.
-- [ ] WMI-1110 — Collect versioned OS/package and container-component inventories and generate/import SPDX or CycloneDX SBOMs; key image evidence by immutable digest and platform, not mutable tag alone.
-- [ ] WMI-1111 — Integrate maintained vulnerability scanners through versioned adapters, with on-demand, scheduled, image-build/pull/deploy and inventory-change scans; route execution through existing agents/jobs.
-- [ ] WMI-1112 — Refresh advisory databases with source provenance, timestamps and offline-cache support; display unsupported ecosystems, stale data and scanner errors distinctly from zero findings.
-- [ ] WMI-1113 — Normalize and deduplicate findings by advisory aliases, component/version, artifact identity and affected resource; preserve first/last-seen timestamps, scanner evidence and finding history.
-- [ ] WMI-1114 — Determine affected and fixed versions using ecosystem/distro advisories, including vendor backports; flag uncertainty and false-positive disputes without silently discarding evidence.
 
 ### Prioritization and governance
 
