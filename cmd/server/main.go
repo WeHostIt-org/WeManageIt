@@ -93,6 +93,7 @@ func main() {
 	go func() { defer close(updatesDone); app.Updates.Run(workerCtx, time.Minute) }()
 	vulnsDone := make(chan struct{})
 	go func() { defer close(vulnsDone); app.Vulns.Run(workerCtx) }()
+	app.Workspaces.Start(workerCtx)
 	workerDone := make(chan struct{})
 	go func() {
 		defer close(workerDone)

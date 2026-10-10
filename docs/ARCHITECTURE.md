@@ -135,6 +135,20 @@ Remediation is the third schema version (`remediation.go`, `reports.go`, `ai.go`
 - **Access:** `scopeOf` reads a user's servers from the policy, and `artifactClause` limits queries to SBOMs linked to them.
 - **Retention:** `prune` deletes old rows at most daily, from the watcher.
 
+## Automation workspaces
+
+`internal/modules/workspaces` adds `workspaces`, `workspace_members`, `workspace_invitations`, `workspace_folders` and `workspace_trash`. The default workspace has a fixed ID (`DefaultID`).
+
+**Item tables.** Actions, Procedures and Schedules add `workspace_id` (defaulting to the default workspace) and `folder_id` in their own migrations, so they still work without this module (as in their own tests). This module then adds the foreign keys and replaces the global name constraints with per-workspace unique indexes. It must start after those modules. There are no triggers or functions, which Core database snapshots do not cover; handlers set `updated_at`.
+
+**Access.** `accessTo` resolves a role per request: `owner` for administrators, otherwise the membership. A workspace you are not a member of is not found. Reads are open to members. Organizing (members, invitations, settings, folders, filing) needs `Manage`, and changing items needs `Items` (administrators), because jobs, workers and Action tokens only accept administrators.
+
+**Catalog.** The catalog is one `UNION ALL` over the kinds in `kinds`, joined with folders, `resource_metadata` tags and each item's latest job (for Schedules, through `schedule_occurrences`). Search decrypts Action scripts in Go and matches line by line.
+
+**Trash.** `Trash(ctx, tx, kind, id, actor)` is a hook the item modules call inside their delete transaction. It snapshots the row with `to_jsonb`, along with its `resource_metadata` row, which the resources module forgets for missing items. Restore rebuilds the row with `jsonb_populate_record`, drops a vanished folder and disables Schedules. `expire` applies each workspace's retention hourly and when the trash is read.
+
+**Co-editing.** A hub of rooms keyed `action:<id>` relays binary Yjs updates and awareness between administrators. It keeps the update log so late joiners converge, and asks a client for a snapshot after 2000 updates or 4 MiB. The Actions module calls `Saved` and `Deleted` to announce versions and deletion. The browser binds Yjs to Monaco with y-monaco, and Vite aliases `monaco-editor` to the editor core.
+
 ## Backup policies
 
 `internal/modules/backuppolicies` stores repositories and policies, with passwords, backend credentials and variables sealed in the vault. A policy with a schedule owns a Procedure (one `backup.run` step) and a Schedule, kept in step in the same transaction as the policy, so runs use the existing scheduler, missed-run policy and occurrence history. A `backup.run` execution builds an `agentprotocol.Backup` task with the repositories' secrets and sends it through `agents.Module.Backup`. Backup tasks may run 24 hours instead of 2. The agent (`internal/agent/backup.go`, enabled by `-backups`) works in five steps:

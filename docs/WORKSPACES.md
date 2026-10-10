@@ -1,0 +1,132 @@
+# Automation workspaces
+
+Automation workspaces organize Actions, Procedures and Schedules. Each workspace has its own members, folders, trash and settings. They are separate from the product areas in the header (Overview, Infrastructure, Automation and so on): a workspace is a namespace inside **Automation**, chosen with **Automation workspace** at the top of the Automation sidebar.
+
+The design follows [the Automation workspace design plan](AUTOMATION-DESIGN-PLAN.md), stage A: workspaces, catalog and folders. Development and Production pairing, drafts and promotion are later stages and are not built yet.
+
+## The default workspace
+
+Every installation has a **Default** workspace. Actions, Procedures and Schedules that existed before workspaces are in it, and so is anything created without naming a workspace: the API without `workspaceId`, imports, and the Procedures and Schedules that backup policies and database backups create. The default workspace cannot be deleted.
+
+## Who can do what
+
+| | Administrators | Workspace admins | Viewers | Others |
+|---|---|---|---|---|
+| See the workspace, its items, definitions, runs, folders, members and trash | Every workspace | Yes | Yes | Not found |
+| Search its content | Yes | Yes | Yes | No |
+| Manage members, invitations, settings and folders, and file items in folders | Yes | Yes | No | No |
+| Create, edit, run, move, delete and restore items | Yes | No | No | No |
+| Create and delete workspaces | Yes | No | No | No |
+
+Executions run with administrator authority, so creating, editing and running stay administrator-only; membership gives other people read access. An Action's script is readable by every member of its workspace, so keep secrets in Shared configuration rather than in scripts. Administrators are never members: they have every workspace. Workspaces a person cannot see answer 404, so their names do not leak.
+
+## Members and invitations
+
+Under **Workspace settings**, workspace admins invite an existing account by its exact user name, as a viewer or a workspace admin. The account cannot be browsed from there. The invitation appears on the invitee's **Workspace home**, with a count in the sidebar, until they accept or decline it or it expires after 14 days. Inviting again renews it. New people still join through registration and approval or an identity provider first.
+
+Workspace admins change roles and remove members; anyone can leave. A member who leaves stops owning the workspace's folders.
+
+## Workspace home
+
+**Workspace home** is the workspace's catalog:
+
+- **Recent failures**: items whose last run failed.
+- **Search content** (see below).
+- **All items**: every Action, Procedure and Schedule, with its folder, tags, modification time and last run. You can filter by type, folder (including *No folder*), tag and text in names and descriptions.
+
+Selecting an item shows its details:
+
+- its definition: an Action's script and default arguments, a Procedure's stages, or a Schedule's timing
+- its last 20 runs, with their output
+- for workspace admins, its folder
+- for administrators, **Open in Actions/Procedures/Schedules**, **Edit tags**, **Move** and **Delete**
+
+## Folders
+
+Folders group a workspace's items. Each folder has owners: members who manage it (name, description and owners) together with the workspace admins. Workspace admins file items in folders from the item's details. A folder can only be deleted when it is empty.
+
+## Tags
+
+Items use the same tags as **Resources**: administrators edit them from an item's details or in Resources, and the catalog filters by them. Kinds added to workspaces later get tags the same way.
+
+## Search
+
+**Search content** looks through:
+
+- names and descriptions
+- tags and folders
+- Action scripts and default arguments (decrypted on Core)
+- Procedure definitions
+- Schedule timing and the Procedure each Schedule runs
+
+Each item shows up to five matches, with line numbers in scripts. By default it searches the selected workspace; **All my workspaces** searches every workspace you can see. The API is `GET /api/workspaces/search`.
+
+## Moving items
+
+Administrators move an item to another workspace from its details. Its folder stays behind. A Procedure takes its Schedules with it. A Schedule always lives in its Procedure's workspace, and saving a Schedule with a Procedure from another workspace moves the Schedule there. A move fails if the name is already taken in the destination.
+
+## Names
+
+Names are unique within a workspace, so the same name can exist in two workspaces. The CLI accepts `workspace/name` when a name is ambiguous, for example `wmi actions run "Platform Operations/cleanup"`. IDs always work.
+
+## Trash
+
+Deleting an Action, Procedure or Schedule moves it to its workspace's **Trash**. This applies in Actions, Procedures, Schedules, the item details and the API. A Procedure that Schedules run cannot be deleted until the Schedules are.
+
+Administrators restore items or delete them for good. Restoring:
+
+- keeps the item's ID, so its run history and links still match
+- brings back its tags and folder; the folder is dropped if it was deleted
+- brings Schedules back disabled, so a missed run does not start on its own, and only after their Procedure is back
+- fails if the name has been taken since
+
+What a restore does not bring back:
+
+- a Schedule's occurrence history, which is deleted with the Schedule
+- a Procedure's webhook delivery history
+
+Entries are removed for good after the workspace's retention, 30 days by default and 1–365 days under **Workspace settings**. The trash keeps the stored item as it was, so Action scripts and webhook secrets stay encrypted.
+
+## Co-editing Actions
+
+When several administrators open the same saved Action, they edit it together:
+
+- Each person's changes appear for the others as they type.
+- Everyone's cursor is shown with their name, and the editor lists who else is editing.
+- Saving creates a version as before, and Core tells everyone else, so their next save builds on it.
+- If the Action is deleted, the others are told.
+
+Core relays the edits (Yjs updates) over a WebSocket and keeps them in memory while anyone has the Action open. A newcomer receives the same document, and a long session is compacted into a snapshot. When the last person leaves, unsaved changes go with them. If the connection drops, the editor keeps your text as a local editor; reopen the Action to edit together again. Co-editing needs a single Core replica, like terminals.
+
+## Settings
+
+Each workspace has a name (1–80 characters, no slash), a description, a colour, and how long deleted items are kept. Workspace admins change them; administrators create and delete workspaces. A workspace can only be deleted when it is empty, and its folders, members, invitations and trash go with it.
+
+## API
+
+See [API.md](API.md#automation-workspaces).
+
+## Not covered yet
+
+- Scripts, flows, apps, agents and data pipelines beyond the existing Actions and Procedures. They will join the same catalog, tags, search and trash.
+- Development and Production pairing, drafts, promotion and run-as identities for non-administrators.
+- Recent and favourite items, and pinned sidebar entries.
+
+## Verification
+
+- `internal/server` `TestAutomationWorkspaces` covers:
+  - the default workspace and per-workspace names
+  - invitations: expiry, declining, accepting, and administrators already having access
+  - every role's permissions, and 404 for outsiders
+  - folders with owners
+  - the catalog with filters, tags, details and runs
+  - search across visible workspaces only
+  - moving items
+  - the trash: name clashes, Schedules restored disabled after their Procedure, purging and retention
+  - deleting workspaces
+  - the co-editing relay: seeding, late joiners, presence, save and delete notices, and compaction
+- `web/tests/automation-workspaces.mjs` drives the real server in the browser:
+  - creating a workspace, Actions scoped to it, folders, filters and search
+  - an invitation accepted by a read-only viewer
+  - two administrators co-editing an Action, with presence, remote cursors and save notices
+  - the trash, and the phone layout

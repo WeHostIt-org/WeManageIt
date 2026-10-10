@@ -233,7 +233,9 @@ function Editor({
     </Modal>
   );
 }
-export default function Schedules() {
+// workspace limits the list, and the Procedures a Schedule can run, to an
+// automation workspace; a Schedule lives in its Procedure's workspace.
+export default function Schedules({ workspace }: { workspace?: string }) {
   const [items, setItems] = useState<Schedule[]>([]),
     [procedures, setProcedures] = useState<Procedure[]>([]);
   const [ready, setReady] = useState(false),
@@ -250,8 +252,12 @@ export default function Schedules() {
     [paused, setPaused] = useState(false);
   async function load() {
     const [s, p, config] = await Promise.all([
-      api<Schedule[]>("/schedules"),
-      api<Procedure[]>("/procedures"),
+      api<Schedule[]>(
+        "/schedules" + (workspace ? "?workspace=" + workspace : ""),
+      ),
+      api<Procedure[]>(
+        "/procedures" + (workspace ? "?workspace=" + workspace : ""),
+      ),
       api<{ paused: boolean }>("/jobs/settings"),
     ]);
     setItems(s);
@@ -266,7 +272,7 @@ export default function Schedules() {
     refresh();
     const timer = setInterval(refresh, 15000);
     return () => clearInterval(timer);
-  }, []);
+  }, [workspace]);
   useEffect(() => {
     if (!selected) return;
     let current = true;
@@ -478,8 +484,10 @@ export default function Schedules() {
       {removing && (
         <Modal title="Delete schedule?" onClose={() => setRemoving(null)}>
           <p>
-            Delete {removing.name} and its occurrence history? Existing
-            executions remain available in Executions and will continue.
+            Move {removing.name} to its workspace's trash? Its occurrence
+            history is deleted; an administrator can restore the Schedule
+            itself, disabled. Existing executions remain available in Executions
+            and will continue.
           </p>
           <div className="form-actions">
             <button className="button" onClick={() => setRemoving(null)}>

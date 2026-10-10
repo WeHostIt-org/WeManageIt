@@ -2,6 +2,8 @@
 
 Administrators can schedule saved Procedures from **Schedules**. This implements WMI-0170, WMI-0172 and WMI-0174. Scripting Actions, built-in image update checks and automated backups remain separate work (WMI-0171 and WMI-0173).
 
+A Schedule lives in its Procedure's [automation workspace](WORKSPACES.md); **Schedules** offers the selected workspace's Procedures. Deleting a Schedule moves it to the trash; a restored Schedule comes back disabled.
+
 ## Configuration
 
 Choose a procedure, a five-field cron expression, an IANA timezone and a missed-run policy. The editor previews five upcoming occurrences with timezone offsets. Expressions support lists, ranges, steps and named months/weekdays using [robfig/cron](https://pkg.go.dev/github.com/robfig/cron/v3); seconds, descriptors such as `@daily`, embedded timezone prefixes and the machine-dependent `Local` timezone are rejected. `0 2 * * *` runs daily at 02:00 in the selected timezone. When both day-of-month and day-of-week are restricted, either matching field can trigger a run.
@@ -32,7 +34,7 @@ All endpoints require an administrator session/API key. Mutations require `X-WMI
 | `GET /api/schedules` | Definitions, owner, version and next cursor |
 | `POST /api/schedules` | Create a schedule |
 | `PUT /api/schedules/{id}` | Update with the current version; resets cursor and owner |
-| `DELETE /api/schedules/{id}` | Delete with `{"version":1}` |
+| `DELETE /api/schedules/{id}` | Move to the workspace's trash with `{"version":1}` |
 | `POST /api/schedules/preview` | Five upcoming times for `{"expression":"0 2 * * *","timezone":"America/Toronto"}` |
 | `GET /api/schedules/{id}/history` | Latest 100 recorded occurrences with linked job ID and current state |
 

@@ -13,15 +13,16 @@ import (
 	"strings"
 	"time"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 )
 
-const columns = `id,name,description,version,definition,webhook,webhook_secret<>''`
+const columns = `id,name,description,version,definition,webhook,webhook_secret<>'',workspace_id,folder_id`
 
 func scan(row pgx.Row) (Procedure, error) {
 	var p Procedure
 	var raw []byte
-	err := row.Scan(&p.ID, &p.Name, &p.Description, &p.Version, &raw, &p.Webhook, &p.HasSecret)
+	err := row.Scan(&p.ID, &p.Name, &p.Description, &p.Version, &raw, &p.Webhook, &p.HasSecret, &p.WorkspaceID, &p.FolderID)
 	if err == nil {
 		err = json.Unmarshal(raw, &p.Stages)
 	}
@@ -43,7 +44,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT `+columns+` FROM procedures ORDER BY name`)
+	rows, err := m.DB.Query(r.Context(), `SELECT `+columns+` FROM procedures WHERE $1='' OR workspace_id::text=$1 ORDER BY name`, r.URL.Query().Get("workspace"))
 	if err != nil {
 		platform.Error(w, 500, "Could not load procedures")
 		return
@@ -97,13 +98,19 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	u := platform.CurrentUser(r)
 	if id == "" {
+		if p.WorkspaceID == "" {
+			p.WorkspaceID = workspaces.DefaultID
+		} else if !workspaces.Exists(r.Context(), tx, p.WorkspaceID) {
+			platform.Error(w, 400, "Choose an existing workspace")
+			return
+		}
 		id = platform.ID()
-		p, err = scan(tx.QueryRow(r.Context(), `INSERT INTO procedures(id,name,description,definition,webhook,owner_id) VALUES($1,$2,$3,$4,$5,$6) RETURNING `+columns, id, p.Name, p.Description, raw, p.Webhook, u.ID))
+		p, err = scan(tx.QueryRow(r.Context(), `INSERT INTO procedures(id,workspace_id,name,description,definition,webhook,owner_id) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING `+columns, id, p.WorkspaceID, p.Name, p.Description, raw, p.Webhook, u.ID))
 	} else {
-		p, err = scan(tx.QueryRow(r.Context(), `UPDATE procedures SET name=$2,description=$3,definition=$4,webhook=$5,owner_id=$6,version=version+1 WHERE id=$1 AND version=$7 RETURNING `+columns, id, p.Name, p.Description, raw, p.Webhook, u.ID, p.Version))
+		p, err = scan(tx.QueryRow(r.Context(), `UPDATE procedures SET name=$2,description=$3,definition=$4,webhook=$5,owner_id=$6,version=version+1,updated_at=now() WHERE id=$1 AND version=$7 RETURNING `+columns, id, p.Name, p.Description, raw, p.Webhook, u.ID, p.Version))
 	}
 	if err != nil {
-		platform.Error(w, 409, "Could not save procedure. Reload stale edits and choose a unique name.")
+		platform.Error(w, 409, "Could not save procedure. Reload stale edits and choose a name unique in its workspace.")
 		return
 	}
 	if _, err = tx.Exec(r.Context(), `INSERT INTO audit(actor,action,resource,outcome) VALUES($1,'procedure.save',$2,'success')`, u.Username, id); err != nil {
@@ -126,8 +133,29 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	tag, err := m.DB.Exec(r.Context(), `DELETE FROM procedures WHERE id=$1 AND version=$2`, r.PathValue("id"), in.Version)
-	if err != nil || tag.RowsAffected() == 0 {
+	// Deleted Procedures go to their workspace's trash. Schedules that run
+	// one keep it in place.
+	tx, err := m.DB.Begin(r.Context())
+	if err != nil {
+		platform.Error(w, 503, "Procedure storage unavailable")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	var scheduled bool
+	_ = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM schedules WHERE procedure_id::text=$1)`, r.PathValue("id")).Scan(&scheduled)
+	if scheduled {
+		platform.Error(w, 409, "Schedules run this Procedure; delete them first")
+		return
+	}
+	if m.Trash != nil {
+		err = m.Trash(r.Context(), tx, "procedure", r.PathValue("id"), platform.CurrentUser(r).Username)
+	}
+	if err != nil {
+		platform.Error(w, 500, "Could not move the Procedure to the trash")
+		return
+	}
+	tag, err := tx.Exec(r.Context(), `DELETE FROM procedures WHERE id=$1 AND version=$2`, r.PathValue("id"), in.Version)
+	if err != nil || tag.RowsAffected() == 0 || tx.Commit(r.Context()) != nil {
 		platform.Error(w, 409, "Procedure changed or was deleted; reload before deleting")
 		return
 	}

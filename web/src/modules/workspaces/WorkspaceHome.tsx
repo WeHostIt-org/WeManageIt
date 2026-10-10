@@ -1,0 +1,405 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Check, Search, X } from "lucide-react";
+import { api, message } from "../../lib/api";
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Field,
+  SectionTitle,
+} from "../../components/ui";
+import Inspector from "./Inspector";
+import {
+  kinds,
+  roles,
+  stateTone,
+  when,
+  type Folder,
+  type Invitation,
+  type Item,
+  type ItemKind,
+  type SearchResult,
+  type Workspace,
+} from "./shared";
+
+export function WorkspaceTitle({
+  workspace,
+  title,
+  description,
+  action,
+}: {
+  workspace: Workspace;
+  title?: string;
+  description?: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <SectionTitle
+      eyebrow={"AUTOMATION · " + workspace.name.toUpperCase()}
+      title={title ?? workspace.name}
+      description={
+        description ??
+        (workspace.description ||
+          "Actions, Procedures and Schedules organized together.")
+      }
+      action={
+        action ?? (
+          <span className="workspace-role">
+            <i
+              className={"ws-dot " + (workspace.color || "none")}
+              aria-hidden
+            />
+            {roles[workspace.role]}
+          </span>
+        )
+      }
+    />
+  );
+}
+
+// Invitations lists the signed-in account's pending invitations.
+export function Invitations({
+  invitations,
+  onAnswered,
+}: {
+  invitations: Invitation[];
+  onAnswered: (workspaceId: string, accepted: boolean) => void;
+}) {
+  const [error, setError] = useState("");
+  if (invitations.length === 0) return null;
+  return (
+    <section className="panel invitations" aria-label="Invitations">
+      <h3>Invitations</h3>
+      <ErrorBox error={error} />
+      <ul className="plain-list">
+        {invitations.map((i) => (
+          <li key={i.id}>
+            <span>
+              <strong>{i.workspace}</strong> as{" "}
+              {i.role === "admin" ? "workspace admin" : "viewer"}, from{" "}
+              {i.invitedBy}. Expires {when(i.expiresAt)}.
+            </span>
+            <span className="button-row">
+              {(["accept", "decline"] as const).map((answer) => (
+                <button
+                  key={answer}
+                  className={answer === "accept" ? "primary" : ""}
+                  onClick={() =>
+                    void api(`/invitations/${i.id}/${answer}`, "POST")
+                      .then(() =>
+                        onAnswered(i.workspaceId, answer === "accept"),
+                      )
+                      .catch((e) => setError(message(e)))
+                  }
+                >
+                  {answer === "accept" ? <Check size={16} /> : <X size={16} />}
+                  {answer === "accept" ? "Accept" : "Decline"}
+                </button>
+              ))}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// WorkspaceHome is a workspace's home: recent failures, content search and
+// every item in a filterable table, opening into a details inspector.
+export default function WorkspaceHome({
+  workspace,
+  workspaces,
+  invitations,
+  folder: initialFolder,
+  onAnswered,
+  onChanged,
+  onEdit,
+}: {
+  workspace: Workspace | null;
+  workspaces: Workspace[];
+  invitations: Invitation[];
+  folder?: string;
+  onAnswered: (workspaceId: string, accepted: boolean) => void;
+  onChanged: () => void;
+  onEdit: (item: Item) => void;
+}) {
+  const [items, setItems] = useState<Item[] | null>(null),
+    [folders, setFolders] = useState<Folder[]>([]),
+    [error, setError] = useState(""),
+    [kind, setKind] = useState<ItemKind | "">(""),
+    [folder, setFolder] = useState(initialFolder ?? ""),
+    [tag, setTag] = useState(""),
+    [text, setText] = useState(""),
+    [selected, setSelected] = useState(""),
+    [query, setQuery] = useState(""),
+    [everywhere, setEverywhere] = useState(false),
+    [results, setResults] = useState<SearchResult[] | null>(null);
+  const id = workspace?.id;
+  async function load() {
+    if (!id) return;
+    try {
+      const [i, f] = await Promise.all([
+        api<Item[]>(`/workspaces/${id}/items`),
+        api<Folder[]>(`/workspaces/${id}/folders`),
+      ]);
+      setItems(i);
+      setFolders(f);
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  useEffect(() => {
+    setItems(null);
+    setResults(null);
+    setSelected("");
+    void load();
+  }, [id]);
+  useEffect(() => setFolder(initialFolder ?? ""), [initialFolder]);
+  const tags = useMemo(
+    () => [...new Set((items ?? []).flatMap((i) => i.tags))].sort(),
+    [items],
+  );
+  const shown = (items ?? []).filter(
+    (i) =>
+      (!kind || i.kind === kind) &&
+      (!folder ||
+        (folder === "none" ? i.folderId === null : i.folderId === folder)) &&
+      (!tag || i.tags.includes(tag)) &&
+      (!text ||
+        (i.name + "\n" + i.description)
+          .toLowerCase()
+          .includes(text.toLowerCase())),
+  );
+  const failures = (items ?? []).filter((i) => i.lastRun?.state === "failed");
+  async function search(e: FormEvent) {
+    e.preventDefault();
+    if (!id || query.trim().length < 2) return;
+    try {
+      setResults(
+        await api<SearchResult[]>(
+          `/workspaces/search?q=${encodeURIComponent(query.trim())}` +
+            (everywhere ? "" : `&workspace=${id}`),
+        ),
+      );
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  const item = items?.find((i) => i.id === selected);
+  if (!workspace)
+    return (
+      <>
+        <SectionTitle
+          eyebrow="AUTOMATION"
+          title="Workspaces"
+          description="Workspaces organize Actions, Procedures and Schedules with their own members."
+        />
+        <Invitations invitations={invitations} onAnswered={onAnswered} />
+        <Empty title="You are not a member of a workspace">
+          An administrator or workspace admin can invite you. Invitations appear
+          here.
+        </Empty>
+      </>
+    );
+  return (
+    <>
+      <WorkspaceTitle workspace={workspace} />
+      <Invitations invitations={invitations} onAnswered={onAnswered} />
+      <ErrorBox error={error} />
+      <form className="workspace-search" onSubmit={search} role="search">
+        <Field label="Search content">
+          <input
+            type="search"
+            value={query}
+            placeholder="Names, scripts, definitions, tags…"
+            onChange={(e) => {
+              setQuery(e.target.value);
+              if (!e.target.value) setResults(null);
+            }}
+          />
+        </Field>
+        {workspaces.length > 1 && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={everywhere}
+              onChange={(e) => setEverywhere(e.target.checked)}
+            />
+            All my workspaces
+          </label>
+        )}
+        <button disabled={query.trim().length < 2}>
+          <Search size={16} />
+          Search
+        </button>
+      </form>
+      {results && (
+        <section className="panel" aria-label="Search results">
+          <h3>
+            {results.length === 0
+              ? "No content matches"
+              : `${results.length} item${results.length === 1 ? "" : "s"} match`}
+          </h3>
+          <ul className="search-hits">
+            {results.map((r) => (
+              <li key={r.kind + r.id}>
+                <button
+                  className="text-button"
+                  disabled={r.workspaceId !== workspace.id}
+                  onClick={() => setSelected(r.id)}
+                >
+                  {kinds[r.kind]}: <strong>{r.name}</strong>
+                </button>{" "}
+                {r.workspaceId !== workspace.id && (
+                  <small className="muted">in {r.workspace}</small>
+                )}
+                {r.matches.map((m, i) => (
+                  <div key={i} className="search-hit">
+                    <small className="muted">
+                      {m.field}
+                      {m.line ? ` line ${m.line}` : ""}
+                    </small>
+                    <code>{m.snippet}</code>
+                  </div>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {failures.length > 0 && (
+        <section className="panel" aria-label="Recent failures">
+          <h3>Recent failures</h3>
+          <ul className="plain-list">
+            {failures.map((f) => (
+              <li key={f.id}>
+                <button
+                  className="text-button"
+                  onClick={() => setSelected(f.id)}
+                >
+                  {kinds[f.kind]}: {f.name}
+                </button>{" "}
+                <small className="muted">
+                  failed {when(f.lastRun!.at)} · {f.lastRun!.actor}
+                </small>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <div className="toolbar workspace-filters" aria-label="Filters">
+        <Field label="Type">
+          <select
+            value={kind}
+            onChange={(e) => setKind(e.target.value as ItemKind | "")}
+          >
+            <option value="">All types</option>
+            <option value="action">Actions</option>
+            <option value="procedure">Procedures</option>
+            <option value="schedule">Schedules</option>
+          </select>
+        </Field>
+        <Field label="Folder">
+          <select value={folder} onChange={(e) => setFolder(e.target.value)}>
+            <option value="">All folders</option>
+            <option value="none">No folder</option>
+            {folders.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Tag">
+          <select value={tag} onChange={(e) => setTag(e.target.value)}>
+            <option value="">All tags</option>
+            {tags.map((t) => (
+              <option key={t}>{t}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Filter">
+          <input
+            value={text}
+            placeholder="Name or description"
+            onChange={(e) => setText(e.target.value)}
+          />
+        </Field>
+      </div>
+      {items === null ? (
+        !error && <p className="muted">Loading…</p>
+      ) : items.length === 0 ? (
+        <Empty title="This workspace is empty">
+          {workspace.role === "owner"
+            ? "Create Actions, Procedures and Schedules while this workspace is selected, or move items here."
+            : "Administrators add Actions, Procedures and Schedules to it."}
+        </Empty>
+      ) : shown.length === 0 ? (
+        <p className="muted">No items match these filters.</p>
+      ) : (
+        <div className="table-wrap">
+          <table aria-label="All items">
+            <thead>
+              <tr>
+                <th>TYPE</th>
+                <th>NAME</th>
+                <th>FOLDER</th>
+                <th>TAGS</th>
+                <th>MODIFIED</th>
+                <th>LAST RUN</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((i) => (
+                <tr key={i.kind + i.id}>
+                  <td>{kinds[i.kind]}</td>
+                  <td>
+                    <button
+                      className="text-button"
+                      onClick={() => setSelected(i.id)}
+                    >
+                      <strong>{i.name}</strong>
+                    </button>
+                    <small className="muted">{i.description || i.detail}</small>
+                  </td>
+                  <td>{i.folder || "—"}</td>
+                  <td>
+                    {i.tags.map((t) => (
+                      <Badge key={t}>#{t}</Badge>
+                    ))}
+                  </td>
+                  <td>{when(i.updatedAt)}</td>
+                  <td>
+                    {i.lastRun ? (
+                      <Badge tone={stateTone(i.lastRun.state)}>
+                        {i.lastRun.state}
+                      </Badge>
+                    ) : (
+                      <span className="muted">never</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {item && (
+        <Inspector
+          workspace={workspace}
+          workspaces={workspaces}
+          item={item}
+          folders={folders}
+          onClose={() => setSelected("")}
+          onChanged={() => {
+            void load();
+            onChanged();
+          }}
+          onEdit={onEdit}
+        />
+      )}
+    </>
+  );
+}

@@ -1127,7 +1127,7 @@ impl Client {
 
     /// List Actions.
     ///
-    /// Scripts are omitted; includes each Action's latest run.
+    /// Scripts are omitted; includes each Action's latest run. workspace filters by workspace ID.
     ///
     /// `GET /api/actions` · requires administrator.
     pub async fn list_actions(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -1145,7 +1145,7 @@ impl Client {
 
     /// Create an Action.
     ///
-    /// TypeScript run with Deno. Script up to 256 KiB; default arguments up to 16 KiB.
+    /// TypeScript run with Deno. Script up to 256 KiB; default arguments up to 16 KiB. workspaceId places it (the default workspace when empty); names are unique per workspace.
     ///
     /// `POST /api/actions` · requires administrator.
     ///
@@ -1176,7 +1176,7 @@ impl Client {
 
     /// Delete an Action.
     ///
-    /// Current version required. Run history remains in Executions.
+    /// Current version required. Moves it to its workspace's trash; run history remains in Executions.
     ///
     /// `DELETE /api/actions/{id}` · requires administrator.
     ///
@@ -1342,6 +1342,8 @@ impl Client {
 
     /// List Procedures.
     ///
+    /// workspace filters by workspace ID.
+    ///
     /// `GET /api/procedures` · requires administrator.
     pub async fn list_procedures(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/procedures", query, None).await
@@ -1356,7 +1358,7 @@ impl Client {
 
     /// Create a Procedure.
     ///
-    /// Stages run sequentially; steps in a stage run in parallel.
+    /// Stages run sequentially; steps in a stage run in parallel. workspaceId places it (the default workspace when empty); names are unique per workspace.
     ///
     /// `POST /api/procedures` · requires administrator.
     ///
@@ -1378,7 +1380,7 @@ impl Client {
 
     /// Delete a Procedure.
     ///
-    /// Current version required.
+    /// Current version required. Moves it to its workspace's trash; 409 while Schedules run it.
     ///
     /// `DELETE /api/procedures/{id}` · requires administrator.
     ///
@@ -1419,6 +1421,8 @@ impl Client {
 
     /// List schedules.
     ///
+    /// workspace filters by workspace ID.
+    ///
     /// `GET /api/schedules` · requires administrator.
     pub async fn list_schedules(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/schedules", query, None).await
@@ -1426,7 +1430,7 @@ impl Client {
 
     /// Create a schedule.
     ///
-    /// Five-field cron; IANA timezone; missedPolicy skip or once.
+    /// Five-field cron; IANA timezone; missedPolicy skip or once. A schedule lives in its Procedure's workspace; names are unique per workspace.
     ///
     /// `POST /api/schedules` · requires administrator.
     ///
@@ -1448,13 +1452,265 @@ impl Client {
 
     /// Delete a schedule.
     ///
-    /// Current version required.
+    /// Current version required. Moves it to its workspace's trash.
     ///
     /// `DELETE /api/schedules/{id}` · requires administrator.
     ///
     /// Body schema: `Version` in the OpenAPI contract.
     pub async fn delete_schedule<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("DELETE", &crate::path("/api/schedules/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List workspaces.
+    ///
+    /// Administrators see every workspace (role owner); others see the workspaces they are members of, with their role.
+    ///
+    /// `GET /api/workspaces` · requires any role.
+    pub async fn list_workspaces(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/workspaces", query, None).await
+    }
+
+    /// Create a workspace.
+    ///
+    /// Names are unique, 1–80 characters, without a slash. color is one of cyan, magenta, green, amber, blue, violet, red or gray. trashDays 1–365 (default 30).
+    ///
+    /// `POST /api/workspaces` · requires administrator.
+    ///
+    /// Body schema: `WorkspaceInput` in the OpenAPI contract.
+    pub async fn create_workspace<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/workspaces", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Search workspace content.
+    ///
+    /// q (2–200 characters) matches names, descriptions, tags, folders, Action scripts and arguments, Procedure definitions and Schedule timing in the workspaces you can see. workspace narrows it to one ID; kind to action, procedure or schedule. Up to 200 items, five matches each, with line numbers in scripts.
+    ///
+    /// `GET /api/workspaces/search` · requires any role.
+    pub async fn search_workspace_content(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/workspaces/search", query, None).await
+    }
+
+    /// Read a workspace.
+    ///
+    /// Members and administrators; others get 404.
+    ///
+    /// `GET /api/workspaces/{id}` · requires any role.
+    pub async fn read_workspace(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update a workspace.
+    ///
+    /// Workspace administrators and administrators. Current version required.
+    ///
+    /// `PUT /api/workspaces/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkspaceInput` in the OpenAPI contract.
+    pub async fn update_workspace<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/workspaces/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a workspace.
+    ///
+    /// Only empty workspaces; their folders, members, invitations and trash go with them. The default workspace stays.
+    ///
+    /// `DELETE /api/workspaces/{id}` · requires administrator.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    pub async fn delete_workspace<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/workspaces/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List workspace members.
+    ///
+    /// Members and administrators. Pending invitations are listed for those who manage the workspace.
+    ///
+    /// `GET /api/workspaces/{id}/members` · requires any role.
+    pub async fn list_workspace_members(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/members", &[("id", id)]), query, None).await
+    }
+
+    /// Change a member's role.
+    ///
+    /// Workspace administrators and administrators. role is admin (manages members, invitations, settings and folders) or viewer.
+    ///
+    /// `PUT /api/workspaces/{id}/members/{user}` · requires any role.
+    ///
+    /// Body schema: `WorkspaceRole` in the OpenAPI contract.
+    pub async fn change_member_s_role<B: Serialize + ?Sized>(&self, id: &str, user: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/workspaces/{id}/members/{user}", &[("id", id), ("user", user)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a workspace member.
+    ///
+    /// Workspace administrators and administrators; members can remove themselves to leave.
+    ///
+    /// `DELETE /api/workspaces/{id}/members/{user}` · requires any role.
+    pub async fn remove_workspace_member(&self, id: &str, user: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/workspaces/{id}/members/{user}", &[("id", id), ("user", user)]), &[], None).await
+    }
+
+    /// Invite an account to a workspace.
+    ///
+    /// Workspace administrators and administrators. username is an existing active account's exact user name; administrators already have every workspace. Expires after 14 days; inviting again renews it.
+    ///
+    /// `POST /api/workspaces/{id}/invitations` · requires any role.
+    ///
+    /// Body schema: `WorkspaceInvitationInput` in the OpenAPI contract.
+    pub async fn invite_account_to_workspace<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/invitations", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revoke a workspace invitation.
+    ///
+    /// Workspace administrators and administrators.
+    ///
+    /// `DELETE /api/workspaces/{id}/invitations/{invitation}` · requires any role.
+    pub async fn revoke_workspace_invitation(&self, id: &str, invitation: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/workspaces/{id}/invitations/{invitation}", &[("id", id), ("invitation", invitation)]), &[], None).await
+    }
+
+    /// List your workspace invitations.
+    ///
+    /// Pending, unexpired invitations for the signed-in account.
+    ///
+    /// `GET /api/invitations` · requires any role.
+    pub async fn list_your_workspace_invitations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/invitations", query, None).await
+    }
+
+    /// Accept a workspace invitation.
+    ///
+    /// Makes you a member with the invited role.
+    ///
+    /// `POST /api/invitations/{invitation}/accept` · requires any role.
+    pub async fn accept_workspace_invitation(&self, invitation: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/invitations/{invitation}/accept", &[("invitation", invitation)]), &[], None).await
+    }
+
+    /// Decline a workspace invitation.
+    ///
+    /// `POST /api/invitations/{invitation}/decline` · requires any role.
+    pub async fn decline_workspace_invitation(&self, invitation: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/invitations/{invitation}/decline", &[("invitation", invitation)]), &[], None).await
+    }
+
+    /// List folders.
+    ///
+    /// Members and administrators. canManage reports whether you may change each folder.
+    ///
+    /// `GET /api/workspaces/{id}/folders` · requires any role.
+    pub async fn list_folders(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/folders", &[("id", id)]), query, None).await
+    }
+
+    /// Create a folder.
+    ///
+    /// Workspace administrators and administrators. owners are member user IDs who manage the folder with the workspace administrators.
+    ///
+    /// `POST /api/workspaces/{id}/folders` · requires any role.
+    ///
+    /// Body schema: `WorkspaceFolderInput` in the OpenAPI contract.
+    pub async fn create_folder<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/folders", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a folder.
+    ///
+    /// Workspace administrators, administrators and the folder's owners. Current version required.
+    ///
+    /// `PUT /api/workspaces/{id}/folders/{folder}` · requires any role.
+    ///
+    /// Body schema: `WorkspaceFolderInput` in the OpenAPI contract.
+    pub async fn update_folder<B: Serialize + ?Sized>(&self, id: &str, folder: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/workspaces/{id}/folders/{folder}", &[("id", id), ("folder", folder)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a folder.
+    ///
+    /// Workspace administrators, administrators and the folder's owners; only empty folders.
+    ///
+    /// `DELETE /api/workspaces/{id}/folders/{folder}` · requires any role.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    pub async fn delete_folder<B: Serialize + ?Sized>(&self, id: &str, folder: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/workspaces/{id}/folders/{folder}", &[("id", id), ("folder", folder)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List workspace items.
+    ///
+    /// Members and administrators. Actions, Procedures and Schedules with folder, tags, modification time and last run. Filters: kind, folder (an ID or none), tag, q (names and descriptions).
+    ///
+    /// `GET /api/workspaces/{id}/items` · requires any role.
+    pub async fn list_workspace_items(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/items", &[("id", id)]), query, None).await
+    }
+
+    /// Read a workspace item.
+    ///
+    /// Members and administrators: the definition (an Action's script and default arguments, a Procedure's stages, a Schedule's timing) and its latest 20 runs. Webhook secrets are never included.
+    ///
+    /// `GET /api/workspaces/{id}/items/{kind}/{item}` · requires any role.
+    pub async fn read_workspace_item(&self, id: &str, kind: &str, item: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/items/{kind}/{item}", &[("id", id), ("kind", kind), ("item", item)]), query, None).await
+    }
+
+    /// Put an item in a folder.
+    ///
+    /// Workspace administrators and administrators. folderId null takes it out of its folder.
+    ///
+    /// `PUT /api/workspaces/{id}/items/{kind}/{item}/folder` · requires any role.
+    ///
+    /// Body schema: `WorkspaceFolderAssignment` in the OpenAPI contract.
+    pub async fn put_item_in_folder<B: Serialize + ?Sized>(&self, id: &str, kind: &str, item: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/workspaces/{id}/items/{kind}/{item}/folder", &[("id", id), ("kind", kind), ("item", item)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Move an item to another workspace.
+    ///
+    /// Leaves its folder behind. A Procedure takes its Schedules along; a Schedule moves with its Procedure (409). 409 when a name is taken in the destination.
+    ///
+    /// `POST /api/workspaces/{id}/items/{kind}/{item}/move` · requires administrator.
+    ///
+    /// Body schema: `WorkspaceMove` in the OpenAPI contract.
+    pub async fn move_item_to_another_workspace<B: Serialize + ?Sized>(&self, id: &str, kind: &str, item: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/items/{kind}/{item}/move", &[("id", id), ("kind", kind), ("item", item)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a workspace run.
+    ///
+    /// Members and administrators: an execution of one of the workspace's Actions or Procedures, with its output.
+    ///
+    /// `GET /api/workspaces/{id}/runs/{job}` · requires any role.
+    pub async fn read_workspace_run(&self, id: &str, job: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/runs/{job}", &[("id", id), ("job", job)]), query, None).await
+    }
+
+    /// List the trash.
+    ///
+    /// Members and administrators. Deleted items, newest first, with when each is removed for good.
+    ///
+    /// `GET /api/workspaces/{id}/trash` · requires any role.
+    pub async fn list_trash(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/trash", &[("id", id)]), query, None).await
+    }
+
+    /// Restore a deleted item.
+    ///
+    /// Restores it with its ID, tags and run history. A folder that no longer exists is dropped; Schedules come back disabled and need their Procedure (409). 409 when its name is taken.
+    ///
+    /// `POST /api/workspaces/{id}/trash/{entry}/restore` · requires administrator.
+    pub async fn restore_deleted_item(&self, id: &str, entry: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/trash/{entry}/restore", &[("id", id), ("entry", entry)]), &[], None).await
+    }
+
+    /// Delete an item for good.
+    ///
+    /// Also removes its tags.
+    ///
+    /// `DELETE /api/workspaces/{id}/trash/{entry}` · requires administrator.
+    pub async fn delete_item_for_good(&self, id: &str, entry: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/workspaces/{id}/trash/{entry}", &[("id", id), ("entry", entry)]), &[], None).await
     }
 
     /// Preview schedule occurrences.

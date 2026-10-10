@@ -18,8 +18,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 )
 
@@ -39,6 +41,13 @@ type Module struct {
 	APIBase string
 	// DenoDir caches remote modules between runs.
 	DenoDir string
+	// Saved and Deleted tell people co-editing an Action about a new
+	// version or its deletion.
+	Saved   func(id string, version int, by string)
+	Deleted func(id, by string)
+	// Trash snapshots an item into its workspace's trash before it is
+	// deleted; nil deletes outright.
+	Trash func(ctx context.Context, tx pgx.Tx, kind, id, actor string) error
 
 	versionOnce sync.Once
 	version     string
@@ -55,6 +64,8 @@ type Run struct {
 }
 type Summary struct {
 	ID          string    `json:"id"`
+	WorkspaceID string    `json:"workspaceId"`
+	FolderID    *string   `json:"folderId"`
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
 	Version     int       `json:"version"`
@@ -64,6 +75,8 @@ type Summary struct {
 }
 type Action struct {
 	ID          string         `json:"id"`
+	WorkspaceID string         `json:"workspaceId"`
+	FolderID    *string        `json:"folderId"`
 	Name        string         `json:"name"`
 	Description string         `json:"description"`
 	Version     int            `json:"version"`
@@ -73,6 +86,9 @@ type Action struct {
 	Arguments   map[string]any `json:"arguments"`
 }
 type Input struct {
+	// WorkspaceID places a new Action; the default workspace when empty.
+	// Moving an existing one goes through the workspace API.
+	WorkspaceID string         `json:"workspaceId"`
 	Name        string         `json:"name"`
 	Description string         `json:"description"`
 	Script      string         `json:"script"`
@@ -101,6 +117,8 @@ CREATE TABLE IF NOT EXISTS actions (
  script text NOT NULL, arguments jsonb NOT NULL DEFAULT '{}', version integer NOT NULL DEFAULT 1,
  updated_at timestamptz NOT NULL DEFAULT now(), updated_by text NOT NULL DEFAULT ''
 );
+ALTER TABLE actions ADD COLUMN IF NOT EXISTS workspace_id uuid NOT NULL DEFAULT '` + workspaces.DefaultID + `',
+ ADD COLUMN IF NOT EXISTS folder_id uuid;
 CREATE TABLE IF NOT EXISTS action_tokens (
  job_id uuid PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE, digest text NOT NULL UNIQUE,
  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at timestamptz NOT NULL

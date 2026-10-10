@@ -32,6 +32,12 @@ console.log(df.stdout);
 
 `wmi.waitForJob` needs a second execution worker. With concurrency set to 1, a queued job cannot start while the Action that waits for it holds the only worker.
 
+## Workspaces and co-editing
+
+Actions belong to an [automation workspace](WORKSPACES.md): **Actions** lists the selected workspace's Actions and creates new ones in it. Names are unique per workspace. Deleting an Action moves it to the workspace's trash, where an administrator can restore it.
+
+When other administrators open the same saved Action, you edit it together. Changes and cursors appear live, the editor lists who else is editing, and each save is announced so everyone's next save builds on it. Unsaved changes last while someone has the Action open. See [WORKSPACES.md](WORKSPACES.md#co-editing-actions).
+
 ## Credentials
 
 No API keys are embedded in scripts. For each run, Core creates a random `wmia_` bearer token and stores only its SHA-256 digest, bound to that run's job. The token is accepted only while the job is running without a cancellation request, before its deadline, and while the user who started it is still an active administrator. It is deleted when the run ends, whether it succeeded, failed, timed out or was cancelled.

@@ -11,6 +11,7 @@ import (
 	"time"
 	_ "time/tzdata"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/workspaces"
 )
 
 type Schedule struct {
@@ -24,6 +25,9 @@ type Schedule struct {
 	Version      int       `json:"version"`
 	NextRun      time.Time `json:"nextRun"`
 	Owner        string    `json:"owner"`
+	// WorkspaceID is always its Procedure's workspace.
+	WorkspaceID string  `json:"workspaceId"`
+	FolderID    *string `json:"folderId"`
 }
 type Occurrence struct {
 	ID         int64     `json:"id"`
@@ -39,13 +43,16 @@ type Module struct {
 	DB      *pgxpool.Pool
 	Jobs    *jobs.Module
 	Prepare Prepare
+	// Trash snapshots an item into its workspace's trash before it is
+	// deleted; nil deletes outright.
+	Trash func(ctx context.Context, tx pgx.Tx, kind, id, actor string) error
 }
 
-const columns = `s.id,s.name,s.procedure_id,s.expression,s.timezone,s.missed_policy,s.enabled,s.version,s.next_run,u.username`
+const columns = `s.id,s.name,s.procedure_id,s.expression,s.timezone,s.missed_policy,s.enabled,s.version,s.next_run,u.username,s.workspace_id,s.folder_id`
 
 func scan(row pgx.Row) (Schedule, error) {
 	var s Schedule
-	err := row.Scan(&s.ID, &s.Name, &s.ProcedureID, &s.Expression, &s.Timezone, &s.MissedPolicy, &s.Enabled, &s.Version, &s.NextRun, &s.Owner)
+	err := row.Scan(&s.ID, &s.Name, &s.ProcedureID, &s.Expression, &s.Timezone, &s.MissedPolicy, &s.Enabled, &s.Version, &s.NextRun, &s.Owner, &s.WorkspaceID, &s.FolderID)
 	return s, err
 }
 func New(ctx context.Context, db *pgxpool.Pool, queue *jobs.Module, prepare Prepare) (*Module, error) {
@@ -75,10 +82,22 @@ func New(ctx context.Context, db *pgxpool.Pool, queue *jobs.Module, prepare Prep
 			return nil, err
 		}
 	}
+	// Version 2: workspaces. The workspaces module adds their constraints.
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='schedules' AND version=2)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, `ALTER TABLE schedules ADD COLUMN workspace_id uuid NOT NULL DEFAULT '`+workspaces.DefaultID+`',
+ ADD COLUMN folder_id uuid,ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now();
+ UPDATE schedules s SET workspace_id=p.workspace_id FROM procedures p WHERE p.id=s.procedure_id;
+ INSERT INTO module_migrations VALUES('schedules',2);`); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{db, queue, prepare}, nil
+	return &Module{DB: db, Jobs: queue, Prepare: prepare}, nil
 }
 func parse(expression, timezone string) (cron.Schedule, error) {
 	if len(expression) > 128 || len(strings.Fields(expression)) != 5 {

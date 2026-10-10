@@ -6,6 +6,7 @@ import "monaco-editor/esm/vs/language/typescript/monaco.contribution";
 import "monaco-editor/esm/vs/basic-languages/typescript/typescript.contribution";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import TypeScriptWorker from "monaco-editor/esm/vs/language/typescript/ts.worker?worker";
+import { collaborate, type CollabEvents } from "./collaborate";
 
 // Loaded lazily by the Actions page so Monaco stays out of the main bundle.
 self.MonacoEnvironment = {
@@ -37,16 +38,22 @@ export default function CodeEditor({
   onChange,
   declarations,
   label,
+  collaboration,
 }: {
   value: string;
   onChange: (value: string) => void;
   declarations: string;
   label: string;
+  // Co-edits a saved Action with everyone else who has it open.
+  collaboration?: { actionId: string } & CollabEvents;
 }) {
   const host = useRef<HTMLDivElement>(null),
     editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null),
-    latest = useRef(onChange);
+    latest = useRef(onChange),
+    events = useRef(collaboration),
+    shared = useRef(false);
   latest.current = onChange;
+  events.current = collaboration;
   useEffect(() => {
     declarationsLib?.dispose();
     declarationsLib = ts.typescriptDefaults.addExtraLib(
@@ -83,10 +90,28 @@ export default function CodeEditor({
       editor.current = null;
     };
   }, []);
+  // While co-editing, the shared document drives the editor; pushing the
+  // form value back could undo someone else's edit.
   useEffect(() => {
     const model = editor.current?.getModel();
-    if (model && model.getValue() !== value) model.setValue(value);
+    if (!shared.current && model && model.getValue() !== value)
+      model.setValue(value);
   }, [value]);
+  const actionId = collaboration?.actionId;
+  useEffect(() => {
+    if (!actionId || !editor.current) return;
+    shared.current = true;
+    const stop = collaborate(actionId, editor.current, {
+      onPeers: (p) => events.current?.onPeers(p),
+      onStatus: (s) => events.current?.onStatus(s),
+      onSaved: (v, by) => events.current?.onSaved(v, by),
+      onDeleted: (by) => events.current?.onDeleted(by),
+    });
+    return () => {
+      stop();
+      shared.current = false;
+    };
+  }, [actionId]);
   const { theme, contrast } = useTheme();
   useEffect(() => {
     const update = () =>

@@ -2,6 +2,8 @@
 
 Procedures combine existing operations into named, versioned workflows. Administrators can create, edit, reorder stages, delete definitions, and run them from **Procedures**, the API, or a signed webhook. Runs and their child operations remain available in **Executions**, including after leaving the page or deleting a definition.
 
+Procedures belong to an [automation workspace](WORKSPACES.md): **Procedures** lists and creates them in the selected workspace, and names are unique per workspace. Deleting moves a Procedure to the workspace's trash; one that Schedules run cannot be deleted until they are. Moving a Procedure to another workspace takes its Schedules along.
+
 ## Actions and targets
 
 Supported actions are `git.sync`, `git.deploy`, `compose.validate`, `compose.deploy`, `compose.start`, `compose.stop`, `compose.down`, and `image.pull` (public images). Git actions retain the Git module's HTTPS, credentials, branch/pin, stale-version and single-file Compose restrictions. Compose and image actions use the existing execution handlers, including agent routing. This module does not implement the separate build, backup, script or registry backlogs. Recurring runs are available through the separate [Schedules module](SCHEDULES.md).
@@ -33,7 +35,7 @@ All `/api` routes require an administrator session/API key and the normal `X-WMI
 | `GET /api/procedures/targets` | Available repositories, stacks and environments with inherited tags |
 | `POST /api/procedures` | Create a definition |
 | `PUT /api/procedures/{id}` | Edit using the current `version` |
-| `DELETE /api/procedures/{id}` | Delete using body `{"version":1}`; retains execution history |
+| `DELETE /api/procedures/{id}` | Move to the workspace's trash using body `{"version":1}`; retains execution history |
 | `POST /api/procedures/{id}/run` | Submit body `{"version":1}`; returns 202 Job + Location |
 | `POST /api/procedures/{id}/webhook-secret` | Generate/rotate a secret, returned once |
 | `GET /api/procedures/runs/{job-id}/children` | Child jobs, including `parentId` and zero-based `stageIndex` |

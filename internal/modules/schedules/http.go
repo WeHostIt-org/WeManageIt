@@ -19,7 +19,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT `+columns+` FROM schedules s JOIN users u ON u.id=s.owner_id ORDER BY s.name`)
+	rows, err := m.DB.Query(r.Context(), `SELECT `+columns+` FROM schedules s JOIN users u ON u.id=s.owner_id WHERE $1='' OR s.workspace_id::text=$1 ORDER BY s.name`, r.URL.Query().Get("workspace"))
 	if err != nil {
 		platform.Error(w, 500, "Could not load schedules")
 		return
@@ -80,10 +80,13 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	var version int
 	if id == "" {
 		id = platform.ID()
-		err = tx.QueryRow(r.Context(), `INSERT INTO schedules(id,name,procedure_id,expression,timezone,missed_policy,enabled,next_run,owner_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING version`, id, in.Name, in.ProcedureID, in.Expression, in.Timezone, in.MissedPolicy, in.Enabled, times[0], u.ID).Scan(&version)
+		err = tx.QueryRow(r.Context(), `INSERT INTO schedules(id,name,procedure_id,expression,timezone,missed_policy,enabled,next_run,owner_id,workspace_id)
+ SELECT $1::uuid,$2::text,$3::uuid,$4::text,$5::text,$6::text,$7::boolean,$8::timestamptz,$9::uuid,p.workspace_id FROM procedures p WHERE p.id=$3::uuid RETURNING version`, id, in.Name, in.ProcedureID, in.Expression, in.Timezone, in.MissedPolicy, in.Enabled, times[0], u.ID).Scan(&version)
 	} else {
 		// A saved edit explicitly resets the cursor and ownership. Accepted jobs survive edits.
-		err = tx.QueryRow(r.Context(), `UPDATE schedules SET name=$2,procedure_id=$3,expression=$4,timezone=$5,missed_policy=$6,enabled=$7,next_run=$8,owner_id=$9,version=version+1 WHERE id=$1 AND version=$10 RETURNING version`, id, in.Name, in.ProcedureID, in.Expression, in.Timezone, in.MissedPolicy, in.Enabled, times[0], u.ID, in.Version).Scan(&version)
+		// A Schedule lives in its Procedure's workspace, keeping its folder there.
+		err = tx.QueryRow(r.Context(), `UPDATE schedules s SET name=$2,procedure_id=$3::uuid,expression=$4,timezone=$5,missed_policy=$6,enabled=$7,next_run=$8,owner_id=$9,version=s.version+1,updated_at=now(),
+ workspace_id=p.workspace_id,folder_id=CASE WHEN s.workspace_id=p.workspace_id THEN s.folder_id END FROM procedures p WHERE p.id=$3::uuid AND s.id=$1 AND s.version=$10 RETURNING s.version`, id, in.Name, in.ProcedureID, in.Expression, in.Timezone, in.MissedPolicy, in.Enabled, times[0], u.ID, in.Version).Scan(&version)
 	}
 	if err != nil {
 		platform.Error(w, 409, "Could not save schedule. Reload stale edits, choose a unique name and an existing procedure.")
@@ -133,6 +136,14 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	// Deleted Schedules go to their workspace's trash.
+	if m.Trash != nil {
+		err = m.Trash(r.Context(), tx, "schedule", r.PathValue("id"), platform.CurrentUser(r).Username)
+	}
+	if err != nil {
+		platform.Error(w, 409, "Schedule changed or was deleted; reload first")
+		return
+	}
 	tag, err := tx.Exec(r.Context(), `DELETE FROM schedules WHERE id=$1 AND version=$2`, r.PathValue("id"), in.Version)
 	if err != nil || tag.RowsAffected() != 1 {
 		platform.Error(w, 409, "Schedule changed or was deleted; reload first")

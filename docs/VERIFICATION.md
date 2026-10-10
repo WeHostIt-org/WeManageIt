@@ -612,3 +612,31 @@ Not verified here: real Docker engines and agents (logs, exec and run options on
   - `-race` and the container images
 
   These are tracked as CVE-LIVE.
+
+## Automation workspaces — 2026-10-10
+
+- Complete Go suite (with real Deno 2.9.7, Trivy 0.74 and restic 0.18.1), `go vet`, gofmt, and Linux amd64 and arm64 builds. `TestRealGitHTTPSFetch` (unchanged module) timed out once fetching from GitHub during the full run and passed when rerun.
+- `internal/server` `TestAutomationWorkspaces`:
+  - the default workspace for existing and unplaced items, and names unique per workspace
+  - invitations: wrong role, unknown and administrator accounts, declining, accepting, renewal and expiry
+  - access by role, with 404 for outsiders
+  - folders with member owners; owners manage but cannot delete a folder holding items
+  - the catalog with kind, folder, tag and text filters, item details with runs, and run output for members (Executions stays administrator-only)
+  - content search in scripts, definitions, descriptions and tags, limited to visible workspaces
+  - moving items, with Schedules following their Procedure and name clashes refused
+  - the trash: snapshot, restore with ID, folder and tags, a refused restore while the name is taken, Schedules restored disabled after their Procedure, purging and retention
+  - deleting workspaces, refused for the default and non-empty ones
+  - the co-editing relay: administrator-only, subprotocol, seeding, late joiners with presence, save and delete announcements, and compaction
+- `TestActionsRunWithDeno` (real Deno) still passes with Actions in workspaces and deletion through the trash.
+- The Core database snapshot test passes with the new tables; the schema adds no functions or triggers.
+- Browser, against the real server:
+  - `automation-workspaces.mjs`: creating a workspace, scoped Actions, folders, filters, content search, a read-only viewer accepting an invitation, two administrators co-editing an Action in separate browsers (presence, remote cursor, save notices, a version built on the announced one), trash and restore, the phone layout
+  - `actions.mjs` (with Deno), `procedures.mjs` and `schedules.mjs`: their navigation now opens the Automation area, and their sign-in wait uses the Overview heading (the old heading was removed by the Graphite theme)
+  - `vulnerabilities.mjs`, `workspaces.cjs` (product areas) and `reading.cjs`
+  - Desktop and phone screenshots reviewed.
+- OpenAPI regenerated and validated (297 operations); TypeScript client tests pass; prettier and theme checks pass; no production dependency vulnerabilities after adding yjs, y-monaco and y-protocols.
+- Not verified here:
+  - `-race` and the container images
+  - the Rust client compile
+  - more than two simultaneous editors, and co-editing through a reverse proxy
+  - browser suites that still click sidebar buttons outside the current product area: `backup-policies`, `operations`, `imports`, `moves` and others, broken by the area navigation (!54) rather than this change

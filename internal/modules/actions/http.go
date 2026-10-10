@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 )
 
@@ -36,9 +37,10 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT a.id,a.name,a.description,a.version,a.updated_at,a.updated_by,
+	rows, err := m.DB.Query(r.Context(), `SELECT a.id,a.workspace_id,a.folder_id,a.name,a.description,a.version,a.updated_at,a.updated_by,
  j.id,j.state,j.actor,j.cancel_requested,j.created_at,j.started_at,j.finished_at
-FROM actions a LEFT JOIN LATERAL (SELECT `+runColumns+` FROM jobs WHERE kind='action.run' AND resource='action:'||a.id ORDER BY sequence DESC LIMIT 1) j ON true ORDER BY a.name`)
+FROM actions a LEFT JOIN LATERAL (SELECT `+runColumns+` FROM jobs WHERE kind='action.run' AND resource='action:'||a.id ORDER BY sequence DESC LIMIT 1) j ON true
+WHERE $1='' OR a.workspace_id::text=$1 ORDER BY a.name`, r.URL.Query().Get("workspace"))
 	if err != nil {
 		platform.Error(w, 500, "Could not load Actions")
 		return
@@ -51,7 +53,7 @@ FROM actions a LEFT JOIN LATERAL (SELECT `+runColumns+` FROM jobs WHERE kind='ac
 		var cancel *bool
 		var created *time.Time
 		var run Run
-		if err = rows.Scan(&s.ID, &s.Name, &s.Description, &s.Version, &s.UpdatedAt, &s.UpdatedBy, &id, &state, &actor, &cancel, &created, &run.StartedAt, &run.FinishedAt); err != nil {
+		if err = rows.Scan(&s.ID, &s.WorkspaceID, &s.FolderID, &s.Name, &s.Description, &s.Version, &s.UpdatedAt, &s.UpdatedBy, &id, &state, &actor, &cancel, &created, &run.StartedAt, &run.FinishedAt); err != nil {
 			platform.Error(w, 500, "Could not read Actions")
 			return
 		}
@@ -68,7 +70,7 @@ func (m *Module) load(r *http.Request, id string) (Action, error) {
 	var a Action
 	var script string
 	var arguments []byte
-	err := m.DB.QueryRow(r.Context(), `SELECT id,name,description,version,updated_at,updated_by,script,arguments FROM actions WHERE id::text=$1`, id).Scan(&a.ID, &a.Name, &a.Description, &a.Version, &a.UpdatedAt, &a.UpdatedBy, &script, &arguments)
+	err := m.DB.QueryRow(r.Context(), `SELECT id,workspace_id,folder_id,name,description,version,updated_at,updated_by,script,arguments FROM actions WHERE id::text=$1`, id).Scan(&a.ID, &a.WorkspaceID, &a.FolderID, &a.Name, &a.Description, &a.Version, &a.UpdatedAt, &a.UpdatedBy, &script, &arguments)
 	if err != nil {
 		return a, err
 	}
@@ -128,8 +130,14 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	script := m.Vault.Seal(in.Script)
 	if id == "" {
+		if in.WorkspaceID == "" {
+			in.WorkspaceID = workspaces.DefaultID
+		} else if !workspaces.Exists(r.Context(), m.DB, in.WorkspaceID) {
+			platform.Error(w, 400, "Choose an existing workspace")
+			return
+		}
 		id = platform.ID()
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO actions(id,name,description,script,arguments,updated_by) VALUES($1,$2,$3,$4,$5,$6)`, id, in.Name, in.Description, script, arguments, user)
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO actions(id,workspace_id,name,description,script,arguments,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7)`, id, in.WorkspaceID, in.Name, in.Description, script, arguments, user)
 	} else {
 		var tag interface{ RowsAffected() int64 }
 		tag, err = m.DB.Exec(r.Context(), `UPDATE actions SET name=$2,description=$3,script=$4,arguments=$5,version=version+1,updated_at=now(),updated_by=$6 WHERE id::text=$1 AND version=$7`, id, in.Name, in.Description, script, arguments, user, in.Version)
@@ -143,7 +151,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil {
-		platform.Error(w, 409, "Could not save the Action. Check that its name is unique.")
+		platform.Error(w, 409, "Could not save the Action. Check that its name is unique in its workspace.")
 		return
 	}
 	action := "action.create"
@@ -155,6 +163,9 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		platform.Error(w, 500, "Could not load the saved Action")
 		return
+	}
+	if m.Saved != nil {
+		m.Saved(a.ID, a.Version, user)
 	}
 	platform.JSON(w, 200, a)
 }
@@ -169,7 +180,22 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	tag, err := m.DB.Exec(r.Context(), `DELETE FROM actions WHERE id::text=$1 AND version=$2`, r.PathValue("id"), in.Version)
+	// Deleted Actions go to their workspace's trash.
+	user := platform.CurrentUser(r).Username
+	tx, err := m.DB.Begin(r.Context())
+	if err != nil {
+		platform.Error(w, 503, "Action storage unavailable")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	if m.Trash != nil {
+		err = m.Trash(r.Context(), tx, "action", r.PathValue("id"), user)
+	}
+	if err != nil {
+		platform.Error(w, 500, "Could not move the Action to the trash")
+		return
+	}
+	tag, err := tx.Exec(r.Context(), `DELETE FROM actions WHERE id::text=$1 AND version=$2`, r.PathValue("id"), in.Version)
 	if err != nil {
 		platform.Error(w, 500, "Could not delete the Action")
 		return
@@ -178,7 +204,14 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The Action is missing or changed since you opened it")
 		return
 	}
+	if tx.Commit(r.Context()) != nil {
+		platform.Error(w, 500, "Could not delete the Action")
+		return
+	}
 	platform.Audit(m.DB, r, "action.delete", r.PathValue("id"), "success")
+	if m.Deleted != nil {
+		m.Deleted(r.PathValue("id"), user)
+	}
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 

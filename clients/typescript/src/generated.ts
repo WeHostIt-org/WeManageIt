@@ -4,12 +4,12 @@
 export type AIDraft = { content: string; createdAt: string; createdBy: string; error: string; evidence: unknown[] | null; id: string; kind: string; model: string; note: string; reviewedAt: string | null; reviewedBy: string; status: string; subject: string; title: string; };
 export type APIKey = { expiresAt: string; id: string; lastUsed: string; name: string; role: "viewer" | "operator" | "admin"; };
 export type AccountStatus = { status: "active" | "disabled"; };
-export type Action = { arguments: Record<string, unknown> | null; description: string; id: string; name: string; script: string; updatedAt: string; updatedBy: string; version: number; };
-export type ActionInput = { arguments?: Record<string, unknown> | null; description?: string; name: string; script: string; version?: number; };
+export type Action = { arguments: Record<string, unknown> | null; description: string; folderId: string | null; id: string; name: string; script: string; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
+export type ActionInput = { arguments?: Record<string, unknown> | null; description?: string; name: string; script: string; version?: number; workspaceId?: string; };
 export type ActionRun = { arguments?: Record<string, unknown> | null; version: number; };
 export type ActionRunSummary = { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; id: string; startedAt: string | null; state: "pending" | "running" | "succeeded" | "failed" | "cancelled"; };
 export type ActionRuntime = { declarations: string; denoVersion: string; };
-export type ActionSummary = { description: string; id: string; lastRun: { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; id: string; startedAt: string | null; state: string; } | null; name: string; updatedAt: string; updatedBy: string; version: number; };
+export type ActionSummary = { description: string; folderId: string | null; id: string; lastRun: { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; id: string; startedAt: string | null; state: string; } | null; name: string; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
 export type Agent = { asleep: boolean; certificateExpires: string; checkinSeconds: number; id: string; kind: string; lastSeen: string; mode: "standard" | "async"; name: string; online: boolean; revoked: boolean; snapshotAt: string; tags: string[]; };
 export type AgentInput = { name: string; tags?: string[]; };
 export type AgentKey = { expiresAt: string; id: string; maxUses: number; name: string; revoked: boolean; tags: string[]; uses: number; };
@@ -136,7 +136,7 @@ export type Password = { current?: string; password: string; };
 export type PlanApproval = { digest: string; };
 export type PlanRequest = { filter?: { artifact?: string; environment?: string; priority?: string[] | null; severity?: string[] | null; }; name: string; };
 export type PlanReview = { note?: string; };
-export type Procedure = { description?: string; hasSecret?: boolean; id?: string; name?: string; stages?: ({ name?: string; steps?: ({ action?: string; image?: string; tags?: string[] | null; targets?: string[] | null; })[] | null; })[] | null; version?: number; webhook?: boolean; };
+export type Procedure = { description?: string; folderId?: string | null; hasSecret?: boolean; id?: string; name?: string; stages?: ({ name?: string; steps?: ({ action?: string; image?: string; tags?: string[] | null; targets?: string[] | null; })[] | null; })[] | null; version?: number; webhook?: boolean; workspaceId?: string; };
 export type ProcedureTarget = { id: string; kind: string; name: string; tags: string[] | null; };
 export type Provider = { clientId: string; directory: { baseDN: string; bindDN: string; filter: string; idAttribute: string; provision: boolean; syncMinutes: number; userAttribute: string; }; enabled: boolean; hasCA: boolean; hasSecret: boolean; id: string; issuer: string; kind: string; lastSync: string; name: string; syncError: string; version: number; };
 export type ProviderInput = { bindPassword?: string; ca?: string; clearCA?: boolean; clientId?: string; clientSecret?: string; directory?: { baseDN?: string; bindDN?: string; filter?: string; idAttribute?: string; provision?: boolean; syncMinutes?: number; userAttribute?: string; }; enabled?: boolean; hasCA?: boolean; hasSecret?: boolean; id?: string; issuer?: string; kind?: string; lastSync?: string; name?: string; syncError?: string; version?: number; };
@@ -159,7 +159,7 @@ export type ResourceSyncInput = { name: string; path?: string; prune?: boolean; 
 export type RunRequest = { override?: string; procedures?: Record<string, string> | null; when: string; };
 export type SBOMDocument = Record<string, unknown>;
 export type SBOMImport = { content: string; name: string; };
-export type Schedule = { enabled: boolean; expression: string; id: string; missedPolicy: string; name: string; nextRun: string; owner: string; procedureId: string; timezone: string; version: number; };
+export type Schedule = { enabled: boolean; expression: string; folderId: string | null; id: string; missedPolicy: string; name: string; nextRun: string; owner: string; procedureId: string; timezone: string; version: number; workspaceId: string; };
 export type ScheduleInput = { enabled?: boolean; expression: string; missedPolicy: "skip" | "once"; name: string; procedureId: string; timezone: string; version?: number; };
 export type SchedulePreview = { expression: string; timezone: string; };
 export type SearchResults = { results: ({ context: string; detail: string; environmentId: string; id: string; kind: string; name: string; stackId: string; })[] | null; truncated: boolean; unreachable: string[] | null; };
@@ -203,6 +203,22 @@ export type Webhook = { action: string; enabled: boolean; hasSecret: boolean; id
 export type WebhookInput = { action: string; enabled?: boolean; name: string; planDigest?: string; repositoryId: string; targetId?: string; version?: number; };
 export type WebhookSecret = { path: string; secret: string; version: number; };
 export type WorkflowUpdate = { dueAt?: string | null; note?: string; ownerId?: string | null; resetDue?: boolean; state?: string; };
+export type Workspace = { color: string; createdAt: string; createdBy: string; default: boolean; description: string; id: string; items: number; members: number; name: string; role: string; trashDays: number; version: number; };
+export type WorkspaceFolder = { canManage: boolean; createdAt: string; createdBy: string; description: string; id: string; items: number; name: string; owners: ({ id: string; username: string; })[] | null; version: number; workspaceId: string; };
+export type WorkspaceFolderAssignment = { folderId?: string | null; };
+export type WorkspaceFolderInput = { description?: string; name: string; owners?: string[] | null; version?: number; };
+export type WorkspaceInput = { color?: string; description?: string; name: string; trashDays?: number; version?: number; };
+export type WorkspaceInvitation = { createdAt: string; expiresAt: string; id: string; invitedBy: string; role: string; userId: string; username: string; workspace: string; workspaceId: string; };
+export type WorkspaceInvitationInput = { role: string; username: string; };
+export type WorkspaceItem = { description: string; detail: string; folder: string; folderId: string | null; id: string; kind: string; lastRun: { actor: string; at: string; id: string; state: string; } | null; name: string; tags: string[] | null; updatedAt: string; updatedBy: string; };
+export type WorkspaceItemDetail = { Item: { description: string; detail: string; folder: string; folderId: string | null; id: string; kind: string; lastRun: { actor: string; at: string; id: string; state: string; } | null; name: string; tags: string[] | null; updatedAt: string; updatedBy: string; }; arguments: Record<string, unknown> | null; runs: ({ actor: string; at: string; id: string; state: string; })[] | null; schedule: { enabled: boolean; expression: string; missedPolicy: string; nextRun: string; owner: string; procedure: string; procedureId: string; timezone: string; } | null; script: string; stages: unknown[] | null; version: number; webhook: boolean; };
+export type WorkspaceJoined = { workspaceId: string; };
+export type WorkspaceMembers = { invitations: ({ createdAt: string; expiresAt: string; id: string; invitedBy: string; role: string; userId: string; username: string; workspace: string; workspaceId: string; })[] | null; members: ({ addedAt: string; addedBy: string; role: string; userId: string; username: string; })[] | null; };
+export type WorkspaceMove = { workspaceId: string; };
+export type WorkspaceMoveResult = { moved: ({ description: string; detail: string; folder: string; folderId: string | null; id: string; kind: string; lastRun: { actor: string; at: string; id: string; state: string; } | null; name: string; tags: string[] | null; updatedAt: string; updatedBy: string; })[] | null; };
+export type WorkspaceRole = { role: string; };
+export type WorkspaceSearchResult = { folder: string; id: string; kind: string; matches: ({ field: string; line: number; snippet: string; })[] | null; name: string; tags: string[] | null; workspace: string; workspaceId: string; };
+export type WorkspaceTrashEntry = { deletedAt: string; deletedBy: string; folder: string; id: string; itemId: string; kind: string; name: string; purgeAt: string; };
 
 /** Query parameters for GET operations. */
 export type Query = Record<string, string | number | boolean | undefined>;
@@ -886,7 +902,7 @@ export interface Operations {
   queueImageBuild(id: string): Promise<Job>;
   /**
    * List Actions.
-   * Scripts are omitted; includes each Action's latest run.
+   * Scripts are omitted; includes each Action's latest run. workspace filters by workspace ID.
    * `GET /api/actions` · requires administrator.
    */
   listActions(query?: Query): Promise<ActionSummary[]>;
@@ -898,7 +914,7 @@ export interface Operations {
   readActionsRuntime(query?: Query): Promise<ActionRuntime>;
   /**
    * Create an Action.
-   * TypeScript run with Deno. Script up to 256 KiB; default arguments up to 16 KiB.
+   * TypeScript run with Deno. Script up to 256 KiB; default arguments up to 16 KiB. workspaceId places it (the default workspace when empty); names are unique per workspace.
    * `POST /api/actions` · requires administrator.
    */
   createAction(body: ActionInput): Promise<Action>;
@@ -916,7 +932,7 @@ export interface Operations {
   updateAction(id: string, body: ActionInput): Promise<Action>;
   /**
    * Delete an Action.
-   * Current version required. Run history remains in Executions.
+   * Current version required. Moves it to its workspace's trash; run history remains in Executions.
    * `DELETE /api/actions/{id}` · requires administrator.
    */
   deleteAction(id: string, body: Version): Promise<OK>;
@@ -1016,6 +1032,7 @@ export interface Operations {
   listRepositoryTags(id: string, query?: Query): Promise<RegistryTags>;
   /**
    * List Procedures.
+   * workspace filters by workspace ID.
    * `GET /api/procedures` · requires administrator.
    */
   listProcedures(query?: Query): Promise<Procedure[]>;
@@ -1026,7 +1043,7 @@ export interface Operations {
   listProcedureTargets(query?: Query): Promise<ProcedureTarget[]>;
   /**
    * Create a Procedure.
-   * Stages run sequentially; steps in a stage run in parallel.
+   * Stages run sequentially; steps in a stage run in parallel. workspaceId places it (the default workspace when empty); names are unique per workspace.
    * `POST /api/procedures` · requires administrator.
    */
   createProcedure(body: Procedure): Promise<Procedure>;
@@ -1038,7 +1055,7 @@ export interface Operations {
   updateProcedure(id: string, body: Procedure): Promise<Procedure>;
   /**
    * Delete a Procedure.
-   * Current version required.
+   * Current version required. Moves it to its workspace's trash; 409 while Schedules run it.
    * `DELETE /api/procedures/{id}` · requires administrator.
    */
   deleteProcedure(id: string, body: Version): Promise<OK>;
@@ -1062,12 +1079,13 @@ export interface Operations {
   readProcedureChildExecutions(id: string, query?: Query): Promise<Job[]>;
   /**
    * List schedules.
+   * workspace filters by workspace ID.
    * `GET /api/schedules` · requires administrator.
    */
   listSchedules(query?: Query): Promise<Schedule[]>;
   /**
    * Create a schedule.
-   * Five-field cron; IANA timezone; missedPolicy skip or once.
+   * Five-field cron; IANA timezone; missedPolicy skip or once. A schedule lives in its Procedure's workspace; names are unique per workspace.
    * `POST /api/schedules` · requires administrator.
    */
   createSchedule(body: ScheduleInput): Promise<IDVersion>;
@@ -1079,10 +1097,165 @@ export interface Operations {
   updateSchedule(id: string, body: ScheduleInput): Promise<IDVersion>;
   /**
    * Delete a schedule.
-   * Current version required.
+   * Current version required. Moves it to its workspace's trash.
    * `DELETE /api/schedules/{id}` · requires administrator.
    */
   deleteSchedule(id: string, body: Version): Promise<OK>;
+  /**
+   * List workspaces.
+   * Administrators see every workspace (role owner); others see the workspaces they are members of, with their role.
+   * `GET /api/workspaces` · requires any role.
+   */
+  listWorkspaces(query?: Query): Promise<Workspace[]>;
+  /**
+   * Create a workspace.
+   * Names are unique, 1–80 characters, without a slash. color is one of cyan, magenta, green, amber, blue, violet, red or gray. trashDays 1–365 (default 30).
+   * `POST /api/workspaces` · requires administrator.
+   */
+  createWorkspace(body: WorkspaceInput): Promise<Workspace>;
+  /**
+   * Search workspace content.
+   * q (2–200 characters) matches names, descriptions, tags, folders, Action scripts and arguments, Procedure definitions and Schedule timing in the workspaces you can see. workspace narrows it to one ID; kind to action, procedure or schedule. Up to 200 items, five matches each, with line numbers in scripts.
+   * `GET /api/workspaces/search` · requires any role.
+   */
+  searchWorkspaceContent(query?: Query): Promise<WorkspaceSearchResult[]>;
+  /**
+   * Read a workspace.
+   * Members and administrators; others get 404.
+   * `GET /api/workspaces/{id}` · requires any role.
+   */
+  readWorkspace(id: string, query?: Query): Promise<Workspace>;
+  /**
+   * Update a workspace.
+   * Workspace administrators and administrators. Current version required.
+   * `PUT /api/workspaces/{id}` · requires any role.
+   */
+  updateWorkspace(id: string, body: WorkspaceInput): Promise<Workspace>;
+  /**
+   * Delete a workspace.
+   * Only empty workspaces; their folders, members, invitations and trash go with them. The default workspace stays.
+   * `DELETE /api/workspaces/{id}` · requires administrator.
+   */
+  deleteWorkspace(id: string, body: Version): Promise<OK>;
+  /**
+   * List workspace members.
+   * Members and administrators. Pending invitations are listed for those who manage the workspace.
+   * `GET /api/workspaces/{id}/members` · requires any role.
+   */
+  listWorkspaceMembers(id: string, query?: Query): Promise<WorkspaceMembers>;
+  /**
+   * Change a member's role.
+   * Workspace administrators and administrators. role is admin (manages members, invitations, settings and folders) or viewer.
+   * `PUT /api/workspaces/{id}/members/{user}` · requires any role.
+   */
+  changeMemberSRole(id: string, user: string, body: WorkspaceRole): Promise<OK>;
+  /**
+   * Remove a workspace member.
+   * Workspace administrators and administrators; members can remove themselves to leave.
+   * `DELETE /api/workspaces/{id}/members/{user}` · requires any role.
+   */
+  removeWorkspaceMember(id: string, user: string): Promise<OK>;
+  /**
+   * Invite an account to a workspace.
+   * Workspace administrators and administrators. username is an existing active account's exact user name; administrators already have every workspace. Expires after 14 days; inviting again renews it.
+   * `POST /api/workspaces/{id}/invitations` · requires any role.
+   */
+  inviteAccountToWorkspace(id: string, body: WorkspaceInvitationInput): Promise<WorkspaceInvitation>;
+  /**
+   * Revoke a workspace invitation.
+   * Workspace administrators and administrators.
+   * `DELETE /api/workspaces/{id}/invitations/{invitation}` · requires any role.
+   */
+  revokeWorkspaceInvitation(id: string, invitation: string): Promise<OK>;
+  /**
+   * List your workspace invitations.
+   * Pending, unexpired invitations for the signed-in account.
+   * `GET /api/invitations` · requires any role.
+   */
+  listYourWorkspaceInvitations(query?: Query): Promise<WorkspaceInvitation[]>;
+  /**
+   * Accept a workspace invitation.
+   * Makes you a member with the invited role.
+   * `POST /api/invitations/{invitation}/accept` · requires any role.
+   */
+  acceptWorkspaceInvitation(invitation: string): Promise<WorkspaceJoined>;
+  /**
+   * Decline a workspace invitation.
+   * `POST /api/invitations/{invitation}/decline` · requires any role.
+   */
+  declineWorkspaceInvitation(invitation: string): Promise<WorkspaceJoined>;
+  /**
+   * List folders.
+   * Members and administrators. canManage reports whether you may change each folder.
+   * `GET /api/workspaces/{id}/folders` · requires any role.
+   */
+  listFolders(id: string, query?: Query): Promise<WorkspaceFolder[]>;
+  /**
+   * Create a folder.
+   * Workspace administrators and administrators. owners are member user IDs who manage the folder with the workspace administrators.
+   * `POST /api/workspaces/{id}/folders` · requires any role.
+   */
+  createFolder(id: string, body: WorkspaceFolderInput): Promise<WorkspaceFolder>;
+  /**
+   * Update a folder.
+   * Workspace administrators, administrators and the folder's owners. Current version required.
+   * `PUT /api/workspaces/{id}/folders/{folder}` · requires any role.
+   */
+  updateFolder(id: string, folder: string, body: WorkspaceFolderInput): Promise<WorkspaceFolder>;
+  /**
+   * Delete a folder.
+   * Workspace administrators, administrators and the folder's owners; only empty folders.
+   * `DELETE /api/workspaces/{id}/folders/{folder}` · requires any role.
+   */
+  deleteFolder(id: string, folder: string, body: Version): Promise<OK>;
+  /**
+   * List workspace items.
+   * Members and administrators. Actions, Procedures and Schedules with folder, tags, modification time and last run. Filters: kind, folder (an ID or none), tag, q (names and descriptions).
+   * `GET /api/workspaces/{id}/items` · requires any role.
+   */
+  listWorkspaceItems(id: string, query?: Query): Promise<WorkspaceItem[]>;
+  /**
+   * Read a workspace item.
+   * Members and administrators: the definition (an Action's script and default arguments, a Procedure's stages, a Schedule's timing) and its latest 20 runs. Webhook secrets are never included.
+   * `GET /api/workspaces/{id}/items/{kind}/{item}` · requires any role.
+   */
+  readWorkspaceItem(id: string, kind: string, item: string, query?: Query): Promise<WorkspaceItemDetail>;
+  /**
+   * Put an item in a folder.
+   * Workspace administrators and administrators. folderId null takes it out of its folder.
+   * `PUT /api/workspaces/{id}/items/{kind}/{item}/folder` · requires any role.
+   */
+  putItemInFolder(id: string, kind: string, item: string, body: WorkspaceFolderAssignment): Promise<OK>;
+  /**
+   * Move an item to another workspace.
+   * Leaves its folder behind. A Procedure takes its Schedules along; a Schedule moves with its Procedure (409). 409 when a name is taken in the destination.
+   * `POST /api/workspaces/{id}/items/{kind}/{item}/move` · requires administrator.
+   */
+  moveItemToAnotherWorkspace(id: string, kind: string, item: string, body: WorkspaceMove): Promise<WorkspaceMoveResult>;
+  /**
+   * Read a workspace run.
+   * Members and administrators: an execution of one of the workspace's Actions or Procedures, with its output.
+   * `GET /api/workspaces/{id}/runs/{job}` · requires any role.
+   */
+  readWorkspaceRun(id: string, job: string, query?: Query): Promise<Job>;
+  /**
+   * List the trash.
+   * Members and administrators. Deleted items, newest first, with when each is removed for good.
+   * `GET /api/workspaces/{id}/trash` · requires any role.
+   */
+  listTrash(id: string, query?: Query): Promise<WorkspaceTrashEntry[]>;
+  /**
+   * Restore a deleted item.
+   * Restores it with its ID, tags and run history. A folder that no longer exists is dropped; Schedules come back disabled and need their Procedure (409). 409 when its name is taken.
+   * `POST /api/workspaces/{id}/trash/{entry}/restore` · requires administrator.
+   */
+  restoreDeletedItem(id: string, entry: string): Promise<WorkspaceItem>;
+  /**
+   * Delete an item for good.
+   * Also removes its tags.
+   * `DELETE /api/workspaces/{id}/trash/{entry}` · requires administrator.
+   */
+  deleteItemForGood(id: string, entry: string): Promise<OK>;
   /**
    * Preview schedule occurrences.
    * Returns the next five occurrences.
@@ -1562,6 +1735,7 @@ export interface Operations {
 
 /** name: [method, path, path parameters, has body] */
 export const routes: Record<keyof Operations, [string, string, string[], boolean]> = {
+  acceptWorkspaceInvitation: ["POST","/api/invitations/{invitation}/accept",["invitation"],false],
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
   applyImport: ["POST","/api/imports/{id}/apply",["id"],true],
   applyReviewedResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/apply",["id"],true],
@@ -1573,6 +1747,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   browseHostDirectory: ["GET","/api/environments/{id}/host/files",["id"],false],
   cancelExecution: ["POST","/api/jobs/{id}/cancel",["id"],false],
   cancelScheduledRemediationRun: ["DELETE","/api/vulnerabilities/runs/{id}",["id"],false],
+  changeMemberSRole: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
   checkImagesForUpdates: ["POST","/api/environments/{id}/images/updates",["id"],false],
   closeTerminal: ["DELETE","/api/terminals/{id}",["id"],false],
   connectOrDisconnectContainer: ["POST","/api/environments/{id}/networks/{network}/{action}",["id","network","action"],true],
@@ -1584,6 +1759,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createDockerNetwork: ["POST","/api/environments/{id}/networks",["id"],true],
   createDockerVolume: ["POST","/api/environments/{id}/volumes",["id"],true],
   createEnvironment: ["POST","/api/environments",[],true],
+  createFolder: ["POST","/api/workspaces/{id}/folders",["id"],true],
   createGitAccount: ["POST","/api/git/accounts",[],true],
   createGitRepository: ["POST","/api/git/repositories",[],true],
   createGitWebhookTrigger: ["POST","/api/webhooks",[],true],
@@ -1594,6 +1770,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createProcedure: ["POST","/api/procedures",[],true],
   createResourceSync: ["POST","/api/gitops/syncs",[],true],
   createSchedule: ["POST","/api/schedules",[],true],
+  createWorkspace: ["POST","/api/workspaces",[],true],
+  declineWorkspaceInvitation: ["POST","/api/invitations/{invitation}/decline",["invitation"],false],
   deleteAction: ["DELETE","/api/actions/{id}",["id"],true],
   deleteAlerter: ["DELETE","/api/alerters/{id}",["id"],false],
   deleteBackupPolicy: ["DELETE","/api/backup-policies/{id}",["id"],false],
@@ -1601,12 +1779,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteCheckout: ["DELETE","/api/checkouts/{id}",["id"],false],
   deleteContainerRegistry: ["DELETE","/api/registries/{id}",["id"],true],
   deleteDatabaseBackup: ["DELETE","/api/backups/{name}",["name"],false],
+  deleteFolder: ["DELETE","/api/workspaces/{id}/folders/{folder}",["id","folder"],true],
   deleteGitAccount: ["DELETE","/api/git/accounts/{id}",["id"],false],
   deleteGitOpsAutomation: ["DELETE","/api/gitops/automations/{kind}/{id}",["kind","id"],true],
   deleteGitRepository: ["DELETE","/api/git/repositories/{id}",["id"],false],
   deleteGitWebhookTrigger: ["DELETE","/api/webhooks/{id}",["id"],true],
   deleteImageBuild: ["DELETE","/api/builds/{id}",["id"],false],
   deleteImport: ["DELETE","/api/imports/{id}",["id"],false],
+  deleteItemForGood: ["DELETE","/api/workspaces/{id}/trash/{entry}",["id","entry"],false],
   deleteProcedure: ["DELETE","/api/procedures/{id}",["id"],true],
   deleteRemediationPlan: ["DELETE","/api/vulnerabilities/plans/{id}",["id"],false],
   deleteResourceSync: ["DELETE","/api/gitops/syncs/{id}",["id"],false],
@@ -1614,6 +1794,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteSchedule: ["DELETE","/api/schedules/{id}",["id"],true],
   deleteSharedConfigurationValue: ["DELETE","/api/shared-values/{name}",["name"],true],
   deleteSharedValue: ["DELETE","/api/stack-values/{name}",["name"],true],
+  deleteWorkspace: ["DELETE","/api/workspaces/{id}",["id"],true],
   discoverComposeProjects: ["GET","/api/environments/{id}/compose-projects",["id"],false],
   disputeFinding: ["PUT","/api/vulnerabilities/findings/{id}/dispute",["id"],true],
   downloadHostFile: ["GET","/api/environments/{id}/host/files/content",["id"],false],
@@ -1630,6 +1811,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   inspectDockerNetwork: ["GET","/api/environments/{id}/networks/{network}",["id","network"],false],
   inspectDockerVolume: ["GET","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
   inspectImage: ["GET","/api/environments/{id}/images/{image}/inspect",["id","image"],false],
+  inviteAccountToWorkspace: ["POST","/api/workspaces/{id}/invitations",["id"],true],
   listAIDrafts: ["GET","/api/vulnerabilities/drafts",[],false],
   listActionRuns: ["GET","/api/actions/{id}/runs",["id"],false],
   listActions: ["GET","/api/actions",[],false],
@@ -1647,6 +1829,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listExceptions: ["GET","/api/vulnerabilities/exceptions",[],false],
   listExecutions: ["GET","/api/jobs",[],false],
   listFindings: ["GET","/api/vulnerabilities/findings",[],false],
+  listFolders: ["GET","/api/workspaces/{id}/folders",["id"],false],
   listGateDecisions: ["GET","/api/vulnerabilities/gate",[],false],
   listGitAccounts: ["GET","/api/git/accounts",[],false],
   listGitOpsAutomation: ["GET","/api/gitops/automations",[],false],
@@ -1675,13 +1858,20 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSharedStackValues: ["GET","/api/stack-values",[],false],
   listTerminals: ["GET","/api/terminals",[],false],
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
+  listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
+  listWorkspaceItems: ["GET","/api/workspaces/{id}/items",["id"],false],
+  listWorkspaceMembers: ["GET","/api/workspaces/{id}/members",["id"],false],
+  listWorkspaces: ["GET","/api/workspaces",[],false],
+  listYourWorkspaceInvitations: ["GET","/api/invitations",[],false],
   mapSourceServersToEnvironments: ["PUT","/api/imports/{id}/mapping",["id"],true],
+  moveItemToAnotherWorkspace: ["POST","/api/workspaces/{id}/items/{kind}/{item}/move",["id","kind","item"],true],
   moveWorkload: ["POST","/api/moves",[],true],
   openTerminal: ["POST","/api/terminals",[],true],
   pageDockerContainers: ["GET","/api/environments/{id}/containers/page",["id"],false],
   planMovingWorkload: ["POST","/api/moves/plan",[],true],
   previewBackupPolicySSources: ["POST","/api/backup-policies/preview",[],true],
   previewScheduleOccurrences: ["POST","/api/schedules/preview",[],true],
+  putItemInFolder: ["PUT","/api/workspaces/{id}/items/{kind}/{item}/folder",["id","kind","item"],true],
   queueCheckoutOperation: ["POST","/api/checkouts/{id}/{action}",["id","action"],true],
   queueComposeAction: ["POST","/api/stacks/{id}/{action}",["id","action"],true],
   queueContainerCreation: ["POST","/api/environments/{id}/containers",["id"],true],
@@ -1727,6 +1917,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readTerminalSettings: ["GET","/api/terminals/settings",[],false],
   readVulnerabilityPolicy: ["GET","/api/vulnerabilities/policy",[],false],
   readWebhookDeliveries: ["GET","/api/webhooks/{id}/deliveries",["id"],false],
+  readWorkspace: ["GET","/api/workspaces/{id}",["id"],false],
+  readWorkspaceItem: ["GET","/api/workspaces/{id}/items/{kind}/{item}",["id","kind","item"],false],
+  readWorkspaceRun: ["GET","/api/workspaces/{id}/runs/{job}",["id","job"],false],
   readWorkspaceSettings: ["GET","/api/settings",[],false],
   refreshAdvisoryDatabase: ["POST","/api/vulnerabilities/refresh",[],false],
   refreshExploitationData: ["POST","/api/vulnerabilities/intel/refresh",[],false],
@@ -1735,13 +1928,16 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeImage: ["DELETE","/api/environments/{id}/images/{image}",["id","image"],true],
   removeUnusedDockerNetworks: ["POST","/api/environments/{id}/networks/prune",["id"],false],
   removeUnusedDockerVolumes: ["POST","/api/environments/{id}/volumes/prune",["id"],true],
+  removeWorkspaceMember: ["DELETE","/api/workspaces/{id}/members/{user}",["id","user"],false],
   requestException: ["POST","/api/vulnerabilities/exceptions",[],true],
   resolveAlert: ["POST","/api/alerts/{id}/resolve",["id"],false],
+  restoreDeletedItem: ["POST","/api/workspaces/{id}/trash/{entry}/restore",["id","entry"],false],
   reviewAIDraft: ["PUT","/api/vulnerabilities/drafts/{id}/review",["id"],true],
   reviewRemediationPlan: ["PUT","/api/vulnerabilities/plans/{id}/review",["id"],true],
   revokeException: ["DELETE","/api/vulnerabilities/exceptions/{id}",["id"],false],
   revokeOnboardingKey: ["DELETE","/api/agent-keys/{id}",["id"],false],
   revokeServerIdentity: ["POST","/api/agents/{id}/revoke",["id"],false],
+  revokeWorkspaceInvitation: ["DELETE","/api/workspaces/{id}/invitations/{invitation}",["id","invitation"],false],
   rotateGitWebhookSecret: ["POST","/api/git/repositories/{id}/webhook-secret",["id"],false],
   rotateProcedureWebhookSecret: ["POST","/api/procedures/{id}/webhook-secret",["id"],false],
   rotateWebhookSecret: ["POST","/api/webhooks/{id}/secret",["id"],true],
@@ -1765,6 +1961,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   scanKomodoOrPortainer: ["POST","/api/imports",[],true],
   scanServer: ["POST","/api/vulnerabilities/scan",[],true],
   searchWorkspace: ["GET","/api/search",[],false],
+  searchWorkspaceContent: ["GET","/api/workspaces/search",[],false],
   sendReportToAlerters: ["POST","/api/vulnerabilities/reports/{kind}/send",["kind"],false],
   sendTestNotification: ["POST","/api/alerters/{id}/test",["id"],false],
   testContainerRegistry: ["POST","/api/registries/{id}/test",["id"],false],
@@ -1779,6 +1976,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateContainerRegistry: ["PUT","/api/registries/{id}",["id"],true],
   updateEnvironment: ["PUT","/api/environments/{id}",["id"],true],
   updateFindingSWorkflow: ["PUT","/api/vulnerabilities/findings/{id}/workflow",["id"],true],
+  updateFolder: ["PUT","/api/workspaces/{id}/folders/{folder}",["id","folder"],true],
   updateGitAccount: ["PUT","/api/git/accounts/{id}",["id"],true],
   updateGitRepository: ["PUT","/api/git/repositories/{id}",["id"],true],
   updateGitWebhookTrigger: ["PUT","/api/webhooks/{id}",["id"],true],
@@ -1789,6 +1987,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateSchedule: ["PUT","/api/schedules/{id}",["id"],true],
   updateServerNameAndTags: ["PUT","/api/agents/{id}",["id"],true],
   updateWithFreshImagesNow: ["POST","/api/image-updates/apply",[],true],
+  updateWorkspace: ["PUT","/api/workspaces/{id}",["id"],true],
   vulnerabilityOverview: ["GET","/api/vulnerabilities",[],false],
   wakeAsynchronousServer: ["POST","/api/agents/{id}/wake",["id"],false],
 };

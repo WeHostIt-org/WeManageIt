@@ -1,0 +1,243 @@
+/* Automation workspaces: the sidebar selector, workspace pages, the item
+   inspector and co-editing presence. Product areas are in workspaces.css. */
+:root {
+  --ws-cyan: var(--cyan);
+  --ws-magenta: var(--pink);
+  --ws-green: #1f8a5b;
+  --ws-amber: #a86b00;
+  --ws-blue: #2f63c4;
+  --ws-violet: #7048c0;
+  --ws-red: #c23b3b;
+  --ws-gray: #67727d;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ws-green: #3ddc97;
+    --ws-amber: #ffb020;
+    --ws-blue: #6f9cff;
+    --ws-violet: #b292ff;
+    --ws-red: #ff7a7a;
+    --ws-gray: #9aa6b2;
+  }
+}
+:root[data-theme="dark"] {
+  --ws-green: #3ddc97;
+  --ws-amber: #ffb020;
+  --ws-blue: #6f9cff;
+  --ws-violet: #b292ff;
+  --ws-red: #ff7a7a;
+  --ws-gray: #9aa6b2;
+}
+
+/* The sidebar is dark in every theme. */
+.workspace-select {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 12px;
+  padding: 0 12px;
+  font-size: 0.875rem;
+  color: #aab4bf;
+}
+.workspace-select select {
+  width: 100%;
+  min-width: 0;
+  color: #f3f5f7;
+  background: #20262c;
+  border: 1px solid #30373f;
+}
+.workspace-select select:focus-visible {
+  outline: 2px solid #00cbea;
+  outline-offset: 1px;
+}
+
+.ws-dot {
+  display: inline-block;
+  width: 0.65em;
+  height: 0.65em;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: baseline;
+  background: var(--line);
+}
+.ws-dot.cyan {
+  background: var(--ws-cyan);
+}
+.ws-dot.magenta {
+  background: var(--ws-magenta);
+}
+.ws-dot.green {
+  background: var(--ws-green);
+}
+.ws-dot.amber {
+  background: var(--ws-amber);
+}
+.ws-dot.blue {
+  background: var(--ws-blue);
+}
+.ws-dot.violet {
+  background: var(--ws-violet);
+}
+.ws-dot.red {
+  background: var(--ws-red);
+}
+.ws-dot.gray {
+  background: var(--ws-gray);
+}
+.workspace-role {
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.invitations {
+  margin-bottom: 17px;
+}
+.invitations li,
+.pending li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.workspace-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 13px;
+  margin-bottom: 17px;
+}
+.workspace-search .field {
+  flex: 1 1 260px;
+  min-width: 0;
+  margin: 0;
+}
+.workspace-search .check {
+  margin-bottom: 10px;
+}
+.search-hits {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 12px;
+}
+.search-hit {
+  display: grid;
+  gap: 2px;
+  margin-top: 4px;
+  min-width: 0;
+}
+.search-hit code {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.workspace-filters {
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.workspace-filters .field {
+  flex: 1 1 160px;
+  min-width: 0;
+  margin: 0;
+}
+section.panel + section.panel,
+.panel + .toolbar {
+  margin-top: 17px;
+}
+
+.inspector-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-bottom: 10px;
+}
+pre.code-view {
+  margin: 0 0 13px;
+  padding: 12px;
+  max-height: 360px;
+  overflow: auto;
+  white-space: pre;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-raised, var(--paper));
+  font-size: 0.9375rem;
+}
+.stage-outline {
+  margin: 0 0 13px;
+  padding-left: 1.4em;
+  display: grid;
+  gap: 8px;
+}
+.stage-outline ul {
+  margin: 4px 0 0;
+  padding-left: 1.2em;
+}
+.definition-list {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 0 0 13px;
+}
+.definition-list dt {
+  color: var(--muted);
+}
+.definition-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.inspector-actions {
+  flex-wrap: wrap;
+}
+.inspector-confirm {
+  margin-top: 13px;
+}
+.folder-owners {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px 14px;
+  margin: 0 0 14px;
+  display: grid;
+  gap: 4px;
+}
+.folder-owners legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.invite-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 13px;
+  margin-top: 13px;
+}
+.invite-form .field {
+  flex: 1 1 200px;
+  min-width: 0;
+  margin: 0;
+}
+.panel h3 {
+  margin-top: 0;
+}
+
+.collab-status {
+  margin: 0 0 8px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.collab-peer {
+  white-space: nowrap;
+  color: var(--ink);
+}
+.collab-peer i {
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  border-radius: 50%;
+  margin-right: 4px;
+}
+.workspace-settings > .panel + .panel {
+  margin-top: 17px;
+}

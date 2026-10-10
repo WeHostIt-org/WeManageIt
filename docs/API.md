@@ -66,6 +66,21 @@ Container input, revision/confirmation semantics, replacement recovery and suppo
 
 The TypeScript (`clients/typescript`) and Rust (`clients/rust`) clients are generated from this catalog by `go run ./cmd/clients`, and `TestClientsFresh` fails when they are stale. The Terraform provider and Ansible collection under `integrations/` use the API with API keys. See [CLIENTS.md](CLIENTS.md).
 
+## Automation workspaces
+
+`GET /api/workspaces` lists the workspaces you can see, with your role: `owner` for administrators, who have every workspace, or `admin`/`viewer` for members. Workspaces you cannot see answer 404.
+
+- **Workspaces:** administrators create (`POST /api/workspaces`) and delete empty ones; workspace admins update `…/{id}` (current version).
+- **Members:** `…/{id}/members` lists members, plus pending invitations for those who manage. `PUT`/`DELETE …/members/{user}` change roles and remove members; members can remove themselves.
+- **Invitations:** `POST …/{id}/invitations` invites an existing account by exact `username`. The invitee lists theirs with `GET /api/invitations` and answers `POST /api/invitations/{id}/accept` or `/decline`.
+- **Folders:** `…/{id}/folders` lists, creates, updates and deletes (empty) folders, whose `owners` are member IDs.
+- **Items:** `GET …/{id}/items` is the catalog, filtered by `kind`, `folder` (an ID or `none`), `tag` and `q`. `GET …/items/{kind}/{item}` reads a definition and its runs, and `GET …/runs/{job}` reads a run's output. `PUT …/items/{kind}/{item}/folder` files an item (workspace admins); `POST …/move` moves it to another workspace (administrators).
+- **Trash:** `GET …/{id}/trash` lists deleted items; administrators restore (`POST …/trash/{entry}/restore`) or purge (`DELETE`) them.
+- **Search:** `GET /api/workspaces/search?q=` searches content in every visible workspace, or one with `workspace`.
+- **Co-editing:** `GET /api/actions/{id}/collaborate` is the co-editing WebSocket (`wmi.collab.v1`).
+
+Actions, Procedures and Schedules accept `?workspace=` on their lists, and Actions and Procedures accept `workspaceId` when created. A Schedule lives in its Procedure's workspace. Names are unique per workspace, and deleting moves items to the trash. See [WORKSPACES.md](WORKSPACES.md).
+
 ## Image updates
 
 `GET /api/image-updates` (everyone) returns the scheduled check's settings, results, automatic update policies and recent events. Administrators save settings (`PUT /api/image-updates/settings`), queue checks (`POST /api/image-updates/check`, 202 Job), turn automatic updates on or off (`PUT /api/image-updates/policies`, `DELETE /api/image-updates/policies/{id}`) and update now (`POST /api/image-updates/apply`, 202 Job). See [IMAGE-UPDATES.md](IMAGE-UPDATES.md).

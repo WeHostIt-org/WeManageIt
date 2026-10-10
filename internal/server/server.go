@@ -43,6 +43,7 @@ import (
 	"wemanageit/internal/modules/updates"
 	"wemanageit/internal/modules/vulnerabilities"
 	"wemanageit/internal/modules/webhooks"
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/version"
 	"wemanageit/internal/vulnscan"
@@ -65,6 +66,7 @@ type App struct {
 	Moves      *moves.Module
 	Policies   *backuppolicies.Module
 	Vulns      *vulnerabilities.Module
+	Workspaces *workspaces.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -370,6 +372,17 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	resourceModule.Services = stackModule.Services
 	resourceModule.Asleep = agentModule.Asleep
 	resourceModule.Register(private)
+	// Workspaces extend the Action, Procedure and Schedule tables, so they
+	// start after those modules.
+	workspaceModule, err := workspaces.New(migrationCtx, db, vault, queue)
+	if err != nil {
+		return nil, err
+	}
+	workspaceModule.Secure = secure
+	workspaceModule.Register(private)
+	actionModule.Saved = workspaceModule.Saved
+	actionModule.Deleted = workspaceModule.Deleted
+	actionModule.Trash, procedureModule.Trash, scheduleModule.Trash = workspaces.Trash, workspaces.Trash, workspaces.Trash
 	importModule, err := imports.New(migrationCtx, db, vault, queue)
 	if err != nil {
 		return nil, err
@@ -431,7 +444,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Workspaces: workspaceModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

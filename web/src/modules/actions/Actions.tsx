@@ -10,6 +10,7 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
+import type { CollabStatus, Peer } from "./collaborate";
 
 const CodeEditor = lazy(() => import("./CodeEditor"));
 
@@ -76,7 +77,17 @@ function parseArguments(text: string) {
   return value as Record<string, unknown>;
 }
 
-export default function Actions() {
+// workspace limits the list to an automation workspace and places new
+// Actions in it.
+export default function Actions({
+  workspace,
+  username,
+  initial,
+}: {
+  workspace?: string;
+  username?: string;
+  initial?: string;
+}) {
   const [actions, setActions] = useState<Summary[]>([]),
     [draft, setDraft] = useState<Draft | null>(null),
     [runs, setRuns] = useState<Run[]>([]),
@@ -89,11 +100,15 @@ export default function Actions() {
     [busy, setBusy] = useState(false),
     [runDialog, setRunDialog] = useState(false),
     [remove, setRemove] = useState(false),
-    [job, setJob] = useState("");
+    [job, setJob] = useState(""),
+    [peers, setPeers] = useState<Peer[]>([]),
+    [live, setLive] = useState<CollabStatus | "">("");
   async function load() {
     try {
       const [list, rt] = await Promise.all([
-        api<Summary[]>("/actions"),
+        api<Summary[]>(
+          "/actions" + (workspace ? "?workspace=" + workspace : ""),
+        ),
         runtime
           ? Promise.resolve(runtime)
           : api<typeof runtime>("/actions/runtime"),
@@ -113,8 +128,12 @@ export default function Actions() {
     }
   }
   useEffect(() => {
+    setDraft(null);
     void load();
-  }, []);
+  }, [workspace]);
+  useEffect(() => {
+    if (initial) void open(initial);
+  }, [initial]);
   useEffect(() => {
     if (!draft?.id) return;
     const id = draft.id;
@@ -151,6 +170,7 @@ export default function Actions() {
         script: draft.script,
         arguments: parseArguments(draft.arguments),
         version: draft.version,
+        workspaceId: workspace,
       };
       const a = await api<Action>(
         draft.id ? "/actions/" + draft.id : "/actions",
@@ -285,6 +305,29 @@ export default function Actions() {
                 />
               </Field>
             </div>
+            {draft.id && live && (
+              <p className="collab-status" role="status">
+                {live === "connecting" && "Joining live editing…"}
+                {live === "offline" &&
+                  "Live editing disconnected. Your text stays here; reopen the Action to edit together again."}
+                {live === "live" &&
+                  (peers.length === 0 ? (
+                    "Live: anyone who opens this Action edits it with you."
+                  ) : (
+                    <>
+                      Editing with{" "}
+                      {peers.map((p, i) => (
+                        <span key={p.id} className="collab-peer">
+                          <i style={{ background: p.color }} aria-hidden />
+                          {p.name}
+                          {i < peers.length - 1 ? ", " : ""}
+                        </span>
+                      ))}
+                      . Changes appear for everyone; saving makes a version.
+                    </>
+                  ))}
+              </p>
+            )}
             <div className="actions-script-label">
               <span id="script-label">Script</span>
               <small>
@@ -305,6 +348,28 @@ export default function Actions() {
                   declarations={runtime.declarations}
                   onChange={(script) =>
                     setDraft((d) => (d ? { ...d, script } : d))
+                  }
+                  collaboration={
+                    draft.id
+                      ? {
+                          actionId: draft.id,
+                          onPeers: setPeers,
+                          onStatus: setLive,
+                          onSaved: (version, by) => {
+                            setDraft((d) =>
+                              d && d.version < version ? { ...d, version } : d,
+                            );
+                            if (by !== username)
+                              setSaved(`${by} saved version ${version}.`);
+                            void load();
+                          },
+                          onDeleted: (by) => {
+                            setError(`${by} moved this Action to the trash.`);
+                            setDraft(null);
+                            void load();
+                          },
+                        }
+                      : undefined
                   }
                 />
               )}
@@ -433,7 +498,10 @@ export default function Actions() {
           title={"Delete " + draft.name + "?"}
           onClose={() => setRemove(false)}
         >
-          <p>The Action is deleted. Its run history remains in Executions.</p>
+          <p>
+            The Action moves to its workspace's trash, where an administrator
+            can restore it. Its run history remains in Executions.
+          </p>
           <div className="form-actions">
             <button onClick={() => setRemove(false)}>Cancel</button>
             <button className="danger" disabled={busy} onClick={confirmRemove}>

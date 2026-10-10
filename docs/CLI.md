@@ -39,6 +39,7 @@ wmi stacks deploy web --services api,worker
 wmi actions list
 wmi actions run cleanup --arg target=staging --args '{"dryRun": false}'
 wmi procedures run "Nightly release"
+wmi actions run "Platform Operations/cleanup"  # workspace/name when a name is in several workspaces
 wmi jobs list --state running
 wmi jobs show <id>
 wmi jobs wait <id>

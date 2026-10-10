@@ -63,11 +63,13 @@ const newStage = (index: number): Stage => ({
 function Editor({
   procedure,
   targets,
+  workspace,
   close,
   saved,
 }: {
   procedure: Procedure | null;
   targets: Target[];
+  workspace?: string;
   close: () => void;
   saved: () => Promise<void>;
 }) {
@@ -107,6 +109,7 @@ function Editor({
           stages,
           webhook,
           version: procedure?.version || 0,
+          workspaceId: workspace,
         },
       );
       await saved();
@@ -394,7 +397,9 @@ function Editor({
   );
 }
 
-export default function Procedures() {
+// workspace limits the list to an automation workspace and places new
+// Procedures in it.
+export default function Procedures({ workspace }: { workspace?: string }) {
   const [items, setItems] = useState<Procedure[]>([]),
     [targets, setTargets] = useState<Target[]>([]),
     [describing, setDescribing] = useState<Resource | null>(null);
@@ -418,7 +423,9 @@ export default function Procedures() {
   );
   async function load() {
     const [p, t] = await Promise.all([
-      api<Procedure[]>("/procedures"),
+      api<Procedure[]>(
+        "/procedures" + (workspace ? "?workspace=" + workspace : ""),
+      ),
       api<Target[]>("/procedures/targets"),
     ]);
     setItems(p);
@@ -429,7 +436,7 @@ export default function Procedures() {
     void load()
       .catch((e) => setError(message(e)))
       .finally(() => setLoading(false));
-  }, []);
+  }, [workspace]);
   async function confirm() {
     if (!confirmation) return;
     setBusy(true);
@@ -568,6 +575,7 @@ export default function Procedures() {
         <Editor
           procedure={editing}
           targets={targets}
+          workspace={workspace}
           close={() => setEditing(undefined)}
           saved={load}
         />
@@ -591,7 +599,7 @@ export default function Procedures() {
             {confirmation.kind === "run"
               ? "This runs every configured stage against the selected resources. Deployments may replace services or remove orphans; stop and down actions interrupt workloads. Tag filters are resolved now. Applied changes are not rolled back."
               : confirmation.kind === "delete"
-                ? "The saved definition will be removed. Queued runs will fail; runs already started keep their accepted snapshot. Execution history is retained."
+                ? "It moves to its workspace's trash, where an administrator can restore it. Queued runs will fail; runs already started keep their accepted snapshot. Execution history is retained."
                 : "The secret is shown once. Rotating it immediately invalidates the previous secret. Anyone with this secret can trigger this workflow while its webhook is enabled."}
           </p>
           <div className="form-actions">

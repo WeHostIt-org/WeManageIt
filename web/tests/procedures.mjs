@@ -65,6 +65,18 @@ async function api(route, method = "GET", data) {
 }
 const navigation = () =>
   page.getByRole("navigation", { name: "Main navigation", exact: true });
+// Procedures is in the Automation area; open the area first if needed.
+async function openAutomation(name) {
+  const button = navigation().getByRole("button", { name, exact: true });
+  if (!(await button.isVisible())) {
+    await page.getByRole("button", { name: /Workspace area:/ }).click();
+    await page
+      .getByRole("navigation", { name: "Workspace areas" })
+      .getByRole("button", { name: /^Automation/ })
+      .click();
+  }
+  await button.click();
+}
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
@@ -75,9 +87,7 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-procedure-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page
-    .getByRole("heading", { name: "A little more in control." })
-    .waitFor();
+  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
   await api("/environments", "POST", {
     name: "Production north",
     endpoint: "unix:///var/run/docker.sock",
@@ -88,9 +98,7 @@ try {
     timeoutMinutes: 5,
     paused: true,
   });
-  await navigation()
-    .getByRole("button", { name: "Procedures", exact: true })
-    .click();
+  await openAutomation("Procedures");
   await expect(page.getByText("Give repeatable work a routine")).toBeVisible();
   await page
     .getByRole("button", { name: "Create procedure", exact: true })
@@ -212,9 +220,7 @@ try {
       fullPage: true,
     });
   await page.reload();
-  await navigation()
-    .getByRole("button", { name: "Procedures", exact: true })
-    .click();
+  await openAutomation("Procedures");
   await expect(
     page.getByRole("heading", { name: "Production rollout", exact: true }),
   ).toBeVisible();
