@@ -311,7 +311,7 @@ func TestImportFromKomodo(t *testing.T) {
 	}
 	source := map[string]any{"source": "komodo", "address": komodo.URL, "key": "k", "secret": "s"}
 	call(viewer, "POST", "/api/imports", source, 403)
-	call(admin, "POST", "/api/imports", map[string]any{"source": "komodo", "address": komodo.URL, "key": "k", "secret": "wrong"}, 502)
+	call(admin, "POST", "/api/imports", map[string]any{"source": "komodo", "address": komodo.URL, "key": "k", "secret": "wrong"}, 400)
 	var p plan
 	json.Unmarshal(call(admin, "POST", "/api/imports", source, 200), &p)
 	if p.Title != "Komodo Prod" || len(p.Servers) != 1 || p.Servers[0].EnvironmentID != env.ID {
@@ -459,7 +459,7 @@ func TestImportFromKomodo(t *testing.T) {
 	if p.Source != "komodo" || byKey(p)["stack:edge-01/shop"].Status != "exists" || byKey(p)["git-account:github.com · bot"].Status != "exists" {
 		t.Fatalf("uploaded plan %+v", byKey(p)["stack:edge-01/shop"])
 	}
-	call(admin, "POST", "/api/imports", map[string]any{"source": "komodo", "files": []map[string]string{{"name": "bad.toml", "content": "[[stack"}}}, 502)
+	call(admin, "POST", "/api/imports", map[string]any{"source": "komodo", "files": []map[string]string{{"name": "bad.toml", "content": "[[stack"}}}, 400)
 	// Portainer reads through its API with an access token.
 	portainer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-API-Key") != "ptr" {
@@ -482,7 +482,7 @@ func TestImportFromKomodo(t *testing.T) {
 		}
 	}))
 	defer portainer.Close()
-	call(admin, "POST", "/api/imports", map[string]any{"source": "portainer", "address": portainer.URL}, 502)
+	call(admin, "POST", "/api/imports", map[string]any{"source": "portainer", "address": portainer.URL}, 400)
 	json.Unmarshal(call(admin, "POST", "/api/imports", map[string]any{"source": "portainer", "address": portainer.URL, "token": "ptr"}, 200), &p)
 	if p.Source != "portainer" || len(p.Servers) != 1 || p.Servers[0].EnvironmentID != env.ID || byKey(p)["stack:EDGE-01/wiki"].Status != "new" {
 		t.Fatalf("portainer plan %+v %+v", p.Servers, p.Items)
