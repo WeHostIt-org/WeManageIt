@@ -17,6 +17,7 @@ export type AgentWake = { next: string; ok: boolean; };
 export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update"; };
 export type Alerter = { allow: ({ id: string; kind: string; name: string; })[] | null; block: ({ id: string; kind: string; name: string; })[] | null; configured: string[] | null; destination: { chatId: string; from: string; headers: Record<string, string> | null; host: string; password: string; port: number; secret: string; security: string; targets: string; to: string[] | null; token: string; url: string; username: string; }; enabled: boolean; id: string; kind: "slack" | "discord" | "telegram" | "ntfy" | "gotify" | "apprise" | "email" | "webhook"; lastError: string; lastSent: string | null; minLevel: "info" | "warning" | "critical"; name: string; sendResolved: boolean; types: string[] | null; version: number; };
 export type AlerterInput = { allow?: ({ id?: string; kind?: string; name?: string; })[] | null; block?: ({ id?: string; kind?: string; name?: string; })[] | null; configured?: string[] | null; destination: { chatId?: string; from?: string; headers?: Record<string, string> | null; host?: string; password?: string; port?: number; secret?: string; security?: string; targets?: string; to?: string[] | null; token?: string; url?: string; username?: string; }; enabled?: boolean; id?: string; kind: "slack" | "discord" | "telegram" | "ntfy" | "gotify" | "apprise" | "email" | "webhook"; lastError?: string; lastSent?: string | null; minLevel?: "info" | "warning" | "critical"; name: string; sendResolved?: boolean; types?: string[] | null; version?: number; };
+export type ArtifactDetail = { Artifact: { components: number; coverage: string; createdAt: string; digests: string[] | null; ecosystems: string[] | null; format: string; generator: string; id: string; identity: string; kind: string; lastScan: { adapter: string; at: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; error: string; findings: number; id: string; jobId: string; new: number; resolved: number; scanner: string; scannerVersion: string; status: string; } | null; name: string; notes: string[] | null; open: Record<string, number> | null; os: string; platform: string; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; }; scans: ({ adapter: string; at: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; error: string; findings: number; id: string; jobId: string; new: number; resolved: number; scanner: string; scannerVersion: string; status: string; })[] | null; };
 export type AuditEvent = { action: string; actor: string; at: string; id: number; outcome: string; resource: string; };
 export type AuthSettings = { approval?: boolean; publicURL?: string; registration?: boolean; };
 export type AuthStatus = { approval: boolean; providers: ({ id: string; kind: string; name: string; })[]; registration: boolean; setupRequired: boolean; };
@@ -45,10 +46,12 @@ export type ContainerRegistryInput = { address: string; ca?: string; environment
 export type ContainerReplacement = { args?: string[] | null; bindings?: Record<string, string> | null; build?: string; command?: string[] | null; confirm: true; env?: string[] | null; image: string; labels?: Record<string, string> | null; mounts?: ({ readOnly?: boolean; source?: string; target?: string; type?: string; })[] | null; name: string; network?: string; ports?: ({ bind?: string; container?: number; host?: number; protocol?: string; })[] | null; pull?: boolean; restart?: string; revision: string; start?: boolean; };
 export type CreateUser = { password: string; role: "viewer" | "operator" | "admin"; username: string; };
 export type Credentials = { password: string; username: string; };
+export type DatabaseArchive = string;
 export type Delivery = { commit: string; delivery: string; detail: string; jobId: string; jobState: string; outcome: string; receivedAt: string; ref: string; sequence: number; };
 export type DeliveryPage = { items: Delivery[]; nextCursor: number; };
 export type DirectorySync = { accounts: number; };
 export type Disk = { model: string; name: string; partitions: ({ name: string; sizeBytes: number; })[] | null; path: string; removable: boolean; rotational: boolean; serial: string; sizeBytes: number; transport: string; vendor: string; };
+export type Dispute = { disputed: boolean; note?: string; };
 export type DockerContainer = { Id: string; Image: string; Names: string[]; State: string; Status: string; };
 export type DockerNetwork = { attachable: boolean; containers: ({ id: string; ipv4: string; ipv6: string; mac: string; name: string; })[] | null; created: string; driver: string; id: string; internal: boolean; ipv6: boolean; labels: Record<string, string> | null; name: string; options: Record<string, string> | null; predefined: boolean; scope: string; subnets: ({ gateway: string; ipRange: string; subnet: string; })[] | null; };
 export type DockerObject = Record<string, unknown>;
@@ -58,6 +61,8 @@ export type EnvironmentInput = { endpoint?: string; kind?: string; name?: string
 export type Error = { error: string; };
 export type ExecInput = { args?: string[] | null; command?: string; shell?: boolean; user?: string; workdir?: string; };
 export type File = string;
+export type FindingDetail = { Finding: { advisory: string; aliases: string[] | null; artifact: { id: string; kind: string; name: string; os: string; platform: string; }; disputeNote: string; disputed: boolean; ecosystem: string; firstSeen: string; fixed: string; id: string; installed: string; lastSeen: string; package: string; published: string | null; purl: string; resolvedAt: string | null; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scanners: string[] | null; score: number; severity: string; source: string; sourceUrl: string; status: string; title: string; uncertain: string; url: string; }; events: ({ actor: string; at: string; detail: string; kind: string; })[] | null; evidence: Record<string, { adapter: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; fixed: string; seenAt: string; severity: string; source: string; status: string; version: string; }> | null; };
+export type FindingPage = { items: ({ advisory: string; aliases: string[] | null; artifact: { id: string; kind: string; name: string; os: string; platform: string; }; disputeNote: string; disputed: boolean; ecosystem: string; firstSeen: string; fixed: string; id: string; installed: string; lastSeen: string; package: string; published: string | null; purl: string; resolvedAt: string | null; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scanners: string[] | null; score: number; severity: string; source: string; sourceUrl: string; status: string; title: string; uncertain: string; url: string; })[] | null; total: number; };
 export type GitAccount = { address: string; hasCA: boolean; hasToken: boolean; id: string; name: string; username: string; };
 export type GitAccountInput = { address: string; ca?: string; name: string; token?: string; username?: string; };
 export type GitOpsAutomation = { autoApply: boolean; enabled: boolean; gitOnly: boolean; headCommit: string; id: string; inWindow: boolean; lastCheckedAt: string | null; lastJobId: string; lastJobState: string; lastRunAt: string | null; message: string; owner: string; pending: boolean; pollMinutes: number; reconcileMinutes: number; status: "idle" | "current" | "waiting" | "queued" | "error"; targetId: string; targetKind: "repository" | "sync"; targetName: string; timezone: string; version: number; windows: ({ days: string[] | null; end: string; start: string; })[] | null; };
@@ -135,6 +140,8 @@ export type ResourcePage = { items: ({ context: string; description: string; id:
 export type ResourcePlan = { commit: string; digest: string; files: string[] | null; sources: ({ commit: string; repository: string; })[] | null; steps: ({ action: string; adopt: boolean; after: string[] | null; current: string; deploy: boolean; desired: string; diff: string; environment: string; kind: string; name: string; notes: string[] | null; })[] | null; summary: Record<string, number> | null; };
 export type ResourceSync = { appliedAt: string; appliedCommit: string; appliedDigest: string; id: string; name: string; path: string; planCommit: string; planDigest: string; plannedAt: string; prune: boolean; repositoryId: string; summary: Record<string, number> | null; version: number; };
 export type ResourceSyncInput = { name: string; path?: string; prune?: boolean; repositoryId: string; version?: number; };
+export type SBOMDocument = Record<string, unknown>;
+export type SBOMImport = { content: string; name: string; };
 export type Schedule = { enabled: boolean; expression: string; id: string; missedPolicy: string; name: string; nextRun: string; owner: string; procedureId: string; timezone: string; version: number; };
 export type ScheduleInput = { enabled?: boolean; expression: string; missedPolicy: "skip" | "once"; name: string; procedureId: string; timezone: string; version?: number; };
 export type SchedulePreview = { expression: string; timezone: string; };
@@ -167,6 +174,9 @@ export type VolumeAttachment = { container: string; readOnly?: boolean; target: 
 export type VolumeInput = { driver?: string; labels?: Record<string, string> | null; name: string; options?: Record<string, string> | null; };
 export type VolumePrune = { removed: string[]; spaceReclaimed: number; };
 export type VolumePruneInput = { all?: boolean; };
+export type VulnerabilityOverview = { artifacts: ({ components: number; coverage: string; createdAt: string; digests: string[] | null; ecosystems: string[] | null; format: string; generator: string; id: string; identity: string; kind: string; lastScan: { adapter: string; at: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; error: string; findings: number; id: string; jobId: string; new: number; resolved: number; scanner: string; scannerVersion: string; status: string; } | null; name: string; notes: string[] | null; open: Record<string, number> | null; os: string; platform: string; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; })[] | null; database: { adapter: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; error: string; installed: boolean; origin: string; refreshError: string; refreshedAt: string | null; scanner: string; stale: boolean; version: string; }; disputed: number; open: Record<string, number> | null; settings: { autoRefresh: boolean; autoScan: boolean; dbRepository: string; maxAgeHours: number; scope: string; version: number; }; uncertain: number; };
+export type VulnerabilityScanRequest = { environmentId: string; host?: boolean; trigger?: string; };
+export type VulnerabilitySettings = { autoRefresh?: boolean; autoScan?: boolean; dbRepository?: string; maxAgeHours: number; scope: string; version: number; };
 export type WebSocketMessage = { body?: unknown; id: string; method?: string; path?: string; type: "request" | "subscribe" | "unsubscribe"; };
 export type WebSocketReply = { body: unknown; id: string; location?: string; status: number; type: string; };
 export type Webhook = { action: string; enabled: boolean; hasSecret: boolean; id: string; name: string; planDigest: string; repositoryId: string; targetId: string; version: number; };
@@ -1243,6 +1253,72 @@ export interface Operations {
    */
   moveWorkload(body: MoveRequest): Promise<Job>;
   /**
+   * Vulnerability overview.
+   * Open findings by severity (not resolved or disputed), uncertain and disputed counts, the scanner and its advisory database (version, update time, next update, source, stale against maxAgeHours), the settings, and every SBOM with its last scan, open findings and where it is used.
+   * `GET /api/vulnerabilities` · requires any role.
+   */
+  vulnerabilityOverview(query?: Query): Promise<VulnerabilityOverview>;
+  /**
+   * Save vulnerability settings.
+   * autoScan scans servers whose images changed (checked every five minutes and after pulls, deployments and builds). scope is containers (images used by containers) or images (every image). maxAgeHours (1–8760) marks results stale when the database is older. autoRefresh downloads the database when it is due; turn it off for offline installations. dbRepository is an optional registry mirror. Current version required.
+   * `PUT /api/vulnerabilities/settings` · requires administrator.
+   */
+  saveVulnerabilitySettings(body: VulnerabilitySettings): Promise<VulnerabilitySettings>;
+  /**
+   * Scan a server.
+   * Queues a vulnerability.scan execution: an SBOM is made once per image ID and platform (docker save, then Trivy), agent servers with -host-root also send their package databases for a host SBOM, and every SBOM is matched against the advisory database. host=true reports servers without an agent as failures.
+   * `POST /api/vulnerabilities/scan` · requires administrator.
+   */
+  scanServer(body: VulnerabilityScanRequest): Promise<Job>;
+  /**
+   * Refresh the advisory database.
+   * Queues a vulnerability.refresh execution: downloads the database (from dbRepository when set), then matches every stored SBOM again, so new advisories show without scanning servers.
+   * `POST /api/vulnerabilities/refresh` · requires administrator.
+   */
+  refreshAdvisoryDatabase(): Promise<Job>;
+  /**
+   * List findings.
+   * Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM.
+   * `GET /api/vulnerabilities/findings` · requires any role.
+   */
+  listFindings(query?: Query): Promise<FindingPage>;
+  /**
+   * Read a finding.
+   * Adds each scanner's evidence (scanner and adapter version, advisory database, status, fixed version, severity, data source) and the history: detected, changed, resolved, reopened, disputed.
+   * `GET /api/vulnerabilities/findings/{id}` · requires any role.
+   */
+  readFinding(id: string, query?: Query): Promise<FindingDetail>;
+  /**
+   * Dispute a finding.
+   * disputed=true with a note marks it disputed (such as a false positive); it keeps its evidence and leaves the open counts. disputed=false withdraws the dispute. Recorded in its history and audited.
+   * `PUT /api/vulnerabilities/findings/{id}/dispute` · requires administrator.
+   */
+  disputeFinding(id: string, body: Dispute): Promise<OK>;
+  /**
+   * Import an SBOM.
+   * content is a CycloneDX or SPDX JSON SBOM (up to 32 MiB), kept by its content hash, then scanned in a queued vulnerability.rescan execution.
+   * `POST /api/vulnerabilities/sboms` · requires administrator.
+   */
+  importSBOM(body: SBOMImport): Promise<Job>;
+  /**
+   * Read an SBOM.
+   * The SBOM's identity (image ID and platform, server, or content hash), digests, components, operating system, coverage and notes, where it is used, and its last 50 scans.
+   * `GET /api/vulnerabilities/artifacts/{id}` · requires any role.
+   */
+  readSBOM(id: string, query?: Query): Promise<ArtifactDetail>;
+  /**
+   * Download an SBOM.
+   * format cyclonedx (default for generated SBOMs) or spdx (converted by Trivy); imported SBOMs download in their own format.
+   * `GET /api/vulnerabilities/artifacts/{id}/sbom` · requires any role.
+   */
+  downloadSBOM(id: string, query?: Query): Promise<SBOMDocument>;
+  /**
+   * Delete an SBOM.
+   * Deletes the SBOM with its findings and history. An image or server still in use gets a new SBOM at its next scan.
+   * `DELETE /api/vulnerabilities/artifacts/{id}` · requires administrator.
+   */
+  deleteSBOM(id: string): Promise<OK>;
+  /**
    * List alerts.
    * Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved.
    * `GET /api/alerts` · requires any role.
@@ -1368,17 +1444,21 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteImport: ["DELETE","/api/imports/{id}",["id"],false],
   deleteProcedure: ["DELETE","/api/procedures/{id}",["id"],true],
   deleteResourceSync: ["DELETE","/api/gitops/syncs/{id}",["id"],false],
+  deleteSBOM: ["DELETE","/api/vulnerabilities/artifacts/{id}",["id"],false],
   deleteSchedule: ["DELETE","/api/schedules/{id}",["id"],true],
   deleteSharedConfigurationValue: ["DELETE","/api/shared-values/{name}",["name"],true],
   deleteSharedValue: ["DELETE","/api/stack-values/{name}",["name"],true],
   discoverComposeProjects: ["GET","/api/environments/{id}/compose-projects",["id"],false],
+  disputeFinding: ["PUT","/api/vulnerabilities/findings/{id}/dispute",["id"],true],
   downloadHostFile: ["GET","/api/environments/{id}/host/files/content",["id"],false],
   downloadOpenAPISpecification: ["GET","/api/openapi.json",[],false],
+  downloadSBOM: ["GET","/api/vulnerabilities/artifacts/{id}/sbom",["id"],false],
   enableOrDisableHostManagement: ["PUT","/api/environments/{id}/host/settings",["id"],true],
   exportDeclarativeConfiguration: ["GET","/api/gitops/export",[],false],
   forgetComposeStack: ["DELETE","/api/stacks/{id}",["id"],false],
   forgetEnvironment: ["DELETE","/api/environments/{id}",["id"],false],
   importKubeconfigContext: ["POST","/api/kubeconfig/import",[],true],
+  importSBOM: ["POST","/api/vulnerabilities/sboms",[],true],
   inspectContainer: ["GET","/api/environments/{id}/containers/{container}/inspect",["id","container"],false],
   inspectDockerNetwork: ["GET","/api/environments/{id}/networks/{network}",["id","network"],false],
   inspectDockerVolume: ["GET","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
@@ -1397,6 +1477,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listDockerVolumes: ["GET","/api/environments/{id}/volumes",["id"],false],
   listEnvironments: ["GET","/api/environments",[],false],
   listExecutions: ["GET","/api/jobs",[],false],
+  listFindings: ["GET","/api/vulnerabilities/findings",[],false],
   listGitAccounts: ["GET","/api/git/accounts",[],false],
   listGitOpsAutomation: ["GET","/api/gitops/automations",[],false],
   listGitRepositories: ["GET","/api/git/repositories",[],false],
@@ -1453,6 +1534,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readExecutionAndOutput: ["GET","/api/jobs/{id}",["id"],false],
   readExecutionSettings: ["GET","/api/jobs/settings",[],false],
   readFetchedComposeSnapshot: ["GET","/api/git/repositories/{id}/snapshot",["id"],false],
+  readFinding: ["GET","/api/vulnerabilities/findings/{id}",["id"],false],
   readHistoricalServerMetrics: ["GET","/api/monitoring/history",[],false],
   readImageLayers: ["GET","/api/environments/{id}/images/{image}/history",["id","image"],false],
   readImageUpdateStatus: ["GET","/api/image-updates",[],false],
@@ -1461,6 +1543,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
   readProcedureChildExecutions: ["GET","/api/procedures/runs/{id}/children",["id"],false],
   readResourceSyncPlan: ["GET","/api/gitops/syncs/{id}/plan",["id"],false],
+  readSBOM: ["GET","/api/vulnerabilities/artifacts/{id}",["id"],false],
   readScheduleHistory: ["GET","/api/schedules/{id}/history",["id"],false],
   readServerMonitoringStatus: ["GET","/api/monitoring",[],false],
   readStackServicesAndHealth: ["GET","/api/stacks/{id}/services",["id"],false],
@@ -1468,6 +1551,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readTerminalSettings: ["GET","/api/terminals/settings",[],false],
   readWebhookDeliveries: ["GET","/api/webhooks/{id}/deliveries",["id"],false],
   readWorkspaceSettings: ["GET","/api/settings",[],false],
+  refreshAdvisoryDatabase: ["POST","/api/vulnerabilities/refresh",[],false],
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
   removeDockerVolume: ["DELETE","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
   removeImage: ["DELETE","/api/environments/{id}/images/{image}",["id","image"],true],
@@ -1492,8 +1576,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveServerAlertThresholds: ["PUT","/api/monitoring/{id}/thresholds",["id"],true],
   saveSharedConfigurationValue: ["PUT","/api/shared-values/{name}",["name"],true],
   saveTerminalSettings: ["PUT","/api/terminals/settings",[],true],
+  saveVulnerabilitySettings: ["PUT","/api/vulnerabilities/settings",[],true],
   saveWorkspaceSettings: ["PUT","/api/settings",[],true],
   scanKomodoOrPortainer: ["POST","/api/imports",[],true],
+  scanServer: ["POST","/api/vulnerabilities/scan",[],true],
   searchWorkspace: ["GET","/api/search",[],false],
   sendTestNotification: ["POST","/api/alerters/{id}/test",["id"],false],
   testContainerRegistry: ["POST","/api/registries/{id}/test",["id"],false],
@@ -1517,5 +1603,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateSchedule: ["PUT","/api/schedules/{id}",["id"],true],
   updateServerNameAndTags: ["PUT","/api/agents/{id}",["id"],true],
   updateWithFreshImagesNow: ["POST","/api/image-updates/apply",[],true],
+  vulnerabilityOverview: ["GET","/api/vulnerabilities",[],false],
   wakeAsynchronousServer: ["POST","/api/agents/{id}/wake",["id"],false],
 };

@@ -82,6 +82,10 @@ Administrator routes under `/api/imports`: read Komodo (API key and secret, or r
 
 Administrator routes under `/api/backups`: list snapshots, retention and backup schedules (`GET`), back up now (`POST`, 202 Job), save retention (`PUT /api/backups/settings`), download (`GET …/{name}/download`, `application/gzip`) and delete. Downloads and deletes are audited. See [BACKUPS.md](BACKUPS.md).
 
+## Vulnerabilities
+
+`GET /api/vulnerabilities` (everyone) returns open counts, the scanner and its advisory database, settings and SBOMs. `GET …/findings` filters findings by `state`, `severity`, `environment`, `artifact`, `fixable` and `q`, and `GET …/findings/{id}` adds evidence and history. `GET …/artifacts/{id}` and `…/artifacts/{id}/sbom?format=cyclonedx|spdx` read and download SBOMs. Administrators scan servers (`POST …/scan`, 202 Job), refresh the database (`POST …/refresh`), upload an offline copy (`POST …/database` with the `db.tar.gz` as the body), import SBOMs (`POST …/sboms`), dispute findings (`PUT …/findings/{id}/dispute`), delete SBOMs and save settings. The Procedure step is `vulnerability.scan` with environment targets. See [VULNERABILITIES.md](VULNERABILITIES.md).
+
 ## Backup policies
 
 Administrator routes. `/api/backup-repositories` lists, creates, updates (current version; empty password and variable values keep the saved ones) and deletes restic repositories; secrets are never returned. `/api/backup-policies` lists, creates, reads (with the last 50 runs), updates and deletes policies. `POST /api/backup-policies/preview` asks the server which sources it can back up now, and `POST …/{id}/run` queues a `backup.run` execution (202 Job). Procedures use the `backup.run` step with backup-policy targets. See [BACKUP-POLICIES.md](BACKUP-POLICIES.md).

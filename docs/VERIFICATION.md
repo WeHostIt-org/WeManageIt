@@ -553,3 +553,17 @@ Not verified here: real Docker engines and agents (logs, exec and run options on
   - real database dumps
 
   These are tracked as BACKUP-POLICY-LIVE.
+
+## Vulnerability discovery — 2026-10-09
+
+- `internal/vulnscan`: Trivy report parsing from a real Debian report, alias merging, coverage and the offline database upload. `TestTrivy` ran locally against Trivy 0.74.0 and its database: image and root-filesystem SBOMs, an end-of-support Alpine release, Debian backports with DSA aliases, SPDX conversion and scans without a database. CI skips it (no 1.5 GB database there).
+- `internal/agent` `TestPackages`: only package databases leave `-host-root`; the symbolic link case runs on Linux CI (Windows needs a privilege to create links).
+- `internal/server` `TestVulnerabilities`: a TLS Docker engine and a real agent's packages, with a scanner whose advisories change. It covers the full findings lifecycle, coverage, staleness, disputes, SBOM import and download, the offline upload, settings, the watcher, Procedures and access.
+- `node tests/vulnerabilities.mjs` drives the page.
+- Not verified here:
+  - real images on real engines and agents, and large images
+  - rpm-based hosts
+  - database downloads through mirrors
+  - the server image's Trivy (checked by the image smoke test in CI)
+
+  These are tracked as CVE-LIVE.

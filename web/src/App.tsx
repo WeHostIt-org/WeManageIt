@@ -14,6 +14,7 @@ import {
   Plus,
   RefreshCw,
   ShieldCheck,
+  ShieldAlert,
   Activity,
   Menu,
   X,
@@ -86,6 +87,7 @@ import Webhooks from "./modules/webhooks/Webhooks";
 import Terminals from "./modules/terminals/Terminals";
 import Registries from "./modules/registries/Registries";
 import Backups from "./modules/backups/Backups";
+import Vulnerabilities from "./modules/vulnerabilities/Vulnerabilities";
 import Import from "./modules/imports/Import";
 import Alerts from "./modules/alerts/Alerts";
 type Page =
@@ -102,6 +104,7 @@ type Page =
   | "Networks"
   | "Volumes"
   | "Image updates"
+  | "Vulnerabilities"
   | "Shared configuration"
   | "Compose stacks"
   | "Git repositories"
@@ -345,6 +348,7 @@ export default function App() {
     ["Networks", Network],
     ["Volumes", HardDrive],
     ["Image updates", BellRing],
+    ["Vulnerabilities", ShieldAlert],
     ...(admin
       ? [
           ["Shared configuration", SettingsIcon] as [Page, typeof Server],
@@ -785,6 +789,9 @@ export default function App() {
             </>
           )}
           {page === "Image updates" && <ImageUpdates admin={admin} />}
+          {page === "Vulnerabilities" && (
+            <Vulnerabilities admin={admin} environments={environments} />
+          )}
           {page === "Networks" && (
             <Networks
               environments={docker}

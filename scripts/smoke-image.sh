@@ -40,6 +40,7 @@ server)
   check_version "$(run wmi "$image" version)"
   run git "$image" --version
   run deno "$image" --version
+  run trivy "$image" --version
   run sh "$image" -c 'test -f /app/web/index.html && echo "web app ok"'
   name=wmi-smoke-$$
   docker network create "$name" > /dev/null

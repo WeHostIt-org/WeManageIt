@@ -41,9 +41,11 @@ import (
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/modules/terminals"
 	"wemanageit/internal/modules/updates"
+	"wemanageit/internal/modules/vulnerabilities"
 	"wemanageit/internal/modules/webhooks"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/version"
+	"wemanageit/internal/vulnscan"
 )
 
 type App struct {
@@ -62,6 +64,7 @@ type App struct {
 	Imports    *imports.Module
 	Moves      *moves.Module
 	Policies   *backuppolicies.Module
+	Vulns      *vulnerabilities.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -221,6 +224,20 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	// Backup policies manage their own Procedure and Schedule, so they are
 	// created once those tables exist; Procedures reach them through this.
 	var policyModule *backuppolicies.Module
+	vulnModule, err := vulnerabilities.New(migrationCtx, db, vault, queue)
+	if err != nil {
+		return nil, err
+	}
+	vulnModule.Environments = env
+	vulnModule.Packages = agentModule.Packages
+	vulnModule.Dir = filepath.Join(dataDir, "vulnerabilities", "work")
+	trivy := &vulnscan.Trivy{Binary: os.Getenv("TRIVY_BINARY"), CacheDir: filepath.Join(dataDir, "vulnerabilities", "trivy")}
+	if settings, err := vulnModule.Settings(migrationCtx); err == nil {
+		trivy.SetRepository(settings.DBRepository)
+	}
+	vulnModule.Scanner = trivy
+	queue.Finished = vulnModule.Finished
+	vulnModule.Register(private)
 	procedureModule, err := procedures.New(migrationCtx, db, vault, queue, func(ctx context.Context, action, id, image string) (jobs.Prepared, error) {
 		switch {
 		case strings.HasPrefix(action, "git."):
@@ -237,6 +254,8 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return backupModule.PrepareProcedure(ctx)
 		case action == "backup.run":
 			return policyModule.PrepareProcedure(ctx, id)
+		case action == "vulnerability.scan":
+			return vulnModule.PrepareProcedure(ctx, id)
 		default:
 			return containerModule.PrepareProcedurePull(ctx, id, image)
 		}
@@ -373,7 +392,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
