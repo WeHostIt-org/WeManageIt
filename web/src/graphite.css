@@ -1,3 +1,11 @@
+@font-face {
+  font-family: "Press Start 2P";
+  src: url("/fonts/press-start-2p/PressStart2P-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
 /* Approved Graphite identity. Semantic tokens also cover light/contrast modes. */
 :root {
   --canvas: #f3f5f7;
@@ -111,8 +119,16 @@ button:disabled {
   flex-shrink: 0;
   padding: 0 10px 21px;
   color: #f3f5f7;
-  font-size: 1.5625rem;
-  letter-spacing: -0.6px;
+  container-type: inline-size;
+  font-family: "Press Start 2P", monospace;
+  font-weight: 400;
+  font-synthesis: none;
+  line-height: 1.6;
+  letter-spacing: 0;
+}
+.sidebar .brand > span {
+  /* Ten glyphs: retain the full wordmark at enlarged reading sizes. */
+  font-size: min(1.125rem, 10cqi);
 }
 .brand-manage {
   color: var(--cyan);
