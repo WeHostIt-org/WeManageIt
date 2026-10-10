@@ -58,6 +58,15 @@ const json = (route, body, status = 200) =>
   });
 const navigation = () =>
   page.getByRole("navigation", { name: "Main navigation", exact: true });
+// Vulnerabilities is in the Security & access workspace area.
+const openVulnerabilities = async () => {
+  await page.getByRole("button", { name: /Workspace area:/ }).click();
+  await page
+    .getByRole("navigation", { name: "Workspace areas" })
+    .getByRole("button", { name: /^Security & access/ })
+    .click();
+  await navigation().getByRole("button", { name: "Vulnerabilities" }).click();
+};
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
@@ -69,7 +78,7 @@ try {
   await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
 
   // Without Trivy, the page says so instead of showing zero findings.
-  await navigation().getByRole("button", { name: "Vulnerabilities" }).click();
+  await openVulnerabilities();
   await expect(page.getByRole("alert")).toContainText("No scanner");
   await expect(page.getByRole("alert")).toContainText("Trivy is not installed");
 
@@ -536,7 +545,7 @@ try {
     }),
   );
   await page.reload();
-  await navigation().getByRole("button", { name: "Vulnerabilities" }).click();
+  await openVulnerabilities();
 
   // Summary, stale data and unsupported SBOMs stand out.
   const summary = page.getByRole("region", { name: "Open findings" });

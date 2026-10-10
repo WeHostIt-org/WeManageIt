@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   GitBranch,
   Workflow,
@@ -48,6 +48,14 @@ import {
   type Resource,
   type ResourceKind,
 } from "./lib/api";
+import WorkspaceSwitcher from "./components/WorkspaceSwitcher";
+import {
+  pageAreas,
+  pageFromLocation,
+  workspaceAreas,
+  type Page,
+  type WorkspaceArea,
+} from "./lib/workspaces";
 import AccountActions from "./components/AccountActions";
 import Resources from "./modules/resources/Resources";
 import GlobalSearch, {
@@ -90,50 +98,15 @@ import Backups from "./modules/backups/Backups";
 import Vulnerabilities from "./modules/vulnerabilities/Vulnerabilities";
 import Import from "./modules/imports/Import";
 import Alerts from "./modules/alerts/Alerts";
-type Page =
-  | "Overview"
-  | "Resources"
-  | "Environments"
-  | "Kubernetes"
-  | "Servers"
-  | "Hosts"
-  | "Monitoring"
-  | "Alerts"
-  | "Containers"
-  | "Images"
-  | "Networks"
-  | "Volumes"
-  | "Image updates"
-  | "Vulnerabilities"
-  | "Shared configuration"
-  | "Compose stacks"
-  | "Git repositories"
-  | "Checkouts"
-  | "Image builds"
-  | "Resource syncs"
-  | "GitOps automation"
-  | "Procedures"
-  | "Actions"
-  | "Terminals"
-  | "Registries"
-  | "Schedules"
-  | "API"
-  | "Git webhooks"
-  | "Executions"
-  | "Activity"
-  | "Backups"
-  | "Import"
-  | "Settings"
-  | "Security";
 export default function App() {
   const [user, setUser] = useState<User | null>(null),
     [setup, setSetup] = useState(false),
     [ready, setReady] = useState(false),
-    [page, setPage] = useState<Page>(
-      new URLSearchParams(location.search).get("auth") === "linked"
-        ? "Security"
-        : "Overview",
-    ),
+    [page, setPage] = useState<Page>(pageFromLocation),
+    [area, setArea] = useState<WorkspaceArea>(() => {
+      const p = pageFromLocation();
+      return p === "Settings" ? "Overview" : pageAreas[p];
+    }),
     [environments, setEnvironments] = useState<Environment[]>([]),
     [health, setHealth] = useState<Record<string, Health>>({}),
     [failures, setFailures] = useState<Record<string, string>>({}),
@@ -157,6 +130,50 @@ export default function App() {
       service?: string;
     }>(),
     [containerQuery, setContainerQuery] = useState("");
+  const lastPages = useRef<Partial<Record<WorkspaceArea, Page>>>({});
+  useEffect(() => {
+    const navigate = () => {
+      const next = pageFromLocation();
+      setPage(next);
+      if (next !== "Settings") {
+        setArea(pageAreas[next]);
+        lastPages.current[pageAreas[next]] = next;
+      }
+      setMobile(false);
+    };
+    window.addEventListener("popstate", navigate);
+    window.addEventListener("hashchange", navigate);
+    return () => {
+      window.removeEventListener("popstate", navigate);
+      window.removeEventListener("hashchange", navigate);
+    };
+  }, []);
+  useEffect(() => {
+    if (
+      user &&
+      user.role !== "admin" &&
+      [
+        "Activity",
+        "Backups",
+        "Import",
+        "Shared configuration",
+        "Compose stacks",
+        "Registries",
+        "Executions",
+        "Git repositories",
+        "Checkouts",
+        "Image builds",
+        "Resource syncs",
+        "GitOps automation",
+        "Procedures",
+        "Actions",
+        "Terminals",
+        "Schedules",
+        "Git webhooks",
+      ].includes(page)
+    )
+      go("Overview");
+  }, [user, page]);
   useEffect(() => {
     const media = window.matchMedia("(max-width: 800px)");
     const update = () => setNarrow(media.matches);
@@ -191,6 +208,9 @@ export default function App() {
       setFailures({});
       setSelected("");
       setPage("Overview");
+      setArea("Overview");
+      lastPages.current = {};
+      history.replaceState(null, "", location.pathname + location.search);
     };
     window.addEventListener("session-expired", expired);
     return () => window.removeEventListener("session-expired", expired);
@@ -244,6 +264,12 @@ export default function App() {
   }, [user?.id, settings.refreshSeconds]);
   function go(p: Page) {
     setPage(p);
+    if (p !== "Settings") {
+      setArea(pageAreas[p]);
+      lastPages.current[pageAreas[p]] = p;
+    }
+    if (location.hash !== "#" + encodeURIComponent(p))
+      history.pushState(null, "", "#" + encodeURIComponent(p));
     setMobile(false);
   }
   function containers(id: string) {
@@ -368,6 +394,30 @@ export default function App() {
         ]
       : []),
   ];
+  const allNav: typeof nav = [
+    ...nav,
+    ...(admin
+      ? ([
+          ["Activity", History],
+          ["Backups", DatabaseBackup],
+          ["Import", ImportIcon],
+        ] as typeof nav)
+      : []),
+  ];
+  const available = workspaceAreas.filter((a) =>
+    allNav.some(([p]) => p !== "Settings" && pageAreas[p] === a),
+  );
+  const areaNav = allNav.filter(
+    ([p]) => p !== "Settings" && pageAreas[p] === area,
+  );
+  function changeArea(next: WorkspaceArea) {
+    const remembered = lastPages.current[next];
+    const destination =
+      remembered && allNav.some(([p]) => p === remembered)
+        ? remembered
+        : allNav.find(([p]) => p !== "Settings" && pageAreas[p] === next)?.[0];
+    if (destination) go(destination);
+  }
   return (
     <div className="app-shell">
       <aside
@@ -382,79 +432,29 @@ export default function App() {
         >
           <X />
         </button>
+        <div className="nav-label">{area}</div>
         <nav aria-label="Main navigation">
-          {nav.map(([label, Icon]) => (
-            <Fragment key={label}>
-              {(
-                {
-                  Overview: "Overview",
-                  Environments: "Infrastructure",
-                  Containers: "Workloads",
-                  "Compose stacks": "Deployment",
-                  "Git repositories": "Automation",
-                } as Record<string, string>
-              )[label] && (
-                <div className="nav-label">
-                  {
-                    (
-                      {
-                        Overview: "Overview",
-                        Environments: "Infrastructure",
-                        Containers: "Workloads",
-                        "Compose stacks": "Deployment",
-                        "Git repositories": "Automation",
-                      } as Record<string, string>
-                    )[label]
-                  }
-                </div>
+          {areaNav.map(([label, Icon]) => (
+            <button
+              key={label}
+              aria-current={page === label ? "page" : undefined}
+              className={page === label ? "active" : ""}
+              onClick={() => {
+                setStackFocus(undefined);
+                setContainerQuery("");
+                go(label);
+              }}
+            >
+              <Icon size={19} />
+              {label}
+              {label === "Environments" && (
+                <span className="nav-count">{environments.length}</span>
               )}
-              <button
-                key={label}
-                className={page === label ? "active" : ""}
-                onClick={() => {
-                  setStackFocus(undefined);
-                  setContainerQuery("");
-                  go(label);
-                }}
-              >
-                <Icon size={19} />
-                {label}
-                {label === "Environments" && (
-                  <span className="nav-count">{environments.length}</span>
-                )}
-              </button>
-            </Fragment>
+            </button>
           ))}
         </nav>
-        <div className="nav-label lower">ADMINISTRATION</div>
+        <div className="nav-label lower">Workspace</div>
         <nav aria-label="Administration">
-          {admin && (
-            <button
-              className={page === "Activity" ? "active" : ""}
-              onClick={() => go("Activity")}
-            >
-              <History size={19} />
-              Activity
-            </button>
-          )}
-          {admin && (
-            <button
-              className={page === "Backups" ? "active" : ""}
-              onClick={() => go("Backups")}
-            >
-              <DatabaseBackup size={19} />
-              Backups
-            </button>
-          )}
-          {admin && (
-            <button
-              className={page === "Import" ? "active" : ""}
-              onClick={() => go("Import")}
-            >
-              <ImportIcon size={19} />
-              Import
-            </button>
-          )}
           <button
             className={page === "Settings" ? "active" : ""}
             onClick={() => go("Settings")}
@@ -473,18 +473,23 @@ export default function App() {
           >
             <Menu />
           </button>
+          <WorkspaceSwitcher
+            area={area}
+            available={available}
+            onChange={changeArea}
+          />
           <GlobalSearch
-            pages={[
-              ...nav.map(([p]) => p),
-              ...(admin ? ["Activity", "Backups", "Import"] : []),
-              "Settings",
-            ]}
+            pages={[...allNav.map(([p]) => p), "Settings"]}
             onOpen={open}
           />
           <AccountActions
             user={user}
             refreshSeconds={settings.refreshSeconds}
-            onAdd={() => setConnect(true)}
+            onAdd={
+              area === "Infrastructure" || area === "Overview"
+                ? () => setConnect(true)
+                : undefined
+            }
             onSecurity={() => go("Security")}
             onReading={() => go("Settings")}
             onAlerts={() => go("Alerts")}
