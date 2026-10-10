@@ -453,6 +453,11 @@ func (m *Module) executeContainer(ctx context.Context, raw json.RawMessage, out 
 			return err
 		}
 	}
+	if m.Gate != nil {
+		if err = m.Gate(ctx, in.Environment, in.Input.Name, in.Input.Image, out); err != nil {
+			return err
+		}
+	}
 	if in.Original != nil && in.Input.Pull {
 		current, err := inspectContainer(ctx, e, in.Original.ID)
 		if err != nil {
@@ -627,6 +632,11 @@ func (m *Module) CreateNow(ctx context.Context, environmentID string, in CreateI
 	if in.Pull {
 		pull, _ := json.Marshal(imageExecution{in.Image, env, tls})
 		if err = m.executePull(ctx, pull, out); err != nil {
+			return "", err
+		}
+	}
+	if m.Gate != nil {
+		if err = m.Gate(ctx, env, in.Name, in.Image, out); err != nil {
 			return "", err
 		}
 	}

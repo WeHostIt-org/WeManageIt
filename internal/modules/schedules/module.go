@@ -107,3 +107,13 @@ func upcoming(expression, timezone string, now time.Time) ([]time.Time, error) {
 	}
 	return out, nil
 }
+
+// Next checks a five-field cron expression in an IANA timezone and returns
+// its next occurrence after now, for modules that manage their own Schedule.
+func Next(expression, timezone string, now time.Time) (time.Time, error) {
+	times, err := upcoming(expression, timezone, now)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return times[0], nil
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"io"
 	"net/http"
 	"os/exec"
 	"regexp"
@@ -23,6 +24,9 @@ type Module struct {
 	// Guard refuses manual changes to stacks deployed only from Git.
 	Guard   platform.Guard
 	command func(context.Context, string, ...string) *exec.Cmd
+	// Gate, when set, checks a deployment's images against the vulnerability
+	// policy before deploying; compose runs pull or images for the project.
+	Gate func(ctx context.Context, env environments.Environment, project string, compose func(action string, out io.Writer) error, out io.Writer) error
 }
 type Stack struct {
 	ID            string        `json:"id"`

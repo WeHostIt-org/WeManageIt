@@ -1,0 +1,222 @@
+// Package backuppolicies backs up servers' files, Docker volumes and command
+// output (such as database dumps) with restic. A policy names an
+// agent-managed server, its sources, hooks and the repositories to save to,
+// in order; it runs as a backup.run execution, manually, from a Procedure
+// step or on its own schedule, which is an ordinary Procedure and Schedule
+// the policy manages. The agent runs restic, so repositories are encrypted
+// on the server and can be restored with restic alone (see docs/BACKUP-POLICIES.md).
+package backuppolicies
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"regexp"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/platform"
+)
+
+type Module struct {
+	DB    *pgxpool.Pool
+	Vault *platform.Vault
+	Jobs  *jobs.Module
+	// Agent runs a backup task on a server (agents.Module.Backup).
+	Agent func(ctx context.Context, id, action string, spec agentprotocol.Backup, out io.Writer) error
+	Now   func() time.Time
+}
+
+// Repository is a restic repository policies save to. Its password and
+// backend variables are write-only.
+type Repository struct {
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	URL         string    `json:"url"`
+	HasPassword bool      `json:"hasPassword"`
+	EnvKeys     []string  `json:"envKeys"`
+	Policies    int       `json:"policies"`
+	Version     int       `json:"version"`
+	CreatedAt   time.Time `json:"createdAt"`
+}
+
+// RepositoryInput creates or changes a repository. On a change, an empty
+// password keeps the saved one, and a variable sent with an empty value
+// keeps its saved value; variables left out are removed.
+type RepositoryInput struct {
+	Name     string            `json:"name"`
+	URL      string            `json:"url"`
+	Password string            `json:"password"`
+	Env      map[string]string `json:"env"`
+	Version  int               `json:"version"`
+}
+
+// Source is something a policy backs up: path (paths), volume (volume),
+// volumes (every volume on the server except skip) or command (its output,
+// saved as filename).
+type Source struct {
+	Name     string   `json:"name"`
+	Kind     string   `json:"kind"`
+	Paths    []string `json:"paths,omitempty"`
+	Volume   string   `json:"volume,omitempty"`
+	Skip     []string `json:"skip,omitempty"`
+	Command  string   `json:"command,omitempty"`
+	Args     []string `json:"args,omitempty"`
+	Filename string   `json:"filename,omitempty"`
+	Timeout  int      `json:"timeout,omitempty"`
+}
+
+// Hook runs before (pre) or after (post) the backups.
+type Hook struct {
+	Name      string   `json:"name"`
+	Phase     string   `json:"phase"`
+	Command   string   `json:"command"`
+	Args      []string `json:"args"`
+	Timeout   int      `json:"timeout"`
+	OnFailure string   `json:"onFailure"`
+}
+
+// Destination is a repository a policy saves to, in priority order.
+type Destination struct {
+	RepositoryID string `json:"repositoryId"`
+	Name         string `json:"name"`
+}
+
+// Run is one execution of a policy. Added and removed list the volumes of
+// "volumes" sources that appeared or went away since the run before.
+type Run struct {
+	ID         string                      `json:"id"`
+	JobID      string                      `json:"jobId"`
+	Trigger    string                      `json:"trigger"`
+	Status     string                      `json:"status"`
+	Error      string                      `json:"error"`
+	StartedAt  time.Time                   `json:"startedAt"`
+	FinishedAt *time.Time                  `json:"finishedAt"`
+	Added      []string                    `json:"added"`
+	Removed    []string                    `json:"removed"`
+	Result     *agentprotocol.BackupResult `json:"result,omitempty"`
+}
+
+// Policy is a backup policy. Variables are write-only: EnvKeys lists them.
+type Policy struct {
+	ID            string        `json:"id"`
+	Name          string        `json:"name"`
+	EnvironmentID string        `json:"environmentId"`
+	Server        string        `json:"server"`
+	Enabled       bool          `json:"enabled"`
+	Sources       []Source      `json:"sources"`
+	Excludes      []string      `json:"excludes"`
+	Hooks         []Hook        `json:"hooks"`
+	EnvKeys       []string      `json:"envKeys"`
+	Destinations  []Destination `json:"destinations"`
+	Schedule      string        `json:"schedule"`
+	Timezone      string        `json:"timezone"`
+	NextRun       *time.Time    `json:"nextRun"`
+	LastRun       *Run          `json:"lastRun"`
+	ProcedureID   string        `json:"procedureId"`
+	ScheduleID    string        `json:"scheduleId"`
+	Version       int           `json:"version"`
+}
+
+// PolicyDetail is a policy with its recent runs, newest first.
+type PolicyDetail struct {
+	Policy
+	Runs []Run `json:"runs"`
+}
+
+// PolicyInput creates or changes a policy. Env follows the same write-only
+// rules as a repository's variables. An empty schedule runs the policy
+// only manually and from Procedures.
+type PolicyInput struct {
+	Name          string            `json:"name"`
+	EnvironmentID string            `json:"environmentId"`
+	Enabled       bool              `json:"enabled"`
+	Sources       []Source          `json:"sources"`
+	Excludes      []string          `json:"excludes"`
+	Hooks         []Hook            `json:"hooks"`
+	Env           map[string]string `json:"env"`
+	Destinations  []Destination     `json:"destinations"`
+	Schedule      string            `json:"schedule"`
+	Timezone      string            `json:"timezone"`
+	Version       int               `json:"version"`
+}
+
+// PreviewInput asks a server which of these sources it can back up now.
+type PreviewInput struct {
+	EnvironmentID string   `json:"environmentId"`
+	Sources       []Source `json:"sources"`
+	Excludes      []string `json:"excludes"`
+}
+
+// Execution is the backup.run payload. Trigger is manual or procedure.
+type Execution struct {
+	ID      string `json:"id"`
+	Trigger string `json:"trigger"`
+}
+
+var (
+	namePattern     = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,62}$`)
+	volumePattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,254}$`)
+	filenamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+	envKey          = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
+)
+
+const schema = `CREATE TABLE backup_repositories(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,url text NOT NULL,password text NOT NULL,env text NOT NULL DEFAULT '',
+ version integer NOT NULL DEFAULT 1,created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE backup_policies(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,environment_id uuid NOT NULL REFERENCES environments(id) ON DELETE CASCADE,
+ enabled boolean NOT NULL DEFAULT true,definition jsonb NOT NULL,env text NOT NULL DEFAULT '',schedule text NOT NULL DEFAULT '',timezone text NOT NULL DEFAULT 'UTC',
+ procedure_id uuid REFERENCES procedures(id) ON DELETE SET NULL,schedule_id uuid REFERENCES schedules(id) ON DELETE SET NULL,
+ version integer NOT NULL DEFAULT 1,owner_id uuid NOT NULL REFERENCES users(id),created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE backup_policy_repositories(policy_id uuid NOT NULL REFERENCES backup_policies(id) ON DELETE CASCADE,
+ repository_id uuid NOT NULL REFERENCES backup_repositories(id) ON DELETE RESTRICT,priority integer NOT NULL,PRIMARY KEY(policy_id,repository_id));
+CREATE TABLE backup_runs(id uuid PRIMARY KEY,policy_id uuid NOT NULL REFERENCES backup_policies(id) ON DELETE CASCADE,job_id uuid,trigger text NOT NULL,
+ status text NOT NULL,error text NOT NULL DEFAULT '',started_at timestamptz NOT NULL DEFAULT now(),finished_at timestamptz,result jsonb,
+ volumes jsonb,added jsonb NOT NULL DEFAULT '[]',removed jsonb NOT NULL DEFAULT '[]');
+CREATE INDEX backup_runs_policy ON backup_runs(policy_id,started_at DESC);`
+
+// New applies the module's schema. Procedures and schedules must exist first.
+func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module) (*Module, error) {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.backuppolicies.schema'))`); err != nil {
+		return nil, err
+	}
+	var applied bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='backuppolicies' AND version=1)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schema+`INSERT INTO module_migrations VALUES('backuppolicies',1);`); err != nil {
+			return nil, err
+		}
+	}
+	return &Module{DB: db, Vault: vault, Jobs: queue}, tx.Commit(ctx)
+}
+
+func (m *Module) now() time.Time {
+	if m.Now != nil {
+		return m.Now()
+	}
+	return time.Now()
+}
+
+func (m *Module) Register(mux *http.ServeMux) {
+	m.Jobs.Handle("backup.run", m.execute)
+	mux.HandleFunc("GET /api/backup-repositories", m.listRepositories)
+	mux.HandleFunc("POST /api/backup-repositories", m.saveRepository)
+	mux.HandleFunc("PUT /api/backup-repositories/{id}", m.saveRepository)
+	mux.HandleFunc("DELETE /api/backup-repositories/{id}", m.removeRepository)
+	mux.HandleFunc("GET /api/backup-policies", m.listPolicies)
+	mux.HandleFunc("POST /api/backup-policies", m.savePolicy)
+	mux.HandleFunc("POST /api/backup-policies/preview", m.preview)
+	mux.HandleFunc("GET /api/backup-policies/{id}", m.getPolicy)
+	mux.HandleFunc("PUT /api/backup-policies/{id}", m.savePolicy)
+	mux.HandleFunc("DELETE /api/backup-policies/{id}", m.removePolicy)
+	mux.HandleFunc("POST /api/backup-policies/{id}/run", m.run)
+}

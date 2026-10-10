@@ -51,6 +51,8 @@ const actions = [
   ["checkout.run", "Run a checkout's saved command", "checkout"],
   ["build.run", "Build an image", "build"],
   ["database.backup", "Back up the Core database", "database"],
+  ["backup.run", "Run a backup policy", "backup-policy"],
+  ["vulnerability.scan", "Scan for vulnerabilities", "environment"],
 ];
 const newStep = (): Step => ({ action: "git.sync", targets: [], tags: [] });
 const newStage = (index: number): Stage => ({
@@ -266,7 +268,9 @@ function Editor({
                                   ? "checkout"
                                   : kind === "build"
                                     ? "build"
-                                    : "Docker environment"}{" "}
+                                    : kind === "backup-policy"
+                                      ? "backup policy"
+                                      : "Docker environment"}{" "}
                             first.
                           </p>
                         )}

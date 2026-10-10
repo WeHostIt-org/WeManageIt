@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { DatabaseBackup, Download, Trash2 } from "lucide-react";
-import { api, message } from "../../lib/api";
+import { api, message, type Environment } from "../../lib/api";
 import {
   Badge,
   Empty,
@@ -10,6 +10,9 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
+import Policies from "./Policies";
+import Repositories from "./Repositories";
+import { size } from "./format";
 
 type Snapshot = {
   name: string;
@@ -36,22 +39,62 @@ type Overview = {
   schedules: Schedule[];
 };
 
-export function size(n: number) {
-  if (n >= 1 << 30) return (n / (1 << 30)).toFixed(1) + " GiB";
-  if (n >= 1 << 20) return (n / (1 << 20)).toFixed(1) + " MiB";
-  if (n >= 1 << 10) return (n / (1 << 10)).toFixed(1) + " KiB";
-  return n + " B";
-}
-
 const triggers: Record<string, string> = {
   manual: "Back up now",
   procedure: "Procedure",
   cli: "CLI",
 };
 
-// Backups lists the snapshots of Core's database kept on Core, takes new
-// ones and explains how to restore them.
-export default function Backups() {
+type Tab = "policies" | "repositories" | "core";
+const tabs: [Tab, string][] = [
+  ["policies", "Server backups"],
+  ["repositories", "Repositories"],
+  ["core", "Core database"],
+];
+
+// Backups has the servers' backup policies, the repositories they save to,
+// and the snapshots of Core's own database.
+export default function Backups({
+  environments,
+}: {
+  environments: Environment[];
+}) {
+  const [tab, setTab] = useState<Tab>("policies");
+  return (
+    <>
+      <SectionTitle
+        eyebrow="KEEP IT SAFE"
+        title="Backups"
+        description="Servers' files, Docker volumes and databases with restic, and snapshots of Core's own database."
+      />
+      <div className="host-tabs" role="tablist">
+        {tabs.map(([id, label]) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={tab === id}
+            className={tab === id ? "active" : ""}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "policies" && (
+        <Policies
+          environments={environments}
+          onRepositories={() => setTab("repositories")}
+        />
+      )}
+      {tab === "repositories" && <Repositories />}
+      {tab === "core" && <CoreDatabase />}
+    </>
+  );
+}
+
+// CoreDatabase lists the snapshots of Core's database kept on Core, takes
+// new ones and explains how to restore them.
+function CoreDatabase() {
   const [data, setData] = useState<Overview | null>(null),
     [retention, setRetention] = useState(14),
     [job, setJob] = useState(""),
@@ -112,26 +155,25 @@ export default function Backups() {
           }}
         />
       )}
-      <SectionTitle
-        eyebrow="KEEP IT SAFE"
-        title="Backups"
-        description="Compressed snapshots of Core's database: every resource, setting, credential and history entry."
-        action={
-          <button
-            className="primary"
-            disabled={busy}
-            onClick={() =>
-              void act(
-                () => api<Job>("/backups", "POST"),
-                (j) => setJob(j.id),
-              )
-            }
-          >
-            <DatabaseBackup size={17} />
-            Back up now
-          </button>
-        }
-      />
+      <div className="toolbar">
+        <span className="muted">
+          Compressed snapshots of Core's database: every resource, setting,
+          credential and history entry.
+        </span>
+        <button
+          className="primary"
+          disabled={busy}
+          onClick={() =>
+            void act(
+              () => api<Job>("/backups", "POST"),
+              (j) => setJob(j.id),
+            )
+          }
+        >
+          <DatabaseBackup size={17} />
+          Back up now
+        </button>
+      </div>
       <ErrorBox error={error} />
       {notice && (
         <div className="success" role="status">

@@ -253,7 +253,13 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 	if err := m.DB.QueryRow(ctx, `SELECT NOT revoked AND last_seen>now()-CASE WHEN mode='async' THEN make_interval(secs => checkin_seconds*2+60) ELSE interval '60 seconds' END FROM agents WHERE id=$1`, id).Scan(&online); err != nil || !online {
 		return nil, errors.New("Server is offline or revoked")
 	}
-	deadline := time.Now().Add(2 * time.Hour)
+	// Backups of large volumes take longer than other operations; the
+	// execution timeout still bounds them.
+	limit := 2 * time.Hour
+	if task.Kind == "backup" || task.Kind == "os-update" {
+		limit = 24 * time.Hour
+	}
+	deadline := time.Now().Add(limit)
 	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 		deadline = d
 	}

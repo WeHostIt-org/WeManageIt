@@ -1,0 +1,55 @@
+package vulnerabilities
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestPrioritize(t *testing.T) {
+	when := time.Date(2026, 10, 9, 0, 0, 0, 0, time.UTC)
+	epss, pct := 0.9, 0.995
+	// Known exploited, likely to be exploited, published and fixable on a
+	// critical server: as urgent as it gets, with every reason shown.
+	score, bucket, factors := prioritize(signals{Severity: "CRITICAL", Score: 9.8, ScoreSource: "trivy 0.74.0", Fixed: "1.2.3", Status: "fixed",
+		KEV: true, KEVAdded: &when, KEVRansomware: "Known", KEVCatalog: &when, EPSS: &epss, Percentile: &pct, EPSSDate: &when,
+		Running: true, Published: true, InUse: true, Where: "shop/web", Criticality: "critical", CriticalityOf: "shop"})
+	if score != 100 || bucket != "P1" {
+		t.Fatalf("score %d %s %+v", score, bucket, factors)
+	}
+	text := ""
+	for _, f := range factors {
+		text += f.Factor + ": " + f.Detail + " [" + f.Source + "]\n"
+	}
+	for _, want := range []string{"CVSS 9.8", "Known to be exploited, listed 2026-10-09, used in ransomware campaigns [CISA Known Exploited Vulnerabilities catalog]",
+		"EPSS 90.0% chance", "higher than 100% of CVEs", "publishing ports: shop/web", "Fixed in 1.2.3", "shop is critical criticality"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("rationale lacks %q:\n%s", want, text)
+		}
+	}
+	// Severity alone, not running anywhere: low.
+	score, bucket, factors = prioritize(signals{Severity: "MEDIUM", Status: "affected"})
+	if bucket != "P4" || score != 8 || factors[1].Points != -10 || !strings.Contains(factors[2].Detail, "No fixed version (affected)") {
+		t.Fatalf("unused medium: %d %s %+v", score, bucket, factors)
+	}
+	// High and running on a server.
+	if _, bucket, _ = prioritize(signals{Severity: "HIGH", Score: 7.5, Fixed: "2", Running: true, InUse: true, Where: "db"}); bucket != "P3" {
+		t.Fatalf("running high: %s", bucket)
+	}
+	// Known exploited and in use is always P1, however low the score.
+	if _, bucket, _ = prioritize(signals{Severity: "LOW", Score: 3.1, KEV: true, Host: true, InUse: true, Where: "db"}); bucket != "P1" {
+		t.Fatalf("exploited low: %s", bucket)
+	}
+	// Low criticality lowers the score.
+	high, _, _ := prioritize(signals{Severity: "HIGH", Score: 8, Running: true, InUse: true, Criticality: "medium"})
+	low, _, f := prioritize(signals{Severity: "HIGH", Score: 8, Running: true, InUse: true, Criticality: "low", CriticalityOf: "lab"})
+	if low >= high || f[len(f)-1].Points >= 0 {
+		t.Fatalf("criticality %d vs %d %+v", low, high, f)
+	}
+	if repository("ghcr.io/team/web:1") != "ghcr.io/team/web" || repository("localhost:5000/app@sha256:abc") != "localhost:5000/app" || repository("redis") != "redis" {
+		t.Fatal("repository")
+	}
+	if upgradeCommand("debian 12.1", []string{"libssl3", "bash"}) != "apt-get update && apt-get install --only-upgrade libssl3 bash" || upgradeCommand("gentoo", []string{"x"}) != "" {
+		t.Fatal("upgrade command")
+	}
+}

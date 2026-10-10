@@ -1579,6 +1579,116 @@ impl Client {
         self.call("DELETE", &crate::path("/api/backups/{name}", &[("name", name)]), &[], None).await
     }
 
+    /// List backup repositories.
+    ///
+    /// restic repositories backup policies save to, with the number of policies using each. Passwords and variable values are never returned; envKeys lists the variables that are set.
+    ///
+    /// `GET /api/backup-repositories` · requires administrator.
+    pub async fn list_backup_repositories(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/backup-repositories", query, None).await
+    }
+
+    /// Add a backup repository.
+    ///
+    /// url is a restic repository: an absolute path on the policy's server, or s3:, sftp:, rest:, rclone:, b2:, azure:, gs: or swift: followed by its address. password encrypts the repository and is required; restic needs it to restore. env holds backend credentials such as AWS_ACCESS_KEY_ID, given only to restic. A repository that does not exist yet is created by the first backup.
+    ///
+    /// `POST /api/backup-repositories` · requires administrator.
+    ///
+    /// Body schema: `BackupRepositoryInput` in the OpenAPI contract.
+    pub async fn add_backup_repository<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/backup-repositories", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a backup repository.
+    ///
+    /// Current version required. An empty password keeps the saved one; a variable sent with an empty value keeps its saved value, and variables left out are removed.
+    ///
+    /// `PUT /api/backup-repositories/{id}` · requires administrator.
+    ///
+    /// Body schema: `BackupRepositoryInput` in the OpenAPI contract.
+    pub async fn update_backup_repository<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/backup-repositories/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a backup repository.
+    ///
+    /// Removes the repository from WeManageIt, not its data. 409 while a policy saves to it.
+    ///
+    /// `DELETE /api/backup-repositories/{id}` · requires administrator.
+    pub async fn delete_backup_repository(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/backup-repositories/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List backup policies.
+    ///
+    /// Policies with their server, sources, hooks, repositories in priority order, schedule, next run (from its Schedule) and last run. Variable values are never returned.
+    ///
+    /// `GET /api/backup-policies` · requires administrator.
+    pub async fn list_backup_policies(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/backup-policies", query, None).await
+    }
+
+    /// Create a backup policy.
+    ///
+    /// environmentId must be a server running the agent with -backups; hooks and command sources also need -backup-commands. Sources: path (absolute paths), volume, volumes (every Docker volume when it runs, except skip) and command (its output saved as filename). excludes are restic patterns. destinations are 1–8 repositories, saved to in order, each independently. env holds variables for hooks and commands, redacted from output. schedule is a five-field cron expression in timezone; it creates a Procedure and Schedule named after the policy.
+    ///
+    /// `POST /api/backup-policies` · requires administrator.
+    ///
+    /// Body schema: `BackupPolicyInput` in the OpenAPI contract.
+    pub async fn create_backup_policy<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/backup-policies", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Preview a backup policy's sources.
+    ///
+    /// Asks the server which sources it can back up now: each path, volume (the volumes source expanded to every volume) and command, protected or skipped with the reason. Runs nothing. 400 with the server's error when it cannot answer.
+    ///
+    /// `POST /api/backup-policies/preview` · requires administrator.
+    ///
+    /// Body schema: `BackupPreviewInput` in the OpenAPI contract.
+    pub async fn preview_backup_policy_s_sources<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/backup-policies/preview", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a backup policy.
+    ///
+    /// The policy and its last 50 runs with their per-destination and per-source results, hooks, and the volumes added or removed since the run before.
+    ///
+    /// `GET /api/backup-policies/{id}` · requires administrator.
+    pub async fn read_backup_policy(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/backup-policies/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update a backup policy.
+    ///
+    /// Current version required. Variables follow the repositories' write-only rules. Changing or clearing schedule updates or removes its Procedure and Schedule; disabling the policy disables its Schedule.
+    ///
+    /// `PUT /api/backup-policies/{id}` · requires administrator.
+    ///
+    /// Body schema: `BackupPolicyInput` in the OpenAPI contract.
+    pub async fn update_backup_policy<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/backup-policies/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a backup policy.
+    ///
+    /// Removes the policy, its run history, Procedure and Schedule. Snapshots stay in the repositories.
+    ///
+    /// `DELETE /api/backup-policies/{id}` · requires administrator.
+    pub async fn delete_backup_policy(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/backup-policies/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Back up now.
+    ///
+    /// Queues a backup.run execution, also for a disabled policy: pre hooks, each source to each repository in order, post hooks. It fails when any source or repository failed, and records the run.
+    ///
+    /// `POST /api/backup-policies/{id}/run` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn back_up_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/backup-policies/{id}/run", &[("id", id)]), &[], None).await
+    }
+
     /// List imports.
     ///
     /// The last 100 scans of Komodo or Portainer, newest first; items counts applied items.
@@ -1661,6 +1771,347 @@ impl Client {
     /// Returns the queued execution; see [`Client::wait_for_job`].
     pub async fn move_workload<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/moves", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Vulnerability overview.
+    ///
+    /// Open findings by severity (not resolved or disputed), uncertain and disputed counts, the scanner and its advisory database (version, update time, next update, source, stale against maxAgeHours), the settings, and every SBOM with its last scan, open findings and where it is used.
+    ///
+    /// `GET /api/vulnerabilities` · requires any role.
+    pub async fn vulnerability_overview(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/vulnerabilities", query, None).await
+    }
+
+    /// Save vulnerability settings.
+    ///
+    /// autoScan scans servers whose images changed (checked every five minutes and after pulls, deployments and builds). scope is containers (images used by containers) or images (every image). maxAgeHours (1–8760) marks results stale when the database is older. autoRefresh downloads the database when it is due; turn it off for offline installations. dbRepository is an optional registry mirror. Current version required.
+    ///
+    /// `PUT /api/vulnerabilities/settings` · requires administrator.
+    ///
+    /// Body schema: `VulnerabilitySettings` in the OpenAPI contract.
+    pub async fn save_vulnerability_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/vulnerabilities/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Scan a server.
+    ///
+    /// Queues a vulnerability.scan execution: an SBOM is made once per image ID and platform (docker save, then Trivy), agent servers with -host-root also send their package databases for a host SBOM, and every SBOM is matched against the advisory database. host=true reports servers without an agent as failures.
+    ///
+    /// `POST /api/vulnerabilities/scan` · requires administrator.
+    ///
+    /// Body schema: `VulnerabilityScanRequest` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn scan_server<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/vulnerabilities/scan", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Refresh the advisory database.
+    ///
+    /// Queues a vulnerability.refresh execution: downloads the database (from dbRepository when set), then matches every stored SBOM again, so new advisories show without scanning servers.
+    ///
+    /// `POST /api/vulnerabilities/refresh` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn refresh_advisory_database(&self) -> Result<Value> {
+        self.call("POST", "/api/vulnerabilities/refresh", &[], None).await
+    }
+
+    /// List findings.
+    ///
+    /// Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM.
+    ///
+    /// `GET /api/vulnerabilities/findings` · requires any role.
+    pub async fn list_findings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/vulnerabilities/findings", query, None).await
+    }
+
+    /// Read a finding.
+    ///
+    /// Adds each scanner's evidence (scanner and adapter version, advisory database, status, fixed version, severity, data source) and the history: detected, changed, resolved, reopened, disputed.
+    ///
+    /// `GET /api/vulnerabilities/findings/{id}` · requires any role.
+    pub async fn read_finding(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/vulnerabilities/findings/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Dispute a finding.
+    ///
+    /// disputed=true with a note marks it disputed (such as a false positive); it keeps its evidence and leaves the open counts. disputed=false withdraws the dispute. Recorded in its history and audited.
+    ///
+    /// `PUT /api/vulnerabilities/findings/{id}/dispute` · requires administrator.
+    ///
+    /// Body schema: `Dispute` in the OpenAPI contract.
+    pub async fn dispute_finding<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/vulnerabilities/findings/{id}/dispute", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import an SBOM.
+    ///
+    /// content is a CycloneDX or SPDX JSON SBOM (up to 32 MiB), kept by its content hash, then scanned in a queued vulnerability.rescan execution.
+    ///
+    /// `POST /api/vulnerabilities/sboms` · requires administrator.
+    ///
+    /// Body schema: `SBOMImport` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn import_s_b_o_m<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/vulnerabilities/sboms", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an SBOM.
+    ///
+    /// The SBOM's identity (image ID and platform, server, or content hash), digests, components, operating system, coverage and notes, where it is used, and its last 50 scans.
+    ///
+    /// `GET /api/vulnerabilities/artifacts/{id}` · requires any role.
+    pub async fn read_s_b_o_m(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/vulnerabilities/artifacts/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Download an SBOM.
+    ///
+    /// format cyclonedx (default for generated SBOMs) or spdx (converted by Trivy); imported SBOMs download in their own format.
+    ///
+    /// `GET /api/vulnerabilities/artifacts/{id}/sbom` · requires any role.
+    pub async fn download_s_b_o_m(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/vulnerabilities/artifacts/{id}/sbom", &[("id", id)]), query, None).await
+    }
+
+    /// Delete an SBOM.
+    ///
+    /// Deletes the SBOM with its findings and history. An image or server still in use gets a new SBOM at its next scan.
+    ///
+    /// `DELETE /api/vulnerabilities/artifacts/{id}` · requires administrator.
+    pub async fn delete_s_b_o_m(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/vulnerabilities/artifacts/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read the vulnerability policy.
+    ///
+    /// Server criticality, remediation targets in days per priority, threat intelligence feeds, whether exceptions need a second approver, and the build and deployment gates.
+    ///
+    /// `GET /api/vulnerabilities/policy` · requires any role.
+    pub async fn read_vulnerability_policy(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/vulnerabilities/policy", query, None).await
+    }
+
+    /// Save the vulnerability policy.
+    ///
+    /// criticality maps environment IDs to low, medium, high or critical (medium when unset). sla gives days to remediate for P1–P4 (1–3650). gate.deployments and gate.builds are off, warn or block; gate.priority blocks findings at or above P1–P4; gate.kev blocks known exploited ones; gate.stale, gate.unsupported and gate.failed (allow, warn or block) handle images whose scan is stale, unsupported or impossible. Recomputes priorities and due dates. Shares the settings version.
+    ///
+    /// `PUT /api/vulnerabilities/policy` · requires administrator.
+    ///
+    /// Body schema: `VulnerabilityPolicy` in the OpenAPI contract.
+    pub async fn save_vulnerability_policy<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/vulnerabilities/policy", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Refresh exploitation data.
+    ///
+    /// Queues a vulnerability.intel execution: downloads the CISA Known Exploited Vulnerabilities catalog and FIRST EPSS scores from the policy's feeds, then recomputes priorities and re-evaluates exceptions. Also runs daily when automatic downloads are on.
+    ///
+    /// `POST /api/vulnerabilities/intel/refresh` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn refresh_exploitation_data(&self) -> Result<Value> {
+        self.call("POST", "/api/vulnerabilities/intel/refresh", &[], None).await
+    }
+
+    /// Update a finding's workflow.
+    ///
+    /// state is new, investigating, fix_pending, mitigated (needs a note describing the mitigation) or verified (only once a scan no longer reports it); accepted comes from an approved risk acceptance. ownerId assigns an active user ('' clears it). dueAt sets a due date; resetDue returns it to the priority's remediation target. Recorded in the finding's history.
+    ///
+    /// `PUT /api/vulnerabilities/findings/{id}/workflow` · requires operator or administrator.
+    ///
+    /// Body schema: `WorkflowUpdate` in the OpenAPI contract.
+    pub async fn update_finding_s_workflow<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/vulnerabilities/findings/{id}/workflow", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List exceptions.
+    ///
+    /// Risk acceptances, suppressions and gate exceptions, pending first, with their scope, justification, requester, decision, expiry, the findings they cover now, what they were approved for (snapshot) and why they need review when covered findings changed.
+    ///
+    /// `GET /api/vulnerabilities/exceptions` · requires any role.
+    pub async fn list_exceptions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/vulnerabilities/exceptions", query, None).await
+    }
+
+    /// Request an exception.
+    ///
+    /// kind accept (risk accepted) or suppress (not applicable) needs an advisory, optionally a package, scoped to all, an environment or an artifact (scopeId). kind gate lets deployments to an environment or of an image (artifact) through the gate. justification up to 2000 characters; expiresAt within a year. Takes effect once an administrator approves it.
+    ///
+    /// `POST /api/vulnerabilities/exceptions` · requires operator or administrator.
+    ///
+    /// Body schema: `ExceptionRequest` in the OpenAPI contract.
+    pub async fn request_exception<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/vulnerabilities/exceptions", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Approve or reject an exception.
+    ///
+    /// Approving records the matching findings' versions, fixed versions, highest severity and exploitation as the exception's snapshot; findings that later differ are no longer covered. With secondApprover in the policy, nobody approves their own request. 400 when no finding matches.
+    ///
+    /// `PUT /api/vulnerabilities/exceptions/{id}/decision` · requires administrator.
+    ///
+    /// Body schema: `ExceptionDecision` in the OpenAPI contract.
+    pub async fn approve_or_reject_exception<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/vulnerabilities/exceptions/{id}/decision", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revoke an exception.
+    ///
+    /// Administrators revoke approved or pending exceptions; operators withdraw their own pending requests. Covered findings become open again.
+    ///
+    /// `DELETE /api/vulnerabilities/exceptions/{id}` · requires operator or administrator.
+    pub async fn revoke_exception(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/vulnerabilities/exceptions/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List gate decisions.
+    ///
+    /// The last decisions (limit 1–500, default 100), newest first: build or deployment, server, subject, execution, passed, warned or blocked, the reasons and the exceptions used. Every decision is also audited.
+    ///
+    /// `GET /api/vulnerabilities/gate` · requires any role.
+    pub async fn list_gate_decisions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/vulnerabilities/gate", query, None).await
+    }
+
+    /// List remediation plans.
+    ///
+    /// Newest first, with their items and review.
+    ///
+    /// `GET /api/vulnerabilities/plans` · requires any role.
+    pub async fn list_remediation_plans(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/vulnerabilities/plans", query, None).await
+    }
+
+    /// Generate a remediation plan.
+    ///
+    /// Groups the open findings matching filter (environment, artifact, priority, severity) into steps: upgrade-packages on servers with a suggested command, use-fixed-image when a newer scanned image of the repository no longer has them, rebuild with a saved build of the repository, rebuild-image, mitigated (recorded mitigations) and no-fix (no fixed version exists). Saved as a draft.
+    ///
+    /// `POST /api/vulnerabilities/plans` · requires operator or administrator.
+    ///
+    /// Body schema: `PlanRequest` in the OpenAPI contract.
+    pub async fn generate_remediation_plan<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/vulnerabilities/plans", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a remediation plan.
+    ///
+    /// `GET /api/vulnerabilities/plans/{id}` · requires any role.
+    pub async fn read_remediation_plan(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/vulnerabilities/plans/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Review a remediation plan.
+    ///
+    /// Marks a draft reviewed, with an optional note.
+    ///
+    /// `PUT /api/vulnerabilities/plans/{id}/review` · requires administrator.
+    ///
+    /// Body schema: `PlanReview` in the OpenAPI contract.
+    pub async fn review_remediation_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/vulnerabilities/plans/{id}/review", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a remediation plan.
+    ///
+    /// `DELETE /api/vulnerabilities/plans/{id}` · requires administrator.
+    pub async fn delete_remediation_plan(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/vulnerabilities/plans/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Run a remediation plan.
+    ///
+    /// Runs a reviewed plan: when now (202 Job; 409 outside the maintenance windows when they are required, unless override gives a reason) or window (200 with the scheduled run, started when the next window opens). Each step needs a recent backup of its servers (backup gate), runs package upgrades through the agent (-os-updates), builds and redeploys, or a Procedure mapped to its step number, then checks the workloads are healthy, rolls images back when they are not, rescans and marks the findings that are gone verified. The first step is a canary; the rest run in batches and stop after the failure limit.
+    ///
+    /// `POST /api/vulnerabilities/plans/{id}/runs` · requires administrator.
+    ///
+    /// Body schema: `RunRequest` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_remediation_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/vulnerabilities/plans/{id}/runs", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List remediation runs.
+    ///
+    /// Newest first; plan filters by plan. Each run lists its steps with before and after evidence, backups, rollback conditions and results.
+    ///
+    /// `GET /api/vulnerabilities/runs` · requires any role.
+    pub async fn list_remediation_runs(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/vulnerabilities/runs", query, None).await
+    }
+
+    /// Read a remediation run.
+    ///
+    /// `GET /api/vulnerabilities/runs/{id}` · requires any role.
+    pub async fn read_remediation_run(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/vulnerabilities/runs/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Cancel a scheduled remediation run.
+    ///
+    /// Only runs still waiting for their window; cancel a running one from its execution.
+    ///
+    /// `DELETE /api/vulnerabilities/runs/{id}` · requires administrator.
+    pub async fn cancel_scheduled_remediation_run(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/vulnerabilities/runs/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List sent reports.
+    ///
+    /// Reports sent to the Alerters, newest first.
+    ///
+    /// `GET /api/vulnerabilities/reports` · requires any role.
+    pub async fn list_sent_reports(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/vulnerabilities/reports", query, None).await
+    }
+
+    /// Read a report.
+    ///
+    /// kind is summary, vulnerabilities, sboms, backups (operators and administrators) or remediation. format json (default), csv (the table) or md. Every report has evidence freshness (advisory database, KEV, EPSS, last scan per server), unresolved risk (open by priority, exploited, overdue, accepted, mitigated with residual risk, suppressed, exceptions expiring) and recovery readiness per server. Limited to the servers the user may see; audited.
+    ///
+    /// `GET /api/vulnerabilities/reports/{kind}` · requires any role.
+    pub async fn read_report(&self, kind: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/vulnerabilities/reports/{kind}", &[("kind", kind)]), query, None).await
+    }
+
+    /// Send a report to the Alerters.
+    ///
+    /// Delivers the report in Markdown as a vulnerability_report alert to the Alerters that select that type. The weekly summary is sent the same way when scheduled.
+    ///
+    /// `POST /api/vulnerabilities/reports/{kind}/send` · requires administrator.
+    pub async fn send_report_to_alerters(&self, kind: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/vulnerabilities/reports/{kind}/send", &[("kind", kind)]), &[], None).await
+    }
+
+    /// List AI drafts.
+    ///
+    /// AI-written drafts, newest first (subject filters), with the evidence each was grounded in and its review.
+    ///
+    /// `GET /api/vulnerabilities/drafts` · requires operator or administrator.
+    pub async fn list_a_i_drafts(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/vulnerabilities/drafts", query, None).await
+    }
+
+    /// Ask for an AI draft.
+    ///
+    /// kind weekly, triage (subject is a finding), update-risk or runbook (subject is a plan). Needs AI turned on with an API key in the policy, and access to every server. The evidence is built from findings, plans, coverage and readiness only, with credentials removed, and sent to the Claude API in a vulnerability.ai execution. Drafts are advice to review; nothing runs from them.
+    ///
+    /// `POST /api/vulnerabilities/drafts` · requires operator or administrator.
+    ///
+    /// Body schema: `DraftRequest` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn ask_for_a_i_draft<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/vulnerabilities/drafts", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Review an AI draft.
+    ///
+    /// approve marks it reviewed; otherwise rejected. Audited.
+    ///
+    /// `PUT /api/vulnerabilities/drafts/{id}/review` · requires administrator.
+    ///
+    /// Body schema: `DraftReview` in the OpenAPI contract.
+    pub async fn review_a_i_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/vulnerabilities/drafts/{id}/review", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// List alerts.

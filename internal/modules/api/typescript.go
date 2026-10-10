@@ -38,8 +38,9 @@ func clientRoutes() []clientRoute {
 	out := []clientRoute{}
 	seen := map[string]int{}
 	for _, r := range catalog {
-		// Downloads are files, not JSON; the CLI has its own command for them.
-		if r.access == "public" || strings.HasPrefix(r.access, "session") || r.status == 101 || r.output == "File" {
+		// Downloads and binary uploads are files, not JSON; they are sent with
+		// curl or the CLI's own commands.
+		if r.access == "public" || strings.HasPrefix(r.access, "session") || r.status == 101 || r.output == "File" || r.input == "DatabaseArchive" || r.input == "IntelFile" {
 			continue
 		}
 		c := clientRoute{name: methodName(r.title), method: r.method, path: r.path, params: []string{}, route: r}

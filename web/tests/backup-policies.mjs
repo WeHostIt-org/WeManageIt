@@ -1,0 +1,355 @@
+import { chromium, expect } from "@playwright/test";
+import { spawn } from "node:child_process";
+import assert from "node:assert/strict";
+
+// Backup policies and repositories on the Backups page. Repositories use the
+// real server; the agent-managed server and the policy answers are fixtures,
+// since backups themselves are covered by Go tests with a real agent and
+// restic.
+const base = process.env.WMI_BASE_URL;
+if (!base) throw new Error("Set WMI_BASE_URL for a disposable test workspace");
+let server;
+let token = process.env.WMI_SETUP_TOKEN;
+if (process.env.WMI_SERVER_EXECUTABLE) {
+  server = spawn(process.env.WMI_SERVER_EXECUTABLE, [], {
+    env: process.env,
+    windowsHide: true,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  token = await new Promise((resolve, reject) => {
+    let output = "";
+    const timeout = setTimeout(
+      () => reject(new Error("Server startup timed out")),
+      30000,
+    );
+    server.on("exit", (code) => {
+      clearTimeout(timeout);
+      reject(new Error(`Server exited ${code}`));
+    });
+    server.stderr.on("data", (data) => {
+      output += data;
+      const match = output.match(
+        /setup token \(required only once\): ([a-f0-9]+)/,
+      );
+      if (match && output.includes("listening")) {
+        clearTimeout(timeout);
+        resolve(match[1]);
+      }
+    });
+  });
+}
+if (!token) throw new Error("Set WMI_SETUP_TOKEN or WMI_SERVER_EXECUTABLE");
+const browser = await chromium.launch({
+  headless: true,
+  ...(process.env.WMI_BROWSER_EXECUTABLE
+    ? { executablePath: process.env.WMI_BROWSER_EXECUTABLE }
+    : {}),
+});
+const context = await browser.newContext({
+  viewport: { width: 1440, height: 1000 },
+});
+const page = await context.newPage();
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+async function request(route, method = "GET", data) {
+  const r = await context.request.fetch(base + "/api" + route, {
+    method,
+    data,
+    headers: { "X-WMI-Request": "1" },
+  });
+  return { status: r.status(), body: await r.json().catch(() => null) };
+}
+const json = (route, body, status = 200) =>
+  route.fulfill({
+    status,
+    contentType: "application/json",
+    body: JSON.stringify(body),
+  });
+try {
+  await page.goto(base);
+  await page.getByLabel("Setup token").fill(token);
+  await page.getByLabel("Username", { exact: true }).fill("backup-admin");
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("browser-backup-password-2026");
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  // An agent-managed server in the environment list.
+  const storage = {
+    id: "22222222-3333-4444-8555-666666666666",
+    name: "storage-01",
+    endpoint: "agent://22222222-3333-4444-8555-666666666666",
+    tags: [],
+    hasTLS: true,
+    kind: "docker",
+  };
+  await page.route(/\/api\/environments$/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const res = await route.fetch();
+    json(route, [...(await res.json()), storage]);
+  });
+  const policies = [];
+  let saved = null;
+  let previewed = null;
+  let ran = false;
+  await page.route(/\/api\/backup-policies(\/.*)?$/, (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    if (path.endsWith("/preview")) {
+      previewed = JSON.parse(req.postData());
+      return json(route, [
+        { source: "files", kind: "path", target: "/srv/app", protected: true },
+        {
+          source: "files",
+          kind: "path",
+          target: "/missing",
+          protected: false,
+          reason: "Not found on this server",
+        },
+        { source: "volumes", kind: "volume", target: "db", protected: true },
+        {
+          source: "volumes",
+          kind: "volume",
+          target: "logs",
+          protected: false,
+          reason: "Left out by the policy",
+        },
+        {
+          source: "database",
+          kind: "command",
+          target: "db.sql",
+          protected: true,
+        },
+      ]);
+    }
+    if (path.endsWith("/run")) {
+      ran = true;
+      return json(
+        route,
+        { id: "33333333-4444-4555-8666-777777777777", state: "pending" },
+        202,
+      );
+    }
+    if (req.method() === "POST") {
+      saved = JSON.parse(req.postData());
+      policies.push({
+        id: "44444444-5555-4666-8777-888888888888",
+        name: saved.name,
+        environmentId: storage.id,
+        server: storage.name,
+        enabled: true,
+        sources: saved.sources,
+        excludes: saved.excludes,
+        hooks: saved.hooks,
+        envKeys: Object.keys(saved.env),
+        destinations: saved.destinations.map((d) => ({
+          ...d,
+          name: "primary",
+        })),
+        schedule: saved.schedule,
+        timezone: saved.timezone,
+        nextRun: "2026-10-11T06:00:00Z",
+        lastRun: {
+          id: "r1",
+          jobId: "",
+          trigger: "manual",
+          status: "partial",
+          error: "1 of the policy's sources were skipped",
+          startedAt: "2026-10-10T06:00:00Z",
+          finishedAt: "2026-10-10T06:01:00Z",
+          added: ["db"],
+          removed: [],
+        },
+        version: 1,
+      });
+      return json(route, { id: policies[0].id, version: 1 });
+    }
+    if (path.endsWith(policies[0]?.id ?? "-")) {
+      return json(route, {
+        ...policies[0],
+        runs: [
+          {
+            ...policies[0].lastRun,
+            result: {
+              destinations: [
+                {
+                  name: "primary",
+                  status: "succeeded",
+                  snapshots: [{ status: "saved", bytesAdded: 2048 }],
+                },
+              ],
+            },
+          },
+        ],
+      });
+    }
+    return json(route, policies);
+  });
+  await page.route(/\/api\/jobs\/33333333-4444-4555-8666-777777777777$/, (r) =>
+    json(r, {
+      id: "33333333-4444-4555-8666-777777777777",
+      kind: "backup.run",
+      resource: "backup-policy:x",
+      label: "Back up nightly",
+      actor: "backup-admin",
+      state: "running",
+      createdAt: new Date().toISOString(),
+      output: "Backing up nightly on storage-01.\n",
+    }),
+  );
+  await page.reload();
+  await page
+    .getByRole("navigation", { name: "Administration", exact: true })
+    .getByRole("button", { name: "Backups" })
+    .click();
+
+  // Without a repository, the policy tab sends you to add one.
+  await expect(
+    page.getByRole("tab", { name: "Server backups" }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("No backup policies yet")).toBeVisible();
+  await page.getByRole("button", { name: "Add a repository" }).click();
+  await expect(page.getByRole("tab", { name: "Repositories" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await page.getByRole("button", { name: "Add repository" }).click();
+  let dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("primary");
+  await dialog.getByLabel("Repository", { exact: true }).fill("/srv/backups");
+  await dialog.getByLabel("Password").fill("repository-password");
+  await dialog.getByRole("button", { name: "Add variable" }).click();
+  await dialog.getByLabel("Variable 1 name").fill("AWS_ACCESS_KEY_ID");
+  await dialog.getByLabel("Variable AWS_ACCESS_KEY_ID value").fill("key-id");
+  await dialog.getByRole("button", { name: "Save repository" }).click();
+  const repositories = page.getByRole("table", { name: "Repositories" });
+  await expect(repositories).toContainText("Password set");
+  await expect(repositories).toContainText("AWS_ACCESS_KEY_ID");
+  // Editing keeps the write-only password and variable.
+  await page.getByRole("button", { name: "Edit primary" }).click();
+  dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Password")).toHaveAttribute(
+    "placeholder",
+    "Saved · leave empty to keep",
+  );
+  await expect(
+    dialog.getByLabel("Variable AWS_ACCESS_KEY_ID value"),
+  ).toHaveValue("");
+  await dialog.getByRole("button", { name: "Save repository" }).click();
+  await expect(dialog).toHaveCount(0);
+  const [repo] = (await request("/backup-repositories")).body;
+  assert.equal(repo.hasPassword, true);
+  assert.deepEqual(repo.envKeys, ["AWS_ACCESS_KEY_ID"]);
+  assert.equal(repo.version, 2);
+
+  // A policy with paths, every volume and a database dump.
+  await page.getByRole("tab", { name: "Server backups" }).click();
+  await page.getByRole("button", { name: "New policy" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name", { exact: true }).fill("nightly");
+  await expect(dialog.getByLabel("Server")).toHaveValue(storage.id);
+  await dialog.getByLabel("Paths").fill("/srv/app\n/missing");
+  await dialog.getByRole("button", { name: "Add source" }).click();
+  await dialog.getByLabel("Source name").nth(1).fill("volumes");
+  await dialog.getByLabel("Kind").nth(1).selectOption("volumes");
+  await dialog.getByLabel("Leave out").fill("logs");
+  await dialog.getByRole("button", { name: "Add source" }).click();
+  await dialog.getByLabel("Source name").nth(2).fill("database");
+  await dialog.getByLabel("Kind").nth(2).selectOption("command");
+  await dialog.getByLabel("Command", { exact: true }).fill("docker");
+  await dialog
+    .getByLabel("Arguments", { exact: true })
+    .fill("exec\npostgres\npg_dumpall");
+  await dialog.getByLabel("Saved as").fill("db.sql");
+  await dialog.getByLabel("Exclude").fill("*.tmp");
+  await dialog.getByRole("button", { name: "Check sources" }).click();
+  const check = dialog.getByLabel("Source check");
+  await expect(check).toContainText("Protected");
+  await expect(check).toContainText("Not found on this server");
+  await expect(check).toContainText("Left out");
+  assert.equal(previewed.environmentId, storage.id);
+  assert.equal(previewed.sources.length, 3);
+  await expect(
+    dialog.getByRole("list", { name: "Repositories" }),
+  ).toContainText("1. primary");
+  await dialog.getByLabel("Cron schedule").fill("0 3 * * *");
+  await dialog.getByLabel("Timezone").fill("UTC");
+  await dialog.getByRole("button", { name: "Add hook" }).click();
+  await dialog.getByLabel("Hook command").fill("docker");
+  await dialog.getByLabel("Hook arguments").fill("pause\napp");
+  await dialog.getByLabel("If it fails").selectOption("continue");
+  await dialog.getByRole("button", { name: "Add variable" }).click();
+  await dialog.getByLabel("Variable 1 name").fill("PGPASSWORD");
+  await dialog.getByLabel("Variable PGPASSWORD value").fill("db-secret");
+  await dialog.getByRole("button", { name: "Save policy" }).click();
+  await expect(dialog).toHaveCount(0);
+  assert.deepEqual(saved.sources, [
+    { name: "files", kind: "path", paths: ["/srv/app", "/missing"] },
+    { name: "volumes", kind: "volumes", skip: ["logs"] },
+    {
+      name: "database",
+      kind: "command",
+      command: "docker",
+      args: ["exec", "postgres", "pg_dumpall"],
+      filename: "db.sql",
+      timeout: 0,
+    },
+  ]);
+  assert.deepEqual(saved.excludes, ["*.tmp"]);
+  assert.deepEqual(saved.destinations, [{ repositoryId: repo.id }]);
+  assert.deepEqual(saved.env, { PGPASSWORD: "db-secret" });
+  assert.equal(saved.schedule, "0 3 * * *");
+  assert.equal(saved.enabled, true);
+  assert.deepEqual(saved.hooks, [
+    {
+      name: "hook-1",
+      phase: "pre",
+      command: "docker",
+      args: ["pause", "app"],
+      timeout: 300,
+      onFailure: "continue",
+    },
+  ]);
+
+  const table = page.getByRole("table", { name: "Backup policies" });
+  await expect(table).toContainText("nightly");
+  await expect(table).toContainText("storage-01");
+  await expect(table).toContainText("every volume except logs");
+  await expect(table).toContainText("0 3 * * *");
+  await expect(table).toContainText("partial");
+  await page.getByRole("button", { name: "History of nightly" }).click();
+  const runs = page.getByRole("table", { name: "Runs" });
+  await expect(runs).toContainText("New volumes: db");
+  await expect(runs).toContainText("primary: succeeded, 2.0 KiB added");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Close dialog" })
+    .click();
+  await page.getByRole("button", { name: "Back up nightly now" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Back up nightly");
+  assert.ok(ran);
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Close dialog" })
+    .click();
+
+  // The Core database tab keeps its snapshots.
+  await page.getByRole("tab", { name: "Core database" }).click();
+  await expect(page.getByRole("button", { name: "Back up now" })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("tab", { name: "Server backups" }).click();
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+    ),
+    "Backups overflows on mobile",
+  );
+  assert.deepEqual(errors, []);
+  console.log(
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, Core database tab and mobile layout.",
+  );
+} finally {
+  await browser.close();
+  server?.kill();
+}

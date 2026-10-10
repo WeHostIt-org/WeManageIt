@@ -82,6 +82,26 @@ Administrator routes under `/api/imports`: read Komodo (API key and secret, or r
 
 Administrator routes under `/api/backups`: list snapshots, retention and backup schedules (`GET`), back up now (`POST`, 202 Job), save retention (`PUT /api/backups/settings`), download (`GET …/{name}/download`, `application/gzip`) and delete. Downloads and deletes are audited. See [BACKUPS.md](BACKUPS.md).
 
+## Vulnerabilities
+
+`GET /api/vulnerabilities` (everyone) returns open counts, the scanner and its advisory database, settings and SBOMs. `GET …/findings` filters findings by `state`, `severity`, `environment`, `artifact`, `fixable` and `q`, and `GET …/findings/{id}` adds evidence and history. `GET …/artifacts/{id}` and `…/artifacts/{id}/sbom?format=cyclonedx|spdx` read and download SBOMs. Administrators scan servers (`POST …/scan`, 202 Job), refresh the database (`POST …/refresh`), upload an offline copy (`POST …/database` with the `db.tar.gz` as the body), import SBOMs (`POST …/sboms`), dispute findings (`PUT …/findings/{id}/dispute`), delete SBOMs and save settings. The Procedure step is `vulnerability.scan` with environment targets. Governance:
+
+- `GET`/`PUT …/policy` reads and saves criticality, remediation targets, feeds and gates.
+- `POST …/intel/refresh` (202 Job) downloads KEV and EPSS; `POST …/intel?feed=kev|epss` uploads them.
+- `PUT …/findings/{id}/workflow` sets the state, owner and due date (operators).
+- `…/exceptions` lists, requests (operators), decides (`PUT …/{id}/decision`) and revokes exceptions.
+- `GET …/gate` lists gate decisions.
+- `…/plans` generates (operators), reads, reviews and deletes remediation plans.
+- `POST …/plans/{id}/runs` runs a reviewed plan (administrators): `when` is `now` (202 Job; 409 outside the maintenance windows unless `override` gives a reason) or `window` (201, scheduled). `procedures` maps step numbers to Procedures. `GET …/runs` (`?plan=`) and `…/runs/{id}` read runs with each step's backup, before and after states, rollback and verified findings; `DELETE …/runs/{id}` cancels a scheduled run.
+- `GET …/reports/{kind}` downloads `summary`, `vulnerabilities`, `sboms`, `backups` (operators) or `remediation` as `format=json|csv|md`. `POST …/reports/{kind}/send` sends one to the Alerters (administrators), and `GET …/reports` lists what was sent.
+- `…/drafts` lists (operators) and requests AI drafts (`kind` weekly, triage, update-risk or runbook with a `subject`; 202 Job); `PUT …/drafts/{id}/review` marks one reviewed or rejected (administrators).
+
+Findings also filter by `priority`, `workflow`, `owner` (an ID, `me` or `none`) and `kev`, with the states `overdue`, `accepted` and `suppressed`. Exceptions take the kind `mitigate` with `mitigation` and `residualRisk`. Users limited to some servers under the policy's `access` see only what is linked to them. See [VULNERABILITIES.md](VULNERABILITIES.md).
+
+## Backup policies
+
+Administrator routes. `/api/backup-repositories` lists, creates, updates (current version; empty password and variable values keep the saved ones) and deletes restic repositories; secrets are never returned. `/api/backup-policies` lists, creates, reads (with the last 50 runs), updates and deletes policies. `POST /api/backup-policies/preview` asks the server which sources it can back up now, and `POST …/{id}/run` queues a `backup.run` execution (202 Job). Procedures use the `backup.run` step with backup-policy targets. See [BACKUP-POLICIES.md](BACKUP-POLICIES.md).
+
 ## Alerts
 
 `GET /api/alerts` (everyone; `state=open|all`, `limit`) lists alerts with their deliveries, and operators resolve them with `POST /api/alerts/{id}/resolve`. Administrators manage Alerters under `/api/alerters`: list, create, update (current version; empty secret fields keep saved values), delete, and `POST …/{id}/test`, which sends at once (502 with the destination's error). See [ALERTS.md](ALERTS.md).

@@ -1,0 +1,244 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { api, message } from "../../lib/api";
+import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import Variables, { envOf, rowsOf, type Row } from "./Variables";
+
+export type Repository = {
+  id: string;
+  name: string;
+  url: string;
+  hasPassword: boolean;
+  envKeys: string[];
+  policies: number;
+  version: number;
+  createdAt: string;
+};
+
+function Editor({
+  repository,
+  onClose,
+  onSaved,
+}: {
+  repository: Repository | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [name, setName] = useState(repository?.name ?? ""),
+    [url, setUrl] = useState(repository?.url ?? ""),
+    [password, setPassword] = useState(""),
+    [rows, setRows] = useState<Row[]>(rowsOf(repository?.envKeys ?? [])),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const body = {
+        name,
+        url,
+        password,
+        env: envOf(rows),
+        version: repository?.version ?? 0,
+      };
+      if (repository)
+        await api(`/backup-repositories/${repository.id}`, "PUT", body);
+      else await api("/backup-repositories", "POST", body);
+      onSaved();
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal
+      title={repository ? "Edit " + repository.name : "Add repository"}
+      onClose={onClose}
+      wide
+    >
+      <form onSubmit={save}>
+        <ErrorBox error={error} />
+        <Field label="Name">
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+          />
+        </Field>
+        <Field
+          label="Repository"
+          hint="Where restic keeps the backups: an absolute path on the policy's server (mounted into the agent's container), or s3:, sftp:, rest:, rclone:, b2:, azure:, gs: or swift: followed by its address. It is created by the first backup."
+        >
+          <input
+            className="mono"
+            value={url}
+            placeholder="s3:https://s3.amazonaws.com/bucket/server-01"
+            onChange={(e) => setUrl(e.target.value)}
+            required
+          />
+        </Field>
+        <Field
+          label="Password"
+          hint="restic encrypts the repository with it on the server. Keep a copy elsewhere: restoring needs it, also without WeManageIt."
+        >
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            placeholder={
+              repository?.hasPassword ? "Saved · leave empty to keep" : ""
+            }
+            onChange={(e) => setPassword(e.target.value)}
+            required={!repository}
+          />
+        </Field>
+        <Variables
+          label="Backend credentials"
+          hint="Environment variables only restic receives, such as AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, B2_ACCOUNT_ID or RESTIC_REST_PASSWORD."
+          rows={rows}
+          onChange={setRows}
+        />
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" disabled={busy}>
+            Save repository
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+// Repositories lists the restic repositories policies save to.
+export default function Repositories() {
+  const [items, setItems] = useState<Repository[] | null>(null),
+    [editing, setEditing] = useState<Repository | null | undefined>(undefined),
+    [remove, setRemove] = useState<Repository | null>(null),
+    [error, setError] = useState("");
+  async function load() {
+    try {
+      setItems(await api<Repository[]>("/backup-repositories"));
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+  return (
+    <>
+      <div className="toolbar">
+        <span className="muted">
+          Encrypted restic repositories. Several policies can share one.
+        </span>
+        <button className="primary" onClick={() => setEditing(null)}>
+          <Plus size={17} />
+          Add repository
+        </button>
+      </div>
+      <ErrorBox error={error} />
+      {items?.length === 0 && (
+        <Empty title="No repositories yet">
+          Add a repository for backup policies to save to: a directory on the
+          server, S3-compatible storage, SFTP, a REST server or rclone.
+        </Empty>
+      )}
+      {items && items.length > 0 && (
+        <div className="table-wrap">
+          <table aria-label="Repositories">
+            <thead>
+              <tr>
+                <th>NAME</th>
+                <th>REPOSITORY</th>
+                <th>POLICIES</th>
+                <th>CREDENTIALS</th>
+                <th>ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    <strong>{r.name}</strong>
+                  </td>
+                  <td className="mono">{r.url}</td>
+                  <td>{r.policies}</td>
+                  <td>
+                    <Badge tone={r.hasPassword ? "good" : "warn"}>
+                      {r.hasPassword ? "Password set" : "No password"}
+                    </Badge>
+                    {r.envKeys.length > 0 && (
+                      <small className="mono">{r.envKeys.join(", ")}</small>
+                    )}
+                  </td>
+                  <td>
+                    <div className="button-row">
+                      <button
+                        className="icon-button"
+                        aria-label={"Edit " + r.name}
+                        title="Edit"
+                        onClick={() => setEditing(r)}
+                      >
+                        <Pencil size={16} />
+                      </button>
+                      <button
+                        className="icon-button destructive"
+                        aria-label={"Delete " + r.name}
+                        title="Delete"
+                        onClick={() => setRemove(r)}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {editing !== undefined && (
+        <Editor
+          repository={editing}
+          onClose={() => setEditing(undefined)}
+          onSaved={() => {
+            setEditing(undefined);
+            void load();
+          }}
+        />
+      )}
+      {remove && (
+        <Modal title="Delete repository?" onClose={() => setRemove(null)}>
+          <p>
+            <strong>{remove.name}</strong> is removed from WeManageIt. Its
+            backups stay where they are and can still be restored with restic
+            and the repository password.
+          </p>
+          <div className="form-actions">
+            <button onClick={() => setRemove(null)}>Cancel</button>
+            <button
+              className="danger"
+              onClick={() =>
+                void api(`/backup-repositories/${remove.id}`, "DELETE")
+                  .then(() => {
+                    setRemove(null);
+                    void load();
+                  })
+                  .catch((e) => {
+                    setRemove(null);
+                    setError(message(e));
+                  })
+              }
+            >
+              Delete repository
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}

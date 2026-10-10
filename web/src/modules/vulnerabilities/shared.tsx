@@ -1,0 +1,451 @@
+import { Badge } from "../../components/ui";
+
+export type DB = {
+  version: string;
+  updatedAt: string | null;
+  nextUpdate: string | null;
+  downloadedAt: string | null;
+  source: string;
+};
+export type Resource = {
+  environmentId: string;
+  environment: string;
+  kind: "container" | "image" | "host";
+  name: string;
+  reference: string;
+};
+export type Scan = {
+  id: string;
+  jobId: string;
+  scannerVersion: string;
+  db: DB | null;
+  status: string;
+  error: string;
+  findings: number;
+  new: number;
+  resolved: number;
+  at: string;
+};
+export type Artifact = {
+  id: string;
+  kind: "image" | "host" | "sbom";
+  identity: string;
+  platform: string;
+  name: string;
+  digests: string[];
+  format: string;
+  generator: string;
+  components: number;
+  os: string;
+  coverage: string;
+  notes: string[];
+  ecosystems: string[];
+  lastScan: Scan | null;
+  open: Record<string, number>;
+  resources: Resource[];
+};
+export type Settings = {
+  autoScan: boolean;
+  scope: "containers" | "images";
+  maxAgeHours: number;
+  autoRefresh: boolean;
+  dbRepository: string;
+  version: number;
+};
+export type Overview = {
+  settings: Settings;
+  database: {
+    scanner: string;
+    adapter: string;
+    installed: boolean;
+    version: string;
+    error?: string;
+    db: DB | null;
+    stale: boolean;
+    origin: string;
+    refreshedAt: string | null;
+    refreshError?: string;
+  };
+  policy: Policy;
+  intel: Intel;
+  open: Record<string, number>;
+  buckets: Record<string, number>;
+  uncertain: number;
+  disputed: number;
+  exploited: number;
+  overdue: number;
+  accepted: number;
+  suppressed: number;
+  mitigated: number;
+  pendingExceptions: number;
+  coverage: Coverage[];
+  people: Person[];
+  artifacts: Artifact[];
+};
+export type Finding = {
+  id: string;
+  advisory: string;
+  aliases: string[];
+  package: string;
+  ecosystem: string;
+  purl: string;
+  installed: string;
+  fixed: string;
+  status: string;
+  severity: string;
+  score: number;
+  title: string;
+  url: string;
+  source: string;
+  sourceUrl: string;
+  scanners: string[];
+  uncertain: string;
+  disputed: boolean;
+  disputeNote: string;
+  firstSeen: string;
+  lastSeen: string;
+  resolvedAt: string | null;
+  artifact: {
+    id: string;
+    kind: string;
+    name: string;
+    platform: string;
+    os: string;
+  };
+  resources: Resource[];
+  priority: number;
+  bucket: string;
+  rationale: Factor[];
+  kev: boolean;
+  epss: number | null;
+  workflow: string;
+  workflowNote: string;
+  owner: { id: string; username: string };
+  dueAt: string | null;
+  overdue: boolean;
+  exception: {
+    id: string;
+    kind: "accept" | "suppress" | "mitigate";
+    expiresAt: string;
+    justification: string;
+    approvedBy: string;
+  } | null;
+};
+export type FindingDetail = Finding & {
+  evidence: Record<
+    string,
+    {
+      version: string;
+      adapter: string;
+      db: DB | null;
+      status: string;
+      fixed: string;
+      severity: string;
+      source: string;
+      seenAt: string;
+    }
+  >;
+  events: { at: string; kind: string; detail: string; actor: string }[];
+};
+
+export const severities = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"];
+export const severityTone: Record<string, string> = {
+  CRITICAL: "bad",
+  HIGH: "bad",
+  MEDIUM: "warn",
+  LOW: "neutral",
+  UNKNOWN: "neutral",
+};
+export const coverage: Record<string, [string, string]> = {
+  supported: ["Checked", "good"],
+  eosl: ["End of support", "warn"],
+  unsupported: ["Not checked", "warn"],
+  pending: ["Not scanned yet", "neutral"],
+};
+export const scanStatus: Record<string, [string, string]> = {
+  supported: ["Scanned", "good"],
+  eosl: ["Scanned · end of support", "warn"],
+  unsupported: ["Unsupported", "warn"],
+  stale: ["Stale advisory data", "warn"],
+  error: ["Error", "bad"],
+};
+export const kinds = { image: "Image", host: "Server", sbom: "Imported" };
+export const date = (s: string | null | undefined) =>
+  s ? new Date(s).toLocaleString() : "—";
+export const short = (id: string) => id.replace(/^sha256:/, "").slice(0, 12);
+
+export function Resources({ items }: { items: Resource[] }) {
+  if (!items.length) return <small className="muted">Not in use</small>;
+  return (
+    <>
+      {items.slice(0, 3).map((r) => (
+        <small key={r.environmentId + r.kind + r.name}>
+          {r.environment} · {r.kind === "host" ? "server packages" : r.name}
+        </small>
+      ))}
+      {items.length > 3 && (
+        <small className="muted">and {items.length - 3} more</small>
+      )}
+    </>
+  );
+}
+
+export function Counts({ open }: { open: Record<string, number> }) {
+  const shown = severities.filter((s) => open[s]);
+  if (!shown.length) return <Badge tone="good">None open</Badge>;
+  return (
+    <span className="severity-counts">
+      {shown.map((s) => (
+        <Badge key={s} tone={severityTone[s]}>
+          {open[s]} {s.toLowerCase()}
+        </Badge>
+      ))}
+    </span>
+  );
+}
+
+export type Factor = {
+  factor: string;
+  detail: string;
+  points: number;
+  source: string;
+  asOf: string | null;
+};
+export type Gate = {
+  deployments: "off" | "warn" | "block";
+  builds: "off" | "warn" | "block";
+  priority: string;
+  kev: boolean;
+  stale: "allow" | "warn" | "block";
+  unsupported: "allow" | "warn" | "block";
+  failed: "allow" | "warn" | "block";
+};
+export type Policy = {
+  criticality: Record<string, string>;
+  sla: Record<string, number>;
+  kevUrl: string;
+  epssUrl: string;
+  secondApprover: boolean;
+  gate: Gate;
+  windows: Window[];
+  remediation: {
+    backupMaxAgeHours: number;
+    backupFirst: boolean;
+    batchSize: number;
+    failureLimit: number;
+    healthSeconds: number;
+    requireWindow: boolean;
+  };
+  reports: { weekly: boolean; day: number; hour: number; timezone: string };
+  ai: {
+    enabled: boolean;
+    model: string;
+    baseUrl: string;
+    weekly: boolean;
+    hasKey: boolean;
+    apiKey?: string;
+    clearKey?: boolean;
+  };
+  access: Record<string, string[]>;
+  retention: {
+    resolvedDays: number;
+    scanDays: number;
+    decisionDays: number;
+    runDays: number;
+    draftDays: number;
+    backupRunDays: number;
+    reportDays: number;
+  };
+  version: number;
+};
+export type Window = {
+  name: string;
+  days: number[];
+  start: string;
+  end: string;
+  timezone: string;
+};
+export type Intel = {
+  kevVersion: string;
+  kevReleased: string | null;
+  kevFetched: string | null;
+  kevCount: number;
+  epssModel: string;
+  epssDate: string | null;
+  epssFetched: string | null;
+  epssCount: number;
+  origin: string;
+  error?: string;
+};
+export type Coverage = {
+  environmentId: string;
+  environment: string;
+  agent: boolean;
+  scannedAt: string | null;
+  scope: string;
+  images: number;
+  sboms: number;
+  failed: number;
+  host: string;
+  hostError: string;
+  unsupported: number;
+  stale: number;
+};
+export type Person = { id: string; username: string };
+export type Exception = {
+  id: string;
+  kind: "accept" | "suppress" | "gate" | "mitigate";
+  mitigation: string;
+  residualRisk: string;
+  advisory: string;
+  package: string;
+  scope: "all" | "environment" | "artifact";
+  scopeId: string;
+  scopeName: string;
+  justification: string;
+  requester: string;
+  requestedAt: string;
+  status: "pending" | "approved" | "rejected" | "revoked" | "expired";
+  decidedBy: string;
+  decidedAt: string | null;
+  decisionNote: string;
+  expiresAt: string;
+  snapshot: {
+    severity: string;
+    kev: boolean;
+    installed: string[];
+    fixed: string[];
+  };
+  review: string;
+  findings: number;
+};
+export type GateDecision = {
+  id: string;
+  at: string;
+  kind: "build" | "deployment";
+  environment: string;
+  subject: string;
+  jobId: string;
+  outcome: "passed" | "warned" | "blocked";
+  reasons: string[];
+  exceptions: string[];
+};
+export type PlanItem = {
+  action: string;
+  artifactId: string;
+  kind: string;
+  target: string;
+  detail: string;
+  command?: string;
+  buildId?: string;
+  buildName?: string;
+  fixedArtifactId?: string;
+  fixedImage?: string;
+  findings: {
+    id: string;
+    advisory: string;
+    package: string;
+    installed: string;
+    fixed: string;
+    status: string;
+    bucket: string;
+    kev: boolean;
+  }[];
+};
+export type Plan = {
+  id: string;
+  name: string;
+  status: "draft" | "reviewed";
+  filter: {
+    environment: string;
+    artifact: string;
+    priority: string[];
+    severity: string[];
+  };
+  items: PlanItem[];
+  createdBy: string;
+  createdAt: string;
+  reviewedBy: string;
+  reviewedAt: string | null;
+  reviewNote: string;
+};
+
+export const buckets = ["P1", "P2", "P3", "P4"];
+export const bucketTone: Record<string, string> = {
+  P1: "bad",
+  P2: "warn",
+  P3: "neutral",
+  P4: "neutral",
+};
+export const workflows: Record<string, string> = {
+  new: "New",
+  investigating: "Investigating",
+  fix_pending: "Fix pending",
+  mitigated: "Mitigated",
+  accepted: "Risk accepted",
+  verified: "Verified",
+};
+export const day = (s: string | null | undefined) =>
+  s ? new Date(s).toLocaleDateString() : "—";
+
+export function PriorityBadge({ f }: { f: Finding }) {
+  return (
+    <span className="severity-counts">
+      <Badge tone={bucketTone[f.bucket]}>{f.bucket}</Badge>
+      {f.kev && <Badge tone="bad">Exploited</Badge>}
+    </span>
+  );
+}
+
+export type RunStep = {
+  index: number;
+  action: string;
+  target: string;
+  environment: string;
+  status: string;
+  detail: string;
+  backup?: { policy: string; runId: string; finishedAt: string; ran: boolean };
+  before: { name: string; imageId: string; health: string; running: boolean }[];
+  after: { name: string; imageId: string; health: string; running: boolean }[];
+  resolved: string[];
+  remaining: string[];
+  rollback: { condition: string; attempted: boolean; result: string };
+  batch: number;
+};
+export type Run = {
+  id: string;
+  planId: string;
+  plan: string;
+  jobId: string;
+  status: string;
+  requestedBy: string;
+  override: string;
+  scheduledFor: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  steps: RunStep[];
+  createdAt: string;
+};
+export type Draft = {
+  id: string;
+  kind: string;
+  subject: string;
+  title: string;
+  content: string;
+  model: string;
+  status: string;
+  error: string;
+  createdBy: string;
+  createdAt: string;
+  reviewedBy: string;
+  reviewedAt: string | null;
+  note: string;
+};
+export type ReportDelivery = {
+  id: string;
+  kind: string;
+  channel: string;
+  actor: string;
+  at: string;
+  summary: string;
+};

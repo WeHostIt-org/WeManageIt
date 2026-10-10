@@ -102,3 +102,56 @@ func (m *Module) Upload(ctx context.Context, id, method, path, contentType, file
 	headers.Set("Content-Type", contentType)
 	return m.stream(ctx, id, agentprotocol.Task{Kind: "docker", Method: method, Path: path, Header: headers, Artifact: true})
 }
+
+// Backup runs a backup task on an agent. For resolve, out receives the JSON
+// list of sources; for run, the output and the result line.
+func (m *Module) Backup(ctx context.Context, id, action string, spec agentprotocol.Backup, out io.Writer) error {
+	body, err := json.Marshal(spec)
+	if err != nil {
+		return err
+	}
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: "backup", Action: action, Body: body})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return errors.New("This server's agent predates backups. Upgrade the agent and start it with -backups")
+		}
+		return err
+	}
+	defer response.Body.Close()
+	_, err = io.Copy(out, response.Body)
+	return err
+}
+
+// Packages streams a tar archive of a server's package databases, for its
+// host inventory. The agent needs -host-root.
+func (m *Module) Packages(ctx context.Context, id string, out io.Writer) error {
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: "packages"})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return errors.New("This server's agent predates host inventories; upgrade it")
+		}
+		return err
+	}
+	defer response.Body.Close()
+	_, err = io.Copy(out, response.Body)
+	return err
+}
+
+// OSUpdate upgrades packages on a server through its agent (-host-root and
+// -os-updates).
+func (m *Module) OSUpdate(ctx context.Context, id, family string, packages []string, out io.Writer) error {
+	body, err := json.Marshal(agentprotocol.OSUpdate{Family: family, Packages: packages})
+	if err != nil {
+		return err
+	}
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: "os-update", Body: body})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return errors.New("This server's agent predates package upgrades; upgrade it and start it with -os-updates")
+		}
+		return err
+	}
+	defer response.Body.Close()
+	_, err = io.Copy(out, response.Body)
+	return err
+}

@@ -32,7 +32,9 @@
     "test:volumes": "node tests/volumes.mjs",
     "test:operations": "node tests/operations.mjs",
     "test:imports": "node tests/imports.mjs",
-    "test:moves": "node tests/moves.mjs"
+    "test:moves": "node tests/moves.mjs",
+    "test:backup-policies": "node tests/backup-policies.mjs",
+    "test:vulnerabilities": "node tests/vulnerabilities.mjs"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",
