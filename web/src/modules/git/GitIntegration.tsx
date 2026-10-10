@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { GitBranch, Plus, RefreshCw } from "lucide-react";
+import MoveDialog from "../moves/MoveDialog";
 import { api, message, type Environment, type Resource } from "../../lib/api";
 import {
   Details,
@@ -378,6 +379,7 @@ export default function GitIntegration({
     [account, setAccount] = useState<Account | "new" | null>(null),
     [repo, setRepo] = useState<Repo | "new" | null>(null),
     [job, setJob] = useState(""),
+    [moving, setMoving] = useState<Repo | null>(null),
     [busy, setBusy] = useState(false),
     [confirm, setConfirm] = useState<{
       kind: string;
@@ -579,6 +581,11 @@ export default function GitIntegration({
                     Deploy
                   </button>
                 )}
+                {r.environmentId && (
+                  <button disabled={busy} onClick={() => setMoving(r)}>
+                    Move
+                  </button>
+                )}
                 <button onClick={() => setRepo(r)}>Edit</button>
                 <button onClick={() => snapshot(r)}>Snapshot</button>
                 {r.webhook && (
@@ -665,6 +672,19 @@ export default function GitIntegration({
           onSaved={() => {
             setRepo(null);
             void load();
+          }}
+        />
+      )}
+      {moving && (
+        <MoveDialog
+          target={{ kind: "git", id: moving.id }}
+          name={moving.name}
+          sourceId={moving.environmentId}
+          environments={environments}
+          onClose={() => setMoving(null)}
+          onQueued={(id) => {
+            setMoving(null);
+            setJob(id);
           }}
         />
       )}

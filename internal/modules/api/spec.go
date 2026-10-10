@@ -23,6 +23,7 @@ import (
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/kubernetes"
 	"wemanageit/internal/modules/monitoring"
+	"wemanageit/internal/modules/moves"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/registries"
 	"wemanageit/internal/modules/resources"
@@ -374,7 +375,7 @@ func Specification() schema {
 					case strings.Contains(r.path, "/checkouts/"):
 						ps["enum"] = []string{"pull", "run", "remove"}
 					case strings.Contains(r.path, "/stacks/"):
-						ps["enum"] = []string{"validate", "deploy", "start", "stop", "down"}
+						ps["enum"] = []string{"validate", "deploy", "create", "start", "stop", "down"}
 					default:
 						ps["enum"] = []string{"sync", "deploy"}
 					}

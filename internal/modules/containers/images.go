@@ -111,3 +111,14 @@ func (m *Module) executePull(ctx context.Context, raw json.RawMessage, output io
 	}
 	return nil
 }
+
+// Pull pulls an image onto an environment with the credentials of a
+// matching registry, inside the caller's execution.
+func (m *Module) Pull(ctx context.Context, environmentID, image string, out io.Writer) error {
+	env, tls, err := m.Environments.Get(ctx, environmentID)
+	if err != nil {
+		return errors.New("Environment unavailable")
+	}
+	raw, _ := json.Marshal(imageExecution{image, env, tls})
+	return m.executePull(ctx, raw, out)
+}

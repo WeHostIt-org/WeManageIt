@@ -1,5 +1,6 @@
 import { JobDialog, type Job } from "../jobs/Executions";
 import LogViewer from "../containers/LogViewer";
+import MoveDialog from "../moves/MoveDialog";
 import { useEffect, useState } from "react";
 import {
   Plus,
@@ -12,6 +13,7 @@ import {
   SquareTerminal,
   Search,
   ScrollText,
+  ArrowRightLeft,
 } from "lucide-react";
 import {
   api,
@@ -84,6 +86,7 @@ export default function Stacks({
     [projects, setProjects] = useState<Project[]>([]),
     [projectError, setProjectError] = useState("");
   const [logService, setLogService] = useState<string | null>(null);
+  const [moving, setMoving] = useState(false);
   const [services, setServices] = useState<Service[]>([]),
     [health, setHealth] = useState("unknown"),
     [serviceError, setServiceError] = useState(""),
@@ -274,7 +277,28 @@ export default function Stacks({
   }
   return (
     <>
-      {jobId && <JobDialog id={jobId} onClose={() => setJobId("")} />}
+      {jobId && (
+        <JobDialog
+          id={jobId}
+          onClose={() => {
+            setJobId("");
+            void load();
+          }}
+        />
+      )}
+      {moving && selected && (
+        <MoveDialog
+          target={{ kind: "stack", id: selected }}
+          name={stacks.find((x) => x.id === selected)?.name ?? "stack"}
+          sourceId={stacks.find((x) => x.id === selected)?.environmentId ?? ""}
+          environments={environments}
+          onClose={() => setMoving(false)}
+          onQueued={(id) => {
+            setMoving(false);
+            setJobId(id);
+          }}
+        />
+      )}
       {logService !== null && selected && (
         <LogViewer
           title={
@@ -547,6 +571,14 @@ export default function Stacks({
                 onClick={() => setConfirm("down")}
               >
                 Tear down
+              </button>
+              <button
+                title="Move to another server with its data"
+                disabled={busy || !selected || dirty}
+                onClick={() => setMoving(true)}
+              >
+                <ArrowRightLeft size={16} />
+                Move
               </button>
               <button
                 title="Forget saved definition"

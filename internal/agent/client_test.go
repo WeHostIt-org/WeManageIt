@@ -84,8 +84,13 @@ func TestOutboundAgentEngineAndIdentityPersistence(t *testing.T) {
 	}
 	client.http = server.Client()
 	client.http.Timeout = 30 * time.Second
+	var uploaded []byte
 	client.docker = &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
 		body := `[{"Id":"remote-container"}]`
+		if r.Method == "PUT" {
+			uploaded, _ = io.ReadAll(r.Body)
+			body = `{}`
+		}
 		if r.URL.Path == "/version" {
 			body = `{"ApiVersion":"1.47"}`
 		}
@@ -175,6 +180,21 @@ func TestOutboundAgentEngineAndIdentityPersistence(t *testing.T) {
 	err = core.ComposeV2(ctx, client.identity.ID, "validate", "app", "", []byte(`{"configuration":{"source":"host","hostFiles":["relative.yaml"]}}`), &composeOutput)
 	if err == nil || !strings.Contains(err.Error(), "absolute Linux paths") {
 		t.Fatalf("Compose v2 did not reach agent validation: %v", err)
+	}
+	// Bodies too large for a task, such as volume archives, travel as artifacts.
+	archive := filepath.Join(t.TempDir(), "volume.tar")
+	payload := bytes.Repeat([]byte("volume data "), 400000)
+	if err = os.WriteFile(archive, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	upload, err := core.Upload(ctx, client.identity.ID, "PUT", "/v1.47/containers/abc/archive?path=%2Fdata", "application/x-tar", archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	io.Copy(io.Discard, upload.Body)
+	upload.Body.Close()
+	if upload.StatusCode != 200 || !bytes.Equal(uploaded, payload) {
+		t.Fatalf("upload: %d, %d of %d bytes", upload.StatusCode, len(uploaded), len(payload))
 	}
 	hostCall := func(action, path string) (int, string) {
 		t.Helper()

@@ -405,8 +405,20 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			err = errors.New("Invalid local engine path")
 		}
 		if err == nil {
+			// A request body too large for the task, such as a volume archive,
+			// comes from Core as the task's artifact.
+			var body io.Reader = bytes.NewReader(task.Body)
+			if task.Artifact {
+				var artifact io.ReadCloser
+				if artifact, err = c.download(ctx, task.ID); err == nil {
+					defer artifact.Close()
+					body = artifact
+				}
+			}
 			var req *http.Request
-			req, err = http.NewRequestWithContext(ctx, task.Method, "http://docker"+task.Path, bytes.NewReader(task.Body))
+			if err == nil {
+				req, err = http.NewRequestWithContext(ctx, task.Method, "http://docker"+task.Path, body)
+			}
 			if err == nil {
 				req.Header.Set("Content-Type", task.Header.Get("Content-Type"))
 				// Registry credentials for pulls, resolved by Core for this request only.

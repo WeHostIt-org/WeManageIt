@@ -37,7 +37,7 @@ type Stack struct {
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
-	for _, action := range []string{"validate", "deploy", "start", "stop", "down"} {
+	for _, action := range []string{"validate", "deploy", "create", "start", "stop", "down"} {
 		m.Jobs.Handle("compose."+action, m.execute)
 	}
 	mux.HandleFunc("GET /api/stacks", m.list)

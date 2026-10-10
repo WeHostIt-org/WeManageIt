@@ -1,5 +1,6 @@
 import ContainerEditor, { type Definition } from "./ContainerEditor";
 import LogViewer from "./LogViewer";
+import MoveDialog from "../moves/MoveDialog";
 import { every } from "../environments/Environments";
 import { JobDialog, type Job } from "../jobs/Executions";
 import { useEffect, useState, type FormEvent } from "react";
@@ -17,6 +18,7 @@ import {
   SquareTerminal,
   Terminal,
   Eye,
+  ArrowRightLeft,
 } from "lucide-react";
 import {
   api,
@@ -85,6 +87,7 @@ export default function Containers({
     } | null>(null),
     [logs, setLogs] = useState<Container | null>(null),
     [command, setCommand] = useState<Container | null>(null),
+    [moving, setMoving] = useState<Container | null>(null),
     [run, setRun] = useState({
       command: "",
       shell: true,
@@ -491,6 +494,19 @@ export default function Containers({
                             <Code2 size={16} />
                           </button>
                         )}
+                        {admin &&
+                          !c.Labels?.["com.docker.compose.project"] &&
+                          environments.filter((e) => e.kind !== "kubernetes")
+                            .length > 1 && (
+                            <button
+                              className="icon-button"
+                              title="Move to another server"
+                              aria-label={"Move " + nameOf(c)}
+                              onClick={() => setMoving(c)}
+                            >
+                              <ArrowRightLeft size={16} />
+                            </button>
+                          )}
                         {admin && (
                           <button onClick={() => edit(c)}>
                             Edit / redeploy
@@ -588,6 +604,23 @@ export default function Containers({
           )}
           <pre className="log-output">{inspect.text}</pre>
         </Modal>
+      )}
+      {moving && (
+        <MoveDialog
+          target={{
+            kind: "container",
+            environmentId: selected,
+            container: nameOf(moving),
+          }}
+          name={nameOf(moving)}
+          sourceId={selected}
+          environments={environments}
+          onClose={() => setMoving(null)}
+          onQueued={(id) => {
+            setMoving(null);
+            setJobId(id);
+          }}
+        />
       )}
       {logs && (
         <LogViewer

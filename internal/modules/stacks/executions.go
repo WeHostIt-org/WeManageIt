@@ -47,6 +47,10 @@ func composeArgs(action string) ([]string, error) {
 		return []string{"config", "--quiet"}, nil
 	case "deploy":
 		return []string{"up", "-d", "--remove-orphans"}, nil
+	case "create":
+		// Containers, networks and volumes without starting anything, so data
+		// can be copied in first (moves).
+		return []string{"up", "--no-start"}, nil
 	case "start", "stop":
 		return []string{action}, nil
 	case "down":
