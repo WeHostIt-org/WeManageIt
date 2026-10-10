@@ -236,7 +236,7 @@ The review retires 196 duplicate IDs and removes the repeated RS-LIVE checkbox w
 | WMI-0669 | WMI-0670, WMI-0671 | Same capability; track it once at the canonical item. |
 | WMI-0673 | README.md#start-with-docker | Server and agent container deployment already exists. |
 | WMI-0674 | WMI-1046 | Consolidate proposed commercial onboarding/support in one source-context entry, without imposing feature paywalls. |
-| WMI-0677 | README.md | MIT open-source self-hosting already exists; upstream edition names are source context. |
+| WMI-0677 | README.md | Self-hosting under the project's license (now AGPL-3.0) already exists; upstream edition names are source context. |
 | WMI-0683 | WMI-0303 | Global resource search already exists; content search remains WMI-0685. |
 | WMI-0704 | ACTIONS.md | Deno fetch already supports HTTP/REST and GraphQL requests. |
 | WMI-0706 | WMI-0179 | The browser script editor already exists; additional language runtimes are separate. |
@@ -273,7 +273,7 @@ The review retires 196 duplicate IDs and removes the repeated RS-LIVE checkbox w
 | WMI-1030 | WMI-0670 | Same capability; track it once at the canonical item. |
 | WMI-1033 | JE-001 | PostgreSQL-backed platform/queue persistence is implemented. |
 | WMI-1040 | WMI-0287 | Same capability; track it once at the canonical item. |
-| WMI-1045 | README.md | MIT open-source self-hosting already exists; upstream edition names are source context. |
+| WMI-1045 | README.md | Self-hosting under the project's license (now AGPL-3.0) already exists; upstream edition names are source context. |
 | WMI-1047 | WMI-1046 | Consolidate proposed commercial onboarding/support in one source-context entry, without imposing feature paywalls. |
 
 ## Validation performed

@@ -1,6 +1,6 @@
 # WeManageIt
 
-**Infrastructure, together.** An MIT-licensed, self-hosted container management platform built with Go, React/TypeScript, and PostgreSQL.
+**Infrastructure, together.** An AGPL-3.0-licensed, self-hosted container management platform built with Go, React/TypeScript, and PostgreSQL.
 
 This repository is the first Docker/Compose milestone, not full Komodo or Portainer parity. The original requirements and an explicit coverage checklist live in [docs](docs/). There are no paid feature tiers.
 
@@ -75,7 +75,7 @@ GitLab CI publishes versioned server and agent images (`<registry>/<project>/ser
 - Resource syncs (declarative configuration / GitOps): repositories, Compose stacks and container deployments defined in TOML in Git, a reviewed plan with per-resource diffs, ordered cross-server apply using `after`, source repositories synced before dependent stacks, deploy-on-change, ownership and optional pruning, TOML export and a JSON Schema for editors. See [Resource syncs](docs/GITOPS.md).
 - Workspace name, refresh interval, and container-removal setting in the UI.
 - Activity history for successful configuration changes and recorded engine/Compose operations.
-- Docker deployment, MIT license, modular feature directories, GitLab CI.
+- Docker deployment, AGPL-3.0 license, modular feature directories, GitLab CI.
 
 ## Deliberate first-release boundaries
 
@@ -155,6 +155,8 @@ This directory is a standalone Git repository. Move the entire directory, includ
 
 ## License
 
-MIT. Original implementation; no Komodo or Portainer source was copied. Third-party dependencies retain their own licenses.
+Copyright (c) 2026 WeManageIt contributors. Licensed under the GNU Affero General Public License, version 3 only (`AGPL-3.0-only`); see [LICENSE](LICENSE). If you run a modified version for users over a network, the AGPL requires offering those users its source code.
+
+Original implementation; no Komodo or Portainer source was copied. Third-party dependencies, the bundled font and the scanners in the images retain their own licenses.
 
 Shared variables and secrets are managed centrally under **Shared configuration** and reused in container environments, Compose and host-file builds. See [shared configuration documentation](docs/SHARED-CONFIGURATION.md).

@@ -168,7 +168,7 @@ export default function Auth({
           </div>
         </div>
         <footer>
-          OPEN SOURCE <span>•</span> MIT LICENSE <span>•</span> BUILT TO BE
+          SELF-HOSTED <span>•</span> AGPL-3.0 LICENSE <span>•</span> BUILT TO BE
           YOURS
         </footer>
       </section>

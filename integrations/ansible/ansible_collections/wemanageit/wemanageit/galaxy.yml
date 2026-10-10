@@ -6,7 +6,7 @@ authors:
   - WeManageIt contributors
 description: Manage WeManageIt environments and Compose stacks, call its API, and install its server agent.
 license:
-  - MIT
+  - AGPL-3.0-only
 tags:
   - docker
   - infrastructure

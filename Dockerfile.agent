@@ -29,7 +29,7 @@ COPY --from=build /out/wemanageit-agent /usr/local/bin/wemanageit-agent
 LABEL org.opencontainers.image.title="WeManageIt agent" \
       org.opencontainers.image.description="WeManageIt agent: connects a Docker host or Kubernetes cluster to WeManageIt Core over outbound HTTPS." \
       org.opencontainers.image.version="$VERSION" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="AGPL-3.0-only"
 # The identity must survive restarts, or the agent needs a new onboarding key.
 VOLUME ["/var/lib/wemanageit-agent"]
 # Runs as root by default to use the Docker socket; the Kubernetes manifest

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright: WeManageIt contributors
-# MIT License
+# GNU Affero General Public License v3.0 only (see https://www.gnu.org/licenses/agpl-3.0.txt)
+# SPDX-License-Identifier: AGPL-3.0-only
 """Shared WeManageIt API client for the wemanageit.wemanageit modules."""
 
 from __future__ import absolute_import, division, print_function
