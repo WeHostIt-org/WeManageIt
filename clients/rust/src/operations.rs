@@ -1579,6 +1579,116 @@ impl Client {
         self.call("DELETE", &crate::path("/api/backups/{name}", &[("name", name)]), &[], None).await
     }
 
+    /// List backup repositories.
+    ///
+    /// restic repositories backup policies save to, with the number of policies using each. Passwords and variable values are never returned; envKeys lists the variables that are set.
+    ///
+    /// `GET /api/backup-repositories` · requires administrator.
+    pub async fn list_backup_repositories(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/backup-repositories", query, None).await
+    }
+
+    /// Add a backup repository.
+    ///
+    /// url is a restic repository: an absolute path on the policy's server, or s3:, sftp:, rest:, rclone:, b2:, azure:, gs: or swift: followed by its address. password encrypts the repository and is required; restic needs it to restore. env holds backend credentials such as AWS_ACCESS_KEY_ID, given only to restic. A repository that does not exist yet is created by the first backup.
+    ///
+    /// `POST /api/backup-repositories` · requires administrator.
+    ///
+    /// Body schema: `BackupRepositoryInput` in the OpenAPI contract.
+    pub async fn add_backup_repository<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/backup-repositories", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a backup repository.
+    ///
+    /// Current version required. An empty password keeps the saved one; a variable sent with an empty value keeps its saved value, and variables left out are removed.
+    ///
+    /// `PUT /api/backup-repositories/{id}` · requires administrator.
+    ///
+    /// Body schema: `BackupRepositoryInput` in the OpenAPI contract.
+    pub async fn update_backup_repository<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/backup-repositories/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a backup repository.
+    ///
+    /// Removes the repository from WeManageIt, not its data. 409 while a policy saves to it.
+    ///
+    /// `DELETE /api/backup-repositories/{id}` · requires administrator.
+    pub async fn delete_backup_repository(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/backup-repositories/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List backup policies.
+    ///
+    /// Policies with their server, sources, hooks, repositories in priority order, schedule, next run (from its Schedule) and last run. Variable values are never returned.
+    ///
+    /// `GET /api/backup-policies` · requires administrator.
+    pub async fn list_backup_policies(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/backup-policies", query, None).await
+    }
+
+    /// Create a backup policy.
+    ///
+    /// environmentId must be a server running the agent with -backups; hooks and command sources also need -backup-commands. Sources: path (absolute paths), volume, volumes (every Docker volume when it runs, except skip) and command (its output saved as filename). excludes are restic patterns. destinations are 1–8 repositories, saved to in order, each independently. env holds variables for hooks and commands, redacted from output. schedule is a five-field cron expression in timezone; it creates a Procedure and Schedule named after the policy.
+    ///
+    /// `POST /api/backup-policies` · requires administrator.
+    ///
+    /// Body schema: `BackupPolicyInput` in the OpenAPI contract.
+    pub async fn create_backup_policy<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/backup-policies", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Preview a backup policy's sources.
+    ///
+    /// Asks the server which sources it can back up now: each path, volume (the volumes source expanded to every volume) and command, protected or skipped with the reason. Runs nothing. 400 with the server's error when it cannot answer.
+    ///
+    /// `POST /api/backup-policies/preview` · requires administrator.
+    ///
+    /// Body schema: `BackupPreviewInput` in the OpenAPI contract.
+    pub async fn preview_backup_policy_s_sources<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/backup-policies/preview", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a backup policy.
+    ///
+    /// The policy and its last 50 runs with their per-destination and per-source results, hooks, and the volumes added or removed since the run before.
+    ///
+    /// `GET /api/backup-policies/{id}` · requires administrator.
+    pub async fn read_backup_policy(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/backup-policies/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update a backup policy.
+    ///
+    /// Current version required. Variables follow the repositories' write-only rules. Changing or clearing schedule updates or removes its Procedure and Schedule; disabling the policy disables its Schedule.
+    ///
+    /// `PUT /api/backup-policies/{id}` · requires administrator.
+    ///
+    /// Body schema: `BackupPolicyInput` in the OpenAPI contract.
+    pub async fn update_backup_policy<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/backup-policies/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a backup policy.
+    ///
+    /// Removes the policy, its run history, Procedure and Schedule. Snapshots stay in the repositories.
+    ///
+    /// `DELETE /api/backup-policies/{id}` · requires administrator.
+    pub async fn delete_backup_policy(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/backup-policies/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Back up now.
+    ///
+    /// Queues a backup.run execution, also for a disabled policy: pre hooks, each source to each repository in order, post hooks. It fails when any source or repository failed, and records the run.
+    ///
+    /// `POST /api/backup-policies/{id}/run` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn back_up_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/backup-policies/{id}/run", &[("id", id)]), &[], None).await
+    }
+
     /// List imports.
     ///
     /// The last 100 scans of Komodo or Portainer, newest first; items counts applied items.

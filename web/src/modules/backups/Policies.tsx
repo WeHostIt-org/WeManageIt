@@ -1,0 +1,1006 @@
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  History,
+  Pencil,
+  Play,
+  Plus,
+  ScanSearch,
+  Trash2,
+  X,
+} from "lucide-react";
+import { api, message, type Environment } from "../../lib/api";
+import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import { JobDialog, type Job } from "../jobs/Executions";
+import type { Repository } from "./Repositories";
+import Variables, { envOf, rowsOf, type Row } from "./Variables";
+import { size } from "./format";
+
+type Source = {
+  name: string;
+  kind: "path" | "volume" | "volumes" | "command";
+  paths?: string[];
+  volume?: string;
+  skip?: string[];
+  command?: string;
+  args?: string[];
+  filename?: string;
+  timeout?: number;
+};
+type Hook = {
+  name: string;
+  phase: "pre" | "post";
+  command: string;
+  args: string[];
+  timeout: number;
+  onFailure: "fail" | "continue";
+};
+type Run = {
+  id: string;
+  jobId: string;
+  trigger: string;
+  status: string;
+  error: string;
+  startedAt: string;
+  finishedAt: string | null;
+  added: string[];
+  removed: string[];
+  result?: {
+    destinations: {
+      name: string;
+      status: string;
+      error?: string;
+      snapshots: { status: string; bytesAdded: number }[];
+    }[];
+  };
+};
+export type Policy = {
+  id: string;
+  name: string;
+  environmentId: string;
+  server: string;
+  enabled: boolean;
+  sources: Source[];
+  excludes: string[];
+  hooks: Hook[];
+  envKeys: string[];
+  destinations: { repositoryId: string; name: string }[];
+  schedule: string;
+  timezone: string;
+  nextRun: string | null;
+  lastRun: Run | null;
+  version: number;
+};
+type Item = {
+  source: string;
+  kind: string;
+  target: string;
+  protected: boolean;
+  reason?: string;
+};
+
+const tones: Record<string, string> = {
+  succeeded: "good",
+  partial: "warn",
+  failed: "bad",
+};
+const kinds: Record<Source["kind"], string> = {
+  path: "Files and directories",
+  volume: "One Docker volume",
+  volumes: "Every Docker volume",
+  command: "Command output",
+};
+const lines = (s: string) =>
+  s
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+function describe(s: Source) {
+  switch (s.kind) {
+    case "path":
+      return s.paths?.join(", ");
+    case "volume":
+      return "volume " + s.volume;
+    case "volumes":
+      return s.skip?.length
+        ? `every volume except ${s.skip.join(", ")}`
+        : "every volume";
+    case "command":
+      return `${s.command} → ${s.filename}`;
+  }
+}
+
+// Draft is a source being edited, with list fields as text.
+type Draft = {
+  name: string;
+  kind: Source["kind"];
+  paths: string;
+  volume: string;
+  skip: string;
+  command: string;
+  args: string;
+  filename: string;
+  timeout: number;
+};
+const draftOf = (s: Source): Draft => ({
+  name: s.name,
+  kind: s.kind,
+  paths: (s.paths ?? []).join("\n"),
+  volume: s.volume ?? "",
+  skip: (s.skip ?? []).join("\n"),
+  command: s.command ?? "",
+  args: (s.args ?? []).join("\n"),
+  filename: s.filename ?? "",
+  timeout: s.timeout ?? 0,
+});
+const sourceOf = (d: Draft): Source => {
+  switch (d.kind) {
+    case "path":
+      return { name: d.name, kind: d.kind, paths: lines(d.paths) };
+    case "volume":
+      return { name: d.name, kind: d.kind, volume: d.volume.trim() };
+    case "volumes":
+      return { name: d.name, kind: d.kind, skip: lines(d.skip) };
+    case "command":
+      return {
+        name: d.name,
+        kind: d.kind,
+        command: d.command.trim(),
+        args: lines(d.args),
+        filename: d.filename.trim(),
+        timeout: d.timeout,
+      };
+  }
+};
+type HookDraft = Omit<Hook, "args"> & { args: string };
+
+function Editor({
+  policy,
+  servers,
+  repositories,
+  onClose,
+  onSaved,
+}: {
+  policy: Policy | null;
+  servers: Environment[];
+  repositories: Repository[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [name, setName] = useState(policy?.name ?? ""),
+    [server, setServer] = useState(
+      policy?.environmentId ?? servers[0]?.id ?? "",
+    ),
+    [enabled, setEnabled] = useState(policy?.enabled ?? true),
+    [sources, setSources] = useState<Draft[]>(
+      (
+        policy?.sources ?? [
+          { name: "files", kind: "path", paths: [] } as Source,
+        ]
+      ).map(draftOf),
+    ),
+    [excludes, setExcludes] = useState((policy?.excludes ?? []).join("\n")),
+    [hooks, setHooks] = useState<HookDraft[]>(
+      (policy?.hooks ?? []).map((h) => ({ ...h, args: h.args.join("\n") })),
+    ),
+    [rows, setRows] = useState<Row[]>(rowsOf(policy?.envKeys ?? [])),
+    [destinations, setDestinations] = useState<string[]>(
+      policy?.destinations.map((d) => d.repositoryId) ??
+        (repositories[0] ? [repositories[0].id] : []),
+    ),
+    [schedule, setSchedule] = useState(policy?.schedule ?? "0 2 * * *"),
+    [timezone, setTimezone] = useState(
+      policy?.timezone ??
+        Intl.DateTimeFormat().resolvedOptions().timeZone ??
+        "UTC",
+    ),
+    [items, setItems] = useState<Item[] | null>(null),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const setSource = (i: number, change: Partial<Draft>) =>
+    setSources(sources.map((s, j) => (j === i ? { ...s, ...change } : s)));
+  const setHook = (i: number, change: Partial<HookDraft>) =>
+    setHooks(hooks.map((h, j) => (j === i ? { ...h, ...change } : h)));
+  const move = (i: number, by: number) => {
+    const next = [...destinations];
+    [next[i], next[i + by]] = [next[i + by], next[i]];
+    setDestinations(next);
+  };
+  async function check() {
+    setBusy(true);
+    setItems(null);
+    try {
+      setItems(
+        await api<Item[]>("/backup-policies/preview", "POST", {
+          environmentId: server,
+          sources: sources.map(sourceOf),
+          excludes: lines(excludes),
+        }),
+      );
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const body = {
+        name,
+        environmentId: server,
+        enabled,
+        sources: sources.map(sourceOf),
+        excludes: lines(excludes),
+        hooks: hooks.map((h) => ({ ...h, args: lines(h.args) })),
+        env: envOf(rows),
+        destinations: destinations.map((repositoryId) => ({ repositoryId })),
+        schedule,
+        timezone,
+        version: policy?.version ?? 0,
+      };
+      if (policy) await api(`/backup-policies/${policy.id}`, "PUT", body);
+      else await api("/backup-policies", "POST", body);
+      onSaved();
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const unused = repositories.filter((r) => !destinations.includes(r.id));
+  return (
+    <Modal
+      title={policy ? "Edit " + policy.name : "New backup policy"}
+      onClose={onClose}
+      wide
+    >
+      <form onSubmit={save} className="policy-editor">
+        <ErrorBox error={error} />
+        <div className="form-grid">
+          <Field label="Name">
+            <input
+              value={name}
+              maxLength={60}
+              onChange={(e) => setName(e.target.value)}
+              required
+            />
+          </Field>
+          <Field
+            label="Server"
+            hint="restic runs here, through its agent started with -backups."
+          >
+            <select value={server} onChange={(e) => setServer(e.target.value)}>
+              {servers.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={enabled}
+            onChange={(e) => setEnabled(e.target.checked)}
+          />
+          Enabled: runs on its schedule and from Procedures
+        </label>
+
+        <h3>Sources</h3>
+        <p className="muted">
+          Each source is its own snapshot in every repository. Paths are read as
+          the agent sees them: when it runs in a container, mount them (and
+          /var/lib/docker/volumes for volumes) at the same paths.
+        </p>
+        {sources.map((s, i) => (
+          <fieldset className="backup-source" key={i}>
+            <legend>Source {i + 1}</legend>
+            <div className="form-grid">
+              <Field label="Source name">
+                <input
+                  value={s.name}
+                  onChange={(e) => setSource(i, { name: e.target.value })}
+                  required
+                />
+              </Field>
+              <Field label="Kind">
+                <select
+                  value={s.kind}
+                  onChange={(e) =>
+                    setSource(i, { kind: e.target.value as Source["kind"] })
+                  }
+                >
+                  {Object.entries(kinds).map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            {s.kind === "path" && (
+              <Field label="Paths" hint="Absolute paths, one per line.">
+                <textarea
+                  className="mono"
+                  rows={3}
+                  value={s.paths}
+                  placeholder={"/srv/app\n/etc/nginx"}
+                  onChange={(e) => setSource(i, { paths: e.target.value })}
+                />
+              </Field>
+            )}
+            {s.kind === "volume" && (
+              <Field label="Volume">
+                <input
+                  className="mono"
+                  value={s.volume}
+                  onChange={(e) => setSource(i, { volume: e.target.value })}
+                />
+              </Field>
+            )}
+            {s.kind === "volumes" && (
+              <Field
+                label="Leave out"
+                hint="Volume names to skip, one per line. Volumes added later are included at the next run."
+              >
+                <textarea
+                  className="mono"
+                  rows={2}
+                  value={s.skip}
+                  onChange={(e) => setSource(i, { skip: e.target.value })}
+                />
+              </Field>
+            )}
+            {s.kind === "command" && (
+              <>
+                <div className="form-grid">
+                  <Field
+                    label="Command"
+                    hint="Its standard output is streamed into the snapshot, such as a database dump. Needs -backup-commands."
+                  >
+                    <input
+                      className="mono"
+                      value={s.command}
+                      placeholder="docker"
+                      onChange={(e) =>
+                        setSource(i, { command: e.target.value })
+                      }
+                    />
+                  </Field>
+                  <Field label="Saved as">
+                    <input
+                      className="mono"
+                      value={s.filename}
+                      placeholder="database.sql"
+                      onChange={(e) =>
+                        setSource(i, { filename: e.target.value })
+                      }
+                    />
+                  </Field>
+                </div>
+                <div className="form-grid">
+                  <Field label="Arguments" hint="One per line, no shell.">
+                    <textarea
+                      className="mono"
+                      rows={3}
+                      value={s.args}
+                      placeholder={"exec\npostgres\npg_dumpall\n-U\npostgres"}
+                      onChange={(e) => setSource(i, { args: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="Timeout (seconds)" hint="0: no limit.">
+                    <input
+                      type="number"
+                      min={0}
+                      max={86400}
+                      value={s.timeout}
+                      onChange={(e) =>
+                        setSource(i, { timeout: Number(e.target.value) })
+                      }
+                    />
+                  </Field>
+                </div>
+              </>
+            )}
+            {sources.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setSources(sources.filter((_, j) => j !== i))}
+              >
+                <X size={16} />
+                Remove source
+              </button>
+            )}
+          </fieldset>
+        ))}
+        <div className="button-row">
+          <button
+            type="button"
+            onClick={() =>
+              setSources([
+                ...sources,
+                draftOf({
+                  name: "source-" + (sources.length + 1),
+                  kind: "path",
+                }),
+              ])
+            }
+          >
+            <Plus size={16} />
+            Add source
+          </button>
+          <button
+            type="button"
+            disabled={busy || !server}
+            onClick={() => void check()}
+          >
+            <ScanSearch size={16} />
+            Check sources
+          </button>
+        </div>
+        {items && (
+          <ul className="plain-list source-check" aria-label="Source check">
+            {items.map((item, i) => (
+              <li key={i}>
+                <Badge
+                  tone={
+                    item.protected
+                      ? "good"
+                      : item.reason === "Left out by the policy"
+                        ? "neutral"
+                        : "warn"
+                  }
+                >
+                  {item.protected
+                    ? "Protected"
+                    : item.reason === "Left out by the policy"
+                      ? "Left out"
+                      : "Skipped"}
+                </Badge>{" "}
+                <span className="mono">{item.target}</span>{" "}
+                <small className="muted">
+                  {item.source}
+                  {item.reason && " · " + item.reason}
+                </small>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Field
+          label="Exclude"
+          hint="restic patterns for files not to back up, one per line, such as *.tmp or /srv/app/cache."
+        >
+          <textarea
+            className="mono"
+            rows={2}
+            value={excludes}
+            onChange={(e) => setExcludes(e.target.value)}
+          />
+        </Field>
+
+        <h3>Repositories</h3>
+        <p className="muted">
+          Saved to in this order. Each is a separate copy; one failing does not
+          stop the others, and the run then reports a partial backup.
+        </p>
+        <ol className="plain-list destinations" aria-label="Repositories">
+          {destinations.map((id, i) => (
+            <li key={id}>
+              <span>
+                {i + 1}. {repositories.find((r) => r.id === id)?.name ?? id}
+              </span>
+              <span className="button-row">
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Move up"
+                  disabled={i === 0}
+                  onClick={() => move(i, -1)}
+                >
+                  <ArrowUp size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Move down"
+                  disabled={i === destinations.length - 1}
+                  onClick={() => move(i, 1)}
+                >
+                  <ArrowDown size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={
+                    "Remove " + repositories.find((r) => r.id === id)?.name
+                  }
+                  onClick={() =>
+                    setDestinations(destinations.filter((d) => d !== id))
+                  }
+                >
+                  <X size={16} />
+                </button>
+              </span>
+            </li>
+          ))}
+        </ol>
+        {unused.length > 0 && (
+          <Field label="Add repository">
+            <select
+              value=""
+              onChange={(e) =>
+                e.target.value &&
+                setDestinations([...destinations, e.target.value])
+              }
+            >
+              <option value="">Choose…</option>
+              {unused.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+
+        <h3>Schedule</h3>
+        <div className="form-grid">
+          <Field
+            label="Cron schedule"
+            hint="Five fields: minute hour day month weekday. Empty: run only manually and from Procedures."
+          >
+            <input
+              className="mono"
+              value={schedule}
+              onChange={(e) => setSchedule(e.target.value)}
+            />
+          </Field>
+          <Field label="Timezone">
+            <input
+              value={timezone}
+              onChange={(e) => setTimezone(e.target.value)}
+            />
+          </Field>
+        </div>
+
+        <h3>Hooks</h3>
+        <p className="muted">
+          Commands on the server before and after the backups, such as pausing
+          an application. Post hooks always run, with WMI_BACKUP_STATUS set to
+          succeeded, partial or failed. Needs -backup-commands.
+        </p>
+        {hooks.map((h, i) => (
+          <fieldset className="backup-source" key={i}>
+            <legend>Hook {i + 1}</legend>
+            <div className="form-grid">
+              <Field label="Hook name">
+                <input
+                  value={h.name}
+                  onChange={(e) => setHook(i, { name: e.target.value })}
+                />
+              </Field>
+              <Field label="When">
+                <select
+                  value={h.phase}
+                  onChange={(e) =>
+                    setHook(i, { phase: e.target.value as Hook["phase"] })
+                  }
+                >
+                  <option value="pre">Before the backup</option>
+                  <option value="post">After the backup</option>
+                </select>
+              </Field>
+            </div>
+            <div className="form-grid">
+              <Field label="Hook command">
+                <input
+                  className="mono"
+                  value={h.command}
+                  onChange={(e) => setHook(i, { command: e.target.value })}
+                />
+              </Field>
+              <Field label="Hook arguments" hint="One per line.">
+                <textarea
+                  className="mono"
+                  rows={2}
+                  value={h.args}
+                  onChange={(e) => setHook(i, { args: e.target.value })}
+                />
+              </Field>
+            </div>
+            <div className="form-grid">
+              <Field label="Deadline (seconds)">
+                <input
+                  type="number"
+                  min={1}
+                  max={86400}
+                  value={h.timeout}
+                  onChange={(e) =>
+                    setHook(i, { timeout: Number(e.target.value) })
+                  }
+                />
+              </Field>
+              <Field
+                label="If it fails"
+                hint="Before: stop the backup. After: fail the run."
+              >
+                <select
+                  value={h.onFailure}
+                  onChange={(e) =>
+                    setHook(i, {
+                      onFailure: e.target.value as Hook["onFailure"],
+                    })
+                  }
+                >
+                  <option value="fail">Fail</option>
+                  <option value="continue">Report and continue</option>
+                </select>
+              </Field>
+            </div>
+            <button
+              type="button"
+              onClick={() => setHooks(hooks.filter((_, j) => j !== i))}
+            >
+              <X size={16} />
+              Remove hook
+            </button>
+          </fieldset>
+        ))}
+        <div>
+          <button
+            type="button"
+            onClick={() =>
+              setHooks([
+                ...hooks,
+                {
+                  name: "hook-" + (hooks.length + 1),
+                  phase: "pre",
+                  command: "",
+                  args: "",
+                  timeout: 300,
+                  onFailure: "fail",
+                },
+              ])
+            }
+          >
+            <Plus size={16} />
+            Add hook
+          </button>
+        </div>
+        <Variables
+          label="Variables for hooks and commands"
+          hint="Such as database passwords. Values are encrypted, never shown again, kept from restic and replaced with [redacted] in output."
+          rows={rows}
+          onChange={setRows}
+        />
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            className="primary"
+            disabled={busy || !server || destinations.length === 0}
+          >
+            Save policy
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function Runs({
+  policy,
+  onClose,
+  onOutput,
+}: {
+  policy: Policy;
+  onClose: () => void;
+  onOutput: (job: string) => void;
+}) {
+  const [runs, setRuns] = useState<Run[] | null>(null),
+    [error, setError] = useState("");
+  useEffect(() => {
+    api<Policy & { runs: Run[] }>(`/backup-policies/${policy.id}`)
+      .then((p) => setRuns(p.runs))
+      .catch((e) => setError(message(e)));
+  }, [policy.id]);
+  return (
+    <Modal title={"History of " + policy.name} onClose={onClose} wide>
+      <ErrorBox error={error} />
+      {runs?.length === 0 && <p className="muted">No runs yet.</p>}
+      {runs && runs.length > 0 && (
+        <div className="table-wrap">
+          <table aria-label="Runs">
+            <thead>
+              <tr>
+                <th>STARTED</th>
+                <th>OUTCOME</th>
+                <th>REPOSITORIES</th>
+                <th>OUTPUT</th>
+              </tr>
+            </thead>
+            <tbody>
+              {runs.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    {new Date(r.startedAt).toLocaleString()}
+                    <small>
+                      {r.trigger === "manual" ? "Manual" : "Procedure"}
+                    </small>
+                  </td>
+                  <td>
+                    <Badge tone={tones[r.status] ?? "neutral"}>
+                      {r.status}
+                    </Badge>
+                    {r.error && <small>{r.error}</small>}
+                    {r.added.length > 0 && (
+                      <small>New volumes: {r.added.join(", ")}</small>
+                    )}
+                    {r.removed.length > 0 && (
+                      <small>Volumes gone: {r.removed.join(", ")}</small>
+                    )}
+                  </td>
+                  <td>
+                    {r.result?.destinations.map((d) => (
+                      <small key={d.name}>
+                        {d.name}: {d.status},{" "}
+                        {size(
+                          d.snapshots.reduce((n, s) => n + s.bytesAdded, 0),
+                        )}{" "}
+                        added
+                      </small>
+                    ))}
+                  </td>
+                  <td>
+                    {r.jobId && (
+                      <button onClick={() => onOutput(r.jobId)}>Output</button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+// Policies lists backup policies and runs them.
+export default function Policies({
+  environments,
+  onRepositories,
+}: {
+  environments: Environment[];
+  onRepositories: () => void;
+}) {
+  const [policies, setPolicies] = useState<Policy[] | null>(null),
+    [repositories, setRepositories] = useState<Repository[]>([]),
+    [editing, setEditing] = useState<Policy | null | undefined>(undefined),
+    [history, setHistory] = useState<Policy | null>(null),
+    [remove, setRemove] = useState<Policy | null>(null),
+    [job, setJob] = useState(""),
+    [error, setError] = useState("");
+  const servers = environments.filter(
+    (e) => e.kind === "docker" && e.endpoint.startsWith("agent://"),
+  );
+  async function load() {
+    try {
+      const [p, r] = await Promise.all([
+        api<Policy[]>("/backup-policies"),
+        api<Repository[]>("/backup-repositories"),
+      ]);
+      setPolicies(p);
+      setRepositories(r);
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+  async function run(p: Policy) {
+    try {
+      setJob((await api<Job>(`/backup-policies/${p.id}/run`, "POST")).id);
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  return (
+    <>
+      {job && (
+        <JobDialog
+          id={job}
+          onClose={() => {
+            setJob("");
+            void load();
+          }}
+        />
+      )}
+      <div className="toolbar">
+        <span className="muted">
+          Files, Docker volumes and database dumps on your servers, backed up
+          with restic: deduplicated, incremental and encrypted on the server.
+        </span>
+        <button
+          className="primary"
+          disabled={servers.length === 0 || repositories.length === 0}
+          onClick={() => setEditing(null)}
+        >
+          <Plus size={17} />
+          New policy
+        </button>
+      </div>
+      <ErrorBox error={error} />
+      {policies?.length === 0 && (
+        <Empty
+          title="No backup policies yet"
+          action={
+            repositories.length === 0 ? (
+              <button onClick={onRepositories}>Add a repository</button>
+            ) : undefined
+          }
+        >
+          {servers.length === 0
+            ? "Backup policies run on servers with the WeManageIt agent. Connect one and start its agent with -backups."
+            : repositories.length === 0
+              ? "Add a repository to save to, then create a policy for a server."
+              : "Create a policy to back up a server's files, volumes and databases."}
+        </Empty>
+      )}
+      {policies && policies.length > 0 && (
+        <div className="table-wrap">
+          <table aria-label="Backup policies">
+            <thead>
+              <tr>
+                <th>POLICY</th>
+                <th>SOURCES</th>
+                <th>REPOSITORIES</th>
+                <th>SCHEDULE</th>
+                <th>LAST RUN</th>
+                <th>ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody>
+              {policies.map((p) => (
+                <tr key={p.id}>
+                  <td>
+                    <strong>{p.name}</strong>
+                    <small>{p.server}</small>
+                    {!p.enabled && <Badge>Disabled</Badge>}
+                  </td>
+                  <td>
+                    {p.sources.map((s) => (
+                      <small key={s.name}>
+                        <span className="mono">{s.name}</span>: {describe(s)}
+                      </small>
+                    ))}
+                  </td>
+                  <td>{p.destinations.map((d) => d.name).join(" → ")}</td>
+                  <td>
+                    {p.schedule ? (
+                      <>
+                        <span className="mono">{p.schedule}</span>
+                        <small>
+                          {p.nextRun
+                            ? "Next " + new Date(p.nextRun).toLocaleString()
+                            : "Paused"}
+                        </small>
+                      </>
+                    ) : (
+                      <small className="muted">Manual</small>
+                    )}
+                  </td>
+                  <td>
+                    {p.lastRun ? (
+                      <>
+                        <Badge tone={tones[p.lastRun.status] ?? "neutral"}>
+                          {p.lastRun.status}
+                        </Badge>
+                        <small>
+                          {new Date(p.lastRun.startedAt).toLocaleString()}
+                        </small>
+                      </>
+                    ) : (
+                      <small className="muted">Never</small>
+                    )}
+                  </td>
+                  <td>
+                    <div className="button-row">
+                      <button
+                        className="icon-button"
+                        aria-label={"Back up " + p.name + " now"}
+                        title="Back up now"
+                        onClick={() => void run(p)}
+                      >
+                        <Play size={16} />
+                      </button>
+                      <button
+                        className="icon-button"
+                        aria-label={"History of " + p.name}
+                        title="History"
+                        onClick={() => setHistory(p)}
+                      >
+                        <History size={16} />
+                      </button>
+                      <button
+                        className="icon-button"
+                        aria-label={"Edit " + p.name}
+                        title="Edit"
+                        onClick={() => setEditing(p)}
+                      >
+                        <Pencil size={16} />
+                      </button>
+                      <button
+                        className="icon-button destructive"
+                        aria-label={"Delete " + p.name}
+                        title="Delete"
+                        onClick={() => setRemove(p)}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {editing !== undefined && (
+        <Editor
+          policy={editing}
+          servers={servers}
+          repositories={repositories}
+          onClose={() => setEditing(undefined)}
+          onSaved={() => {
+            setEditing(undefined);
+            void load();
+          }}
+        />
+      )}
+      {history && (
+        <Runs
+          policy={history}
+          onClose={() => setHistory(null)}
+          onOutput={(id) => {
+            setHistory(null);
+            setJob(id);
+          }}
+        />
+      )}
+      {remove && (
+        <Modal title="Delete backup policy?" onClose={() => setRemove(null)}>
+          <p>
+            <strong>{remove.name}</strong>, its history and its schedule are
+            deleted. Its snapshots stay in the repositories.
+          </p>
+          <div className="form-actions">
+            <button onClick={() => setRemove(null)}>Cancel</button>
+            <button
+              className="danger"
+              onClick={() =>
+                void api(`/backup-policies/${remove.id}`, "DELETE")
+                  .then(() => {
+                    setRemove(null);
+                    void load();
+                  })
+                  .catch((e) => setError(message(e)))
+              }
+            >
+              Delete policy
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}

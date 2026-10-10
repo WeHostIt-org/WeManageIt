@@ -22,6 +22,13 @@ case $kind in
 agent)
   check_version "$(run /usr/local/bin/wemanageit-agent "$image" -version)"
   run sh "$image" -c 'echo "shell ok"'
+  # Backup policies need restic 0.17 or later (its exit codes for a missing
+  # repository and a wrong password).
+  restic=$(run restic "$image" version)
+  echo "$restic"
+  case $restic in
+  "restic 0.1"[0-6].*) echo "restic 0.17 or later required" >&2; exit 1 ;;
+  esac
   # Without a Core address the agent must stop with an error, not hang.
   if docker run --rm "$image" > /tmp/agent.log 2>&1; then
     echo "agent started without -core" >&2

@@ -109,6 +109,18 @@ Environments carry a `kind` (`docker` or `kubernetes`); `containers.NewEngine` r
 
 `containers.ReadLogs` asks Docker for timestamped lines (tail, since, until, stream), and `FormatLogs` merges, searches and renders them. Stack logs read each service container concurrently and merge them in time order. Access comes from `settings.Load` (`logsRole`, `inspectRole`, `maskEnvironment`) and is checked on every request. Inspections mask `Config.Env` values unless an administrator reveals them. `container.exec` executions create a Docker exec and stream the multiplexed `exec/start` response into the job output, then read the exit code. Additional `docker run` options are translated by a table of known flags into Config/HostConfig keys, stored in a label, and reset by key when removed on replacement. See [LOGS.md](LOGS.md) and [CONTAINERS.md](CONTAINERS.md).
 
+## Backup policies
+
+`internal/modules/backuppolicies` stores repositories and policies, with passwords, backend credentials and variables sealed in the vault. A policy with a schedule owns a Procedure (one `backup.run` step) and a Schedule, kept in step in the same transaction as the policy, so runs use the existing scheduler, missed-run policy and occurrence history. A `backup.run` execution builds an `agentprotocol.Backup` task with the repositories' secrets and sends it through `agents.Module.Backup`. Backup tasks may run 24 hours instead of 2. The agent (`internal/agent/backup.go`, enabled by `-backups`) works in five steps:
+
+1. It resolves the sources, listing Docker volumes through the socket when the run starts.
+2. It runs pre hooks with only the policy's variables.
+3. It opens or creates each repository (`restic cat config`: exit 10 creates it, 12 is a wrong password).
+4. It runs `restic backup --json` per source and repository. A command source streams one run of the command into a `restic backup --stdin` per repository; on failure restic's input is held open while it is stopped, so no copy keeps a partial dump.
+5. It runs post hooks with the outcome so far.
+
+Output passes through a line-based redactor of every secret value. The run ends with a `BackupResult` line that Core takes out of the output and stores in `backup_runs` with the volumes found, compared with the previous run. See [BACKUP-POLICIES.md](BACKUP-POLICIES.md).
+
 ## Moves
 
 `internal/modules/moves` plans and runs `workload.move` executions. The plan reads both engines: the source's containers (by Compose project label or name) and their inspections, mounts, networks and port bindings, plus the destination's containers, volumes and networks for conflicts. The execution stops the source, creates external networks and named volumes on the destination, and switches the saved record. It then creates the workload without starting it: stacks through `jobs.Module.RunNow` with the `compose.create` action (`up --no-start`), Git deployments through `git.Module.Compose` on the last snapshot, and containers from their inspected `Config` and `HostConfig` without runtime addresses. Each mount is copied with `GET /containers/{id}/archive` on the source and `PUT …/archive?copyUIDGID=1` into the matching created container. That is direct for socket and TLS engines; for agents it goes through a temporary file that `agents.Module.Upload` sends as the Docker task's artifact. The agent streams the downloaded artifact as the request body. Then it starts the workload, polls container state and health, and retires the source. Undo steps recorded along the way run in reverse on failure.

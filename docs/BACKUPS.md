@@ -1,6 +1,6 @@
 # Database backup and restore
 
-Core keeps everything in PostgreSQL: users, environments, stacks, credentials, settings, execution history and the audit log. **Backups** takes compressed snapshots of that database, keeps the newest on Core and restores them from the command line.
+Core keeps everything in PostgreSQL: users, environments, stacks, credentials, settings, execution history and the audit log. **Backups → Core database** takes compressed snapshots of that database, keeps the newest on Core and restores them from the command line. To back up servers' files, volumes and databases, see [Backup policies](BACKUP-POLICIES.md).
 
 ## Snapshots
 

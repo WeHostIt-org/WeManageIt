@@ -82,6 +82,10 @@ Administrator routes under `/api/imports`: read Komodo (API key and secret, or r
 
 Administrator routes under `/api/backups`: list snapshots, retention and backup schedules (`GET`), back up now (`POST`, 202 Job), save retention (`PUT /api/backups/settings`), download (`GET …/{name}/download`, `application/gzip`) and delete. Downloads and deletes are audited. See [BACKUPS.md](BACKUPS.md).
 
+## Backup policies
+
+Administrator routes. `/api/backup-repositories` lists, creates, updates (current version; empty password and variable values keep the saved ones) and deletes restic repositories; secrets are never returned. `/api/backup-policies` lists, creates, reads (with the last 50 runs), updates and deletes policies. `POST /api/backup-policies/preview` asks the server which sources it can back up now, and `POST …/{id}/run` queues a `backup.run` execution (202 Job). Procedures use the `backup.run` step with backup-policy targets. See [BACKUP-POLICIES.md](BACKUP-POLICIES.md).
+
 ## Alerts
 
 `GET /api/alerts` (everyone; `state=open|all`, `limit`) lists alerts with their deliveries, and operators resolve them with `POST /api/alerts/{id}/resolve`. Administrators manage Alerters under `/api/alerters`: list, create, update (current version; empty secret fields keep saved values), delete, and `POST …/{id}/test`, which sends at once (502 with the destination's error). See [ALERTS.md](ALERTS.md).

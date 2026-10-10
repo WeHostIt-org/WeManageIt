@@ -19,6 +19,7 @@ import (
 	apimodule "wemanageit/internal/modules/api"
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/automation"
+	"wemanageit/internal/modules/backuppolicies"
 	"wemanageit/internal/modules/backups"
 	"wemanageit/internal/modules/builds"
 	"wemanageit/internal/modules/checkouts"
@@ -60,6 +61,7 @@ type App struct {
 	Alerts     *alerts.Module
 	Imports    *imports.Module
 	Moves      *moves.Module
+	Policies   *backuppolicies.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -216,6 +218,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	backupModule.Register(private)
+	// Backup policies manage their own Procedure and Schedule, so they are
+	// created once those tables exist; Procedures reach them through this.
+	var policyModule *backuppolicies.Module
 	procedureModule, err := procedures.New(migrationCtx, db, vault, queue, func(ctx context.Context, action, id, image string) (jobs.Prepared, error) {
 		switch {
 		case strings.HasPrefix(action, "git."):
@@ -230,6 +235,8 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return updateModule.PrepareProcedure(ctx, id)
 		case action == "database.backup":
 			return backupModule.PrepareProcedure(ctx)
+		case action == "backup.run":
+			return policyModule.PrepareProcedure(ctx, id)
 		default:
 			return containerModule.PrepareProcedurePull(ctx, id, image)
 		}
@@ -247,7 +254,11 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return nil, err
 		}
 		database, err := backupModule.Targets(ctx)
-		return append(append(out, more...), database...), err
+		if err != nil {
+			return nil, err
+		}
+		policies, err := policyModule.Targets(ctx)
+		return append(append(append(out, more...), database...), policies...), err
 	}
 	procedureModule.Register(private, public)
 	scheduleModule, err := schedules.New(migrationCtx, db, queue, procedureModule.PrepareSchedule)
@@ -255,6 +266,12 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	scheduleModule.Register(private)
+	policyModule, err = backuppolicies.New(migrationCtx, db, vault, queue)
+	if err != nil {
+		return nil, err
+	}
+	policyModule.Agent = agentModule.Backup
+	policyModule.Register(private)
 	hooks, err := webhooks.New(migrationCtx, db, vault, queue, gitModule, func(ctx context.Context, t webhooks.Trigger, commit string, actor platform.User) (jobs.Prepared, []webhooks.Guard, error) {
 		switch t.Action {
 		case "git.sync", "git.deploy", "stack.refresh":
@@ -356,7 +373,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

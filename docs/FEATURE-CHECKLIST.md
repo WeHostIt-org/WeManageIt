@@ -4,6 +4,18 @@ Completed module checklists appear first. The remaining-features sections contai
 
 Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), [Host management](HOSTS.md), and [Monitoring](MONITORING.md). Git history retains the original comprehensive checklist.
 
+## Backup engine, policies and sources — implementation complete
+
+Implemented on 2026-10-09. See [BACKUP-POLICIES.md](BACKUP-POLICIES.md). **Backups → Server backups** runs restic on agent-managed servers. Policies back up paths, Docker volumes (one, or every volume found at run time) and streamed command output to prioritized repositories. They have hooks, exclusions and write-only variables, run on cron schedules through a managed Procedure and Schedule, and record per-repository results. Live acceptance is tracked by BACKUP-POLICY-LIVE.
+
+- [x] WMI-1049 — Integrate a Restic-compatible backup engine with content deduplication, incremental snapshots and client-side repository encryption; allow recovery using the standalone Restic CLI without Core.
+- [x] WMI-1050 — Manage named backup policies with an assigned agent, multiple sources, enabled state, manual runs and cron schedules; show last/next execution and policy history through the existing scheduler.
+- [x] WMI-1051 — Select files/directories and discovered Docker volumes as backup sources, resolving current mountpoints at execution time and detecting added/removed volumes without restarting agents.
+- [x] WMI-1052 — Stream named command-source output directly into backup snapshots, including database dumps, without requiring an intermediate dump file; record each source separately.
+- [x] WMI-1053 — Configure administrator-only pre/post backup hooks with arguments, deadlines and explicit failure/cleanup semantics for database dumps and application quiescing; redact credentials and isolate internal engine secrets.
+- [x] WMI-1054 — Apply per-policy exclusion patterns, validate source paths and display exactly which sources are protected or skipped.
+- [x] WMI-1055 — Attach multiple prioritized destinations to a policy for independent backup copies and 3-2-1 coverage; report partial failure per destination instead of calling the whole policy successful.
+
 ## Moving workloads between servers — implementation complete
 
 Implemented on 2026-10-09. See [MOVES.md](MOVES.md). A Compose stack, Git deployment or standalone container moves to another Docker environment with its configuration and data. It is stopped, created on the destination without starting, its volume and bind mount data is copied through Docker's archive API, then it is started and health-checked before the source is retired. Failures roll back. Live acceptance is tracked by MOVE-LIVE.
@@ -486,6 +498,7 @@ These are the canonical completion records for retired WMI-0147 through WMI-0157
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] BACKUP-POLICY-LIVE — Run backup policies on real agent-managed servers (binary and container installs with host mounts) to local, S3-compatible (AWS, MinIO, B2, R2), SFTP, REST-server and rclone repositories, with large volumes, real database dumps (PostgreSQL, MySQL), hooks that quiesce applications, partial repository failures and restores with the standalone restic CLI.
 - [ ] MOVE-LIVE — Move stacks, Git deployments and containers with large volumes between real Docker hosts and agent-managed servers (direct to agent, agent to agent), including databases, bind mounts, external networks, private registries, health checks and rollback after a failed start.
 - [ ] IMPORT-LIVE — Import real Komodo (API and exported TOML) and Portainer CE/BE installations onto real Docker hosts and agent-managed servers, including Edge environments, private registries and Git accounts, large inventories, and deploying the imported workloads.
 - [ ] BACKUP-LIVE — Back up and restore a production-sized database with the Docker image (scheduled Procedure, retention, download, `docker compose run` restore and `copy` to a new PostgreSQL server), and restore on a second installation with its master.key.
@@ -1325,16 +1338,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_
 Reviewed on 2026-10-08 against Arkeep commit [`e00713f`](https://github.com/arkeep-io/arkeep/tree/e00713feb7b636f2110282196937b8c835d09670). **AK-current** means documented or present in that source snapshot, not implemented or production-verified in WeManageIt. **AK-roadmap** means explicitly planned upstream. **WMI-extension** identifies requirements added for the requested complete backup/CVE solution. See [source coverage and reconciliation](FEATURE-RECONCILIATION.md) for the full mapping, existing capabilities reused, and upstream limitations. All boxes here remain unfinished.
 
 Use WeManageIt's existing agents, authentication, Jobs & Executions, Procedures, schedules, secret store, inventory and API. Extend these modules rather than adding parallel infrastructure. Core database backup, gzip export, local storage, retention/pruning, latest/dated restore, database copy and Procedure steps remain canonical at WMI-0287–0290, WMI-0292–0293 and WMI-0295–0297.
-
-### Backup engine, policies and sources — AK-current
-
-- [ ] WMI-1049 — Integrate a Restic-compatible backup engine with content deduplication, incremental snapshots and client-side repository encryption; allow recovery using the standalone Restic CLI without Core.
-- [ ] WMI-1050 — Manage named backup policies with an assigned agent, multiple sources, enabled state, manual runs and cron schedules; show last/next execution and policy history through the existing scheduler.
-- [ ] WMI-1051 — Select files/directories and discovered Docker volumes as backup sources, resolving current mountpoints at execution time and detecting added/removed volumes without restarting agents.
-- [ ] WMI-1052 — Stream named command-source output directly into backup snapshots, including database dumps, without requiring an intermediate dump file; record each source separately.
-- [ ] WMI-1053 — Configure administrator-only pre/post backup hooks with arguments, deadlines and explicit failure/cleanup semantics for database dumps and application quiescing; redact credentials and isolate internal engine secrets.
-- [ ] WMI-1054 — Apply per-policy exclusion patterns, validate source paths and display exactly which sources are protected or skipped.
-- [ ] WMI-1055 — Attach multiple prioritized destinations to a policy for independent backup copies and 3-2-1 coverage; report partial failure per destination instead of calling the whole policy successful.
 
 ### Repository destinations and credentials — AK-current
 

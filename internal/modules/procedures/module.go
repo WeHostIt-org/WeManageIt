@@ -90,6 +90,8 @@ func actionKind(action string) string {
 		return "build"
 	case "database.backup":
 		return "database"
+	case "backup.run":
+		return "backup-policy"
 	}
 	return ""
 }
