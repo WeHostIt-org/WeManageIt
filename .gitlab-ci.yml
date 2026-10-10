@@ -137,6 +137,11 @@ go-test:
   script:
     # The service can take a few seconds to accept connections.
     - for i in $(seq 60); do (echo > /dev/tcp/postgres/5432) 2>/dev/null && break; sleep 1; done
+    # restic for the backup policy tests, checked against its release checksum.
+    - apt-get update -qq && apt-get install -y -qq bzip2 > /dev/null
+    - curl -fsSL -o /tmp/restic.bz2 https://github.com/restic/restic/releases/download/v0.18.1/restic_0.18.1_linux_amd64.bz2
+    - echo "680838f19d67151adba227e1570cdd8af12c19cf1735783ed1ba928bc41f363d  /tmp/restic.bz2" | sha256sum -c -
+    - bunzip2 -c /tmp/restic.bz2 > /usr/local/bin/restic && chmod +x /usr/local/bin/restic
     - go vet ./...
     - go test -race ./...
 

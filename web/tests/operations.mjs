@@ -91,6 +91,7 @@ try {
 
   // Backups: a manual snapshot, retention, download and delete.
   await administration().getByRole("button", { name: "Backups" }).click();
+  await page.getByRole("tab", { name: "Core database" }).click();
   await expect(page.getByText("No snapshots yet")).toBeVisible();
   await page.getByRole("button", { name: "Back up now" }).click();
   const dialog = page.getByRole("dialog");
@@ -154,7 +155,10 @@ try {
     .getByRole("dialog")
     .getByRole("button", { name: "Save Alerter" })
     .click();
-  await expect(page.getByRole("status")).toContainText("saved");
+  // The reading size control is also a status output.
+  await expect(
+    page.getByRole("status").filter({ hasText: "saved" }),
+  ).toBeVisible();
   const saved = (await request("/alerters")).body[0];
   assert.deepEqual(saved.configured, ["url", "secret"]);
   assert.equal(saved.destination.url, "");
@@ -234,7 +238,10 @@ try {
     .getByLabel("Never reveal environment values in inspections")
     .check();
   await page.getByRole("button", { name: "Save settings" }).click();
-  await expect(page.getByRole("status")).toContainText("saved");
+  // The reading size control is also a status output.
+  await expect(
+    page.getByRole("status").filter({ hasText: "saved" }),
+  ).toBeVisible();
   const general = (await request("/settings")).body;
   assert.equal(general.logsRole, "viewer");
   assert.equal(general.inspectRole, "operator");
@@ -243,7 +250,10 @@ try {
     .getByLabel("Never reveal environment values in inspections")
     .uncheck();
   await page.getByRole("button", { name: "Save settings" }).click();
-  await expect(page.getByRole("status")).toContainText("saved");
+  // The reading size control is also a status output.
+  await expect(
+    page.getByRole("status").filter({ hasText: "saved" }),
+  ).toBeVisible();
 
   // Containers: logs with search, inspection with reveal, run a command.
   const env = await request("/environments", "POST", {

@@ -94,6 +94,10 @@ Repository checkouts are off unless the agent runs with `-checkouts`, because th
 
 Image builds are off unless the agent runs with `-builds`, because their pre-build commands run on the server. Add it to ExecStart in a drop-in (or set `wemanageit_agent_builds: true` with the Ansible role). Builds use the server's docker CLI with Buildx. See [BUILDS.md](BUILDS.md).
 
+## Backups
+
+Backup policies are off unless the agent runs with `-backups`, and their hooks and command sources also need `-backup-commands`, because they run commands on the server. The agent image includes restic; other installs need restic 0.17 or later on PATH (or `-restic`). In a container, mount what policies back up at the same paths, including `/var/lib/docker/volumes` for volumes. With systemd, install [deploy/wemanageit-agent-backups.conf](../deploy/wemanageit-agent-backups.conf) as a drop-in. See [BACKUP-POLICIES.md](BACKUP-POLICIES.md).
+
 ## Asynchronous agents and Kubernetes
 
 Add `-async -checkin 5m` (30s–24h) for servers on intermittent or outbound-only links: the agent checks in with a snapshot and stays connected only when Core has work. To manage a Kubernetes cluster, run the agent in the cluster with `-kubernetes` using `deploy/kubernetes-agent.yaml` and an image built from `Dockerfile.agent`. See [CONNECTIONS.md](CONNECTIONS.md).

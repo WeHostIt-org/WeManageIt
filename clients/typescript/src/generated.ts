@@ -21,7 +21,14 @@ export type AuditEvent = { action: string; actor: string; at: string; id: number
 export type AuthSettings = { approval?: boolean; publicURL?: string; registration?: boolean; };
 export type AuthStatus = { approval: boolean; providers: ({ id: string; kind: string; name: string; })[]; registration: boolean; setupRequired: boolean; };
 export type AuthUser = { id: string; role: "viewer" | "operator" | "admin"; status: string; username: string; };
+export type BackupItem = { kind: string; path: string; protected: boolean; reason: string; source: string; target: string; };
 export type BackupOverview = { directory: string; schedules: ({ enabled: boolean; expression: string; id: string; name: string; nextRun: string; timezone: string; })[] | null; settings: { retention: number; version: number; }; snapshots: ({ actor: string; created: string; name: string; rows: number; size: number; tables: number; trigger: string; version: string; })[] | null; };
+export type BackupPolicy = { destinations: ({ name: string; repositoryId: string; })[] | null; enabled: boolean; envKeys: string[] | null; environmentId: string; excludes: string[] | null; hooks: ({ args: string[] | null; command: string; name: string; onFailure: string; phase: string; timeout: number; })[] | null; id: string; lastRun: { added: string[] | null; error: string; finishedAt: string | null; id: string; jobId: string; removed: string[] | null; result: { destinations: ({ error: string; id: string; initialized: boolean; name: string; snapshots: ({ bytes: number; bytesAdded: number; error: string; files: number; filesChanged: number; filesNew: number; id: string; seconds: number; source: string; status: string; target: string; })[] | null; status: string; })[] | null; error: string; hooks: ({ error: string; exitCode: number; name: string; phase: string; seconds: number; status: string; })[] | null; items: ({ kind: string; path: string; protected: boolean; reason: string; source: string; target: string; })[] | null; status: string; } | null; startedAt: string; status: string; trigger: string; } | null; name: string; nextRun: string | null; procedureId: string; schedule: string; scheduleId: string; server: string; sources: ({ args: string[] | null; command: string; filename: string; kind: string; name: string; paths: string[] | null; skip: string[] | null; timeout: number; volume: string; })[] | null; timezone: string; version: number; };
+export type BackupPolicyDetail = { Policy: { destinations: ({ name: string; repositoryId: string; })[] | null; enabled: boolean; envKeys: string[] | null; environmentId: string; excludes: string[] | null; hooks: ({ args: string[] | null; command: string; name: string; onFailure: string; phase: string; timeout: number; })[] | null; id: string; lastRun: { added: string[] | null; error: string; finishedAt: string | null; id: string; jobId: string; removed: string[] | null; result: { destinations: ({ error: string; id: string; initialized: boolean; name: string; snapshots: ({ bytes: number; bytesAdded: number; error: string; files: number; filesChanged: number; filesNew: number; id: string; seconds: number; source: string; status: string; target: string; })[] | null; status: string; })[] | null; error: string; hooks: ({ error: string; exitCode: number; name: string; phase: string; seconds: number; status: string; })[] | null; items: ({ kind: string; path: string; protected: boolean; reason: string; source: string; target: string; })[] | null; status: string; } | null; startedAt: string; status: string; trigger: string; } | null; name: string; nextRun: string | null; procedureId: string; schedule: string; scheduleId: string; server: string; sources: ({ args: string[] | null; command: string; filename: string; kind: string; name: string; paths: string[] | null; skip: string[] | null; timeout: number; volume: string; })[] | null; timezone: string; version: number; }; runs: ({ added: string[] | null; error: string; finishedAt: string | null; id: string; jobId: string; removed: string[] | null; result: { destinations: ({ error: string; id: string; initialized: boolean; name: string; snapshots: ({ bytes: number; bytesAdded: number; error: string; files: number; filesChanged: number; filesNew: number; id: string; seconds: number; source: string; status: string; target: string; })[] | null; status: string; })[] | null; error: string; hooks: ({ error: string; exitCode: number; name: string; phase: string; seconds: number; status: string; })[] | null; items: ({ kind: string; path: string; protected: boolean; reason: string; source: string; target: string; })[] | null; status: string; } | null; startedAt: string; status: string; trigger: string; })[] | null; };
+export type BackupPolicyInput = { destinations: ({ name?: string; repositoryId?: string; })[] | null; enabled?: boolean; env?: Record<string, string> | null; environmentId: string; excludes?: string[] | null; hooks?: ({ args?: string[] | null; command?: string; name?: string; onFailure?: string; phase?: string; timeout?: number; })[] | null; name: string; schedule?: string; sources: ({ args?: string[] | null; command?: string; filename?: string; kind?: string; name?: string; paths?: string[] | null; skip?: string[] | null; timeout?: number; volume?: string; })[] | null; timezone?: string; version?: number; };
+export type BackupPreviewInput = { environmentId: string; excludes?: string[] | null; sources: ({ args?: string[] | null; command?: string; filename?: string; kind?: string; name?: string; paths?: string[] | null; skip?: string[] | null; timeout?: number; volume?: string; })[] | null; };
+export type BackupRepository = { createdAt: string; envKeys: string[] | null; hasPassword: boolean; id: string; name: string; policies: number; url: string; version: number; };
+export type BackupRepositoryInput = { env?: Record<string, string> | null; name: string; password?: string; url: string; version?: number; };
 export type BackupSettings = { retention: number; version: number; };
 export type Challenge = { mfaRequired: boolean; passkey: boolean; totp: boolean; };
 export type Checkout = { command: string; env: Record<string, string> | null; environmentId: string; id: string; lastCommit: string; name: string; onClone: string; onPull: string; repository: string; repositoryId: string; server: string; syncedAt: string | null; version: number; };
@@ -1122,6 +1129,72 @@ export interface Operations {
    */
   deleteDatabaseBackup(name: string): Promise<OK>;
   /**
+   * List backup repositories.
+   * restic repositories backup policies save to, with the number of policies using each. Passwords and variable values are never returned; envKeys lists the variables that are set.
+   * `GET /api/backup-repositories` · requires administrator.
+   */
+  listBackupRepositories(query?: Query): Promise<BackupRepository[]>;
+  /**
+   * Add a backup repository.
+   * url is a restic repository: an absolute path on the policy's server, or s3:, sftp:, rest:, rclone:, b2:, azure:, gs: or swift: followed by its address. password encrypts the repository and is required; restic needs it to restore. env holds backend credentials such as AWS_ACCESS_KEY_ID, given only to restic. A repository that does not exist yet is created by the first backup.
+   * `POST /api/backup-repositories` · requires administrator.
+   */
+  addBackupRepository(body: BackupRepositoryInput): Promise<IDVersion>;
+  /**
+   * Update a backup repository.
+   * Current version required. An empty password keeps the saved one; a variable sent with an empty value keeps its saved value, and variables left out are removed.
+   * `PUT /api/backup-repositories/{id}` · requires administrator.
+   */
+  updateBackupRepository(id: string, body: BackupRepositoryInput): Promise<IDVersion>;
+  /**
+   * Delete a backup repository.
+   * Removes the repository from WeManageIt, not its data. 409 while a policy saves to it.
+   * `DELETE /api/backup-repositories/{id}` · requires administrator.
+   */
+  deleteBackupRepository(id: string): Promise<OK>;
+  /**
+   * List backup policies.
+   * Policies with their server, sources, hooks, repositories in priority order, schedule, next run (from its Schedule) and last run. Variable values are never returned.
+   * `GET /api/backup-policies` · requires administrator.
+   */
+  listBackupPolicies(query?: Query): Promise<BackupPolicy[]>;
+  /**
+   * Create a backup policy.
+   * environmentId must be a server running the agent with -backups; hooks and command sources also need -backup-commands. Sources: path (absolute paths), volume, volumes (every Docker volume when it runs, except skip) and command (its output saved as filename). excludes are restic patterns. destinations are 1–8 repositories, saved to in order, each independently. env holds variables for hooks and commands, redacted from output. schedule is a five-field cron expression in timezone; it creates a Procedure and Schedule named after the policy.
+   * `POST /api/backup-policies` · requires administrator.
+   */
+  createBackupPolicy(body: BackupPolicyInput): Promise<IDVersion>;
+  /**
+   * Preview a backup policy's sources.
+   * Asks the server which sources it can back up now: each path, volume (the volumes source expanded to every volume) and command, protected or skipped with the reason. Runs nothing. 400 with the server's error when it cannot answer.
+   * `POST /api/backup-policies/preview` · requires administrator.
+   */
+  previewBackupPolicySSources(body: BackupPreviewInput): Promise<BackupItem[]>;
+  /**
+   * Read a backup policy.
+   * The policy and its last 50 runs with their per-destination and per-source results, hooks, and the volumes added or removed since the run before.
+   * `GET /api/backup-policies/{id}` · requires administrator.
+   */
+  readBackupPolicy(id: string, query?: Query): Promise<BackupPolicyDetail>;
+  /**
+   * Update a backup policy.
+   * Current version required. Variables follow the repositories' write-only rules. Changing or clearing schedule updates or removes its Procedure and Schedule; disabling the policy disables its Schedule.
+   * `PUT /api/backup-policies/{id}` · requires administrator.
+   */
+  updateBackupPolicy(id: string, body: BackupPolicyInput): Promise<IDVersion>;
+  /**
+   * Delete a backup policy.
+   * Removes the policy, its run history, Procedure and Schedule. Snapshots stay in the repositories.
+   * `DELETE /api/backup-policies/{id}` · requires administrator.
+   */
+  deleteBackupPolicy(id: string): Promise<OK>;
+  /**
+   * Back up now.
+   * Queues a backup.run execution, also for a disabled policy: pre hooks, each source to each repository in order, post hooks. It fails when any source or repository failed, and records the run.
+   * `POST /api/backup-policies/{id}/run` · requires administrator.
+   */
+  backUpNow(id: string): Promise<Job>;
+  /**
    * List imports.
    * The last 100 scans of Komodo or Portainer, newest first; items counts applied items.
    * `GET /api/imports` · requires administrator.
@@ -1251,10 +1324,12 @@ export interface Operations {
 
 /** name: [method, path, path parameters, has body] */
 export const routes: Record<keyof Operations, [string, string, string[], boolean]> = {
+  addBackupRepository: ["POST","/api/backup-repositories",[],true],
   applyImport: ["POST","/api/imports/{id}/apply",["id"],true],
   applyReviewedResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/apply",["id"],true],
   attachVolumeToContainer: ["POST","/api/environments/{id}/volumes/{volume}/attach",["id","volume"],true],
   backUpDatabaseNow: ["POST","/api/backups",[],false],
+  backUpNow: ["POST","/api/backup-policies/{id}/run",["id"],false],
   browseHostDirectory: ["GET","/api/environments/{id}/host/files",["id"],false],
   cancelExecution: ["POST","/api/jobs/{id}/cancel",["id"],false],
   checkImagesForUpdates: ["POST","/api/environments/{id}/images/updates",["id"],false],
@@ -1262,6 +1337,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   connectOrDisconnectContainer: ["POST","/api/environments/{id}/networks/{network}/{action}",["id","network","action"],true],
   createAction: ["POST","/api/actions",[],true],
   createAlerter: ["POST","/api/alerters",[],true],
+  createBackupPolicy: ["POST","/api/backup-policies",[],true],
   createCheckout: ["POST","/api/checkouts",[],true],
   createContainerRegistry: ["POST","/api/registries",[],true],
   createDockerNetwork: ["POST","/api/environments/{id}/networks",["id"],true],
@@ -1279,6 +1355,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createSchedule: ["POST","/api/schedules",[],true],
   deleteAction: ["DELETE","/api/actions/{id}",["id"],true],
   deleteAlerter: ["DELETE","/api/alerters/{id}",["id"],false],
+  deleteBackupPolicy: ["DELETE","/api/backup-policies/{id}",["id"],false],
+  deleteBackupRepository: ["DELETE","/api/backup-repositories/{id}",["id"],false],
   deleteCheckout: ["DELETE","/api/checkouts/{id}",["id"],false],
   deleteContainerRegistry: ["DELETE","/api/registries/{id}",["id"],true],
   deleteDatabaseBackup: ["DELETE","/api/backups/{name}",["name"],false],
@@ -1309,6 +1387,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listActions: ["GET","/api/actions",[],false],
   listAlerters: ["GET","/api/alerters",[],false],
   listAlerts: ["GET","/api/alerts",[],false],
+  listBackupPolicies: ["GET","/api/backup-policies",[],false],
+  listBackupRepositories: ["GET","/api/backup-repositories",[],false],
   listCheckouts: ["GET","/api/checkouts",[],false],
   listContainerRegistries: ["GET","/api/registries",[],false],
   listDatabaseBackups: ["GET","/api/backups",[],false],
@@ -1346,6 +1426,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   openTerminal: ["POST","/api/terminals",[],true],
   pageDockerContainers: ["GET","/api/environments/{id}/containers/page",["id"],false],
   planMovingWorkload: ["POST","/api/moves/plan",[],true],
+  previewBackupPolicySSources: ["POST","/api/backup-policies/preview",[],true],
   previewScheduleOccurrences: ["POST","/api/schedules/preview",[],true],
   queueCheckoutOperation: ["POST","/api/checkouts/{id}/{action}",["id","action"],true],
   queueComposeAction: ["POST","/api/stacks/{id}/{action}",["id","action"],true],
@@ -1361,6 +1442,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readAction: ["GET","/api/actions/{id}",["id"],false],
   readActionsRuntime: ["GET","/api/actions/runtime",[],false],
   readActivityHistory: ["GET","/api/audit",[],false],
+  readBackupPolicy: ["GET","/api/backup-policies/{id}",["id"],false],
   readBoundedContainerLogs: ["GET","/api/environments/{id}/containers/{container}/logs",["id","container"],false],
   readComposeServiceLogs: ["GET","/api/stacks/{id}/logs",["id"],false],
   readCurrentIdentity: ["GET","/api/me",[],false],
@@ -1419,6 +1501,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   turnOnAutomaticImageUpdates: ["PUT","/api/image-updates/policies",[],true],
   updateAction: ["PUT","/api/actions/{id}",["id"],true],
   updateAlerter: ["PUT","/api/alerters/{id}",["id"],true],
+  updateBackupPolicy: ["PUT","/api/backup-policies/{id}",["id"],true],
+  updateBackupRepository: ["PUT","/api/backup-repositories/{id}",["id"],true],
   updateCheckout: ["PUT","/api/checkouts/{id}",["id"],true],
   updateComposeStack: ["PUT","/api/stacks/{id}",["id"],true],
   updateContainerRegistry: ["PUT","/api/registries/{id}",["id"],true],

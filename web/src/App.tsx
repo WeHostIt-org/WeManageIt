@@ -804,7 +804,9 @@ export default function App() {
           {page === "Resource syncs" && admin && <ResourceSyncs />}
           {page === "GitOps automation" && admin && <Automation />}
           {page === "Activity" && admin && <Audit />}
-          {page === "Backups" && admin && <Backups />}
+          {page === "Backups" && admin && (
+            <Backups environments={environments} />
+          )}
           {page === "Import" && admin && <Import environments={environments} />}
           <footer className="main-footer">
             <span>

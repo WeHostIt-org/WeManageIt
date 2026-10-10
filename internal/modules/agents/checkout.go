@@ -102,3 +102,22 @@ func (m *Module) Upload(ctx context.Context, id, method, path, contentType, file
 	headers.Set("Content-Type", contentType)
 	return m.stream(ctx, id, agentprotocol.Task{Kind: "docker", Method: method, Path: path, Header: headers, Artifact: true})
 }
+
+// Backup runs a backup task on an agent. For resolve, out receives the JSON
+// list of sources; for run, the output and the result line.
+func (m *Module) Backup(ctx context.Context, id, action string, spec agentprotocol.Backup, out io.Writer) error {
+	body, err := json.Marshal(spec)
+	if err != nil {
+		return err
+	}
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: "backup", Action: action, Body: body})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return errors.New("This server's agent predates backups. Upgrade the agent and start it with -backups")
+		}
+		return err
+	}
+	defer response.Body.Close()
+	_, err = io.Copy(out, response.Body)
+	return err
+}

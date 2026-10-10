@@ -527,3 +527,29 @@ Not verified here: real Docker engines and agents (logs, exec and run options on
 - `internal/agent` `TestOutboundAgentEngineAndIdentityPersistence` uploads a 4.8 MB archive to a real enrolled agent through the artifact channel.
 - `internal/modules/stacks` checks the `create` action; `node tests/moves.mjs` drives the Move dialog.
 - Not verified here: real Docker engines (archive behaviour of volumes and binds on created containers), agent-to-agent moves, very large volumes and real Compose `up --no-start`. Tracked as MOVE-LIVE.
+
+## Backup policies — 2026-10-09
+
+- `internal/agent` `TestBackupRun` runs restic 0.18.1 against two local repositories, one of which rejects the password. It covers:
+  - paths with an exclusion
+  - every volume from a Docker volume list on a Unix socket, with one left out and one not visible
+  - a command source, pre and post hooks, and redaction
+  - restic and hooks not receiving repository secrets
+  - a failing command that saves nothing, and a failing pre hook
+  - the -backups and -backup-commands refusals
+  - restic's own CLI reading the snapshots
+- `internal/server` `TestBackupPolicies` runs the full server over TLS with a real enrolled agent and restic. It covers:
+  - repositories and their write-only secrets
+  - validation and access
+  - the source preview
+  - a partial run, then a run reporting a new volume
+  - the managed Procedure and Schedule, a scheduled run, disabling, clearing and deletion
+- `node tests/backup-policies.mjs` drives the Backups tabs, the editors, the source check, history and Back up now; `tests/operations.mjs` covers the Core database tab.
+- CI installs restic 0.18.1 (checksum-verified) for the Go tests; the agent image ships Alpine's restic and its smoke test requires 0.17 or later.
+- Not verified here:
+  - real S3, SFTP, REST-server and rclone backends
+  - large volumes and long runs
+  - agents in containers with host mounts
+  - real database dumps
+
+  These are tracked as BACKUP-POLICY-LIVE.

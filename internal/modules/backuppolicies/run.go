@@ -1,0 +1,289 @@
+package backuppolicies
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/platform"
+)
+
+func toAgent(sources []Source) []agentprotocol.BackupSource {
+	out := []agentprotocol.BackupSource{}
+	for _, s := range sources {
+		out = append(out, agentprotocol.BackupSource{Name: s.Name, Kind: s.Kind, Paths: s.Paths, Volume: s.Volume, Skip: s.Skip, Command: s.Command, Args: s.Args, Filename: s.Filename, Timeout: s.Timeout})
+	}
+	return out
+}
+
+// spec builds the agent's backup task with the repositories' secrets.
+func (m *Module) spec(ctx context.Context, p Policy, env map[string]string) (agentprotocol.Backup, error) {
+	spec := agentprotocol.Backup{Policy: p.ID, Name: p.Name, Host: p.Server, Sources: toAgent(p.Sources), Excludes: p.Excludes, Env: env}
+	for _, h := range p.Hooks {
+		spec.Hooks = append(spec.Hooks, agentprotocol.BackupHook{Name: h.Name, Phase: h.Phase, Command: h.Command, Args: h.Args, Timeout: h.Timeout, OnFailure: h.OnFailure})
+	}
+	for _, d := range p.Destinations {
+		var url, password, sealed string
+		if err := m.DB.QueryRow(ctx, `SELECT url,password,env FROM backup_repositories WHERE id=$1`, d.RepositoryID).Scan(&url, &password, &sealed); err != nil {
+			return spec, fmt.Errorf("Could not load the repository %s", d.Name)
+		}
+		secret, err := m.Vault.Open(password)
+		if err != nil {
+			return spec, fmt.Errorf("Could not decrypt the password of %s", d.Name)
+		}
+		values, err := m.openEnv(sealed)
+		if err != nil {
+			return spec, err
+		}
+		spec.Destinations = append(spec.Destinations, agentprotocol.BackupDestination{ID: d.RepositoryID, Name: d.Name, Repository: url, Password: secret, Env: values})
+	}
+	return spec, nil
+}
+
+func (m *Module) preview(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in PreviewInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if in.Excludes == nil {
+		in.Excludes = []string{}
+	}
+	if err := validateSources(in.Sources, in.Excludes); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	server, err := m.agentServer(r.Context(), in.EnvironmentID)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	if m.Agent == nil {
+		platform.Error(w, 503, "Server agents are unavailable")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	var out bytes.Buffer
+	if err = m.Agent(ctx, in.EnvironmentID, "resolve", agentprotocol.Backup{Name: "preview", Host: server, Sources: toAgent(in.Sources), Excludes: in.Excludes}, &out); err != nil {
+		// The server's own answer; 400 so proxies pass it through.
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	items := []agentprotocol.BackupItem{}
+	if json.Unmarshal(out.Bytes(), &items) != nil {
+		platform.Error(w, 400, "The server's agent sent an invalid answer; upgrade it")
+		return
+	}
+	platform.JSON(w, 200, items)
+}
+
+// resultCatcher passes output through and keeps the result line.
+type resultCatcher struct {
+	mu     sync.Mutex
+	w      io.Writer
+	buf    []byte
+	result *agentprotocol.BackupResult
+}
+
+func (c *resultCatcher) Write(p []byte) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.buf = append(c.buf, p...)
+	for {
+		i := bytes.IndexByte(c.buf, '\n')
+		if i < 0 {
+			break
+		}
+		if err := c.line(c.buf[:i+1]); err != nil {
+			return len(p), err
+		}
+		c.buf = c.buf[i+1:]
+	}
+	if len(c.buf) > 1<<20 && !bytes.HasPrefix(c.buf, []byte(agentprotocol.BackupResultMarker)) {
+		_, err := c.w.Write(c.buf)
+		c.buf = nil
+		return len(p), err
+	}
+	return len(p), nil
+}
+
+func (c *resultCatcher) line(b []byte) error {
+	if rest, ok := bytes.CutPrefix(b, []byte(agentprotocol.BackupResultMarker)); ok {
+		var r agentprotocol.BackupResult
+		if json.Unmarshal(rest, &r) == nil {
+			c.result = &r
+		}
+		return nil
+	}
+	_, err := c.w.Write(b)
+	return err
+}
+
+func (c *resultCatcher) Flush() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.buf) > 0 {
+		_ = c.line(c.buf)
+		c.buf = nil
+	}
+}
+
+// volumesOf lists the volumes "volumes" sources found, so the next run can
+// report what was added or removed.
+func volumesOf(p Policy, r *agentprotocol.BackupResult) []string {
+	all := []string{}
+	for _, item := range r.Items {
+		i := slices.IndexFunc(p.Sources, func(s Source) bool { return s.Name == item.Source })
+		if item.Kind == "volume" && i >= 0 && p.Sources[i].Kind == "volumes" && item.Target != "every volume" && !slices.Contains(all, item.Target) {
+			all = append(all, item.Target)
+		}
+	}
+	slices.Sort(all)
+	return all
+}
+
+func difference(a, b []string) []string {
+	out := []string{}
+	for _, v := range a {
+		if !slices.Contains(b, v) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer) error {
+	var in Execution
+	if json.Unmarshal(raw, &in) != nil {
+		return errors.New("Invalid backup execution")
+	}
+	p, env, err := m.Get(ctx, in.ID)
+	if err != nil {
+		return errors.New("The backup policy was deleted")
+	}
+	if !p.Enabled && in.Trigger != "manual" {
+		return errors.New("The backup policy is disabled. Enable it to run it from Procedures and its schedule")
+	}
+	if m.Agent == nil {
+		return errors.New("Server agents are unavailable")
+	}
+	spec, err := m.spec(ctx, p, env)
+	if err != nil {
+		return err
+	}
+	runID := platform.ID()
+	var job any
+	if id := jobs.Current(ctx); id != "" {
+		job = id
+	}
+	if _, err = m.DB.Exec(ctx, `INSERT INTO backup_runs(id,policy_id,job_id,trigger,status) VALUES($1,$2,$3,$4,'running')`, runID, p.ID, job, in.Trigger); err != nil {
+		return err
+	}
+	names := []string{}
+	for _, d := range p.Destinations {
+		names = append(names, d.Name)
+	}
+	fmt.Fprintf(out, "Policy %s: %d sources on %s to %s.\n", p.Name, len(p.Sources), p.Server, strings.Join(names, ", "))
+	catcher := &resultCatcher{w: out}
+	agentErr := m.Agent(ctx, p.EnvironmentID, "run", spec, catcher)
+	catcher.Flush()
+	result := catcher.result
+	status, message := "failed", ""
+	if result != nil {
+		status, message = result.Status, result.Error
+		if message == "" && status != "succeeded" {
+			failures := []string{}
+			for _, d := range result.Destinations {
+				if d.Status != "succeeded" {
+					failures = append(failures, d.Name+": "+d.Error)
+				}
+			}
+			message = strings.Join(failures, "; ")
+		}
+	} else if agentErr != nil {
+		message = agentErr.Error()
+	} else {
+		message = "The server's agent did not report a result; upgrade it"
+	}
+	// Compare the volumes found with the last run that found them.
+	added, removed := []string{}, []string{}
+	var volumes any
+	if result != nil {
+		current := volumesOf(p, result)
+		volumes, _ = json.Marshal(current)
+		var previous []byte
+		err = m.DB.QueryRow(ctx, `SELECT volumes FROM backup_runs WHERE policy_id=$1 AND id<>$2 AND volumes IS NOT NULL ORDER BY started_at DESC LIMIT 1`, p.ID, runID).Scan(&previous)
+		var before []string
+		if err == nil && json.Unmarshal(previous, &before) == nil {
+			added, removed = difference(current, before), difference(before, current)
+		}
+		if len(added) > 0 {
+			fmt.Fprintf(out, "New volumes since the last backup: %s.\n", strings.Join(added, ", "))
+		}
+		if len(removed) > 0 {
+			fmt.Fprintf(out, "Volumes no longer on %s since the last backup: %s. Their snapshots are kept.\n", p.Server, strings.Join(removed, ", "))
+		}
+		for _, d := range result.Destinations {
+			var bytesAdded int64
+			saved := 0
+			for _, s := range d.Snapshots {
+				bytesAdded += s.BytesAdded
+				if s.Status != "failed" {
+					saved++
+				}
+			}
+			line := fmt.Sprintf("%s: %s, %d of %d sources saved, %s added", d.Name, d.Status, saved, len(d.Snapshots), size(bytesAdded))
+			if d.Error != "" {
+				line += " (" + d.Error + ")"
+			}
+			fmt.Fprintln(out, line)
+		}
+	}
+	resultJSON, _ := json.Marshal(result)
+	if result == nil {
+		resultJSON = nil
+	}
+	addedJSON, _ := json.Marshal(added)
+	removedJSON, _ := json.Marshal(removed)
+	// Record the outcome even when the execution was canceled.
+	if _, err = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE backup_runs SET status=$2,error=$3,finished_at=now(),result=$4,volumes=$5,added=$6,removed=$7 WHERE id=$1`,
+		runID, status, message, resultJSON, volumes, addedJSON, removedJSON); err != nil {
+		return err
+	}
+	switch status {
+	case "succeeded":
+		fmt.Fprintln(out, "Backup complete.")
+		return nil
+	case "partial":
+		return errors.New("The backup was only partly saved: " + message)
+	}
+	if message == "" {
+		message = "The backup failed"
+	}
+	return errors.New(message)
+}
+
+func size(n int64) string {
+	switch {
+	case n >= 1<<30:
+		return fmt.Sprintf("%.1f GiB", float64(n)/(1<<30))
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%.1f KiB", float64(n)/(1<<10))
+	}
+	return fmt.Sprintf("%d B", n)
+}
