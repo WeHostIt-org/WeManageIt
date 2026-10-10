@@ -41,6 +41,20 @@ type Module struct {
 	// Packages streams a server's package databases (agents.Module.Packages).
 	Packages func(ctx context.Context, id string, out io.Writer) error
 	Scanner  Scanner
+	// Remediation: Redeploy recreates a container or stack services
+	// (pulling again, or from local images for rollbacks); RunBuild runs a
+	// saved build; OSUpdate upgrades a server's packages through its agent;
+	// Backup returns a recent backup of a server (running one first when
+	// asked); Procedure prepares a Procedure run.
+	Redeploy  func(ctx context.Context, env environments.Environment, t Target, pull bool, out io.Writer) error
+	RunBuild  func(ctx context.Context, buildID string, out io.Writer) error
+	OSUpdate  func(ctx context.Context, agent, family string, packages []string, out io.Writer) error
+	Backup    func(ctx context.Context, environmentID string, maxAge time.Duration, runFirst bool, out io.Writer) (BackupEvidence, error)
+	Procedure func(ctx context.Context, id string) (jobs.Prepared, error)
+	// Notify delivers a report to the Alerters.
+	Notify func(ctx context.Context, key, title, message string) error
+	// AIClient calls the Claude API; nil uses http.DefaultClient.
+	AIClient *http.Client
 	// Dir holds temporary image archives and SBOMs while they are made.
 	Dir  string
 	Now  func() time.Time
@@ -153,6 +167,7 @@ type Overview struct {
 	Overdue           int            `json:"overdue"`
 	Accepted          int            `json:"accepted"`
 	Suppressed        int            `json:"suppressed"`
+	Mitigated         int            `json:"mitigated"`
 	PendingExceptions int            `json:"pendingExceptions"`
 	Coverage          []Coverage     `json:"coverage"`
 	People            []Person       `json:"people"`
@@ -344,6 +359,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='vulnerabilities' AND version=3)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, remediationSchema+`INSERT INTO module_migrations VALUES('vulnerabilities',3);`); err != nil {
+			return nil, err
+		}
+	}
 	return &Module{DB: db, Vault: vault, Jobs: queue, wake: make(chan struct{}, 1)}, tx.Commit(ctx)
 }
 
@@ -359,6 +382,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.Jobs.Handle("vulnerability.rescan", m.executeRescan)
 	m.Jobs.Handle("vulnerability.refresh", m.executeRefresh)
 	m.Jobs.Handle("vulnerability.intel", m.executeIntel)
+	m.Jobs.Handle("vulnerability.remediate", m.executeRemediation)
+	m.Jobs.Handle("vulnerability.ai", m.executeDraft)
 	mux.HandleFunc("GET /api/vulnerabilities", m.overview)
 	mux.HandleFunc("PUT /api/vulnerabilities/settings", m.saveSettings)
 	mux.HandleFunc("POST /api/vulnerabilities/scan", m.scan)
@@ -386,4 +411,14 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/vulnerabilities/plans/{id}", m.plan)
 	mux.HandleFunc("PUT /api/vulnerabilities/plans/{id}/review", m.reviewPlan)
 	mux.HandleFunc("DELETE /api/vulnerabilities/plans/{id}", m.removePlan)
+	mux.HandleFunc("POST /api/vulnerabilities/plans/{id}/runs", m.startRun)
+	mux.HandleFunc("GET /api/vulnerabilities/runs", m.runs)
+	mux.HandleFunc("GET /api/vulnerabilities/runs/{id}", m.run)
+	mux.HandleFunc("DELETE /api/vulnerabilities/runs/{id}", m.cancelRun)
+	mux.HandleFunc("GET /api/vulnerabilities/reports", m.reportDeliveries)
+	mux.HandleFunc("GET /api/vulnerabilities/reports/{kind}", m.report)
+	mux.HandleFunc("POST /api/vulnerabilities/reports/{kind}/send", m.sendReportHandler)
+	mux.HandleFunc("GET /api/vulnerabilities/drafts", m.drafts)
+	mux.HandleFunc("POST /api/vulnerabilities/drafts", m.requestDraft)
+	mux.HandleFunc("PUT /api/vulnerabilities/drafts/{id}/review", m.reviewDraft)
 }

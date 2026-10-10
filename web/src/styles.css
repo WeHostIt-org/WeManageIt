@@ -3338,6 +3338,7 @@ td .resource-details {
 }
 .variables,
 .backup-source {
+  min-width: 0;
   display: grid;
   gap: 10px;
   border: 1px solid var(--line);
@@ -3499,5 +3500,41 @@ td .resource-details {
   }
   .rationale th {
     width: 90px;
+  }
+}
+.run {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px 12px;
+  margin: 8px 0;
+}
+.run summary {
+  cursor: pointer;
+}
+.run li small {
+  display: block;
+}
+.run-actions input {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+pre.draft {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 420px;
+  overflow: auto;
+}
+.access-row {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  border: 0;
+  padding: 0;
+  margin: 0 0 8px;
+}
+@media (min-width: 801px) {
+  .window-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

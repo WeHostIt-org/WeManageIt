@@ -86,6 +86,10 @@ func (m *Module) GateBuild(ctx context.Context, env environments.Environment, bu
 }
 
 func (m *Module) gate(ctx context.Context, kind, mode string, g Governance, env environments.Environment, subject string, refs []string, listErr error, out io.Writer) error {
+	if bypassed(ctx) {
+		fmt.Fprintln(out, "Vulnerability gate: skipped for a rollback to the images that ran before.")
+		return nil
+	}
 	type finding struct {
 		reason string
 		block  bool
@@ -263,7 +267,12 @@ func (m *Module) gateDecisions(w http.ResponseWriter, r *http.Request) {
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT id::text,at,kind,environment,subject,COALESCE(job_id::text,''),outcome,reasons,exceptions FROM vuln_gate_decisions ORDER BY at DESC LIMIT $1`, limit)
+	sc, ok := m.requestScope(w, r)
+	if !ok {
+		return
+	}
+	rows, err := m.DB.Query(r.Context(), `SELECT id::text,at,kind,environment,subject,COALESCE(job_id::text,''),outcome,reasons,exceptions FROM vuln_gate_decisions
+ WHERE $2 OR environment_id::text=ANY($3) ORDER BY at DESC LIMIT $1`, limit, sc.all, sc.envs)
 	if err != nil {
 		platform.Error(w, 500, "Could not load gate decisions")
 		return

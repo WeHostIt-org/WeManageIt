@@ -10,6 +10,7 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
+import { ReportsTab } from "./Reports";
 import { AdvisoryData, Artifacts } from "./Inventory";
 import {
   CoverageTab,
@@ -60,6 +61,7 @@ function FindingDialog({
     [due, setDue] = useState(""),
     [workNote, setWorkNote] = useState(""),
     [asking, setAsking] = useState(false),
+    [drafted, setDrafted] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const admin = role === "admin";
@@ -259,7 +261,9 @@ function FindingDialog({
                   >
                     {Object.entries(workflows)
                       .filter(
-                        ([s]) => s !== "accepted" || f.workflow === "accepted",
+                        ([s]) =>
+                          (s !== "accepted" && s !== "mitigated") ||
+                          f.workflow === s,
                       )
                       .map(([s, label]) => (
                         <option
@@ -296,10 +300,7 @@ function FindingDialog({
                   />
                 </Field>
               </div>
-              <Field
-                label="Note"
-                hint="Required for mitigated: describe the mitigation."
-              >
+              <Field label="Note" hint="Recorded in the history.">
                 <input
                   value={workNote}
                   onChange={(e) => setWorkNote(e.target.value)}
@@ -318,11 +319,35 @@ function FindingDialog({
                     Ask for an exception
                   </button>
                 )}
+                {data.policy.ai.enabled && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void api("/vulnerabilities/drafts", "POST", {
+                        kind: "triage",
+                        subject: f.id,
+                      })
+                        .then(() =>
+                          setDrafted(
+                            "Triage draft requested; it appears under Reports for review.",
+                          ),
+                        )
+                        .catch((e) => setError(message(e)))
+                    }
+                  >
+                    Draft a triage
+                  </button>
+                )}
                 <button className="primary" disabled={busy}>
                   Save workflow
                 </button>
               </div>
             </form>
+          )}
+          {drafted && (
+            <div className="success" role="status">
+              {drafted}
+            </div>
           )}
           {asking && (
             <ExceptionForm
@@ -695,6 +720,7 @@ function Findings({
 }
 
 type Tab =
+  | "reports"
   | "findings"
   | "exceptions"
   | "plans"
@@ -854,6 +880,7 @@ export default function Vulnerabilities({
                 ],
                 ["plans", "Remediation"],
                 ["coverage", "Coverage"],
+                ["reports", "Reports"],
                 ["sboms", `SBOMs (${data.artifacts.length})`],
                 ["gate", "Gate"],
                 ["policy", "Policy"],
@@ -890,9 +917,17 @@ export default function Vulnerabilities({
             />
           )}
           {tab === "plans" && (
-            <Plans data={data} role={role} environments={environments} />
+            <Plans
+              data={data}
+              role={role}
+              environments={environments}
+              onJob={setJob}
+            />
           )}
           {tab === "coverage" && <CoverageTab data={data} />}
+          {tab === "reports" && (
+            <ReportsTab data={data} role={role} onJob={setJob} />
+          )}
           {tab === "sboms" && (
             <Artifacts
               data={data}

@@ -30,8 +30,9 @@ type Snapshot struct {
 }
 
 // Exception is a risk acceptance (accept), a suppression (suppress, such as
-// a false positive) or a gate exception (gate) letting deployments of an
-// image or to a server through the vulnerability gate.
+// a false positive), a compensating mitigation (mitigate: the finding stays
+// unfixed, with its mitigation and residual risk) or a gate exception (gate)
+// letting deployments of an image or to a server through the gate.
 type Exception struct {
 	ID            string     `json:"id"`
 	Kind          string     `json:"kind"`
@@ -51,6 +52,8 @@ type Exception struct {
 	Snapshot      Snapshot   `json:"snapshot"`
 	Review        string     `json:"review"`
 	Findings      int        `json:"findings"`
+	Mitigation    string     `json:"mitigation"`
+	ResidualRisk  string     `json:"residualRisk"`
 }
 
 // ExceptionRequest asks for an exception. Accept and suppress need an
@@ -65,6 +68,10 @@ type ExceptionRequest struct {
 	ScopeID       string    `json:"scopeId"`
 	Justification string    `json:"justification"`
 	ExpiresAt     time.Time `json:"expiresAt"`
+	// Mitigation (disable-feature, restrict-network, configuration or
+	// other) and ResidualRisk (low, medium or high) are for kind mitigate.
+	Mitigation   string `json:"mitigation"`
+	ResidualRisk string `json:"residualRisk"`
 }
 
 // Decision approves or rejects a pending exception.
@@ -74,14 +81,14 @@ type Decision struct {
 }
 
 const exceptionColumns = `x.id::text,x.kind,x.advisory,x.package,x.scope,x.scope_id,COALESCE(e.name,a.name,''),x.justification,x.requester,x.requested_at,x.status,x.decided_by,x.decided_at,
- x.decision_note,x.expires_at,x.snapshot,x.review,(SELECT count(*) FROM vuln_findings f WHERE f.exception_id=x.id AND f.resolved_at IS NULL)
+ x.decision_note,x.expires_at,x.snapshot,x.review,(SELECT count(*) FROM vuln_findings f WHERE f.exception_id=x.id AND f.resolved_at IS NULL),x.mitigation,x.residual_risk
  FROM vuln_exceptions x LEFT JOIN environments e ON x.scope='environment' AND e.id::text=x.scope_id LEFT JOIN vuln_artifacts a ON x.scope='artifact' AND a.id::text=x.scope_id`
 
 func scanException(row pgx.Row) (Exception, error) {
 	var x Exception
 	var snapshot []byte
 	err := row.Scan(&x.ID, &x.Kind, &x.Advisory, &x.Package, &x.Scope, &x.ScopeID, &x.ScopeName, &x.Justification, &x.Requester, &x.RequestedAt, &x.Status, &x.DecidedBy, &x.DecidedAt,
-		&x.DecisionNote, &x.ExpiresAt, &snapshot, &x.Review, &x.Findings)
+		&x.DecisionNote, &x.ExpiresAt, &snapshot, &x.Review, &x.Findings, &x.Mitigation, &x.ResidualRisk)
 	_ = json.Unmarshal(snapshot, &x.Snapshot)
 	return x, err
 }
@@ -90,7 +97,13 @@ func (m *Module) exceptions(w http.ResponseWriter, r *http.Request) {
 	if !reader(w, r) {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT `+exceptionColumns+` ORDER BY CASE x.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,x.requested_at DESC LIMIT 500`)
+	sc, ok := m.requestScope(w, r)
+	if !ok {
+		return
+	}
+	rows, err := m.DB.Query(r.Context(), `SELECT `+exceptionColumns+` WHERE $1 OR x.scope='all' OR (x.scope='environment' AND x.scope_id=ANY($2))
+ OR (x.scope='artifact' AND EXISTS(SELECT 1 FROM vuln_links sl WHERE sl.artifact_id::text=x.scope_id AND sl.environment_id::text=ANY($2)))
+ ORDER BY CASE x.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,x.requested_at DESC LIMIT 500`, sc.all, sc.envs)
 	if err != nil {
 		platform.Error(w, 500, "Could not load exceptions")
 		return
@@ -126,8 +139,10 @@ func (m *Module) requestException(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Exceptions expire between an hour and a year from now")
 		return
 	}
+	mitigation := strings.TrimSpace(in.Mitigation)
+	in.ResidualRisk = strings.TrimSpace(in.ResidualRisk)
 	switch in.Kind {
-	case "accept", "suppress":
+	case "accept", "suppress", "mitigate":
 		if in.Advisory == "" || len(in.Advisory) > 128 || len(in.Package) > 256 {
 			platform.Error(w, 400, "Name the advisory, and optionally the package, the exception is for")
 			return
@@ -143,8 +158,17 @@ func (m *Module) requestException(w http.ResponseWriter, r *http.Request) {
 		}
 		in.Advisory, in.Package = "", ""
 	default:
-		platform.Error(w, 400, "kind is accept, suppress or gate")
+		platform.Error(w, 400, "kind is accept, suppress, mitigate or gate")
 		return
+	}
+	if in.Kind == "mitigate" {
+		if !slices.Contains(Mitigations, mitigation) || !slices.Contains([]string{"low", "medium", "high"}, in.ResidualRisk) {
+			platform.Error(w, 400, "A mitigation needs its kind (disable-feature, restrict-network, configuration or other) and the residual risk (low, medium or high); describe it in the justification")
+			return
+		}
+		in.Mitigation = mitigation
+	} else {
+		in.ResidualRisk = ""
 	}
 	if in.Scope == "all" {
 		in.ScopeID = ""
@@ -161,14 +185,17 @@ func (m *Module) requestException(w http.ResponseWriter, r *http.Request) {
 	}
 	u := platform.CurrentUser(r)
 	id := platform.ID()
-	if _, err := m.DB.Exec(r.Context(), `INSERT INTO vuln_exceptions(id,kind,advisory,package,scope,scope_id,justification,requested_by,requester,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-		id, in.Kind, in.Advisory, in.Package, in.Scope, in.ScopeID, in.Justification, u.ID, u.Username, in.ExpiresAt); err != nil {
+	if _, err := m.DB.Exec(r.Context(), `INSERT INTO vuln_exceptions(id,kind,advisory,package,scope,scope_id,justification,requested_by,requester,expires_at,mitigation,residual_risk) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+		id, in.Kind, in.Advisory, in.Package, in.Scope, in.ScopeID, in.Justification, u.ID, u.Username, in.ExpiresAt, in.Mitigation, in.ResidualRisk); err != nil {
 		platform.Error(w, 500, "Could not save the exception")
 		return
 	}
 	platform.Audit(m.DB, r, "vulnerability.exception.request", id, "success")
 	platform.JSON(w, 200, map[string]string{"id": id})
 }
+
+// Mitigations are the kinds of compensating mitigation.
+var Mitigations = []string{"disable-feature", "restrict-network", "configuration", "other"}
 
 // matches reports whether an exception's scope and advisory cover a finding.
 func (x Exception) matches(f openFinding) bool {
@@ -251,7 +278,7 @@ func (m *Module) applyExceptions(ctx context.Context, out io.Writer) error {
 	if _, err = tx.Exec(ctx, `UPDATE vuln_exceptions SET status='expired' WHERE status='approved' AND expires_at<=$1`, m.now()); err != nil {
 		return err
 	}
-	rows, err := tx.Query(ctx, `SELECT `+exceptionColumns+` WHERE x.status='approved' AND x.kind IN ('accept','suppress') ORDER BY x.decided_at`)
+	rows, err := tx.Query(ctx, `SELECT `+exceptionColumns+` WHERE x.status='approved' AND x.kind IN ('accept','suppress','mitigate') ORDER BY x.decided_at`)
 	if err != nil {
 		return err
 	}
@@ -298,15 +325,18 @@ func (m *Module) applyExceptions(ctx context.Context, out io.Writer) error {
 		changed++
 		workflow := f.workflow
 		if cover != "" {
-			if by.Kind == "accept" {
+			switch by.Kind {
+			case "accept":
 				workflow = "accepted"
+			case "mitigate":
+				workflow = "mitigated"
 			}
-			label := map[string]string{"accept": "Risk accepted", "suppress": "Suppressed"}[by.Kind]
+			label := map[string]string{"accept": "Risk accepted", "suppress": "Suppressed", "mitigate": "Mitigated (" + by.Mitigation + ", residual risk " + by.ResidualRisk + "), not fixed,"}[by.Kind]
 			if err = event(f.id, "excepted", fmt.Sprintf("%s by %s until %s: %s", label, by.DecidedBy, by.ExpiresAt.Format("2006-01-02"), by.Justification)); err != nil {
 				return err
 			}
 		} else {
-			if workflow == "accepted" {
+			if workflow == "accepted" || workflow == "mitigated" {
 				workflow = "investigating"
 			}
 			if reason == "" {

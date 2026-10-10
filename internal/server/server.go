@@ -294,6 +294,42 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	policyModule.Agent = agentModule.Backup
 	policyModule.Register(private)
+	// Remediation runs act through the modules that own each change.
+	vulnModule.Redeploy = func(ctx context.Context, env environments.Environment, t vulnerabilities.Target, pull bool, out io.Writer) error {
+		var p jobs.Prepared
+		var err error
+		switch {
+		case t.Kind == "stack" && pull:
+			p, err = stackModule.PrepareUpdate(ctx, t.StackID, t.Services)
+		case t.Kind == "stack":
+			p, err = stackModule.PrepareRedeploy(ctx, t.StackID, t.Services)
+		default:
+			p, err = containerModule.PrepareRedeploy(ctx, env.ID, t.Name, pull)
+		}
+		if err != nil {
+			return err
+		}
+		return queue.RunNow(ctx, p, out)
+	}
+	vulnModule.RunBuild = func(ctx context.Context, id string, out io.Writer) error {
+		p, err := buildModule.PrepareProcedure(ctx, id)
+		if err != nil {
+			return err
+		}
+		return queue.RunNow(ctx, p, out)
+	}
+	vulnModule.OSUpdate = agentModule.OSUpdate
+	vulnModule.Backup = func(ctx context.Context, environmentID string, maxAge time.Duration, runFirst bool, out io.Writer) (vulnerabilities.BackupEvidence, error) {
+		policy, name, run, at, ran, err := policyModule.Recent(ctx, environmentID, maxAge, runFirst, out)
+		return vulnerabilities.BackupEvidence{PolicyID: policy, Policy: name, RunID: run, FinishedAt: at, Ran: ran}, err
+	}
+	vulnModule.Procedure = func(ctx context.Context, id string) (jobs.Prepared, error) {
+		p, _, err := procedureModule.PrepareSchedule(ctx, id)
+		return p, err
+	}
+	vulnModule.Notify = func(ctx context.Context, key, title, message string) error {
+		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.VulnerabilityReport, Level: "info", Title: title, Message: message})
+	}
 	hooks, err := webhooks.New(migrationCtx, db, vault, queue, gitModule, func(ctx context.Context, t webhooks.Trigger, commit string, actor platform.User) (jobs.Prepared, []webhooks.Guard, error) {
 		switch t.Action {
 		case "git.sync", "git.deploy", "stack.refresh":

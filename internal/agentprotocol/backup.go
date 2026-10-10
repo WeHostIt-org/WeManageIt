@@ -116,5 +116,12 @@ type BackupResult struct {
 	Hooks        []BackupHookResult        `json:"hooks"`
 }
 
+// OSUpdate is the body of an "os-update" task: upgrade Packages with the
+// package manager of Family (debian, alpine, redhat and the like).
+type OSUpdate struct {
+	Family   string
+	Packages []string
+}
+
 // BackupResultMarker starts the result line of a backup run's output.
 const BackupResultMarker = "\x1eWMI-BACKUP-RESULT "

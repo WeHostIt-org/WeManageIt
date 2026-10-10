@@ -118,9 +118,10 @@ type planArtifact struct {
 }
 
 func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanItem, error) {
-	rows, err := m.DB.Query(ctx, `SELECT a.id::text,a.kind,a.name,a.os,a.created_at,f.id::text,f.advisory,f.package,f.installed,f.fixed,f.status,f.bucket,f.kev,f.workflow,f.workflow_note
- FROM vuln_findings f JOIN vuln_artifacts a ON a.id=f.artifact_id
- WHERE f.resolved_at IS NULL AND f.exception_id IS NULL AND NOT f.disputed
+	rows, err := m.DB.Query(ctx, `SELECT a.id::text,a.kind,a.name,a.os,a.created_at,f.id::text,f.advisory,f.package,f.installed,f.fixed,f.status,f.bucket,f.kev,COALESCE(x.kind,''),
+ COALESCE(x.mitigation || ', residual risk ' || x.residual_risk || ', until ' || to_char(x.expires_at,'YYYY-MM-DD') || ': ' || x.justification,'')
+ FROM vuln_findings f JOIN vuln_artifacts a ON a.id=f.artifact_id LEFT JOIN vuln_exceptions x ON x.id=f.exception_id
+ WHERE f.resolved_at IS NULL AND (f.exception_id IS NULL OR x.kind='mitigate') AND NOT f.disputed
  AND ($1='' OR EXISTS(SELECT 1 FROM vuln_links l WHERE l.artifact_id=a.id AND l.environment_id::text=$1)) AND ($2='' OR a.id::text=$2)
  AND (cardinality($3::text[])=0 OR f.bucket=ANY($3)) AND (cardinality($4::text[])=0 OR f.severity=ANY($4))
  ORDER BY a.kind,a.name,f.priority DESC,f.advisory`, filter.Environment, filter.Artifact, filter.Priority, filter.Severity)
@@ -133,8 +134,8 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
 	for rows.Next() {
 		var a planArtifact
 		var f PlanFinding
-		var workflow, note string
-		if err = rows.Scan(&a.id, &a.kind, &a.name, &a.os, &a.created, &f.ID, &f.Advisory, &f.Package, &f.Installed, &f.Fixed, &f.Status, &f.Bucket, &f.KEV, &workflow, &note); err != nil {
+		var exceptionKind, note string
+		if err = rows.Scan(&a.id, &a.kind, &a.name, &a.os, &a.created, &f.ID, &f.Advisory, &f.Package, &f.Installed, &f.Fixed, &f.Status, &f.Bucket, &f.KEV, &exceptionKind, &note); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -144,7 +145,7 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
 			byID[a.id] = p
 			artifacts = append(artifacts, p)
 		}
-		if workflow == "mitigated" {
+		if exceptionKind == "mitigate" {
 			if mitigations[a.id] == nil {
 				mitigations[a.id] = map[string]string{}
 			}
@@ -276,7 +277,7 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
 					notes = append(notes, n)
 				}
 			}
-			item.Detail = "Mitigated by configuration: " + strings.Join(notes, "; ")
+			item.Detail = "Compensating mitigation, not a fix: " + strings.Join(notes, "; ")
 			items = append(items, item)
 		}
 		if len(unfixed) > 0 {
@@ -311,7 +312,11 @@ func (m *Module) plans(w http.ResponseWriter, r *http.Request) {
 	if !reader(w, r) {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT `+planColumns+` FROM vuln_plans ORDER BY created_at DESC LIMIT 100`)
+	sc, ok := m.requestScope(w, r)
+	if !ok {
+		return
+	}
+	rows, err := m.DB.Query(r.Context(), `SELECT `+planColumns+` FROM vuln_plans WHERE $1 OR filter->>'environment'=ANY($2) ORDER BY created_at DESC LIMIT 100`, sc.all, sc.envs)
 	if err != nil {
 		platform.Error(w, 500, "Could not load plans")
 		return
@@ -334,7 +339,11 @@ func (m *Module) plan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := scanPlan(m.DB.QueryRow(r.Context(), `SELECT `+planColumns+` FROM vuln_plans WHERE id::text=$1`, r.PathValue("id")))
-	if err != nil {
+	sc, ok := m.requestScope(w, r)
+	if !ok {
+		return
+	}
+	if err != nil || !(sc.all || sc.environment(p.Filter.Environment)) {
 		platform.Error(w, 404, "Plan not found")
 		return
 	}
@@ -365,6 +374,12 @@ func (m *Module) createPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Filter.Severity == nil {
 		in.Filter.Severity = []string{}
+	}
+	if sc, ok := m.requestScope(w, r); !ok {
+		return
+	} else if !sc.all && !sc.environment(in.Filter.Environment) {
+		platform.Error(w, 403, "Choose one of the servers you may see")
+		return
 	}
 	items, err := m.generatePlan(r.Context(), in.Filter)
 	if err != nil {

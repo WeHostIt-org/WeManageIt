@@ -86,6 +86,8 @@ Resources:
   backups list
   backups create [--detach]   Take a snapshot of Core's database on Core
   backups download <snapshot|latest> [--out FILE]
+  report <summary|vulnerabilities|sboms|backups|remediation> [--format md|csv|json] [--out FILE]
+  report send <kind>          Send a vulnerability report to the Alerters
 
 Terminals (Ctrl+] detaches and leaves the session running):
   ssh <server> [--name NAME] [--shell PATH] [--new]
@@ -163,6 +165,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.ssh(ctx, args[1:])
 	case "exec":
 		err = c.exec(ctx, args[1:])
+	case "report", "reports":
+		err = c.reports(ctx, args[1:])
 	case "backups", "backup":
 		err = c.backups(ctx, args[1:])
 	case "admin":

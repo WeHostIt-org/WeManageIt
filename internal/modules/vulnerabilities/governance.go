@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -77,7 +79,75 @@ type Governance struct {
 	// than who asked for them.
 	SecondApprover bool `json:"secondApprover"`
 	Gate           Gate `json:"gate"`
-	Version        int  `json:"version"`
+	// Windows are the maintenance windows remediation runs in.
+	Windows     []Window          `json:"windows"`
+	Remediation RemediationPolicy `json:"remediation"`
+	Reports     ReportSchedule    `json:"reports"`
+	AI          AISettings        `json:"ai"`
+	// Access limits non-administrators to the servers listed for them (user
+	// ID → environment IDs): findings, SBOMs, coverage, gate decisions,
+	// exceptions, plans and reports of other servers are hidden. Users not
+	// listed see every server.
+	Access    map[string][]string `json:"access"`
+	Retention Retention           `json:"retention"`
+	Version   int                 `json:"version"`
+}
+
+// Window is a weekly maintenance window: Days (0 is Sunday) from Start to
+// End (HH:MM, End may be past midnight) in Timezone.
+type Window struct {
+	Name     string `json:"name"`
+	Days     []int  `json:"days"`
+	Start    string `json:"start"`
+	End      string `json:"end"`
+	Timezone string `json:"timezone"`
+}
+
+// RemediationPolicy bounds remediation runs. A step on a server needs a
+// successful backup of it no older than BackupMaxAgeHours (0: no backup
+// gate); BackupFirst runs the server's backup policy when there is none.
+// The first step runs alone as a canary, then BatchSize at a time; a run
+// stops after FailureLimit failed steps. Workloads must be running and
+// healthy within HealthSeconds. RequireWindow refuses runs outside the
+// maintenance windows unless overridden with a reason.
+type RemediationPolicy struct {
+	BackupMaxAgeHours int  `json:"backupMaxAgeHours"`
+	BackupFirst       bool `json:"backupFirst"`
+	BatchSize         int  `json:"batchSize"`
+	FailureLimit      int  `json:"failureLimit"`
+	HealthSeconds     int  `json:"healthSeconds"`
+	RequireWindow     bool `json:"requireWindow"`
+}
+
+// ReportSchedule sends the summary report to the Alerters every week.
+type ReportSchedule struct {
+	Weekly   bool   `json:"weekly"`
+	Day      int    `json:"day"`
+	Hour     int    `json:"hour"`
+	Timezone string `json:"timezone"`
+}
+
+// AISettings configures optional AI-written drafts through the Claude API.
+// The API key is write-only: send apiKey to set it, clearKey to remove it.
+type AISettings struct {
+	Enabled  bool   `json:"enabled"`
+	Model    string `json:"model"`
+	BaseURL  string `json:"baseUrl"`
+	Weekly   bool   `json:"weekly"`
+	HasKey   bool   `json:"hasKey"`
+	APIKey   string `json:"apiKey,omitempty"`
+	ClearKey bool   `json:"clearKey,omitempty"`
+}
+
+// Retention is how many days records are kept; 0 keeps them.
+type Retention struct {
+	ResolvedDays  int `json:"resolvedDays"`
+	ScanDays      int `json:"scanDays"`
+	DecisionDays  int `json:"decisionDays"`
+	RunDays       int `json:"runDays"`
+	DraftDays     int `json:"draftDays"`
+	BackupRunDays int `json:"backupRunDays"`
+	ReportDays    int `json:"reportDays"`
 }
 
 const (
@@ -120,6 +190,86 @@ func (g *Governance) defaults() {
 	if g.Gate.Failed == "" {
 		g.Gate.Failed = "block"
 	}
+	if g.Windows == nil {
+		g.Windows = []Window{}
+	}
+	if g.Access == nil {
+		g.Access = map[string][]string{}
+	}
+	r := &g.Remediation
+	if r.BatchSize == 0 {
+		r.BatchSize = 3
+	}
+	if r.FailureLimit == 0 {
+		r.FailureLimit = 1
+	}
+	if r.HealthSeconds == 0 {
+		r.HealthSeconds = 60
+	}
+	if g.Reports.Timezone == "" {
+		g.Reports.Timezone = "UTC"
+	}
+	if g.Reports.Hour == 0 && g.Reports.Day == 0 && !g.Reports.Weekly {
+		g.Reports.Day, g.Reports.Hour = 1, 8
+	}
+	if g.AI.Model == "" {
+		g.AI.Model = "claude-opus-5-5"
+	}
+	if g.AI.BaseURL == "" {
+		g.AI.BaseURL = "https://api.anthropic.com"
+	}
+	if g.Retention == (Retention{}) {
+		g.Retention = Retention{ResolvedDays: 365, ScanDays: 180, DecisionDays: 365, RunDays: 730, DraftDays: 365, ReportDays: 365}
+	}
+}
+
+var clock = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
+
+// validate checks the parts of the policy added for remediation and reports.
+func (g Governance) validate() error {
+	if len(g.Windows) > 32 {
+		return errors.New("Use at most 32 maintenance windows")
+	}
+	for _, w := range g.Windows {
+		if strings.TrimSpace(w.Name) == "" || len(w.Name) > 80 || !clock.MatchString(w.Start) || !clock.MatchString(w.End) || w.Start == w.End || len(w.Days) == 0 {
+			return errors.New("Each maintenance window needs a name, days and start and end times (HH:MM)")
+		}
+		for _, d := range w.Days {
+			if d < 0 || d > 6 {
+				return errors.New("Window days are 0 (Sunday) to 6 (Saturday)")
+			}
+		}
+		if _, err := time.LoadLocation(w.Timezone); err != nil || w.Timezone == "" || w.Timezone == "Local" {
+			return errors.New("Choose an IANA timezone for each window, such as UTC")
+		}
+	}
+	r := g.Remediation
+	if r.BackupMaxAgeHours < 0 || r.BackupMaxAgeHours > 8760 || r.BatchSize < 1 || r.BatchSize > 100 || r.FailureLimit < 1 || r.FailureLimit > 100 || r.HealthSeconds < 5 || r.HealthSeconds > 3600 {
+		return errors.New("Remediation needs a backup age of 0–8760 hours, batches of 1–100, a failure limit of 1–100 and a health wait of 5–3600 seconds")
+	}
+	if g.Reports.Day < 0 || g.Reports.Day > 6 || g.Reports.Hour < 0 || g.Reports.Hour > 23 {
+		return errors.New("Weekly reports need a day from 0 (Sunday) to 6 and an hour from 0 to 23")
+	}
+	if _, err := time.LoadLocation(g.Reports.Timezone); err != nil || g.Reports.Timezone == "Local" {
+		return errors.New("Choose an IANA timezone for reports, such as UTC")
+	}
+	if !validURL(g.AI.BaseURL) || !regexp.MustCompile(`^[a-z0-9][a-z0-9.\-]{0,80}$`).MatchString(g.AI.Model) {
+		return errors.New("AI needs an http(s) API address and a model name such as claude-opus-5-5")
+	}
+	if len(g.AI.APIKey) > 512 {
+		return errors.New("The API key is too long")
+	}
+	for user, envs := range g.Access {
+		if len(user) > 64 || len(envs) > 1000 {
+			return errors.New("Invalid access list")
+		}
+	}
+	for _, days := range []int{g.Retention.ResolvedDays, g.Retention.ScanDays, g.Retention.DecisionDays, g.Retention.RunDays, g.Retention.DraftDays, g.Retention.BackupRunDays, g.Retention.ReportDays} {
+		if days < 0 || days > 36500 {
+			return errors.New("Keep records for 0 (forever) to 36500 days")
+		}
+	}
+	return nil
 }
 
 func (m *Module) governance(ctx context.Context) (Governance, error) {
@@ -132,6 +282,8 @@ func (m *Module) governance(ctx context.Context) (Governance, error) {
 	_ = json.Unmarshal(raw, &g)
 	g.Version = version
 	g.defaults()
+	g.AI.APIKey, g.AI.ClearKey = "", false
+	_ = m.DB.QueryRow(ctx, `SELECT ai_key<>'' FROM vuln_settings`).Scan(&g.AI.HasKey)
 	return g, nil
 }
 
@@ -184,10 +336,19 @@ func (m *Module) saveGovernance(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Gates are off, warn or block, with a priority of P1 to P4 and allow, warn or block for stale, unsupported and failed scans")
 		return
 	}
+	if err := in.validate(); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	version := in.Version
-	in.Version = 0
+	key, clear := in.AI.APIKey, in.AI.ClearKey
+	in.Version, in.AI.APIKey, in.AI.ClearKey, in.AI.HasKey = 0, "", false, false
 	raw, _ := json.Marshal(in)
-	err := m.DB.QueryRow(r.Context(), `UPDATE vuln_settings SET governance=$1,version=version+1 WHERE version=$2 RETURNING version`, raw, version).Scan(&in.Version)
+	sealed := ""
+	if key != "" {
+		sealed = m.Vault.Seal(key)
+	}
+	err := m.DB.QueryRow(r.Context(), `UPDATE vuln_settings SET governance=$1,version=version+1,ai_key=CASE WHEN $3<>'' THEN $3 WHEN $4 THEN '' ELSE ai_key END WHERE version=$2 RETURNING version`, raw, version, sealed, clear).Scan(&in.Version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		platform.Error(w, 409, "The policy changed; reload it")
 		return
@@ -197,6 +358,7 @@ func (m *Module) saveGovernance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.Audit(m.DB, r, "vulnerability.policy", "vulnerabilities", "success")
+	_ = m.DB.QueryRow(r.Context(), `SELECT ai_key<>'' FROM vuln_settings`).Scan(&in.AI.HasKey)
 	// Criticality and remediation targets change priorities and due dates.
 	if err = m.reprioritize(r.Context(), nil); err != nil {
 		platform.Error(w, 500, "Saved, but priorities could not be updated: "+err.Error())

@@ -136,3 +136,22 @@ func (m *Module) Packages(ctx context.Context, id string, out io.Writer) error {
 	_, err = io.Copy(out, response.Body)
 	return err
 }
+
+// OSUpdate upgrades packages on a server through its agent (-host-root and
+// -os-updates).
+func (m *Module) OSUpdate(ctx context.Context, id, family string, packages []string, out io.Writer) error {
+	body, err := json.Marshal(agentprotocol.OSUpdate{Family: family, Packages: packages})
+	if err != nil {
+		return err
+	}
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: "os-update", Body: body})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return errors.New("This server's agent predates package upgrades; upgrade it and start it with -os-updates")
+		}
+		return err
+	}
+	defer response.Body.Close()
+	_, err = io.Copy(out, response.Body)
+	return err
+}

@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, FileUp, ListChecks, RefreshCw, X } from "lucide-react";
+import {
+  Check,
+  FileUp,
+  ListChecks,
+  RefreshCw,
+  Sparkles,
+  X,
+} from "lucide-react";
+import { PolicyMore, RunsPanel } from "./Remediation";
 import { api, message, type Environment } from "../../lib/api";
 import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import type { Job } from "../jobs/Executions";
@@ -19,6 +27,7 @@ const kindLabels = {
   accept: "Risk acceptance",
   suppress: "Suppression",
   gate: "Gate exception",
+  mitigate: "Mitigation",
 };
 const statusTone: Record<string, string> = {
   pending: "warn",
@@ -55,6 +64,8 @@ export function ExceptionForm({
     [scopeId, setScopeId] = useState(preset.scopeId ?? ""),
     [justification, setJustification] = useState(""),
     [expires, setExpires] = useState(inDays(30)),
+    [mitigation, setMitigation] = useState("restrict-network"),
+    [residualRisk, setResidualRisk] = useState("medium"),
     [error, setError] = useState("");
   const gate = kind === "gate";
   const effectiveScope = gate && scope === "all" ? "environment" : scope;
@@ -69,6 +80,7 @@ export function ExceptionForm({
         scopeId: effectiveScope === "all" ? "" : scopeId,
         justification,
         expiresAt: new Date(expires + "T23:59:00").toISOString(),
+        ...(kind === "mitigate" ? { mitigation, residualRisk } : {}),
       });
       onDone();
     } catch (err) {
@@ -90,6 +102,9 @@ export function ExceptionForm({
           >
             <option value="accept">Accept the risk</option>
             <option value="suppress">Suppress (does not apply)</option>
+            <option value="mitigate">
+              Mitigate (no fix; record what limits it)
+            </option>
             <option value="gate">Let deployments through the gate</option>
           </select>
         </Field>
@@ -106,6 +121,38 @@ export function ExceptionForm({
           />
         </Field>
       </div>
+      {kind === "mitigate" && (
+        <div className="form-grid">
+          <Field label="Mitigation">
+            <select
+              value={mitigation}
+              onChange={(e) => setMitigation(e.target.value)}
+            >
+              <option value="disable-feature">
+                Vulnerable feature disabled
+              </option>
+              <option value="restrict-network">
+                Network access restricted
+              </option>
+              <option value="configuration">Configuration change</option>
+              <option value="other">Other</option>
+            </select>
+          </Field>
+          <Field
+            label="Residual risk"
+            hint="What is left with the mitigation in place."
+          >
+            <select
+              value={residualRisk}
+              onChange={(e) => setResidualRisk(e.target.value)}
+            >
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
+          </Field>
+        </div>
+      )}
       {!gate && (
         <div className="form-grid">
           <Field label="Advisory">
@@ -286,6 +333,11 @@ export function Exceptions({
                         {x.package && " in " + x.package}
                       </small>
                     )}
+                    {x.kind === "mitigate" && (
+                      <small>
+                        {x.mitigation}, residual risk {x.residualRisk}
+                      </small>
+                    )}
                     {x.status === "approved" && x.kind !== "gate" && (
                       <small>{x.findings} findings covered</small>
                     )}
@@ -461,10 +513,12 @@ export function Plans({
   data,
   role,
   environments,
+  onJob,
 }: {
   data: Overview;
   role: string;
   environments: Environment[];
+  onJob: (id: string) => void;
 }) {
   const [plans, setPlans] = useState<Plan[] | null>(null),
     [open, setOpen] = useState<Plan | null>(null),
@@ -627,6 +681,29 @@ export function Plans({
               </li>
             ))}
           </ol>
+          {role !== "viewer" && data.policy.ai.enabled && (
+            <div className="button-row">
+              {(["update-risk", "runbook"] as const).map((kind) => (
+                <button
+                  key={kind}
+                  onClick={() =>
+                    void api<Job>("/vulnerabilities/drafts", "POST", {
+                      kind,
+                      subject: open.id,
+                    })
+                      .then((j) => onJob(j.id))
+                      .catch((e) => setError(message(e)))
+                  }
+                >
+                  <Sparkles size={16} />
+                  {kind === "runbook"
+                    ? "Draft a runbook"
+                    : "Explain the update risk"}
+                </button>
+              ))}
+            </div>
+          )}
+          <RunsPanel plan={open} admin={role === "admin"} onJob={onJob} />
           {open.status === "reviewed" ? (
             <p className="muted">
               Reviewed by {open.reviewedBy} on {day(open.reviewedAt)}
@@ -1133,6 +1210,13 @@ export function PolicyTab({
               }
             />
           </Field>
+          <PolicyMore
+            policy={policy}
+            setPolicy={setPolicy}
+            admin={admin}
+            people={data.people}
+            environments={environments}
+          />
           {admin && (
             <div className="form-actions">
               <button className="primary" disabled={busy}>
