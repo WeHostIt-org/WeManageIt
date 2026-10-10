@@ -2018,6 +2018,102 @@ impl Client {
         self.call("DELETE", &crate::path("/api/vulnerabilities/plans/{id}", &[("id", id)]), &[], None).await
     }
 
+    /// Run a remediation plan.
+    ///
+    /// Runs a reviewed plan: when now (202 Job; 409 outside the maintenance windows when they are required, unless override gives a reason) or window (200 with the scheduled run, started when the next window opens). Each step needs a recent backup of its servers (backup gate), runs package upgrades through the agent (-os-updates), builds and redeploys, or a Procedure mapped to its step number, then checks the workloads are healthy, rolls images back when they are not, rescans and marks the findings that are gone verified. The first step is a canary; the rest run in batches and stop after the failure limit.
+    ///
+    /// `POST /api/vulnerabilities/plans/{id}/runs` · requires administrator.
+    ///
+    /// Body schema: `RunRequest` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_remediation_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/vulnerabilities/plans/{id}/runs", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List remediation runs.
+    ///
+    /// Newest first; plan filters by plan. Each run lists its steps with before and after evidence, backups, rollback conditions and results.
+    ///
+    /// `GET /api/vulnerabilities/runs` · requires any role.
+    pub async fn list_remediation_runs(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/vulnerabilities/runs", query, None).await
+    }
+
+    /// Read a remediation run.
+    ///
+    /// `GET /api/vulnerabilities/runs/{id}` · requires any role.
+    pub async fn read_remediation_run(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/vulnerabilities/runs/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Cancel a scheduled remediation run.
+    ///
+    /// Only runs still waiting for their window; cancel a running one from its execution.
+    ///
+    /// `DELETE /api/vulnerabilities/runs/{id}` · requires administrator.
+    pub async fn cancel_scheduled_remediation_run(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/vulnerabilities/runs/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List sent reports.
+    ///
+    /// Reports sent to the Alerters, newest first.
+    ///
+    /// `GET /api/vulnerabilities/reports` · requires any role.
+    pub async fn list_sent_reports(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/vulnerabilities/reports", query, None).await
+    }
+
+    /// Read a report.
+    ///
+    /// kind is summary, vulnerabilities, sboms, backups (operators and administrators) or remediation. format json (default), csv (the table) or md. Every report has evidence freshness (advisory database, KEV, EPSS, last scan per server), unresolved risk (open by priority, exploited, overdue, accepted, mitigated with residual risk, suppressed, exceptions expiring) and recovery readiness per server. Limited to the servers the user may see; audited.
+    ///
+    /// `GET /api/vulnerabilities/reports/{kind}` · requires any role.
+    pub async fn read_report(&self, kind: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/vulnerabilities/reports/{kind}", &[("kind", kind)]), query, None).await
+    }
+
+    /// Send a report to the Alerters.
+    ///
+    /// Delivers the report in Markdown as a vulnerability_report alert to the Alerters that select that type. The weekly summary is sent the same way when scheduled.
+    ///
+    /// `POST /api/vulnerabilities/reports/{kind}/send` · requires administrator.
+    pub async fn send_report_to_alerters(&self, kind: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/vulnerabilities/reports/{kind}/send", &[("kind", kind)]), &[], None).await
+    }
+
+    /// List AI drafts.
+    ///
+    /// AI-written drafts, newest first (subject filters), with the evidence each was grounded in and its review.
+    ///
+    /// `GET /api/vulnerabilities/drafts` · requires operator or administrator.
+    pub async fn list_a_i_drafts(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/vulnerabilities/drafts", query, None).await
+    }
+
+    /// Ask for an AI draft.
+    ///
+    /// kind weekly, triage (subject is a finding), update-risk or runbook (subject is a plan). Needs AI turned on with an API key in the policy, and access to every server. The evidence is built from findings, plans, coverage and readiness only, with credentials removed, and sent to the Claude API in a vulnerability.ai execution. Drafts are advice to review; nothing runs from them.
+    ///
+    /// `POST /api/vulnerabilities/drafts` · requires operator or administrator.
+    ///
+    /// Body schema: `DraftRequest` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn ask_for_a_i_draft<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/vulnerabilities/drafts", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Review an AI draft.
+    ///
+    /// approve marks it reviewed; otherwise rejected. Audited.
+    ///
+    /// `PUT /api/vulnerabilities/drafts/{id}/review` · requires administrator.
+    ///
+    /// Body schema: `DraftReview` in the OpenAPI contract.
+    pub async fn review_a_i_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/vulnerabilities/drafts/{id}/review", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List alerts.
     ///
     /// Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved.

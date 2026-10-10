@@ -39,12 +39,15 @@ const (
 	ContainerState    = "container_state"
 	StackState        = "stack_state"
 	ImageUpdate       = "image_update"
-	Test              = "test"
+	// VulnerabilityReport is a vulnerability, SBOM, backup coverage or
+	// remediation report sent on request or every week.
+	VulnerabilityReport = "vulnerability_report"
+	Test                = "test"
 )
 
 // Types lists the alert types rules can select. Swarm alerts arrive with
 // Swarm support.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport}
 
 // Kinds lists the destinations an Alerter can deliver to.
 var Kinds = []string{"slack", "discord", "telegram", "ntfy", "gotify", "apprise", "email", "webhook"}

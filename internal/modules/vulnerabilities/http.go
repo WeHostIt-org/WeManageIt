@@ -60,44 +60,59 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load vulnerability settings")
 		return
 	}
-	out := Overview{Settings: s, Database: m.Database(ctx, s), Open: map[string]int{}}
-	rows, err := m.DB.Query(ctx, `SELECT severity,count(*) FROM vuln_findings WHERE resolved_at IS NULL AND NOT disputed AND exception_id IS NULL GROUP BY severity`)
+	sc, ok := m.requestScope(w, r)
+	if !ok {
+		return
+	}
+	out := Overview{Settings: s, Database: m.Database(ctx, s), Open: map[string]int{}, Buckets: map[string]int{}}
+	// One pass over unresolved findings in scope gives every count.
+	args := []any{}
+	arg := func(v any) string {
+		args = append(args, v)
+		return "$" + strconv.Itoa(len(args))
+	}
+	rows, err := m.DB.Query(ctx, `SELECT f.severity,f.bucket,f.uncertain<>'',f.disputed,f.kev,COALESCE(f.due_at<now(),false) AND f.workflow NOT IN ('mitigated','verified'),COALESCE(x.kind,'')
+ FROM vuln_findings f LEFT JOIN vuln_exceptions x ON x.id=f.exception_id WHERE f.resolved_at IS NULL AND `+sc.artifactClause("f.artifact_id", arg), args...)
 	if err != nil {
 		platform.Error(w, 500, "Could not load findings")
 		return
 	}
 	for rows.Next() {
-		var severity string
-		var n int
-		rows.Scan(&severity, &n)
-		out.Open[severity] = n
+		var severity, bucket, kind string
+		var uncertain, disputed, kev, overdue bool
+		if err = rows.Scan(&severity, &bucket, &uncertain, &disputed, &kev, &overdue, &kind); err != nil {
+			rows.Close()
+			platform.Error(w, 500, "Could not load findings")
+			return
+		}
+		switch {
+		case disputed:
+			out.Disputed++
+		case kind == "accept":
+			out.Accepted++
+		case kind == "suppress":
+			out.Suppressed++
+		case kind == "mitigate":
+			out.Mitigated++
+		case kind == "":
+			out.Open[severity]++
+			out.Buckets[bucket]++
+			if uncertain {
+				out.Uncertain++
+			}
+			if kev {
+				out.Exploited++
+			}
+			if overdue {
+				out.Overdue++
+			}
+		}
 	}
 	rows.Close()
-	if err = m.DB.QueryRow(ctx, `SELECT count(*) FILTER (WHERE uncertain<>'' AND NOT disputed AND exception_id IS NULL),count(*) FILTER (WHERE disputed),
- count(*) FILTER (WHERE NOT disputed AND exception_id IS NULL AND kev),
- count(*) FILTER (WHERE NOT disputed AND exception_id IS NULL AND due_at<now() AND workflow NOT IN ('mitigated','verified')),
- count(*) FILTER (WHERE x.kind='accept'),count(*) FILTER (WHERE x.kind='suppress')
- FROM vuln_findings f LEFT JOIN vuln_exceptions x ON x.id=f.exception_id WHERE f.resolved_at IS NULL`).Scan(&out.Uncertain, &out.Disputed, &out.Exploited, &out.Overdue, &out.Accepted, &out.Suppressed); err != nil {
-		platform.Error(w, 500, "Could not load findings")
-		return
-	}
-	if out.Artifacts, err = m.artifacts(ctx, ""); err != nil {
+	if out.Artifacts, err = m.artifacts(ctx, "", sc); err != nil {
 		platform.Error(w, 500, "Could not load SBOMs")
 		return
 	}
-	out.Buckets = map[string]int{}
-	rows, err = m.DB.Query(ctx, `SELECT bucket,count(*) FROM vuln_findings WHERE resolved_at IS NULL AND NOT disputed AND exception_id IS NULL GROUP BY bucket`)
-	if err != nil {
-		platform.Error(w, 500, "Could not load findings")
-		return
-	}
-	for rows.Next() {
-		var bucket string
-		var n int
-		rows.Scan(&bucket, &n)
-		out.Buckets[bucket] = n
-	}
-	rows.Close()
 	if err = m.DB.QueryRow(ctx, `SELECT count(*) FROM vuln_exceptions WHERE status='pending'`).Scan(&out.PendingExceptions); err != nil {
 		platform.Error(w, 500, "Could not load exceptions")
 		return
@@ -117,6 +132,19 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 	if out.Coverage, err = m.coverage(ctx, s); err != nil {
 		platform.Error(w, 500, "Could not load coverage")
 		return
+	}
+	if !sc.all {
+		kept := []Coverage{}
+		for _, c := range out.Coverage {
+			if sc.environment(c.EnvironmentID) {
+				kept = append(kept, c)
+			}
+		}
+		out.Coverage = kept
+	}
+	if platform.CurrentUser(r).Role != "admin" {
+		// Who may see what, and the AI settings, are for administrators.
+		out.Policy.Access, out.Policy.AI = map[string][]string{}, AISettings{}
 	}
 	platform.JSON(w, 200, out)
 }
@@ -154,11 +182,12 @@ func scanDB(raw []byte) *vulnscan.DB {
 
 // artifacts lists SBOMs with their last scan, open findings and resources;
 // one when id is set.
-func (m *Module) artifacts(ctx context.Context, id string) ([]Artifact, error) {
+func (m *Module) artifacts(ctx context.Context, id string, sc scope) ([]Artifact, error) {
 	rows, err := m.DB.Query(ctx, `SELECT a.id::text,a.kind,a.identity,a.platform,a.name,a.digests,a.format,a.generator,a.components,a.os,a.coverage,a.notes,a.ecosystems,a.created_at,
  s.id::text,COALESCE(s.job_id::text,''),s.scanner,s.scanner_version,s.adapter,s.db,s.status,s.error,s.findings,s.new,s.resolved,s.at
  FROM vuln_artifacts a LEFT JOIN LATERAL (SELECT * FROM vuln_scans WHERE artifact_id=a.id ORDER BY at DESC LIMIT 1) s ON true
- WHERE $1='' OR a.id::text=$1 ORDER BY a.kind,a.name`, id)
+ WHERE ($1='' OR a.id::text=$1) AND (NOT $2 OR EXISTS(SELECT 1 FROM vuln_links sl WHERE sl.artifact_id=a.id AND sl.environment_id::text=ANY($3)))
+ ORDER BY a.kind,a.name`, id, !sc.all, sc.envs)
 	if err != nil {
 		return nil, err
 	}
@@ -223,7 +252,11 @@ func (m *Module) artifact(w http.ResponseWriter, r *http.Request) {
 	if !reader(w, r) {
 		return
 	}
-	list, err := m.artifacts(r.Context(), r.PathValue("id"))
+	sc, ok := m.requestScope(w, r)
+	if !ok {
+		return
+	}
+	list, err := m.artifacts(r.Context(), r.PathValue("id"), sc)
 	if err != nil || len(list) == 0 {
 		platform.Error(w, 404, "SBOM not found")
 		return
@@ -252,9 +285,13 @@ func (m *Module) downloadSBOM(w http.ResponseWriter, r *http.Request) {
 	if !reader(w, r) {
 		return
 	}
+	sc, ok := m.requestScope(w, r)
+	if !ok {
+		return
+	}
 	var name, format string
 	var stored []byte
-	if err := m.DB.QueryRow(r.Context(), `SELECT name,format,sbom FROM vuln_artifacts WHERE id::text=$1`, r.PathValue("id")).Scan(&name, &format, &stored); err != nil {
+	if err := m.DB.QueryRow(r.Context(), `SELECT name,format,sbom FROM vuln_artifacts WHERE id::text=$1`, r.PathValue("id")).Scan(&name, &format, &stored); err != nil || !m.artifactVisible(r.Context(), sc, r.PathValue("id")) {
 		platform.Error(w, 404, "SBOM not found")
 		return
 	}
@@ -291,6 +328,7 @@ func (m *Module) downloadSBOM(w http.ResponseWriter, r *http.Request) {
 	file := regexp.MustCompile(`[^A-Za-z0-9._-]+`).ReplaceAllString(name, "-") + "." + want + ".json"
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+file+`"`)
+	platform.Audit(m.DB, r, "vulnerability.sbom.download", r.PathValue("id"), "success")
 	w.Write(sbom)
 }
 
@@ -410,6 +448,11 @@ func (m *Module) findings(w http.ResponseWriter, r *http.Request) {
 	if q.Get("kev") == "true" {
 		where = append(where, "f.kev")
 	}
+	sc, ok := m.requestScope(w, r)
+	if !ok {
+		return
+	}
+	where = append(where, sc.artifactClause("a.id", arg))
 	if s := q.Get("severity"); s != "" {
 		list := strings.Split(strings.ToUpper(s), ",")
 		for _, v := range list {
@@ -491,6 +534,12 @@ func (m *Module) finding(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = json.Unmarshal(evidence, &out.Evidence)
+	if sc, ok := m.requestScope(w, r); !ok {
+		return
+	} else if !m.artifactVisible(ctx, sc, out.Artifact.ID) {
+		platform.Error(w, 404, "Finding not found")
+		return
+	}
 	links, err := m.resources(ctx, []string{out.Artifact.ID})
 	if err != nil {
 		platform.Error(w, 500, "Could not load the finding")

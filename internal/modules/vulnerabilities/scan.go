@@ -584,6 +584,11 @@ func (m *Module) executeScan(ctx context.Context, raw json.RawMessage, out io.Wr
 	if json.Unmarshal(raw, &in) != nil {
 		return errors.New("Invalid scan")
 	}
+	return m.scanEnvironment(ctx, in, out)
+}
+
+// scanEnvironment scans a server, as executions and remediation steps do.
+func (m *Module) scanEnvironment(ctx context.Context, in ScanRequest, out io.Writer) error {
 	if m.Scanner == nil {
 		return errors.New("No vulnerability scanner is configured")
 	}

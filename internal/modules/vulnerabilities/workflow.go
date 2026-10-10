@@ -14,8 +14,9 @@ import (
 	"wemanageit/internal/platform"
 )
 
-// Workflow states a person sets. accepted comes only from an approved risk
-// acceptance; verified needs a scan that no longer reports the finding.
+// Workflow states a person sets. accepted and mitigated come only from an
+// approved risk acceptance or mitigation; verified needs a scan that no
+// longer reports the finding.
 var workflowStates = []string{"new", "investigating", "fix_pending", "mitigated", "verified"}
 
 // WorkflowUpdate changes a finding's state, owner or due date. ownerId ""
@@ -94,14 +95,14 @@ func (m *Module) updateWorkflow(w http.ResponseWriter, r *http.Request) {
 	case in.State == "accepted" && state != "accepted":
 		platform.Error(w, 400, "Request a risk acceptance; an approved one marks the finding accepted")
 		return
+	case in.State == "mitigated" && state != "mitigated":
+		platform.Error(w, 400, "Ask for a mitigation, with what was done and the residual risk; an approved one marks the finding mitigated")
+		return
 	case in.State != state && !slices.Contains(workflowStates, in.State):
 		platform.Error(w, 400, "State is new, investigating, fix_pending, mitigated or verified")
 		return
 	case in.State == "verified" && state != "verified" && !resolved:
 		platform.Error(w, 400, "Verified closure needs a scan that no longer reports this finding; scan again after the fix")
-		return
-	case in.State == "mitigated" && state != "mitigated" && in.Note == "":
-		platform.Error(w, 400, "Describe the mitigation in the note")
 		return
 	}
 	newOwner := owner

@@ -154,6 +154,10 @@ func (f *fakeScanner) Scan(_ context.Context, sbom string) (vulnscan.Report, err
 	}
 	for _, c := range doc.Components {
 		for _, a := range f.advisories[c.Name] {
+			// The fixed version itself is not affected.
+			if a.Fixed != "" && c.Version == a.Fixed {
+				continue
+			}
 			a.Package, a.Installed = c.Name, c.Version
 			r.Findings = append(r.Findings, a)
 		}
@@ -181,6 +185,7 @@ type fakeImages struct {
 	containers []map[string]any
 	images     map[string][]string // ID → packages
 	names      map[string]string   // ID → tag, when not derived from the ID
+	tags       map[string]string   // reference → ID, from image tag requests
 	exports    map[string]int
 }
 
@@ -193,6 +198,28 @@ func (d *fakeImages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"ApiVersion": "1.47", "Version": "28.0.0"})
 	case p == "/containers/json":
 		json.NewEncoder(w).Encode(d.containers)
+	case strings.HasPrefix(p, "/containers/") && strings.HasSuffix(p, "/json"):
+		name := strings.TrimSuffix(strings.TrimPrefix(p, "/containers/"), "/json")
+		for _, c := range d.containers {
+			if !slices.Contains(c["Names"].([]string), "/"+name) {
+				continue
+			}
+			labels, _ := c["Labels"].(map[string]string)
+			state := map[string]any{"Running": c["State"] == nil || c["State"] == "running"}
+			if h, ok := c["Health"].(string); ok {
+				state["Health"] = map[string]string{"Status": h}
+			}
+			json.NewEncoder(w).Encode(map[string]any{"Id": c["Id"], "Image": c["ImageID"], "Config": map[string]any{"Image": c["Image"], "Labels": labels}, "State": state})
+			return
+		}
+		w.WriteHeader(404)
+		json.NewEncoder(w).Encode(map[string]string{"message": "No such container"})
+	case strings.HasPrefix(p, "/images/") && strings.HasSuffix(p, "/tag") && r.Method == "POST":
+		if d.tags == nil {
+			d.tags = map[string]string{}
+		}
+		d.tags[r.URL.Query().Get("repo")+":"+r.URL.Query().Get("tag")] = strings.TrimSuffix(strings.TrimPrefix(p, "/images/"), "/tag")
+		w.WriteHeader(201)
 	case p == "/images/json":
 		list := []map[string]any{}
 		for id := range d.images {

@@ -114,6 +114,20 @@ func (m *Module) Check(ctx context.Context) error {
 	if err = m.applyExceptions(ctx, io.Discard); err != nil {
 		return err
 	}
+	// Remediation runs whose window has come, weekly reports and retention.
+	if err = m.startScheduled(ctx); err != nil {
+		return err
+	}
+	g, err := m.governance(ctx)
+	if err != nil {
+		return err
+	}
+	if err = m.weekly(ctx, g); err != nil {
+		log.Printf("Vulnerabilities: weekly report: %v", err)
+	}
+	if err = m.prune(ctx, g); err != nil {
+		return err
+	}
 	if !s.AutoScan {
 		return nil
 	}

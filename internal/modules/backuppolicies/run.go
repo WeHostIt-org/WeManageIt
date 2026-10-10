@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
@@ -286,4 +288,34 @@ func size(n int64) string {
 		return fmt.Sprintf("%.1f KiB", float64(n)/(1<<10))
 	}
 	return fmt.Sprintf("%d B", n)
+}
+
+// Recent returns the newest successful run, within maxAge, of a policy that
+// backs up a server. With runFirst it runs the server's first enabled
+// policy when there is none; remediation relies on it before changes.
+func (m *Module) Recent(ctx context.Context, environmentID string, maxAge time.Duration, runFirst bool, out io.Writer) (policy, name, run string, at time.Time, ran bool, err error) {
+	find := func() error {
+		return m.DB.QueryRow(ctx, `SELECT p.id::text,p.name,r.id::text,r.finished_at FROM backup_runs r JOIN backup_policies p ON p.id=r.policy_id
+ WHERE p.environment_id::text=$1 AND r.status='succeeded' AND r.finished_at>$2 ORDER BY r.finished_at DESC LIMIT 1`, environmentID, time.Now().Add(-maxAge)).Scan(&policy, &name, &run, &at)
+	}
+	if err = find(); err == nil || !errors.Is(err, pgx.ErrNoRows) {
+		return
+	}
+	if !runFirst {
+		return "", "", "", at, false, fmt.Errorf("no successful backup of this server in the last %s", maxAge)
+	}
+	var id string
+	if err = m.DB.QueryRow(ctx, `SELECT id::text FROM backup_policies WHERE environment_id::text=$1 AND enabled ORDER BY name LIMIT 1`, environmentID).Scan(&id); err != nil {
+		return "", "", "", at, false, errors.New("no enabled backup policy backs up this server")
+	}
+	p, err := m.Prepare(ctx, id, "manual")
+	if err != nil {
+		return
+	}
+	fmt.Fprintln(out, "  Backing up the server first.")
+	if err = m.Jobs.RunNow(ctx, p, out); err != nil {
+		return "", "", "", at, false, fmt.Errorf("the backup failed: %w", err)
+	}
+	err = find()
+	return policy, name, run, at, true, err
 }

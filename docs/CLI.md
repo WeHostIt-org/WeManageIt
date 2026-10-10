@@ -50,6 +50,9 @@ wmi vars rm REGION
 wmi backups create                          # snapshot Core's database on Core
 wmi backups list
 wmi backups download latest --out wmi.sql.gz
+wmi report summary --format md             # also vulnerabilities, sboms, backups, remediation
+wmi report vulnerabilities --format csv --out findings.csv
+wmi report send summary                     # to the Alerters (administrators)
 ```
 
 - Resources are named by ID or by name (exact, or case-insensitive when unambiguous).
@@ -60,6 +63,7 @@ wmi backups download latest --out wmi.sql.gz
 - `vars` manages the shared values that Compose stacks bind to (see [STACKS.md](STACKS.md)). Secret values are never shown. When no value is given, `vars set` prompts for it without echo, or reads it from stdin, so secrets stay out of shell history. A changed value takes effect on each stack's next deploy.
 - List commands accept `--json`.
 - `backups` needs an administrator key. `download` checks the whole file before keeping it. See [Backups](BACKUPS.md).
+- `report` prints a vulnerability report as Markdown (default), CSV or JSON, or writes it with `--out`. See [Vulnerabilities](VULNERABILITIES.md#reports).
 
 ## Terminals
 

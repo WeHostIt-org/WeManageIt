@@ -92,8 +92,11 @@ Administrator routes under `/api/backups`: list snapshots, retention and backup 
 - `…/exceptions` lists, requests (operators), decides (`PUT …/{id}/decision`) and revokes exceptions.
 - `GET …/gate` lists gate decisions.
 - `…/plans` generates (operators), reads, reviews and deletes remediation plans.
+- `POST …/plans/{id}/runs` runs a reviewed plan (administrators): `when` is `now` (202 Job; 409 outside the maintenance windows unless `override` gives a reason) or `window` (201, scheduled). `procedures` maps step numbers to Procedures. `GET …/runs` (`?plan=`) and `…/runs/{id}` read runs with each step's backup, before and after states, rollback and verified findings; `DELETE …/runs/{id}` cancels a scheduled run.
+- `GET …/reports/{kind}` downloads `summary`, `vulnerabilities`, `sboms`, `backups` (operators) or `remediation` as `format=json|csv|md`. `POST …/reports/{kind}/send` sends one to the Alerters (administrators), and `GET …/reports` lists what was sent.
+- `…/drafts` lists (operators) and requests AI drafts (`kind` weekly, triage, update-risk or runbook with a `subject`; 202 Job); `PUT …/drafts/{id}/review` marks one reviewed or rejected (administrators).
 
-Findings also filter by `priority`, `workflow`, `owner` (an ID, `me` or `none`) and `kev`, with the states `overdue`, `accepted` and `suppressed`. See [VULNERABILITIES.md](VULNERABILITIES.md).
+Findings also filter by `priority`, `workflow`, `owner` (an ID, `me` or `none`) and `kev`, with the states `overdue`, `accepted` and `suppressed`. Exceptions take the kind `mitigate` with `mitigation` and `residualRisk`. Users limited to some servers under the policy's `access` see only what is linked to them. See [VULNERABILITIES.md](VULNERABILITIES.md).
 
 ## Backup policies
 

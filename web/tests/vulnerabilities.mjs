@@ -247,8 +247,44 @@ try {
       unsupported: "warn",
       failed: "block",
     },
+    windows: [
+      {
+        name: "Nightly",
+        days: [1, 2, 3, 4, 5],
+        start: "02:00",
+        end: "04:00",
+        timezone: "UTC",
+      },
+    ],
+    remediation: {
+      backupMaxAgeHours: 24,
+      backupFirst: false,
+      batchSize: 3,
+      failureLimit: 1,
+      healthSeconds: 60,
+      requireWindow: true,
+    },
+    reports: { weekly: false, day: 1, hour: 8, timezone: "UTC" },
+    ai: {
+      enabled: true,
+      model: "claude-opus-5-5",
+      baseUrl: "https://api.anthropic.com",
+      weekly: false,
+      hasKey: true,
+    },
+    access: {},
+    retention: {
+      resolvedDays: 365,
+      scanDays: 180,
+      decisionDays: 365,
+      runDays: 730,
+      draftDays: 365,
+      backupRunDays: 0,
+      reportDays: 365,
+    },
     version: 1,
   };
+  let reportSent = null;
   const pending = {
     id: "x1",
     kind: "accept",
@@ -410,6 +446,13 @@ try {
       });
     }
     if (path === "/api/vulnerabilities/plans") return json(route, []);
+    if (path === "/api/vulnerabilities/runs") return json(route, []);
+    if (path === "/api/vulnerabilities/reports") return json(route, []);
+    if (path === "/api/vulnerabilities/drafts") return json(route, []);
+    if (path === "/api/vulnerabilities/reports/summary/send") {
+      reportSent = true;
+      return json(route, { sent: "Weekly summary" });
+    }
     if (path === "/api/vulnerabilities/gate")
       return json(route, [
         {
@@ -578,6 +621,8 @@ try {
   await expect(request.getByLabel("Advisory")).toHaveValue(
     "TEMP-0841856-B18BAF",
   );
+  await request.getByLabel("Exception").selectOption("mitigate");
+  await request.getByLabel("Residual risk").selectOption("low");
   await request
     .getByLabel("Justification")
     .fill("bash only runs our entrypoint");
@@ -585,12 +630,14 @@ try {
   await expect
     .poll(() => exceptionBody)
     .toMatchObject({
-      kind: "accept",
+      kind: "mitigate",
       advisory: "TEMP-0841856-B18BAF",
       package: "bash",
       scope: "artifact",
       scopeId: "a1",
       justification: "bash only runs our entrypoint",
+      mitigation: "restrict-network",
+      residualRisk: "low",
     });
   await dialog.getByRole("button", { name: "Close dialog" }).click();
 
@@ -626,6 +673,10 @@ try {
     "apt-get update && apt-get install --only-upgrade libssl3",
   );
   await expect(steps).toContainText("No fix available");
+  // A draft plan cannot run until it is reviewed.
+  await expect(page.getByRole("dialog").getByLabel("Runs")).toContainText(
+    "Plans run once an administrator has reviewed them",
+  );
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Close dialog" })
@@ -637,6 +688,22 @@ try {
   await expect(covered).toContainText("2 of 2 with SBOMs");
   await expect(covered).toContainText("No agent");
   await expect(covered).toContainText("1 unsupported");
+  // Reports: downloads, Alerters and AI drafts.
+  await page.getByRole("tab", { name: "Reports" }).click();
+  await expect(
+    page.getByRole("link", { name: "Download Summary as md" }),
+  ).toHaveAttribute("href", "/api/vulnerabilities/reports/summary?format=md");
+  await expect(
+    page.getByRole("link", { name: "Download Backup coverage as csv" }),
+  ).toHaveAttribute("href", "/api/vulnerabilities/reports/backups?format=csv");
+  await page
+    .getByRole("button", { name: "Send Summary to the Alerters" })
+    .click();
+  await expect(page.getByRole("status")).toContainText("Sent Weekly summary");
+  assert.ok(reportSent);
+  await expect(
+    page.getByRole("button", { name: "Draft this week's report" }),
+  ).toBeEnabled();
   await page.getByRole("tab", { name: "Gate" }).click();
   await expect(
     page.getByRole("table", { name: "Gate decisions" }),
@@ -649,10 +716,14 @@ try {
   ).toContainText("CISA KEV 2026.10.08, 1739 vulnerabilities");
   await page.getByLabel("Criticality of shop").selectOption("critical");
   await page.getByLabel("Deployments").selectOption("block");
+  await expect(page.getByLabel("Window name")).toHaveValue("Nightly");
+  await page.getByLabel("Batch size").fill("2");
   await page.getByRole("button", { name: "Save policy" }).click();
   await expect.poll(() => savedPolicy?.gate.deployments).toBe("block");
   assert.deepEqual(savedPolicy.criticality, { [shop.id]: "critical" });
   assert.equal(savedPolicy.version, 1);
+  assert.equal(savedPolicy.remediation.batchSize, 2);
+  assert.equal(savedPolicy.windows[0].start, "02:00");
 
   // SBOMs with coverage and downloads.
   await page.getByRole("tab", { name: "SBOMs (2)" }).click();
@@ -730,7 +801,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Vulnerability browser checks passed: missing scanner, priority summary, stale and unsupported notices, findings with priority, owner and filters, evidence, history, dispute, workflow and exception request, exception approval, remediation plan, coverage, gate decisions, policy, SBOMs and downloads, database upload, settings, scan and mobile layout.",
+    "Vulnerability browser checks passed: missing scanner, priority summary, stale and unsupported notices, findings with priority, owner and filters, evidence, history, dispute, workflow and mitigation request, exception approval, remediation plan and its review gate, coverage, reports (downloads, Alerters, AI drafts), gate decisions, policy with windows and remediation limits, SBOMs and downloads, database upload, settings, scan and mobile layout.",
   );
 } finally {
   await browser.close();

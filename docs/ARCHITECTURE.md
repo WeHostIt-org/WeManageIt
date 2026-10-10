@@ -126,6 +126,15 @@ Governance is the module's second schema version:
 - **Gates:** `GateCompose`, `GateImage` and `GateBuild` are hooks of the stacks, containers and builds modules (Compose's new `pull` and `images` actions provide a deployment's images). They make and scan SBOMs, prioritize as running on the target, apply gate exceptions, and record `vuln_gate_decisions` and audit rows.
 - **Plans:** `generatePlan` groups open findings by SBOM into steps, looking up newer scanned images of the same repository and saved builds.
 
+Remediation is the third schema version (`remediation.go`, `reports.go`, `ai.go`, `access.go`, `retention.go`):
+
+- **Runs:** `vuln_runs` holds each run of a reviewed plan, scheduled or queued as a `vulnerability.remediate` execution. `executeRemediation` runs a canary step, then batches, up to the failure limit. Each step asks hooks the server wires from other modules: `Backup` (backup policies' `Recent`, which can run them first), `Redeploy` (the containers and stacks modules' redeploys), `RunBuild`, `OSUpdate` (the agent's `os-update` task) and `Procedure`. It records container states before and after, waits for health, and rolls image steps back by tagging the previous image IDs and redeploying without pulling, with the gate bypassed (`WithoutGate`). It then rescans with `scanEnvironment` and `verify` marks findings verified with events.
+- **Windows:** `window` evaluates the policy's maintenance windows in their timezones, across midnight; the watcher starts scheduled runs when one opens.
+- **Reports:** `buildReport` computes freshness, risk and readiness (from the backup policies' tables when present) and a table, rendered as JSON, CSV or Markdown. `Notify` sends them through the alerts module as one-time `vulnerability_report` events; `vuln_reports` lists them.
+- **AI drafts:** `evidence` builds a JSON document from an allowlist of fields, with `redact` applied; `vulnerability.ai` executions post it to the Messages API and store the result in `vuln_drafts` for review. The API key is sealed in `vuln_settings`.
+- **Access:** `scopeOf` reads a user's servers from the policy, and `artifactClause` limits queries to SBOMs linked to them.
+- **Retention:** `prune` deletes old rows at most daily, from the watcher.
+
 ## Backup policies
 
 `internal/modules/backuppolicies` stores repositories and policies, with passwords, backend credentials and variables sealed in the vault. A policy with a schedule owns a Procedure (one `backup.run` step) and a Schedule, kept in step in the same transaction as the policy, so runs use the existing scheduler, missed-run policy and occurrence history. A `backup.run` execution builds an `agentprotocol.Backup` task with the repositories' secrets and sends it through `agents.Module.Backup`. Backup tasks may run 24 hours instead of 2. The agent (`internal/agent/backup.go`, enabled by `-backups`) works in five steps:

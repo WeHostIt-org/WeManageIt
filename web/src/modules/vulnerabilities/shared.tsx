@@ -76,6 +76,7 @@ export type Overview = {
   overdue: number;
   accepted: number;
   suppressed: number;
+  mitigated: number;
   pendingExceptions: number;
   coverage: Coverage[];
   people: Person[];
@@ -124,7 +125,7 @@ export type Finding = {
   overdue: boolean;
   exception: {
     id: string;
-    kind: "accept" | "suppress";
+    kind: "accept" | "suppress" | "mitigate";
     expiresAt: string;
     justification: string;
     approvedBy: string;
@@ -226,7 +227,43 @@ export type Policy = {
   epssUrl: string;
   secondApprover: boolean;
   gate: Gate;
+  windows: Window[];
+  remediation: {
+    backupMaxAgeHours: number;
+    backupFirst: boolean;
+    batchSize: number;
+    failureLimit: number;
+    healthSeconds: number;
+    requireWindow: boolean;
+  };
+  reports: { weekly: boolean; day: number; hour: number; timezone: string };
+  ai: {
+    enabled: boolean;
+    model: string;
+    baseUrl: string;
+    weekly: boolean;
+    hasKey: boolean;
+    apiKey?: string;
+    clearKey?: boolean;
+  };
+  access: Record<string, string[]>;
+  retention: {
+    resolvedDays: number;
+    scanDays: number;
+    decisionDays: number;
+    runDays: number;
+    draftDays: number;
+    backupRunDays: number;
+    reportDays: number;
+  };
   version: number;
+};
+export type Window = {
+  name: string;
+  days: number[];
+  start: string;
+  end: string;
+  timezone: string;
 };
 export type Intel = {
   kevVersion: string;
@@ -257,7 +294,9 @@ export type Coverage = {
 export type Person = { id: string; username: string };
 export type Exception = {
   id: string;
-  kind: "accept" | "suppress" | "gate";
+  kind: "accept" | "suppress" | "gate" | "mitigate";
+  mitigation: string;
+  residualRisk: string;
   advisory: string;
   package: string;
   scope: "all" | "environment" | "artifact";
@@ -357,3 +396,56 @@ export function PriorityBadge({ f }: { f: Finding }) {
     </span>
   );
 }
+
+export type RunStep = {
+  index: number;
+  action: string;
+  target: string;
+  environment: string;
+  status: string;
+  detail: string;
+  backup?: { policy: string; runId: string; finishedAt: string; ran: boolean };
+  before: { name: string; imageId: string; health: string; running: boolean }[];
+  after: { name: string; imageId: string; health: string; running: boolean }[];
+  resolved: string[];
+  remaining: string[];
+  rollback: { condition: string; attempted: boolean; result: string };
+  batch: number;
+};
+export type Run = {
+  id: string;
+  planId: string;
+  plan: string;
+  jobId: string;
+  status: string;
+  requestedBy: string;
+  override: string;
+  scheduledFor: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  steps: RunStep[];
+  createdAt: string;
+};
+export type Draft = {
+  id: string;
+  kind: string;
+  subject: string;
+  title: string;
+  content: string;
+  model: string;
+  status: string;
+  error: string;
+  createdBy: string;
+  createdAt: string;
+  reviewedBy: string;
+  reviewedAt: string | null;
+  note: string;
+};
+export type ReportDelivery = {
+  id: string;
+  kind: string;
+  channel: string;
+  actor: string;
+  at: string;
+  summary: string;
+};

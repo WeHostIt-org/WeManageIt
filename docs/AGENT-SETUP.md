@@ -98,6 +98,8 @@ Image builds are off unless the agent runs with `-builds`, because their pre-bui
 
 With `-host-root`, Core also reads the server's package databases (dpkg, apk and rpm, and the OS release files) for its vulnerability inventory; nothing else is read. Image scans need no agent option. See [VULNERABILITIES.md](VULNERABILITIES.md).
 
+Remediation runs upgrade a server's packages only when the agent also runs with `-os-updates`, because it then runs apt-get, apk, dnf or zypper as root. With `-host-root /host` in a container, the package manager runs through `chroot /host`, so mount the host root read-write for it. With systemd, install [deploy/wemanageit-agent-os-updates.conf](../deploy/wemanageit-agent-os-updates.conf) as a drop-in; it lifts the unit's read-only system directories. Only packages named in the reviewed plan are upgraded, and reboots are left to you. See [VULNERABILITIES.md](VULNERABILITIES.md#remediation-runs).
+
 ## Backups
 
 Backup policies are off unless the agent runs with `-backups`, and their hooks and command sources also need `-backup-commands`, because they run commands on the server. The agent image includes restic; other installs need restic 0.17 or later on PATH (or `-restic`). In a container, mount what policies back up at the same paths, including `/var/lib/docker/volumes` for volumes. With systemd, install [deploy/wemanageit-agent-backups.conf](../deploy/wemanageit-agent-backups.conf) as a drop-in. See [BACKUP-POLICIES.md](BACKUP-POLICIES.md).

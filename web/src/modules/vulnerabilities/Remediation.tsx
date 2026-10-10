@@ -1,0 +1,547 @@
+import { useEffect, useState } from "react";
+import { CalendarClock, Play, Plus, X } from "lucide-react";
+import { api, message, type Environment } from "../../lib/api";
+import { Badge, ErrorBox, Field } from "../../components/ui";
+import type { Job } from "../jobs/Executions";
+import {
+  date,
+  short,
+  type Person,
+  type Plan,
+  type Policy,
+  type Run,
+  type Window,
+} from "./shared";
+
+const runTone: Record<string, string> = {
+  succeeded: "good",
+  partial: "warn",
+  failed: "bad",
+  cancelled: "neutral",
+  scheduled: "neutral",
+  queued: "neutral",
+  running: "warn",
+};
+const stepTone: Record<string, string> = {
+  succeeded: "good",
+  skipped: "neutral",
+  stopped: "neutral",
+  failed: "bad",
+  "rolled-back": "warn",
+  "rollback-failed": "bad",
+};
+
+// RunsPanel runs a reviewed plan and shows its runs with their evidence.
+export function RunsPanel({
+  plan,
+  admin,
+  onJob,
+}: {
+  plan: Plan;
+  admin: boolean;
+  onJob: (id: string) => void;
+}) {
+  const [runs, setRuns] = useState<Run[] | null>(null),
+    [override, setOverride] = useState(""),
+    [notice, setNotice] = useState(""),
+    [error, setError] = useState("");
+  async function load() {
+    try {
+      setRuns(await api<Run[]>("/vulnerabilities/runs?plan=" + plan.id));
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, [plan.id]);
+  async function start(when: "now" | "window") {
+    setNotice("");
+    try {
+      const body = { when, override: when === "now" ? override : "" };
+      if (when === "now") {
+        onJob(
+          (
+            await api<Job>(
+              `/vulnerabilities/plans/${plan.id}/runs`,
+              "POST",
+              body,
+            )
+          ).id,
+        );
+      } else {
+        const r = await api<{ scheduledFor: string }>(
+          `/vulnerabilities/plans/${plan.id}/runs`,
+          "POST",
+          body,
+        );
+        setNotice("Scheduled for " + date(r.scheduledFor) + ".");
+      }
+      setError("");
+      await load();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  return (
+    <section aria-label="Runs">
+      <h4>Runs</h4>
+      <ErrorBox error={error} />
+      {notice && (
+        <div className="success" role="status">
+          {notice}
+        </div>
+      )}
+      {admin && plan.status === "reviewed" && (
+        <div className="form-actions run-actions">
+          <input
+            aria-label="Reason to run outside the windows"
+            placeholder="Reason to run outside the maintenance windows (if required)"
+            value={override}
+            onChange={(e) => setOverride(e.target.value)}
+          />
+          <button onClick={() => void start("window")}>
+            <CalendarClock size={16} />
+            Run in the next window
+          </button>
+          <button className="primary" onClick={() => void start("now")}>
+            <Play size={16} />
+            Run now
+          </button>
+        </div>
+      )}
+      {plan.status !== "reviewed" && (
+        <p className="muted">
+          Plans run once an administrator has reviewed them.
+        </p>
+      )}
+      {runs?.length === 0 && <p className="muted">Not run yet.</p>}
+      {runs?.map((r) => (
+        <details key={r.id} className="run" open={r === runs[0]}>
+          <summary>
+            <Badge tone={runTone[r.status] ?? "neutral"}>{r.status}</Badge>{" "}
+            {r.requestedBy},{" "}
+            {date(r.startedAt ?? r.scheduledFor ?? r.createdAt)}
+            {r.override && (
+              <small className="muted">
+                {" "}
+                · outside the windows: {r.override}
+              </small>
+            )}
+          </summary>
+          <ol className="plain-list" aria-label="Run steps">
+            {r.steps.map((s) => (
+              <li key={s.index}>
+                <Badge tone={stepTone[s.status] ?? "neutral"}>{s.status}</Badge>{" "}
+                <strong>{s.target}</strong>{" "}
+                {s.environment && (
+                  <small className="muted">on {s.environment}</small>
+                )}
+                <small>{s.detail}</small>
+                {s.backup && (
+                  <small className="muted">
+                    Backup: {s.backup.policy} run {s.backup.runId.slice(0, 8)}{" "}
+                    of {date(s.backup.finishedAt)}
+                    {s.backup.ran && " (run first)"}
+                  </small>
+                )}
+                {s.before.map((b, i) => (
+                  <small key={b.name} className="mono muted">
+                    {b.name}: {short(b.imageId)} →{" "}
+                    {s.after[i] ? short(s.after[i].imageId) : "—"}
+                    {s.after[i]?.health && ` (${s.after[i].health})`}
+                  </small>
+                ))}
+                {s.rollback.condition && (
+                  <small className="muted">
+                    Rollback: {s.rollback.condition}
+                    {s.rollback.attempted && ` — ${s.rollback.result}`}
+                  </small>
+                )}
+                {(s.resolved.length > 0 || s.remaining.length > 0) && (
+                  <small>
+                    {s.resolved.length} verified, {s.remaining.length} still
+                    reported
+                  </small>
+                )}
+              </li>
+            ))}
+          </ol>
+        </details>
+      ))}
+    </section>
+  );
+}
+
+const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+// PolicyMore edits windows, remediation, reports, AI, access and retention.
+export function PolicyMore({
+  policy,
+  setPolicy,
+  admin,
+  people,
+  environments,
+}: {
+  policy: Policy;
+  setPolicy: (p: Policy) => void;
+  admin: boolean;
+  people: Person[];
+  environments: Environment[];
+}) {
+  const r = policy.remediation;
+  const setRemediation = (change: Partial<Policy["remediation"]>) =>
+    setPolicy({ ...policy, remediation: { ...r, ...change } });
+  const setWindow = (i: number, change: Partial<Window>) =>
+    setPolicy({
+      ...policy,
+      windows: policy.windows.map((w, j) =>
+        j === i ? { ...w, ...change } : w,
+      ),
+    });
+  const number = (
+    label: string,
+    value: number,
+    set: (n: number) => void,
+    hint?: string,
+  ) => (
+    <Field label={label} hint={hint}>
+      <input
+        type="number"
+        disabled={!admin}
+        value={value}
+        onChange={(e) => set(Number(e.target.value))}
+      />
+    </Field>
+  );
+  const servers = environments.filter((e) => e.kind === "docker");
+  return (
+    <>
+      <h4>Maintenance windows</h4>
+      {policy.windows.map((w, i) => (
+        <fieldset
+          key={i}
+          className="backup-source"
+          aria-label={"Window " + (i + 1)}
+        >
+          <div className="form-grid window-fields">
+            <Field label="Window name">
+              <input
+                disabled={!admin}
+                value={w.name}
+                onChange={(e) => setWindow(i, { name: e.target.value })}
+              />
+            </Field>
+            <Field label="Window timezone">
+              <input
+                disabled={!admin}
+                value={w.timezone}
+                onChange={(e) => setWindow(i, { timezone: e.target.value })}
+              />
+            </Field>
+            <Field label="Starts">
+              <input
+                type="time"
+                disabled={!admin}
+                value={w.start}
+                onChange={(e) => setWindow(i, { start: e.target.value })}
+              />
+            </Field>
+            <Field label="Ends">
+              <input
+                type="time"
+                disabled={!admin}
+                value={w.end}
+                onChange={(e) => setWindow(i, { end: e.target.value })}
+              />
+            </Field>
+          </div>
+          <div className="automation-days">
+            {dayNames.map((d, n) => (
+              <label className="check" key={d}>
+                <input
+                  type="checkbox"
+                  disabled={!admin}
+                  checked={w.days.includes(n)}
+                  onChange={(e) =>
+                    setWindow(i, {
+                      days: e.target.checked
+                        ? [...w.days, n].sort()
+                        : w.days.filter((x) => x !== n),
+                    })
+                  }
+                />
+                {d}
+              </label>
+            ))}
+            {admin && (
+              <button
+                type="button"
+                onClick={() =>
+                  setPolicy({
+                    ...policy,
+                    windows: policy.windows.filter((_, j) => j !== i),
+                  })
+                }
+              >
+                <X size={16} />
+                Remove
+              </button>
+            )}
+          </div>
+        </fieldset>
+      ))}
+      {admin && (
+        <div>
+          <button
+            type="button"
+            onClick={() =>
+              setPolicy({
+                ...policy,
+                windows: [
+                  ...policy.windows,
+                  {
+                    name: "Nightly",
+                    days: [1, 2, 3, 4, 5],
+                    start: "02:00",
+                    end: "04:00",
+                    timezone: "UTC",
+                  },
+                ],
+              })
+            }
+          >
+            <Plus size={16} />
+            Add window
+          </button>
+        </div>
+      )}
+      <h4>Remediation runs</h4>
+      <label className="check">
+        <input
+          type="checkbox"
+          disabled={!admin}
+          checked={r.requireWindow}
+          onChange={(e) => setRemediation({ requireWindow: e.target.checked })}
+        />
+        Run only in maintenance windows, unless overridden with a reason
+      </label>
+      <div className="form-grid">
+        {number(
+          "Backup no older than (hours)",
+          r.backupMaxAgeHours,
+          (n) => setRemediation({ backupMaxAgeHours: n }),
+          "0 turns the backup gate off.",
+        )}
+        {number(
+          "Batch size",
+          r.batchSize,
+          (n) => setRemediation({ batchSize: n }),
+          "After the canary step.",
+        )}
+        {number("Stop after failed steps", r.failureLimit, (n) =>
+          setRemediation({ failureLimit: n }),
+        )}
+        {number("Health wait (seconds)", r.healthSeconds, (n) =>
+          setRemediation({ healthSeconds: n }),
+        )}
+      </div>
+      <label className="check">
+        <input
+          type="checkbox"
+          disabled={!admin}
+          checked={r.backupFirst}
+          onChange={(e) => setRemediation({ backupFirst: e.target.checked })}
+        />
+        Back the server up first when it has no recent backup
+      </label>
+      <h4>Weekly report</h4>
+      <label className="check">
+        <input
+          type="checkbox"
+          disabled={!admin}
+          checked={policy.reports.weekly}
+          onChange={(e) =>
+            setPolicy({
+              ...policy,
+              reports: { ...policy.reports, weekly: e.target.checked },
+            })
+          }
+        />
+        Send the summary to the Alerters every week
+      </label>
+      <div className="form-grid">
+        <Field label="Report day">
+          <select
+            disabled={!admin}
+            value={policy.reports.day}
+            onChange={(e) =>
+              setPolicy({
+                ...policy,
+                reports: { ...policy.reports, day: Number(e.target.value) },
+              })
+            }
+          >
+            {dayNames.map((d, n) => (
+              <option key={d} value={n}>
+                {d}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {number("Report hour", policy.reports.hour, (n) =>
+          setPolicy({ ...policy, reports: { ...policy.reports, hour: n } }),
+        )}
+      </div>
+      <h4>AI drafts</h4>
+      <p className="muted">
+        Optional drafts written by Claude from the evidence here (never
+        secrets): weekly reports, triage, update risks and runbooks. People
+        review them; nothing runs from them.
+      </p>
+      <label className="check">
+        <input
+          type="checkbox"
+          disabled={!admin}
+          checked={policy.ai.enabled}
+          onChange={(e) =>
+            setPolicy({
+              ...policy,
+              ai: { ...policy.ai, enabled: e.target.checked },
+            })
+          }
+        />
+        Turn on AI drafts
+      </label>
+      <div className="form-grid">
+        <Field label="Model">
+          <input
+            disabled={!admin}
+            value={policy.ai.model}
+            onChange={(e) =>
+              setPolicy({
+                ...policy,
+                ai: { ...policy.ai, model: e.target.value },
+              })
+            }
+          />
+        </Field>
+        <Field label="API address">
+          <input
+            disabled={!admin}
+            value={policy.ai.baseUrl}
+            onChange={(e) =>
+              setPolicy({
+                ...policy,
+                ai: { ...policy.ai, baseUrl: e.target.value },
+              })
+            }
+          />
+        </Field>
+        <Field label="Claude API key">
+          <input
+            type="password"
+            autoComplete="off"
+            disabled={!admin}
+            placeholder={policy.ai.hasKey ? "Saved · leave empty to keep" : ""}
+            value={policy.ai.apiKey ?? ""}
+            onChange={(e) =>
+              setPolicy({
+                ...policy,
+                ai: { ...policy.ai, apiKey: e.target.value },
+              })
+            }
+          />
+        </Field>
+      </div>
+      <label className="check">
+        <input
+          type="checkbox"
+          disabled={!admin}
+          checked={policy.ai.weekly}
+          onChange={(e) =>
+            setPolicy({
+              ...policy,
+              ai: { ...policy.ai, weekly: e.target.checked },
+            })
+          }
+        />
+        Draft a weekly report too
+      </label>
+      <h4>Access</h4>
+      <p className="muted">
+        Limit people who are not administrators to some servers. People not
+        limited see every server.
+      </p>
+      {people.map((p) => {
+        const limited = p.id in policy.access;
+        const envs = policy.access[p.id] ?? [];
+        return (
+          <fieldset
+            key={p.id}
+            className="access-row"
+            aria-label={"Access of " + p.username}
+          >
+            <label className="check">
+              <input
+                type="checkbox"
+                disabled={!admin}
+                checked={limited}
+                onChange={(e) => {
+                  const access = { ...policy.access };
+                  if (e.target.checked) access[p.id] = [];
+                  else delete access[p.id];
+                  setPolicy({ ...policy, access });
+                }}
+              />
+              Limit {p.username}
+            </label>
+            {limited &&
+              servers.map((s) => (
+                <label className="check" key={s.id}>
+                  <input
+                    type="checkbox"
+                    disabled={!admin}
+                    checked={envs.includes(s.id)}
+                    onChange={(e) =>
+                      setPolicy({
+                        ...policy,
+                        access: {
+                          ...policy.access,
+                          [p.id]: e.target.checked
+                            ? [...envs, s.id]
+                            : envs.filter((x) => x !== s.id),
+                        },
+                      })
+                    }
+                  />
+                  {s.name}
+                </label>
+              ))}
+          </fieldset>
+        );
+      })}
+      <h4>Retention (days; 0 keeps forever)</h4>
+      <div className="form-grid">
+        {(
+          [
+            ["resolvedDays", "Resolved findings"],
+            ["scanDays", "Scan history"],
+            ["decisionDays", "Gate decisions"],
+            ["runDays", "Remediation runs"],
+            ["draftDays", "AI drafts"],
+            ["reportDays", "Sent reports"],
+            ["backupRunDays", "Backup run history"],
+          ] as [keyof Policy["retention"], string][]
+        ).map(([k, label]) =>
+          number(label, policy.retention[k], (n) =>
+            setPolicy({
+              ...policy,
+              retention: { ...policy.retention, [k]: n },
+            }),
+          ),
+        )}
+      </div>
+    </>
+  );
+}

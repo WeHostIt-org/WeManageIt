@@ -586,3 +586,29 @@ Not verified here: real Docker engines and agents (logs, exec and run options on
   - gates on real deployments
 
   These are tracked as CVE-LIVE.
+
+## Vulnerability remediation, recovery and reporting — 2026-10-10
+
+- Complete Go suite (with real Trivy 0.74 and restic 0.18.1), `go vet`, gofmt, and Linux amd64 and arm64 builds. `TestComposeProcessCancellation` timed out once while browser tests ran alongside; it passed alone five times and in a rerun of its package.
+- `internal/server` `TestRemediationLifecycle`, against a TLS Docker fixture whose images, tags and container health change, a scanner with known-vulnerable and fixed versions, a real agent and a local fake of the Messages API:
+  - mitigation exceptions with residual risk, kept unfixed in reports, and a denied approval
+  - runs refused for draft plans and outside maintenance windows, an override with its reason, and scheduled runs starting in their window
+  - a failed backup gate that changes nothing, and the backup run recorded as evidence
+  - a redeploy with before and after states, a rescan, verified findings with evidence, and reopening when the vulnerable image returns
+  - rollback to the previous image IDs when a workload turns unhealthy, and a failed rollback
+  - every report in JSON, CSV and Markdown, viewer limits, sending to the Alerters as a `vulnerability_report` event
+  - AI drafts built from allowlisted, redacted evidence (a backup repository password, an account password and the API key never appear in the request bodies), review, and access by role and scope
+  - server-scoped access for findings, SBOMs, downloads, exceptions, plans, runs and reports, and retention pruning
+- `internal/agent` `TestOSUpdate`: apt, apk, dnf and zypper commands, chroot under `-host-root`, `-os-updates` required, package name validation.
+- `internal/modules/vulnerabilities` `TestWindow` and `TestRedact`.
+- Browser: `vulnerabilities.mjs` (mitigation requests, the plan review gate, reports, downloads, sending, AI drafts, policy windows and limits, mobile layout), plus `backup-policies`, `operations`, `imports`, `moves` and `reading.cjs`. The policy panel was inspected in a screenshot.
+- OpenAPI regenerated and validated (270 operations); TypeScript client tests pass. The Rust client was regenerated but not compiled here.
+- Not verified here:
+  - package upgrades on real hosts (apt, apk, dnf, zypper), and reboots
+  - redeploys, rollbacks and rescans on real engines and agents, with private registries and changed tags and digests
+  - restoring application data from the recorded backups
+  - the real Anthropic API (a local fake was used)
+  - delivery of reports to real Alerter destinations (delivery itself is covered by the alerting tests)
+  - `-race` and the container images
+
+  These are tracked as CVE-LIVE.

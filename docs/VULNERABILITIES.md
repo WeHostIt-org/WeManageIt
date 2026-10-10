@@ -7,7 +7,7 @@
 
 WeManageIt makes an SBOM (software bill of materials) for each image and server. It matches the SBOMs against an advisory database and keeps every finding with its evidence and history.
 
-Everyone can read findings; administrators scan, dispute findings, import SBOMs and manage advisory data.
+Everyone can read findings; administrators scan, dispute findings, import SBOMs, manage advisory data and run remediation.
 
 ## How it works
 
@@ -145,9 +145,9 @@ Operators and administrators work on findings:
 | New | Not looked at yet |
 | Investigating | Being looked at; a verified finding that reappears goes back here |
 | Fix pending | A fix is planned |
-| Mitigated | Mitigated by configuration; describe the mitigation in the note |
+| Mitigated | Only through an approved mitigation (see below); still unfixed |
 | Risk accepted | Only through an approved risk acceptance |
-| Verified | Closed, only once a scan no longer reports the finding |
+| Verified | Closed, only once a scan no longer reports the finding; remediation runs record their evidence |
 
 Each finding can have an **owner** and a **due date**. The due date is the first sighting plus the policy's days for its priority (default P1 7, P2 30, P3 90, P4 180), and it follows priority changes until someone sets one. **Due date from policy** returns to it. A finding is **overdue** when it is past its due date and still open, not mitigated or verified. Every change is in the finding's history with who made it, and audited.
 
@@ -157,6 +157,7 @@ Each finding can have an **owner** and a **due date**. The due date is the first
 |---|---|
 | **Risk acceptance** | The finding is accepted and leaves the open counts and gates |
 | **Suppression** | The finding does not apply (such as a false positive) and leaves the open counts and gates |
+| **Mitigation** | No fix is applied yet, but a compensating control limits the risk: the vulnerable feature disabled, network access restricted, a configuration change or another control. It records the residual risk (low, medium or high) |
 | **Gate exception** | Deployments of one image, or to one server, pass the gate |
 
 An exception:
@@ -165,9 +166,11 @@ An exception:
 - is scoped to everywhere, a server or an image/SBOM
 - has a justification and an expiry, at most a year away
 
+A mitigated finding is not fixed. Like an accepted one it leaves the open counts and the gates, but it is counted as *mitigated, not fixed* with its residual risk in the overview and reports, it stays in the Vulnerabilities report, and only a later scan can verify it. When the mitigation expires or no longer matches, the finding goes back to investigating like an expired acceptance.
+
 Operators and administrators ask for exceptions; administrators approve or reject them. With *Exceptions need an approver other than the requester*, nobody approves their own.
 
-An approved acceptance or suppression records what it was approved for: the matching findings' installed versions, fixed versions, highest severity, and whether any was known exploited. It is **re-evaluated** after every scan, exploitation data update and exception change. A finding stops being covered when any of these happen:
+An approved acceptance, suppression or mitigation records what it was approved for: the matching findings' installed versions, fixed versions, highest severity, and whether any was known exploited. It is **re-evaluated** after every scan, exploitation data update and exception change. A finding stops being covered when any of these happen:
 
 - another version is installed
 - the advisory gives another fixed version
@@ -203,8 +206,101 @@ Every decision is recorded with its reasons and exceptions under **Gate**, and a
 | Deploy the fixed image | A newer, scanned image of the same repository no longer has these findings |
 | Run the build again | A saved image build produces the repository |
 | Rebuild the image | Otherwise, with the packages and fixed versions to pick up |
-| Mitigated | Findings marked mitigated, with their notes |
+| Mitigated | Findings with an approved mitigation, with the control and residual risk; a compensating control, not a fix |
 | No fix available | No fixed version exists: the documented condition (affected, will not fix, fix deferred, end of life), to mitigate or accept |
+
+## Remediation runs
+
+An administrator runs a reviewed plan from the plan's **Runs** panel (`POST …/plans/{id}/runs`). A plan that is still a draft does not run.
+
+**When it runs:**
+
+- **Now**: only inside a maintenance window when the policy says *Run only in maintenance windows*, unless the administrator gives a reason to override it. The reason is in the run, its output and the audit log.
+- **In the next window**: the run is scheduled and starts when the window opens. Scheduled runs can be cancelled until then.
+
+Maintenance windows are set under **Policy**: a name, days of the week, a start and end time (an end before the start crosses midnight) and a timezone.
+
+**How it runs:** the steps run in batches. The first batch is a single step, the **canary**; the rest run *Batch size* at a time (default 3). After *Stop after failed steps* failed steps (default 1) the remaining steps are skipped. Each step, on each server that uses the image or package set:
+
+1. **Backup gate.** With *Backup no older than* set, the server needs a successful backup policy run that recent. With *Back the server up first when it has no recent backup*, its backup policies run now instead. Without a backup the step fails and nothing changes. The step records the policy and run ID it relied on.
+2. **Before.** The state, image and health of the affected containers (for a server's packages, every running container on it).
+3. **The action:**
+
+   | Step | Action |
+   |---|---|
+   | Upgrade packages | The agent upgrades the listed packages with apt, apk, dnf or zypper (needs `-host-root` and `-os-updates`; see [AGENT-SETUP.md](AGENT-SETUP.md#vulnerabilities)) |
+   | Deploy the fixed image | Each container or Compose service using the image is redeployed with a fresh pull of its configured tag |
+   | Run the build again | The saved build runs, then the workloads are redeployed with its image |
+   | Rebuild the image | Redeployed with a fresh pull, for images rebuilt elsewhere |
+   | Any step | A Procedure chosen for the step runs instead, such as a GitOps deployment that changes an image tag. It runs as the run's requester |
+
+   Deployments during a run go through the deployment gate like any other.
+
+4. **Health.** The containers must be running, and healthy if they have a health check, for *Health wait* (default 60 seconds).
+5. **Rollback.** If an image step leaves a workload unhealthy, or its redeploy fails, the previous image IDs are tagged again and the workloads are redeployed from them without pulling. The step is *rolled back*, or *rollback failed* with the reason. Package upgrades and Procedures are not rolled back automatically; the step says to restore from the recorded backup.
+6. **Rescan.** The server's images (or packages) are scanned again, exactly as they run now.
+7. **Verify.** A finding is **verified** when the rescan no longer reports it: either the scan resolved it, or the old image is no longer in use and nothing that replaced it reports the same advisory and package. Verified findings get a history entry with the run, the backup and the before and after states. Findings still reported stay open with a *Still reported* entry, and the step fails.
+
+Each run keeps every step's backup, before and after states, rollback condition and result, and the findings verified or remaining. A verified finding that a later scan reports again is **reopened** and goes back to investigating, as before. Runs are executions (`vulnerability.remediate`), so their output, cancellation and history work like any other.
+
+## Reports
+
+The **Reports** tab, the API (`GET …/reports/{kind}?format=md|csv|json`) and the CLI give five reports:
+
+| Report | |
+|---|---|
+| Summary | Evidence freshness, unresolved risk by priority, recovery readiness and the most urgent findings |
+| Vulnerabilities | Every open finding with its priority, workflow, owner and due date |
+| SBOM inventory | Every SBOM with its coverage, last scan and open findings |
+| Backup coverage | Each server's backup policies and last successful backup (operators and administrators) |
+| Remediation | Plans and runs with their outcomes and verified findings |
+
+Every report starts with the same three parts:
+
+- **Evidence freshness**: SBOMs scanned, stale and unsupported, the oldest scan and the advisory database's age.
+- **Unresolved risk**: open findings by priority, overdue, known exploited, mitigated and exceptions expiring within 14 days.
+- **Recovery readiness**: for each server, whether it has backup policies and whether its last backup is recent (none, never, failing, stale or ok).
+
+Administrators send a report to the Alerters (`POST …/reports/{kind}/send`). It is an info-level *Vulnerability report* event in **Alerts**, sent to every Alerter whose rules include that type and the info level. With *Send the summary to the Alerters every week* on under **Policy**, the summary is sent each week at the chosen day, hour and timezone. Downloads and deliveries are audited.
+
+```sh
+wmi report summary --format md
+wmi report vulnerabilities --format csv --out findings.csv
+wmi report send summary
+```
+
+## AI drafts
+
+AI drafts are off by default. An administrator turns them on under **Policy** with an Anthropic API key (`claude-opus-5-5` by default; the base URL can point to a compatible gateway). The key is stored encrypted and never returned.
+
+| Draft | Where |
+|---|---|
+| Weekly infrastructure report | **Reports**, or each week with the weekly report when *Draft a weekly report too* is on |
+| Triage | A finding's detail |
+| Update risk | A remediation plan |
+| Runbook | A remediation plan |
+
+- **Grounded in evidence:** a draft is built only from collected evidence, taken from an allowlist of fields: findings, priorities and their rationale, workflow, exceptions, SBOM coverage, plans, runs and recovery readiness. Credentials, environment variables, Variables, registry and repository settings and Alerter settings are never sent, and references and URLs are redacted (`user:password@` parts and token-like parameters). The evidence sent is kept with the draft.
+- **Advice only:** a draft never runs anything and changes no finding. Drafts start *not reviewed*; an administrator marks them reviewed or rejected. A plan still needs its own review before it runs.
+- **Who:** operators and administrators ask for drafts and read them. Users limited to some servers (see below) cannot, because a draft can cover all servers.
+
+## Access and retention
+
+Viewers, operators and administrators keep the roles above. **Policy → Access** can also limit operators and viewers to some servers: they then see only those servers and the SBOMs, findings, gate decisions, exceptions, plans, runs and reports linked to them. Users not listed, and administrators, see everything. Backup catalogs, repositories and recovery downloads stay administrator-only.
+
+SBOM downloads and report downloads are audited with the user. Image and SBOM names in reports and drafts have credentials redacted.
+
+**Retention** under **Policy** removes old data at most once a day (0 keeps it forever):
+
+| Data | Default |
+|---|---|
+| Resolved findings | 365 days |
+| Scans (the latest of each SBOM is kept) | 180 days |
+| Gate decisions | 365 days |
+| Remediation runs | 730 days |
+| AI drafts | 365 days |
+| Sent reports | 365 days |
+| Backup policy runs (the latest of each policy is kept; restic snapshots are not touched) | Kept |
 
 ## Advisory data
 
@@ -249,18 +345,17 @@ Grype was evaluated and is not supported: it does not read the source-package na
 
 ## API
 
-See [API.md](API.md#vulnerabilities). Findings, SBOMs and downloads are available to every role; scans, disputes, imports, settings and database changes need an administrator.
+See [API.md](API.md#vulnerabilities). Findings, SBOMs, downloads and reports are available to every role, within their server access; scans, disputes, imports, settings, database changes, remediation runs and sending reports need an administrator.
 
 ## Not covered yet
 
 These are tracked in the feature checklist:
 
-- automated remediation (upgrades, rebuilds, rollouts) and its verification evidence
 - VEX statements
 - notifications for new and overdue findings
-- reports
+- reboots after package upgrades (a run upgrades packages; reboot the server yourself when a kernel or libc update needs it)
 
-Live acceptance on real hosts and images is tracked as CVE-LIVE.
+Live acceptance on real hosts and images is tracked as CVE-LIVE: real package upgrades, private registries, changed tags and digests, restored application data and closure after rescanning.
 
 ## Verification
 
@@ -288,4 +383,16 @@ Live acceptance on real hosts and images is tracked as CVE-LIVE.
   - exceptions: approval by a second person, re-evaluation when the severity rises, expiry and revocation
   - deployment, Compose and build gates with exceptions and recorded decisions
   - remediation plans with a fixed image, mitigations and no-fix conditions
-- `node tests/vulnerabilities.mjs` drives the page, from a missing scanner to findings, evidence, disputes, SBOMs, advisory data and settings.
+- `internal/server` `TestRemediationLifecycle` runs the discovery-to-remediation lifecycle against a fake engine and scanner with known-vulnerable and fixed images. It covers:
+  - mitigations that stay open with their residual risk, and a denied approval
+  - runs refused for draft plans and outside maintenance windows, and an override with its reason
+  - a failed backup gate that changes nothing, and a backup recorded as evidence
+  - an update with before and after states, a rescan and verified findings, then the finding reopening when the vulnerable image returns
+  - a rollback to the previous image when the workload is unhealthy, and a failed rollback
+  - scheduled runs starting in their window
+  - every report in each format, mitigated findings kept in the Vulnerabilities report, and sending to the Alerters
+  - AI drafts against a local fake API: grounded evidence with no secrets, review, and access
+  - server-scoped access and retention
+- `internal/agent` `TestOSUpdate` checks the package manager commands, `-os-updates` and package name validation.
+- `internal/modules/vulnerabilities` `TestWindow` and `TestRedact` check maintenance windows across midnight and timezones, and credential redaction.
+- `node tests/vulnerabilities.mjs` drives the page, from a missing scanner to findings, evidence, disputes, mitigations, plans and their review gate, reports, SBOMs, advisory data, policy with windows, and settings.
