@@ -4,9 +4,25 @@ Completed module checklists appear first. The remaining-features sections contai
 
 Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), [Host management](HOSTS.md), and [Monitoring](MONITORING.md). Git history retains the original comprehensive checklist.
 
+## Script editor, input forms and results — implementation complete
+
+Implemented on 2026-10-10. See [ACTIONS.md](ACTIONS.md#inputs-and-main-functions). Actions read their inputs from the script's `main` function, or from a PowerShell param block, Bash positional variables, a Nushell `def main` or SQL comments. The inputs become a JSON Schema that generates the run, test and Procedure forms, with customizations that survive signature changes. Each Action has one shared draft that can be tested, compared with any version and deployed with a message. Results are shown as tables, sandboxed HTML, Markdown, images, downloads and errors. Live acceptance in container images is tracked by RT-LIVE.
+
+- [x] WMI-0707 — Infer runnable parameters from a script's main function.
+- [x] WMI-0708 — Generate input forms automatically from script and flow schemas.
+- [x] WMI-0709 — Customize input labels, descriptions, defaults and required fields.
+- [x] WMI-0710 — Support typed and nested inputs through JSON Schema.
+- [x] WMI-0711 — Select typed resources through generated input forms.
+- [x] WMI-0712 — Preview and test scripts before deployment.
+- [x] WMI-0713 — Save drafts separately from deployed scripts.
+- [x] WMI-0714 — Render results as tables, images, HTML and other rich displays.
+- [x] WMI-0715 — Use scripts as app backends and nested flow components. Procedures have a **Run an Action** step with validated inputs, and `POST /api/actions/{id}/call` runs an Action and returns its result for app backends; a WeManageIt app builder does not exist yet.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/script_editor); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/auto_generated_uis); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/rich_display_rendering).
+
 ## Script languages and execution targets — implementation complete
 
-Implemented on 2026-10-10. See [ACTIONS.md](ACTIONS.md#runtimes). Actions choose a runtime. Bun, Node.js, Python, Go, Rust, PHP, C#, Java, Ruby, R, Bash, PowerShell, Nushell, DuckDB, Ansible playbooks, Chromium browser automation (Python Playwright) and any container image run in short-lived containers on a chosen Docker server, with pinned default images, a run-scoped API token, arguments, shared-secret environment variables, streamed output and guaranteed cleanup. SQL runs on Core against PostgreSQL, MySQL, Microsoft SQL Server and Oracle, and through the BigQuery and Snowflake APIs, with connections from shared secrets. Dependencies beyond each image, input forms and rich results are in the following sections. Live acceptance is tracked by RT-LIVE.
+Implemented on 2026-10-10. See [ACTIONS.md](ACTIONS.md#runtimes). Actions choose a runtime. Bun, Node.js, Python, Go, Rust, PHP, C#, Java, Ruby, R, Bash, PowerShell, Nushell, DuckDB, Ansible playbooks, Chromium browser automation (Python Playwright) and any container image run in short-lived containers on a chosen Docker server, with pinned default images, a run-scoped API token, arguments, shared-secret environment variables, streamed output and guaranteed cleanup. SQL runs on Core against PostgreSQL, MySQL, Microsoft SQL Server and Oracle, and through the BigQuery and Snowflake APIs, with connections from shared secrets. Dependencies beyond each image are in the following sections. Live acceptance is tracked by RT-LIVE.
 
 - [x] WMI-0687 — Add Bun and Node.js JavaScript/TypeScript runtimes; Deno TypeScript Actions are already implemented.
 - [x] WMI-0688 — Execute Python scripts.
@@ -594,7 +610,7 @@ Removing a completed implementation from the backlog does not mark live deployme
 - [ ] MON-LIVE — Compare monitoring readings with top/free/df on real Linux agents under load, and verify collection across agent and Core restarts, threshold alerts and long-term retention/pruning.
 - [ ] HM-LIVE — Verify host details, filesystem browsing/downloads, PCI devices and disks on a real Linux agent with `-host-root /`, systemd `ProtectHome` behaviour, older-agent upgrade messaging and both disable switches.
 - [ ] ACT-LIVE — Verify Actions in the Docker image (Alpine Deno package), behind a TLS reverse proxy with ACTIONS_API_URL, with long-running scripts across Core restarts and cancellation of real workloads.
-- [ ] RT-LIVE — Run every Action runtime's default image on real local-socket, TLS and agent-managed Docker servers (including streamed output through agents, pulls from private registries and cancellation), browser automation against real sites, Ansible against real inventories, and SQL against real MySQL, SQL Server, Oracle, BigQuery and Snowflake.
+- [ ] RT-LIVE — Run every Action runtime's default image on real local-socket, TLS and agent-managed Docker servers (including streamed output through agents, pulls from private registries and cancellation), browser automation against real sites, Ansible against real inventories, SQL against real MySQL, SQL Server, Oracle, BigQuery and Snowflake, and the input wrappers and results of every runtime inside its default image (including Bun, Nushell and browser automation), on local and agent-managed servers.
 - [ ] WH-LIVE — Verify live provider signatures/delivery retries through HTTPS, private repository access, agent-managed stack refresh and real Docker deployment.
 - [ ] API-LIVE — Verify HTTPS/WebSocket proxy upgrades, heartbeat/reconnect, a real external API-key client and live workload completion/cancellation.
 - [ ] RS-LIVE — Apply Resource Sync stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
@@ -914,20 +930,6 @@ These advance WMI-0001–0006 with a WeManageIt-native agent, not the upstream P
 Researched on 2026-10-08 from [Windmill](https://www.windmill.dev/), its [documentation](https://www.windmill.dev/docs) and [edition comparison](https://www.windmill.dev/pricing). Reconciled against WeManageIt's completed modules on 2026-10-08. Existing capabilities and duplicate scopes have been removed or narrowed to their unfinished extensions; retired IDs are recorded in FEATURE-RECONCILIATION.md.
 
 **Edition and maturity key:** `EE` identifies features documented for Enterprise (cloud availability can differ); `Self-hosted` identifies deployment-specific capabilities. Unmarked entries are not a promise of availability in every plan. Community quotas and commercial entitlements vary; consult the linked edition comparison. Alpha, beta and legacy labels reflect the current documentation. Categories cover documented product capabilities rather than every third-party integration, API method or configuration field.
-
-### Script editor, input forms and results
-
-- [ ] WMI-0707 — Infer runnable parameters from a script's main function.
-- [ ] WMI-0708 — Generate input forms automatically from script and flow schemas.
-- [ ] WMI-0709 — Customize input labels, descriptions, defaults and required fields.
-- [ ] WMI-0710 — Support typed and nested inputs through JSON Schema.
-- [ ] WMI-0711 — Select typed resources through generated input forms.
-- [ ] WMI-0712 — Preview and test scripts before deployment.
-- [ ] WMI-0713 — Save drafts separately from deployed scripts.
-- [ ] WMI-0714 — Render results as tables, images, HTML and other rich displays.
-- [ ] WMI-0715 — Use scripts as app backends and nested flow components; ordinary Action steps in Procedures already exist.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/script_editor); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/auto_generated_uis); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/rich_display_rendering).
 
 ### Dependencies and shared code
 
