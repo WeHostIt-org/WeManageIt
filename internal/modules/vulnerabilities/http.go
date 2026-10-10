@@ -61,7 +61,7 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := Overview{Settings: s, Database: m.Database(ctx, s), Open: map[string]int{}}
-	rows, err := m.DB.Query(ctx, `SELECT severity,count(*) FROM vuln_findings WHERE resolved_at IS NULL AND NOT disputed GROUP BY severity`)
+	rows, err := m.DB.Query(ctx, `SELECT severity,count(*) FROM vuln_findings WHERE resolved_at IS NULL AND NOT disputed AND exception_id IS NULL GROUP BY severity`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load findings")
 		return
@@ -73,12 +73,49 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 		out.Open[severity] = n
 	}
 	rows.Close()
-	if err = m.DB.QueryRow(ctx, `SELECT count(*) FILTER (WHERE uncertain<>'' AND NOT disputed),count(*) FILTER (WHERE disputed) FROM vuln_findings WHERE resolved_at IS NULL`).Scan(&out.Uncertain, &out.Disputed); err != nil {
+	if err = m.DB.QueryRow(ctx, `SELECT count(*) FILTER (WHERE uncertain<>'' AND NOT disputed AND exception_id IS NULL),count(*) FILTER (WHERE disputed),
+ count(*) FILTER (WHERE NOT disputed AND exception_id IS NULL AND kev),
+ count(*) FILTER (WHERE NOT disputed AND exception_id IS NULL AND due_at<now() AND workflow NOT IN ('mitigated','verified')),
+ count(*) FILTER (WHERE x.kind='accept'),count(*) FILTER (WHERE x.kind='suppress')
+ FROM vuln_findings f LEFT JOIN vuln_exceptions x ON x.id=f.exception_id WHERE f.resolved_at IS NULL`).Scan(&out.Uncertain, &out.Disputed, &out.Exploited, &out.Overdue, &out.Accepted, &out.Suppressed); err != nil {
 		platform.Error(w, 500, "Could not load findings")
 		return
 	}
 	if out.Artifacts, err = m.artifacts(ctx, ""); err != nil {
 		platform.Error(w, 500, "Could not load SBOMs")
+		return
+	}
+	out.Buckets = map[string]int{}
+	rows, err = m.DB.Query(ctx, `SELECT bucket,count(*) FROM vuln_findings WHERE resolved_at IS NULL AND NOT disputed AND exception_id IS NULL GROUP BY bucket`)
+	if err != nil {
+		platform.Error(w, 500, "Could not load findings")
+		return
+	}
+	for rows.Next() {
+		var bucket string
+		var n int
+		rows.Scan(&bucket, &n)
+		out.Buckets[bucket] = n
+	}
+	rows.Close()
+	if err = m.DB.QueryRow(ctx, `SELECT count(*) FROM vuln_exceptions WHERE status='pending'`).Scan(&out.PendingExceptions); err != nil {
+		platform.Error(w, 500, "Could not load exceptions")
+		return
+	}
+	if out.Intel, err = m.intel(ctx); err != nil {
+		platform.Error(w, 500, "Could not load threat intelligence")
+		return
+	}
+	if out.Policy, err = m.governance(ctx); err != nil {
+		platform.Error(w, 500, "Could not load the policy")
+		return
+	}
+	if out.People, err = m.people(ctx); err != nil {
+		platform.Error(w, 500, "Could not load people")
+		return
+	}
+	if out.Coverage, err = m.coverage(ctx, s); err != nil {
+		platform.Error(w, 500, "Could not load coverage")
 		return
 	}
 	platform.JSON(w, 200, out)
@@ -149,7 +186,7 @@ func (m *Module) artifacts(ctx context.Context, id string) ([]Artifact, error) {
 		ids = append(ids, a.ID)
 	}
 	rows.Close()
-	counts, err := m.DB.Query(ctx, `SELECT artifact_id::text,severity,count(*) FROM vuln_findings WHERE resolved_at IS NULL AND NOT disputed AND artifact_id::text=ANY($1) GROUP BY 1,2`, ids)
+	counts, err := m.DB.Query(ctx, `SELECT artifact_id::text,severity,count(*) FROM vuln_findings WHERE resolved_at IS NULL AND NOT disputed AND exception_id IS NULL AND artifact_id::text=ANY($1) GROUP BY 1,2`, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -271,11 +308,40 @@ func (m *Module) removeArtifact(w http.ResponseWriter, r *http.Request) {
 }
 
 const findingColumns = `f.id::text,f.advisory,f.aliases,f.package,f.ecosystem,f.purl,f.installed,f.fixed,f.status,f.severity,f.score,f.title,f.url,f.source,f.source_url,f.published,
- f.scanners,f.uncertain,f.disputed,f.dispute_note,f.first_seen,f.last_seen,f.resolved_at,a.id::text,a.kind,a.name,a.platform,a.os`
+ f.scanners,f.uncertain,f.disputed,f.dispute_note,f.first_seen,f.last_seen,f.resolved_at,a.id::text,a.kind,a.name,a.platform,a.os,
+ f.priority,f.bucket,f.rationale,f.kev,f.epss,f.workflow,COALESCE(o.id::text,''),COALESCE(o.username,''),f.due_at,f.workflow_note,
+ COALESCE(xc.id::text,''),COALESCE(xc.kind,''),xc.expires_at,COALESCE(xc.justification,''),COALESCE(xc.decided_by,'')`
+
+// findingFrom joins a finding's SBOM, owner and exception.
+const findingFrom = ` FROM vuln_findings f JOIN vuln_artifacts a ON a.id=f.artifact_id LEFT JOIN users o ON o.id=f.owner_id LEFT JOIN vuln_exceptions xc ON xc.id=f.exception_id `
+
+// openFilter is a finding nobody has dealt with: unresolved, not disputed
+// and not covered by an exception.
+const openFilter = `f.resolved_at IS NULL AND NOT f.disputed AND f.exception_id IS NULL`
 
 func scanFinding(row pgx.Row, f *Finding, extra ...any) error {
-	return row.Scan(append([]any{&f.ID, &f.Advisory, &f.Aliases, &f.Package, &f.Ecosystem, &f.PURL, &f.Installed, &f.Fixed, &f.Status, &f.Severity, &f.Score, &f.Title, &f.URL, &f.Source, &f.SourceURL, &f.Published,
-		&f.Scanners, &f.Uncertain, &f.Disputed, &f.DisputeNote, &f.FirstSeen, &f.LastSeen, &f.ResolvedAt, &f.Artifact.ID, &f.Artifact.Kind, &f.Artifact.Name, &f.Artifact.Platform, &f.Artifact.OS}, extra...)...)
+	var rationale []byte
+	var epss *float32
+	var exception FindingException
+	err := row.Scan(append([]any{&f.ID, &f.Advisory, &f.Aliases, &f.Package, &f.Ecosystem, &f.PURL, &f.Installed, &f.Fixed, &f.Status, &f.Severity, &f.Score, &f.Title, &f.URL, &f.Source, &f.SourceURL, &f.Published,
+		&f.Scanners, &f.Uncertain, &f.Disputed, &f.DisputeNote, &f.FirstSeen, &f.LastSeen, &f.ResolvedAt, &f.Artifact.ID, &f.Artifact.Kind, &f.Artifact.Name, &f.Artifact.Platform, &f.Artifact.OS,
+		&f.Priority, &f.Bucket, &rationale, &f.KEV, &epss, &f.Workflow, &f.Owner.ID, &f.Owner.Username, &f.DueAt, &f.WorkflowNote,
+		&exception.ID, &exception.Kind, &exception.ExpiresAt, &exception.Justification, &exception.ApprovedBy}, extra...)...)
+	if err != nil {
+		return err
+	}
+	f.Rationale = []Factor{}
+	_ = json.Unmarshal(rationale, &f.Rationale)
+	if epss != nil {
+		v := float64(*epss)
+		f.EPSS = &v
+	}
+	if exception.ID != "" {
+		f.Exception = &exception
+	}
+	f.Overdue = f.DueAt != nil && f.DueAt.Before(time.Now()) && f.ResolvedAt == nil && !f.Disputed && f.Exception == nil &&
+		f.Workflow != "mitigated" && f.Workflow != "verified"
+	return nil
 }
 
 // severityOrder sorts findings from most to least severe.
@@ -294,17 +360,55 @@ func (m *Module) findings(w http.ResponseWriter, r *http.Request) {
 	}
 	switch q.Get("state") {
 	case "", "open":
-		where = append(where, "f.resolved_at IS NULL AND NOT f.disputed")
+		where = append(where, openFilter)
 	case "uncertain":
-		where = append(where, "f.resolved_at IS NULL AND NOT f.disputed AND f.uncertain<>''")
+		where = append(where, openFilter+" AND f.uncertain<>''")
+	case "overdue":
+		where = append(where, openFilter+" AND f.due_at<now() AND f.workflow NOT IN ('mitigated','verified')")
+	case "accepted":
+		where = append(where, "f.resolved_at IS NULL AND xc.kind='accept'")
+	case "suppressed":
+		where = append(where, "f.resolved_at IS NULL AND xc.kind='suppress'")
 	case "disputed":
 		where = append(where, "f.disputed")
 	case "resolved":
 		where = append(where, "f.resolved_at IS NOT NULL")
 	case "all":
 	default:
-		platform.Error(w, 400, "state is open, uncertain, disputed, resolved or all")
+		platform.Error(w, 400, "state is open, uncertain, overdue, accepted, suppressed, disputed, resolved or all")
 		return
+	}
+	if s := q.Get("priority"); s != "" {
+		list := strings.Split(strings.ToUpper(s), ",")
+		for _, v := range list {
+			if !slices.Contains(Buckets, v) {
+				platform.Error(w, 400, "priority is a list of P1, P2, P3 and P4")
+				return
+			}
+		}
+		where = append(where, "f.bucket=ANY("+arg(list)+")")
+	}
+	if s := q.Get("workflow"); s != "" {
+		list := strings.Split(s, ",")
+		for _, v := range list {
+			if !slices.Contains(workflowStates, v) && v != "accepted" {
+				platform.Error(w, 400, "workflow is a list of new, investigating, fix_pending, mitigated, accepted and verified")
+				return
+			}
+		}
+		where = append(where, "f.workflow=ANY("+arg(list)+")")
+	}
+	switch v := q.Get("owner"); v {
+	case "":
+	case "none":
+		where = append(where, "f.owner_id IS NULL")
+	case "me":
+		where = append(where, "f.owner_id::text="+arg(platform.CurrentUser(r).ID))
+	default:
+		where = append(where, "f.owner_id::text="+arg(v))
+	}
+	if q.Get("kev") == "true" {
+		where = append(where, "f.kev")
 	}
 	if s := q.Get("severity"); s != "" {
 		list := strings.Split(strings.ToUpper(s), ",")
@@ -327,7 +431,7 @@ func (m *Module) findings(w http.ResponseWriter, r *http.Request) {
 	}
 	if v := strings.TrimSpace(q.Get("q")); v != "" {
 		p := arg("%" + strings.ToLower(v) + "%")
-		where = append(where, "(lower(f.advisory) LIKE "+p+" OR lower(f.package) LIKE "+p+" OR lower(a.name) LIKE "+p+" OR EXISTS(SELECT 1 FROM unnest(f.aliases) x WHERE lower(x) LIKE "+p+"))")
+		where = append(where, "(lower(f.advisory) LIKE "+p+" OR lower(f.package) LIKE "+p+" OR lower(a.name) LIKE "+p+" OR lower(a.identity) LIKE "+p+" OR lower(a.digests::text) LIKE "+p+" OR EXISTS(SELECT 1 FROM unnest(f.aliases) x WHERE lower(x) LIKE "+p+"))")
 	}
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	if limit <= 0 || limit > 500 {
@@ -338,12 +442,12 @@ func (m *Module) findings(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	filter := strings.Join(where, " AND ")
 	out := FindingPage{Items: []Finding{}}
-	if err := m.DB.QueryRow(ctx, `SELECT count(*) FROM vuln_findings f JOIN vuln_artifacts a ON a.id=f.artifact_id WHERE `+filter, args...).Scan(&out.Total); err != nil {
+	if err := m.DB.QueryRow(ctx, `SELECT count(*)`+findingFrom+`WHERE `+filter, args...).Scan(&out.Total); err != nil {
 		platform.Error(w, 500, "Could not load findings")
 		return
 	}
-	rows, err := m.DB.Query(ctx, `SELECT `+findingColumns+` FROM vuln_findings f JOIN vuln_artifacts a ON a.id=f.artifact_id WHERE `+filter+
-		` ORDER BY `+severityOrder+`,f.score DESC,f.advisory,a.name LIMIT `+strconv.Itoa(limit)+` OFFSET `+strconv.Itoa(offset), args...)
+	rows, err := m.DB.Query(ctx, `SELECT `+findingColumns+findingFrom+`WHERE `+filter+
+		` ORDER BY f.priority DESC,`+severityOrder+`,f.score DESC,f.advisory,a.name LIMIT `+strconv.Itoa(limit)+` OFFSET `+strconv.Itoa(offset), args...)
 	if err != nil {
 		platform.Error(w, 500, "Could not load findings")
 		return
@@ -381,7 +485,7 @@ func (m *Module) finding(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var out FindingDetail
 	var evidence []byte
-	err := scanFinding(m.DB.QueryRow(ctx, `SELECT `+findingColumns+`,f.evidence FROM vuln_findings f JOIN vuln_artifacts a ON a.id=f.artifact_id WHERE f.id::text=$1`, r.PathValue("id")), &out.Finding, &evidence)
+	err := scanFinding(m.DB.QueryRow(ctx, `SELECT `+findingColumns+`,f.evidence`+findingFrom+`WHERE f.id::text=$1`, r.PathValue("id")), &out.Finding, &evidence)
 	if err != nil {
 		platform.Error(w, 404, "Finding not found")
 		return
@@ -603,4 +707,27 @@ func (m *Module) importSBOM(w http.ResponseWriter, r *http.Request) {
 	platform.Audit(m.DB, r, "vulnerability.sbom.import", id, "success")
 	j, err := m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), "vulnerability.rescan", "vulnerability-sbom:"+id, "Scan the imported SBOM "+in.Name, struct{ Artifacts []string }{[]string{id}})
 	jobs.Accepted(w, j, err)
+}
+
+// coverage lists every Docker server with what its last scan covered.
+func (m *Module) coverage(ctx context.Context, s Settings) ([]Coverage, error) {
+	rows, err := m.DB.Query(ctx, `SELECT e.id::text,e.name,e.endpoint LIKE 'agent://%',c.scanned_at,COALESCE(c.scope,''),COALESCE(c.images,0),COALESCE(c.sboms,0),COALESCE(c.failed,0),
+ COALESCE(c.host,''),COALESCE(c.host_error,''),
+ (SELECT count(DISTINCT a.id) FROM vuln_links l JOIN vuln_artifacts a ON a.id=l.artifact_id WHERE l.environment_id=e.id AND a.coverage='unsupported'),
+ (SELECT count(DISTINCT a.id) FROM vuln_links l JOIN vuln_artifacts a ON a.id=l.artifact_id WHERE l.environment_id=e.id
+   AND (SELECT status FROM vuln_scans v WHERE v.artifact_id=a.id ORDER BY v.at DESC LIMIT 1)='stale')
+ FROM environments e LEFT JOIN vuln_coverage c ON c.environment_id=e.id WHERE e.kind='docker' ORDER BY e.name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Coverage{}
+	for rows.Next() {
+		var c Coverage
+		if err = rows.Scan(&c.EnvironmentID, &c.Environment, &c.Agent, &c.ScannedAt, &c.Scope, &c.Images, &c.SBOMs, &c.Failed, &c.Host, &c.HostError, &c.Unsupported, &c.Stale); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }

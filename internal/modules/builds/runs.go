@@ -241,8 +241,13 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		return err
 	}
 	images, _ := json.Marshal(spec.Images)
-	_, err = m.DB.Exec(ctx, `UPDATE builds SET last_commit=$2,last_built_at=now(),last_images=$3 WHERE id=$1`, b.ID, commit, images)
-	return err
+	if _, err = m.DB.Exec(ctx, `UPDATE builds SET last_commit=$2,last_built_at=now(),last_images=$3 WHERE id=$1`, b.ID, commit, images); err != nil {
+		return err
+	}
+	if m.Gate != nil {
+		return m.Gate(ctx, env, b.Name, spec.Images, out)
+	}
+	return nil
 }
 
 // local runs the docker CLI on Core against an engine it reaches directly.

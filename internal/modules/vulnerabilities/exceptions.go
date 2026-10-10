@@ -1,0 +1,491 @@
+package vulnerabilities
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"wemanageit/internal/platform"
+	"wemanageit/internal/vulnscan"
+)
+
+// Snapshot is what an exception was approved for. When a covered finding
+// no longer matches it (another installed or fixed version, a higher
+// severity, or newly known exploitation) the exception stops applying and
+// is flagged for review.
+type Snapshot struct {
+	Severity  string   `json:"severity"`
+	KEV       bool     `json:"kev"`
+	Installed []string `json:"installed"`
+	Fixed     []string `json:"fixed"`
+	Findings  int      `json:"findings"`
+}
+
+// Exception is a risk acceptance (accept), a suppression (suppress, such as
+// a false positive) or a gate exception (gate) letting deployments of an
+// image or to a server through the vulnerability gate.
+type Exception struct {
+	ID            string     `json:"id"`
+	Kind          string     `json:"kind"`
+	Advisory      string     `json:"advisory"`
+	Package       string     `json:"package"`
+	Scope         string     `json:"scope"`
+	ScopeID       string     `json:"scopeId"`
+	ScopeName     string     `json:"scopeName"`
+	Justification string     `json:"justification"`
+	Requester     string     `json:"requester"`
+	RequestedAt   time.Time  `json:"requestedAt"`
+	Status        string     `json:"status"`
+	DecidedBy     string     `json:"decidedBy"`
+	DecidedAt     *time.Time `json:"decidedAt"`
+	DecisionNote  string     `json:"decisionNote"`
+	ExpiresAt     time.Time  `json:"expiresAt"`
+	Snapshot      Snapshot   `json:"snapshot"`
+	Review        string     `json:"review"`
+	Findings      int        `json:"findings"`
+}
+
+// ExceptionRequest asks for an exception. Accept and suppress need an
+// advisory; package narrows them, and scope is all, environment or
+// artifact (with scopeId). Gate exceptions are scoped to an environment or
+// an artifact.
+type ExceptionRequest struct {
+	Kind          string    `json:"kind"`
+	Advisory      string    `json:"advisory"`
+	Package       string    `json:"package"`
+	Scope         string    `json:"scope"`
+	ScopeID       string    `json:"scopeId"`
+	Justification string    `json:"justification"`
+	ExpiresAt     time.Time `json:"expiresAt"`
+}
+
+// Decision approves or rejects a pending exception.
+type Decision struct {
+	Approve bool   `json:"approve"`
+	Note    string `json:"note"`
+}
+
+const exceptionColumns = `x.id::text,x.kind,x.advisory,x.package,x.scope,x.scope_id,COALESCE(e.name,a.name,''),x.justification,x.requester,x.requested_at,x.status,x.decided_by,x.decided_at,
+ x.decision_note,x.expires_at,x.snapshot,x.review,(SELECT count(*) FROM vuln_findings f WHERE f.exception_id=x.id AND f.resolved_at IS NULL)
+ FROM vuln_exceptions x LEFT JOIN environments e ON x.scope='environment' AND e.id::text=x.scope_id LEFT JOIN vuln_artifacts a ON x.scope='artifact' AND a.id::text=x.scope_id`
+
+func scanException(row pgx.Row) (Exception, error) {
+	var x Exception
+	var snapshot []byte
+	err := row.Scan(&x.ID, &x.Kind, &x.Advisory, &x.Package, &x.Scope, &x.ScopeID, &x.ScopeName, &x.Justification, &x.Requester, &x.RequestedAt, &x.Status, &x.DecidedBy, &x.DecidedAt,
+		&x.DecisionNote, &x.ExpiresAt, &snapshot, &x.Review, &x.Findings)
+	_ = json.Unmarshal(snapshot, &x.Snapshot)
+	return x, err
+}
+
+func (m *Module) exceptions(w http.ResponseWriter, r *http.Request) {
+	if !reader(w, r) {
+		return
+	}
+	rows, err := m.DB.Query(r.Context(), `SELECT `+exceptionColumns+` ORDER BY CASE x.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,x.requested_at DESC LIMIT 500`)
+	if err != nil {
+		platform.Error(w, 500, "Could not load exceptions")
+		return
+	}
+	defer rows.Close()
+	out := []Exception{}
+	for rows.Next() {
+		x, err := scanException(rows)
+		if err != nil {
+			platform.Error(w, 500, "Could not load exceptions")
+			return
+		}
+		out = append(out, x)
+	}
+	platform.JSON(w, 200, out)
+}
+
+func (m *Module) requestException(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "operator", "admin") {
+		return
+	}
+	var in ExceptionRequest
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	in.Advisory, in.Package, in.Justification = strings.TrimSpace(in.Advisory), strings.TrimSpace(in.Package), strings.TrimSpace(in.Justification)
+	if in.Justification == "" || len(in.Justification) > 2000 {
+		platform.Error(w, 400, "Justify the exception in up to 2000 characters")
+		return
+	}
+	now := m.now()
+	if !in.ExpiresAt.After(now.Add(time.Hour)) || in.ExpiresAt.After(now.AddDate(1, 0, 1)) {
+		platform.Error(w, 400, "Exceptions expire between an hour and a year from now")
+		return
+	}
+	switch in.Kind {
+	case "accept", "suppress":
+		if in.Advisory == "" || len(in.Advisory) > 128 || len(in.Package) > 256 {
+			platform.Error(w, 400, "Name the advisory, and optionally the package, the exception is for")
+			return
+		}
+		if in.Scope != "all" && in.Scope != "environment" && in.Scope != "artifact" {
+			platform.Error(w, 400, "Scope it to all, a server (environment) or an SBOM (artifact)")
+			return
+		}
+	case "gate":
+		if in.Scope != "environment" && in.Scope != "artifact" {
+			platform.Error(w, 400, "Gate exceptions are for a server (environment) or an image (artifact)")
+			return
+		}
+		in.Advisory, in.Package = "", ""
+	default:
+		platform.Error(w, 400, "kind is accept, suppress or gate")
+		return
+	}
+	if in.Scope == "all" {
+		in.ScopeID = ""
+	} else {
+		table := "environments"
+		if in.Scope == "artifact" {
+			table = "vuln_artifacts"
+		}
+		var ok bool
+		if m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM `+table+` WHERE id::text=$1)`, in.ScopeID).Scan(&ok) != nil || !ok {
+			platform.Error(w, 400, "Choose an existing server or SBOM for the scope")
+			return
+		}
+	}
+	u := platform.CurrentUser(r)
+	id := platform.ID()
+	if _, err := m.DB.Exec(r.Context(), `INSERT INTO vuln_exceptions(id,kind,advisory,package,scope,scope_id,justification,requested_by,requester,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+		id, in.Kind, in.Advisory, in.Package, in.Scope, in.ScopeID, in.Justification, u.ID, u.Username, in.ExpiresAt); err != nil {
+		platform.Error(w, 500, "Could not save the exception")
+		return
+	}
+	platform.Audit(m.DB, r, "vulnerability.exception.request", id, "success")
+	platform.JSON(w, 200, map[string]string{"id": id})
+}
+
+// matches reports whether an exception's scope and advisory cover a finding.
+func (x Exception) matches(f openFinding) bool {
+	if x.Advisory != f.advisory && !slices.Contains(f.aliases, x.Advisory) {
+		return false
+	}
+	if x.Package != "" && x.Package != f.pkg {
+		return false
+	}
+	switch x.Scope {
+	case "environment":
+		return slices.Contains(f.environments, x.ScopeID)
+	case "artifact":
+		return f.artifact == x.ScopeID
+	}
+	return true
+}
+
+// drift explains how a finding differs from what was approved, or "".
+func (x Exception) drift(f openFinding) string {
+	s := x.Snapshot
+	switch {
+	case !slices.Contains(s.Installed, f.installed):
+		return fmt.Sprintf("%s %s is a version the exception was not approved for", f.pkg, f.installed)
+	case rankOf(f.severity) > rankOf(s.Severity):
+		return fmt.Sprintf("severity rose from %s to %s", strings.ToLower(s.Severity), strings.ToLower(f.severity))
+	case f.kev && !s.KEV:
+		return "it is now known to be exploited"
+	case !slices.Contains(s.Fixed, f.fixed):
+		return fmt.Sprintf("the advisory now gives fixed version %q", f.fixed)
+	}
+	return ""
+}
+
+func rankOf(severity string) int {
+	i := slices.Index(vulnscan.Severities, severity)
+	if i < 0 || severity == "UNKNOWN" {
+		return 0
+	}
+	return len(vulnscan.Severities) - i
+}
+
+type openFinding struct {
+	id, artifact, advisory, pkg, installed, fixed, severity, workflow, exception string
+	aliases, environments                                                        []string
+	kev                                                                          bool
+}
+
+func (m *Module) openFindings(ctx context.Context, q pgx.Tx) ([]openFinding, error) {
+	rows, err := q.Query(ctx, `SELECT f.id::text,f.artifact_id::text,f.advisory,f.aliases,f.package,f.installed,f.fixed,f.severity,f.kev,f.workflow,COALESCE(f.exception_id::text,''),
+ COALESCE((SELECT array_agg(DISTINCT l.environment_id::text) FROM vuln_links l WHERE l.artifact_id=f.artifact_id),'{}')
+ FROM vuln_findings f WHERE f.resolved_at IS NULL ORDER BY f.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []openFinding{}
+	for rows.Next() {
+		var f openFinding
+		if err = rows.Scan(&f.id, &f.artifact, &f.advisory, &f.aliases, &f.pkg, &f.installed, &f.fixed, &f.severity, &f.kev, &f.workflow, &f.exception, &f.environments); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// applyExceptions expires exceptions, then links each unresolved finding to
+// the approved acceptance or suppression that covers it, records changes
+// in the findings' history, and flags exceptions whose findings drifted.
+func (m *Module) applyExceptions(ctx context.Context, out io.Writer) error {
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.vulnerabilities.exceptions'))`); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, `UPDATE vuln_exceptions SET status='expired' WHERE status='approved' AND expires_at<=$1`, m.now()); err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, `SELECT `+exceptionColumns+` WHERE x.status='approved' AND x.kind IN ('accept','suppress') ORDER BY x.decided_at`)
+	if err != nil {
+		return err
+	}
+	active := []Exception{}
+	for rows.Next() {
+		x, err := scanException(rows)
+		if err != nil {
+			rows.Close()
+			return err
+		}
+		active = append(active, x)
+	}
+	rows.Close()
+	findings, err := m.openFindings(ctx, tx)
+	if err != nil {
+		return err
+	}
+	reviews := map[string][]string{}
+	event := func(id, kind, detail string) error {
+		_, err := tx.Exec(ctx, `INSERT INTO vuln_events(finding_id,kind,detail) VALUES($1,$2,$3)`, id, kind, detail)
+		return err
+	}
+	changed := 0
+	for _, f := range findings {
+		cover, reason := "", ""
+		var by Exception
+		for _, x := range active {
+			if !x.matches(f) {
+				continue
+			}
+			if d := x.drift(f); d != "" {
+				reviews[x.ID] = append(reviews[x.ID], d)
+				if f.exception == x.ID {
+					reason = d
+				}
+				continue
+			}
+			cover, by = x.ID, x
+			break
+		}
+		if cover == f.exception {
+			continue
+		}
+		changed++
+		workflow := f.workflow
+		if cover != "" {
+			if by.Kind == "accept" {
+				workflow = "accepted"
+			}
+			label := map[string]string{"accept": "Risk accepted", "suppress": "Suppressed"}[by.Kind]
+			if err = event(f.id, "excepted", fmt.Sprintf("%s by %s until %s: %s", label, by.DecidedBy, by.ExpiresAt.Format("2006-01-02"), by.Justification)); err != nil {
+				return err
+			}
+		} else {
+			if workflow == "accepted" {
+				workflow = "investigating"
+			}
+			if reason == "" {
+				reason = "the exception expired or was revoked"
+			}
+			if err = event(f.id, "reevaluated", "No longer covered by its exception: "+reason); err != nil {
+				return err
+			}
+		}
+		var exception any
+		if cover != "" {
+			exception = cover
+		}
+		if _, err = tx.Exec(ctx, `UPDATE vuln_findings SET exception_id=$2,workflow=$3 WHERE id=$1`, f.id, exception, workflow); err != nil {
+			return err
+		}
+	}
+	for _, x := range active {
+		review := strings.Join(unique(reviews[x.ID]), "; ")
+		if review != x.Review {
+			if _, err = tx.Exec(ctx, `UPDATE vuln_exceptions SET review=$2 WHERE id=$1`, x.ID, review); err != nil {
+				return err
+			}
+		}
+	}
+	if changed > 0 {
+		fmt.Fprintf(out, "Exceptions: %d findings changed coverage.\n", changed)
+	}
+	return tx.Commit(ctx)
+}
+
+func unique(in []string) []string {
+	out := []string{}
+	for _, s := range in {
+		if !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// snapshot records the findings an exception is approved for.
+func (m *Module) snapshot(ctx context.Context, tx pgx.Tx, x Exception) (Snapshot, error) {
+	s := Snapshot{Severity: "UNKNOWN", Installed: []string{}, Fixed: []string{}}
+	findings, err := m.openFindings(ctx, tx)
+	if err != nil {
+		return s, err
+	}
+	for _, f := range findings {
+		if !x.matches(f) {
+			continue
+		}
+		s.Findings++
+		if !slices.Contains(s.Installed, f.installed) {
+			s.Installed = append(s.Installed, f.installed)
+		}
+		if !slices.Contains(s.Fixed, f.fixed) {
+			s.Fixed = append(s.Fixed, f.fixed)
+		}
+		if rankOf(f.severity) > rankOf(s.Severity) {
+			s.Severity = f.severity
+		}
+		s.KEV = s.KEV || f.kev
+	}
+	sort.Strings(s.Installed)
+	sort.Strings(s.Fixed)
+	return s, nil
+}
+
+func (m *Module) decideException(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in Decision
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if len(in.Note) > 2000 {
+		platform.Error(w, 400, "Notes are limited to 2000 characters")
+		return
+	}
+	ctx := r.Context()
+	g, err := m.governance(ctx)
+	if err != nil {
+		platform.Error(w, 500, "Could not load the policy")
+		return
+	}
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		platform.Error(w, 503, "Exception storage unavailable")
+		return
+	}
+	defer tx.Rollback(ctx)
+	x, err := scanException(tx.QueryRow(ctx, `SELECT `+exceptionColumns+` WHERE x.id::text=$1 FOR UPDATE OF x`, r.PathValue("id")))
+	if err != nil {
+		platform.Error(w, 404, "Exception not found")
+		return
+	}
+	if x.Status != "pending" {
+		platform.Error(w, 409, "This exception was already decided")
+		return
+	}
+	u := platform.CurrentUser(r)
+	if in.Approve && g.SecondApprover && x.Requester == u.Username {
+		platform.Error(w, 403, "Another administrator must approve an exception you asked for")
+		return
+	}
+	status := "rejected"
+	snapshot := Snapshot{Installed: []string{}, Fixed: []string{}}
+	if in.Approve {
+		status = "approved"
+		if x.Kind != "gate" {
+			if snapshot, err = m.snapshot(ctx, tx, x); err != nil {
+				platform.Error(w, 500, "Could not read the findings")
+				return
+			}
+			if snapshot.Findings == 0 {
+				platform.Error(w, 400, "No unresolved finding matches this exception, so there is nothing to approve")
+				return
+			}
+		}
+	}
+	raw, _ := json.Marshal(snapshot)
+	if _, err = tx.Exec(ctx, `UPDATE vuln_exceptions SET status=$2,decided_by=$3,decided_at=now(),decision_note=$4,snapshot=$5 WHERE id::text=$1`, x.ID, status, u.Username, in.Note, raw); err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err == nil {
+		err = m.applyExceptions(ctx, io.Discard)
+	}
+	if err != nil {
+		platform.Error(w, 500, "Could not save the decision")
+		return
+	}
+	platform.Audit(m.DB, r, "vulnerability.exception."+status, x.ID, "success")
+	platform.JSON(w, 200, map[string]string{"status": status})
+}
+
+// revokeException ends an approved exception, or withdraws a pending one
+// (also by the person who asked for it).
+func (m *Module) revokeException(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "operator", "admin") {
+		return
+	}
+	u := platform.CurrentUser(r)
+	tag, err := m.DB.Exec(r.Context(), `UPDATE vuln_exceptions SET status='revoked',decided_by=CASE WHEN status='pending' THEN $2 ELSE decided_by END
+ WHERE id::text=$1 AND (status='approved' OR status='pending') AND ($3 OR (status='pending' AND requester=$2))`, r.PathValue("id"), u.Username, u.Role == "admin")
+	if err != nil {
+		platform.Error(w, 500, "Could not revoke the exception")
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		platform.Error(w, 409, "Only administrators revoke exceptions; you can withdraw your own pending requests")
+		return
+	}
+	if err = m.applyExceptions(r.Context(), io.Discard); err != nil {
+		platform.Error(w, 500, "Revoked, but findings could not be updated")
+		return
+	}
+	platform.Audit(m.DB, r, "vulnerability.exception.revoke", r.PathValue("id"), "success")
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// gateExceptions returns the approved, unexpired gate exceptions for a
+// server or image.
+func (m *Module) gateExceptions(ctx context.Context, environment, artifact string) ([]Exception, error) {
+	rows, err := m.DB.Query(ctx, `SELECT `+exceptionColumns+` WHERE x.kind='gate' AND x.status='approved' AND x.expires_at>$3
+ AND ((x.scope='environment' AND x.scope_id=$1) OR (x.scope='artifact' AND x.scope_id=$2))`, environment, artifact, m.now())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Exception{}
+	for rows.Next() {
+		x, err := scanException(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}

@@ -183,6 +183,32 @@ try {
       os: "debian 12.1",
     },
     resources: image.resources,
+    priority: 72,
+    bucket: "P1",
+    rationale: [
+      {
+        factor: "Severity",
+        detail: "CVSS 7.5, severity high",
+        points: 30,
+        source: "trivy 0.74.0",
+        asOf: null,
+      },
+      {
+        factor: "Exploit likelihood",
+        detail: "EPSS 90.0% chance of exploitation in 30 days",
+        points: 18,
+        source: "FIRST EPSS",
+        asOf: "2026-10-09T12:00:00Z",
+      },
+    ],
+    kev: false,
+    epss: 0.9,
+    workflow: "fix_pending",
+    workflowNote: "",
+    owner: { id: "u2", username: "ops" },
+    dueAt: "2026-10-08T00:00:00Z",
+    overdue: true,
+    exception: null,
   };
   const temp = {
     ...finding,
@@ -197,7 +223,57 @@ try {
     score: 0,
     title: "",
     uncertain: "Provisional identifier: no CVE has been assigned yet",
+    priority: 20,
+    bucket: "P4",
+    rationale: [],
+    epss: null,
+    workflow: "new",
+    owner: { id: "", username: "" },
+    dueAt: null,
+    overdue: false,
   };
+  let policy = {
+    criticality: {},
+    sla: { P1: 7, P2: 30, P3: 90, P4: 180 },
+    kevUrl: "https://kev.example/kev.json",
+    epssUrl: "https://epss.example/epss.csv.gz",
+    secondApprover: true,
+    gate: {
+      deployments: "warn",
+      builds: "off",
+      priority: "P1",
+      kev: true,
+      stale: "warn",
+      unsupported: "warn",
+      failed: "block",
+    },
+    version: 1,
+  };
+  const pending = {
+    id: "x1",
+    kind: "accept",
+    advisory: "CVE-2023-5363",
+    package: "libssl3",
+    scope: "all",
+    scopeId: "",
+    scopeName: "",
+    justification: "patched build ships next week",
+    requester: "ops",
+    requestedAt: "2026-10-09T06:00:00Z",
+    status: "pending",
+    decidedBy: "",
+    decidedAt: null,
+    decisionNote: "",
+    expiresAt: "2026-11-09T06:00:00Z",
+    snapshot: { severity: "", kev: false, installed: [], fixed: [] },
+    review: "",
+    findings: 0,
+  };
+  let workflowBody = null,
+    exceptionBody = null,
+    decision = null,
+    planBody = null,
+    savedPolicy = null;
   const queries = [];
   let disputed = null;
   let savedSettings = null;
@@ -220,11 +296,139 @@ try {
           origin: "Downloaded from Trivy's default",
           refreshedAt: db.downloadedAt,
         },
+        policy,
+        intel: {
+          kevVersion: "2026.10.08",
+          kevReleased: "2026-10-08T20:00:00Z",
+          kevFetched: "2026-10-09T01:00:00Z",
+          kevCount: 1739,
+          epssModel: "v2026.06.15",
+          epssDate: "2026-10-09T12:00:00Z",
+          epssFetched: "2026-10-09T13:00:00Z",
+          epssCount: 300000,
+          origin: "Downloaded",
+        },
         open: { HIGH: 1, LOW: 1 },
+        buckets: { P1: 1, P4: 1 },
         uncertain: 1,
         disputed: 0,
+        exploited: 0,
+        overdue: 1,
+        accepted: 0,
+        suppressed: 0,
+        pendingExceptions: 1,
+        coverage: [
+          {
+            environmentId: shop.id,
+            environment: "shop",
+            agent: false,
+            scannedAt: "2026-10-09T06:00:00Z",
+            scope: "containers",
+            images: 2,
+            sboms: 2,
+            failed: 0,
+            host: "not-agent",
+            hostError: "",
+            unsupported: 1,
+            stale: 1,
+          },
+        ],
+        people: [
+          { id: "u1", username: "vuln-admin" },
+          { id: "u2", username: "ops" },
+        ],
         artifacts: [image, gentoo],
       });
+    if (path === "/api/vulnerabilities/findings/f2/workflow") {
+      workflowBody = JSON.parse(req.postData());
+      return json(route, { ok: true });
+    }
+    if (path === "/api/vulnerabilities/exceptions" && req.method() === "POST") {
+      exceptionBody = JSON.parse(req.postData());
+      return json(route, { id: "x2" });
+    }
+    if (path === "/api/vulnerabilities/exceptions")
+      return json(route, [pending]);
+    if (path === "/api/vulnerabilities/exceptions/x1/decision") {
+      decision = JSON.parse(req.postData());
+      return json(route, { status: "approved" });
+    }
+    if (path === "/api/vulnerabilities/plans" && req.method() === "POST") {
+      planBody = JSON.parse(req.postData());
+      return json(route, {
+        id: "p1",
+        name: planBody.name,
+        status: "draft",
+        filter: planBody.filter,
+        createdBy: "vuln-admin",
+        createdAt: "2026-10-10T06:00:00Z",
+        reviewedBy: "",
+        reviewedAt: null,
+        reviewNote: "",
+        items: [
+          {
+            action: "upgrade-packages",
+            artifactId: "h1",
+            kind: "host",
+            target: "db-01",
+            detail:
+              "Upgrade 1 packages on db-01 to their fixed versions: libssl3 3.0.9-1 → 3.0.11-1~deb12u2",
+            command: "apt-get update && apt-get install --only-upgrade libssl3",
+            findings: [
+              {
+                id: "f9",
+                advisory: "CVE-2023-5363",
+                package: "libssl3",
+                installed: "3.0.9-1",
+                fixed: "3.0.11-1~deb12u2",
+                status: "fixed",
+                bucket: "P1",
+                kev: false,
+              },
+            ],
+          },
+          {
+            action: "no-fix",
+            artifactId: "a1",
+            kind: "image",
+            target: image.name,
+            detail: "No fixed version exists (affected).",
+            findings: [
+              {
+                id: "f2",
+                advisory: temp.advisory,
+                package: "bash",
+                installed: "5.2",
+                fixed: "",
+                status: "affected",
+                bucket: "P4",
+                kev: false,
+              },
+            ],
+          },
+        ],
+      });
+    }
+    if (path === "/api/vulnerabilities/plans") return json(route, []);
+    if (path === "/api/vulnerabilities/gate")
+      return json(route, [
+        {
+          id: "g1",
+          at: "2026-10-09T07:00:00Z",
+          kind: "deployment",
+          environment: "shop",
+          subject: "stack shop",
+          jobId: "",
+          outcome: "blocked",
+          reasons: ["block: ghcr.io/team/web:1: CVE-2023-5363 in libssl3 (P1)"],
+          exceptions: [],
+        },
+      ]);
+    if (path === "/api/vulnerabilities/policy") {
+      savedPolicy = JSON.parse(req.postData());
+      policy = { ...savedPolicy, version: 3 };
+      return json(route, policy);
+    }
     if (path === "/api/vulnerabilities/findings") {
       queries.push(Object.fromEntries(url.searchParams));
       const items =
@@ -293,8 +497,8 @@ try {
 
   // Summary, stale data and unsupported SBOMs stand out.
   const summary = page.getByRole("region", { name: "Open findings" });
-  await expect(summary).toContainText("High1");
-  await expect(summary).toContainText("Needs review1");
+  await expect(summary).toContainText("P11open");
+  await expect(summary).toContainText("Overdue1");
   await expect(page.getByRole("note").first()).toContainText(
     "older than 72 hours",
   );
@@ -308,9 +512,14 @@ try {
   await expect(table).toContainText("no fix (affected)");
   await expect(table).toContainText("Uncertain");
   await expect(table).toContainText("shop · shop-web-1");
+  await expect(table).toContainText("EPSS 90%");
+  await expect(table).toContainText("Overdue");
+  await expect(table).toContainText("ops · due");
   await page.getByLabel("Severity").selectOption("HIGH");
   await page.getByLabel("Search findings").fill("openssl");
   await page.getByLabel("Fix available").check();
+  await page.getByLabel("Priority", { exact: true }).selectOption("P1");
+  await page.getByLabel("Owner", { exact: true }).selectOption("u2");
   await expect
     .poll(() => queries.at(-1))
     .toMatchObject({
@@ -318,7 +527,11 @@ try {
       severity: "HIGH",
       q: "openssl",
       fixable: "true",
+      priority: "P1",
+      owner: "u2",
     });
+  await page.getByLabel("Priority", { exact: true }).selectOption("");
+  await page.getByLabel("Owner", { exact: true }).selectOption("");
   await expect(table.getByRole("row")).toHaveCount(2);
   await page.getByLabel("Severity").selectOption("");
   await page.getByLabel("Search findings").fill("");
@@ -345,7 +558,101 @@ try {
       disputed: true,
       note: "bash is not reachable",
     });
+  // The dispute reloads the finding; wait before editing its workflow.
+  await expect(dialog.getByLabel("Dispute note")).toHaveValue("");
+  await dialog.getByLabel("State").selectOption("investigating");
+  await dialog.getByLabel("Owner").selectOption("u2");
+  await dialog
+    .getByLabel("Note", { exact: true })
+    .fill("checking whether bash is reachable");
+  await dialog.getByRole("button", { name: "Save workflow" }).click();
+  await expect
+    .poll(() => workflowBody)
+    .toEqual({
+      state: "investigating",
+      ownerId: "u2",
+      note: "checking whether bash is reachable",
+    });
+  await dialog.getByRole("button", { name: "Ask for an exception" }).click();
+  const request = dialog.getByRole("form", { name: "Exception request" });
+  await expect(request.getByLabel("Advisory")).toHaveValue(
+    "TEMP-0841856-B18BAF",
+  );
+  await request
+    .getByLabel("Justification")
+    .fill("bash only runs our entrypoint");
+  await request.getByRole("button", { name: "Ask for approval" }).click();
+  await expect
+    .poll(() => exceptionBody)
+    .toMatchObject({
+      kind: "accept",
+      advisory: "TEMP-0841856-B18BAF",
+      package: "bash",
+      scope: "artifact",
+      scopeId: "a1",
+      justification: "bash only runs our entrypoint",
+    });
   await dialog.getByRole("button", { name: "Close dialog" }).click();
+
+  // Exceptions: approve the pending request.
+  await page.getByRole("tab", { name: "Exceptions (1 pending)" }).click();
+  const exceptions = page.getByRole("table", { name: "Exceptions" });
+  await expect(exceptions).toContainText("patched build ships next week");
+  await page
+    .getByRole("button", { name: "Approve Risk acceptance CVE-2023-5363" })
+    .click();
+  await page.getByRole("dialog").getByLabel("Note").fill("ok for a month");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Approve" })
+    .click();
+  await expect
+    .poll(() => decision)
+    .toEqual({ approve: true, note: "ok for a month" });
+
+  // Remediation plan.
+  await page.getByRole("tab", { name: "Remediation" }).click();
+  await page.getByLabel("Plan name").fill("October");
+  await page.getByRole("button", { name: "Generate plan" }).click();
+  await expect
+    .poll(() => planBody)
+    .toEqual({
+      name: "October",
+      filter: { environment: "", priority: ["P1", "P2"] },
+    });
+  const steps = page.getByRole("dialog").getByLabel("Plan steps");
+  await expect(steps).toContainText("Upgrade packages");
+  await expect(steps).toContainText(
+    "apt-get update && apt-get install --only-upgrade libssl3",
+  );
+  await expect(steps).toContainText("No fix available");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Close dialog" })
+    .click();
+
+  // Coverage and gate decisions.
+  await page.getByRole("tab", { name: "Coverage" }).click();
+  const covered = page.getByRole("table", { name: "Coverage" });
+  await expect(covered).toContainText("2 of 2 with SBOMs");
+  await expect(covered).toContainText("No agent");
+  await expect(covered).toContainText("1 unsupported");
+  await page.getByRole("tab", { name: "Gate" }).click();
+  await expect(
+    page.getByRole("table", { name: "Gate decisions" }),
+  ).toContainText("CVE-2023-5363 in libssl3 (P1)");
+
+  // Policy.
+  await page.getByRole("tab", { name: "Policy" }).click();
+  await expect(
+    page.getByRole("region", { name: "Exploitation data" }),
+  ).toContainText("CISA KEV 2026.10.08, 1739 vulnerabilities");
+  await page.getByLabel("Criticality of shop").selectOption("critical");
+  await page.getByLabel("Deployments").selectOption("block");
+  await page.getByRole("button", { name: "Save policy" }).click();
+  await expect.poll(() => savedPolicy?.gate.deployments).toBe("block");
+  assert.deepEqual(savedPolicy.criticality, { [shop.id]: "critical" });
+  assert.equal(savedPolicy.version, 1);
 
   // SBOMs with coverage and downloads.
   await page.getByRole("tab", { name: "SBOMs (2)" }).click();
@@ -423,7 +730,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Vulnerability browser checks passed: missing scanner, summary, stale and unsupported notices, findings with filters, finding evidence, history and dispute, SBOM coverage and downloads, database upload, settings, scan and mobile layout.",
+    "Vulnerability browser checks passed: missing scanner, priority summary, stale and unsupported notices, findings with priority, owner and filters, evidence, history, dispute, workflow and exception request, exception approval, remediation plan, coverage, gate decisions, policy, SBOMs and downloads, database upload, settings, scan and mobile layout.",
   );
 } finally {
   await browser.close();

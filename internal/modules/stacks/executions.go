@@ -53,6 +53,11 @@ func composeArgs(action string) ([]string, error) {
 		return []string{"up", "--no-start"}, nil
 	case "start", "stop":
 		return []string{action}, nil
+	case "pull":
+		// Images not on the engine yet, for the vulnerability gate.
+		return []string{"pull", "--ignore-buildable", "--policy", "missing"}, nil
+	case "images":
+		return []string{"config", "--images"}, nil
 	case "down":
 		return []string{"down"}, nil
 	}
@@ -122,6 +127,22 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			if !validVariable(key) || len(value) > 16384 || strings.ContainsRune(value, 0) {
 				return errors.New("Invalid bound variable")
 			}
+		}
+	}
+	// The vulnerability gate checks a deployment's images first, running
+	// Compose pull and images actions of this same deployment.
+	if in.Action == "deploy" && m.Gate != nil {
+		compose := func(action string, out io.Writer) error {
+			step := in
+			step.Action = action
+			raw, err := json.Marshal(step)
+			if err != nil {
+				return err
+			}
+			return m.execute(ctx, raw, out)
+		}
+		if err := m.Gate(ctx, in.Environment, in.Name, compose, output); err != nil {
+			return err
 		}
 	}
 	dockerConfig, err := m.dockerConfig(ctx, in)
@@ -224,6 +245,10 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 		if in.Options.Pull && in.Action == "deploy" {
 			args = append([]string{args[0], "--pull", "always"}, args[1:]...)
 		}
+		if in.Options.Pull && in.Action == "pull" {
+			args = []string{"pull", "--ignore-buildable"}
+			args = append(args, in.Options.Services...)
+		}
 		keys := []string{}
 		for key := range in.Options.Variables {
 			keys = append(keys, key)
@@ -296,7 +321,7 @@ func validateServices(action string, services []string) error {
 	if len(services) > 64 {
 		return errors.New("Select at most 64 services")
 	}
-	if len(services) > 0 && action != "deploy" && action != "start" && action != "stop" {
+	if len(services) > 0 && action != "deploy" && action != "start" && action != "stop" && action != "pull" && action != "images" {
 		return errors.New("Service selection is supported only for deploy, start and stop")
 	}
 	seen := map[string]bool{}

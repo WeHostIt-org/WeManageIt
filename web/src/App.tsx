@@ -790,7 +790,11 @@ export default function App() {
           )}
           {page === "Image updates" && <ImageUpdates admin={admin} />}
           {page === "Vulnerabilities" && (
-            <Vulnerabilities admin={admin} environments={environments} />
+            <Vulnerabilities
+              role={user.role}
+              username={user.username}
+              environments={environments}
+            />
           )}
           {page === "Networks" && (
             <Networks

@@ -136,14 +136,53 @@ type ArtifactDetail struct {
 	Scans []Scan `json:"scans"`
 }
 
-// Overview is the Vulnerabilities page's summary.
+// Overview is the Vulnerabilities page's summary. Open, Buckets and the
+// other counts are of findings nobody has dealt with (not resolved,
+// disputed or covered by an exception); Coverage is what was scanned, kept
+// apart from what was found.
 type Overview struct {
-	Settings  Settings       `json:"settings"`
-	Database  Database       `json:"database"`
-	Open      map[string]int `json:"open"`
-	Uncertain int            `json:"uncertain"`
-	Disputed  int            `json:"disputed"`
-	Artifacts []Artifact     `json:"artifacts"`
+	Settings          Settings       `json:"settings"`
+	Policy            Governance     `json:"policy"`
+	Database          Database       `json:"database"`
+	Intel             Intel          `json:"intel"`
+	Open              map[string]int `json:"open"`
+	Buckets           map[string]int `json:"buckets"`
+	Uncertain         int            `json:"uncertain"`
+	Disputed          int            `json:"disputed"`
+	Exploited         int            `json:"exploited"`
+	Overdue           int            `json:"overdue"`
+	Accepted          int            `json:"accepted"`
+	Suppressed        int            `json:"suppressed"`
+	PendingExceptions int            `json:"pendingExceptions"`
+	Coverage          []Coverage     `json:"coverage"`
+	People            []Person       `json:"people"`
+	Artifacts         []Artifact     `json:"artifacts"`
+}
+
+// Coverage is what a server's last scan covered. Unscanned servers have no
+// scannedAt.
+type Coverage struct {
+	EnvironmentID string     `json:"environmentId"`
+	Environment   string     `json:"environment"`
+	Agent         bool       `json:"agent"`
+	ScannedAt     *time.Time `json:"scannedAt"`
+	Scope         string     `json:"scope"`
+	Images        int        `json:"images"`
+	SBOMs         int        `json:"sboms"`
+	Failed        int        `json:"failed"`
+	Host          string     `json:"host"`
+	HostError     string     `json:"hostError"`
+	Unsupported   int        `json:"unsupported"`
+	Stale         int        `json:"stale"`
+}
+
+// FindingException is the exception covering a finding.
+type FindingException struct {
+	ID            string     `json:"id"`
+	Kind          string     `json:"kind"`
+	ExpiresAt     *time.Time `json:"expiresAt"`
+	Justification string     `json:"justification"`
+	ApprovedBy    string     `json:"approvedBy"`
 }
 
 // Finding is an advisory affecting a package in an artifact.
@@ -179,6 +218,24 @@ type Finding struct {
 		OS       string `json:"os"`
 	} `json:"artifact"`
 	Resources []Resource `json:"resources"`
+	// Priority is 0–100 with its bucket (P1 most urgent) and the factors
+	// behind it; KEV and EPSS are the exploitation data used.
+	Priority  int      `json:"priority"`
+	Bucket    string   `json:"bucket"`
+	Rationale []Factor `json:"rationale"`
+	KEV       bool     `json:"kev"`
+	EPSS      *float64 `json:"epss"`
+	// Workflow is new, investigating, fix_pending, mitigated, accepted or
+	// verified; Overdue is past DueAt while still open.
+	Workflow     string `json:"workflow"`
+	WorkflowNote string `json:"workflowNote"`
+	Owner        struct {
+		ID       string `json:"id"`
+		Username string `json:"username"`
+	} `json:"owner"`
+	DueAt     *time.Time        `json:"dueAt"`
+	Overdue   bool              `json:"overdue"`
+	Exception *FindingException `json:"exception"`
 }
 
 // Event is a change in a finding's history.
@@ -279,6 +336,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='vulnerabilities' AND version=2)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, governance+`INSERT INTO module_migrations VALUES('vulnerabilities',2);`); err != nil {
+			return nil, err
+		}
+	}
 	return &Module{DB: db, Vault: vault, Jobs: queue, wake: make(chan struct{}, 1)}, tx.Commit(ctx)
 }
 
@@ -293,6 +358,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.Jobs.Handle("vulnerability.scan", m.executeScan)
 	m.Jobs.Handle("vulnerability.rescan", m.executeRescan)
 	m.Jobs.Handle("vulnerability.refresh", m.executeRefresh)
+	m.Jobs.Handle("vulnerability.intel", m.executeIntel)
 	mux.HandleFunc("GET /api/vulnerabilities", m.overview)
 	mux.HandleFunc("PUT /api/vulnerabilities/settings", m.saveSettings)
 	mux.HandleFunc("POST /api/vulnerabilities/scan", m.scan)
@@ -305,4 +371,19 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/vulnerabilities/artifacts/{id}", m.artifact)
 	mux.HandleFunc("GET /api/vulnerabilities/artifacts/{id}/sbom", m.downloadSBOM)
 	mux.HandleFunc("DELETE /api/vulnerabilities/artifacts/{id}", m.removeArtifact)
+	mux.HandleFunc("GET /api/vulnerabilities/policy", m.getGovernance)
+	mux.HandleFunc("PUT /api/vulnerabilities/policy", m.saveGovernance)
+	mux.HandleFunc("POST /api/vulnerabilities/intel/refresh", m.refreshIntel)
+	mux.HandleFunc("POST /api/vulnerabilities/intel", m.uploadIntel)
+	mux.HandleFunc("PUT /api/vulnerabilities/findings/{id}/workflow", m.updateWorkflow)
+	mux.HandleFunc("GET /api/vulnerabilities/exceptions", m.exceptions)
+	mux.HandleFunc("POST /api/vulnerabilities/exceptions", m.requestException)
+	mux.HandleFunc("PUT /api/vulnerabilities/exceptions/{id}/decision", m.decideException)
+	mux.HandleFunc("DELETE /api/vulnerabilities/exceptions/{id}", m.revokeException)
+	mux.HandleFunc("GET /api/vulnerabilities/gate", m.gateDecisions)
+	mux.HandleFunc("GET /api/vulnerabilities/plans", m.plans)
+	mux.HandleFunc("POST /api/vulnerabilities/plans", m.createPlan)
+	mux.HandleFunc("GET /api/vulnerabilities/plans/{id}", m.plan)
+	mux.HandleFunc("PUT /api/vulnerabilities/plans/{id}/review", m.reviewPlan)
+	mux.HandleFunc("DELETE /api/vulnerabilities/plans/{id}", m.removePlan)
 }

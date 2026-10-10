@@ -237,6 +237,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	vulnModule.Scanner = trivy
 	queue.Finished = vulnModule.Finished
+	stackModule.Gate = vulnModule.GateCompose
+	containerModule.Gate = vulnModule.GateImage
+	buildModule.Gate = vulnModule.GateBuild
 	vulnModule.Register(private)
 	procedureModule, err := procedures.New(migrationCtx, db, vault, queue, func(ctx context.Context, action, id, image string) (jobs.Prepared, error) {
 		switch {

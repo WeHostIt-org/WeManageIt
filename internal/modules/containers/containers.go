@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"io"
 	"net"
 	"net/http"
 	"regexp"
@@ -30,6 +31,9 @@ type Module struct {
 	// BuildImage returns the image a saved build last produced, checking
 	// that the environment can run it.
 	BuildImage func(ctx context.Context, buildID, environmentID string) (string, error)
+	// Gate, when set, checks an image against the vulnerability policy
+	// before a container is created from it.
+	Gate func(ctx context.Context, env environments.Environment, container, image string, out io.Writer) error
 }
 
 func (m *Module) Register(mux *http.ServeMux) {

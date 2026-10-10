@@ -106,33 +106,18 @@ func (m *Module) saveArtifact(ctx context.Context, kind, identity, platformName,
 	return id, err
 }
 
-type imageUse struct{ kind, name, reference string }
+// imageUse is a container (running, with its published ports) or a tag
+// using an image.
+type imageUse struct {
+	kind, name, reference string
+	running               bool
+	ports                 []string
+}
 
-// inventory lists the image IDs on a server with the containers (or tags)
-// that use them.
+// inventory lists the image IDs on a server with the containers that use
+// them, and with scope images also every image by its tag.
 func inventory(ctx context.Context, e *containers.Engine, scope string) (map[string][]imageUse, error) {
 	out := map[string][]imageUse{}
-	if scope == "images" {
-		b, err := e.Call(ctx, "GET", "/images/json", nil)
-		if err != nil {
-			return nil, err
-		}
-		var list []struct {
-			ID       string `json:"Id"`
-			RepoTags []string
-		}
-		if err = json.Unmarshal(b, &list); err != nil {
-			return nil, err
-		}
-		for _, i := range list {
-			name := i.ID
-			if len(i.RepoTags) > 0 && i.RepoTags[0] != "<none>:<none>" {
-				name = i.RepoTags[0]
-			}
-			out[i.ID] = append(out[i.ID], imageUse{"image", name, name})
-		}
-		return out, nil
-	}
 	b, err := e.Call(ctx, "GET", "/containers/json?all=true", nil)
 	if err != nil {
 		return nil, err
@@ -141,6 +126,12 @@ func inventory(ctx context.Context, e *containers.Engine, scope string) (map[str
 		ImageID string
 		Image   string
 		Names   []string
+		State   string
+		Ports   []struct {
+			PublicPort  int
+			PrivatePort int
+			Type        string
+		}
 	}
 	if err = json.Unmarshal(b, &list); err != nil {
 		return nil, err
@@ -153,7 +144,40 @@ func inventory(ctx context.Context, e *containers.Engine, scope string) (map[str
 		if len(c.Names) > 0 {
 			name = strings.TrimPrefix(c.Names[0], "/")
 		}
-		out[c.ImageID] = append(out[c.ImageID], imageUse{"container", name, c.Image})
+		ports := []string{}
+		for _, p := range c.Ports {
+			if p.PublicPort > 0 {
+				if port := fmt.Sprintf("%d->%d/%s", p.PublicPort, p.PrivatePort, p.Type); !slices.Contains(ports, port) {
+					ports = append(ports, port)
+				}
+			}
+		}
+		running := c.State == "running"
+		if !running {
+			ports = []string{}
+		}
+		out[c.ImageID] = append(out[c.ImageID], imageUse{"container", name, c.Image, running, ports})
+	}
+	if scope != "images" {
+		return out, nil
+	}
+	b, err = e.Call(ctx, "GET", "/images/json", nil)
+	if err != nil {
+		return nil, err
+	}
+	var images []struct {
+		ID       string `json:"Id"`
+		RepoTags []string
+	}
+	if err = json.Unmarshal(b, &images); err != nil {
+		return nil, err
+	}
+	for _, i := range images {
+		name := i.ID
+		if len(i.RepoTags) > 0 && i.RepoTags[0] != "<none>:<none>" {
+			name = i.RepoTags[0]
+		}
+		out[i.ID] = append(out[i.ID], imageUse{"image", name, name, false, []string{}})
 	}
 	return out, nil
 }
@@ -503,7 +527,8 @@ func (m *Module) record(ctx context.Context, artifact string, report vulnscan.Re
 			scanners = append(scanners, report.Scanner)
 		}
 		if _, err = tx.Exec(ctx, `UPDATE vuln_findings SET aliases=$2,ecosystem=$3,purl=$4,fixed=$5,status=$6,severity=$7,score=$8,title=$9,url=$10,source=$11,source_url=$12,published=$13,
- scanners=$14,evidence=$15,uncertain=$16,last_seen=$17,resolved_at=NULL WHERE id=$1`,
+ scanners=$14,evidence=$15,uncertain=$16,last_seen=$17,resolved_at=NULL,
+ workflow=CASE WHEN workflow='verified' THEN 'investigating' ELSE workflow END WHERE id=$1`,
 			e.id, f.Aliases, f.Ecosystem, f.PURL, f.Fixed, f.Status, f.Severity, f.Score, f.Title, f.URL, f.Source, f.SourceURL, f.Published, scanners, evidence, uncertain, now); err != nil {
 			return err
 		}
@@ -595,7 +620,11 @@ func (m *Module) executeScan(ctx context.Context, raw json.RawMessage, out io.Wr
 	}
 	sort.Strings(ids)
 	artifacts, failures := []string{}, []string{}
-	type link struct{ artifact, kind, name, reference string }
+	type link struct {
+		artifact, kind, name, reference string
+		running                         bool
+		ports                           []string
+	}
 	links := []link{}
 	created := 0
 	for _, imageID := range ids {
@@ -613,9 +642,11 @@ func (m *Module) executeScan(ctx context.Context, raw json.RawMessage, out io.Wr
 		}
 		artifacts = append(artifacts, id)
 		for _, use := range images[imageID] {
-			links = append(links, link{id, use.kind, use.name, use.reference})
+			links = append(links, link{id, use.kind, use.name, use.reference, use.running, use.ports})
 		}
 	}
+	imageFailures := len(failures)
+	host, hostError := "not-agent", ""
 	agentID, isAgent := strings.CutPrefix(env.Endpoint, "agent://")
 	if in.Host || isAgent {
 		id, err := m.hostArtifact(ctx, env.ID, agentID, env.Name, out)
@@ -628,12 +659,14 @@ func (m *Module) executeScan(ctx context.Context, raw json.RawMessage, out io.Wr
 				return ctx.Err()
 			}
 			fmt.Fprintf(out, "  Host packages: %v\n", err)
+			host, hostError = "failed", err.Error()
 			if in.Host {
 				failures = append(failures, "host packages: "+err.Error())
 			}
 		default:
 			artifacts = append(artifacts, id)
-			links = append(links, link{id, "host", env.Name, ""})
+			host = "covered"
+			links = append(links, link{id, "host", env.Name, "", true, []string{}})
 		}
 	}
 	// The server's links now match what it runs.
@@ -646,9 +679,15 @@ func (m *Module) executeScan(ctx context.Context, raw json.RawMessage, out io.Wr
 		return err
 	}
 	for _, l := range links {
-		if _, err = tx.Exec(ctx, `INSERT INTO vuln_links(artifact_id,environment_id,kind,resource,reference,seen_at) VALUES($1,$2,$3,$4,$5,now()) ON CONFLICT DO NOTHING`, l.artifact, env.ID, l.kind, l.name, l.reference); err != nil {
+		if _, err = tx.Exec(ctx, `INSERT INTO vuln_links(artifact_id,environment_id,kind,resource,reference,seen_at,running,ports) VALUES($1,$2,$3,$4,$5,now(),$6,$7) ON CONFLICT DO NOTHING`, l.artifact, env.ID, l.kind, l.name, l.reference, l.running, l.ports); err != nil {
 			return err
 		}
+	}
+	// Coverage is kept apart from findings: what was scanned, not what was found.
+	if _, err = tx.Exec(ctx, `INSERT INTO vuln_coverage(environment_id,scanned_at,scope,images,sboms,failed,host,host_error) VALUES($1,now(),$2,$3,$4,$5,$6,$7)
+ ON CONFLICT(environment_id) DO UPDATE SET scanned_at=now(),scope=EXCLUDED.scope,images=EXCLUDED.images,sboms=EXCLUDED.sboms,failed=EXCLUDED.failed,host=EXCLUDED.host,host_error=EXCLUDED.host_error`,
+		env.ID, settings.Scope, len(ids), len(ids)-imageFailures, imageFailures, host, hostError); err != nil {
+		return err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return err
@@ -661,6 +700,9 @@ func (m *Module) executeScan(ctx context.Context, raw json.RawMessage, out io.Wr
 			}
 			failures = append(failures, err.Error())
 		}
+	}
+	if err = m.prioritizeAll(ctx, out); err != nil {
+		return err
 	}
 	if len(failures) > 0 {
 		return fmt.Errorf("Some of %s could not be scanned: %s", env.Name, strings.Join(failures, "; "))
@@ -708,6 +750,9 @@ func (m *Module) rescan(ctx context.Context, ids []string, out io.Writer) error 
 			failures = append(failures, err.Error())
 		}
 	}
+	if err := m.prioritizeAll(ctx, out); err != nil {
+		return err
+	}
 	if len(failures) > 0 {
 		return errors.New("Some SBOMs could not be scanned: " + strings.Join(failures, "; "))
 	}
@@ -750,4 +795,13 @@ func (m *Module) executeRefresh(ctx context.Context, _ json.RawMessage, out io.W
 func contentID(b []byte) string {
 	sum := sha256.Sum256(b)
 	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// prioritizeAll updates priorities after scans, which change exposure, and
+// re-evaluates exceptions against the findings as they are now.
+func (m *Module) prioritizeAll(ctx context.Context, out io.Writer) error {
+	if err := m.reprioritize(ctx, nil); err != nil {
+		return err
+	}
+	return m.applyExceptions(ctx, out)
 }
