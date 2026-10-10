@@ -12,6 +12,8 @@
 
 Credentials are used for that read only. What the source returns, including secrets, is saved encrypted with the import until you delete it.
 
+The address is read by WeManageIt Core, not your browser, so it must be reachable from Core's container: `localhost` there is the container itself. When a read fails, the page shows the source's error (wrong key or secret, refused connection, TLS or DNS failure), and Core's log records it as `Import: reading …`.
+
 ## 2. Map servers
 
 Each Komodo server or Portainer environment is mapped to a WeManageIt Docker environment, automatically when the names match (ignoring case). Change or clear a mapping in the **Servers** table.

@@ -1590,7 +1590,7 @@ impl Client {
 
     /// Scan Komodo or Portainer.
     ///
-    /// Reads the source once and saves what it found, encrypted, with a plan. Komodo: address with an API key and secret (an administrator's, so secrets and accounts are included), or resource TOML files. Portainer: address with an access token. Credentials are not stored. 502 reports the source's error.
+    /// Reads the source once and saves what it found, encrypted, with a plan. Komodo: address with an API key and secret (an administrator's, so secrets and accounts are included), or resource TOML files. Portainer: address with an access token. Credentials are not stored. 400 reports why the source could not be read.
     ///
     /// `POST /api/imports` · requires administrator.
     ///
