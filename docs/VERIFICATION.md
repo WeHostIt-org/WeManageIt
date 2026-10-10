@@ -527,3 +527,88 @@ Not verified here: real Docker engines and agents (logs, exec and run options on
 - `internal/agent` `TestOutboundAgentEngineAndIdentityPersistence` uploads a 4.8 MB archive to a real enrolled agent through the artifact channel.
 - `internal/modules/stacks` checks the `create` action; `node tests/moves.mjs` drives the Move dialog.
 - Not verified here: real Docker engines (archive behaviour of volumes and binds on created containers), agent-to-agent moves, very large volumes and real Compose `up --no-start`. Tracked as MOVE-LIVE.
+
+## Backup policies — 2026-10-09
+
+- `internal/agent` `TestBackupRun` runs restic 0.18.1 against two local repositories, one of which rejects the password. It covers:
+  - paths with an exclusion
+  - every volume from a Docker volume list on a Unix socket, with one left out and one not visible
+  - a command source, pre and post hooks, and redaction
+  - restic and hooks not receiving repository secrets
+  - a failing command that saves nothing, and a failing pre hook
+  - the -backups and -backup-commands refusals
+  - restic's own CLI reading the snapshots
+- `internal/server` `TestBackupPolicies` runs the full server over TLS with a real enrolled agent and restic. It covers:
+  - repositories and their write-only secrets
+  - validation and access
+  - the source preview
+  - a partial run, then a run reporting a new volume
+  - the managed Procedure and Schedule, a scheduled run, disabling, clearing and deletion
+- `node tests/backup-policies.mjs` drives the Backups tabs, the editors, the source check, history and Back up now; `tests/operations.mjs` covers the Core database tab.
+- CI installs restic 0.18.1 (checksum-verified) for the Go tests; the agent image ships Alpine's restic and its smoke test requires 0.17 or later.
+- Not verified here:
+  - real S3, SFTP, REST-server and rclone backends
+  - large volumes and long runs
+  - agents in containers with host mounts
+  - real database dumps
+
+  These are tracked as BACKUP-POLICY-LIVE.
+
+## Vulnerability discovery — 2026-10-09
+
+- `internal/vulnscan`: Trivy report parsing from a real Debian report, alias merging, coverage and the offline database upload. `TestTrivy` ran locally against Trivy 0.74.0 and its database: image and root-filesystem SBOMs, an end-of-support Alpine release, Debian backports with DSA aliases, SPDX conversion and scans without a database. CI skips it (no 1.5 GB database there).
+- `internal/agent` `TestPackages`: only package databases leave `-host-root`; the symbolic link case runs on Linux CI (Windows needs a privilege to create links).
+- `internal/server` `TestVulnerabilities`: a TLS Docker engine and a real agent's packages, with a scanner whose advisories change. It covers the full findings lifecycle, coverage, staleness, disputes, SBOM import and download, the offline upload, settings, the watcher, Procedures and access.
+- `node tests/vulnerabilities.mjs` drives the page.
+- Not verified here:
+  - real images on real engines and agents, and large images
+  - rpm-based hosts
+  - database downloads through mirrors
+  - the server image's Trivy (checked by the image smoke test in CI)
+
+  These are tracked as CVE-LIVE.
+
+## Vulnerability prioritization and governance — 2026-10-10
+
+- `internal/modules/vulnerabilities` `TestPrioritize`: scores, buckets, criticality and the rationale with its sources.
+- `internal/modules/stacks` `TestDeployGate`: a gated deployment runs `compose pull --ignore-buildable --policy missing` and `compose config --images`, then `up` only when the gate passes; other actions are not gated.
+- `internal/server` `TestVulnerabilityGovernance`, against a TLS Docker fixture and test KEV and EPSS feeds:
+  - priorities from KEV, EPSS, exposure and criticality
+  - coverage, the workflow rules (verified needs resolution, mitigated needs a note, accepted needs an exception), owners and due dates, and overdue findings
+  - acceptances and suppressions with a second approver, re-evaluation when severity rises, expiry and revocation
+  - image, Compose and build gates with a gate exception and recorded decisions
+  - remediation plans (fixed image, mitigated, no fix) and review
+  - offline feed uploads
+- `node tests/vulnerabilities.mjs`: priorities, filters, workflow and exception requests, approval, plans, coverage, gate decisions and the policy.
+- Not verified here:
+  - the real CISA and EPSS feeds in CI (the formats were checked against the live feeds on 2026-10-10)
+  - Compose pull and image listing on real engines and agents
+  - gates on real deployments
+
+  These are tracked as CVE-LIVE.
+
+## Vulnerability remediation, recovery and reporting — 2026-10-10
+
+- Complete Go suite (with real Trivy 0.74 and restic 0.18.1), `go vet`, gofmt, and Linux amd64 and arm64 builds. `TestComposeProcessCancellation` timed out once while browser tests ran alongside; it passed alone five times and in a rerun of its package.
+- `internal/server` `TestRemediationLifecycle`, against a TLS Docker fixture whose images, tags and container health change, a scanner with known-vulnerable and fixed versions, a real agent and a local fake of the Messages API:
+  - mitigation exceptions with residual risk, kept unfixed in reports, and a denied approval
+  - runs refused for draft plans and outside maintenance windows, an override with its reason, and scheduled runs starting in their window
+  - a failed backup gate that changes nothing, and the backup run recorded as evidence
+  - a redeploy with before and after states, a rescan, verified findings with evidence, and reopening when the vulnerable image returns
+  - rollback to the previous image IDs when a workload turns unhealthy, and a failed rollback
+  - every report in JSON, CSV and Markdown, viewer limits, sending to the Alerters as a `vulnerability_report` event
+  - AI drafts built from allowlisted, redacted evidence (a backup repository password, an account password and the API key never appear in the request bodies), review, and access by role and scope
+  - server-scoped access for findings, SBOMs, downloads, exceptions, plans, runs and reports, and retention pruning
+- `internal/agent` `TestOSUpdate`: apt, apk, dnf and zypper commands, chroot under `-host-root`, `-os-updates` required, package name validation.
+- `internal/modules/vulnerabilities` `TestWindow` and `TestRedact`.
+- Browser: `vulnerabilities.mjs` (mitigation requests, the plan review gate, reports, downloads, sending, AI drafts, policy windows and limits, mobile layout), plus `backup-policies`, `operations`, `imports`, `moves` and `reading.cjs`. The policy panel was inspected in a screenshot.
+- OpenAPI regenerated and validated (270 operations); TypeScript client tests pass. The Rust client was regenerated but not compiled here.
+- Not verified here:
+  - package upgrades on real hosts (apt, apk, dnf, zypper), and reboots
+  - redeploys, rollbacks and rescans on real engines and agents, with private registries and changed tags and digests
+  - restoring application data from the recorded backups
+  - the real Anthropic API (a local fake was used)
+  - delivery of reports to real Alerter destinations (delivery itself is covered by the alerting tests)
+  - `-race` and the container images
+
+  These are tracked as CVE-LIVE.

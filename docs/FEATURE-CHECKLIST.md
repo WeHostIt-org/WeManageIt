@@ -4,6 +4,52 @@ Completed module checklists appear first. The remaining-features sections contai
 
 Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), [Host management](HOSTS.md), and [Monitoring](MONITORING.md). Git history retains the original comprehensive checklist.
 
+## CVE remediation, recovery and reporting — implementation complete
+
+Implemented on 2026-10-10. See [VULNERABILITIES.md](VULNERABILITIES.md#remediation-runs). Reviewed plans run in maintenance windows behind backup gates, as a canary and batches with failure limits, through redeploys, builds, Procedures and the agent's new OS package upgrades. Each step checks health, rolls image updates back, rescans what runs and verifies findings with before and after evidence. Compensating mitigations record residual risk without marking findings fixed. Reports go out through the UI, API, CLI and Alerters; optional AI drafts are grounded in redacted evidence and reviewed; access can be limited by server, and retention applies. Live acceptance on real hosts, registries and workloads is tracked by CVE-LIVE.
+
+- [x] WMI-1121 — Execute approved remediation plans using existing image builds, updates, GitOps, Procedures and new OS update handlers; enforce backup gates, maintenance windows, canary/batch limits and explicit rollback conditions.
+- [x] WMI-1122 — Support reviewed compensating mitigations when patches are unavailable, such as disabling vulnerable features or restricting network access; record residual risk and expiry instead of marking the CVE fixed.
+- [x] WMI-1123 — Rescan exact deployed artifacts/packages after remediation and validate workload health before closing findings; reopen findings on recurrence and record before/after evidence, backup IDs and rollback results.
+- [x] WMI-1124 — AK-roadmap: provide optional AI-generated weekly infrastructure reports, CVE triage, update-risk explanations and draft runbooks grounded in collected evidence; recommendations require review before execution and never receive unrestricted secrets.
+- [x] WMI-1125 — Export vulnerability, SBOM, backup-coverage and remediation reports through UI/API/CLI and shared notification channels; include evidence freshness, unresolved risk and recovery readiness.
+- [x] WMI-1126 — Apply resource-level access control, credential redaction, audit attribution and data-retention rules to scan results, SBOMs, mitigation plans, backup catalogs and recovery downloads using the existing security framework.
+- [x] WMI-1127 — Validate the full discovery-to-remediation lifecycle against known-vulnerable/fixed fixtures, distro backports, stale advisories, false-positive exceptions, denied approvals, failed backup gates and failed rollback; separately verify representative real hosts, registries and workloads.
+
+## CVE prioritization and governance — implementation complete
+
+Implemented on 2026-10-10. See [VULNERABILITIES.md](VULNERABILITIES.md#prioritization). Findings have transparent priorities from CVSS, CISA KEV, FIRST EPSS, fix availability, exposure and server criticality. They have owners, due dates and workflow states, and risk acceptances, suppressions and gate exceptions with approval and automatic re-evaluation. Deployment and build gates and reviewed remediation plans complete it. Live acceptance is tracked by CVE-LIVE.
+
+- [x] WMI-1115 — Prioritize findings using severity/CVSS, known exploitation, EPSS where available, fix availability, workload exposure and asset criticality, with transparent source timestamps and rationale.
+- [x] WMI-1116 — Provide a vulnerability dashboard with search/filtering by CVE, package, image digest, host, owner, severity, status and overdue remediation; track coverage separately from finding counts.
+- [x] WMI-1117 — Assign owners, due dates and states for investigation, fix pending, mitigated, accepted risk and verified closure; retain activity history and evidence.
+- [x] WMI-1118 — Manage scoped, expiring risk acceptances and suppressions with justification, approver and automatic reevaluation when versions/advisories change.
+- [x] WMI-1119 — Enforce configurable scan/approval gates for builds and deployments, including explicit handling of stale/failed/unsupported scans and audited exceptions; reuse granular RBAC and deployment-governance controls.
+- [x] WMI-1120 — Generate a reviewed remediation plan linking each finding to available package upgrades, fixed image digests, rebuilds, configuration mitigations or a documented no-fix condition.
+
+## CVE discovery and evidence — implementation complete
+
+Implemented on 2026-10-09. See [VULNERABILITIES.md](VULNERABILITIES.md). **Vulnerabilities** keeps CycloneDX SBOMs of every image (by image ID and platform) and of agent servers' packages, and matches them with Trivy through a versioned adapter. Each finding is kept with its aliases, evidence, history, uncertainty and disputes. Missing, stale and unsupported advisory data is shown distinctly from zero findings. Live acceptance is tracked by CVE-LIVE.
+
+- [x] WMI-1109 — AK-roadmap: correlate known CVEs with installed host packages and running container-image components, linking affected resources and versions to advisories.
+- [x] WMI-1110 — Collect versioned OS/package and container-component inventories and generate/import SPDX or CycloneDX SBOMs; key image evidence by immutable digest and platform, not mutable tag alone.
+- [x] WMI-1111 — Integrate maintained vulnerability scanners through versioned adapters, with on-demand, scheduled, image-build/pull/deploy and inventory-change scans; route execution through existing agents/jobs.
+- [x] WMI-1112 — Refresh advisory databases with source provenance, timestamps and offline-cache support; display unsupported ecosystems, stale data and scanner errors distinctly from zero findings.
+- [x] WMI-1113 — Normalize and deduplicate findings by advisory aliases, component/version, artifact identity and affected resource; preserve first/last-seen timestamps, scanner evidence and finding history.
+- [x] WMI-1114 — Determine affected and fixed versions using ecosystem/distro advisories, including vendor backports; flag uncertainty and false-positive disputes without silently discarding evidence.
+
+## Backup engine, policies and sources — implementation complete
+
+Implemented on 2026-10-09. See [BACKUP-POLICIES.md](BACKUP-POLICIES.md). **Backups → Server backups** runs restic on agent-managed servers. Policies back up paths, Docker volumes (one, or every volume found at run time) and streamed command output to prioritized repositories. They have hooks, exclusions and write-only variables, run on cron schedules through a managed Procedure and Schedule, and record per-repository results. Live acceptance is tracked by BACKUP-POLICY-LIVE.
+
+- [x] WMI-1049 — Integrate a Restic-compatible backup engine with content deduplication, incremental snapshots and client-side repository encryption; allow recovery using the standalone Restic CLI without Core.
+- [x] WMI-1050 — Manage named backup policies with an assigned agent, multiple sources, enabled state, manual runs and cron schedules; show last/next execution and policy history through the existing scheduler.
+- [x] WMI-1051 — Select files/directories and discovered Docker volumes as backup sources, resolving current mountpoints at execution time and detecting added/removed volumes without restarting agents.
+- [x] WMI-1052 — Stream named command-source output directly into backup snapshots, including database dumps, without requiring an intermediate dump file; record each source separately.
+- [x] WMI-1053 — Configure administrator-only pre/post backup hooks with arguments, deadlines and explicit failure/cleanup semantics for database dumps and application quiescing; redact credentials and isolate internal engine secrets.
+- [x] WMI-1054 — Apply per-policy exclusion patterns, validate source paths and display exactly which sources are protected or skipped.
+- [x] WMI-1055 — Attach multiple prioritized destinations to a policy for independent backup copies and 3-2-1 coverage; report partial failure per destination instead of calling the whole policy successful.
+
 ## Moving workloads between servers — implementation complete
 
 Implemented on 2026-10-09. See [MOVES.md](MOVES.md). A Compose stack, Git deployment or standalone container moves to another Docker environment with its configuration and data. It is stopped, created on the destination without starting, its volume and bind mount data is copied through Docker's archive API, then it is started and health-checked before the source is retired. Failures roll back. Live acceptance is tracked by MOVE-LIVE.
@@ -486,6 +532,7 @@ These are the canonical completion records for retired WMI-0147 through WMI-0157
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] BACKUP-POLICY-LIVE — Run backup policies on real agent-managed servers (binary and container installs with host mounts) to local, S3-compatible (AWS, MinIO, B2, R2), SFTP, REST-server and rclone repositories, with large volumes, real database dumps (PostgreSQL, MySQL), hooks that quiesce applications, partial repository failures and restores with the standalone restic CLI.
 - [ ] MOVE-LIVE — Move stacks, Git deployments and containers with large volumes between real Docker hosts and agent-managed servers (direct to agent, agent to agent), including databases, bind mounts, external networks, private registries, health checks and rollback after a failed start.
 - [ ] IMPORT-LIVE — Import real Komodo (API and exported TOML) and Portainer CE/BE installations onto real Docker hosts and agent-managed servers, including Edge environments, private registries and Git accounts, large inventories, and deploying the imported workloads.
 - [ ] BACKUP-LIVE — Back up and restore a production-sized database with the Docker image (scheduled Procedure, retention, download, `docker compose run` restore and `copy` to a new PostgreSQL server), and restore on a second installation with its master.key.
@@ -1326,16 +1373,6 @@ Reviewed on 2026-10-08 against Arkeep commit [`e00713f`](https://github.com/arke
 
 Use WeManageIt's existing agents, authentication, Jobs & Executions, Procedures, schedules, secret store, inventory and API. Extend these modules rather than adding parallel infrastructure. Core database backup, gzip export, local storage, retention/pruning, latest/dated restore, database copy and Procedure steps remain canonical at WMI-0287–0290, WMI-0292–0293 and WMI-0295–0297.
 
-### Backup engine, policies and sources — AK-current
-
-- [ ] WMI-1049 — Integrate a Restic-compatible backup engine with content deduplication, incremental snapshots and client-side repository encryption; allow recovery using the standalone Restic CLI without Core.
-- [ ] WMI-1050 — Manage named backup policies with an assigned agent, multiple sources, enabled state, manual runs and cron schedules; show last/next execution and policy history through the existing scheduler.
-- [ ] WMI-1051 — Select files/directories and discovered Docker volumes as backup sources, resolving current mountpoints at execution time and detecting added/removed volumes without restarting agents.
-- [ ] WMI-1052 — Stream named command-source output directly into backup snapshots, including database dumps, without requiring an intermediate dump file; record each source separately.
-- [ ] WMI-1053 — Configure administrator-only pre/post backup hooks with arguments, deadlines and explicit failure/cleanup semantics for database dumps and application quiescing; redact credentials and isolate internal engine secrets.
-- [ ] WMI-1054 — Apply per-policy exclusion patterns, validate source paths and display exactly which sources are protected or skipped.
-- [ ] WMI-1055 — Attach multiple prioritized destinations to a policy for independent backup copies and 3-2-1 coverage; report partial failure per destination instead of calling the whole policy successful.
-
 ### Repository destinations and credentials — AK-current
 
 - [ ] WMI-1056 — Back up to S3-compatible repositories, covering AWS S3, MinIO, Backblaze B2 and Cloudflare R2 with endpoint, bucket, prefix and credential configuration.
@@ -1414,34 +1451,6 @@ Use existing alert-channel items WMI-0213–0217 and WMI-0220–0225, auditing W
 ## CVE discovery, prioritization and mitigation — remaining features
 
 Arkeep's [roadmap](https://github.com/arkeep-io/arkeep/blob/e00713feb7b636f2110282196937b8c835d09670/README.md#roadmap) proposes CVE correlation and AI advice; it does not establish a shipped vulnerability scanner or remediation system. WMI-1109 and WMI-1124 carry that roadmap intent. The other items below are **WMI-extension** requirements for the complete solution requested here. A newer image digest, a successful redeploy, or this repository's CI SAST report is not proof that a managed workload's CVEs are fixed.
-
-### Discovery and evidence
-
-- [ ] WMI-1109 — AK-roadmap: correlate known CVEs with installed host packages and running container-image components, linking affected resources and versions to advisories.
-- [ ] WMI-1110 — Collect versioned OS/package and container-component inventories and generate/import SPDX or CycloneDX SBOMs; key image evidence by immutable digest and platform, not mutable tag alone.
-- [ ] WMI-1111 — Integrate maintained vulnerability scanners through versioned adapters, with on-demand, scheduled, image-build/pull/deploy and inventory-change scans; route execution through existing agents/jobs.
-- [ ] WMI-1112 — Refresh advisory databases with source provenance, timestamps and offline-cache support; display unsupported ecosystems, stale data and scanner errors distinctly from zero findings.
-- [ ] WMI-1113 — Normalize and deduplicate findings by advisory aliases, component/version, artifact identity and affected resource; preserve first/last-seen timestamps, scanner evidence and finding history.
-- [ ] WMI-1114 — Determine affected and fixed versions using ecosystem/distro advisories, including vendor backports; flag uncertainty and false-positive disputes without silently discarding evidence.
-
-### Prioritization and governance
-
-- [ ] WMI-1115 — Prioritize findings using severity/CVSS, known exploitation, EPSS where available, fix availability, workload exposure and asset criticality, with transparent source timestamps and rationale.
-- [ ] WMI-1116 — Provide a vulnerability dashboard with search/filtering by CVE, package, image digest, host, owner, severity, status and overdue remediation; track coverage separately from finding counts.
-- [ ] WMI-1117 — Assign owners, due dates and states for investigation, fix pending, mitigated, accepted risk and verified closure; retain activity history and evidence.
-- [ ] WMI-1118 — Manage scoped, expiring risk acceptances and suppressions with justification, approver and automatic reevaluation when versions/advisories change.
-- [ ] WMI-1119 — Enforce configurable scan/approval gates for builds and deployments, including explicit handling of stale/failed/unsupported scans and audited exceptions; reuse granular RBAC and deployment-governance controls.
-- [ ] WMI-1120 — Generate a reviewed remediation plan linking each finding to available package upgrades, fixed image digests, rebuilds, configuration mitigations or a documented no-fix condition.
-
-### Remediation, recovery and reporting
-
-- [ ] WMI-1121 — Execute approved remediation plans using existing image builds, updates, GitOps, Procedures and new OS update handlers; enforce backup gates, maintenance windows, canary/batch limits and explicit rollback conditions.
-- [ ] WMI-1122 — Support reviewed compensating mitigations when patches are unavailable, such as disabling vulnerable features or restricting network access; record residual risk and expiry instead of marking the CVE fixed.
-- [ ] WMI-1123 — Rescan exact deployed artifacts/packages after remediation and validate workload health before closing findings; reopen findings on recurrence and record before/after evidence, backup IDs and rollback results.
-- [ ] WMI-1124 — AK-roadmap: provide optional AI-generated weekly infrastructure reports, CVE triage, update-risk explanations and draft runbooks grounded in collected evidence; recommendations require review before execution and never receive unrestricted secrets.
-- [ ] WMI-1125 — Export vulnerability, SBOM, backup-coverage and remediation reports through UI/API/CLI and shared notification channels; include evidence freshness, unresolved risk and recovery readiness.
-- [ ] WMI-1126 — Apply resource-level access control, credential redaction, audit attribution and data-retention rules to scan results, SBOMs, mitigation plans, backup catalogs and recovery downloads using the existing security framework.
-- [ ] WMI-1127 — Validate the full discovery-to-remediation lifecycle against known-vulnerable/fixed fixtures, distro backports, stale advisories, false-positive exceptions, denied approvals, failed backup gates and failed rollback; separately verify representative real hosts, registries and workloads.
 
 ### Acceptance gates
 

@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -49,6 +50,14 @@ type Config struct {
 	Checkouts string
 	// Builds allows image builds (and their pre-build commands) on this server.
 	Builds bool
+	// Backups allows restic backups of paths and Docker volumes the agent
+	// can read; BackupCommands also allows backup hooks and command sources.
+	// Restic is the restic executable, found on PATH by default.
+	Backups, BackupCommands bool
+	Restic                  string
+	// OSUpdates allows upgrading the host's packages from remediation
+	// plans; it needs HostRoot.
+	OSUpdates bool
 }
 type storedIdentity struct {
 	Core string
@@ -65,6 +74,8 @@ type Client struct {
 	kube      *http.Client
 	// buildCommand starts docker for image builds; tests replace it.
 	buildCommand imagebuild.Command
+	// osCommand starts package managers; tests replace it.
+	osCommand func(ctx context.Context, name string, args ...string) *exec.Cmd
 }
 
 func New(config Config) (*Client, error) {
@@ -369,9 +380,12 @@ func (w *resultWriter) Write(p []byte) (int, error) {
 	return written, nil
 }
 func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
-	deadline := task.Deadline
-	if deadline.IsZero() || time.Until(deadline) > 2*time.Hour {
-		deadline = time.Now().Add(2 * time.Hour)
+	deadline, limit := task.Deadline, 2*time.Hour
+	if task.Kind == "backup" || task.Kind == "os-update" {
+		limit = 24 * time.Hour
+	}
+	if deadline.IsZero() || time.Until(deadline) > limit {
+		deadline = time.Now().Add(limit)
 	}
 	ctx, cancel := context.WithDeadline(parent, deadline)
 	defer cancel()
@@ -466,6 +480,13 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.checkout(ctx, task, out)
 	case "build":
 		err = c.build(ctx, task, out)
+	case "backup":
+		err = c.backup(ctx, task, out, out.header)
+	case "os-update":
+		err = c.osUpdate(ctx, task, out)
+	case "packages":
+		out.header.Set("Content-Type", "application/x-tar")
+		err = c.packages(out)
 	case "host":
 		var body []byte
 		out.status, body = hostResult(c.config.HostRoot, task.Action, task.Path)

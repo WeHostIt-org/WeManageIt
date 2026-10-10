@@ -34,6 +34,7 @@ export const pageAreas = {
   Schedules: "Automation",
   Backups: "Backup & recovery",
   Security: "Security & access",
+  Vulnerabilities: "Security & access",
   API: "Integrations",
   Registries: "Integrations",
   "Git repositories": "Integrations",

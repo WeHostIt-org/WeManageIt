@@ -17,6 +17,12 @@ func (m *Module) PrepareProcedure(ctx context.Context, id, action string) (jobs.
 func (m *Module) PrepareUpdate(ctx context.Context, id string, services []string) (jobs.Prepared, error) {
 	return m.prepareWith(ctx, id, "deploy", services, 0, true)
 }
+
+// PrepareRedeploy deploys services of a stack again from the images on the
+// server, without pulling (as for rollbacks to a previous image).
+func (m *Module) PrepareRedeploy(ctx context.Context, id string, services []string) (jobs.Prepared, error) {
+	return m.prepareWith(ctx, id, "deploy", services, 0, false)
+}
 func (m *Module) prepare(ctx context.Context, id, action string, services []string, version int) (jobs.Prepared, error) {
 	return m.prepareWith(ctx, id, action, services, version, false)
 }

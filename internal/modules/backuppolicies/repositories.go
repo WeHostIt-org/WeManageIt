@@ -1,0 +1,220 @@
+package backuppolicies
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"wemanageit/internal/platform"
+)
+
+// Restic repository types; a local repository is an absolute path on the
+// policy's server.
+var schemes = []string{"s3:", "sftp:", "rest:", "rclone:", "b2:", "azure:", "gs:", "swift:"}
+
+// reservedRepositoryEnv are set by the agent for each run.
+var reservedRepositoryEnv = []string{"RESTIC_REPOSITORY", "RESTIC_REPOSITORY_FILE", "RESTIC_PASSWORD", "RESTIC_PASSWORD_FILE", "RESTIC_PASSWORD_COMMAND", "RESTIC_CACHE_DIR", "RESTIC_PROGRESS_FPS", "PATH"}
+
+func validURL(u string) bool {
+	if u == "" || len(u) > 2048 || strings.ContainsAny(u, "\x00\r\n") || strings.HasPrefix(u, "-") {
+		return false
+	}
+	if strings.HasPrefix(u, "/") || filepath.IsAbs(u) {
+		return true
+	}
+	return slices.ContainsFunc(schemes, func(s string) bool { return strings.HasPrefix(u, s) && len(u) > len(s) })
+}
+
+// checkEnv validates write-only variables.
+func checkEnv(env map[string]string, allowed func(string) bool) error {
+	if len(env) > 64 {
+		return errors.New("Use at most 64 variables")
+	}
+	for k, v := range env {
+		if !envKey.MatchString(k) || !allowed(k) || len(v) > 8192 || strings.ContainsRune(v, 0) {
+			return fmt.Errorf("Variable %q needs a name of letters, digits and _ that WeManageIt does not set itself, and a value up to 8 KiB", k)
+		}
+	}
+	return nil
+}
+
+// mergeEnv applies write-only rules: an empty value keeps the saved one.
+func mergeEnv(saved, in map[string]string) map[string]string {
+	out := map[string]string{}
+	for k, v := range in {
+		if v == "" {
+			if old, ok := saved[k]; ok {
+				out[k] = old
+			}
+			continue
+		}
+		out[k] = v
+	}
+	return out
+}
+
+func (m *Module) sealEnv(env map[string]string) string {
+	if len(env) == 0 {
+		return ""
+	}
+	raw, _ := json.Marshal(env)
+	return m.Vault.Seal(string(raw))
+}
+
+func (m *Module) openEnv(sealed string) (map[string]string, error) {
+	env := map[string]string{}
+	if sealed == "" {
+		return env, nil
+	}
+	raw, err := m.Vault.Open(sealed)
+	if err != nil || json.Unmarshal([]byte(raw), &env) != nil {
+		return nil, errors.New("Could not decrypt saved variables")
+	}
+	return env, nil
+}
+
+func keys(env map[string]string) []string {
+	out := make([]string, 0, len(env))
+	for k := range env {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (m *Module) listRepositories(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	rows, err := m.DB.Query(r.Context(), `SELECT b.id,b.name,b.url,b.password<>'',b.env,b.version,b.created_at,
+ (SELECT count(*) FROM backup_policy_repositories p WHERE p.repository_id=b.id) FROM backup_repositories b ORDER BY b.name`)
+	if err != nil {
+		platform.Error(w, 500, "Could not load repositories")
+		return
+	}
+	defer rows.Close()
+	out := []Repository{}
+	for rows.Next() {
+		var repo Repository
+		var env string
+		if err = rows.Scan(&repo.ID, &repo.Name, &repo.URL, &repo.HasPassword, &env, &repo.Version, &repo.CreatedAt, &repo.Policies); err != nil {
+			platform.Error(w, 500, "Could not load repositories")
+			return
+		}
+		values, err := m.openEnv(env)
+		if err != nil {
+			platform.Error(w, 500, err.Error())
+			return
+		}
+		repo.EnvKeys = keys(values)
+		out = append(out, repo)
+	}
+	platform.JSON(w, 200, out)
+}
+
+func (m *Module) saveRepository(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in RepositoryInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	in.Name, in.URL = strings.TrimSpace(in.Name), strings.TrimSpace(in.URL)
+	if in.Name == "" || len(in.Name) > 80 {
+		platform.Error(w, 400, "Use a name up to 80 characters")
+		return
+	}
+	if !validURL(in.URL) {
+		platform.Error(w, 400, "Enter a restic repository: an absolute path on the server, or s3:, sftp:, rest:, rclone:, b2:, azure:, gs: or swift: followed by its address")
+		return
+	}
+	if len(in.Password) > 4096 || strings.ContainsRune(in.Password, 0) {
+		platform.Error(w, 400, "The password is limited to 4096 characters")
+		return
+	}
+	if err := checkEnv(in.Env, func(k string) bool { return !slices.Contains(reservedRepositoryEnv, k) }); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	id := r.PathValue("id")
+	var err error
+	version := 1
+	if id == "" {
+		if in.Password == "" {
+			platform.Error(w, 400, "Enter the repository password. restic encrypts the repository with it, and it is needed to restore")
+			return
+		}
+		id = platform.ID()
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO backup_repositories(id,name,url,password,env) VALUES($1,$2,$3,$4,$5)`,
+			id, in.Name, in.URL, m.Vault.Seal(in.Password), m.sealEnv(mergeEnv(nil, in.Env)))
+	} else {
+		var password, env string
+		err = m.DB.QueryRow(r.Context(), `SELECT password,env FROM backup_repositories WHERE id::text=$1`, id).Scan(&password, &env)
+		if errors.Is(err, pgx.ErrNoRows) {
+			platform.Error(w, 404, "Repository not found")
+			return
+		}
+		if err != nil {
+			platform.Error(w, 500, "Could not load the repository")
+			return
+		}
+		saved, err := m.openEnv(env)
+		if err != nil {
+			platform.Error(w, 500, err.Error())
+			return
+		}
+		if in.Password != "" {
+			password = m.Vault.Seal(in.Password)
+		}
+		err = m.DB.QueryRow(r.Context(), `UPDATE backup_repositories SET name=$3,url=$4,password=$5,env=$6,version=version+1 WHERE id::text=$1 AND version=$2 RETURNING version`,
+			id, in.Version, in.Name, in.URL, password, m.sealEnv(mergeEnv(saved, in.Env))).Scan(&version)
+		if errors.Is(err, pgx.ErrNoRows) {
+			platform.Error(w, 409, "This repository changed or was deleted; reload it")
+			return
+		}
+	}
+	if err != nil {
+		if strings.Contains(err.Error(), "backup_repositories_name_key") {
+			platform.Error(w, 409, "Another repository already uses this name")
+			return
+		}
+		platform.Error(w, 500, "Could not save the repository")
+		return
+	}
+	platform.Audit(m.DB, r, "backup.repository.save", id, "success")
+	platform.JSON(w, 200, map[string]any{"id": id, "version": version})
+}
+
+func (m *Module) removeRepository(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var used int
+	if err := m.DB.QueryRow(r.Context(), `SELECT count(*) FROM backup_policy_repositories WHERE repository_id::text=$1`, r.PathValue("id")).Scan(&used); err != nil {
+		platform.Error(w, 500, "Could not delete the repository")
+		return
+	}
+	if used > 0 {
+		platform.Error(w, 409, fmt.Sprintf("%d backup policies save to this repository; remove it from them first", used))
+		return
+	}
+	tag, err := m.DB.Exec(r.Context(), `DELETE FROM backup_repositories WHERE id::text=$1`, r.PathValue("id"))
+	if err != nil {
+		platform.Error(w, 500, "Could not delete the repository")
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		platform.Error(w, 404, "Repository not found")
+		return
+	}
+	platform.Audit(m.DB, r, "backup.repository.delete", r.PathValue("id"), "success")
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}

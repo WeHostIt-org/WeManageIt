@@ -3336,3 +3336,205 @@ td .resource-details {
   display: grid;
   gap: 6px;
 }
+.variables,
+.backup-source {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 14px;
+  margin: 0 0 14px;
+}
+.variables legend,
+.backup-source legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.variable-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.backup-source > button,
+.policy-editor h3 {
+  justify-self: start;
+}
+.policy-editor h3 {
+  margin: 22px 0 6px;
+}
+.destinations li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 6px 10px;
+}
+.source-check {
+  margin-bottom: 14px;
+}
+@media (max-width: 500px) {
+  .variable-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .variable-row input:nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+.link-button {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--green);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.link-button:hover {
+  text-decoration: underline;
+}
+.severity-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.findings-toolbar {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+.findings-toolbar input:not([type="checkbox"]) {
+  flex: 1 1 200px;
+  width: auto;
+  min-width: 0;
+}
+.findings-toolbar .check {
+  margin: 0;
+  white-space: nowrap;
+}
+.finding-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 14px 0;
+}
+.finding-facts dt {
+  color: var(--muted);
+  font-weight: 600;
+}
+.finding-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.finding-facts dd small {
+  display: block;
+}
+.finding-detail h4 {
+  margin: 18px 0 6px;
+}
+.form-actions.dispute input {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 500px) {
+  .finding-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.rationale {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 6px 0 12px;
+}
+.rationale th,
+.rationale td {
+  border-top: 1px solid var(--line);
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+.rationale th {
+  width: 140px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.rationale td small {
+  display: block;
+}
+.rationale td.mono {
+  width: 48px;
+  text-align: right;
+}
+.workflow-form,
+.exception-form {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 14px;
+  margin: 12px 0;
+}
+.plan-toolbar {
+  flex-wrap: wrap;
+}
+.plan-toolbar input:not([type="checkbox"]) {
+  flex: 1 1 200px;
+  width: auto;
+}
+.plan-items li {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 12px;
+}
+.plan-items p {
+  margin: 6px 0;
+}
+.sla-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 500px) {
+  .sla-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rationale th {
+    width: 90px;
+  }
+}
+.run {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px 12px;
+  margin: 8px 0;
+}
+.run summary {
+  cursor: pointer;
+}
+.run li small {
+  display: block;
+}
+.run-actions input {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+pre.draft {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 420px;
+  overflow: auto;
+}
+.access-row {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  border: 0;
+  padding: 0;
+  margin: 0 0 8px;
+}
+@media (min-width: 801px) {
+  .window-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

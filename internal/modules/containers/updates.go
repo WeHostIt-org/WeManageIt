@@ -26,6 +26,13 @@ func (m *Module) Images(ctx context.Context, environmentID string) ([]Image, err
 // The replacement keeps the usual revision check, so a container changed in
 // the meantime is left alone.
 func (m *Module) PrepareUpdate(ctx context.Context, environmentID, name string) (jobs.Prepared, error) {
+	return m.PrepareRedeploy(ctx, environmentID, name, true)
+}
+
+// PrepareRedeploy recreates a container with its configuration, pulling
+// its image first or using the image its reference names locally (as for
+// rollbacks to a previous image).
+func (m *Module) PrepareRedeploy(ctx context.Context, environmentID, name string, pull bool) (jobs.Prepared, error) {
 	env, tls, err := m.Environments.Get(ctx, environmentID)
 	if err != nil {
 		return jobs.Prepared{}, errors.New("Environment unavailable")
@@ -54,7 +61,7 @@ func (m *Module) PrepareUpdate(ctx context.Context, environmentID, name string) 
 	if err != nil {
 		return jobs.Prepared{}, err
 	}
-	in.Pull = true
+	in.Pull = pull
 	config, err := replacementConfig(old, in)
 	if err != nil {
 		return jobs.Prepared{}, err

@@ -4,6 +4,7 @@
 # VERSION. The Go and web stages run on the build machine and cross-compile.
 ARG ALPINE_VERSION=3.24
 ARG DOCKER_CLI_VERSION=28
+ARG TRIVY_VERSION=0.74.0
 
 FROM --platform=$BUILDPLATFORM node:24-alpine AS web
 WORKDIR /src/web
@@ -27,14 +28,29 @@ RUN export CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
 # The docker CLI with its Compose and Buildx plugins, for stacks and builds.
 FROM docker:${DOCKER_CLI_VERSION}-cli AS docker
 
+# Trivy, for vulnerability discovery, checked against its release checksums.
+FROM --platform=$BUILDPLATFORM alpine:${ALPINE_VERSION} AS trivy
+ARG TARGETARCH TRIVY_VERSION
+RUN set -eu; \
+    case "$TARGETARCH" in \
+      amd64) arch=64bit; sum=2ae6fe3ee734b7fdf11335663e18c75ea12dccc76062f09f164a3b0f8be4371a ;; \
+      arm64) arch=ARM64; sum=b94ce1976bbf3c15b514b605ee88be7c6d94a29be2302847ff01cb794d47aad5 ;; \
+      *) echo "no Trivy build for $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    wget -qO /tmp/trivy.tar.gz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-${arch}.tar.gz"; \
+    echo "$sum  /tmp/trivy.tar.gz" | sha256sum -c -; \
+    tar -xzf /tmp/trivy.tar.gz -C /usr/local/bin trivy
+
 FROM alpine:${ALPINE_VERSION}
 ARG VERSION=dev
-# git fetches repositories, deno runs Actions, tini reaps the git, deno and
-# docker processes the server starts.
+# git fetches repositories, deno runs Actions, trivy makes SBOMs and finds
+# vulnerabilities, tini reaps the git, deno, docker and trivy processes the
+# server starts.
 RUN apk add --no-cache ca-certificates git deno tini tzdata
 COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
+COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
 COPY --from=server /out/wemanageit /app/wemanageit
 COPY --from=server /out/wmi /usr/local/bin/wmi
 COPY --from=web /src/web/dist /app/web

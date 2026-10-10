@@ -19,6 +19,7 @@ import (
 	apimodule "wemanageit/internal/modules/api"
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/automation"
+	"wemanageit/internal/modules/backuppolicies"
 	"wemanageit/internal/modules/backups"
 	"wemanageit/internal/modules/builds"
 	"wemanageit/internal/modules/checkouts"
@@ -40,9 +41,11 @@ import (
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/modules/terminals"
 	"wemanageit/internal/modules/updates"
+	"wemanageit/internal/modules/vulnerabilities"
 	"wemanageit/internal/modules/webhooks"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/version"
+	"wemanageit/internal/vulnscan"
 )
 
 type App struct {
@@ -60,6 +63,8 @@ type App struct {
 	Alerts     *alerts.Module
 	Imports    *imports.Module
 	Moves      *moves.Module
+	Policies   *backuppolicies.Module
+	Vulns      *vulnerabilities.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -216,6 +221,26 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	backupModule.Register(private)
+	// Backup policies manage their own Procedure and Schedule, so they are
+	// created once those tables exist; Procedures reach them through this.
+	var policyModule *backuppolicies.Module
+	vulnModule, err := vulnerabilities.New(migrationCtx, db, vault, queue)
+	if err != nil {
+		return nil, err
+	}
+	vulnModule.Environments = env
+	vulnModule.Packages = agentModule.Packages
+	vulnModule.Dir = filepath.Join(dataDir, "vulnerabilities", "work")
+	trivy := &vulnscan.Trivy{Binary: os.Getenv("TRIVY_BINARY"), CacheDir: filepath.Join(dataDir, "vulnerabilities", "trivy")}
+	if settings, err := vulnModule.Settings(migrationCtx); err == nil {
+		trivy.SetRepository(settings.DBRepository)
+	}
+	vulnModule.Scanner = trivy
+	queue.Finished = vulnModule.Finished
+	stackModule.Gate = vulnModule.GateCompose
+	containerModule.Gate = vulnModule.GateImage
+	buildModule.Gate = vulnModule.GateBuild
+	vulnModule.Register(private)
 	procedureModule, err := procedures.New(migrationCtx, db, vault, queue, func(ctx context.Context, action, id, image string) (jobs.Prepared, error) {
 		switch {
 		case strings.HasPrefix(action, "git."):
@@ -230,6 +255,10 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return updateModule.PrepareProcedure(ctx, id)
 		case action == "database.backup":
 			return backupModule.PrepareProcedure(ctx)
+		case action == "backup.run":
+			return policyModule.PrepareProcedure(ctx, id)
+		case action == "vulnerability.scan":
+			return vulnModule.PrepareProcedure(ctx, id)
 		default:
 			return containerModule.PrepareProcedurePull(ctx, id, image)
 		}
@@ -247,7 +276,11 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return nil, err
 		}
 		database, err := backupModule.Targets(ctx)
-		return append(append(out, more...), database...), err
+		if err != nil {
+			return nil, err
+		}
+		policies, err := policyModule.Targets(ctx)
+		return append(append(append(out, more...), database...), policies...), err
 	}
 	procedureModule.Register(private, public)
 	scheduleModule, err := schedules.New(migrationCtx, db, queue, procedureModule.PrepareSchedule)
@@ -255,6 +288,48 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	scheduleModule.Register(private)
+	policyModule, err = backuppolicies.New(migrationCtx, db, vault, queue)
+	if err != nil {
+		return nil, err
+	}
+	policyModule.Agent = agentModule.Backup
+	policyModule.Register(private)
+	// Remediation runs act through the modules that own each change.
+	vulnModule.Redeploy = func(ctx context.Context, env environments.Environment, t vulnerabilities.Target, pull bool, out io.Writer) error {
+		var p jobs.Prepared
+		var err error
+		switch {
+		case t.Kind == "stack" && pull:
+			p, err = stackModule.PrepareUpdate(ctx, t.StackID, t.Services)
+		case t.Kind == "stack":
+			p, err = stackModule.PrepareRedeploy(ctx, t.StackID, t.Services)
+		default:
+			p, err = containerModule.PrepareRedeploy(ctx, env.ID, t.Name, pull)
+		}
+		if err != nil {
+			return err
+		}
+		return queue.RunNow(ctx, p, out)
+	}
+	vulnModule.RunBuild = func(ctx context.Context, id string, out io.Writer) error {
+		p, err := buildModule.PrepareProcedure(ctx, id)
+		if err != nil {
+			return err
+		}
+		return queue.RunNow(ctx, p, out)
+	}
+	vulnModule.OSUpdate = agentModule.OSUpdate
+	vulnModule.Backup = func(ctx context.Context, environmentID string, maxAge time.Duration, runFirst bool, out io.Writer) (vulnerabilities.BackupEvidence, error) {
+		policy, name, run, at, ran, err := policyModule.Recent(ctx, environmentID, maxAge, runFirst, out)
+		return vulnerabilities.BackupEvidence{PolicyID: policy, Policy: name, RunID: run, FinishedAt: at, Ran: ran}, err
+	}
+	vulnModule.Procedure = func(ctx context.Context, id string) (jobs.Prepared, error) {
+		p, _, err := procedureModule.PrepareSchedule(ctx, id)
+		return p, err
+	}
+	vulnModule.Notify = func(ctx context.Context, key, title, message string) error {
+		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.VulnerabilityReport, Level: "info", Title: title, Message: message})
+	}
 	hooks, err := webhooks.New(migrationCtx, db, vault, queue, gitModule, func(ctx context.Context, t webhooks.Trigger, commit string, actor platform.User) (jobs.Prepared, []webhooks.Guard, error) {
 		switch t.Action {
 		case "git.sync", "git.deploy", "stack.refresh":
@@ -356,7 +431,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

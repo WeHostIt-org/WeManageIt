@@ -1,0 +1,933 @@
+package vulnerabilities
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/platform"
+)
+
+// remediationSchema is the third schema version: mitigations, remediation
+// runs, AI drafts and report deliveries.
+const remediationSchema = `ALTER TABLE vuln_exceptions DROP CONSTRAINT vuln_exceptions_kind_check;
+ALTER TABLE vuln_exceptions ADD CONSTRAINT vuln_exceptions_kind_check CHECK(kind IN ('accept','suppress','gate','mitigate')),
+ ADD COLUMN mitigation text NOT NULL DEFAULT '',ADD COLUMN residual_risk text NOT NULL DEFAULT '';
+ALTER TABLE vuln_settings ADD COLUMN ai_key text NOT NULL DEFAULT '',ADD COLUMN report_sent timestamptz,ADD COLUMN ai_weekly timestamptz,ADD COLUMN pruned_at timestamptz;
+CREATE TABLE vuln_runs(id uuid PRIMARY KEY,plan_id uuid NOT NULL REFERENCES vuln_plans(id) ON DELETE CASCADE,job_id uuid,
+ status text NOT NULL CHECK(status IN ('scheduled','queued','running','succeeded','partial','failed','cancelled')),
+ requested_by text NOT NULL,requested_by_id uuid,override text NOT NULL DEFAULT '',scheduled_for timestamptz,started_at timestamptz,finished_at timestamptz,
+ procedures jsonb NOT NULL DEFAULT '{}',steps jsonb NOT NULL DEFAULT '[]',created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX vuln_runs_plan ON vuln_runs(plan_id,created_at DESC);
+CREATE TABLE vuln_drafts(id uuid PRIMARY KEY,kind text NOT NULL,subject text NOT NULL DEFAULT '',title text NOT NULL,content text NOT NULL DEFAULT '',model text NOT NULL DEFAULT '',
+ evidence jsonb NOT NULL DEFAULT '{}',status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','draft','reviewed','rejected','failed')),error text NOT NULL DEFAULT '',
+ created_by text NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),reviewed_by text NOT NULL DEFAULT '',reviewed_at timestamptz,note text NOT NULL DEFAULT '');
+CREATE TABLE vuln_reports(id uuid PRIMARY KEY,kind text NOT NULL,format text NOT NULL,channel text NOT NULL,actor text NOT NULL,at timestamptz NOT NULL DEFAULT now(),summary text NOT NULL DEFAULT '');`
+
+// Target is a workload a remediation step redeploys: a container, or
+// services of a saved Compose stack.
+type Target struct {
+	Kind     string   `json:"kind"`
+	Name     string   `json:"name"`
+	StackID  string   `json:"stackId,omitempty"`
+	Services []string `json:"services,omitempty"`
+}
+
+// BackupEvidence is the backup a step relied on.
+type BackupEvidence struct {
+	PolicyID   string    `json:"policyId"`
+	Policy     string    `json:"policy"`
+	RunID      string    `json:"runId"`
+	FinishedAt time.Time `json:"finishedAt"`
+	Ran        bool      `json:"ran"`
+}
+
+// ContainerState is a container before or after a step.
+type ContainerState struct {
+	Name    string `json:"name"`
+	Image   string `json:"image"`
+	ImageID string `json:"imageId"`
+	Running bool   `json:"running"`
+	Health  string `json:"health"`
+}
+
+// StepResult is what a remediation step did. Status is succeeded (healthy
+// and the findings no longer reported, so they are verified), failed,
+// skipped, rolled-back (unhealthy, previous images restored),
+// rollback-failed or stopped (not run after too many failures).
+type StepResult struct {
+	Index       int               `json:"index"`
+	Action      string            `json:"action"`
+	Target      string            `json:"target"`
+	Environment string            `json:"environment"`
+	Status      string            `json:"status"`
+	Detail      string            `json:"detail"`
+	Backup      *BackupEvidence   `json:"backup,omitempty"`
+	Before      []ContainerState  `json:"before"`
+	After       []ContainerState  `json:"after"`
+	Findings    []PlanFinding     `json:"findings"`
+	Resolved    []string          `json:"resolved"`
+	Remaining   []string          `json:"remaining"`
+	Rollback    RollbackResult    `json:"rollback"`
+	Batch       int               `json:"batch"`
+	StartedAt   *time.Time        `json:"startedAt"`
+	FinishedAt  *time.Time        `json:"finishedAt"`
+	Procedure   string            `json:"procedure,omitempty"`
+	Extra       map[string]string `json:"extra,omitempty"`
+}
+
+// RollbackResult states a step's rollback condition and what happened.
+type RollbackResult struct {
+	Condition string `json:"condition"`
+	Attempted bool   `json:"attempted"`
+	Result    string `json:"result"`
+}
+
+// Run is an execution of a reviewed remediation plan.
+type Run struct {
+	ID           string            `json:"id"`
+	PlanID       string            `json:"planId"`
+	Plan         string            `json:"plan"`
+	JobID        string            `json:"jobId"`
+	Status       string            `json:"status"`
+	RequestedBy  string            `json:"requestedBy"`
+	Override     string            `json:"override"`
+	ScheduledFor *time.Time        `json:"scheduledFor"`
+	StartedAt    *time.Time        `json:"startedAt"`
+	FinishedAt   *time.Time        `json:"finishedAt"`
+	Procedures   map[string]string `json:"procedures"`
+	Steps        []StepResult      `json:"steps"`
+	CreatedAt    time.Time         `json:"createdAt"`
+}
+
+// RunRequest starts a plan now or in the next maintenance window. Override
+// (a reason) runs it now outside the windows when they are required.
+// Procedures maps step numbers (from 0) to a Procedure run instead of the
+// step's own action, such as a GitOps change.
+type RunRequest struct {
+	When       string            `json:"when"`
+	Override   string            `json:"override"`
+	Procedures map[string]string `json:"procedures"`
+}
+
+type gateBypass struct{}
+
+// WithoutGate marks a context whose deployments skip the vulnerability
+// gate: rollbacks to the images that ran before.
+func WithoutGate(ctx context.Context) context.Context {
+	return context.WithValue(ctx, gateBypass{}, true)
+}
+
+func bypassed(ctx context.Context) bool { return ctx.Value(gateBypass{}) != nil }
+
+// window reports whether now is in a maintenance window and when the next
+// one starts.
+func window(windows []Window, now time.Time) (bool, *time.Time) {
+	var next *time.Time
+	for _, w := range windows {
+		loc, err := time.LoadLocation(w.Timezone)
+		if err != nil {
+			continue
+		}
+		local := now.In(loc)
+		sh, _ := strconv.Atoi(w.Start[:2])
+		sm, _ := strconv.Atoi(w.Start[3:])
+		eh, _ := strconv.Atoi(w.End[:2])
+		em, _ := strconv.Atoi(w.End[3:])
+		for offset := -1; offset <= 7; offset++ {
+			d := time.Date(local.Year(), local.Month(), local.Day()+offset, 0, 0, 0, 0, loc)
+			if !slices.Contains(w.Days, int(d.Weekday())) {
+				continue
+			}
+			start := time.Date(d.Year(), d.Month(), d.Day(), sh, sm, 0, 0, loc)
+			end := time.Date(d.Year(), d.Month(), d.Day(), eh, em, 0, 0, loc)
+			if !end.After(start) {
+				end = end.AddDate(0, 0, 1)
+			}
+			if !now.Before(start) && now.Before(end) {
+				return true, &start
+			}
+			if start.After(now) && (next == nil || start.Before(*next)) {
+				s := start
+				next = &s
+			}
+		}
+	}
+	return false, next
+}
+
+const runColumns = `r.id::text,r.plan_id::text,p.name,COALESCE(r.job_id::text,''),r.status,r.requested_by,r.override,r.scheduled_for,r.started_at,r.finished_at,r.procedures,r.steps,r.created_at
+ FROM vuln_runs r JOIN vuln_plans p ON p.id=r.plan_id`
+
+func scanRun(row pgx.Row) (Run, error) {
+	var run Run
+	var procedures, steps []byte
+	err := row.Scan(&run.ID, &run.PlanID, &run.Plan, &run.JobID, &run.Status, &run.RequestedBy, &run.Override, &run.ScheduledFor, &run.StartedAt, &run.FinishedAt, &procedures, &steps, &run.CreatedAt)
+	run.Procedures, run.Steps = map[string]string{}, []StepResult{}
+	_ = json.Unmarshal(procedures, &run.Procedures)
+	_ = json.Unmarshal(steps, &run.Steps)
+	return run, err
+}
+
+func (m *Module) runs(w http.ResponseWriter, r *http.Request) {
+	if !reader(w, r) {
+		return
+	}
+	sc, ok := m.requestScope(w, r)
+	if !ok {
+		return
+	}
+	rows, err := m.DB.Query(r.Context(), `SELECT `+runColumns+` WHERE ($1='' OR r.plan_id::text=$1) AND ($2 OR p.filter->>'environment'=ANY($3)) ORDER BY r.created_at DESC LIMIT 100`, r.URL.Query().Get("plan"), sc.all, sc.envs)
+	if err != nil {
+		platform.Error(w, 500, "Could not load remediation runs")
+		return
+	}
+	defer rows.Close()
+	out := []Run{}
+	for rows.Next() {
+		run, err := scanRun(rows)
+		if err != nil {
+			platform.Error(w, 500, "Could not load remediation runs")
+			return
+		}
+		out = append(out, run)
+	}
+	platform.JSON(w, 200, out)
+}
+
+func (m *Module) run(w http.ResponseWriter, r *http.Request) {
+	if !reader(w, r) {
+		return
+	}
+	sc, ok := m.requestScope(w, r)
+	if !ok {
+		return
+	}
+	run, err := scanRun(m.DB.QueryRow(r.Context(), `SELECT `+runColumns+` WHERE r.id::text=$1 AND ($2 OR p.filter->>'environment'=ANY($3))`, r.PathValue("id"), sc.all, sc.envs))
+	if err != nil {
+		platform.Error(w, 404, "Run not found")
+		return
+	}
+	platform.JSON(w, 200, run)
+}
+
+func (m *Module) cancelRun(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	tag, err := m.DB.Exec(r.Context(), `UPDATE vuln_runs SET status='cancelled',finished_at=now() WHERE id::text=$1 AND status='scheduled'`, r.PathValue("id"))
+	if err != nil || tag.RowsAffected() == 0 {
+		platform.Error(w, 409, "Only scheduled runs can be cancelled here; cancel a running one from its execution")
+		return
+	}
+	platform.Audit(m.DB, r, "vulnerability.remediation.cancel", r.PathValue("id"), "success")
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// startRun runs a reviewed plan now or schedules it for the next window.
+func (m *Module) startRun(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in RunRequest
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	in.Override = strings.TrimSpace(in.Override)
+	ctx := r.Context()
+	var status string
+	if err := m.DB.QueryRow(ctx, `SELECT status FROM vuln_plans WHERE id::text=$1`, r.PathValue("id")).Scan(&status); err != nil {
+		platform.Error(w, 404, "Plan not found")
+		return
+	}
+	if status != "reviewed" {
+		platform.Error(w, 409, "Only reviewed plans run; review it first")
+		return
+	}
+	for step, procedure := range in.Procedures {
+		var ok bool
+		if _, err := strconv.Atoi(step); err != nil || m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM procedures WHERE id::text=$1)`, procedure).Scan(&ok) != nil || !ok {
+			platform.Error(w, 400, "Procedures map step numbers to existing Procedures")
+			return
+		}
+	}
+	if in.Procedures == nil {
+		in.Procedures = map[string]string{}
+	}
+	g, err := m.governance(ctx)
+	if err != nil {
+		platform.Error(w, 500, "Could not load the policy")
+		return
+	}
+	inside, next := window(g.Windows, m.now())
+	u := platform.CurrentUser(r)
+	procedures, _ := json.Marshal(in.Procedures)
+	id := platform.ID()
+	switch in.When {
+	case "window":
+		if next == nil {
+			platform.Error(w, 400, "No maintenance window is defined; add one under Policy")
+			return
+		}
+		when := *next
+		if inside {
+			when = m.now()
+		}
+		if _, err = m.DB.Exec(ctx, `INSERT INTO vuln_runs(id,plan_id,status,requested_by,requested_by_id,scheduled_for,procedures) VALUES($1,$2,'scheduled',$3,$4,$5,$6)`,
+			id, r.PathValue("id"), u.Username, u.ID, when, procedures); err != nil {
+			platform.Error(w, 500, "Could not schedule the run")
+			return
+		}
+		platform.Audit(m.DB, r, "vulnerability.remediation.schedule", id, "success")
+		m.Wake()
+		platform.JSON(w, 200, map[string]any{"id": id, "scheduledFor": when})
+		return
+	case "now":
+	default:
+		platform.Error(w, 400, "when is now or window")
+		return
+	}
+	if g.Remediation.RequireWindow && !inside && in.Override == "" {
+		message := "Outside the maintenance windows"
+		if next != nil {
+			message += "; the next starts " + next.UTC().Format("2006-01-02 15:04 UTC")
+		}
+		platform.Error(w, 409, message+". Schedule it for the window, or give a reason to run it now")
+		return
+	}
+	if _, err = m.DB.Exec(ctx, `INSERT INTO vuln_runs(id,plan_id,status,requested_by,requested_by_id,override,procedures) VALUES($1,$2,'queued',$3,$4,$5,$6)`,
+		id, r.PathValue("id"), u.Username, u.ID, in.Override, procedures); err != nil {
+		platform.Error(w, 500, "Could not start the run")
+		return
+	}
+	j, err := m.Jobs.Enqueue(ctx, u, "vulnerability.remediate", "vulnerability-remediation:"+r.PathValue("id"), "Remediate: run "+id[:8], struct{ RunID string }{id})
+	if err != nil {
+		_, _ = m.DB.Exec(ctx, `DELETE FROM vuln_runs WHERE id=$1`, id)
+	} else {
+		_, _ = m.DB.Exec(ctx, `UPDATE vuln_runs SET job_id=$2 WHERE id=$1`, id, j.ID)
+		platform.Audit(m.DB, r, "vulnerability.remediation.start", id, "success")
+	}
+	jobs.Accepted(w, j, err)
+}
+
+// startScheduled queues runs whose window has come.
+func (m *Module) startScheduled(ctx context.Context) error {
+	rows, err := m.DB.Query(ctx, `SELECT r.id::text,r.plan_id::text,u.id::text,u.username,u.role FROM vuln_runs r JOIN users u ON u.id=r.requested_by_id
+ WHERE r.status='scheduled' AND r.scheduled_for<=$1 AND u.status='active' AND u.role='admin'`, m.now())
+	if err != nil {
+		return err
+	}
+	type due struct {
+		id, plan string
+		u        platform.User
+	}
+	list := []due{}
+	for rows.Next() {
+		var d due
+		if err = rows.Scan(&d.id, &d.plan, &d.u.ID, &d.u.Username, &d.u.Role); err != nil {
+			rows.Close()
+			return err
+		}
+		list = append(list, d)
+	}
+	rows.Close()
+	for _, d := range list {
+		j, err := m.Jobs.Enqueue(ctx, d.u, "vulnerability.remediate", "vulnerability-remediation:"+d.plan, "Remediate: run "+d.id[:8], struct{ RunID string }{d.id})
+		if errors.Is(err, jobs.ErrBusy) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if _, err = m.DB.Exec(ctx, `UPDATE vuln_runs SET status='queued',job_id=$2 WHERE id=$1`, d.id, j.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var executable = []string{"upgrade-packages", "use-fixed-image", "rebuild", "rebuild-image"}
+
+// executeRemediation runs a plan's steps: a canary first, then batches,
+// stopping after the policy's failure limit.
+func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, out io.Writer) error {
+	var in struct{ RunID string }
+	if json.Unmarshal(raw, &in) != nil {
+		return errors.New("Invalid remediation run")
+	}
+	run, err := scanRun(m.DB.QueryRow(ctx, `SELECT `+runColumns+` WHERE r.id::text=$1`, in.RunID))
+	if err != nil {
+		return errors.New("The remediation run was deleted")
+	}
+	plan, err := scanPlan(m.DB.QueryRow(ctx, `SELECT `+planColumns+` FROM vuln_plans WHERE id::text=$1`, run.PlanID))
+	if err != nil || plan.Status != "reviewed" {
+		return errors.New("The plan is no longer reviewed")
+	}
+	g, err := m.governance(ctx)
+	if err != nil {
+		return err
+	}
+	if inside, next := window(g.Windows, m.now()); g.Remediation.RequireWindow && !inside && run.Override == "" {
+		_, _ = m.DB.Exec(ctx, `UPDATE vuln_runs SET status='failed',finished_at=now() WHERE id=$1`, run.ID)
+		message := "Outside the maintenance windows"
+		if next != nil {
+			message += "; the next starts " + next.UTC().Format("2006-01-02 15:04 UTC")
+		}
+		return errors.New(message)
+	}
+	if _, err = m.DB.Exec(ctx, `UPDATE vuln_runs SET status='running',started_at=now(),job_id=$2 WHERE id=$1`, run.ID, jobs.Current(ctx)); err != nil {
+		return err
+	}
+	if run.Override != "" {
+		fmt.Fprintf(out, "Running outside the maintenance windows: %s\n", run.Override)
+	}
+	results := make([]StepResult, len(plan.Items))
+	order := []int{}
+	for i, item := range plan.Items {
+		results[i] = StepResult{Index: i, Action: item.Action, Target: item.Target, Findings: item.Findings, Before: []ContainerState{}, After: []ContainerState{},
+			Resolved: []string{}, Remaining: []string{}, Status: "skipped"}
+		if run.Procedures[strconv.Itoa(i)] != "" || slices.Contains(executable, item.Action) {
+			order = append(order, i)
+			continue
+		}
+		results[i].Detail = "Nothing to run: " + item.Detail
+	}
+	save := func() {
+		raw, _ := json.Marshal(results)
+		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE vuln_runs SET steps=$2 WHERE id=$1`, run.ID, raw)
+	}
+	batches := [][]int{}
+	if len(order) > 0 {
+		batches = append(batches, order[:1])
+		for i := 1; i < len(order); i += g.Remediation.BatchSize {
+			batches = append(batches, order[i:min(i+g.Remediation.BatchSize, len(order))])
+		}
+	}
+	fmt.Fprintf(out, "Remediation of %s: %d steps to run in %d batches (the first is a canary).\n", plan.Name, len(order), len(batches))
+	failures, succeeded := 0, 0
+	for b, batch := range batches {
+		if failures >= g.Remediation.FailureLimit || ctx.Err() != nil {
+			for _, i := range batch {
+				results[i].Status, results[i].Detail = "stopped", fmt.Sprintf("Not run: the run stopped after %d failed steps", failures)
+			}
+			continue
+		}
+		label := fmt.Sprintf("Batch %d", b+1)
+		if b == 0 {
+			label = "Canary"
+		}
+		fmt.Fprintf(out, "%s: %d steps.\n", label, len(batch))
+		for _, i := range batch {
+			results[i].Batch = b + 1
+			m.step(ctx, run, plan.Items[i], &results[i], g, out)
+			save()
+			if results[i].Status == "succeeded" {
+				succeeded++
+			} else {
+				failures++
+			}
+		}
+	}
+	status := "succeeded"
+	switch {
+	case ctx.Err() != nil:
+		status = "cancelled"
+	case failures > 0 && succeeded > 0:
+		status = "partial"
+	case failures > 0:
+		status = "failed"
+	}
+	save()
+	if _, err = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE vuln_runs SET status=$2,finished_at=now() WHERE id=$1`, run.ID, status); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Remediation %s: %d steps succeeded, %d failed or rolled back.\n", status, succeeded, failures)
+	if status != "succeeded" {
+		return fmt.Errorf("Remediation %s: %d of %d steps did not complete", status, failures, len(order))
+	}
+	return nil
+}
+
+// containerStates inspects containers by name.
+func containerStates(ctx context.Context, e *containers.Engine, names []string) []ContainerState {
+	out := []ContainerState{}
+	for _, name := range names {
+		s := ContainerState{Name: name}
+		b, err := e.Call(ctx, "GET", "/containers/"+url.PathEscape(name)+"/json", nil)
+		var c struct {
+			Image  string
+			Config struct {
+				Image  string
+				Labels map[string]string
+			}
+			State struct {
+				Running bool
+				Health  *struct{ Status string }
+			}
+		}
+		if err == nil && json.Unmarshal(b, &c) == nil {
+			s.ImageID, s.Image, s.Running = c.Image, c.Config.Image, c.State.Running
+			if c.State.Health != nil {
+				s.Health = c.State.Health.Status
+			}
+		} else {
+			s.Health = "missing"
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// targets turns containers into redeploy targets: saved stacks by their
+// Compose project, other containers by name.
+func (m *Module) targets(ctx context.Context, e *containers.Engine, env string, names []string) ([]Target, error) {
+	stacks := map[string]*Target{}
+	out := []Target{}
+	for _, name := range names {
+		b, err := e.Call(ctx, "GET", "/containers/"+url.PathEscape(name)+"/json", nil)
+		var c struct {
+			Config struct{ Labels map[string]string }
+		}
+		if err != nil || json.Unmarshal(b, &c) != nil {
+			return nil, fmt.Errorf("Container %s is gone", name)
+		}
+		project, service := c.Config.Labels["com.docker.compose.project"], c.Config.Labels["com.docker.compose.service"]
+		if project == "" {
+			out = append(out, Target{Kind: "container", Name: name})
+			continue
+		}
+		t := stacks[project]
+		if t == nil {
+			var id string
+			if err = m.DB.QueryRow(ctx, `SELECT id::text FROM stacks WHERE environment_id::text=$1 AND name=$2`, env, project).Scan(&id); err != nil {
+				return nil, fmt.Errorf("%s belongs to the Compose project %s, which is not a saved stack; update it there", name, project)
+			}
+			t = &Target{Kind: "stack", Name: project, StackID: id, Services: []string{}}
+			stacks[project] = t
+		}
+		if service != "" && !slices.Contains(t.Services, service) {
+			t.Services = append(t.Services, service)
+		}
+	}
+	keys := make([]string, 0, len(stacks))
+	for k := range stacks {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		out = append(out, *stacks[k])
+	}
+	return out, nil
+}
+
+// healthy waits until every container that ran before runs again and none
+// is unhealthy (or still starting) within the policy's time.
+func healthy(ctx context.Context, e *containers.Engine, before []ContainerState, wait time.Duration) ([]ContainerState, string) {
+	deadline := time.Now().Add(wait)
+	names := []string{}
+	for _, s := range before {
+		names = append(names, s.Name)
+	}
+	for {
+		after := containerStates(ctx, e, names)
+		problem := ""
+		for i, s := range after {
+			switch {
+			case before[i].Running && !s.Running:
+				problem = s.Name + " is not running"
+			case s.Health == "unhealthy":
+				problem = s.Name + " is unhealthy"
+			case s.Health == "starting" && problem == "":
+				problem = s.Name + " is still starting"
+			}
+		}
+		if problem == "" || time.Now().After(deadline) || ctx.Err() != nil {
+			return after, problem
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+var packageName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+._:~-]{0,127}$`)
+
+// step runs one plan step on every server it applies to.
+func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResult, g Governance, out io.Writer) {
+	now := m.now()
+	res.StartedAt = &now
+	defer func() {
+		done := m.now()
+		res.FinishedAt = &done
+	}()
+	fail := func(format string, args ...any) {
+		res.Status, res.Detail = "failed", fmt.Sprintf(format, args...)
+		fmt.Fprintf(out, "  %s: %s\n", item.Target, res.Detail)
+	}
+	fmt.Fprintf(out, "Step %d: %s %s.\n", res.Index+1, item.Action, item.Target)
+	// Which server, and for images which containers.
+	type place struct {
+		env   environments.Environment
+		names []string
+	}
+	places := []place{}
+	rows, err := m.DB.Query(ctx, `SELECT l.environment_id::text,l.kind,l.resource FROM vuln_links l WHERE l.artifact_id::text=$1 ORDER BY 1,3`, item.ArtifactID)
+	if err != nil {
+		fail("%v", err)
+		return
+	}
+	byEnv := map[string][]string{}
+	envOrder := []string{}
+	for rows.Next() {
+		var env, kind, name string
+		if err = rows.Scan(&env, &kind, &name); err != nil {
+			rows.Close()
+			fail("%v", err)
+			return
+		}
+		if _, ok := byEnv[env]; !ok {
+			envOrder = append(envOrder, env)
+			byEnv[env] = []string{}
+		}
+		if kind == "container" {
+			byEnv[env] = append(byEnv[env], name)
+		}
+	}
+	rows.Close()
+	for _, id := range envOrder {
+		env, _, err := m.Environments.Get(ctx, id)
+		if err != nil {
+			fail("Server unavailable")
+			return
+		}
+		places = append(places, place{env, byEnv[id]})
+	}
+	if len(places) == 0 {
+		res.Status, res.Detail = "skipped", "Not in use on any server now"
+		fmt.Fprintf(out, "  %s\n", res.Detail)
+		return
+	}
+	procedure := run.Procedures[strconv.Itoa(res.Index)]
+	res.Procedure = procedure
+	envIDs := []string{}
+	for _, p := range places {
+		envIDs = append(envIDs, p.env.ID)
+		res.Environment = strings.TrimPrefix(strings.Join([]string{res.Environment, p.env.Name}, ", "), ", ")
+		_, credentials, _ := m.Environments.Get(ctx, p.env.ID)
+		e, err := containers.NewEngine(ctx, p.env, credentials, m.Environments.AgentTransport)
+		if err != nil {
+			fail("%s: %v", p.env.Name, err)
+			return
+		}
+		defer e.Close()
+		e.HTTP.Timeout = 0
+		// Backup gate.
+		if g.Remediation.BackupMaxAgeHours > 0 {
+			if m.Backup == nil {
+				fail("The backup gate is on but backups are unavailable")
+				return
+			}
+			ev, err := m.Backup(ctx, p.env.ID, time.Duration(g.Remediation.BackupMaxAgeHours)*time.Hour, g.Remediation.BackupFirst, out)
+			if err != nil {
+				fail("Backup gate on %s: %v", p.env.Name, err)
+				return
+			}
+			res.Backup = &ev
+			fmt.Fprintf(out, "  Backup gate: %s run %s of %s.\n", ev.Policy, ev.RunID[:8], ev.FinishedAt.UTC().Format("2006-01-02 15:04 UTC"))
+		}
+		// Workloads to watch: the image's containers, or for a server's
+		// packages every running container on it.
+		names := p.names
+		if item.Kind == "host" {
+			names = []string{}
+			if b, err := e.Call(ctx, "GET", "/containers/json", nil); err == nil {
+				var list []struct{ Names []string }
+				_ = json.Unmarshal(b, &list)
+				for _, c := range list {
+					if len(c.Names) > 0 {
+						names = append(names, strings.TrimPrefix(c.Names[0], "/"))
+					}
+				}
+			}
+		}
+		before := containerStates(ctx, e, names)
+		res.Before = append(res.Before, before...)
+		var targets []Target
+		if item.Kind == "image" && procedure == "" {
+			if targets, err = m.targets(ctx, e, p.env.ID, names); err != nil {
+				fail("%v", err)
+				return
+			}
+		}
+		// The action.
+		switch {
+		case procedure != "":
+			res.Rollback.Condition = "A Procedure has its own rollback; restore from the backup if it leaves the workload unhealthy"
+			if err = m.runProcedure(ctx, run, procedure, out); err != nil {
+				fail("The Procedure failed: %v", err)
+				return
+			}
+		case item.Action == "upgrade-packages":
+			res.Rollback.Condition = "Package upgrades are not rolled back automatically; restore the server from its backup if it misbehaves"
+			agent, ok := strings.CutPrefix(p.env.Endpoint, "agent://")
+			if !ok || m.OSUpdate == nil {
+				fail("Package upgrades need the WeManageIt agent with -host-root and -os-updates")
+				return
+			}
+			packages := []string{}
+			for _, f := range item.Findings {
+				if packageName.MatchString(f.Package) && !slices.Contains(packages, f.Package) {
+					packages = append(packages, f.Package)
+				}
+			}
+			var os string
+			_ = m.DB.QueryRow(ctx, `SELECT os FROM vuln_artifacts WHERE id::text=$1`, item.ArtifactID).Scan(&os)
+			family := strings.ToLower(strings.Fields(os + " unknown")[0])
+			if err = m.OSUpdate(ctx, agent, family, packages, out); err != nil {
+				fail("Package upgrade failed: %v", err)
+				return
+			}
+		default:
+			res.Rollback.Condition = "If a workload is unhealthy afterwards, its previous image is tagged again and it is redeployed from it"
+			if m.Redeploy == nil {
+				fail("Redeploys are unavailable")
+				return
+			}
+			pull := true
+			if item.Action == "rebuild" && item.BuildID != "" {
+				if m.RunBuild == nil {
+					fail("Builds are unavailable")
+					return
+				}
+				if err = m.RunBuild(ctx, item.BuildID, out); err != nil {
+					fail("The build failed: %v", err)
+					return
+				}
+				var buildEnv string
+				_ = m.DB.QueryRow(ctx, `SELECT environment_id::text FROM builds WHERE id::text=$1`, item.BuildID).Scan(&buildEnv)
+				pull = buildEnv != p.env.ID
+			}
+			for _, t := range targets {
+				if err = m.Redeploy(ctx, p.env, t, pull, out); err != nil {
+					res.Rollback.Attempted = true
+					res.Rollback.Result = m.rollback(ctx, e, p.env, targets, before, out)
+					fail("Redeploying %s failed: %v", t.Name, err)
+					return
+				}
+			}
+		}
+		// Health.
+		after, problem := healthy(ctx, e, before, time.Duration(g.Remediation.HealthSeconds)*time.Second)
+		res.After = append(res.After, after...)
+		if problem != "" {
+			if item.Kind == "image" && procedure == "" {
+				res.Rollback.Attempted = true
+				res.Rollback.Result = m.rollback(ctx, e, p.env, targets, before, out)
+				res.Status, res.Detail = "rolled-back", "Unhealthy after the update: "+problem
+				if !strings.HasPrefix(res.Rollback.Result, "Restored") {
+					res.Status = "rollback-failed"
+				}
+				fmt.Fprintf(out, "  %s; %s\n", res.Detail, res.Rollback.Result)
+				return
+			}
+			fail("Unhealthy afterwards: %s. %s", problem, res.Rollback.Condition)
+			return
+		}
+		// Rescan exactly what runs now.
+		if err = m.scanEnvironment(ctx, ScanRequest{EnvironmentID: p.env.ID, Host: item.Kind == "host", Trigger: "remediation"}, out); err != nil {
+			fmt.Fprintf(out, "  Rescan: %v\n", err)
+		}
+	}
+	// Evidence: which findings are gone.
+	ids := []string{}
+	for _, f := range item.Findings {
+		ids = append(ids, f.ID)
+	}
+	if err = m.verify(ctx, run, item, res, ids, envIDs); err != nil {
+		fail("%v", err)
+		return
+	}
+	if len(res.Remaining) > 0 {
+		fail("Healthy, but %d of %d findings are still reported after the rescan", len(res.Remaining), len(ids))
+		return
+	}
+	res.Status, res.Detail = "succeeded", fmt.Sprintf("Healthy, and all %d findings are no longer reported; verified", len(ids))
+	fmt.Fprintf(out, "  %s\n", res.Detail)
+}
+
+// verify records which of a step's findings are resolved now, and marks
+// them verified with the step's evidence.
+func (m *Module) verify(ctx context.Context, run Run, item PlanItem, res *StepResult, ids, envIDs []string) error {
+	rows, err := m.DB.Query(ctx, `SELECT f.id::text,f.resolved_at IS NOT NULL OR NOT EXISTS(SELECT 1 FROM vuln_artifacts a WHERE a.id=f.artifact_id)
+ FROM vuln_findings f WHERE f.id::text=ANY($1)`, ids)
+	if err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	for rows.Next() {
+		var id string
+		var resolved bool
+		if err = rows.Scan(&id, &resolved); err != nil {
+			rows.Close()
+			return err
+		}
+		seen[id] = true
+		if resolved {
+			res.Resolved = append(res.Resolved, id)
+		} else {
+			res.Remaining = append(res.Remaining, id)
+		}
+	}
+	rows.Close()
+	for _, id := range ids {
+		if !seen[id] {
+			// Deleted with its SBOM: the image is gone from every server.
+			res.Resolved = append(res.Resolved, id)
+		}
+	}
+	// A finding on an image that no longer runs anywhere is resolved when the
+	// images that replaced it on these servers do not have it.
+	names := []string{}
+	for _, s := range res.After {
+		names = append(names, s.Name)
+	}
+	still := []string{}
+	for _, id := range res.Remaining {
+		var replaced bool
+		if err = m.DB.QueryRow(ctx, `SELECT NOT EXISTS(SELECT 1 FROM vuln_links WHERE artifact_id=f.artifact_id)
+ AND NOT EXISTS(SELECT 1 FROM vuln_findings o JOIN vuln_links l ON l.artifact_id=o.artifact_id WHERE o.resolved_at IS NULL AND o.advisory=f.advisory AND o.package=f.package
+   AND l.environment_id::text=ANY($2) AND (l.kind='host' OR l.resource=ANY($3)))
+ FROM vuln_findings f WHERE f.id::text=$1`, id, envIDs, names).Scan(&replaced); err != nil {
+			return err
+		}
+		if !replaced {
+			still = append(still, id)
+			continue
+		}
+		if _, err = m.DB.Exec(ctx, `UPDATE vuln_findings SET resolved_at=now() WHERE id::text=$1 AND resolved_at IS NULL`, id); err != nil {
+			return err
+		}
+		if _, err = m.DB.Exec(ctx, `INSERT INTO vuln_events(finding_id,kind,detail,actor) VALUES($1,'resolved',$2,$3)`, id, "No longer deployed: the workloads now run images without it", run.RequestedBy); err != nil {
+			return err
+		}
+		res.Resolved = append(res.Resolved, id)
+	}
+	res.Remaining = still
+	evidence := fmt.Sprintf("remediation run %s step %d (%s on %s)", run.ID[:8], res.Index+1, item.Action, res.Environment)
+	if res.Backup != nil {
+		evidence += fmt.Sprintf(", backup %s run %s", res.Backup.Policy, res.Backup.RunID[:8])
+	}
+	changes := []string{}
+	for i, b := range res.Before {
+		if i < len(res.After) && b.ImageID != "" && res.After[i].ImageID != b.ImageID {
+			changes = append(changes, fmt.Sprintf("%s %s → %s", b.Name, short(b.ImageID), short(res.After[i].ImageID)))
+		}
+	}
+	if len(changes) > 0 {
+		evidence += "; " + strings.Join(changes, ", ")
+	}
+	for _, id := range res.Resolved {
+		if _, err = m.DB.Exec(ctx, `UPDATE vuln_findings SET workflow='verified' WHERE id::text=$1`, id); err != nil {
+			return err
+		}
+		if _, err = m.DB.Exec(ctx, `INSERT INTO vuln_events(finding_id,kind,detail,actor) SELECT id,'verified',$2,$3 FROM vuln_findings WHERE id::text=$1`, id, "No longer reported after "+evidence+"; the workload is healthy", run.RequestedBy); err != nil {
+			return err
+		}
+	}
+	for _, id := range res.Remaining {
+		if _, err = m.DB.Exec(ctx, `INSERT INTO vuln_events(finding_id,kind,detail,actor) VALUES($1,'remediation',$2,$3)`, id, "Still reported after "+evidence, run.RequestedBy); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// rollback tags each container's previous image again and redeploys it
+// without pulling, past the gate.
+func (m *Module) rollback(ctx context.Context, e *containers.Engine, env environments.Environment, targets []Target, before []ContainerState, out io.Writer) string {
+	fmt.Fprintln(out, "  Rolling back to the previous images.")
+	ctx = WithoutGate(context.WithoutCancel(ctx))
+	for _, s := range before {
+		if s.ImageID == "" || s.Image == "" || strings.Contains(s.Image, "@") || strings.HasPrefix(s.Image, "sha256:") {
+			continue
+		}
+		repo, tag := s.Image, "latest"
+		if i := strings.LastIndex(s.Image, ":"); i > strings.LastIndex(s.Image, "/") {
+			repo, tag = s.Image[:i], s.Image[i+1:]
+		}
+		if _, err := e.Call(ctx, "POST", "/images/"+url.PathEscape(s.ImageID)+"/tag?repo="+url.QueryEscape(repo)+"&tag="+url.QueryEscape(tag), nil); err != nil {
+			return "Rollback failed: could not tag " + short(s.ImageID) + " as " + s.Image + ": " + err.Error()
+		}
+	}
+	for _, t := range targets {
+		if err := m.Redeploy(ctx, env, t, false, out); err != nil {
+			return "Rollback failed: redeploying " + t.Name + ": " + err.Error()
+		}
+	}
+	after := containerStates(ctx, e, func() []string {
+		names := []string{}
+		for _, s := range before {
+			names = append(names, s.Name)
+		}
+		return names
+	}())
+	for i, s := range after {
+		if before[i].ImageID != "" && s.ImageID != before[i].ImageID {
+			return "Rollback failed: " + s.Name + " runs " + short(s.ImageID) + ", not " + short(before[i].ImageID)
+		}
+	}
+	return "Restored the previous images"
+}
+
+// runProcedure runs a Procedure as the run's requester and waits for it.
+func (m *Module) runProcedure(ctx context.Context, run Run, id string, out io.Writer) error {
+	if m.Procedure == nil {
+		return errors.New("Procedures are unavailable")
+	}
+	p, err := m.Procedure(ctx, id)
+	if err != nil {
+		return err
+	}
+	var u platform.User
+	if err = m.DB.QueryRow(ctx, `SELECT u.id::text,u.username,u.role FROM vuln_runs r JOIN users u ON u.id=r.requested_by_id WHERE r.id=$1`, run.ID).Scan(&u.ID, &u.Username, &u.Role); err != nil {
+		return errors.New("The run's requester is gone")
+	}
+	j, err := m.Jobs.Enqueue(ctx, u, p.Kind, p.Resource, p.Label, p.Payload)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "  Running %s [%s].\n", p.Label, j.ID)
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+		j, err = m.Jobs.Get(ctx, j.ID)
+		if err != nil {
+			return err
+		}
+		switch j.State {
+		case "succeeded":
+			return nil
+		case "failed", "cancelled":
+			return errors.New("the Procedure " + j.State)
+		}
+	}
+}

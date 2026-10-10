@@ -14,6 +14,7 @@ import {
   Plus,
   RefreshCw,
   ShieldCheck,
+  ShieldAlert,
   Activity,
   Menu,
   X,
@@ -94,6 +95,7 @@ import Webhooks from "./modules/webhooks/Webhooks";
 import Terminals from "./modules/terminals/Terminals";
 import Registries from "./modules/registries/Registries";
 import Backups from "./modules/backups/Backups";
+import Vulnerabilities from "./modules/vulnerabilities/Vulnerabilities";
 import Import from "./modules/imports/Import";
 import Alerts from "./modules/alerts/Alerts";
 export default function App() {
@@ -372,6 +374,7 @@ export default function App() {
     ["Networks", Network],
     ["Volumes", HardDrive],
     ["Image updates", BellRing],
+    ["Vulnerabilities", ShieldAlert],
     ...(admin
       ? [
           ["Shared configuration", SettingsIcon] as [Page, typeof Server],
@@ -791,6 +794,13 @@ export default function App() {
             </>
           )}
           {page === "Image updates" && <ImageUpdates admin={admin} />}
+          {page === "Vulnerabilities" && (
+            <Vulnerabilities
+              role={user.role}
+              username={user.username}
+              environments={environments}
+            />
+          )}
           {page === "Networks" && (
             <Networks
               environments={docker}
@@ -810,7 +820,9 @@ export default function App() {
           {page === "Resource syncs" && admin && <ResourceSyncs />}
           {page === "GitOps automation" && admin && <Automation />}
           {page === "Activity" && admin && <Audit />}
-          {page === "Backups" && admin && <Backups />}
+          {page === "Backups" && admin && (
+            <Backups environments={environments} />
+          )}
           {page === "Import" && admin && <Import environments={environments} />}
           <footer className="main-footer">
             <span>

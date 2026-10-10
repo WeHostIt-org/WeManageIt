@@ -81,6 +81,7 @@ export const alertTypes: [string, string][] = [
   ["container_state", "Container stopped or unhealthy"],
   ["stack_state", "Stack unhealthy or down"],
   ["image_update", "Image update found"],
+  ["vulnerability_report", "Vulnerability report"],
 ];
 const kinds: [string, string][] = [
   ["slack", "Slack or Mattermost"],

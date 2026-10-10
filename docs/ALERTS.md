@@ -11,6 +11,7 @@
 | Container stopped or unhealthy | critical when it stops with a non-zero exit code, keeps restarting or is dead; warning when it stops cleanly or fails its health check | A standalone container that was running and healthy changes | It runs and is healthy again, or is removed |
 | Stack unhealthy or down | warning when some services are not running; critical when none are | A saved stack that was healthy changes (ignored services do not count) | Every service runs again, or the stack is removed |
 | Image update found | info | The image update check finds a new digest | One-time event |
+| Vulnerability report | info | An administrator sends a vulnerability report, or the weekly report is due (see [Vulnerabilities](VULNERABILITIES.md#reports)) | One-time event |
 
 Core checks every Docker environment once a minute, four at a time. Containers and stacks alert only on a change from a good state. A container that was already stopped when Core started is not reported; one that stops while Core watches is. Unreachable servers are always reported, but after Core restarts, agents first get a full check-in window to reconnect. Compose containers are covered by their stack, and the stopped backups that container redeploys keep (`wmi-backup-…`) are ignored.
 

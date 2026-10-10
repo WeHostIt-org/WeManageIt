@@ -1,0 +1,398 @@
+# Vulnerabilities
+
+**Vulnerabilities** finds known vulnerabilities (CVEs and other advisories) in two places:
+
+- the images your containers run
+- the operating system packages of servers with the WeManageIt agent
+
+WeManageIt makes an SBOM (software bill of materials) for each image and server. It matches the SBOMs against an advisory database and keeps every finding with its evidence and history.
+
+Everyone can read findings; administrators scan, dispute findings, import SBOMs, manage advisory data and run remediation.
+
+## How it works
+
+1. **SBOMs.** WeManageIt makes an SBOM for each image it scans:
+   - Core exports the image from its server (`docker save`, through the agent, TLS or the local socket) and Trivy turns it into a CycloneDX SBOM.
+   - SBOMs are keyed by **image ID and platform**, not by tag, so an image is exported once. Its tags and repository digests are recorded with it, and retagging or pulling the same image again changes nothing.
+   - For a server's own packages, its agent sends its package databases (dpkg, apk and rpm, with the OS release files) from `-host-root`, and Trivy makes the server's SBOM from them. Nothing else on the server is read.
+2. **Matching.** Every SBOM is matched against Trivy's advisory database on Core. That covers distribution advisories (Debian, Ubuntu, Alpine, Red Hat and others, including their backported fixes) and language ecosystems (npm, PyPI, Go, Maven, RubyGems, Cargo, NuGet and more).
+3. **Findings.** Each advisory for a package version in an SBOM is one finding, linked to the containers, images and servers that use the SBOM.
+
+Because SBOMs are kept, a database refresh matches all of them again: new advisories show up for images that have not changed, without contacting the servers.
+
+## Scans
+
+- **Scan a server** scans its images (images used by containers, or every image, in the settings). Agent servers started with `-host-root` include their own packages; tick *Require the server's own packages* to fail the scan when they cannot be read.
+- **Automatic scans:**
+  - WeManageIt checks every Docker server every five minutes, and right after pulls, deployments, builds, moves, image updates and imports.
+  - It scans a server whose images are not yet known.
+  - Servers that are offline are checked later.
+- **Scheduled scans:** add the **Scan for vulnerabilities** step to a Procedure and give it a Schedule.
+- **Imported SBOMs:** import CycloneDX or SPDX JSON SBOMs made elsewhere (for an appliance, a vendor product or a CI build). They are kept by their content hash and matched like any other.
+
+Scans run as `vulnerability.scan` executions with live output. One scan per server runs at a time.
+
+## Reading results
+
+Findings are sorted by severity. Filter them by:
+
+- **state:** open, uncertain, disputed, resolved or all
+- severity
+- server
+- whether a fix is available
+- a search over advisory IDs, aliases, packages and images
+
+Each finding shows:
+
+- **The advisory and its aliases.** The same advisory reported under several IDs is one finding, under its CVE when it has one. Aliases include the GHSA ID and vendor advisory IDs such as DSA and RHSA.
+- **The package:**
+  - its installed version
+  - the **fixed version from the advisory source**: for distribution packages that is the distribution's own (backported) fix, such as `3.0.11-1~deb12u2`, not the upstream release
+  - when there is no fix, the distribution's status: affected, will not fix, fix deferred or end of life
+- **The advisory source** (such as the Debian Security Tracker), the severity and CVSS score, and a link to the advisory.
+- **Where it is**:
+  - the SBOM, with its platform and operating system
+  - every container, image and server using it
+- **Evidence:** the scanner and adapter version, the advisory database it used, and what it reported, each time it was seen.
+- **History:**
+  - **detected:** first reported
+  - **changed:** the fixed version, status or severity changed
+  - **resolved:** no longer reported, for example after an update
+  - **reopened:** reported again
+  - **disputed** and **undisputed**
+
+  Findings are never deleted by scans, and first and last seen are kept.
+
+### Uncertain findings
+
+A finding is marked **uncertain**, with the reason, when:
+
+- the advisory source has not decided whether the version is affected (`under_investigation` or `unknown`)
+- it is a provisional identifier without a CVE (such as Debian's `TEMP-` entries)
+- its severity has not been rated
+- the distribution reports *will not fix*, *fix deferred* or *end of life*
+- the operating system is past its end of support, so its advisories may be out of date
+
+### Disputes
+
+An administrator can dispute a finding with a note, for example a false positive or code that is never loaded. Disputed findings:
+
+- leave the open counts
+- keep their evidence and history
+- show under *Disputed*
+
+Disputes are audited and can be withdrawn.
+
+### What "no findings" means
+
+Results are only as good as what the scanner can read and how current its data is. The page shows these cases separately from zero findings:
+
+| Shown as | Meaning |
+|---|---|
+| **No scanner** | Trivy is not installed on Core. |
+| **No advisory data yet** | The database has not been downloaded or uploaded; nothing can be matched. |
+| **Stale advisory data** | The database is older than *Stale after* (72 hours by default); recent advisories are missing. |
+| **Not checked** (unsupported) | The SBOM has no operating system or language packages the scanner understands, such as an unsupported distribution. A scan like this resolves nothing. |
+| **End of support** | The operating system no longer gets advisories from its distribution; findings can be missing. |
+| **Error** | The scan failed; the reason is shown and the execution fails. |
+
+## Prioritization
+
+Every unresolved finding has a priority from 0 to 100 and a bucket:
+
+| Bucket | Score | |
+|---|---|---|
+| P1 | 70 or more | Also any known exploited vulnerability that is in use |
+| P2 | 50–69 | |
+| P3 | 30–49 | |
+| P4 | below 30 | |
+
+The finding shows how it got there: each factor, its points, where the information came from and when. The score adds up:
+
+| Factor | Points | Source |
+|---|---|---|
+| Severity | 40% of the CVSS base score ×10, or of the severity when there is no score | The scanner and its advisory database |
+| Known exploitation | +30 | The CISA Known Exploited Vulnerabilities (KEV) catalog, with the date listed, CISA's due date and ransomware use |
+| Exploit likelihood | up to +20 (the EPSS probability ×20) | FIRST EPSS, with its score date and percentile |
+| Exposure | +10 if running and publishing ports, +5 if running or on a server's own packages, 0 if present but stopped, −10 if nothing uses it | The last scan |
+| Fix | +5 when a fixed version exists | The advisory |
+| Asset criticality | ×0.8 (low), ×1 (medium), ×1.15 (high), ×1.3 (critical) | The policy, per server; the most critical server using it counts |
+
+KEV and EPSS are downloaded daily when automatic downloads are on. Offline installations upload CISA's JSON catalog and the EPSS CSV under **Policy → Exploitation data**. Until they are loaded, priorities use severity, exposure and criticality only, and the page says so.
+
+## Dashboard and coverage
+
+- **Summary:** open findings per priority, open known exploited ones, overdue ones, uncertain and risk accepted.
+- **Filters:**
+  - state: open, overdue, uncertain, risk accepted, suppressed, disputed, resolved or all
+  - priority, severity, server, owner (including mine and unassigned) and workflow
+  - fix available and known exploited
+  - a search over CVEs, aliases, packages, images and image digests
+- **Coverage** is shown apart from finding counts. It lists every Docker server with:
+  - when it was last scanned, or that it never was
+  - how many of its images have SBOMs
+  - whether its own packages are covered
+  - its gaps: images not scanned, unsupported SBOMs and stale data
+
+A server without findings is only clean if it was scanned.
+
+## Workflow
+
+Operators and administrators work on findings:
+
+| State | |
+|---|---|
+| New | Not looked at yet |
+| Investigating | Being looked at; a verified finding that reappears goes back here |
+| Fix pending | A fix is planned |
+| Mitigated | Only through an approved mitigation (see below); still unfixed |
+| Risk accepted | Only through an approved risk acceptance |
+| Verified | Closed, only once a scan no longer reports the finding; remediation runs record their evidence |
+
+Each finding can have an **owner** and a **due date**. The due date is the first sighting plus the policy's days for its priority (default P1 7, P2 30, P3 90, P4 180), and it follows priority changes until someone sets one. **Due date from policy** returns to it. A finding is **overdue** when it is past its due date and still open, not mitigated or verified. Every change is in the finding's history with who made it, and audited.
+
+## Exceptions
+
+| Kind | Effect |
+|---|---|
+| **Risk acceptance** | The finding is accepted and leaves the open counts and gates |
+| **Suppression** | The finding does not apply (such as a false positive) and leaves the open counts and gates |
+| **Mitigation** | No fix is applied yet, but a compensating control limits the risk: the vulnerable feature disabled, network access restricted, a configuration change or another control. It records the residual risk (low, medium or high) |
+| **Gate exception** | Deployments of one image, or to one server, pass the gate |
+
+An exception:
+
+- names an advisory, and optionally a package
+- is scoped to everywhere, a server or an image/SBOM
+- has a justification and an expiry, at most a year away
+
+A mitigated finding is not fixed. Like an accepted one it leaves the open counts and the gates, but it is counted as *mitigated, not fixed* with its residual risk in the overview and reports, it stays in the Vulnerabilities report, and only a later scan can verify it. When the mitigation expires or no longer matches, the finding goes back to investigating like an expired acceptance.
+
+Operators and administrators ask for exceptions; administrators approve or reject them. With *Exceptions need an approver other than the requester*, nobody approves their own.
+
+An approved acceptance, suppression or mitigation records what it was approved for: the matching findings' installed versions, fixed versions, highest severity, and whether any was known exploited. It is **re-evaluated** after every scan, exploitation data update and exception change. A finding stops being covered when any of these happen:
+
+- another version is installed
+- the advisory gives another fixed version
+- the severity rises
+- it becomes known exploited
+
+The finding then goes back to investigating, with the reason in its history, and the exception is marked *Needs review*. Expired and revoked exceptions stop covering findings in the same way. Exceptions are audited.
+
+## Gates
+
+Gates check images against the policy:
+
+| Gate | When |
+|---|---|
+| **Deployments** | Before Compose stacks and Git deployments deploy (Compose pulls missing images and lists the project's images first, then they are scanned), and before containers are created, including imports |
+| **Builds** | After a build, for the images it produced |
+
+Each gate is off, warn or block. An image fails when it has an open finding (not excepted, disputed or resolved) at or above the gate's priority, with exposure counted as running on the target server. With *Also block anything known to be exploited*, a KEV finding fails it too. Images whose scan is stale, unsupported or not possible each allow, warn or block. Not possible covers images that are not on the server yet, such as ones Compose would build, and images that could not be scanned.
+
+- *Warn* reports in the execution output and continues.
+- *Block* fails the execution before anything changes. Approved gate exceptions let it through, and the exception is named in the output.
+- A build that pushed its images has already published them, so a blocked build fails, and the deployment gate stops deployments of those images.
+
+Every decision is recorded with its reasons and exceptions under **Gate**, and audited. Agents older than this version cannot run Compose's pull and image listing; with *Images not scanned* set to block, their Compose deployments are blocked until they are upgraded.
+
+## Remediation plans
+
+**Remediation → Generate plan** turns the open findings of a server and priorities into steps. Each step lists the findings it fixes. A plan starts as a draft, and an administrator marks it reviewed, with a note.
+
+| Step | When |
+|---|---|
+| Upgrade packages | A server's own packages have fixed versions; the step suggests the package manager command (apt, apk, dnf or zypper) |
+| Deploy the fixed image | A newer, scanned image of the same repository no longer has these findings |
+| Run the build again | A saved image build produces the repository |
+| Rebuild the image | Otherwise, with the packages and fixed versions to pick up |
+| Mitigated | Findings with an approved mitigation, with the control and residual risk; a compensating control, not a fix |
+| No fix available | No fixed version exists: the documented condition (affected, will not fix, fix deferred, end of life), to mitigate or accept |
+
+## Remediation runs
+
+An administrator runs a reviewed plan from the plan's **Runs** panel (`POST …/plans/{id}/runs`). A plan that is still a draft does not run.
+
+**When it runs:**
+
+- **Now**: only inside a maintenance window when the policy says *Run only in maintenance windows*, unless the administrator gives a reason to override it. The reason is in the run, its output and the audit log.
+- **In the next window**: the run is scheduled and starts when the window opens. Scheduled runs can be cancelled until then.
+
+Maintenance windows are set under **Policy**: a name, days of the week, a start and end time (an end before the start crosses midnight) and a timezone.
+
+**How it runs:** the steps run in batches. The first batch is a single step, the **canary**; the rest run *Batch size* at a time (default 3). After *Stop after failed steps* failed steps (default 1) the remaining steps are skipped. Each step, on each server that uses the image or package set:
+
+1. **Backup gate.** With *Backup no older than* set, the server needs a successful backup policy run that recent. With *Back the server up first when it has no recent backup*, its backup policies run now instead. Without a backup the step fails and nothing changes. The step records the policy and run ID it relied on.
+2. **Before.** The state, image and health of the affected containers (for a server's packages, every running container on it).
+3. **The action:**
+
+   | Step | Action |
+   |---|---|
+   | Upgrade packages | The agent upgrades the listed packages with apt, apk, dnf or zypper (needs `-host-root` and `-os-updates`; see [AGENT-SETUP.md](AGENT-SETUP.md#vulnerabilities)) |
+   | Deploy the fixed image | Each container or Compose service using the image is redeployed with a fresh pull of its configured tag |
+   | Run the build again | The saved build runs, then the workloads are redeployed with its image |
+   | Rebuild the image | Redeployed with a fresh pull, for images rebuilt elsewhere |
+   | Any step | A Procedure chosen for the step runs instead, such as a GitOps deployment that changes an image tag. It runs as the run's requester |
+
+   Deployments during a run go through the deployment gate like any other.
+
+4. **Health.** The containers must be running, and healthy if they have a health check, for *Health wait* (default 60 seconds).
+5. **Rollback.** If an image step leaves a workload unhealthy, or its redeploy fails, the previous image IDs are tagged again and the workloads are redeployed from them without pulling. The step is *rolled back*, or *rollback failed* with the reason. Package upgrades and Procedures are not rolled back automatically; the step says to restore from the recorded backup.
+6. **Rescan.** The server's images (or packages) are scanned again, exactly as they run now.
+7. **Verify.** A finding is **verified** when the rescan no longer reports it: either the scan resolved it, or the old image is no longer in use and nothing that replaced it reports the same advisory and package. Verified findings get a history entry with the run, the backup and the before and after states. Findings still reported stay open with a *Still reported* entry, and the step fails.
+
+Each run keeps every step's backup, before and after states, rollback condition and result, and the findings verified or remaining. A verified finding that a later scan reports again is **reopened** and goes back to investigating, as before. Runs are executions (`vulnerability.remediate`), so their output, cancellation and history work like any other.
+
+## Reports
+
+The **Reports** tab, the API (`GET …/reports/{kind}?format=md|csv|json`) and the CLI give five reports:
+
+| Report | |
+|---|---|
+| Summary | Evidence freshness, unresolved risk by priority, recovery readiness and the most urgent findings |
+| Vulnerabilities | Every open finding with its priority, workflow, owner and due date |
+| SBOM inventory | Every SBOM with its coverage, last scan and open findings |
+| Backup coverage | Each server's backup policies and last successful backup (operators and administrators) |
+| Remediation | Plans and runs with their outcomes and verified findings |
+
+Every report starts with the same three parts:
+
+- **Evidence freshness**: SBOMs scanned, stale and unsupported, the oldest scan and the advisory database's age.
+- **Unresolved risk**: open findings by priority, overdue, known exploited, mitigated and exceptions expiring within 14 days.
+- **Recovery readiness**: for each server, whether it has backup policies and whether its last backup is recent (none, never, failing, stale or ok).
+
+Administrators send a report to the Alerters (`POST …/reports/{kind}/send`). It is an info-level *Vulnerability report* event in **Alerts**, sent to every Alerter whose rules include that type and the info level. With *Send the summary to the Alerters every week* on under **Policy**, the summary is sent each week at the chosen day, hour and timezone. Downloads and deliveries are audited.
+
+```sh
+wmi report summary --format md
+wmi report vulnerabilities --format csv --out findings.csv
+wmi report send summary
+```
+
+## AI drafts
+
+AI drafts are off by default. An administrator turns them on under **Policy** with an Anthropic API key (`claude-opus-5-5` by default; the base URL can point to a compatible gateway). The key is stored encrypted and never returned.
+
+| Draft | Where |
+|---|---|
+| Weekly infrastructure report | **Reports**, or each week with the weekly report when *Draft a weekly report too* is on |
+| Triage | A finding's detail |
+| Update risk | A remediation plan |
+| Runbook | A remediation plan |
+
+- **Grounded in evidence:** a draft is built only from collected evidence, taken from an allowlist of fields: findings, priorities and their rationale, workflow, exceptions, SBOM coverage, plans, runs and recovery readiness. Credentials, environment variables, Variables, registry and repository settings and Alerter settings are never sent, and references and URLs are redacted (`user:password@` parts and token-like parameters). The evidence sent is kept with the draft.
+- **Advice only:** a draft never runs anything and changes no finding. Drafts start *not reviewed*; an administrator marks them reviewed or rejected. A plan still needs its own review before it runs.
+- **Who:** operators and administrators ask for drafts and read them. Users limited to some servers (see below) cannot, because a draft can cover all servers.
+
+## Access and retention
+
+Viewers, operators and administrators keep the roles above. **Policy → Access** can also limit operators and viewers to some servers: they then see only those servers and the SBOMs, findings, gate decisions, exceptions, plans, runs and reports linked to them. Users not listed, and administrators, see everything. Backup catalogs, repositories and recovery downloads stay administrator-only.
+
+SBOM downloads and report downloads are audited with the user. Image and SBOM names in reports and drafts have credentials redacted.
+
+**Retention** under **Policy** removes old data at most once a day (0 keeps it forever):
+
+| Data | Default |
+|---|---|
+| Resolved findings | 365 days |
+| Scans (the latest of each SBOM is kept) | 180 days |
+| Gate decisions | 365 days |
+| Remediation runs | 730 days |
+| AI drafts | 365 days |
+| Sent reports | 365 days |
+| Backup policy runs (the latest of each policy is kept; restic snapshots are not touched) | Kept |
+
+## Advisory data
+
+Trivy's database lives in `DATA_DIR/vulnerabilities/trivy` on Core. It is about 1.5 GB, so leave space for it and a second copy while it updates.
+
+The **Advisory data** tab shows:
+
+- the scanner and adapter versions
+- when the database was updated, its next update, and when it arrived on Core
+- where it came from
+- the last refresh error
+
+Each scan records the database it used.
+
+- **Automatic downloads** happen when the database is due (Trivy publishes one every few hours), at most once an hour after a failure.
+- **Refresh now** downloads it at once and rescans every SBOM.
+- **Database mirror** sets a registry repository to download from, such as an internal mirror of `ghcr.io/aquasecurity/trivy-db:2`.
+- **Offline installations:**
+  1. Turn off automatic downloads.
+  2. Download the database elsewhere, for example `oras pull ghcr.io/aquasecurity/trivy-db:2`, which gives `db.tar.gz`.
+  3. Upload it with **Upload database** (or `POST /api/vulnerabilities/database` with the file as the body).
+
+  Uploads replace the database and rescan every SBOM. The source then records who uploaded which database.
+
+SBOMs are always made without network access, using Trivy's offline mode. Java archives are identified from their metadata only, since the Java index is not downloaded.
+
+## Scanners
+
+Trivy (0.74.0 in the server image) is the scanner, behind a versioned adapter (`trivy/1`) that runs it and reads its reports. Other installs can put `trivy` on PATH or set `TRIVY_BINARY`. Every scan and piece of evidence records the scanner version, adapter and database, so results can be traced and compared.
+
+Grype was evaluated and is not supported: it does not read the source-package names Trivy's SBOMs carry for distribution packages, so it misses most of their advisories.
+
+## Settings
+
+| Setting | |
+|---|---|
+| Scan servers when their images change | Automatic scans (on by default) |
+| Scan | Images used by containers (default) or every image on the server |
+| Stale after | Hours before results are marked stale (1–8760, default 72) |
+| Download the advisory database when it is due | Automatic downloads (on by default; off for offline installations) |
+| Database mirror | Registry repository for downloads |
+
+## API
+
+See [API.md](API.md#vulnerabilities). Findings, SBOMs, downloads and reports are available to every role, within their server access; scans, disputes, imports, settings, database changes, remediation runs and sending reports need an administrator.
+
+## Not covered yet
+
+These are tracked in the feature checklist:
+
+- VEX statements
+- notifications for new and overdue findings
+- reboots after package upgrades (a run upgrades packages; reboot the server yourself when a kernel or libc update needs it)
+
+Live acceptance on real hosts and images is tracked as CVE-LIVE: real package upgrades, private registries, changed tags and digests, restored application data and closure after rescanning.
+
+## Verification
+
+- `internal/vulnscan` covers:
+  - reading Trivy reports, from a real Debian report: aliases, backported fixed versions, provisional IDs, end of support, unsupported systems and language-only reports
+  - merging advisories under their CVE, and the offline database upload
+- `TestTrivy` runs real Trivy and its database (with `WMI_TEST_TRIVY` and `WMI_TEST_TRIVY_CACHE`). It covers:
+  - SBOMs of a docker save archive and of a Debian root filesystem
+  - an Alpine release past its end of support
+  - the conversion to SPDX
+  - scans without a database
+- `internal/agent` `TestPackages` sends only package databases from `-host-root` and does not follow links out of it.
+- `internal/server` `TestVulnerabilities` scans a TLS Docker engine and a real agent's packages, with a scanner whose advisories change. It covers:
+  - one SBOM per image ID, and its resources
+  - merged aliases and uncertainty
+  - a refresh that changes, resolves and adds findings, then reopening
+  - scans that resolve nothing when unsupported, and stale data
+  - disputes, filters, SBOM import and download, the offline upload, settings, the watcher and Procedures
+  - access by role
+- `internal/modules/vulnerabilities` `TestPrioritize` checks the score, buckets and rationale.
+- `internal/modules/stacks` `TestDeployGate` checks that deployments run Compose pull and image listing, then deploy only when the gate passes.
+- `internal/server` `TestVulnerabilityGovernance` covers:
+  - KEV and EPSS feeds, downloaded and uploaded, and priorities with their rationale, criticality and exposure
+  - coverage, workflow rules, owners and due dates
+  - exceptions: approval by a second person, re-evaluation when the severity rises, expiry and revocation
+  - deployment, Compose and build gates with exceptions and recorded decisions
+  - remediation plans with a fixed image, mitigations and no-fix conditions
+- `internal/server` `TestRemediationLifecycle` runs the discovery-to-remediation lifecycle against a fake engine and scanner with known-vulnerable and fixed images. It covers:
+  - mitigations that stay open with their residual risk, and a denied approval
+  - runs refused for draft plans and outside maintenance windows, and an override with its reason
+  - a failed backup gate that changes nothing, and a backup recorded as evidence
+  - an update with before and after states, a rescan and verified findings, then the finding reopening when the vulnerable image returns
+  - a rollback to the previous image when the workload is unhealthy, and a failed rollback
+  - scheduled runs starting in their window
+  - every report in each format, mitigated findings kept in the Vulnerabilities report, and sending to the Alerters
+  - AI drafts against a local fake API: grounded evidence with no secrets, review, and access
+  - server-scoped access and retention
+- `internal/agent` `TestOSUpdate` checks the package manager commands, `-os-updates` and package name validation.
+- `internal/modules/vulnerabilities` `TestWindow` and `TestRedact` check maintenance windows across midnight and timezones, and credential redaction.
+- `node tests/vulnerabilities.mjs` drives the page, from a missing scanner to findings, evidence, disputes, mitigations, plans and their review gate, reports, SBOMs, advisory data, policy with windows, and settings.

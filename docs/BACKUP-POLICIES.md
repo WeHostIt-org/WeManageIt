@@ -1,0 +1,202 @@
+# Backup policies
+
+Backup policies back up servers' files, Docker volumes and command output, such as database dumps, with [restic](https://restic.net). restic runs on the server, through its WeManageIt agent. Its snapshots are:
+
+- **deduplicated:** unchanged data is never stored twice
+- **incremental:** after the first run, only changed data is sent
+- **encrypted on the server:** the repository is encrypted before anything leaves the server
+
+Restoring needs only restic and the repository password, not WeManageIt.
+
+Find them under **Administration → Backups**:
+
+- **Server backups:** policies, their schedules, last runs and history
+- **Repositories:** where policies save to
+- **Core database:** snapshots of WeManageIt's own database ([BACKUPS.md](BACKUPS.md))
+
+All of it is for administrators.
+
+## Prepare the server
+
+Policies run on Linux servers with the WeManageIt agent. Backups are off until the agent allows them:
+
+| Agent flag | Allows |
+|---|---|
+| `-backups` | Backing up paths and Docker volumes the agent can read, to repositories set in Core |
+| `-backup-commands` | Also hooks and command sources. They run commands on the server as the agent's user |
+| `-restic PATH` | Use this restic executable (default: `restic` on PATH, version 0.17 or later) |
+
+The agent image includes restic. When the agent runs in a container, it reads paths as the container sees them. Mount what policies back up **at the same paths**, so the snapshots carry the host's paths:
+
+```yaml
+    command:
+      - -core=https://manage.example.org
+      - -name=storage-01
+      - -backups
+      - -backup-commands
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/lib/docker/volumes:/var/lib/docker/volumes:ro   # Docker volumes
+      - /srv:/srv:ro                                        # files
+      - /srv/backups:/srv/backups                           # a local repository
+```
+
+For a systemd install, use [deploy/wemanageit-agent-backups.conf](../deploy/wemanageit-agent-backups.conf) and install restic from your distribution or [its releases](https://github.com/restic/restic/releases).
+
+restic keeps its cache in `/var/lib/wemanageit-agent/restic-cache`.
+
+## Repositories
+
+A repository is where restic stores snapshots. Several policies can share one; each snapshot records the policy, source and server.
+
+| Field | |
+|---|---|
+| Repository | An absolute path on the policy's server, or a restic backend: `s3:`, `sftp:`, `rest:`, `rclone:`, `b2:`, `azure:`, `gs:` or `swift:` followed by its address. See [restic's documentation](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html). |
+| Password | Encrypts the repository. **Keep a copy outside WeManageIt**; without it nothing can be restored. |
+| Backend credentials | Environment variables given only to restic, such as `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`, `B2_ACCOUNT_ID`/`B2_ACCOUNT_KEY` or `RESTIC_REST_USERNAME`/`RESTIC_REST_PASSWORD`. |
+
+The password and credentials are encrypted in Core and never shown again:
+
+- leave the password empty when editing to keep it
+- a variable with an empty value keeps its saved value
+- removing a variable deletes it
+
+A repository that does not exist yet is created by the first backup. An existing repository is used as it is; a wrong password fails that repository.
+
+Deleting a repository in WeManageIt does not touch its data. A repository a policy saves to cannot be deleted.
+
+## Policies
+
+A policy names:
+
+- **a server**, where restic runs
+- **sources**
+- **exclusions:** restic `--exclude` patterns such as `*.tmp` or `/srv/app/cache`, for path and volume sources; directories with a `CACHEDIR.TAG` are also skipped
+- **repositories**, in priority order
+- **a schedule**
+- **hooks**
+- **variables** for hooks and commands
+
+### Sources
+
+| Kind | Backs up |
+|---|---|
+| Files and directories | Absolute paths, one snapshot for the source |
+| One Docker volume | The volume's data directory, found from Docker when the backup runs |
+| Every Docker volume | Every volume on the server when the backup runs, except those left out, one snapshot each. Volumes added since the last run are included and reported, and volumes that went away are reported; nothing needs restarting. |
+| Command output | A command's standard output, streamed into the snapshot as a file without a dump file on disk, such as `docker exec postgres pg_dumpall -U postgres` saved as `database.sql`. It has arguments (one per line, no shell) and an optional timeout. |
+
+**Check sources** in the editor asks the server what it can back up now: each path, volume and command, protected or skipped, with the reason. For example:
+
+- a path that does not exist, or is not mounted into the agent's container
+- a volume whose data is not visible to the agent
+- a command that is not installed, or needs `-backup-commands`
+
+Every run lists the same at the top of its output.
+
+A command source runs once per backup and its output goes to every repository at the same time, so every copy holds the same dump. If the command fails or times out, restic is stopped before its input ends, and no repository keeps a partial dump.
+
+### Repositories and partial failures
+
+A policy saves to up to eight repositories, in order. This gives you independent copies, for example a local disk, a NAS over SFTP and S3 for 3-2-1. Each is checked and written separately; one failing does not stop the others.
+
+A run is:
+
+- **succeeded:** every source was saved completely to every repository
+- **partial:** something did not work, and the execution fails with what. That is:
+  - a repository failed
+  - a source was skipped
+  - restic could not read some files (an *incomplete* snapshot that holds the rest)
+  - a source was not saved
+- **failed:** nothing was saved, a pre hook stopped the backup, or a post hook failed
+
+### Hooks
+
+Hooks run commands on the server with arguments (no shell) and a deadline (default 300 seconds), for example to pause an application or flush a database:
+
+- **Before the backup** (pre): if one fails with *Fail*, nothing is backed up.
+- **After the backup** (post): post hooks always run, even after a failed or canceled backup, with `WMI_BACKUP_STATUS` set to `succeeded`, `partial` or `failed`. A failing post hook with *Fail* fails the run; the snapshots are still saved.
+- *Report and continue* only reports the failure.
+
+Hooks and command sources also receive:
+
+- `WMI_BACKUP_POLICY`
+- `WMI_BACKUP_PHASE` (`pre`, `post` or `source`)
+- the policy's variables
+- `PATH`, `HOME`, `LANG`, `TZ` and proxy settings from the agent's environment
+
+They never receive the repository passwords or backend credentials; only restic does.
+
+### Variables and redaction
+
+Put credentials such as `PGPASSWORD` in the policy's variables, not in arguments. They are encrypted in Core and write-only, like repository credentials. Wherever their values appear in the output, they are replaced with `[redacted]`. That includes repository passwords and backend credentials, and the URL-escaped forms of each.
+
+### Schedules and history
+
+A schedule is a five-field cron expression in a timezone. Saving creates a Procedure and a Schedule named **Backup policy: *name***. They show under Procedures and Schedules with their occurrences, and run on WeManageIt's scheduler:
+
+- **Disabling** the policy disables its Schedule.
+- **Clearing** the schedule removes both.
+- **Missed** backups run once when Core is back.
+- **Extra stages** can be added to the Procedure, such as a notification.
+
+**Back up now** runs a policy at once, also when it is disabled. The **Run a backup policy** step adds a policy to any Procedure; disabled policies refuse to run from Procedures.
+
+Each run is a `backup.run` execution, with live output and cancellation. One run of a policy happens at a time. The policy list shows the next and last run. **History** shows the last 50 runs with:
+
+- the trigger and outcome
+- each repository's result and the data it added
+- volumes added or removed
+- a link to the output
+
+Runs can take up to 24 hours, within the execution timeout under **Executions → Settings**.
+
+## Restoring with restic
+
+Restoring from WeManageIt is not available yet. restic restores everything directly. Snapshots carry:
+
+| Field | Value |
+|---|---|
+| Host | The server's name in WeManageIt |
+| Tags | `wmi:policy:<policy ID>`, `wmi:source:<source name>`, and `wmi:volume:<name>` for volumes |
+| Paths | The paths as the agent read them; command output is `/<saved as name>` |
+
+```sh
+export RESTIC_REPOSITORY=s3:https://s3.amazonaws.com/bucket/server-01
+export RESTIC_PASSWORD='the repository password'   # and backend credentials
+restic snapshots --host storage-01
+restic restore latest --tag wmi:source:files --target /tmp/restore
+restic restore latest --tag wmi:volume:db --target /tmp/restore
+restic dump latest --tag wmi:source:database /database.sql > database.sql
+```
+
+To restore a volume in place, stop the containers that use it first and restore into its data directory.
+
+## Not covered yet
+
+These are tracked in the feature checklist:
+
+- snapshot browsing and restores from WeManageIt
+- retention (`forget`/`prune`) and integrity checks
+- repository connection tests and imports
+- serializing jobs that share a repository
+- notifications
+- bandwidth limits
+
+Live acceptance on real servers and storage backends is tracked as BACKUP-POLICY-LIVE.
+
+## Verification
+
+- `internal/agent` `TestBackupRun` uses real restic against two local repositories, one of which rejects the password. It covers:
+  - paths with an exclusion
+  - every volume from a Docker volume list, with one left out and one not visible
+  - a command source, with hooks and redaction
+  - a failing command that saves nothing, and a failing pre hook
+  - flags that refuse backups and commands
+  - reading the snapshots back with the restic CLI
+- `internal/server` `TestBackupPolicies` runs the full server over TLS with a real enrolled agent and restic. It covers:
+  - repositories with write-only secrets, validation and access
+  - the source preview
+  - a partial run, then a successful run reporting a new volume
+  - the managed Procedure and Schedule, a scheduled run, disabling and clearing the schedule, and deletion
+- `node tests/backup-policies.mjs` drives the Backups tabs, repository editor, policy editor, source check, history and **Back up now**.
