@@ -22,7 +22,7 @@ export default function AccountActions({
 }: {
   user: User;
   refreshSeconds: number;
-  onAdd: () => void;
+  onAdd?: () => void;
   onSecurity: () => void;
   onReading: () => void;
   onAlerts: () => void;
@@ -89,7 +89,7 @@ export default function AccountActions({
           </span>
         )}
       </button>
-      {user.role === "admin" && (
+      {user.role === "admin" && onAdd && (
         <button className="primary header-add" onClick={onAdd}>
           <Plus size={18} />
           <span>Add environment</span>

@@ -1,0 +1,59 @@
+export const workspaceAreas = [
+  "Overview",
+  "Infrastructure",
+  "Automation",
+  "Backup & recovery",
+  "Security & access",
+  "Integrations",
+] as const;
+export type WorkspaceArea = (typeof workspaceAreas)[number];
+export const pageAreas = {
+  Overview: "Overview",
+  Resources: "Overview",
+  Activity: "Overview",
+  Alerts: "Overview",
+  Environments: "Infrastructure",
+  Kubernetes: "Infrastructure",
+  Servers: "Infrastructure",
+  Hosts: "Infrastructure",
+  Monitoring: "Infrastructure",
+  Containers: "Infrastructure",
+  Images: "Infrastructure",
+  Networks: "Infrastructure",
+  Volumes: "Infrastructure",
+  "Image updates": "Infrastructure",
+  "Compose stacks": "Infrastructure",
+  Terminals: "Infrastructure",
+  Executions: "Automation",
+  Checkouts: "Automation",
+  "Image builds": "Automation",
+  "Resource syncs": "Automation",
+  "GitOps automation": "Automation",
+  Procedures: "Automation",
+  Actions: "Automation",
+  Schedules: "Automation",
+  Backups: "Backup & recovery",
+  Security: "Security & access",
+  API: "Integrations",
+  Registries: "Integrations",
+  "Git repositories": "Integrations",
+  "Git webhooks": "Integrations",
+  "Shared configuration": "Integrations",
+  Import: "Integrations",
+} satisfies Record<string, WorkspaceArea>;
+export type Page = keyof typeof pageAreas | "Settings";
+export function pageFromLocation(): Page {
+  if (
+    new URLSearchParams(location.search).get("auth") === "linked" &&
+    !location.hash
+  )
+    return "Security";
+  try {
+    const value = decodeURIComponent(location.hash.slice(1));
+    if (value === "Settings" || Object.hasOwn(pageAreas, value))
+      return value as Page;
+  } catch {
+    /* Invalid fragments fall back to Overview. */
+  }
+  return "Overview";
+}
