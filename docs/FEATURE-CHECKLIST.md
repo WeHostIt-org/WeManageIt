@@ -4,6 +4,21 @@ Completed module checklists appear first. The remaining-features sections contai
 
 Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), [Host management](HOSTS.md), and [Monitoring](MONITORING.md). Git history retains the original comprehensive checklist.
 
+## Automation workspaces and organization — implementation complete
+
+Implemented on 2026-10-10. See [WORKSPACES.md](WORKSPACES.md). Actions, Procedures and Schedules belong to automation workspaces with members, invitations to existing accounts, and roles. Non-administrators get read-only access; creating, editing, running and restoring stay with administrators. Workspaces also have folders with shared owners, a catalog with tags and filters, content search across scripts and definitions, a trash with restore and retention, and live co-editing of Actions. Existing items are in the default workspace and names are unique per workspace. The workspace is the container for every automation kind: scripts, flows, apps, agents and data pipelines join the same catalog, tags, search and trash as their own features are built. This covers stage A of the [Automation workspace design plan](AUTOMATION-DESIGN-PLAN.md) without Development/Production pairing.
+
+- [x] WMI-0678 — Unified workspace for scripts, flows, apps, agents and data pipelines.
+- [x] WMI-0679 — Multiple workspaces with separate membership and configuration.
+- [x] WMI-0680 — Workspace invitations and member administration.
+- [x] WMI-0681 — Organize reusable items into folders with shared ownership.
+- [x] WMI-0682 — Extend existing labels/tags to new script, flow, app and trigger kinds as they are implemented; resource tagging already exists at WMI-0300.
+- [x] WMI-0684 — Restore deleted workspace items from a trashbin.
+- [x] WMI-0685 — EE: search within workspace content.
+- [x] WMI-0686 — EE: collaborative multiplayer editing in the Web IDE.
+
+Sources: [Windmill overview](https://www.windmill.dev/); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/roles_and_permissions); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/workspace_settings).
+
 ## CVE remediation, recovery and reporting — implementation complete
 
 Implemented on 2026-10-10. See [VULNERABILITIES.md](VULNERABILITIES.md#remediation-runs). Reviewed plans run in maintenance windows behind backup gates, as a canary and batches with failure limits, through redeploys, builds, Procedures and the agent's new OS package upgrades. Each step checks health, rolls image updates back, rescans what runs and verifies findings with before and after evidence. Compensating mitigations record residual risk without marking findings fixed. Reports go out through the UI, API, CLI and Alerters; optional AI drafts are grounded in redacted evidence and reviewed; access can be limited by server, and retention applies. Live acceptance on real hosts, registries and workloads is tracked by CVE-LIVE.
@@ -873,19 +888,6 @@ These advance WMI-0001–0006 with a WeManageIt-native agent, not the upstream P
 Researched on 2026-10-08 from [Windmill](https://www.windmill.dev/), its [documentation](https://www.windmill.dev/docs) and [edition comparison](https://www.windmill.dev/pricing). Reconciled against WeManageIt's completed modules on 2026-10-08. Existing capabilities and duplicate scopes have been removed or narrowed to their unfinished extensions; retired IDs are recorded in FEATURE-RECONCILIATION.md.
 
 **Edition and maturity key:** `EE` identifies features documented for Enterprise (cloud availability can differ); `Self-hosted` identifies deployment-specific capabilities. Unmarked entries are not a promise of availability in every plan. Community quotas and commercial entitlements vary; consult the linked edition comparison. Alpha, beta and legacy labels reflect the current documentation. Categories cover documented product capabilities rather than every third-party integration, API method or configuration field.
-
-### Platform and workspace organization
-
-- [ ] WMI-0678 — Unified workspace for scripts, flows, apps, agents and data pipelines.
-- [ ] WMI-0679 — Multiple workspaces with separate membership and configuration.
-- [ ] WMI-0680 — Workspace invitations and member administration.
-- [ ] WMI-0681 — Organize reusable items into folders with shared ownership.
-- [ ] WMI-0682 — Extend existing labels/tags to new script, flow, app and trigger kinds as they are implemented; resource tagging already exists at WMI-0300.
-- [ ] WMI-0684 — Restore deleted workspace items from a trashbin.
-- [ ] WMI-0685 — EE: search within workspace content.
-- [ ] WMI-0686 — EE: collaborative multiplayer editing in the Web IDE.
-
-Sources: [Windmill overview](https://www.windmill.dev/); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/roles_and_permissions); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/workspace_settings).
 
 ### Script languages and execution targets
 
