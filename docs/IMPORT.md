@@ -14,6 +14,12 @@ Credentials are used for that read only. What the source returns, including secr
 
 The address is read by WeManageIt Core, not your browser, so it must be reachable from Core's container: `localhost` there is the container itself. When a read fails, the page shows the source's error (wrong key or secret, refused connection, TLS or DNS failure), and Core's log records it as `Import: reading …`.
 
+Redirects are not followed, so the API key never goes anywhere else. If the address redirects, the error says where to:
+
+- **To HTTPS:** use the `https://` address.
+- **To another host:** usually the sign-in page of a proxy in front of the source, such as Cloudflare Access, Pangolin or Authentik. Let API requests through without the sign-in (for Komodo, `POST /read`; for Portainer, `/api/`), or use an address that reaches the source directly, such as its internal address.
+- **To another path on the same host:** a sign-in page or a different base path; check the address.
+
 ## 2. Map servers
 
 Each Komodo server or Portainer environment is mapped to a WeManageIt Docker environment, automatically when the names match (ignoring case). Change or clear a mapping in the **Servers** table.
@@ -80,7 +86,7 @@ All routes are for administrators. `wmi import` still converts Komodo and Portai
 
 Go tests read a full Komodo export and check every mapping. That covers repos with hooks, inline, Git and host-file stacks, and deployments with ports, mounts, host networking and extra arguments. It also covers builds with registries, Actions with arguments, Procedures with supported and unsupported steps and six-field cron, Alerters with types and resource lists, and the notes.
 
-A fake Komodo API checks the key and secret headers and API errors, tokens, users, running state, and skipping default, Compose and anonymous networks and volumes. A fake Portainer API checks environments, tags and groups, registries, users, OAuth settings, Compose and Git stacks, Swarm stacks, custom templates, and Docker proxy networks, volumes and containers. Containers are translated from their inspection into run options, and an unreachable Edge environment becomes a note.
+A fake Komodo API checks the key and secret headers, API errors and redirects (to HTTPS, a sign-in proxy, another path, or nowhere), tokens, users, running state, and skipping default, Compose and anonymous networks and volumes. A fake Portainer API checks environments, tags and groups, registries, users, OAuth settings, Compose and Git stacks, Swarm stacks, custom templates, and Docker proxy networks, volumes and containers. Containers are translated from their inspection into run options, and an unreachable Edge environment becomes a note.
 
 The server test scans a fake Komodo against a TLS Docker fixture: automatic and changed mappings, statuses, default selection, version conflicts and permissions. It then applies every kind and checks what was created in PostgreSQL and on the engine, including resolved references, the schedule, disabled users, the expected failure of a container whose build never ran, kept results and re-planning, and that tokens never leave the encrypted inventory. TOML uploads and a Portainer scan are covered too.
 

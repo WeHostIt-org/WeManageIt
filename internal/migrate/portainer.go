@@ -37,6 +37,9 @@ func Portainer(ctx context.Context, client *http.Client, address, token string, 
 			return err
 		}
 		defer res.Body.Close()
+		if err := redirected("Portainer", res); err != nil {
+			return err
+		}
 		body, err := io.ReadAll(io.LimitReader(res.Body, 16<<20))
 		if err != nil {
 			return err

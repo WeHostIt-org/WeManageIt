@@ -37,6 +37,9 @@ func (p PortainerClient) get(ctx context.Context, path string, out any) error {
 		return fmt.Errorf("cannot reach Portainer: %w", err)
 	}
 	defer res.Body.Close()
+	if err := redirected("Portainer", res); err != nil {
+		return err
+	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, 64<<20))
 	if err != nil {
 		return err
