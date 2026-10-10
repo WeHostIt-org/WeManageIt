@@ -1640,6 +1640,29 @@ impl Client {
         self.call("DELETE", &crate::path("/api/imports/{id}", &[("id", id)]), &[], None).await
     }
 
+    /// Plan moving a workload.
+    ///
+    /// Checks moving a saved Compose stack (kind stack, id), a Git deployment (kind git, the repository id) or a standalone container (kind container, environmentId and container name) to the destination environment, against both engines now: its containers, the volumes and directory bind mounts whose data is copied (and those that are not, with reasons), the networks created, published ports, warnings and blockers. Changes nothing.
+    ///
+    /// `POST /api/moves/plan` · requires administrator.
+    ///
+    /// Body schema: `MoveRequest` in the OpenAPI contract.
+    pub async fn plan_moving_workload<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/moves/plan", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Move a workload.
+    ///
+    /// Queues a workload.move execution: stop on the source, create on the destination without starting, copy volume and directory bind mount data with owners and permissions, start, and check it runs and is healthy, then remove the source's containers (removeSource) or keep them stopped without restarting. Source volumes are kept. Saved stacks and deployments keep their IDs. A failure rolls back. 409 when the plan has blockers.
+    ///
+    /// `POST /api/moves` · requires administrator.
+    ///
+    /// Body schema: `MoveRequest` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn move_workload<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/moves", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List alerts.
     ///
     /// Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved.

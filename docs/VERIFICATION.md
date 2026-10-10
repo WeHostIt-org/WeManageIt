@@ -520,3 +520,10 @@ Not verified here: real Docker engines and agents (logs, exec and run options on
 - `internal/server` `TestImportFromKomodo` scans a fake Komodo against a TLS Docker fixture, applies every kind of item and checks PostgreSQL and the engine, then scans uploaded TOML and a fake Portainer.
 - `node tests/imports.mjs` drives the Import page against the built server and a fake Komodo (Edge with Playwright).
 - Not verified here: real Komodo 1.x/2.x and Portainer CE/BE instances, Edge environments, large inventories, and imports onto agent-managed servers (checkouts, host-file stacks). Tracked as IMPORT-LIVE.
+
+## Moving workloads — 2026-10-09
+
+- `internal/server` `TestMoveWorkloads` moves a stack (Compose, anonymous and NFS volumes, directory and socket binds, Compose and external networks) and a standalone container between two in-memory TLS Docker engines with real tar archives, and checks a failed start rolls back.
+- `internal/agent` `TestOutboundAgentEngineAndIdentityPersistence` uploads a 4.8 MB archive to a real enrolled agent through the artifact channel.
+- `internal/modules/stacks` checks the `create` action; `node tests/moves.mjs` drives the Move dialog.
+- Not verified here: real Docker engines (archive behaviour of volumes and binds on created containers), agent-to-agent moves, very large volumes and real Compose `up --no-start`. Tracked as MOVE-LIVE.
