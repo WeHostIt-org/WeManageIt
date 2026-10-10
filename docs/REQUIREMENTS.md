@@ -1,7 +1,7 @@
 The purpose of this document is to brainstorm and plan out the purpose, and features of a piece of software to replace Komodo & Portainer.
 This software is meant to run in a docker container, although it could be deployed as podman or kubernetes.
 
-All features of both pieces of software listed below should be integrated into this piece of software. This software is open source, and uses the MIT license.
+All features of both pieces of software listed below should be integrated into this piece of software. This software is licensed under the GNU Affero General Public License, version 3 only (AGPL-3.0-only).
 
 Your job is to create this software, with a modern, friendly, usable, web UI. All features should have their settings in the UI, rather than in a configuration file that needs to be manually edited.
 All features should be coded as "modules" so the code base is easy to review and modules can be edited easily, rather then trying to hunt down where individual settings and features live.

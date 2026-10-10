@@ -828,7 +828,7 @@ export default function App() {
             <span>
               WeManageIt <b> / </b> Infrastructure, together.
             </span>
-            <span>Self-hosted · MIT licensed</span>
+            <span>Self-hosted · AGPL-3.0 licensed</span>
           </footer>
         </main>
       </div>
