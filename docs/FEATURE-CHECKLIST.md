@@ -4,6 +4,18 @@ Completed module checklists appear first. The remaining-features sections contai
 
 Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), [Host management](HOSTS.md), and [Monitoring](MONITORING.md). Git history retains the original comprehensive checklist.
 
+## CVE remediation, recovery and reporting — implementation complete
+
+Implemented on 2026-10-10. See [VULNERABILITIES.md](VULNERABILITIES.md#remediation-runs). Reviewed plans run in maintenance windows behind backup gates, as a canary and batches with failure limits, through redeploys, builds, Procedures and the agent's new OS package upgrades. Each step checks health, rolls image updates back, rescans what runs and verifies findings with before and after evidence. Compensating mitigations record residual risk without marking findings fixed. Reports go out through the UI, API, CLI and Alerters; optional AI drafts are grounded in redacted evidence and reviewed; access can be limited by server, and retention applies. Live acceptance on real hosts, registries and workloads is tracked by CVE-LIVE.
+
+- [x] WMI-1121 — Execute approved remediation plans using existing image builds, updates, GitOps, Procedures and new OS update handlers; enforce backup gates, maintenance windows, canary/batch limits and explicit rollback conditions.
+- [x] WMI-1122 — Support reviewed compensating mitigations when patches are unavailable, such as disabling vulnerable features or restricting network access; record residual risk and expiry instead of marking the CVE fixed.
+- [x] WMI-1123 — Rescan exact deployed artifacts/packages after remediation and validate workload health before closing findings; reopen findings on recurrence and record before/after evidence, backup IDs and rollback results.
+- [x] WMI-1124 — AK-roadmap: provide optional AI-generated weekly infrastructure reports, CVE triage, update-risk explanations and draft runbooks grounded in collected evidence; recommendations require review before execution and never receive unrestricted secrets.
+- [x] WMI-1125 — Export vulnerability, SBOM, backup-coverage and remediation reports through UI/API/CLI and shared notification channels; include evidence freshness, unresolved risk and recovery readiness.
+- [x] WMI-1126 — Apply resource-level access control, credential redaction, audit attribution and data-retention rules to scan results, SBOMs, mitigation plans, backup catalogs and recovery downloads using the existing security framework.
+- [x] WMI-1127 — Validate the full discovery-to-remediation lifecycle against known-vulnerable/fixed fixtures, distro backports, stale advisories, false-positive exceptions, denied approvals, failed backup gates and failed rollback; separately verify representative real hosts, registries and workloads.
+
 ## CVE prioritization and governance — implementation complete
 
 Implemented on 2026-10-10. See [VULNERABILITIES.md](VULNERABILITIES.md#prioritization). Findings have transparent priorities from CVSS, CISA KEV, FIRST EPSS, fix availability, exposure and server criticality. They have owners, due dates and workflow states, and risk acceptances, suppressions and gate exceptions with approval and automatic re-evaluation. Deployment and build gates and reviewed remediation plans complete it. Live acceptance is tracked by CVE-LIVE.
@@ -1439,16 +1451,6 @@ Use existing alert-channel items WMI-0213–0217 and WMI-0220–0225, auditing W
 ## CVE discovery, prioritization and mitigation — remaining features
 
 Arkeep's [roadmap](https://github.com/arkeep-io/arkeep/blob/e00713feb7b636f2110282196937b8c835d09670/README.md#roadmap) proposes CVE correlation and AI advice; it does not establish a shipped vulnerability scanner or remediation system. WMI-1109 and WMI-1124 carry that roadmap intent. The other items below are **WMI-extension** requirements for the complete solution requested here. A newer image digest, a successful redeploy, or this repository's CI SAST report is not proof that a managed workload's CVEs are fixed.
-
-### Remediation, recovery and reporting
-
-- [ ] WMI-1121 — Execute approved remediation plans using existing image builds, updates, GitOps, Procedures and new OS update handlers; enforce backup gates, maintenance windows, canary/batch limits and explicit rollback conditions.
-- [ ] WMI-1122 — Support reviewed compensating mitigations when patches are unavailable, such as disabling vulnerable features or restricting network access; record residual risk and expiry instead of marking the CVE fixed.
-- [ ] WMI-1123 — Rescan exact deployed artifacts/packages after remediation and validate workload health before closing findings; reopen findings on recurrence and record before/after evidence, backup IDs and rollback results.
-- [ ] WMI-1124 — AK-roadmap: provide optional AI-generated weekly infrastructure reports, CVE triage, update-risk explanations and draft runbooks grounded in collected evidence; recommendations require review before execution and never receive unrestricted secrets.
-- [ ] WMI-1125 — Export vulnerability, SBOM, backup-coverage and remediation reports through UI/API/CLI and shared notification channels; include evidence freshness, unresolved risk and recovery readiness.
-- [ ] WMI-1126 — Apply resource-level access control, credential redaction, audit attribution and data-retention rules to scan results, SBOMs, mitigation plans, backup catalogs and recovery downloads using the existing security framework.
-- [ ] WMI-1127 — Validate the full discovery-to-remediation lifecycle against known-vulnerable/fixed fixtures, distro backports, stale advisories, false-positive exceptions, denied approvals, failed backup gates and failed rollback; separately verify representative real hosts, registries and workloads.
 
 ### Acceptance gates
 
