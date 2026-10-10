@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"context"
+	"errors"
 	"golang.org/x/crypto/bcrypt"
 	"net/http"
 	"strings"
@@ -119,4 +121,39 @@ func (m *Module) password(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.Audit(m.DB, r, "user.password", u.ID, "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// Recent reports whether the request comes from a browser session that
+// signed in within the last five minutes, answering 403 when it does not.
+// Imports that create accounts use the same rule as creating a user.
+func (m *Module) Recent(w http.ResponseWriter, r *http.Request) bool { return m.recent(w, r) }
+
+// ImportUser creates a disabled account for an imported user. Its password
+// is random and never shown: an administrator sets one (or links single
+// sign-on) and enables the account. It returns the new account's ID.
+func (m *Module) ImportUser(ctx context.Context, actor platform.User, username, role string) (string, error) {
+	username = strings.TrimSpace(username)
+	if len(username) < 3 || len(username) > 64 || strings.ContainsAny(username, "\r\n\x00") {
+		return "", errors.New("Usernames need 3–64 characters")
+	}
+	if role != "admin" && role != "operator" && role != "viewer" {
+		return "", errors.New("Invalid role")
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(randomToken()), 12)
+	if err != nil {
+		return "", err
+	}
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback(ctx)
+	id := platform.ID()
+	if _, err = tx.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,status) VALUES($1,$2,$3,$4,'disabled')`, id, username, string(hash), role); err != nil {
+		return "", errors.New("A user with that name already exists")
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO audit(actor,action,resource,outcome) VALUES($1,'user.import',$2,'success')`, actor.Username, id); err != nil {
+		return "", err
+	}
+	return id, tx.Commit(ctx)
 }

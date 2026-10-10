@@ -3219,6 +3219,12 @@ td .resource-details {
   background: var(--surface-fbf1dd);
   color: var(--text-a78034);
 }
+.import-apply {
+  position: sticky;
+  bottom: 0;
+  margin-top: 18px;
+  background: var(--surface-ffffff);
+}
 .checks {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));

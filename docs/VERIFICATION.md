@@ -513,3 +513,10 @@ Run on Windows with Go 1.26.9 and PostgreSQL 18.6 (`TEST_DATABASE_URL`), Node 24
   - mobile layout
 
 Not verified here: real Docker engines and agents (logs, exec and run options on live containers), delivery to real Slack, Discord, Telegram, ntfy, Gotify, Apprise and SMTP services, and backups of a large production database. These are tracked as BACKUP-LIVE, ALERT-LIVE and LOGS-LIVE. The other browser suites still wait for the pre-Graphite heading "A little more in control." and need updating separately.
+
+## Import from Komodo or Portainer — 2026-10-09
+
+- `go test ./internal/migrate` covers the Komodo TOML mapping of every resource type, a fake Komodo API (authentication headers, tokens, users, state, networks and volumes) and a fake Portainer API (environments, registries, users, settings, stacks, Docker proxy objects and container inspections).
+- `internal/server` `TestImportFromKomodo` scans a fake Komodo against a TLS Docker fixture, applies every kind of item and checks PostgreSQL and the engine, then scans uploaded TOML and a fake Portainer.
+- `node tests/imports.mjs` drives the Import page against the built server and a fake Komodo (Edge with Playwright).
+- Not verified here: real Komodo 1.x/2.x and Portainer CE/BE instances, Edge environments, large inventories, and imports onto agent-managed servers (checkouts, host-file stacks). Tracked as IMPORT-LIVE.

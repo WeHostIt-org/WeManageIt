@@ -42,6 +42,8 @@ Servers running the agent enroll themselves. Install them with the Ansible role 
 
 ## Migrating from Komodo or Portainer
 
+To move a whole installation in one go, including registries, Git accounts, shared values, containers, networks, volumes, builds, Procedures, Alerters and users, use **Administration → Import** in the app. See [Import](IMPORT.md). `wmi import` is for GitOps: it covers stacks, deployments and repositories as Resource Sync files.
+
 `wmi import` converts another tool's configuration into [Resource Sync](GITOPS.md) TOML. It reads only the source and writes a file; nothing changes in WeManageIt. Commit the file to Git, create a Resource Sync for it, and review the plan before applying.
 
 ```sh

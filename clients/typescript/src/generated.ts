@@ -77,6 +77,11 @@ export type ImageUpdatePolicyInput = { environmentId?: string; excluded?: string
 export type ImageUpdateSettings = { enabled: boolean; intervalMinutes: number; lastRun: string | null; nextRun: string; notify: boolean; version: number; };
 export type ImageUpdateSettingsInput = { clearNotify?: boolean; enabled?: boolean; intervalMinutes: number; notifyUrl?: string; version: number; };
 export type ImageUpdates = { events: ({ at: string; environment: string; environmentId: string; image: string; jobId: string; kind: string; message: string; outcome: string; target: string; })[] | null; images: ({ availableSince: string | null; checkedAt: string; containers: string[] | null; environment: string; environmentId: string; image: string; message: string; outdated: string[] | null; remoteDigest: string; state: string; targets: ({ id: string; kind: string; name: string; })[] | null; })[] | null; policies: ({ environment: string; environmentId: string; excluded: string[] | null; id: string; kind: string; owner: string; target: string; targetName: string; })[] | null; settings: { enabled: boolean; intervalMinutes: number; lastRun: string | null; nextRun: string; notify: boolean; version: number; }; };
+export type Import = { address: string; appliedAt: string | null; createdAt: string; createdBy: string; id: string; items: ({ detail: string; key: string; kind: string; name: string; notes: string[] | null; result: { id: string; message: string; status: string; } | null; selected: boolean; server: string; status: string; })[] | null; jobId: string; notes: string[] | null; servers: ({ connection: string; environment: string; environmentId: string; kind: string; name: string; tags: string[] | null; })[] | null; source: "komodo" | "portainer"; title: string; version: number; };
+export type ImportApply = { deploy?: boolean; items: string[] | null; version: number; };
+export type ImportMapping = { servers: Record<string, string> | null; version: number; };
+export type ImportSource = { address?: string; files?: ({ content?: string; name?: string; })[] | null; key?: string; secret?: string; source: "komodo" | "portainer"; token?: string; };
+export type ImportSummary = { address: string; appliedAt: string | null; createdAt: string; createdBy: string; id: string; items: number; source: "komodo" | "portainer"; };
 export type Job = { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; id: string; interrupted: boolean; kind: string; label: string; output: string; parentId: string; resource: string; sequence: number; stageIndex: number | null; startedAt: string | null; state: "pending" | "running" | "succeeded" | "failed" | "cancelled"; };
 export type JobPage = { items: Job[]; nextCursor: number; };
 export type JobSettings = { concurrency?: number; paused?: boolean; timeoutMinutes?: number; };
@@ -1115,6 +1120,42 @@ export interface Operations {
    */
   deleteDatabaseBackup(name: string): Promise<OK>;
   /**
+   * List imports.
+   * The last 100 scans of Komodo or Portainer, newest first; items counts applied items.
+   * `GET /api/imports` · requires administrator.
+   */
+  listImports(query?: Query): Promise<ImportSummary[]>;
+  /**
+   * Scan Komodo or Portainer.
+   * Reads the source once and saves what it found, encrypted, with a plan. Komodo: address with an API key and secret (an administrator's, so secrets and accounts are included), or resource TOML files. Portainer: address with an access token. Credentials are not stored. 502 reports the source's error.
+   * `POST /api/imports` · requires administrator.
+   */
+  scanKomodoOrPortainer(body: ImportSource): Promise<Import>;
+  /**
+   * Read an import plan.
+   * Servers with their environment mapping (saved, or by matching name), and every item with its status: new, exists (skipped), unmapped (its server is not mapped) or unsupported, notes and the result of earlier applies. Secrets are never returned.
+   * `GET /api/imports/{id}` · requires administrator.
+   */
+  readImportPlan(id: string, query?: Query): Promise<Import>;
+  /**
+   * Map source servers to environments.
+   * servers maps source server names to Docker environment IDs; an empty ID leaves a server unmapped. Current version required.
+   * `PUT /api/imports/{id}/mapping` · requires administrator.
+   */
+  mapSourceServersToEnvironments(id: string, body: ImportMapping): Promise<Import>;
+  /**
+   * Apply an import.
+   * Creates the selected items in dependency order through the API as you, and records each result. Existing resources are never changed. deploy starts containers and deploys stacks that ran at the source. Importing users needs a recent browser sign-in. Current version required.
+   * `POST /api/imports/{id}/apply` · requires administrator.
+   */
+  applyImport(id: string, body: ImportApply): Promise<Job>;
+  /**
+   * Delete an import.
+   * Removes the saved scan and its secrets; imported resources stay.
+   * `DELETE /api/imports/{id}` · requires administrator.
+   */
+  deleteImport(id: string): Promise<OK>;
+  /**
    * List alerts.
    * Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved.
    * `GET /api/alerts` · requires any role.
@@ -1196,6 +1237,7 @@ export interface Operations {
 
 /** name: [method, path, path parameters, has body] */
 export const routes: Record<keyof Operations, [string, string, string[], boolean]> = {
+  applyImport: ["POST","/api/imports/{id}/apply",["id"],true],
   applyReviewedResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/apply",["id"],true],
   attachVolumeToContainer: ["POST","/api/environments/{id}/volumes/{volume}/attach",["id","volume"],true],
   backUpDatabaseNow: ["POST","/api/backups",[],false],
@@ -1231,6 +1273,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteGitRepository: ["DELETE","/api/git/repositories/{id}",["id"],false],
   deleteGitWebhookTrigger: ["DELETE","/api/webhooks/{id}",["id"],true],
   deleteImageBuild: ["DELETE","/api/builds/{id}",["id"],false],
+  deleteImport: ["DELETE","/api/imports/{id}",["id"],false],
   deleteProcedure: ["DELETE","/api/procedures/{id}",["id"],true],
   deleteResourceSync: ["DELETE","/api/gitops/syncs/{id}",["id"],false],
   deleteSchedule: ["DELETE","/api/schedules/{id}",["id"],true],
@@ -1266,6 +1309,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listGitWebhookTriggers: ["GET","/api/webhooks",[],false],
   listHostPCIDevices: ["GET","/api/environments/{id}/host/devices",["id"],false],
   listImageBuilds: ["GET","/api/builds",[],false],
+  listImports: ["GET","/api/imports",[],false],
   listKubeconfigContexts: ["POST","/api/kubeconfig/contexts",[],true],
   listLocalImages: ["GET","/api/environments/{id}/images",["id"],false],
   listManagedServers: ["GET","/api/agents",[],false],
@@ -1283,6 +1327,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSharedStackValues: ["GET","/api/stack-values",[],false],
   listTerminals: ["GET","/api/terminals",[],false],
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
+  mapSourceServersToEnvironments: ["PUT","/api/imports/{id}/mapping",["id"],true],
   openTerminal: ["POST","/api/terminals",[],true],
   pageDockerContainers: ["GET","/api/environments/{id}/containers/page",["id"],false],
   previewScheduleOccurrences: ["POST","/api/schedules/preview",[],true],
@@ -1313,6 +1358,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readHistoricalServerMetrics: ["GET","/api/monitoring/history",[],false],
   readImageLayers: ["GET","/api/environments/{id}/images/{image}/history",["id","image"],false],
   readImageUpdateStatus: ["GET","/api/image-updates",[],false],
+  readImportPlan: ["GET","/api/imports/{id}",["id"],false],
   readKubernetesClusterOverview: ["GET","/api/environments/{id}/kubernetes",["id"],false],
   readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
   readProcedureChildExecutions: ["GET","/api/procedures/runs/{id}/children",["id"],false],
@@ -1349,6 +1395,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveSharedConfigurationValue: ["PUT","/api/shared-values/{name}",["name"],true],
   saveTerminalSettings: ["PUT","/api/terminals/settings",[],true],
   saveWorkspaceSettings: ["PUT","/api/settings",[],true],
+  scanKomodoOrPortainer: ["POST","/api/imports",[],true],
   searchWorkspace: ["GET","/api/search",[],false],
   sendTestNotification: ["POST","/api/alerters/{id}/test",["id"],false],
   testContainerRegistry: ["POST","/api/registries/{id}/test",["id"],false],

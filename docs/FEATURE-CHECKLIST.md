@@ -4,6 +4,22 @@ Completed module checklists appear first. The remaining-features sections contai
 
 Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), [Host management](HOSTS.md), and [Monitoring](MONITORING.md). Git history retains the original comprehensive checklist.
 
+## Import from Komodo and Portainer — implementation complete
+
+Implemented on 2026-10-09. See [IMPORT.md](IMPORT.md). **Administration → Import** reads a Komodo installation (API key and secret, or resource TOML) or a Portainer instance (access token) into an encrypted scan. It maps their servers to WeManageIt environments and shows a plan with each item's status, then creates the selected items through WeManageIt's own API as the importing administrator. Existing resources are never changed. Live acceptance is tracked by IMPORT-LIVE.
+
+- [x] IMP-001 — Read Komodo through its API (`ExportAllResourcesToToml` and read requests) or from uploaded resource TOML, and Portainer through its API and Docker proxy.
+- [x] IMP-002 — Map source servers and environments to WeManageIt Docker environments, by name or by choice; keep unmapped servers' items waiting.
+- [x] IMP-003 — Review a plan: new, already here, unmapped and unsupported items with details and notes, grouped by type, with per-item selection.
+- [x] IMP-004 — Import environment tags, Git accounts (with tokens), registries, shared values (secret and plain) and the workspace name.
+- [x] IMP-005 — Import Git repositories and checkouts with their clone and pull commands.
+- [x] IMP-006 — Import Compose stacks: inline definitions with their environment, Git files as Git deployments, host files; adopt projects already running.
+- [x] IMP-007 — Import containers (Komodo deployments and Portainer standalone containers) with ports, mounts, labels, run options and build images, and the networks and volumes they use; skip what the target engine already has.
+- [x] IMP-008 — Import image builds, Actions, Procedures with their schedules, and Alerters with alert types and resource lists.
+- [x] IMP-009 — Import users as disabled accounts with mapped roles, behind a recent sign-in.
+- [x] IMP-010 — Optionally start containers and deploy stacks that ran at the source.
+- [x] IMP-011 — Apply as an execution in dependency order with per-item results, repeatable, with notes for everything not carried over.
+
 ## Database backup and restore — implementation complete
 
 Implemented on 2026-10-09. See [BACKUPS.md](BACKUPS.md). Core writes gzip-compressed, psql-compatible SQL snapshots of its own schema without external tools. Snapshots are kept in `$DATA_DIR/backups` with a retention count. They are taken from the Backups page, as a Procedure step, or by a default daily Procedure and Schedule created once per installation. The CLI backs up remotely through the API, and backs up, restores and copies directly against the database. Restores are transactional and refuse to run under a live Core. Snapshots carry encrypted secrets; reading them on another installation needs `master.key`. Live acceptance is tracked by BACKUP-LIVE.
@@ -457,6 +473,7 @@ These are the canonical completion records for retired WMI-0147 through WMI-0157
 
 Removing a completed implementation from the backlog does not mark live deployment testing complete. See [Verification](VERIFICATION.md) for automated evidence and limitations.
 
+- [ ] IMPORT-LIVE — Import real Komodo (API and exported TOML) and Portainer CE/BE installations onto real Docker hosts and agent-managed servers, including Edge environments, private registries and Git accounts, large inventories, and deploying the imported workloads.
 - [ ] BACKUP-LIVE — Back up and restore a production-sized database with the Docker image (scheduled Procedure, retention, download, `docker compose run` restore and `copy` to a new PostgreSQL server), and restore on a second installation with its master.key.
 - [ ] ALERT-LIVE — Deliver alerts to real Slack, Mattermost, Discord, Telegram, ntfy, Gotify, Apprise and SMTP (STARTTLS and TLS) services; check container, stack and server alerts on real engines and with agents going offline.
 - [ ] LOGS-LIVE — Verify logs, Compose service logs, inspection masking, one-off commands, docker run options (limits, GPUs, devices, health checks) and build deployments on real Docker engines and agent-managed servers.

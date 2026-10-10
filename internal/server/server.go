@@ -26,6 +26,7 @@ import (
 	gitmodule "wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/gitops"
 	"wemanageit/internal/modules/hosts"
+	"wemanageit/internal/modules/imports"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/kubernetes"
 	"wemanageit/internal/modules/monitoring"
@@ -55,6 +56,7 @@ type App struct {
 	Builds     *builds.Module
 	Backups    *backups.Module
 	Alerts     *alerts.Module
+	Imports    *imports.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -290,6 +292,15 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	resourceModule.Services = stackModule.Services
 	resourceModule.Asleep = agentModule.Asleep
 	resourceModule.Register(private)
+	importModule, err := imports.New(migrationCtx, db, vault, queue)
+	if err != nil {
+		return nil, err
+	}
+	importModule.API = private
+	importModule.CreateContainer = containerModule.CreateNow
+	importModule.CreateUser = a.ImportUser
+	importModule.Recent = a.Recent
+	importModule.Register(private)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
 	(&apimodule.Module{Handler: Security(a.Protect(private)), Secure: secure}).Register(private)
@@ -319,7 +330,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
