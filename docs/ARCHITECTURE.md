@@ -119,6 +119,13 @@ A scan merges the report into `vuln_findings` (unique per SBOM, advisory, packag
 
 A watcher compares each Docker server's image IDs with its links every five minutes. The jobs module's new `Finished` hook wakes it after image-changing executions. It queues scans as the first active administrator, and database refreshes when the database is due.
 
+Governance is the module's second schema version:
+
+- **Priorities:** `prioritize` is a pure function of the finding's signals. Those are severity and CVSS; KEV and EPSS from `vuln_intel`, which `CopyFrom` loads from the feeds; exposure from `vuln_links` (running, published ports); and the policy's server criticality. `reprioritize` stores the score, bucket, rationale and automatic due date after scans, feed updates and policy changes.
+- **Exceptions:** `applyExceptions` links findings to approved acceptances and suppressions whose snapshot still matches, records the changes as events, and expires exceptions. It runs after the same events and in the watcher.
+- **Gates:** `GateCompose`, `GateImage` and `GateBuild` are hooks of the stacks, containers and builds modules (Compose's new `pull` and `images` actions provide a deployment's images). They make and scan SBOMs, prioritize as running on the target, apply gate exceptions, and record `vuln_gate_decisions` and audit rows.
+- **Plans:** `generatePlan` groups open findings by SBOM into steps, looking up newer scanned images of the same repository and saved builds.
+
 ## Backup policies
 
 `internal/modules/backuppolicies` stores repositories and policies, with passwords, backend credentials and variables sealed in the vault. A policy with a schedule owns a Procedure (one `backup.run` step) and a Schedule, kept in step in the same transaction as the policy, so runs use the existing scheduler, missed-run policy and occurrence history. A `backup.run` execution builds an `agentprotocol.Backup` task with the repositories' secrets and sends it through `agents.Module.Backup`. Backup tasks may run 24 hours instead of 2. The agent (`internal/agent/backup.go`, enabled by `-backups`) works in five steps:

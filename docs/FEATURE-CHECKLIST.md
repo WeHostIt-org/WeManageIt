@@ -4,6 +4,17 @@ Completed module checklists appear first. The remaining-features sections contai
 
 Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), [Host management](HOSTS.md), and [Monitoring](MONITORING.md). Git history retains the original comprehensive checklist.
 
+## CVE prioritization and governance — implementation complete
+
+Implemented on 2026-10-10. See [VULNERABILITIES.md](VULNERABILITIES.md#prioritization). Findings have transparent priorities from CVSS, CISA KEV, FIRST EPSS, fix availability, exposure and server criticality. They have owners, due dates and workflow states, and risk acceptances, suppressions and gate exceptions with approval and automatic re-evaluation. Deployment and build gates and reviewed remediation plans complete it. Live acceptance is tracked by CVE-LIVE.
+
+- [x] WMI-1115 — Prioritize findings using severity/CVSS, known exploitation, EPSS where available, fix availability, workload exposure and asset criticality, with transparent source timestamps and rationale.
+- [x] WMI-1116 — Provide a vulnerability dashboard with search/filtering by CVE, package, image digest, host, owner, severity, status and overdue remediation; track coverage separately from finding counts.
+- [x] WMI-1117 — Assign owners, due dates and states for investigation, fix pending, mitigated, accepted risk and verified closure; retain activity history and evidence.
+- [x] WMI-1118 — Manage scoped, expiring risk acceptances and suppressions with justification, approver and automatic reevaluation when versions/advisories change.
+- [x] WMI-1119 — Enforce configurable scan/approval gates for builds and deployments, including explicit handling of stale/failed/unsupported scans and audited exceptions; reuse granular RBAC and deployment-governance controls.
+- [x] WMI-1120 — Generate a reviewed remediation plan linking each finding to available package upgrades, fixed image digests, rebuilds, configuration mitigations or a documented no-fix condition.
+
 ## CVE discovery and evidence — implementation complete
 
 Implemented on 2026-10-09. See [VULNERABILITIES.md](VULNERABILITIES.md). **Vulnerabilities** keeps CycloneDX SBOMs of every image (by image ID and platform) and of agent servers' packages, and matches them with Trivy through a versioned adapter. Each finding is kept with its aliases, evidence, history, uncertainty and disputes. Missing, stale and unsupported advisory data is shown distinctly from zero findings. Live acceptance is tracked by CVE-LIVE.
@@ -1428,15 +1439,6 @@ Use existing alert-channel items WMI-0213–0217 and WMI-0220–0225, auditing W
 ## CVE discovery, prioritization and mitigation — remaining features
 
 Arkeep's [roadmap](https://github.com/arkeep-io/arkeep/blob/e00713feb7b636f2110282196937b8c835d09670/README.md#roadmap) proposes CVE correlation and AI advice; it does not establish a shipped vulnerability scanner or remediation system. WMI-1109 and WMI-1124 carry that roadmap intent. The other items below are **WMI-extension** requirements for the complete solution requested here. A newer image digest, a successful redeploy, or this repository's CI SAST report is not proof that a managed workload's CVEs are fixed.
-
-### Prioritization and governance
-
-- [ ] WMI-1115 — Prioritize findings using severity/CVSS, known exploitation, EPSS where available, fix availability, workload exposure and asset criticality, with transparent source timestamps and rationale.
-- [ ] WMI-1116 — Provide a vulnerability dashboard with search/filtering by CVE, package, image digest, host, owner, severity, status and overdue remediation; track coverage separately from finding counts.
-- [ ] WMI-1117 — Assign owners, due dates and states for investigation, fix pending, mitigated, accepted risk and verified closure; retain activity history and evidence.
-- [ ] WMI-1118 — Manage scoped, expiring risk acceptances and suppressions with justification, approver and automatic reevaluation when versions/advisories change.
-- [ ] WMI-1119 — Enforce configurable scan/approval gates for builds and deployments, including explicit handling of stale/failed/unsupported scans and audited exceptions; reuse granular RBAC and deployment-governance controls.
-- [ ] WMI-1120 — Generate a reviewed remediation plan linking each finding to available package upgrades, fixed image digests, rebuilds, configuration mitigations or a documented no-fix condition.
 
 ### Remediation, recovery and reporting
 

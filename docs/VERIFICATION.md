@@ -567,3 +567,22 @@ Not verified here: real Docker engines and agents (logs, exec and run options on
   - the server image's Trivy (checked by the image smoke test in CI)
 
   These are tracked as CVE-LIVE.
+
+## Vulnerability prioritization and governance — 2026-10-10
+
+- `internal/modules/vulnerabilities` `TestPrioritize`: scores, buckets, criticality and the rationale with its sources.
+- `internal/modules/stacks` `TestDeployGate`: a gated deployment runs `compose pull --ignore-buildable --policy missing` and `compose config --images`, then `up` only when the gate passes; other actions are not gated.
+- `internal/server` `TestVulnerabilityGovernance`, against a TLS Docker fixture and test KEV and EPSS feeds:
+  - priorities from KEV, EPSS, exposure and criticality
+  - coverage, the workflow rules (verified needs resolution, mitigated needs a note, accepted needs an exception), owners and due dates, and overdue findings
+  - acceptances and suppressions with a second approver, re-evaluation when severity rises, expiry and revocation
+  - image, Compose and build gates with a gate exception and recorded decisions
+  - remediation plans (fixed image, mitigated, no fix) and review
+  - offline feed uploads
+- `node tests/vulnerabilities.mjs`: priorities, filters, workflow and exception requests, approval, plans, coverage, gate decisions and the policy.
+- Not verified here:
+  - the real CISA and EPSS feeds in CI (the formats were checked against the live feeds on 2026-10-10)
+  - Compose pull and image listing on real engines and agents
+  - gates on real deployments
+
+  These are tracked as CVE-LIVE.

@@ -3,6 +3,7 @@ package vulnerabilities
 import (
 	"context"
 	"errors"
+	"io"
 	"log"
 	"slices"
 	"strings"
@@ -96,6 +97,22 @@ func (m *Module) Check(ctx context.Context) error {
 				return err
 			}
 		}
+	}
+	if s.AutoRefresh {
+		var fetched, attempt *time.Time
+		if err = m.DB.QueryRow(ctx, `SELECT kev_fetched,intel_attempt FROM vuln_settings`).Scan(&fetched, &attempt); err != nil {
+			return err
+		}
+		// Exploitation data is published daily.
+		if (fetched == nil || m.now().Sub(*fetched) > 24*time.Hour) && (attempt == nil || m.now().Sub(*attempt) > time.Hour) {
+			if _, err = m.Jobs.Enqueue(ctx, u, "vulnerability.intel", "vulnerability-intel", "Refresh exploitation data", struct{}{}); err != nil && !errors.Is(err, jobs.ErrBusy) {
+				return err
+			}
+		}
+	}
+	// Expired exceptions stop covering their findings.
+	if err = m.applyExceptions(ctx, io.Discard); err != nil {
+		return err
 	}
 	if !s.AutoScan {
 		return nil

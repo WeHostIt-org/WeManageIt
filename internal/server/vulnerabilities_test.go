@@ -180,6 +180,7 @@ type fakeImages struct {
 	mu         sync.Mutex
 	containers []map[string]any
 	images     map[string][]string // ID → packages
+	names      map[string]string   // ID → tag, when not derived from the ID
 	exports    map[string]int
 }
 
@@ -200,12 +201,26 @@ func (d *fakeImages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(list)
 	case strings.HasPrefix(p, "/images/") && strings.HasSuffix(p, "/json"):
 		id := strings.TrimSuffix(strings.TrimPrefix(p, "/images/"), "/json")
+		// Docker also finds images by tag.
+		for known := range d.images {
+			tag := "ghcr.io/team/" + known[7:15] + ":1"
+			if d.names[known] != "" {
+				tag = d.names[known]
+			}
+			if tag == id {
+				id = known
+			}
+		}
 		if d.images[id] == nil {
 			w.WriteHeader(404)
 			json.NewEncoder(w).Encode(map[string]string{"message": "No such image"})
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]any{"Id": id, "RepoTags": []string{"ghcr.io/team/" + id[7:15] + ":1"}, "RepoDigests": []string{"ghcr.io/team/" + id[7:15] + "@sha256:" + strings.Repeat("d", 64)}, "Os": "linux", "Architecture": "amd64"})
+		tag := "ghcr.io/team/" + id[7:15] + ":1"
+		if d.names[id] != "" {
+			tag = d.names[id]
+		}
+		json.NewEncoder(w).Encode(map[string]any{"Id": id, "RepoTags": []string{tag}, "RepoDigests": []string{tag[:strings.LastIndex(tag, ":")] + "@sha256:" + strings.Repeat("d", 64)}, "Os": "linux", "Architecture": "amd64"})
 	case strings.HasPrefix(p, "/images/") && strings.HasSuffix(p, "/get"):
 		id := strings.TrimSuffix(strings.TrimPrefix(p, "/images/"), "/get")
 		d.exports[id]++

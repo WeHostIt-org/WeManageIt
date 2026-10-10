@@ -96,6 +96,116 @@ Results are only as good as what the scanner can read and how current its data i
 | **End of support** | The operating system no longer gets advisories from its distribution; findings can be missing. |
 | **Error** | The scan failed; the reason is shown and the execution fails. |
 
+## Prioritization
+
+Every unresolved finding has a priority from 0 to 100 and a bucket:
+
+| Bucket | Score | |
+|---|---|---|
+| P1 | 70 or more | Also any known exploited vulnerability that is in use |
+| P2 | 50–69 | |
+| P3 | 30–49 | |
+| P4 | below 30 | |
+
+The finding shows how it got there: each factor, its points, where the information came from and when. The score adds up:
+
+| Factor | Points | Source |
+|---|---|---|
+| Severity | 40% of the CVSS base score ×10, or of the severity when there is no score | The scanner and its advisory database |
+| Known exploitation | +30 | The CISA Known Exploited Vulnerabilities (KEV) catalog, with the date listed, CISA's due date and ransomware use |
+| Exploit likelihood | up to +20 (the EPSS probability ×20) | FIRST EPSS, with its score date and percentile |
+| Exposure | +10 if running and publishing ports, +5 if running or on a server's own packages, 0 if present but stopped, −10 if nothing uses it | The last scan |
+| Fix | +5 when a fixed version exists | The advisory |
+| Asset criticality | ×0.8 (low), ×1 (medium), ×1.15 (high), ×1.3 (critical) | The policy, per server; the most critical server using it counts |
+
+KEV and EPSS are downloaded daily when automatic downloads are on. Offline installations upload CISA's JSON catalog and the EPSS CSV under **Policy → Exploitation data**. Until they are loaded, priorities use severity, exposure and criticality only, and the page says so.
+
+## Dashboard and coverage
+
+- **Summary:** open findings per priority, open known exploited ones, overdue ones, uncertain and risk accepted.
+- **Filters:**
+  - state: open, overdue, uncertain, risk accepted, suppressed, disputed, resolved or all
+  - priority, severity, server, owner (including mine and unassigned) and workflow
+  - fix available and known exploited
+  - a search over CVEs, aliases, packages, images and image digests
+- **Coverage** is shown apart from finding counts. It lists every Docker server with:
+  - when it was last scanned, or that it never was
+  - how many of its images have SBOMs
+  - whether its own packages are covered
+  - its gaps: images not scanned, unsupported SBOMs and stale data
+
+A server without findings is only clean if it was scanned.
+
+## Workflow
+
+Operators and administrators work on findings:
+
+| State | |
+|---|---|
+| New | Not looked at yet |
+| Investigating | Being looked at; a verified finding that reappears goes back here |
+| Fix pending | A fix is planned |
+| Mitigated | Mitigated by configuration; describe the mitigation in the note |
+| Risk accepted | Only through an approved risk acceptance |
+| Verified | Closed, only once a scan no longer reports the finding |
+
+Each finding can have an **owner** and a **due date**. The due date is the first sighting plus the policy's days for its priority (default P1 7, P2 30, P3 90, P4 180), and it follows priority changes until someone sets one. **Due date from policy** returns to it. A finding is **overdue** when it is past its due date and still open, not mitigated or verified. Every change is in the finding's history with who made it, and audited.
+
+## Exceptions
+
+| Kind | Effect |
+|---|---|
+| **Risk acceptance** | The finding is accepted and leaves the open counts and gates |
+| **Suppression** | The finding does not apply (such as a false positive) and leaves the open counts and gates |
+| **Gate exception** | Deployments of one image, or to one server, pass the gate |
+
+An exception:
+
+- names an advisory, and optionally a package
+- is scoped to everywhere, a server or an image/SBOM
+- has a justification and an expiry, at most a year away
+
+Operators and administrators ask for exceptions; administrators approve or reject them. With *Exceptions need an approver other than the requester*, nobody approves their own.
+
+An approved acceptance or suppression records what it was approved for: the matching findings' installed versions, fixed versions, highest severity, and whether any was known exploited. It is **re-evaluated** after every scan, exploitation data update and exception change. A finding stops being covered when any of these happen:
+
+- another version is installed
+- the advisory gives another fixed version
+- the severity rises
+- it becomes known exploited
+
+The finding then goes back to investigating, with the reason in its history, and the exception is marked *Needs review*. Expired and revoked exceptions stop covering findings in the same way. Exceptions are audited.
+
+## Gates
+
+Gates check images against the policy:
+
+| Gate | When |
+|---|---|
+| **Deployments** | Before Compose stacks and Git deployments deploy (Compose pulls missing images and lists the project's images first, then they are scanned), and before containers are created, including imports |
+| **Builds** | After a build, for the images it produced |
+
+Each gate is off, warn or block. An image fails when it has an open finding (not excepted, disputed or resolved) at or above the gate's priority, with exposure counted as running on the target server. With *Also block anything known to be exploited*, a KEV finding fails it too. Images whose scan is stale, unsupported or not possible each allow, warn or block. Not possible covers images that are not on the server yet, such as ones Compose would build, and images that could not be scanned.
+
+- *Warn* reports in the execution output and continues.
+- *Block* fails the execution before anything changes. Approved gate exceptions let it through, and the exception is named in the output.
+- A build that pushed its images has already published them, so a blocked build fails, and the deployment gate stops deployments of those images.
+
+Every decision is recorded with its reasons and exceptions under **Gate**, and audited. Agents older than this version cannot run Compose's pull and image listing; with *Images not scanned* set to block, their Compose deployments are blocked until they are upgraded.
+
+## Remediation plans
+
+**Remediation → Generate plan** turns the open findings of a server and priorities into steps. Each step lists the findings it fixes. A plan starts as a draft, and an administrator marks it reviewed, with a note.
+
+| Step | When |
+|---|---|
+| Upgrade packages | A server's own packages have fixed versions; the step suggests the package manager command (apt, apk, dnf or zypper) |
+| Deploy the fixed image | A newer, scanned image of the same repository no longer has these findings |
+| Run the build again | A saved image build produces the repository |
+| Rebuild the image | Otherwise, with the packages and fixed versions to pick up |
+| Mitigated | Findings marked mitigated, with their notes |
+| No fix available | No fixed version exists: the documented condition (affected, will not fix, fix deferred, end of life), to mitigate or accept |
+
 ## Advisory data
 
 Trivy's database lives in `DATA_DIR/vulnerabilities/trivy` on Core. It is about 1.5 GB, so leave space for it and a second copy while it updates.
@@ -145,10 +255,9 @@ See [API.md](API.md#vulnerabilities). Findings, SBOMs and downloads are availabl
 
 These are tracked in the feature checklist:
 
-- prioritization (exploitability, exposure and EPSS)
-- remediation and verification
+- automated remediation (upgrades, rebuilds, rollouts) and its verification evidence
 - VEX statements
-- notifications for new findings
+- notifications for new and overdue findings
 - reports
 
 Live acceptance on real hosts and images is tracked as CVE-LIVE.
@@ -171,4 +280,12 @@ Live acceptance on real hosts and images is tracked as CVE-LIVE.
   - scans that resolve nothing when unsupported, and stale data
   - disputes, filters, SBOM import and download, the offline upload, settings, the watcher and Procedures
   - access by role
+- `internal/modules/vulnerabilities` `TestPrioritize` checks the score, buckets and rationale.
+- `internal/modules/stacks` `TestDeployGate` checks that deployments run Compose pull and image listing, then deploy only when the gate passes.
+- `internal/server` `TestVulnerabilityGovernance` covers:
+  - KEV and EPSS feeds, downloaded and uploaded, and priorities with their rationale, criticality and exposure
+  - coverage, workflow rules, owners and due dates
+  - exceptions: approval by a second person, re-evaluation when the severity rises, expiry and revocation
+  - deployment, Compose and build gates with exceptions and recorded decisions
+  - remediation plans with a fixed image, mitigations and no-fix conditions
 - `node tests/vulnerabilities.mjs` drives the page, from a missing scanner to findings, evidence, disputes, SBOMs, advisory data and settings.

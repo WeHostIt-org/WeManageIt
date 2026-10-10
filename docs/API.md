@@ -84,7 +84,16 @@ Administrator routes under `/api/backups`: list snapshots, retention and backup 
 
 ## Vulnerabilities
 
-`GET /api/vulnerabilities` (everyone) returns open counts, the scanner and its advisory database, settings and SBOMs. `GET …/findings` filters findings by `state`, `severity`, `environment`, `artifact`, `fixable` and `q`, and `GET …/findings/{id}` adds evidence and history. `GET …/artifacts/{id}` and `…/artifacts/{id}/sbom?format=cyclonedx|spdx` read and download SBOMs. Administrators scan servers (`POST …/scan`, 202 Job), refresh the database (`POST …/refresh`), upload an offline copy (`POST …/database` with the `db.tar.gz` as the body), import SBOMs (`POST …/sboms`), dispute findings (`PUT …/findings/{id}/dispute`), delete SBOMs and save settings. The Procedure step is `vulnerability.scan` with environment targets. See [VULNERABILITIES.md](VULNERABILITIES.md).
+`GET /api/vulnerabilities` (everyone) returns open counts, the scanner and its advisory database, settings and SBOMs. `GET …/findings` filters findings by `state`, `severity`, `environment`, `artifact`, `fixable` and `q`, and `GET …/findings/{id}` adds evidence and history. `GET …/artifacts/{id}` and `…/artifacts/{id}/sbom?format=cyclonedx|spdx` read and download SBOMs. Administrators scan servers (`POST …/scan`, 202 Job), refresh the database (`POST …/refresh`), upload an offline copy (`POST …/database` with the `db.tar.gz` as the body), import SBOMs (`POST …/sboms`), dispute findings (`PUT …/findings/{id}/dispute`), delete SBOMs and save settings. The Procedure step is `vulnerability.scan` with environment targets. Governance:
+
+- `GET`/`PUT …/policy` reads and saves criticality, remediation targets, feeds and gates.
+- `POST …/intel/refresh` (202 Job) downloads KEV and EPSS; `POST …/intel?feed=kev|epss` uploads them.
+- `PUT …/findings/{id}/workflow` sets the state, owner and due date (operators).
+- `…/exceptions` lists, requests (operators), decides (`PUT …/{id}/decision`) and revokes exceptions.
+- `GET …/gate` lists gate decisions.
+- `…/plans` generates (operators), reads, reviews and deletes remediation plans.
+
+Findings also filter by `priority`, `workflow`, `owner` (an ID, `me` or `none`) and `kev`, with the states `overdue`, `accepted` and `suppressed`. See [VULNERABILITIES.md](VULNERABILITIES.md).
 
 ## Backup policies
 

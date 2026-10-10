@@ -1,12 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import {
-  Download,
-  FileUp,
-  RefreshCw,
-  ScanSearch,
-  ShieldAlert,
-  Trash2,
-} from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { ScanSearch, ShieldAlert } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
 import {
   Badge,
@@ -17,201 +10,69 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
-
-type DB = {
-  version: string;
-  updatedAt: string | null;
-  nextUpdate: string | null;
-  downloadedAt: string | null;
-  source: string;
-};
-type Resource = {
-  environmentId: string;
-  environment: string;
-  kind: "container" | "image" | "host";
-  name: string;
-  reference: string;
-};
-type Scan = {
-  id: string;
-  jobId: string;
-  scannerVersion: string;
-  db: DB | null;
-  status: string;
-  error: string;
-  findings: number;
-  new: number;
-  resolved: number;
-  at: string;
-};
-type Artifact = {
-  id: string;
-  kind: "image" | "host" | "sbom";
-  identity: string;
-  platform: string;
-  name: string;
-  digests: string[];
-  format: string;
-  generator: string;
-  components: number;
-  os: string;
-  coverage: string;
-  notes: string[];
-  ecosystems: string[];
-  lastScan: Scan | null;
-  open: Record<string, number>;
-  resources: Resource[];
-};
-type Settings = {
-  autoScan: boolean;
-  scope: "containers" | "images";
-  maxAgeHours: number;
-  autoRefresh: boolean;
-  dbRepository: string;
-  version: number;
-};
-type Overview = {
-  settings: Settings;
-  database: {
-    scanner: string;
-    adapter: string;
-    installed: boolean;
-    version: string;
-    error?: string;
-    db: DB | null;
-    stale: boolean;
-    origin: string;
-    refreshedAt: string | null;
-    refreshError?: string;
-  };
-  open: Record<string, number>;
-  uncertain: number;
-  disputed: number;
-  artifacts: Artifact[];
-};
-type Finding = {
-  id: string;
-  advisory: string;
-  aliases: string[];
-  package: string;
-  ecosystem: string;
-  purl: string;
-  installed: string;
-  fixed: string;
-  status: string;
-  severity: string;
-  score: number;
-  title: string;
-  url: string;
-  source: string;
-  sourceUrl: string;
-  scanners: string[];
-  uncertain: string;
-  disputed: boolean;
-  disputeNote: string;
-  firstSeen: string;
-  lastSeen: string;
-  resolvedAt: string | null;
-  artifact: {
-    id: string;
-    kind: string;
-    name: string;
-    platform: string;
-    os: string;
-  };
-  resources: Resource[];
-};
-type FindingDetail = Finding & {
-  evidence: Record<
-    string,
-    {
-      version: string;
-      adapter: string;
-      db: DB | null;
-      status: string;
-      fixed: string;
-      severity: string;
-      source: string;
-      seenAt: string;
-    }
-  >;
-  events: { at: string; kind: string; detail: string; actor: string }[];
-};
-
-const severities = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"];
-const severityTone: Record<string, string> = {
-  CRITICAL: "bad",
-  HIGH: "bad",
-  MEDIUM: "warn",
-  LOW: "neutral",
-  UNKNOWN: "neutral",
-};
-const coverage: Record<string, [string, string]> = {
-  supported: ["Checked", "good"],
-  eosl: ["End of support", "warn"],
-  unsupported: ["Not checked", "warn"],
-  pending: ["Not scanned yet", "neutral"],
-};
-const scanStatus: Record<string, [string, string]> = {
-  supported: ["Scanned", "good"],
-  eosl: ["Scanned · end of support", "warn"],
-  unsupported: ["Unsupported", "warn"],
-  stale: ["Stale advisory data", "warn"],
-  error: ["Error", "bad"],
-};
-const kinds = { image: "Image", host: "Server", sbom: "Imported" };
-const date = (s: string | null | undefined) =>
-  s ? new Date(s).toLocaleString() : "—";
-const short = (id: string) => id.replace(/^sha256:/, "").slice(0, 12);
-
-function Resources({ items }: { items: Resource[] }) {
-  if (!items.length) return <small className="muted">Not in use</small>;
-  return (
-    <>
-      {items.slice(0, 3).map((r) => (
-        <small key={r.environmentId + r.kind + r.name}>
-          {r.environment} · {r.kind === "host" ? "server packages" : r.name}
-        </small>
-      ))}
-      {items.length > 3 && (
-        <small className="muted">and {items.length - 3} more</small>
-      )}
-    </>
-  );
-}
-
-function Counts({ open }: { open: Record<string, number> }) {
-  const shown = severities.filter((s) => open[s]);
-  if (!shown.length) return <Badge tone="good">None open</Badge>;
-  return (
-    <span className="severity-counts">
-      {shown.map((s) => (
-        <Badge key={s} tone={severityTone[s]}>
-          {open[s]} {s.toLowerCase()}
-        </Badge>
-      ))}
-    </span>
-  );
-}
+import { AdvisoryData, Artifacts } from "./Inventory";
+import {
+  CoverageTab,
+  ExceptionForm,
+  Exceptions,
+  GateTab,
+  Plans,
+  PolicyTab,
+} from "./Governance";
+import {
+  PriorityBadge,
+  Resources,
+  bucketTone,
+  buckets,
+  date,
+  day,
+  kinds,
+  severities,
+  severityTone,
+  workflows,
+  type Finding,
+  type FindingDetail,
+  type Overview,
+  type Person,
+} from "./shared";
 
 function FindingDialog({
   id,
-  admin,
+  role,
+  people,
+  data,
+  environments,
   onClose,
   onChanged,
 }: {
   id: string;
-  admin: boolean;
+  role: string;
+  people: Person[];
+  data: Overview;
+  environments: Environment[];
   onClose: () => void;
   onChanged: () => void;
 }) {
   const [f, setF] = useState<FindingDetail | null>(null),
     [note, setNote] = useState(""),
+    [state, setState] = useState(""),
+    [owner, setOwner] = useState(""),
+    [due, setDue] = useState(""),
+    [workNote, setWorkNote] = useState(""),
+    [asking, setAsking] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const admin = role === "admin";
+  const operator = role === "admin" || role === "operator";
   async function load() {
     try {
-      setF(await api<FindingDetail>(`/vulnerabilities/findings/${id}`));
+      const detail = await api<FindingDetail>(
+        `/vulnerabilities/findings/${id}`,
+      );
+      setF(detail);
+      setState(detail.workflow);
+      setOwner(detail.owner.id);
+      setDue(detail.dueAt ? detail.dueAt.slice(0, 10) : "");
     } catch (e) {
       setError(message(e));
     }
@@ -219,6 +80,20 @@ function FindingDialog({
   useEffect(() => {
     void load();
   }, [id]);
+  async function save(body: unknown) {
+    setBusy(true);
+    try {
+      await api(`/vulnerabilities/findings/${id}/workflow`, "PUT", body);
+      setWorkNote("");
+      await load();
+      onChanged();
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function dispute(disputed: boolean) {
     setBusy(true);
     try {
@@ -236,16 +111,31 @@ function FindingDialog({
       setBusy(false);
     }
   }
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!f) return;
+    const body: Record<string, unknown> = {
+      state,
+      ownerId: owner,
+      note: workNote,
+    };
+    const current = f.dueAt ? f.dueAt.slice(0, 10) : "";
+    if (due && due !== current)
+      body.dueAt = new Date(due + "T23:59:00").toISOString();
+    void save(body);
+  }
   return (
     <Modal title={f ? f.advisory : "Finding"} onClose={onClose} wide>
       <ErrorBox error={error} />
       {f && (
         <div className="finding-detail">
           <p>
+            <PriorityBadge f={f} />{" "}
             <Badge tone={severityTone[f.severity]}>{f.severity}</Badge>{" "}
             {f.score > 0 && <span className="muted">CVSS {f.score}</span>}{" "}
             {f.resolvedAt && <Badge tone="good">Resolved</Badge>}{" "}
-            {f.disputed && <Badge>Disputed</Badge>}
+            {f.disputed && <Badge>Disputed</Badge>}{" "}
+            {f.overdue && <Badge tone="bad">Overdue</Badge>}
           </p>
           {f.title && <p>{f.title}</p>}
           {f.aliases.length > 0 && (
@@ -263,6 +153,39 @@ function FindingDialog({
               <strong>Disputed:</strong> {f.disputeNote}
             </div>
           )}
+          {f.exception && (
+            <div className="notice" role="note">
+              <strong>
+                {f.exception.kind === "accept" ? "Risk accepted" : "Suppressed"}
+              </strong>{" "}
+              by {f.exception.approvedBy} until {day(f.exception.expiresAt)}:{" "}
+              {f.exception.justification}
+            </div>
+          )}
+          <h4>
+            Priority {f.bucket}{" "}
+            <span className="muted">({f.priority} of 100)</span>
+          </h4>
+          <table className="rationale" aria-label="Priority rationale">
+            <tbody>
+              {f.rationale.map((r, i) => (
+                <tr key={i}>
+                  <th>{r.factor}</th>
+                  <td>
+                    {r.detail}
+                    <small className="muted">
+                      {r.source}
+                      {r.asOf && ` · ${day(r.asOf)}`}
+                    </small>
+                  </td>
+                  <td className="mono">
+                    {r.points > 0 ? "+" : ""}
+                    {r.points}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
           <dl className="finding-facts">
             <dt>Package</dt>
             <dd>
@@ -312,7 +235,115 @@ function FindingDialog({
             <dd>
               First {date(f.firstSeen)} · last {date(f.lastSeen)}
             </dd>
+            <dt>Workflow</dt>
+            <dd>
+              {workflows[f.workflow]}
+              {f.owner.username && ` · ${f.owner.username}`} · due{" "}
+              {day(f.dueAt)}
+              {f.workflowNote && (
+                <small className="muted">{f.workflowNote}</small>
+              )}
+            </dd>
           </dl>
+          {operator && (
+            <form
+              className="workflow-form"
+              onSubmit={submit}
+              aria-label="Workflow"
+            >
+              <div className="form-grid">
+                <Field label="State">
+                  <select
+                    value={state}
+                    onChange={(e) => setState(e.target.value)}
+                  >
+                    {Object.entries(workflows)
+                      .filter(
+                        ([s]) => s !== "accepted" || f.workflow === "accepted",
+                      )
+                      .map(([s, label]) => (
+                        <option
+                          key={s}
+                          value={s}
+                          disabled={s === "verified" && !f.resolvedAt}
+                        >
+                          {label}
+                          {s === "verified" && !f.resolvedAt
+                            ? " (after a scan no longer reports it)"
+                            : ""}
+                        </option>
+                      ))}
+                  </select>
+                </Field>
+                <Field label="Owner">
+                  <select
+                    value={owner}
+                    onChange={(e) => setOwner(e.target.value)}
+                  >
+                    <option value="">Nobody</option>
+                    {people.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.username}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Due">
+                  <input
+                    type="date"
+                    value={due}
+                    onChange={(e) => setDue(e.target.value)}
+                  />
+                </Field>
+              </div>
+              <Field
+                label="Note"
+                hint="Required for mitigated: describe the mitigation."
+              >
+                <input
+                  value={workNote}
+                  onChange={(e) => setWorkNote(e.target.value)}
+                />
+              </Field>
+              <div className="form-actions">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void save({ resetDue: true })}
+                >
+                  Due date from policy
+                </button>
+                {!f.exception && (
+                  <button type="button" onClick={() => setAsking(true)}>
+                    Ask for an exception
+                  </button>
+                )}
+                <button className="primary" disabled={busy}>
+                  Save workflow
+                </button>
+              </div>
+            </form>
+          )}
+          {asking && (
+            <ExceptionForm
+              preset={{
+                kind: "accept",
+                advisory: f.advisory,
+                package: f.package,
+                scope: "artifact",
+                scopeId: f.artifact.id,
+              }}
+              environments={environments}
+              artifacts={data.artifacts}
+              onCancel={() => setAsking(false)}
+              onDone={() => {
+                setAsking(false);
+                onChanged();
+                setError("");
+                void load();
+              }}
+            />
+          )}
           <h4>Evidence</h4>
           <ul className="plain-list" aria-label="Evidence">
             {Object.entries(f.evidence).map(([scanner, e]) => (
@@ -372,18 +403,26 @@ function FindingDialog({
 }
 
 function Findings({
-  admin,
+  role,
+  data,
   environments,
   version,
+  onChanged,
 }: {
-  admin: boolean;
+  role: string;
+  data: Overview;
   environments: Environment[];
   version: number;
+  onChanged: () => void;
 }) {
   const [state, setState] = useState("open"),
+    [priority, setPriority] = useState(""),
     [severity, setSeverity] = useState(""),
     [environment, setEnvironment] = useState(""),
+    [owner, setOwner] = useState(""),
+    [workflow, setWorkflow] = useState(""),
     [fixable, setFixable] = useState(false),
+    [kev, setKev] = useState(false),
     [query, setQuery] = useState(""),
     [items, setItems] = useState<Finding[] | null>(null),
     [total, setTotal] = useState(0),
@@ -391,9 +430,13 @@ function Findings({
     [error, setError] = useState("");
   async function load(offset = 0) {
     const params = new URLSearchParams({ state, offset: String(offset) });
+    if (priority) params.set("priority", priority);
     if (severity) params.set("severity", severity);
     if (environment) params.set("environment", environment);
+    if (owner) params.set("owner", owner);
+    if (workflow) params.set("workflow", workflow);
     if (fixable) params.set("fixable", "true");
+    if (kev) params.set("kev", "true");
     if (query.trim()) params.set("q", query.trim());
     try {
       const page = await api<{ items: Finding[]; total: number }>(
@@ -409,7 +452,18 @@ function Findings({
   useEffect(() => {
     const t = setTimeout(() => void load(), 200);
     return () => clearTimeout(t);
-  }, [state, severity, environment, fixable, query, version]);
+  }, [
+    state,
+    priority,
+    severity,
+    environment,
+    owner,
+    workflow,
+    fixable,
+    kev,
+    query,
+    version,
+  ]);
   return (
     <>
       <div className="toolbar findings-toolbar">
@@ -419,10 +473,25 @@ function Findings({
           onChange={(e) => setState(e.target.value)}
         >
           <option value="open">Open</option>
+          <option value="overdue">Overdue</option>
           <option value="uncertain">Uncertain</option>
+          <option value="accepted">Risk accepted</option>
+          <option value="suppressed">Suppressed</option>
           <option value="disputed">Disputed</option>
           <option value="resolved">Resolved</option>
           <option value="all">All</option>
+        </select>
+        <select
+          aria-label="Priority"
+          value={priority}
+          onChange={(e) => setPriority(e.target.value)}
+        >
+          <option value="">Any priority</option>
+          {buckets.map((b) => (
+            <option key={b} value={b}>
+              {b}
+            </option>
+          ))}
         </select>
         <select
           aria-label="Severity"
@@ -450,9 +519,35 @@ function Findings({
               </option>
             ))}
         </select>
+        <select
+          aria-label="Owner"
+          value={owner}
+          onChange={(e) => setOwner(e.target.value)}
+        >
+          <option value="">Any owner</option>
+          <option value="me">Mine</option>
+          <option value="none">Unassigned</option>
+          {data.people.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.username}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Workflow"
+          value={workflow}
+          onChange={(e) => setWorkflow(e.target.value)}
+        >
+          <option value="">Any workflow</option>
+          {Object.entries(workflows).map(([s, label]) => (
+            <option key={s} value={s}>
+              {label}
+            </option>
+          ))}
+        </select>
         <input
           aria-label="Search findings"
-          placeholder="CVE, package or image"
+          placeholder="CVE, package, image or digest"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -463,6 +558,14 @@ function Findings({
             onChange={(e) => setFixable(e.target.checked)}
           />
           Fix available
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={kev}
+            onChange={(e) => setKev(e.target.checked)}
+          />
+          Known exploited
         </label>
       </div>
       <ErrorBox error={error} />
@@ -479,16 +582,31 @@ function Findings({
             <table aria-label="Findings">
               <thead>
                 <tr>
+                  <th>PRIORITY</th>
                   <th>ADVISORY</th>
                   <th>PACKAGE</th>
-                  <th>SEVERITY</th>
                   <th>AFFECTED</th>
-                  <th>STATE</th>
+                  <th>WORKFLOW</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((f) => (
                   <tr key={f.id}>
+                    <td>
+                      <PriorityBadge f={f} />
+                      <small
+                        title={f.rationale
+                          .map((r) => `${r.factor}: ${r.detail}`)
+                          .join("\n")}
+                      >
+                        {f.priority} ·{" "}
+                        <span className={"sev " + severityTone[f.severity]}>
+                          {f.severity.toLowerCase()}
+                        </span>
+                        {f.epss != null &&
+                          ` · EPSS ${(f.epss * 100).toFixed(0)}%`}
+                      </small>
+                    </td>
                     <td>
                       <button
                         className="link-button mono"
@@ -514,30 +632,33 @@ function Findings({
                       </small>
                     </td>
                     <td>
-                      <Badge tone={severityTone[f.severity]}>
-                        {f.severity}
-                      </Badge>
-                      {f.score > 0 && <small>{f.score}</small>}
-                    </td>
-                    <td>
                       <strong>{f.artifact.name}</strong>
                       <Resources items={f.resources} />
                     </td>
                     <td>
                       {f.resolvedAt ? (
                         <Badge tone="good">Resolved</Badge>
+                      ) : f.exception ? (
+                        <Badge>
+                          {f.exception.kind === "accept"
+                            ? "Risk accepted"
+                            : "Suppressed"}
+                        </Badge>
                       ) : f.disputed ? (
                         <Badge>Disputed</Badge>
                       ) : (
-                        <Badge tone="warn">Open</Badge>
+                        <Badge tone={f.workflow === "new" ? "warn" : "neutral"}>
+                          {workflows[f.workflow]}
+                        </Badge>
                       )}
+                      {f.overdue && <Badge tone="bad">Overdue</Badge>}
                       {f.uncertain && (
                         <span title={f.uncertain}>
                           <Badge tone="warn">Uncertain</Badge>
                         </span>
                       )}
                       <small>
-                        Since {new Date(f.firstSeen).toLocaleDateString()}
+                        {f.owner.username || "Unassigned"} · due {day(f.dueAt)}
                       </small>
                     </td>
                   </tr>
@@ -558,467 +679,44 @@ function Findings({
       {open && (
         <FindingDialog
           id={open}
-          admin={admin}
+          role={role}
+          people={data.people}
+          data={data}
+          environments={environments}
           onClose={() => setOpen("")}
-          onChanged={() => void load()}
+          onChanged={() => {
+            void load();
+            onChanged();
+          }}
         />
       )}
     </>
   );
 }
 
-function Artifacts({
-  data,
-  admin,
-  onJob,
-  onChanged,
-}: {
-  data: Overview;
-  admin: boolean;
-  onJob: (id: string) => void;
-  onChanged: () => void;
-}) {
-  const [importing, setImporting] = useState(false),
-    [name, setName] = useState(""),
-    [content, setContent] = useState(""),
-    [remove, setRemove] = useState<Artifact | null>(null),
-    [error, setError] = useState("");
-  async function upload(e: FormEvent) {
-    e.preventDefault();
-    try {
-      const job = await api<Job>("/vulnerabilities/sboms", "POST", {
-        name,
-        content,
-      });
-      setImporting(false);
-      setName("");
-      setContent("");
-      onJob(job.id);
-    } catch (err) {
-      setError(message(err));
-    }
-  }
-  return (
-    <>
-      <div className="toolbar">
-        <span className="muted">
-          SBOMs are kept once per image ID and platform, and per server, so new
-          advisories are matched without exporting images again.
-        </span>
-        {admin && (
-          <button onClick={() => setImporting(true)}>
-            <FileUp size={17} />
-            Import SBOM
-          </button>
-        )}
-      </div>
-      <ErrorBox error={error} />
-      {data.artifacts.length === 0 ? (
-        <Empty title="No SBOMs yet">
-          Scan a server to make SBOMs of its images and packages, or import one.
-        </Empty>
-      ) : (
-        <div className="table-wrap">
-          <table aria-label="SBOMs">
-            <thead>
-              <tr>
-                <th>SBOM</th>
-                <th>COVERAGE</th>
-                <th>OPEN</th>
-                <th>LAST SCAN</th>
-                <th>USED BY</th>
-                <th>ACTIONS</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.artifacts.map((a) => {
-                const [label, tone] = coverage[a.coverage] ?? [
-                  a.coverage,
-                  "neutral",
-                ];
-                const [scanLabel, scanTone] = a.lastScan
-                  ? (scanStatus[a.lastScan.status] ?? [
-                      a.lastScan.status,
-                      "neutral",
-                    ])
-                  : ["Not scanned", "neutral"];
-                return (
-                  <tr key={a.id}>
-                    <td>
-                      <Badge>{kinds[a.kind]}</Badge> <strong>{a.name}</strong>
-                      <small className="mono">
-                        {a.kind === "image"
-                          ? `${short(a.identity)} · ${a.platform}`
-                          : a.kind === "sbom"
-                            ? short(a.identity)
-                            : "operating system packages"}
-                      </small>
-                      <small>
-                        {a.components} components · {a.format}
-                      </small>
-                    </td>
-                    <td>
-                      <Badge tone={tone}>{label}</Badge>
-                      {a.os && <small>{a.os}</small>}
-                      {a.notes.map((n) => (
-                        <small key={n} className="muted">
-                          {n}
-                        </small>
-                      ))}
-                    </td>
-                    <td>
-                      <Counts open={a.open} />
-                    </td>
-                    <td>
-                      <Badge tone={scanTone}>{scanLabel}</Badge>
-                      {a.lastScan && (
-                        <>
-                          <small>{date(a.lastScan.at)}</small>
-                          {a.lastScan.error && (
-                            <small className="muted">{a.lastScan.error}</small>
-                          )}
-                        </>
-                      )}
-                    </td>
-                    <td>
-                      <Resources items={a.resources} />
-                    </td>
-                    <td>
-                      <div className="button-row">
-                        <a
-                          className="icon-link"
-                          href={`/api/vulnerabilities/artifacts/${a.id}/sbom`}
-                          title={"Download " + a.format}
-                          aria-label={`Download the SBOM of ${a.name}`}
-                        >
-                          <Download size={16} />
-                        </a>
-                        {a.format === "cyclonedx" && (
-                          <a
-                            href={`/api/vulnerabilities/artifacts/${a.id}/sbom?format=spdx`}
-                            aria-label={`Download the SBOM of ${a.name} as SPDX`}
-                          >
-                            SPDX
-                          </a>
-                        )}
-                        {admin && (
-                          <button
-                            className="icon-button destructive"
-                            aria-label={"Delete the SBOM of " + a.name}
-                            title="Delete"
-                            onClick={() => setRemove(a)}
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {importing && (
-        <Modal title="Import SBOM" onClose={() => setImporting(false)} wide>
-          <form onSubmit={upload}>
-            <Field
-              label="Name"
-              hint="Such as the product or appliance it describes."
-            >
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
-            </Field>
-            <Field
-              label="SBOM file"
-              hint="CycloneDX or SPDX JSON, up to 32 MiB."
-            >
-              <input
-                type="file"
-                accept=".json,application/json"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  if (!name) setName(file.name.replace(/\.json$/, ""));
-                  void file.text().then(setContent);
-                }}
-              />
-            </Field>
-            <div className="form-actions">
-              <button type="button" onClick={() => setImporting(false)}>
-                Cancel
-              </button>
-              <button className="primary" disabled={!content || !name}>
-                Import and scan
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
-      {remove && (
-        <Modal title="Delete SBOM?" onClose={() => setRemove(null)}>
-          <p>
-            The SBOM of <strong>{remove.name}</strong> is deleted with its
-            findings and their history. An image or server still in use gets a
-            new SBOM at its next scan.
-          </p>
-          <div className="form-actions">
-            <button onClick={() => setRemove(null)}>Cancel</button>
-            <button
-              className="danger"
-              onClick={() =>
-                void api(`/vulnerabilities/artifacts/${remove.id}`, "DELETE")
-                  .then(() => {
-                    setRemove(null);
-                    onChanged();
-                  })
-                  .catch((e) => setError(message(e)))
-              }
-            >
-              Delete SBOM
-            </button>
-          </div>
-        </Modal>
-      )}
-    </>
-  );
-}
-
-function AdvisoryData({
-  data,
-  admin,
-  onJob,
-  onChanged,
-}: {
-  data: Overview;
-  admin: boolean;
-  onJob: (id: string) => void;
-  onChanged: () => void;
-}) {
-  const file = useRef<HTMLInputElement>(null);
-  const [settings, setSettings] = useState(data.settings),
-    [notice, setNotice] = useState(""),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  const d = data.database;
-  async function run(fn: () => Promise<void>) {
-    setBusy(true);
-    setNotice("");
-    try {
-      await fn();
-      setError("");
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function upload(file: File) {
-    const response = await fetch("/api/vulnerabilities/database", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/gzip", "X-WMI-Request": "1" },
-      body: file,
-    });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.error || "Upload failed");
-    onJob(body.id);
-  }
-  return (
-    <div className="settings-grid">
-      <section className="panel" aria-label="Advisory database">
-        <h3>Advisory database</h3>
-        <ErrorBox error={error} />
-        {notice && (
-          <div className="success" role="status">
-            {notice}
-          </div>
-        )}
-        <dl className="finding-facts">
-          <dt>Scanner</dt>
-          <dd>
-            {d.installed ? `Trivy ${d.version}` : "Not installed"}{" "}
-            <small className="muted">adapter {d.adapter}</small>
-          </dd>
-          <dt>Database</dt>
-          <dd>
-            {d.db ? (
-              <>
-                Updated {date(d.db.updatedAt)}{" "}
-                {d.stale ? (
-                  <Badge tone="warn">Stale</Badge>
-                ) : (
-                  <Badge tone="good">Current</Badge>
-                )}
-                <small>
-                  Next update {date(d.db.nextUpdate)} · on Core since{" "}
-                  {date(d.db.downloadedAt)}
-                </small>
-              </>
-            ) : (
-              <Badge tone="bad">Not downloaded</Badge>
-            )}
-          </dd>
-          <dt>Source</dt>
-          <dd>
-            {d.origin || "—"}
-            {d.db && <small className="muted">{d.db.source}</small>}
-          </dd>
-        </dl>
-        {d.refreshError && (
-          <div className="error" role="alert">
-            The last refresh failed: {d.refreshError}
-          </div>
-        )}
-        {admin && (
-          <div className="button-row">
-            <button
-              disabled={busy}
-              onClick={() =>
-                void run(async () =>
-                  onJob(
-                    (await api<Job>("/vulnerabilities/refresh", "POST")).id,
-                  ),
-                )
-              }
-            >
-              <RefreshCw size={16} />
-              Refresh now
-            </button>
-            <button disabled={busy} onClick={() => file.current?.click()}>
-              <FileUp size={16} />
-              Upload database
-            </button>
-            <input
-              ref={file}
-              type="file"
-              hidden
-              accept=".gz,.tgz,application/gzip"
-              aria-label="Database archive"
-              onChange={(e) => {
-                const chosen = e.target.files?.[0];
-                if (chosen) void run(() => upload(chosen));
-                e.target.value = "";
-              }}
-            />
-          </div>
-        )}
-        <p className="muted">
-          Offline: download <code>db.tar.gz</code> of{" "}
-          <code>ghcr.io/aquasecurity/trivy-db:2</code> elsewhere (with{" "}
-          <code>oras pull</code>) and upload it here.
-        </p>
-      </section>
-      {admin && (
-        <section className="panel">
-          <h3>Settings</h3>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void run(async () => {
-                setSettings(
-                  await api<Settings>(
-                    "/vulnerabilities/settings",
-                    "PUT",
-                    settings,
-                  ),
-                );
-                setNotice("Settings saved.");
-                onChanged();
-              });
-            }}
-          >
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={settings.autoScan}
-                onChange={(e) =>
-                  setSettings({ ...settings, autoScan: e.target.checked })
-                }
-              />
-              Scan servers when their images change (pulls, deployments, builds)
-            </label>
-            <Field label="Scan">
-              <select
-                value={settings.scope}
-                onChange={(e) =>
-                  setSettings({
-                    ...settings,
-                    scope: e.target.value as Settings["scope"],
-                  })
-                }
-              >
-                <option value="containers">Images used by containers</option>
-                <option value="images">Every image on the server</option>
-              </select>
-            </Field>
-            <Field
-              label="Stale after (hours)"
-              hint="Results from an older advisory database are marked stale."
-            >
-              <input
-                type="number"
-                min={1}
-                max={8760}
-                value={settings.maxAgeHours}
-                onChange={(e) =>
-                  setSettings({
-                    ...settings,
-                    maxAgeHours: Number(e.target.value),
-                  })
-                }
-              />
-            </Field>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={settings.autoRefresh}
-                onChange={(e) =>
-                  setSettings({ ...settings, autoRefresh: e.target.checked })
-                }
-              />
-              Download the advisory database when it is due (off for offline
-              installations)
-            </label>
-            <Field
-              label="Database mirror"
-              hint="Optional registry repository, such as registry.example.org/mirror/trivy-db:2."
-            >
-              <input
-                className="mono"
-                value={settings.dbRepository}
-                onChange={(e) =>
-                  setSettings({ ...settings, dbRepository: e.target.value })
-                }
-              />
-            </Field>
-            <div className="form-actions">
-              <button className="primary" disabled={busy}>
-                Save settings
-              </button>
-            </div>
-          </form>
-        </section>
-      )}
-    </div>
-  );
-}
-
-type Tab = "findings" | "sboms" | "database";
+type Tab =
+  | "findings"
+  | "exceptions"
+  | "plans"
+  | "coverage"
+  | "sboms"
+  | "gate"
+  | "policy"
+  | "database";
 
 // Vulnerabilities shows known vulnerabilities in the images servers run and
-// in their packages, with the evidence behind each finding.
+// in their packages, prioritized, with the workflow, exceptions, gates and
+// plans to deal with them.
 export default function Vulnerabilities({
-  admin,
+  role,
+  username,
   environments,
 }: {
-  admin: boolean;
+  role: string;
+  username: string;
   environments: Environment[];
 }) {
+  const admin = role === "admin";
   const [data, setData] = useState<Overview | null>(null),
     [tab, setTab] = useState<Tab>("findings"),
     [job, setJob] = useState(""),
@@ -1056,6 +754,7 @@ export default function Vulnerabilities({
   const d = data?.database;
   const unsupported =
     data?.artifacts.filter((a) => a.coverage === "unsupported").length ?? 0;
+  const unscanned = data?.coverage.filter((c) => !c.scannedAt).length ?? 0;
   return (
     <>
       {job && (
@@ -1070,7 +769,7 @@ export default function Vulnerabilities({
       <SectionTitle
         eyebrow="KNOW YOUR EXPOSURE"
         title="Vulnerabilities"
-        description="Known vulnerabilities in the images your servers run and in their packages, from SBOMs matched against advisory data."
+        description="Known vulnerabilities in the images your servers run and in their packages, prioritized by exploitation, exposure and criticality."
         action={
           admin && (
             <button
@@ -1102,33 +801,62 @@ export default function Vulnerabilities({
           {data?.settings.maxAgeHours} hours: recent advisories are missing.
         </div>
       )}
+      {data && !data.intel.kevVersion && (
+        <div className="notice" role="note">
+          No exploitation data yet: priorities use severity, exposure and
+          criticality only until KEV and EPSS are loaded.
+        </div>
+      )}
       {unsupported > 0 && (
         <div className="notice" role="note">
           {unsupported} SBOM{unsupported === 1 ? " was" : "s were"} not checked:
           the scanner does not support what they contain. See SBOMs.
         </div>
       )}
+      {unscanned > 0 && (
+        <div className="notice" role="note">
+          {unscanned} server{unscanned === 1 ? " has" : "s have"} never been
+          scanned. See Coverage.
+        </div>
+      )}
       {data && (
         <>
           <section className="update-summary" aria-label="Open findings">
-            {severities.slice(0, 4).map((s) => (
-              <div key={s}>
-                <span>{s[0] + s.slice(1).toLowerCase()}</span>
-                <strong>{data.open[s] ?? 0}</strong>
+            {buckets.map((b) => (
+              <div key={b}>
+                <span>
+                  <Badge tone={bucketTone[b]}>{b}</Badge>
+                </span>
+                <strong>{data.buckets[b] ?? 0}</strong>
                 <small>open</small>
               </div>
             ))}
             <div>
-              <span>Needs review</span>
-              <strong>{data.uncertain}</strong>
-              <small>uncertain · {data.disputed} disputed</small>
+              <span>Exploited</span>
+              <strong>{data.exploited}</strong>
+              <small>known exploited, open</small>
+            </div>
+            <div>
+              <span>Overdue</span>
+              <strong>{data.overdue}</strong>
+              <small>
+                {data.uncertain} uncertain · {data.accepted} accepted
+              </small>
             </div>
           </section>
           <div className="host-tabs" role="tablist">
             {(
               [
                 ["findings", "Findings"],
+                [
+                  "exceptions",
+                  `Exceptions${data.pendingExceptions ? ` (${data.pendingExceptions} pending)` : ""}`,
+                ],
+                ["plans", "Remediation"],
+                ["coverage", "Coverage"],
                 ["sboms", `SBOMs (${data.artifacts.length})`],
+                ["gate", "Gate"],
+                ["policy", "Policy"],
                 ["database", "Advisory data"],
               ] as [Tab, string][]
             ).map(([id, label]) => (
@@ -1145,15 +873,40 @@ export default function Vulnerabilities({
           </div>
           {tab === "findings" && (
             <Findings
-              admin={admin}
+              role={role}
+              data={data}
               environments={environments}
               version={version}
+              onChanged={() => void load()}
             />
           )}
+          {tab === "exceptions" && (
+            <Exceptions
+              data={data}
+              role={role}
+              username={username}
+              environments={environments}
+              onChanged={() => void load()}
+            />
+          )}
+          {tab === "plans" && (
+            <Plans data={data} role={role} environments={environments} />
+          )}
+          {tab === "coverage" && <CoverageTab data={data} />}
           {tab === "sboms" && (
             <Artifacts
               data={data}
               admin={admin}
+              onJob={setJob}
+              onChanged={() => void load()}
+            />
+          )}
+          {tab === "gate" && <GateTab data={data} />}
+          {tab === "policy" && (
+            <PolicyTab
+              data={data}
+              admin={admin}
+              environments={environments}
               onJob={setJob}
               onChanged={() => void load()}
             />

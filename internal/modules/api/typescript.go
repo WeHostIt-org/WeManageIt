@@ -40,7 +40,7 @@ func clientRoutes() []clientRoute {
 	for _, r := range catalog {
 		// Downloads and binary uploads are files, not JSON; they are sent with
 		// curl or the CLI's own commands.
-		if r.access == "public" || strings.HasPrefix(r.access, "session") || r.status == 101 || r.output == "File" || r.input == "DatabaseArchive" {
+		if r.access == "public" || strings.HasPrefix(r.access, "session") || r.status == 101 || r.output == "File" || r.input == "DatabaseArchive" || r.input == "IntelFile" {
 			continue
 		}
 		c := clientRoute{name: methodName(r.title), method: r.method, path: r.path, params: []string{}, route: r}

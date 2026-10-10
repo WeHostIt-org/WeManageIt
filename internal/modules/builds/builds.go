@@ -42,6 +42,9 @@ type Module struct {
 	// Command starts docker for builds Core runs (exec.CommandContext when
 	// nil); tests replace it.
 	Command imagebuild.Command
+	// Gate, when set, checks the images a build produced against the
+	// vulnerability policy; a blocked build fails.
+	Gate func(ctx context.Context, env environments.Environment, build string, images []string, out io.Writer) error
 }
 
 // Build is a saved image build.
