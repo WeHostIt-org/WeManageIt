@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"wemanageit/internal/platform"
 )
@@ -16,6 +17,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/jobs/{id}/resolve", m.resolve)
 	mux.HandleFunc("GET /api/jobs/settings", m.settings)
 	mux.HandleFunc("PUT /api/jobs/settings", m.settings)
+	mux.HandleFunc("POST /api/jobs/prune", m.pruneNow)
 }
 func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
@@ -60,8 +62,8 @@ func (m *Module) settings(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &s) {
 		return
 	}
-	if s.Concurrency < 1 || s.Concurrency > 32 || s.TimeoutMinutes < 1 || s.TimeoutMinutes > 1440 || s.RetentionDays < 0 || s.RetentionDays > 3650 || len(s.CoreTags) > 20 {
-		platform.Error(w, 400, "Choose 1–32 workers, a 1–1440 minute timeout, up to 20 tags and a retention of 0–3650 days")
+	if s.Concurrency < 1 || s.Concurrency > 32 || s.TimeoutMinutes < 1 || s.TimeoutMinutes > 1440 || s.RetentionDays < 0 || s.RetentionDays > 3650 || s.problemDays() < 0 || s.problemDays() > 3650 || len(s.CoreTags) > 20 {
+		platform.Error(w, 400, "Choose 1–32 workers, a 1–1440 minute timeout, up to 20 tags and retentions of 0–3650 days")
 		return
 	}
 	for _, t := range s.CoreTags {
@@ -90,6 +92,28 @@ func (m *Module) settings(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.JSON(w, 200, s)
 }
+
+// pruneNow applies the retention periods now, as the hourly pruning does.
+func (m *Module) pruneNow(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var total int64
+	for {
+		n, err := m.Prune(r.Context())
+		if err != nil {
+			platform.Error(w, 500, "Could not prune executions")
+			return
+		}
+		total += n
+		if n < 5000 {
+			break
+		}
+	}
+	platform.Audit(m.DB, r, "jobs.prune", "jobs", strconv.FormatInt(total, 10))
+	platform.JSON(w, 200, map[string]int64{"pruned": total})
+}
+
 func Accepted(w http.ResponseWriter, j Job, err error) {
 	if errors.Is(err, ErrBusy) {
 		platform.Error(w, 409, err.Error())

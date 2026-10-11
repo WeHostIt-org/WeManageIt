@@ -50,6 +50,7 @@ type Configuration = {
   paused: boolean;
   coreTags?: string[];
   retentionDays?: number;
+  problemRetentionDays?: number;
 };
 type Details = { inputs?: unknown; result?: unknown };
 type Link = { url?: string; createdBy: string; expiresAt: string };
@@ -571,8 +572,8 @@ export default function Executions() {
                 />
               </Field>
               <Field
-                label="Keep run history (days)"
-                hint="Finished runs older than this are deleted daily; 0 keeps them all."
+                label="Keep successful runs (days)"
+                hint="Informational: runs that succeeded without interruption. Older ones are deleted hourly; 0 keeps them forever."
               >
                 <input
                   type="number"
@@ -583,6 +584,25 @@ export default function Executions() {
                     setConfig({
                       ...config,
                       retentionDays: Number(e.target.value),
+                    })
+                  }
+                />
+              </Field>
+              <Field
+                label="Keep failed, cancelled and interrupted runs (days)"
+                hint="Warnings and errors, often worth keeping longer; 0 keeps them forever."
+              >
+                <input
+                  type="number"
+                  min={0}
+                  max={3650}
+                  value={
+                    config.problemRetentionDays ?? config.retentionDays ?? 0
+                  }
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      problemRetentionDays: Number(e.target.value),
                     })
                   }
                 />
@@ -617,6 +637,21 @@ export default function Executions() {
             </label>
             <button className="primary" disabled={busy}>
               Save execution settings
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void api<{ pruned: number }>("/jobs/prune", "POST")
+                  .then((r) =>
+                    setNotice(
+                      `Pruned ${r.pruned} finished run(s) past their retention.`,
+                    ),
+                  )
+                  .catch((e) => setNotice(message(e)))
+              }
+            >
+              Prune now
             </button>
             {notice && (
               <p className="success" role="status">

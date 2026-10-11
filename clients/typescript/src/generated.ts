@@ -217,7 +217,7 @@ export type Job = { actor: string; cancelRequested: boolean; createdAt: string; 
 export type JobDetails = { Job: { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; id: string; interrupted: boolean; kind: string; label: string; output: string; parentId: string; peakMemory: number | null; priority: number; progress: { data: Record<string, unknown> | null; events: number; message: string; percent: number | null; } | null; remote: boolean; resolution: string; resolvedAt: string | null; resolvedBy: string; resource: string; runAfter: string | null; scrubbed: boolean; sequence: number; stageIndex: number | null; startedAt: string | null; state: string; tag: string; }; inputs: unknown; result: unknown; };
 export type JobPage = { items: Job[]; nextCursor: number; searched: number; };
 export type JobResolve = { note?: string; resolved?: boolean; };
-export type JobSettings = { concurrency?: number; coreTags?: string[] | null; paused?: boolean; retentionDays?: number; timeoutMinutes?: number; };
+export type JobSettings = { concurrency?: number; coreTags?: string[] | null; paused?: boolean; problemRetentionDays?: number | null; retentionDays?: number; timeoutMinutes?: number; };
 export type KubeContext = { auth: string; cluster: string; current: boolean; name: string; namespace: string; problem: string; server: string; user: string; };
 export type KubeconfigImport = { context?: string; kubeconfig: string; name?: string; tags?: string[]; };
 export type KubeconfigInput = { kubeconfig: string; };
@@ -278,6 +278,7 @@ export type ProxmoxUpdatePlanInput = { environmentId?: string; healthUrl?: strin
 export type ProxmoxUpdateRunInput = { digest: string; override?: string; };
 export type ProxmoxUpdateSettings = { healthSeconds: number; nextWindow?: string | null; open?: boolean; rebootMinutes: number; requireWindow?: boolean; secondApprover?: boolean; version: number; windows?: ({ days?: number[] | null; end?: string; name?: string; start?: string; timezone?: string; })[] | null; };
 export type ProxmoxVerifyInput = { node: string; storage: string; volid: string; };
+export type PruneCount = { pruned: number; };
 export type ReadCount = { read: number; };
 export type RecoveryCodes = { recoveryCodes: string[]; };
 export type Registration = { message: string; pending: boolean; };
@@ -2100,8 +2101,14 @@ export interface Operations {
    */
   readExecutionSettings(query?: Query): Promise<JobSettings>;
   /**
+   * Prune run history now.
+   * Deletes finished runs past their retention periods, as the hourly pruning does, and returns how many.
+   * `POST /api/jobs/prune` · requires administrator.
+   */
+  pruneRunHistoryNow(): Promise<PruneCount>;
+  /**
    * Save execution settings.
-   * concurrency 1–32; timeoutMinutes 1–1440; retentionDays keeps run history (0 keeps it all); coreTags are the worker tags Core itself runs. Pausing prevents new dispatch.
+   * concurrency 1–32; timeoutMinutes 1–1440; retentionDays keeps runs that succeeded without interruption and problemRetentionDays keeps failed, cancelled and interrupted runs, 0–3650 days each (0 keeps them forever; problemRetentionDays unset follows retentionDays); coreTags are the worker tags Core itself runs. Pausing prevents new dispatch.
    * `PUT /api/jobs/settings` · requires administrator.
    */
   saveExecutionSettings(body: JobSettings): Promise<JobSettings>;
@@ -3321,6 +3328,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewGitPull: ["GET","/api/workspaces/{id}/git/plan",["id"],false],
   previewPromotion: ["POST","/api/promotions/preview",[],true],
   previewScheduleOccurrences: ["POST","/api/schedules/preview",[],true],
+  pruneRunHistoryNow: ["POST","/api/jobs/prune",[],false],
   putItemInFolder: ["PUT","/api/workspaces/{id}/items/{kind}/{item}/folder",["id","kind","item"],true],
   queueCheckoutOperation: ["POST","/api/checkouts/{id}/{action}",["id","action"],true],
   queueComposeAction: ["POST","/api/stacks/{id}/{action}",["id","action"],true],

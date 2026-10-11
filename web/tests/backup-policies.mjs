@@ -2540,6 +2540,38 @@ try {
     "true",
   );
 
+  // Run history retention by severity, and pruning now.
+  await page.getByRole("button", { name: /Workspace area:/ }).click();
+  await page
+    .getByRole("navigation", { name: "Workspace areas" })
+    .getByRole("button", { name: /^Automation/ })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("button", { name: "Executions", exact: true })
+    .click();
+  await page
+    .locator("summary")
+    .filter({ hasText: "Execution settings" })
+    .click();
+  await page.getByLabel("Keep successful runs (days)").fill("14");
+  await page
+    .getByLabel("Keep failed, cancelled and interrupted runs (days)")
+    .fill("0");
+  await page.getByRole("button", { name: "Save execution settings" }).click();
+  await expect(page.getByText("Execution settings saved.")).toBeVisible();
+  const jobSettings = await page.evaluate(() =>
+    fetch("/api/jobs/settings", { headers: { "X-WMI-Request": "1" } }).then(
+      (r) => r.json(),
+    ),
+  );
+  assert.equal(jobSettings.retentionDays, 14);
+  assert.equal(jobSettings.problemRetentionDays, 0);
+  await page.getByRole("button", { name: "Prune now" }).click();
+  await expect(
+    page.getByText(/Pruned \d+ finished run\(s\) past their retention\./),
+  ).toBeVisible();
+
   // Password resets: the mail server, a person's email, and the signed-out
   // forms (a reset link that does not work is refused).
   await page
@@ -2603,7 +2635,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, health check pings, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, backup alert details, the notification inbox and alert deliveries, password reset forms and mail settings, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, health check pings, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, backup alert details, the notification inbox and alert deliveries, password reset forms and mail settings, run retention by severity, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

@@ -2857,9 +2857,18 @@ impl Client {
         self.call("GET", "/api/jobs/settings", query, None).await
     }
 
+    /// Prune run history now.
+    ///
+    /// Deletes finished runs past their retention periods, as the hourly pruning does, and returns how many.
+    ///
+    /// `POST /api/jobs/prune` · requires administrator.
+    pub async fn prune_run_history_now(&self) -> Result<Value> {
+        self.call("POST", "/api/jobs/prune", &[], None).await
+    }
+
     /// Save execution settings.
     ///
-    /// concurrency 1–32; timeoutMinutes 1–1440; retentionDays keeps run history (0 keeps it all); coreTags are the worker tags Core itself runs. Pausing prevents new dispatch.
+    /// concurrency 1–32; timeoutMinutes 1–1440; retentionDays keeps runs that succeeded without interruption and problemRetentionDays keeps failed, cancelled and interrupted runs, 0–3650 days each (0 keeps them forever; problemRetentionDays unset follows retentionDays); coreTags are the worker tags Core itself runs. Pausing prevents new dispatch.
     ///
     /// `PUT /api/jobs/settings` · requires administrator.
     ///

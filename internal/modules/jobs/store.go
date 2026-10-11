@@ -54,9 +54,21 @@ type Settings struct {
 	// CoreTags are the worker tags Core's own worker runs; "" is untagged.
 	// Empty means untagged only.
 	CoreTags []string `json:"coreTags,omitempty"`
-	// RetentionDays deletes finished executions older than this; 0 keeps
-	// them.
+	// RetentionDays deletes informational executions (succeeded without
+	// interruption) older than this; 0 keeps them.
 	RetentionDays int `json:"retentionDays,omitempty"`
+	// ProblemRetentionDays deletes executions with warnings or errors
+	// (failed, cancelled or interrupted) older than this; 0 keeps them.
+	// Unset, RetentionDays applies, as before the two were separate.
+	ProblemRetentionDays *int `json:"problemRetentionDays,omitempty"`
+}
+
+// problemDays is the retention of executions with warnings or errors.
+func (s Settings) problemDays() int {
+	if s.ProblemRetentionDays != nil {
+		return *s.ProblemRetentionDays
+	}
+	return s.RetentionDays
 }
 
 // tags are the worker tags Core runs.

@@ -36,6 +36,15 @@ Scripts report **progress** by printing `WMI_PROGRESS {"percent": 40, "message":
 
 Failed or cancelled runs can be **marked resolved**, with a note. Resolution records who resolved it and when, leaves the run's outcome as it was, and can be undone. Filter by resolution to find failures nobody has handled.
 
+### Retention
+
+Finished runs and their output are kept for two separate periods, under **Execution settings**:
+
+- **Keep successful runs**: informational runs, which succeeded without interruption.
+- **Keep failed, cancelled and interrupted runs**: runs with warnings or errors, often worth keeping longer for investigation.
+
+Either can be **0, which keeps those runs forever**. Core prunes runs past their period every hour, and **Prune now** applies the periods at once and says how many runs it removed. A run is kept while any of its child executions is still running; records that point at a pruned run are detached from it or removed with it. Settings saved before the two periods were separate use their one period for both until the second is set. Pruning is recorded in Activity.
+
 A run can be **shared by public link** for 1 hour to 30 days: anyone with the link sees its state, output and result, read as whoever shared it, until it expires or is revoked. Workspaces can forbid public links ([Delivery](DELIVERY.md#protection-and-rules)).
 
 ## Inputs, locks, and authorization
