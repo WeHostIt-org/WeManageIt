@@ -4,6 +4,54 @@ Completed module checklists appear first. The remaining-features sections contai
 
 Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), [Host management](HOSTS.md), and [Monitoring](MONITORING.md). Git history retains the original comprehensive checklist.
 
+## Approvals and human interaction — implementation complete
+
+Implemented on 2026-10-11. See [Approvals](APPROVALS.md). Durable workflows wait with approval() and Flows with approval steps (OpenFlow suspend), holding no worker: a waiting Flow ends its execution and resumes on a new one, reusing finished steps. Approvals have Markdown descriptions and forms checked on response, wait up to 30 days, and can require sign-in, forbid self-approval and limit responses to workspace groups (new in workspace settings). People answer in the Approvals inbox, inline in run views or on the approval page; other systems use HMAC resume and cancel links known before the run waits. Responses pass into later steps and calls. Live acceptance is tracked by TRG-LIVE.
+
+- [x] WMI-0755 — Pause workflows until an external approval or resume event.
+- [x] WMI-0756 — Resume or cancel waiting workflow execution.
+- [x] WMI-0757 — Pass approval responses into subsequent steps.
+- [x] WMI-0758 — EE: collect structured data with approval forms.
+- [x] WMI-0759 — EE: display interactive prompts during execution.
+- [x] WMI-0760 — EE: require approvers to authenticate.
+- [x] WMI-0761 — EE: disallow self-approval.
+- [x] WMI-0762 — EE: restrict approvals to specified groups.
+
+Sources: [Windmill documentation](https://www.windmill.dev/docs/flows/flow_approval).
+
+## Schedules and polling — implementation complete
+
+Implemented on 2026-10-11. See [Schedules](SCHEDULES.md). Schedules run Actions as well as Procedures and Flows, with a visual frequency builder, one-time runs, arguments per Schedule and a primary Schedule per item listed on its page. A check Action skips occurrences or polls for new items with kept state, error and recovery handlers run after failures and the following success, and a timeline shows past and upcoming runs together. Live acceptance is tracked by TRG-LIVE.
+
+- [x] WMI-0764 — Build schedules through a simplified visual interface.
+- [x] WMI-0766 — Configure primary and additional schedules for a runnable.
+- [x] WMI-0767 — Set distinct arguments for each schedule.
+- [x] WMI-0769 — Queue one-time execution for a future date.
+- [x] WMI-0770 — Poll external systems with scheduled trigger scripts.
+- [x] WMI-0771 — Use validation scripts to dynamically skip scheduled runs.
+- [x] WMI-0772 — Display a unified future-run timeline alongside existing past execution history.
+- [x] WMI-0773 — EE: invoke schedule error handlers.
+- [x] WMI-0774 — Invoke recovery handlers after scheduled failures recover.
+
+Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/scheduling).
+
+## Webhooks, HTTP APIs and streaming — implementation complete
+
+Implemented on 2026-10-11. See [HTTP routes](HTTP-ROUTES.md). HTTP routes give Actions and Flows custom methods and paths under /r, answering asynchronously, synchronously (optionally with a raw response) or as server-sent event streams, with path parameters, request mapping, preprocessors, and authentication by scoped webhook tokens, HMAC signatures or signed-in users; static routes serve sandboxed files. Each Action and Flow has a webhook endpoint with input checks, and any execution or Flow run streams its output, structured WMI_EVENT events (tokens, tool calls) and step progress. Live acceptance is tracked by TRG-LIVE.
+
+- [x] WMI-0775 — Expose dedicated script/flow HTTP endpoints beyond the existing generic run API, with endpoint-level policy and input schemas.
+- [x] WMI-0776 — Accept generic asynchronous webhook-triggered script/flow jobs; existing signed Git/Procedure webhooks already return executions.
+- [x] WMI-0777 — Run webhooks synchronously and return the result.
+- [x] WMI-0778 — Authenticate webhook calls with scoped tokens.
+- [x] WMI-0779 — Define custom HTTP route paths and methods.
+- [x] WMI-0780 — Map request payloads into runnable arguments.
+- [x] WMI-0781 — Transform incoming requests with preprocessors.
+- [x] WMI-0782 — Serve static content through HTTP routes.
+- [x] WMI-0783 — Stream script output using server-sent events.
+- [x] WMI-0784 — Stream structured flow progress and AI-agent token/tool events; ordinary execution logs already stream.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/webhooks); [Windmill documentation 2](https://www.windmill.dev/docs/triggers/http_routing); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/streaming).
+
 ## Durable workflows as code — implementation complete
 
 Implemented on 2026-10-10. See [Durable workflows](ACTIONS.md#durable-workflows). An Action becomes a durable workflow when its TypeScript (Deno, Bun or Node.js) or Python script imports the workflow helpers. Workflows run tasks of their own script, other Actions and Flows, in turn or in parallel, record steps and sleep for up to 30 days. Each resume replays main from recorded results, and a replay that changes its calls fails. Replays and calls are ordinary executions; between them a run holds no worker. The Actions page lists workflow runs and shows each as a live diagram of its calls, with results, executions and cancellation. Live acceptance is tracked by WFC-LIVE.
@@ -673,6 +721,7 @@ Removing a completed implementation from the backlog does not mark live deployme
 - [ ] DEP-LIVE — Resolve and install every ecosystem's packages inside the runtimes' default images on real local-socket, TLS and agent-managed Docker servers (including Cargo, NuGet, CRAN and Ansible Galaxy), from private registries of each kind with real credentials, and distribute caches through AWS S3 and another S3-compatible service between servers.
 - [ ] FLOW-LIVE — Run Flows whose steps use container runtimes on real local-socket, TLS and agent-managed Docker servers; long runs near the execution timeout and across a Core restart; large parallel loops under the worker limit; and OpenFlow documents exported from Windmill.
 - [ ] WFC-LIVE — Run durable workflows in container runtimes on real local-socket, TLS and agent-managed Docker servers, and with Bun; sleeps of hours and days across Core restarts; and runs with hundreds of parallel tasks under the worker limit.
+- [ ] TRG-LIVE — Answer approval links behind a real public URL and reverse proxy, with waits of days across Core restarts; poll real external systems from Schedule checks and run their handlers; call routes and webhook endpoints from real providers (GitHub signatures, partner tokens) and stream through proxies that buffer; serve a full static site; and run all of these with container runtimes on real Docker servers and agents.
 - [ ] WH-LIVE — Verify live provider signatures/delivery retries through HTTPS, private repository access, agent-managed stack refresh and real Docker deployment.
 - [ ] API-LIVE — Verify HTTPS/WebSocket proxy upgrades, heartbeat/reconnect, a real external API-key client and live workload completion/cancellation.
 - [ ] RS-LIVE — Apply Resource Sync stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
@@ -992,48 +1041,6 @@ These advance WMI-0001–0006 with a WeManageIt-native agent, not the upstream P
 Researched on 2026-10-08 from [Windmill](https://www.windmill.dev/), its [documentation](https://www.windmill.dev/docs) and [edition comparison](https://www.windmill.dev/pricing). Reconciled against WeManageIt's completed modules on 2026-10-08. Existing capabilities and duplicate scopes have been removed or narrowed to their unfinished extensions; retired IDs are recorded in FEATURE-RECONCILIATION.md.
 
 **Edition and maturity key:** `EE` identifies features documented for Enterprise (cloud availability can differ); `Self-hosted` identifies deployment-specific capabilities. Unmarked entries are not a promise of availability in every plan. Community quotas and commercial entitlements vary; consult the linked edition comparison. Alpha, beta and legacy labels reflect the current documentation. Categories cover documented product capabilities rather than every third-party integration, API method or configuration field.
-
-### Approvals and human interaction
-
-- [ ] WMI-0755 — Pause workflows until an external approval or resume event.
-- [ ] WMI-0756 — Resume or cancel waiting workflow execution.
-- [ ] WMI-0757 — Pass approval responses into subsequent steps.
-- [ ] WMI-0758 — EE: collect structured data with approval forms.
-- [ ] WMI-0759 — EE: display interactive prompts during execution.
-- [ ] WMI-0760 — EE: require approvers to authenticate.
-- [ ] WMI-0761 — EE: disallow self-approval.
-- [ ] WMI-0762 — EE: restrict approvals to specified groups.
-
-Sources: [Windmill documentation](https://www.windmill.dev/docs/flows/flow_approval).
-
-### Schedules and polling
-
-- [ ] WMI-0764 — Build schedules through a simplified visual interface.
-- [ ] WMI-0766 — Configure primary and additional schedules for a runnable.
-- [ ] WMI-0767 — Set distinct arguments for each schedule.
-- [ ] WMI-0769 — Queue one-time execution for a future date.
-- [ ] WMI-0770 — Poll external systems with scheduled trigger scripts.
-- [ ] WMI-0771 — Use validation scripts to dynamically skip scheduled runs.
-- [ ] WMI-0772 — Display a unified future-run timeline alongside existing past execution history.
-- [ ] WMI-0773 — EE: invoke schedule error handlers.
-- [ ] WMI-0774 — Invoke recovery handlers after scheduled failures recover.
-
-Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/scheduling).
-
-### Webhooks, HTTP APIs and streaming
-
-- [ ] WMI-0775 — Expose dedicated script/flow HTTP endpoints beyond the existing generic run API, with endpoint-level policy and input schemas.
-- [ ] WMI-0776 — Accept generic asynchronous webhook-triggered script/flow jobs; existing signed Git/Procedure webhooks already return executions.
-- [ ] WMI-0777 — Run webhooks synchronously and return the result.
-- [ ] WMI-0778 — Authenticate webhook calls with scoped tokens.
-- [ ] WMI-0779 — Define custom HTTP route paths and methods.
-- [ ] WMI-0780 — Map request payloads into runnable arguments.
-- [ ] WMI-0781 — Transform incoming requests with preprocessors.
-- [ ] WMI-0782 — Serve static content through HTTP routes.
-- [ ] WMI-0783 — Stream script output using server-sent events.
-- [ ] WMI-0784 — Stream structured flow progress and AI-agent token/tool events; ordinary execution logs already stream.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/webhooks); [Windmill documentation 2](https://www.windmill.dev/docs/triggers/http_routing); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/streaming).
 
 ### Event and message triggers
 
