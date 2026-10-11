@@ -451,6 +451,24 @@ func (m *Module) runOnce(ctx context.Context, p Policy, spec agentprotocol.Backu
 		runID, status, message, resultJSON, volumes, addedJSON, removedJSON); err != nil {
 		return outcome, err
 	}
+	// The catalog follows what the run and its retention changed.
+	if result != nil {
+		ours := []string{}
+		for _, d := range result.Destinations {
+			for _, s := range d.Snapshots {
+				if s.ID != "" {
+					ours = append(ours, s.ID)
+				}
+			}
+		}
+		var jobID *string
+		if id := jobs.Current(ctx); id != "" {
+			jobID = &id
+		}
+		if err := m.syncCatalog(ctx, p.EnvironmentID, spec.Destinations, ours, &runID, jobID, "", out); err != nil {
+			fmt.Fprintln(out, err)
+		}
+	}
 	return runOutcome{id: runID, status: status, message: message, interrupted: interrupted}, nil
 }
 

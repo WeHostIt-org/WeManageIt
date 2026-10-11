@@ -61,6 +61,10 @@ type Repository struct {
 	Snapshots  int        `json:"snapshots"`
 	ImportedAt *time.Time `json:"importedAt"`
 	ImportedBy string     `json:"importedBy"`
+	// SyncedAt is when the catalog last matched the repository; SyncError
+	// is why the last synchronization failed.
+	SyncedAt  *time.Time `json:"syncedAt"`
+	SyncError string     `json:"syncError"`
 	// Size is the last measurement; Active is maintenance running or
 	// waiting on the repository.
 	Size      *Measurement `json:"size"`
@@ -288,7 +292,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	for _, step := range []struct {
 		version int
 		sql     string
-	}{{2, schemaKinds}, {3, schemaChecks}, {4, schemaShared}, {5, schemaCatalog}, {6, schemaMeasure}, {7, schemaImmutable}, {8, schemaQueue}} {
+	}{{2, schemaKinds}, {3, schemaChecks}, {4, schemaShared}, {5, schemaCatalog}, {6, schemaMeasure}, {7, schemaImmutable}, {8, schemaQueue}, {9, schemaSync}} {
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='backuppolicies' AND version=$1)`, step.version).Scan(&applied); err != nil {
 			return nil, err
 		}
@@ -322,6 +326,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/backup-repositories/{id}/import", m.importRepository)
 	mux.HandleFunc("POST /api/backup-repositories/{id}/measure", m.startMaintenance("measure"))
 	mux.HandleFunc("POST /api/backup-repositories/{id}/verify", m.startMaintenance("verify"))
+	mux.HandleFunc("POST /api/backup-repositories/{id}/sync", m.startMaintenance("sync"))
+	mux.HandleFunc("POST /api/backup-repositories/sync", m.syncAll)
 	mux.HandleFunc("POST /api/backup-repositories/{id}/restore", m.startRestore)
 	mux.HandleFunc("GET /api/backup-policies", m.listPolicies)
 	mux.HandleFunc("POST /api/backup-policies", m.savePolicy)

@@ -464,12 +464,30 @@ try {
   const deadline = queueForm.getByLabel(/Wait for a busy repository/);
   await expect(deadline).toHaveValue("60");
   await deadline.fill("30");
+  await queueForm.getByLabel(/Sync catalogs every/).fill("12");
   await queueForm.getByRole("button", { name: "Save" }).click();
   await expect(queueForm.getByRole("status")).toContainText("Saved");
-  assert.equal(
-    (await request("/backup-repositories/settings")).body.deadlineSeconds,
-    1800,
+  const queueSaved = (await request("/backup-repositories/settings")).body;
+  assert.equal(queueSaved.deadlineSeconds, 1800);
+  assert.equal(queueSaved.syncHours, 12);
+
+  // Synchronizing every catalog, and one repository's.
+  await page.route(/\/api\/backup-repositories\/sync$/, (route) =>
+    json(
+      route,
+      {
+        queued: ["rest-vault"],
+        skipped: [{ name: "sftp-nas", reason: "No server to read it from" }],
+      },
+      202,
+    ),
   );
+  await page.getByRole("button", { name: "Sync all" }).click();
+  await expect(
+    page.getByText(
+      "Synchronizing rest-vault. sftp-nas: No server to read it from",
+    ),
+  ).toBeVisible();
   assert.ok(
     (await request("/backup-repositories")).body.every((r) =>
       Array.isArray(r.queue),
@@ -477,13 +495,14 @@ try {
   );
 
   // Checking integrity and restoring queue executions on the repository.
-  let verified, restored;
+  let verified, restored, synced;
   const recoveryJob = "66666666-7777-4888-8999-aaaaaaaaaaaa";
   await page.route(
-    /\/api\/backup-repositories\/[^/]+\/(verify|restore)$/,
+    /\/api\/backup-repositories\/[^/]+\/(verify|restore|sync)$/,
     (route) => {
       const body = route.request().postDataJSON();
       if (route.request().url().endsWith("/verify")) verified = body;
+      else if (route.request().url().endsWith("/sync")) synced = body;
       else restored = body;
       return json(route, { id: recoveryJob, state: "pending" }, 202);
     },
@@ -508,6 +527,15 @@ try {
   await dialog.getByRole("button", { name: "Check", exact: true }).click();
   await expect(page.getByLabel("Execution output")).toBeVisible();
   assert.equal(verified.environmentId, storage.id);
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page
+    .getByRole("button", { name: "Sync catalog of rest-vault" })
+    .click();
+  dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Nothing in the repository changes");
+  await dialog.getByRole("button", { name: "Sync", exact: true }).click();
+  await expect(page.getByLabel("Execution output")).toBeVisible();
+  assert.equal(synced.environmentId, storage.id);
   await page.getByRole("button", { name: "Close dialog" }).click();
   await page.getByRole("button", { name: "Restore from rest-vault" }).click();
   dialog = page.getByRole("dialog");

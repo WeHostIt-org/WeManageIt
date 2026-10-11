@@ -59,14 +59,15 @@ export type BackupPolicy = { destinations: ({ name: string; repositoryId: string
 export type BackupPolicyDetail = { Policy: { destinations: ({ name: string; repositoryId: string; })[] | null; enabled: boolean; envKeys: string[] | null; environmentId: string; excludes: string[] | null; hooks: ({ args: string[] | null; command: string; name: string; onFailure: string; phase: string; timeout: number; })[] | null; id: string; lastRun: { added: string[] | null; error: string; finishedAt: string | null; id: string; jobId: string; removed: string[] | null; result: { destinations: ({ error: string; id: string; initialized: boolean; name: string; retention: { error: string; forgotten: string[] | null; kept: number; pruned: boolean; reason: string; status: string; } | null; snapshots: ({ bytes: number; bytesAdded: number; error: string; files: number; filesChanged: number; filesNew: number; id: string; seconds: number; source: string; status: string; target: string; })[] | null; status: string; })[] | null; error: string; hooks: ({ error: string; exitCode: number; name: string; phase: string; seconds: number; status: string; })[] | null; items: ({ kind: string; path: string; protected: boolean; reason: string; source: string; target: string; })[] | null; status: string; } | null; startedAt: string; status: string; trigger: string; } | null; name: string; nextRun: string | null; procedureId: string; recovery: { attempts: number; waitMinutes: number; } | null; retention: { daily: number; hourly: number; last: number; monthly: number; prune: boolean; weekly: number; yearly: number; } | null; schedule: string; scheduleId: string; server: string; sources: ({ args: string[] | null; command: string; filename: string; kind: string; name: string; paths: string[] | null; skip: string[] | null; timeout: number; volume: string; })[] | null; timezone: string; version: number; }; runs: ({ added: string[] | null; error: string; finishedAt: string | null; id: string; jobId: string; removed: string[] | null; result: { destinations: ({ error: string; id: string; initialized: boolean; name: string; retention: { error: string; forgotten: string[] | null; kept: number; pruned: boolean; reason: string; status: string; } | null; snapshots: ({ bytes: number; bytesAdded: number; error: string; files: number; filesChanged: number; filesNew: number; id: string; seconds: number; source: string; status: string; target: string; })[] | null; status: string; })[] | null; error: string; hooks: ({ error: string; exitCode: number; name: string; phase: string; seconds: number; status: string; })[] | null; items: ({ kind: string; path: string; protected: boolean; reason: string; source: string; target: string; })[] | null; status: string; } | null; startedAt: string; status: string; trigger: string; })[] | null; };
 export type BackupPolicyInput = { destinations: ({ name?: string; repositoryId?: string; })[] | null; enabled?: boolean; env?: Record<string, string> | null; environmentId: string; excludes?: string[] | null; hooks?: ({ args?: string[] | null; command?: string; name?: string; onFailure?: string; phase?: string; timeout?: number; })[] | null; name: string; recovery?: { attempts?: number; waitMinutes?: number; } | null; retention?: { daily?: number; hourly?: number; last?: number; monthly?: number; prune?: boolean; weekly?: number; yearly?: number; } | null; schedule?: string; sources: ({ args?: string[] | null; command?: string; filename?: string; kind?: string; name?: string; paths?: string[] | null; skip?: string[] | null; timeout?: number; volume?: string; })[] | null; timezone?: string; version?: number; };
 export type BackupPreviewInput = { environmentId: string; excludes?: string[] | null; sources: ({ args?: string[] | null; command?: string; filename?: string; kind?: string; name?: string; paths?: string[] | null; skip?: string[] | null; timeout?: number; volume?: string; })[] | null; };
-export type BackupQueueSettings = { deadlineSeconds: number; version: number; };
-export type BackupRepository = { active: { id: string; label: string; reason: string; state: string; } | null; check: { at: string; message: string; server: string; state: string; } | null; config: Record<string, unknown> | null; createdAt: string; enabled: boolean; envKeys: string[] | null; hasPassword: boolean; id: string; immutability: string; importedAt: string | null; importedBy: string; kind: string; name: string; passwordSecret: string; policies: number; queue: ({ id: string; label: string; reason: string; state: string; })[] | null; sharedEnv: Record<string, string> | null; size: { at: string; bytes: number; server: string; snapshots: number; uncompressed: number; } | null; snapshots: number; url: string; version: number; };
+export type BackupQueueSettings = { deadlineSeconds: number; syncError?: string; syncHours?: number; version: number; };
+export type BackupRepository = { active: { id: string; label: string; reason: string; state: string; } | null; check: { at: string; message: string; server: string; state: string; } | null; config: Record<string, unknown> | null; createdAt: string; enabled: boolean; envKeys: string[] | null; hasPassword: boolean; id: string; immutability: string; importedAt: string | null; importedBy: string; kind: string; name: string; passwordSecret: string; policies: number; queue: ({ id: string; label: string; reason: string; state: string; })[] | null; sharedEnv: Record<string, string> | null; size: { at: string; bytes: number; server: string; snapshots: number; uncompressed: number; } | null; snapshots: number; syncError: string; syncedAt: string | null; url: string; version: number; };
 export type BackupRepositoryCheck = { at: string; message: string; server: string; state: string; };
 export type BackupRepositoryImport = { environmentId: string; };
 export type BackupRepositoryInput = { config?: Record<string, unknown> | null; enabled?: boolean | null; env?: Record<string, string> | null; immutability?: string; kind?: string; name: string; password?: string; passwordSecret?: string; sharedEnv?: Record<string, string> | null; url?: string; version?: number; };
 export type BackupRepositoryTest = { environmentId: string; id?: string; repository?: { config?: Record<string, unknown> | null; enabled?: boolean | null; env?: Record<string, string> | null; immutability?: string; kind?: string; name?: string; password?: string; passwordSecret?: string; sharedEnv?: Record<string, string> | null; url?: string; version?: number; } | null; };
 export type BackupRestore = { environmentId: string; include?: string[] | null; path?: string; snapshot?: string; target: string; };
 export type BackupSettings = { retention: number; version: number; };
+export type BackupSyncResult = { queued: string[] | null; skipped: ({ name: string; reason: string; })[] | null; };
 export type CIRun = { action: string; actionId: string; createdAt: string; finishedAt: string | null; hash: string; jobId: string; kind: string; name: string; number: number; state: string; };
 export type CITest = { action?: string; actionId: string; kind: string; name: string; workspaceId: string; };
 export type Challenge = { mfaRequired: boolean; passkey: boolean; totp: boolean; };
@@ -2183,13 +2184,13 @@ export interface Operations {
   updateBackupRepository(id: string, body: BackupRepositoryInput): Promise<IDVersion>;
   /**
    * Get the backup repository queue settings.
-   * deadlineSeconds bounds how long a backup, retention, check, measurement or restore waits for a repository other work holds.
+   * deadlineSeconds bounds how long a backup, retention, check, measurement or restore waits for a repository other work holds. syncHours synchronizes every enabled repository's catalog that often (0: never); syncError says why it could not.
    * `GET /api/backup-repositories/settings` · requires administrator.
    */
   getBackupRepositoryQueueSettings(query?: Query): Promise<BackupQueueSettings>;
   /**
    * Update the backup repository queue settings.
-   * deadlineSeconds between 5 seconds and 7 days. Current version required.
+   * deadlineSeconds between 5 seconds and 7 days; syncHours 0–168, run as the administrator saving it. Current version required.
    * `PUT /api/backup-repositories/settings` · requires administrator.
    */
   updateBackupRepositoryQueueSettings(body: BackupQueueSettings): Promise<BackupQueueSettings>;
@@ -2217,6 +2218,18 @@ export interface Operations {
    * `POST /api/backup-repositories/{id}/verify` · requires administrator.
    */
   checkBackupRepositorySIntegrity(id: string, body: BackupMaintenance): Promise<Job>;
+  /**
+   * Synchronize a backup repository's catalog.
+   * Queues backup.maintenance listing the repository's snapshots from a server: snapshots not in the catalog are added as imported, records of snapshots no longer there are removed. The repository does not change.
+   * `POST /api/backup-repositories/{id}/sync` · requires administrator.
+   */
+  synchronizeBackupRepositorySCatalog(id: string, body: BackupMaintenance): Promise<Job>;
+  /**
+   * Synchronize every catalog.
+   * Queues synchronizing the catalog of every enabled repository, from the server of a policy using it or of its last test; skipped lists those it could not, with why.
+   * `POST /api/backup-repositories/sync` · requires administrator.
+   */
+  synchronizeEveryCatalog(): Promise<Job>;
   /**
    * Restore from a backup repository.
    * Queues backup.restore: restores a snapshot (an ID or latest), or only a directory of it (path), into target, an empty or new absolute directory on the server, through its agent and backup mounts. Read-only, missing and non-empty targets fail before restic writes. Audited.
@@ -2955,6 +2968,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   sendReportToAlerters: ["POST","/api/vulnerabilities/reports/{kind}/send",["kind"],false],
   sendTestNotification: ["POST","/api/alerters/{id}/test",["id"],false],
   shareRunWithPublicLink: ["POST","/api/jobs/{id}/links",["id"],true],
+  synchronizeBackupRepositorySCatalog: ["POST","/api/backup-repositories/{id}/sync",["id"],true],
+  synchronizeEveryCatalog: ["POST","/api/backup-repositories/sync",[],false],
   testBackupRepository: ["POST","/api/backup-repositories/test",[],true],
   testContainerRegistry: ["POST","/api/registries/{id}/test",["id"],false],
   testDraft: ["POST","/api/actions/{id}/test",["id"],true],

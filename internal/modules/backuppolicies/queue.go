@@ -29,7 +29,12 @@ INSERT INTO module_migrations VALUES('backuppolicies',8);`
 // restores of one repository run one at a time.
 type QueueSettings struct {
 	DeadlineSeconds int `json:"deadlineSeconds"`
-	Version         int `json:"version"`
+	// SyncHours synchronizes the catalog of every enabled repository this
+	// often, as the administrator who set it; 0 turns it off. SyncError is
+	// why it could not run.
+	SyncHours int    `json:"syncHours"`
+	SyncError string `json:"syncError"`
+	Version   int    `json:"version"`
 }
 
 // pollInterval is how often a waiting execution tries the repository again.
@@ -37,7 +42,7 @@ var pollInterval = time.Second
 
 func (m *Module) queueSettings(ctx context.Context) (QueueSettings, error) {
 	var s QueueSettings
-	err := m.DB.QueryRow(ctx, `SELECT deadline_seconds,version FROM backup_queue_settings`).Scan(&s.DeadlineSeconds, &s.Version)
+	err := m.DB.QueryRow(ctx, `SELECT deadline_seconds,sync_hours,sync_error,version FROM backup_queue_settings`).Scan(&s.DeadlineSeconds, &s.SyncHours, &s.SyncError, &s.Version)
 	return s, err
 }
 
@@ -65,8 +70,18 @@ func (m *Module) saveQueueSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Wait between 5 seconds and 7 days for a busy repository")
 		return
 	}
+	if in.SyncHours < 0 || in.SyncHours > 168 {
+		platform.Error(w, 400, "Synchronize the catalog every 1–168 hours, or 0 for never")
+		return
+	}
+	// Periodic synchronization runs as whoever turned it on.
+	var owner any
+	if in.SyncHours > 0 {
+		owner = platform.CurrentUser(r).ID
+	}
 	var version int
-	err := m.DB.QueryRow(r.Context(), `UPDATE backup_queue_settings SET deadline_seconds=$1,version=version+1 WHERE version=$2 RETURNING version`, in.DeadlineSeconds, in.Version).Scan(&version)
+	err := m.DB.QueryRow(r.Context(), `UPDATE backup_queue_settings SET deadline_seconds=$1,sync_hours=$3,sync_owner=$4,sync_error='',version=version+1 WHERE version=$2 RETURNING version`,
+		in.DeadlineSeconds, in.Version, in.SyncHours, owner).Scan(&version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		platform.Error(w, 409, "The settings changed; reload them")
 		return
@@ -76,7 +91,7 @@ func (m *Module) saveQueueSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.Audit(m.DB, r, "backup.queue.save", "", "success")
-	platform.JSON(w, 200, QueueSettings{DeadlineSeconds: in.DeadlineSeconds, Version: version})
+	platform.JSON(w, 200, QueueSettings{DeadlineSeconds: in.DeadlineSeconds, SyncHours: in.SyncHours, Version: version})
 }
 
 // holdRepositories holds the repositories for the running execution until

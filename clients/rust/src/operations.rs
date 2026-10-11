@@ -3081,7 +3081,7 @@ impl Client {
 
     /// Get the backup repository queue settings.
     ///
-    /// deadlineSeconds bounds how long a backup, retention, check, measurement or restore waits for a repository other work holds.
+    /// deadlineSeconds bounds how long a backup, retention, check, measurement or restore waits for a repository other work holds. syncHours synchronizes every enabled repository's catalog that often (0: never); syncError says why it could not.
     ///
     /// `GET /api/backup-repositories/settings` · requires administrator.
     pub async fn get_backup_repository_queue_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -3090,7 +3090,7 @@ impl Client {
 
     /// Update the backup repository queue settings.
     ///
-    /// deadlineSeconds between 5 seconds and 7 days. Current version required.
+    /// deadlineSeconds between 5 seconds and 7 days; syncHours 0–168, run as the administrator saving it. Current version required.
     ///
     /// `PUT /api/backup-repositories/settings` · requires administrator.
     ///
@@ -3143,6 +3143,28 @@ impl Client {
     /// Returns the queued execution; see [`Client::wait_for_job`].
     pub async fn check_backup_repository_s_integrity<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/backup-repositories/{id}/verify", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Synchronize a backup repository's catalog.
+    ///
+    /// Queues backup.maintenance listing the repository's snapshots from a server: snapshots not in the catalog are added as imported, records of snapshots no longer there are removed. The repository does not change.
+    ///
+    /// `POST /api/backup-repositories/{id}/sync` · requires administrator.
+    ///
+    /// Body schema: `BackupMaintenance` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn synchronize_backup_repository_s_catalog<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/backup-repositories/{id}/sync", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Synchronize every catalog.
+    ///
+    /// Queues synchronizing the catalog of every enabled repository, from the server of a policy using it or of its last test; skipped lists those it could not, with why.
+    ///
+    /// `POST /api/backup-repositories/sync` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn synchronize_every_catalog(&self) -> Result<Value> {
+        self.call("POST", "/api/backup-repositories/sync", &[], None).await
     }
 
     /// Restore from a backup repository.

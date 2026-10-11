@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -265,4 +266,138 @@ func TestBackupInterruptedRecovery(t *testing.T) {
 		t.Fatalf("plain history %+v", detail.Runs)
 	}
 	f.startAgent()
+}
+
+// TestBackupCatalogSync keeps the snapshot catalog matching repositories:
+// after runs, on request for one or every enabled repository, and
+// periodically, without changing the repositories.
+func TestBackupCatalogSync(t *testing.T) {
+	f := newBackupFixture(t)
+	src := f.files(map[string]string{"app/config.yml": "setting: 1", "other/notes.txt": "elsewhere"})
+	path := filepath.Join(f.dir, "primary")
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "primary", "kind": "local", "config": map[string]any{"path": path}, "password": "p"}, 200))
+	f.call("POST", "/api/backup-repositories", map[string]any{"name": "orphan", "kind": "local", "config": map[string]any{"path": filepath.Join(f.dir, "orphan")}, "password": "p"}, 200)
+	policy := f.policy("nightly", []string{filepath.Join(src, "app")}, repo)
+	state, output := f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202))
+	if state != "succeeded" || !strings.Contains(output, "Catalog of primary: 1 snapshots, 1 from this run.") {
+		t.Fatalf("run %s:\n%s", state, output)
+	}
+	catalog := func() map[string]string {
+		rows, err := f.db.Query(f.ctx, `SELECT snapshot,provenance||'/'||recorded_by||'/'||(run_id IS NOT NULL) FROM backup_snapshots WHERE repository_id::text=$1`, repo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		out := map[string]string{}
+		for rows.Next() {
+			var id, what string
+			rows.Scan(&id, &what)
+			out[id] = what
+		}
+		return out
+	}
+	if c := catalog(); len(c) != 1 {
+		t.Fatalf("after the run %v", c)
+	} else {
+		for _, what := range c {
+			if what != "backup//true" {
+				t.Fatalf("run snapshot %v", c)
+			}
+		}
+	}
+
+	// A snapshot made elsewhere is added; one forgotten elsewhere is removed.
+	env := []string{"RESTIC_REPOSITORY=" + path, "RESTIC_PASSWORD=p"}
+	if out, err := f.resticCmd(env, "backup", "--host", "laptop", filepath.Join(src, "other")); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	state, output = f.wait(f.call("POST", "/api/backup-repositories/"+repo+"/sync", map[string]any{"environmentId": f.server}, 202))
+	if state != "succeeded" || !strings.Contains(output, "Catalog of primary: 2 snapshots, 1 made elsewhere added.") {
+		t.Fatalf("sync %s:\n%s", state, output)
+	}
+	c := catalog()
+	external := ""
+	for id, what := range c {
+		if what == "imported/backup-admin/false" {
+			external = id
+		}
+	}
+	if len(c) != 2 || external == "" {
+		t.Fatalf("after sync %v", c)
+	}
+	if out, err := f.resticCmd(env, "forget", external); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	state, output = f.wait(f.call("POST", "/api/backup-repositories/"+repo+"/sync", map[string]any{"environmentId": f.server}, 202))
+	if state != "succeeded" || !strings.Contains(output, "1 no longer there removed") || len(catalog()) != 1 {
+		t.Fatalf("sync after forget %s:\n%s\n%v", state, output, catalog())
+	}
+	var repos []struct {
+		Name      string
+		SyncedAt  *time.Time
+		SyncError string
+	}
+	json.Unmarshal(f.call("GET", "/api/backup-repositories", nil, 200), &repos)
+	if repos[1].Name != "primary" || repos[1].SyncedAt == nil {
+		t.Fatalf("synced %+v", repos)
+	}
+
+	// Every enabled repository, at once: those with no server are skipped.
+	var all struct {
+		Queued  []string
+		Skipped []struct{ Name, Reason string }
+	}
+	json.Unmarshal(f.call("POST", "/api/backup-repositories/sync", nil, 202), &all)
+	if len(all.Queued) != 1 || all.Queued[0] != "primary" || len(all.Skipped) != 1 || all.Skipped[0].Name != "orphan" || !strings.Contains(all.Skipped[0].Reason, "No server to read it from") {
+		t.Fatalf("sync all %+v", all)
+	}
+	json.Unmarshal(f.call("GET", "/api/backup-repositories", nil, 200), &repos)
+	if repos[0].Name != "orphan" || !strings.Contains(repos[0].SyncError, "No server") {
+		t.Fatalf("orphan %+v", repos[0])
+	}
+
+	// Periodically, as the administrator who turned it on.
+	var settings map[string]any
+	json.Unmarshal(f.call("GET", "/api/backup-repositories/settings", nil, 200), &settings)
+	settings["syncHours"] = 200
+	f.call("PUT", "/api/backup-repositories/settings", settings, 400)
+	settings["syncHours"] = 6
+	f.call("PUT", "/api/backup-repositories/settings", settings, 200)
+	for start := time.Now(); ; time.Sleep(100 * time.Millisecond) {
+		var running, pending struct{ Items []struct{ State string } }
+		json.Unmarshal(f.call("GET", "/api/jobs?kind=backup.maintenance&state=running", nil, 200), &running)
+		json.Unmarshal(f.call("GET", "/api/jobs?kind=backup.maintenance&state=pending", nil, 200), &pending)
+		if len(running.Items)+len(pending.Items) == 0 {
+			break
+		}
+		if time.Since(start) > time.Minute {
+			t.Fatal("sync all did not finish")
+		}
+	}
+	if _, err := f.db.Exec(f.ctx, `UPDATE backup_repositories SET synced_at=now()-interval '7 hours' WHERE name='primary'`); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(f.ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); f.app.Policies.Run(ctx) }()
+	defer func() { stop(); <-done }()
+	for start := time.Now(); ; time.Sleep(200 * time.Millisecond) {
+		var listed struct {
+			Items []struct{ Label, Actor, State string }
+		}
+		json.Unmarshal(f.call("GET", "/api/jobs?kind=backup.maintenance", nil, 200), &listed)
+		n := 0
+		for _, j := range listed.Items {
+			if j.Label == "Sync catalog of primary" && j.Actor == "backup-admin" && j.State == "succeeded" {
+				n++
+			}
+		}
+		// Two manual synchronizations, the one for every repository, and the periodic one.
+		if n == 4 {
+			break
+		}
+		if time.Since(start) > time.Minute {
+			t.Fatalf("periodic sync: %+v", listed)
+		}
+	}
 }

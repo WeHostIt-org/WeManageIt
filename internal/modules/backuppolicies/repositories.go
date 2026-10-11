@@ -97,7 +97,7 @@ func (m *Module) listRepositories(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT b.id,b.name,b.kind,b.config,b.url,b.password<>'',b.env,b.version,b.created_at,b.enabled,b.check_state,b.check_message,b.check_server,b.checked_at,b.password_secret,b.shared_env,b.imported_at,b.imported_by,b.size_bytes,b.uncompressed_bytes,b.measured_snapshots,b.measured_at,b.measured_from,b.immutability,(SELECT count(*) FROM backup_snapshots s WHERE s.repository_id=b.id),
+	rows, err := m.DB.Query(r.Context(), `SELECT b.id,b.name,b.kind,b.config,b.url,b.password<>'',b.env,b.version,b.created_at,b.enabled,b.check_state,b.check_message,b.check_server,b.checked_at,b.password_secret,b.shared_env,b.imported_at,b.imported_by,b.size_bytes,b.uncompressed_bytes,b.measured_snapshots,b.measured_at,b.measured_from,b.immutability,b.synced_at,b.sync_error,(SELECT count(*) FROM backup_snapshots s WHERE s.repository_id=b.id),
  (SELECT count(*) FROM backup_policy_repositories p WHERE p.repository_id=b.id) FROM backup_repositories b ORDER BY b.name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load repositories")
@@ -115,7 +115,7 @@ func (m *Module) listRepositories(w http.ResponseWriter, r *http.Request) {
 		var measuredAt *time.Time
 		var measuredFrom string
 		if err = rows.Scan(&repo.ID, &repo.Name, &repo.Kind, &repo.Config, &repo.URL, &repo.HasPassword, &env, &repo.Version, &repo.CreatedAt,
-			&repo.Enabled, &check.State, &check.Message, &check.Server, &checked, &repo.PasswordSecret, &repo.SharedEnv, &repo.ImportedAt, &repo.ImportedBy, &sizeBytes, &uncompressed, &measuredSnapshots, &measuredAt, &measuredFrom, &repo.Immutability, &repo.Snapshots, &repo.Policies); err != nil {
+			&repo.Enabled, &check.State, &check.Message, &check.Server, &checked, &repo.PasswordSecret, &repo.SharedEnv, &repo.ImportedAt, &repo.ImportedBy, &sizeBytes, &uncompressed, &measuredSnapshots, &measuredAt, &measuredFrom, &repo.Immutability, &repo.SyncedAt, &repo.SyncError, &repo.Snapshots, &repo.Policies); err != nil {
 			platform.Error(w, 500, "Could not load repositories")
 			return
 		}

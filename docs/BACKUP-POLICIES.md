@@ -118,6 +118,18 @@ A restic repository made elsewhere (by hand, another tool, or a WeManageIt insta
 
 A repository that does not exist yet is created by the first backup. An existing repository is used as it is; a wrong password fails that repository.
 
+### The snapshot catalog
+
+WeManageIt keeps a **catalog** of the snapshots in each repository, so their history survives the repository's record, the policy and the server. Synchronizing a catalog lists the repository's snapshots from a server and makes the catalog match. Snapshots WeManageIt has not recorded are added (as *imported*, with who synchronized). Records of snapshots no longer in the repository, such as those forgotten with restic directly, are removed. Nothing in the repository changes.
+
+The catalog is synchronized:
+
+- **after every backup**, for each of its repositories, which also covers its retention. Snapshots the run made are linked to the run and its execution;
+- on request: **Sync catalog** (the arrows on a repository) from a server you choose, or **Sync all** for every enabled repository. Sync all reads each repository from the server of a policy that uses it, or else the server of its last connection test, and names the repositories it could not;
+- **periodically**, every *Sync catalogs every (hours)* hours (under the repository list; 0, the default, turns it off), for every enabled repository not synchronized within that time. It runs as the administrator who set it, and stops, saying so, if that account is no longer an active administrator.
+
+Each repository shows when its catalog was last synchronized, or why the last synchronization failed.
+
 ### Append-only and object-locked storage
 
 **Deletions** in the repository editor says whether the storage accepts deletions:

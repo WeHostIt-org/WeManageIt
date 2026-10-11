@@ -2944,7 +2944,7 @@ class Operations:
     def get_backup_repository_queue_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Get the backup repository queue settings.
 
-        deadlineSeconds bounds how long a backup, retention, check, measurement or restore waits for a repository other work holds.
+        deadlineSeconds bounds how long a backup, retention, check, measurement or restore waits for a repository other work holds. syncHours synchronizes every enabled repository's catalog that often (0: never); syncError says why it could not.
 
         ``GET /api/backup-repositories/settings`` · requires administrator.
         """
@@ -2953,7 +2953,7 @@ class Operations:
     def update_backup_repository_queue_settings(self, body: Any) -> Any:
         """Update the backup repository queue settings.
 
-        deadlineSeconds between 5 seconds and 7 days. Current version required.
+        deadlineSeconds between 5 seconds and 7 days; syncHours 0–168, run as the administrator saving it. Current version required.
 
         ``PUT /api/backup-repositories/settings`` · requires administrator.
         Body schema: ``BackupQueueSettings`` in the OpenAPI contract.
@@ -3001,6 +3001,27 @@ class Operations:
         Returns the queued execution; see ``Client.wait_for_job``.
         """
         return self.call("POST", self._path("/api/backup-repositories/{id}/verify", {"id": id}), None, body)
+
+    def synchronize_backup_repository_s_catalog(self, id: str, body: Any) -> Any:
+        """Synchronize a backup repository's catalog.
+
+        Queues backup.maintenance listing the repository's snapshots from a server: snapshots not in the catalog are added as imported, records of snapshots no longer there are removed. The repository does not change.
+
+        ``POST /api/backup-repositories/{id}/sync`` · requires administrator.
+        Body schema: ``BackupMaintenance`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/backup-repositories/{id}/sync", {"id": id}), None, body)
+
+    def synchronize_every_catalog(self) -> Any:
+        """Synchronize every catalog.
+
+        Queues synchronizing the catalog of every enabled repository, from the server of a policy using it or of its last test; skipped lists those it could not, with why.
+
+        ``POST /api/backup-repositories/sync`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/backup-repositories/sync", None, None)
 
     def restore_from_backup_repository(self, id: str, body: Any) -> Any:
         """Restore from a backup repository.

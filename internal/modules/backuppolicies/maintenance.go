@@ -54,7 +54,7 @@ type MaintenanceInput struct {
 
 func repositoryResource(id string) string { return "backup-repository:" + id }
 
-var maintenanceLabels = map[string]string{"measure": "Measure", "verify": "Check integrity of"}
+var maintenanceLabels = map[string]string{"measure": "Measure", "verify": "Check integrity of", "sync": "Sync catalog of"}
 
 // PrepareMaintenance prepares maintenance of a repository.
 func (m *Module) PrepareMaintenance(ctx context.Context, repositoryID, environmentID, action string) (jobs.Prepared, error) {
@@ -140,6 +140,11 @@ func (m *Module) maintain(ctx context.Context, raw json.RawMessage, out io.Write
 		}
 		fmt.Fprintf(out, "%s stores %s (%s before compression) in %d snapshots.\n", dest.Name, size(s.Bytes), size(s.Uncompressed), s.Snapshots)
 		return nil
+	case "sync":
+		var actor string
+		_ = m.DB.QueryRow(ctx, `SELECT actor FROM jobs WHERE id::text=$1`, jobs.Current(ctx)).Scan(&actor)
+		fmt.Fprintf(out, "Synchronizing the catalog of %s from %s.\n", dest.Name, server)
+		return m.syncCatalog(ctx, in.EnvironmentID, []agentprotocol.BackupDestination{dest}, nil, nil, nil, actor, out)
 	case "verify":
 		fmt.Fprintf(out, "Checking the integrity of %s from %s.\n", dest.Name, server)
 		catcher := &resultCatcher{w: out}

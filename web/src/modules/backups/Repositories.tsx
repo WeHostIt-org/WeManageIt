@@ -4,6 +4,7 @@ import {
   Pencil,
   PlugZap,
   Plus,
+  RefreshCw,
   RotateCcw,
   Ruler,
   ShieldCheck,
@@ -35,6 +36,8 @@ export type Repository = {
   snapshots: number;
   importedAt: string | null;
   importedBy: string;
+  syncedAt: string | null;
+  syncError: string;
   size: {
     bytes: number;
     uncompressed: number;
@@ -645,8 +648,9 @@ export default function Repositories({
     [importing, setImporting] = useState<Repository | null>(null),
     [measuring, setMeasuring] = useState<{
       repository: Repository;
-      action: "measure" | "verify";
+      action: Maintenance;
     } | null>(null),
+    [notice, setNotice] = useState(""),
     [restoring, setRestoring] = useState<Repository | null>(null),
     [job, setJob] = useState(""),
     [error, setError] = useState("");
@@ -668,12 +672,43 @@ export default function Repositories({
         <span className="muted">
           Encrypted restic repositories. Several policies can share one.
         </span>
+        <button
+          disabled={!items?.length}
+          title="Make the snapshot catalog match every enabled repository"
+          onClick={async () => {
+            try {
+              const res = await api<{
+                queued: string[];
+                skipped: { name: string; reason: string }[];
+              }>("/backup-repositories/sync", "POST");
+              setNotice(
+                [
+                  res.queued.length
+                    ? "Synchronizing " + res.queued.join(", ") + "."
+                    : "Nothing to synchronize.",
+                  ...res.skipped.map((s) => s.name + ": " + s.reason),
+                ].join(" "),
+              );
+              void load();
+            } catch (e) {
+              setError(message(e));
+            }
+          }}
+        >
+          <RefreshCw size={16} />
+          Sync all
+        </button>
         <button className="primary" onClick={() => setEditing(null)}>
           <Plus size={17} />
           Add repository
         </button>
       </div>
       <ErrorBox error={error} />
+      {notice && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
       {items?.length === 0 && (
         <Empty title="No repositories yet">
           Add a repository for backup policies to save to: a directory on the
@@ -689,8 +724,8 @@ export default function Repositories({
                 <th>REPOSITORY</th>
                 <th>POLICIES</th>
                 <th>SNAPSHOTS</th>
-                <th>STORED</th>
                 <th>CREDENTIALS</th>
+                <th>STORED</th>
                 <th>STATUS</th>
                 <th>ACTIONS</th>
               </tr>
@@ -713,6 +748,17 @@ export default function Repositories({
                         imported by {r.importedBy}{" "}
                         {new Date(r.importedAt).toLocaleDateString()}
                       </small>
+                    )}
+                    {r.syncError ? (
+                      <small className="error-text">
+                        Not synchronized: {r.syncError}
+                      </small>
+                    ) : (
+                      r.syncedAt && (
+                        <small>
+                          synchronized {new Date(r.syncedAt).toLocaleString()}
+                        </small>
+                      )
                     )}
                   </td>
                   <td>
@@ -790,6 +836,17 @@ export default function Repositories({
                         }
                       >
                         <Ruler size={16} />
+                      </button>
+                      <button
+                        className="icon-button"
+                        aria-label={"Sync catalog of " + r.name}
+                        title="Make the snapshot catalog match the repository"
+                        disabled={servers.length === 0}
+                        onClick={() =>
+                          setMeasuring({ repository: r, action: "sync" })
+                        }
+                      >
+                        <RefreshCw size={16} />
                       </button>
                       <button
                         className="icon-button"
@@ -1087,8 +1144,33 @@ function ImportDialog({
   );
 }
 
-// MeasureDialog queues measuring a repository, or checking its
-// integrity, from a server.
+type Maintenance = "measure" | "verify" | "sync";
+const maintenance: Record<
+  Maintenance,
+  { title: string; about: string; button: string }
+> = {
+  measure: {
+    title: "Measure ",
+    about:
+      "Reads what the repository stores, after deduplication and compression, from a server that can reach it.",
+    button: "Measure",
+  },
+  verify: {
+    title: "Check integrity of ",
+    about:
+      "Checks the repository's structure and metadata (restic check) from a server that can reach it, without reading every file's data.",
+    button: "Check",
+  },
+  sync: {
+    title: "Sync catalog of ",
+    about:
+      "Lists the repository's snapshots from a server that can reach it: snapshots made elsewhere are added to the catalog, and records of snapshots no longer there are removed. Nothing in the repository changes.",
+    button: "Sync",
+  },
+};
+
+// MeasureDialog queues maintenance of a repository from a server:
+// measuring it, checking its integrity or synchronizing its catalog.
 function MeasureDialog({
   repository,
   action,
@@ -1097,7 +1179,7 @@ function MeasureDialog({
   onQueued,
 }: {
   repository: Repository;
-  action: "measure" | "verify";
+  action: Maintenance;
   servers: Environment[];
   onClose: () => void;
   onQueued: (job: string) => void;
@@ -1121,18 +1203,13 @@ function MeasureDialog({
   }
   return (
     <Modal
-      title={
-        (action === "measure" ? "Measure " : "Check integrity of ") +
-        repository.name
-      }
+      title={maintenance[action].title + repository.name}
       onClose={onClose}
     >
       <ErrorBox error={error} />
       <p className="muted">
-        {action === "measure"
-          ? "Reads what the repository stores, after deduplication and compression, from a server that can reach it."
-          : "Checks the repository's structure and metadata (restic check) from a server that can reach it, without reading every file's data."}{" "}
-        It runs as maintenance of the repository, one at a time.
+        {maintenance[action].about} It runs as maintenance of the repository,
+        one at a time.
       </p>
       <Field label="From">
         <select value={server} onChange={(e) => setServer(e.target.value)}>
@@ -1147,16 +1224,13 @@ function MeasureDialog({
         <button onClick={onClose}>Cancel</button>
         <button className="primary" disabled={busy || !server} onClick={run}>
           {action === "measure" ? (
-            <>
-              <Ruler size={16} />
-              Measure
-            </>
+            <Ruler size={16} />
+          ) : action === "verify" ? (
+            <ShieldCheck size={16} />
           ) : (
-            <>
-              <ShieldCheck size={16} />
-              Check
-            </>
+            <RefreshCw size={16} />
           )}
+          {maintenance[action].button}
         </button>
       </div>
     </Modal>
@@ -1261,22 +1335,27 @@ function RestoreDialog({
   );
 }
 
-// QueueSettings sets how long work waits for a busy repository.
+type QueueSettingsData = {
+  deadlineSeconds: number;
+  syncHours: number;
+  syncError: string;
+  version: number;
+};
+
+// QueueSettings sets how long work waits for a busy repository, and how
+// often catalogs are synchronized.
 function QueueSettings() {
-  const [settings, setSettings] = useState<{
-      deadlineSeconds: number;
-      version: number;
-    } | null>(null),
+  const [settings, setSettings] = useState<QueueSettingsData | null>(null),
     [minutes, setMinutes] = useState(""),
+    [hours, setHours] = useState(""),
     [notice, setNotice] = useState(""),
     [error, setError] = useState("");
   useEffect(() => {
-    void api<{ deadlineSeconds: number; version: number }>(
-      "/backup-repositories/settings",
-    )
+    void api<QueueSettingsData>("/backup-repositories/settings")
       .then((s) => {
         setSettings(s);
         setMinutes(String(Math.round(s.deadlineSeconds / 60)));
+        setHours(String(s.syncHours));
       })
       .catch((e) => setError(message(e)));
   }, []);
@@ -1284,11 +1363,12 @@ function QueueSettings() {
     e.preventDefault();
     if (!settings) return;
     try {
-      const saved = await api<{ deadlineSeconds: number; version: number }>(
+      const saved = await api<QueueSettingsData>(
         "/backup-repositories/settings",
         "PUT",
         {
           deadlineSeconds: Math.round(Number(minutes) * 60),
+          syncHours: Number(hours),
           version: settings.version,
         },
       );
@@ -1316,7 +1396,23 @@ function QueueSettings() {
           required
         />
       </Field>
+      <Field
+        label="Sync catalogs every (hours)"
+        hint="Synchronizes the catalog of every enabled repository, from a server of a policy using it, as you. 0: only after backups and when asked."
+      >
+        <input
+          type="number"
+          min={0}
+          max={168}
+          value={hours}
+          onChange={(e) => setHours(e.target.value)}
+          required
+        />
+      </Field>
       <button type="submit">Save</button>
+      {settings.syncError && (
+        <small className="error-text">{settings.syncError}</small>
+      )}
       {notice && <small role="status">{notice}</small>}
     </form>
   );
