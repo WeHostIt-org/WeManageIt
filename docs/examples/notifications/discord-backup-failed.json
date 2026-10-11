@@ -1,0 +1,6 @@
+{
+  "allowed_mentions": {
+    "parse": []
+  },
+  "content": "**🔴 CRITICAL: Backup failed: nightly**\noffsite: Fatal: unable to open repository: connection refused\nEnvironment: storage-01\nError: offsite: Fatal: unable to open repository: connection refused\nExecution: 0098f5b6-7510-4f57-8bde-c084d8b10a4a\nPolicy: nightly\nRepositories: primary succeeded; offsite failed (Fatal: unable to open repository: connection refused)\nRun: a339cd8f-b238-4f80-97ba-95194b676dc7\nStatus: failed\nTime: Sun, 11 Oct 2026 03:00:12 UTC"
+}

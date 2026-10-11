@@ -36,7 +36,7 @@ Administrators add Alerters under **Alerts → Add Alerter**:
 | Email | SMTP host, port, STARTTLS, TLS or none (local relays), optional user name and password, sender and up to 20 recipients |
 | Custom webhook | URL, optional headers, and optional signing secret |
 
-A custom webhook receives `POST` JSON with `event` (`open`, `resolve` or `test`), `title`, `body`, `alert` (type, level, environment, resource, message and times) and `sentAt`. The header `X-WMI-Event` is `alert.<event>`. With a signing secret, `X-WMI-Signature` is `sha256=` followed by the hex HMAC-SHA256 of the body.
+A custom webhook receives `POST` JSON with `event` (`open`, `resolve` or `test`), `title`, `body`, `alert` (type, level, environment, resource, message and times) and `sentAt`. The header `X-WMI-Event` is `alert.<event>`. With a signing secret, `X-WMI-Signature` is `sha256=` followed by the hex HMAC-SHA256 of the body. See [Notification recipes](NOTIFICATION-RECIPES.md) for example payloads and recipes for Slack, Discord, n8n and Zapier.
 
 Webhook URLs, tokens, passwords, Apprise URLs, signing secrets and headers are encrypted and never returned. Leave them empty when editing to keep the saved values. **Send a test** delivers immediately and shows the destination's error if it fails.
 
