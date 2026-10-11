@@ -24,7 +24,7 @@ const DefaultID = "00000000-0000-4000-8000-000000000001"
 
 // Kinds are the item kinds a workspace holds, in display order. New kinds
 // (scripts, flows, apps) join here; tags and search follow automatically.
-var Kinds = []string{"action", "flow", "procedure", "schedule"}
+var Kinds = []string{"action", "flow", "app", "procedure", "schedule"}
 
 type kindInfo struct {
 	table string
@@ -35,6 +35,7 @@ type kindInfo struct {
 var kinds = map[string]kindInfo{
 	"action":    {"actions", "action:"},
 	"flow":      {"flows", "flow:"},
+	"app":       {"apps", "app:"},
 	"procedure": {"procedures", "procedure:"},
 	"schedule":  {"schedules", ""},
 }
@@ -82,7 +83,13 @@ ALTER TABLE flows ADD CONSTRAINT flows_workspace FOREIGN KEY(workspace_id) REFER
 ALTER TABLE schedules ADD CONSTRAINT schedules_flow FOREIGN KEY(flow_id) REFERENCES flows(id);
 INSERT INTO module_migrations VALUES('workspaces',2);`
 
-// Module serves workspaces. It must start after the actions, flows,
+// schemaApps (version 5) adds the constraints of apps.
+const schemaApps = `
+ALTER TABLE apps ADD CONSTRAINT apps_workspace FOREIGN KEY(workspace_id) REFERENCES workspaces(id),
+ ADD CONSTRAINT apps_folder FOREIGN KEY(folder_id) REFERENCES workspace_folders(id) ON DELETE SET NULL;
+INSERT INTO module_migrations VALUES('workspaces',5);`
+
+// Module serves workspaces. It must start after the actions, flows, apps,
 // procedures and schedules modules: they add workspace and folder columns, and this
 // module adds their constraints.
 type Module struct {
@@ -134,6 +141,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	}
 	if !exists {
 		if _, err = tx.Exec(ctx, schemaScheduleActions); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='workspaces' AND version=5)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaApps); err != nil {
 			return nil, err
 		}
 	}

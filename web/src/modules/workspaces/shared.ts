@@ -48,7 +48,7 @@ export type Folder = {
   createdBy: string;
   canManage: boolean;
 };
-export type ItemKind = "action" | "flow" | "procedure" | "schedule";
+export type ItemKind = "action" | "flow" | "app" | "procedure" | "schedule";
 export type RunSummary = {
   id: string;
   state: "pending" | "running" | "succeeded" | "failed" | "cancelled";
@@ -120,16 +120,18 @@ export type SearchResult = {
 export const kinds: Record<ItemKind, string> = {
   action: "Action",
   flow: "Flow",
+  app: "App",
   procedure: "Procedure",
   schedule: "Schedule",
 };
 // The page where administrators edit each kind.
 export const editors: Record<
   ItemKind,
-  "Actions" | "Flows" | "Procedures" | "Schedules"
+  "Actions" | "Flows" | "Apps" | "Procedures" | "Schedules"
 > = {
   action: "Actions",
   flow: "Flows",
+  app: "Apps",
   procedure: "Procedures",
   schedule: "Schedules",
 };

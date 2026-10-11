@@ -134,6 +134,8 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
  FROM actions a LEFT JOIN workspace_folders f ON f.id=a.folder_id LEFT JOIN resource_metadata md ON md.kind='action' AND md.id=a.id::text WHERE a.workspace_id::text=ANY($1) ORDER BY a.name`},
 		{"flow", `SELECT fl.workspace_id::text,fl.id::text,fl.name,fl.description,COALESCE(f.name,''),COALESCE(md.tags,'{}'),fl.definition,'',''
  FROM flows fl LEFT JOIN workspace_folders f ON f.id=fl.folder_id LEFT JOIN resource_metadata md ON md.kind='flow' AND md.id=fl.id::text WHERE fl.workspace_id::text=ANY($1) ORDER BY fl.name`},
+		{"app", `SELECT ap.workspace_id::text,ap.id::text,ap.name,ap.description,COALESCE(f.name,''),COALESCE(md.tags,'{}'),ap.source,'',''
+ FROM apps ap LEFT JOIN workspace_folders f ON f.id=ap.folder_id LEFT JOIN resource_metadata md ON md.kind='app' AND md.id=ap.id::text WHERE ap.workspace_id::text=ANY($1) ORDER BY ap.name`},
 		{"procedure", `SELECT p.workspace_id::text,p.id::text,p.name,p.description,COALESCE(f.name,''),COALESCE(md.tags,'{}'),'',jsonb_pretty(p.definition),''
  FROM procedures p LEFT JOIN workspace_folders f ON f.id=p.folder_id LEFT JOIN resource_metadata md ON md.kind='procedure' AND md.id=p.id::text WHERE p.workspace_id::text=ANY($1) ORDER BY p.name`},
 		{"schedule", `SELECT s.workspace_id::text,s.id::text,s.name,'',COALESCE(f.name,''),COALESCE(md.tags,'{}'),'','',s.expression||' '||s.timezone||' · runs '||COALESCE(p.name,fl.name)
@@ -169,6 +171,10 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 			// A Flow's encrypted definition holds its inline scripts.
 			if src.kind == "flow" {
 				scriptField = "definition"
+			}
+			// An app's encrypted source holds every file.
+			if src.kind == "app" {
+				scriptField = "source"
 			}
 			var matches []Match
 			for _, part := range []struct{ field, text string }{

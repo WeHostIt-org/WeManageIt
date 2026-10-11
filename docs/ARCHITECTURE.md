@@ -182,6 +182,22 @@ The run token and the shared-value bindings are resolved when the run starts.
 - **Driver** (`RunWorkflows`, started by `cmd/server`): every second it advances runs. It reads finished replays and calls, wakes sleeps that are due, and queues the next replay (resource `action:<id>`, retried when busy). Runs hold no worker between replays.
 - **Determinism:** the SDK refuses a replay whose calls differ from the recorded ones. Flow steps and Procedures refuse workflow Actions.
 
+## Apps
+
+`internal/appbuild` builds apps for Core and the CLI:
+- it installs `package.json` with `deno install`, using Deno's hoisted `node_modules/.deno/node_modules` as an esbuild node path;
+- it compiles `.svelte` files with the app's own Svelte (a short script run by Deno or Node);
+- it bundles with esbuild's Go API, serving the generated `wmi` client module from a plugin;
+- it rewrites `index.html` to the bundle.
+
+`internal/modules/apps`:
+- **Storage:** sealed sources in `apps`, builds in `app_builds` (sealed backend snapshots, kept without a foreign key so restored apps keep their deployed build), and their files in `app_build_files`.
+- **Builds:** `app.build` executions (resource `app:<id>`) run in a temporary directory and snapshot backends with `actions.SnapshotScript`.
+- **Backend calls:** `/app-api` checks access (workspace role, or anonymous when allowed) with optional sign-in. Calls run `actions.PrepareStep` executions as the publisher or the viewer and wait for the result.
+- **Tables:** operations compile to parameterized SQL against connections from shared secrets.
+- **Files:** `/app-files` serves build files with a sandbox CSP that names Core's origin, and CORS for the opaque origin.
+- **The page around an app:** the SPA's `AppHost` holds the sandboxed frame and relays its messages.
+
 ## Approvals
 
 `internal/modules/approvals` stores approvals in `approvals` (one per run and key, unique), and each run's resume secret, sealed, in `approval_secrets`. Resume tokens are HMAC-SHA256 of the key with the run's secret, so workflows (`approvalUrls`) and Flows (`resume_urls`) build their links before they wait. Permissions use workspace roles and `workspace_groups`. Nothing is notified: waiting runs poll.

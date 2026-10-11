@@ -17,6 +17,11 @@ import "monaco-editor/esm/vs/basic-languages/shell/shell.contribution";
 import "monaco-editor/esm/vs/basic-languages/powershell/powershell.contribution";
 import "monaco-editor/esm/vs/basic-languages/sql/sql.contribution";
 import "monaco-editor/esm/vs/basic-languages/yaml/yaml.contribution";
+// And for app frontends.
+import "monaco-editor/esm/vs/basic-languages/javascript/javascript.contribution";
+import "monaco-editor/esm/vs/basic-languages/html/html.contribution";
+import "monaco-editor/esm/vs/basic-languages/css/css.contribution";
+import "monaco-editor/esm/vs/basic-languages/markdown/markdown.contribution";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import TypeScriptWorker from "monaco-editor/esm/vs/language/typescript/ts.worker?worker";
 import { collaborate, type CollabEvents } from "./collaborate";
@@ -40,6 +45,8 @@ ts.typescriptDefaults.setCompilerOptions({
   allowImportingTsExtensions: true,
   // Scripts run as ES modules, so top-level await is allowed.
   moduleDetection: 3,
+  // App frontends write React JSX.
+  jsx: ts.JsxEmit.ReactJSX,
 } as monaco.languages.typescript.CompilerOptions);
 // Deno's own APIs are available at run time; declare them loosely for the editor.
 ts.typescriptDefaults.addExtraLib(
@@ -49,6 +56,32 @@ ts.typescriptDefaults.addExtraLib(
 let declarationsLib: monaco.IDisposable | null = null;
 let workflowLib: monaco.IDisposable | null = null;
 
+// syncModels keeps a model for each of an app's source files, so imports
+// between them resolve while one is edited.
+export function syncModels(files: Record<string, string>) {
+  const wanted = new Set<string>();
+  for (const [path, content] of Object.entries(files)) {
+    // The editor gets wmi.d.ts as declarations, current with the files.
+    if (!/\.(tsx?|jsx?)$/.test(path) || path === "wmi.d.ts") continue;
+    const uri = monaco.Uri.parse("file:///app/" + path);
+    wanted.add(uri.toString());
+    const model = monaco.editor.getModel(uri);
+    if (!model)
+      monaco.editor.createModel(
+        content,
+        path.endsWith("x") || path.endsWith("ts") ? "typescript" : "javascript",
+        uri,
+      );
+    else if (model.getValue() !== content) model.setValue(content);
+  }
+  for (const model of monaco.editor.getModels())
+    if (
+      model.uri.toString().startsWith("file:///app/") &&
+      !wanted.has(model.uri.toString())
+    )
+      model.dispose();
+}
+
 export default function CodeEditor({
   value,
   onChange,
@@ -57,6 +90,7 @@ export default function CodeEditor({
   collaboration,
   language = "typescript",
   workflow,
+  path,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -68,6 +102,8 @@ export default function CodeEditor({
   collaboration?: { actionId: string } & CollabEvents;
   // workflow is the workflow helpers' source, importable as ./workflow.ts.
   workflow?: string;
+  // path is an app file's path; its model is shared with syncModels.
+  path?: string;
 }) {
   const host = useRef<HTMLDivElement>(null),
     editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null),
@@ -93,11 +129,12 @@ export default function CodeEditor({
   }, [workflow]);
   useEffect(() => {
     if (!host.current) return;
-    const model = monaco.editor.createModel(
-      value,
-      language,
-      monaco.Uri.parse("file:///action-" + Date.now() + ".ts"),
+    const uri = monaco.Uri.parse(
+      path ? "file:///app/" + path : "file:///action-" + Date.now() + ".ts",
     );
+    const existing = path ? monaco.editor.getModel(uri) : null;
+    const model = existing ?? monaco.editor.createModel(value, language, uri);
+    if (existing && existing.getValue() !== value) existing.setValue(value);
     const instance = monaco.editor.create(host.current, {
       model,
       automaticLayout: true,
@@ -116,7 +153,7 @@ export default function CodeEditor({
     return () => {
       subscription.dispose();
       instance.dispose();
-      model.dispose();
+      if (!existing) model.dispose();
       editor.current = null;
     };
   }, []);

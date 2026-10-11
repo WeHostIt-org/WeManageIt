@@ -9,10 +9,17 @@ import "./workspaces.css";
 import "./automation-workspaces.css";
 import { applyAppearance } from "./lib/theme";
 import { ApprovalPage } from "./modules/approvals/Approvals";
+import AppHost from "./modules/apps/AppHost";
 applyAppearance();
 // Approval links open their own page, signed in or not.
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    {location.pathname.startsWith("/approve/") ? <ApprovalPage /> : <App />}
+    {location.pathname.startsWith("/approve/") ? (
+      <ApprovalPage />
+    ) : location.pathname.startsWith("/apps/") ? (
+      <AppHost />
+    ) : (
+      <App />
+    )}
   </React.StrictMode>,
 );

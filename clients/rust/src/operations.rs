@@ -1296,6 +1296,139 @@ impl Client {
         self.call("POST", &crate::path("/api/actions/{id}/call", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List apps.
+    ///
+    /// Full-code apps, without their files; workspace filters.
+    ///
+    /// `GET /api/apps` · requires administrator.
+    pub async fn list_apps(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/apps", query, None).await
+    }
+
+    /// Create an app.
+    ///
+    /// framework react, svelte or vanilla; path is where it is served (/apps/<path>), unique. Without files, it starts from the framework's template.
+    ///
+    /// `POST /api/apps` · requires administrator.
+    ///
+    /// Body schema: `AppInput` in the OpenAPI contract.
+    pub async fn create_app<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/apps", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read app settings.
+    ///
+    /// `GET /api/apps/settings` · requires administrator.
+    pub async fn read_app_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/apps/settings", query, None).await
+    }
+
+    /// Save app settings.
+    ///
+    /// anonymous lets apps with access anonymous be used without signing in.
+    ///
+    /// `PUT /api/apps/settings` · requires administrator.
+    ///
+    /// Body schema: `AppSettings` in the OpenAPI contract.
+    pub async fn save_app_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/apps/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read app templates.
+    ///
+    /// The starting files of each framework.
+    ///
+    /// `GET /api/apps/templates` · requires administrator.
+    pub async fn read_app_templates(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/apps/templates", query, None).await
+    }
+
+    /// Generate an app's types.
+    ///
+    /// wmi.d.ts for source files and table names: the wmi module's backend functions, typed from each backend's main, and its tables.
+    ///
+    /// `POST /api/apps/types` · requires administrator.
+    ///
+    /// Body schema: `AppTypesInput` in the OpenAPI contract.
+    pub async fn generate_app_s_types<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/apps/types", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an app.
+    ///
+    /// With its files, backends (and their inputs) and deployed build.
+    ///
+    /// `GET /api/apps/{id}` · requires administrator.
+    pub async fn read_app(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/apps/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update an app.
+    ///
+    /// Current version required. Without files, the files stay. access members or anonymous; runAs publisher (whoever deployed it) or viewer (administrators only); tables are what the app may select, insert, update and delete, through connections in shared secrets.
+    ///
+    /// `PUT /api/apps/{id}` · requires administrator.
+    ///
+    /// Body schema: `AppInput` in the OpenAPI contract.
+    pub async fn update_app<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/apps/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an app.
+    ///
+    /// Current version required. Moves it to its workspace's trash.
+    ///
+    /// `DELETE /api/apps/{id}` · requires administrator.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    pub async fn delete_app<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/apps/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Deploy an app.
+    ///
+    /// Builds the saved version (installing its npm packages, compiling Svelte, bundling with esbuild and snapshotting its backends); once it succeeds, /apps/<path> serves it and its backends run as you. The build ID is in X-WMI-Build.
+    ///
+    /// `POST /api/apps/{id}/deploy` · requires administrator.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn deploy_app<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/apps/{id}/deploy", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Preview an app.
+    ///
+    /// Builds the given files (or the saved ones) without deploying; administrators open /apps/<path>?preview=<build>. The build ID is in X-WMI-Build.
+    ///
+    /// `POST /api/apps/{id}/preview` · requires administrator.
+    ///
+    /// Body schema: `AppPreview` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn preview_app<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/apps/{id}/preview", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List an app's builds.
+    ///
+    /// The latest 30, deployed and previews.
+    ///
+    /// `GET /api/apps/{id}/builds` · requires administrator.
+    pub async fn list_app_s_builds(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/apps/{id}/builds", &[("id", id)]), query, None).await
+    }
+
+    /// Run a backend from source.
+    ///
+    /// Runs a backend's local source as you, for wmi apps dev. 400 for bad inputs, 500 with error when it fails.
+    ///
+    /// `POST /api/apps/{id}/backends/{name}/test` · requires administrator.
+    ///
+    /// Body schema: `AppBackendTest` in the OpenAPI contract.
+    pub async fn run_backend_from_source<B: Serialize + ?Sized>(&self, id: &str, name: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/apps/{id}/backends/{name}/test", &[("id", id), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List approvals.
     ///
     /// Approvals in your workspaces that durable workflows and Flows wait for, newest first: waiting ones, or all recent ones with state=all. workspace and run (a workflow run, or a Flow run's first execution) filter. canRespond and why say whether you may answer.

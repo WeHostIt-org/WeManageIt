@@ -80,6 +80,11 @@ Resources:
       write <file>.schema.json (inputs) and <file>.lock (pinned dependencies)
   actions push <file> [--name N] [--codebase DIR] [--message M] [--runtime R] [--workspace W] [--server S] [--image I]
       deploy a script with its metadata, lock and codebase
+  apps list
+  apps new <dir> [--framework react|svelte|vanilla] [--name N] [--path P] [--workspace W]
+  apps dev <dir> [--port 5173]  Serve a local app with hot reload, backends and tables from Core
+  apps push <dir> [--deploy]    Create or update the app, and deploy it
+  apps pull <app> <dir>
   procedures list
   procedures run <procedure> [--detach]
   jobs list [--state STATE]
@@ -157,6 +162,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.stacks(ctx, args[1:])
 	case "actions", "action":
 		err = c.actions(ctx, args[1:])
+	case "apps", "app":
+		err = c.apps(ctx, args[1:])
 	case "procedures", "procedure":
 		err = c.procedures(ctx, args[1:])
 	case "jobs", "job", "executions":

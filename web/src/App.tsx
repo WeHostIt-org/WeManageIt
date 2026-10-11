@@ -4,6 +4,7 @@ import {
   Workflow,
   CalendarClock,
   BadgeCheck,
+  AppWindow,
   Globe,
   LayoutDashboard,
   LayoutGrid,
@@ -101,6 +102,7 @@ import DependencySettings from "./modules/actions/DependencySettings";
 import Flows from "./modules/flows/Flows";
 import Schedules from "./modules/schedules/Schedules";
 import Approvals from "./modules/approvals/Approvals";
+import Apps from "./modules/apps/Apps";
 import HTTPRoutes from "./modules/routes/Routes";
 import APIExplorer from "./modules/api/APIExplorer";
 import Webhooks from "./modules/webhooks/Webhooks";
@@ -196,6 +198,7 @@ export default function App() {
         "Procedures",
         "Actions",
         "Flows",
+        "Apps",
         "Dependencies",
         "Terminals",
         "Schedules",
@@ -462,6 +465,7 @@ export default function App() {
           ["Procedures", Workflow] as [Page, typeof Server],
           ["Actions", Zap] as [Page, typeof Server],
           ["Flows", Waypoints] as [Page, typeof Server],
+          ["Apps", AppWindow] as [Page, typeof Server],
           ["Dependencies", PackageOpen] as [Page, typeof Server],
           ["Terminals", SquareTerminal] as [Page, typeof Server],
           ["Schedules", CalendarClock] as [Page, typeof Server],
@@ -908,6 +912,9 @@ export default function App() {
           )}
           {page === "Flows" && admin && (
             <Flows workspace={workspaceId || undefined} servers={docker} />
+          )}
+          {page === "Apps" && admin && (
+            <Apps workspace={workspaceId || undefined} servers={docker} />
           )}
           {page === "Dependencies" && admin && (
             <DependencySettings workspace={workspaceId || undefined} />

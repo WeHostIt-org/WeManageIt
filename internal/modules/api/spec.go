@@ -12,6 +12,7 @@ import (
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/approvals"
+	"wemanageit/internal/modules/apps"
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/automation"
 	"wemanageit/internal/modules/backuppolicies"
@@ -303,6 +304,19 @@ var catalog = []route{
 	{"GET", "/api/actions/{id}/versions", "List deployed versions", "", "ActionVersion[]", "admin", 200, "Newest first, with messages; scripts are omitted."},
 	{"GET", "/api/actions/{id}/versions/{version}", "Read a deployed version", "", "ActionVersion", "admin", 200, "With its script, arguments and inputs, for comparison."},
 	{"POST", "/api/actions/{id}/call", "Run an Action and wait for its result", "ActionCall", "ActionCallResult", "admin", 200, "Runs the deployed version and waits up to timeoutSeconds (default 60, at most 300). 200 with the result and output when it finished; 202 with the job while it still runs. For a durable workflow it waits for the whole run and returns workflowRunId."},
+	{"GET", "/api/apps", "List apps", "", "App[]", "admin", 200, "Full-code apps, without their files; workspace filters."},
+	{"POST", "/api/apps", "Create an app", "AppInput", "App", "admin", 200, "framework react, svelte or vanilla; path is where it is served (/apps/<path>), unique. Without files, it starts from the framework's template."},
+	{"GET", "/api/apps/settings", "Read app settings", "", "AppSettings", "admin", 200, ""},
+	{"PUT", "/api/apps/settings", "Save app settings", "AppSettings", "AppSettings", "admin", 200, "anonymous lets apps with access anonymous be used without signing in."},
+	{"GET", "/api/apps/templates", "Read app templates", "", "AppTemplates", "admin", 200, "The starting files of each framework."},
+	{"POST", "/api/apps/types", "Generate an app's types", "AppTypesInput", "AppTypes", "admin", 200, "wmi.d.ts for source files and table names: the wmi module's backend functions, typed from each backend's main, and its tables."},
+	{"GET", "/api/apps/{id}", "Read an app", "", "App", "admin", 200, "With its files, backends (and their inputs) and deployed build."},
+	{"PUT", "/api/apps/{id}", "Update an app", "AppInput", "App", "admin", 200, "Current version required. Without files, the files stay. access members or anonymous; runAs publisher (whoever deployed it) or viewer (administrators only); tables are what the app may select, insert, update and delete, through connections in shared secrets."},
+	{"DELETE", "/api/apps/{id}", "Delete an app", "Version", "OK", "admin", 200, "Current version required. Moves it to its workspace's trash."},
+	{"POST", "/api/apps/{id}/deploy", "Deploy an app", "Version", "Job", "admin", 202, "Builds the saved version (installing its npm packages, compiling Svelte, bundling with esbuild and snapshotting its backends); once it succeeds, /apps/<path> serves it and its backends run as you. The build ID is in X-WMI-Build."},
+	{"POST", "/api/apps/{id}/preview", "Preview an app", "AppPreview", "Job", "admin", 202, "Builds the given files (or the saved ones) without deploying; administrators open /apps/<path>?preview=<build>. The build ID is in X-WMI-Build."},
+	{"GET", "/api/apps/{id}/builds", "List an app's builds", "", "AppBuild[]", "admin", 200, "The latest 30, deployed and previews."},
+	{"POST", "/api/apps/{id}/backends/{name}/test", "Run a backend from source", "AppBackendTest", "AppCallResult", "admin", 200, "Runs a backend's local source as you, for wmi apps dev. 400 for bad inputs, 500 with error when it fails."},
 	{"GET", "/api/approvals", "List approvals", "", "Approval[]", "user", 200, "Approvals in your workspaces that durable workflows and Flows wait for, newest first: waiting ones, or all recent ones with state=all. workspace and run (a workflow run, or a Flow run's first execution) filter. canRespond and why say whether you may answer."},
 	{"GET", "/api/approvals/{id}", "Read an approval", "", "Approval", "user", 200, "With its links: the approval page, and the resume and cancel endpoints (POST /hooks/approvals/{kind}/{run}/{key}/resume or /cancel with the token, a JSON body as the response)."},
 	{"POST", "/api/approvals/{id}/approve", "Approve", "ApproveInput", "Approval", "user", 200, "payload is checked against the approval's form and passed to the run. 403 when you may not respond (not a member, the run's starter when self-approval is off, or outside its groups); 409 when already answered or expired."},
@@ -704,6 +718,11 @@ func schemas() schema {
 		"ImageBuild": typed(builds.Build{}), "ImageBuildInput": required(fields("name environmentId source repositoryId branch commit context dockerfile dockerfileContent builder args:object secrets:object labels:object flags:strings preBuild image tags:strings push:bool version:int"), "name", "environmentId", "source", "image"),
 		"Checkout": typed(checkouts.Checkout{}), "CheckoutInput": required(fields("name repositoryId environmentId onClone onPull command env:object version:int"), "name", "repositoryId", "environmentId"), "CheckoutRun": fields("command"),
 		"Procedure": typed(procedures.Procedure{}), "ProcedureTarget": typed(procedures.Target{}), "Schedule": typed(schedules.Schedule{}), "ScheduleInput": required(fields("name procedureId flowId actionId kind expression timezone runAt missedPolicy enabled:bool args:object primary:bool checkActionId errorHandlerId recoveryHandlerId version:int"), "name", "missedPolicy"),
+		"App": typed(apps.App{}), "AppInput": required(typed(apps.Input{}), "name", "path"), "AppSettings": typed(apps.AppSettings{}),
+		"AppTemplates":  schema{"type": "object", "additionalProperties": schema{"type": "object", "additionalProperties": schema{"type": "string"}}},
+		"AppTypesInput": typed(apps.TypesInput{}), "AppTypes": typed(apps.Types{}), "AppBuild": typed(apps.Build{}),
+		"AppPreview":     schema{"type": "object", "properties": schema{"files": schema{"type": "object", "additionalProperties": schema{"type": "string"}}}, "additionalProperties": false},
+		"AppBackendTest": typed(apps.TestInput{}), "AppCallResult": typed(apps.CallResult{}),
 		"Approval": typed(approvals.Approval{}), "ApproveInput": typed(approvals.ApproveInput{}), "RejectInput": typed(approvals.RejectInput{}),
 		"WorkspaceGroup": typed(workspaces.Group{}), "WorkspaceGroupInput": required(typed(workspaces.GroupInput{}), "name"), "TimelineEntry": typed(schedules.TimelineEntry{}),
 		"HTTPRoute": typed(routes.Route{}), "HTTPRouteInput": required(typed(routes.RouteInput{}), "name", "method", "path"), "RouteSecret": required(fields("secret"), "secret"),

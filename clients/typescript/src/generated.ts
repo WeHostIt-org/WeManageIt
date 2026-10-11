@@ -34,6 +34,16 @@ export type AgentWake = { next: string; ok: boolean; };
 export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report"; };
 export type Alerter = { allow: ({ id: string; kind: string; name: string; })[] | null; block: ({ id: string; kind: string; name: string; })[] | null; configured: string[] | null; destination: { chatId: string; from: string; headers: Record<string, string> | null; host: string; password: string; port: number; secret: string; security: string; targets: string; to: string[] | null; token: string; url: string; username: string; }; enabled: boolean; id: string; kind: "slack" | "discord" | "telegram" | "ntfy" | "gotify" | "apprise" | "email" | "webhook"; lastError: string; lastSent: string | null; minLevel: "info" | "warning" | "critical"; name: string; sendResolved: boolean; types: string[] | null; version: number; };
 export type AlerterInput = { allow?: ({ id?: string; kind?: string; name?: string; })[] | null; block?: ({ id?: string; kind?: string; name?: string; })[] | null; configured?: string[] | null; destination: { chatId?: string; from?: string; headers?: Record<string, string> | null; host?: string; password?: string; port?: number; secret?: string; security?: string; targets?: string; to?: string[] | null; token?: string; url?: string; username?: string; }; enabled?: boolean; id?: string; kind: "slack" | "discord" | "telegram" | "ntfy" | "gotify" | "apprise" | "email" | "webhook"; lastError?: string; lastSent?: string | null; minLevel?: "info" | "warning" | "critical"; name: string; sendResolved?: boolean; types?: string[] | null; version?: number; };
+export type App = { access: string; backends: ({ file: string; name: string; runtime: string; schema: Record<string, unknown> | null; })[] | null; builds: ({ backends: string[] | null; createdAt: string; createdBy: string; error: string; finishedAt: string | null; id: string; jobId: string | null; preview: boolean; state: string; version: number; })[] | null; deployed: { backends: string[] | null; createdAt: string; createdBy: string; error: string; finishedAt: string | null; id: string; jobId: string | null; preview: boolean; state: string; version: number; } | null; description: string; files: Record<string, string> | null; folderId: string | null; framework: string; id: string; name: string; path: string; publisher: string; runAs: string; settings: { environmentId: string; timeoutSeconds: number; }; tables: ({ columns: string[] | null; connection: string; dialect: string; name: string; operations: string[] | null; table: string; })[] | null; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
+export type AppBackendTest = { args?: Record<string, unknown> | null; file?: string; script?: string; };
+export type AppBuild = { backends: string[] | null; createdAt: string; createdBy: string; error: string; finishedAt: string | null; id: string; jobId: string | null; preview: boolean; state: string; version: number; };
+export type AppCallResult = { error: string; jobId: string; result: unknown; };
+export type AppInput = { access?: string; description?: string; files?: Record<string, string> | null; framework?: string; name: string; path: string; runAs?: string; settings?: { environmentId?: string; timeoutSeconds?: number; }; tables?: ({ columns?: string[] | null; connection?: string; dialect?: string; name?: string; operations?: string[] | null; table?: string; })[] | null; version?: number; workspaceId?: string; };
+export type AppPreview = { files?: Record<string, string>; };
+export type AppSettings = { anonymous?: boolean; };
+export type AppTemplates = Record<string, Record<string, string>>;
+export type AppTypes = { types: string; };
+export type AppTypesInput = { files?: Record<string, string> | null; tables?: string[] | null; };
 export type Approval = { canRespond: boolean; createdAt: string; description: string; disallowSelf: boolean; expiresAt: string; form: unknown; groups: string[] | null; id: string; key: string; kind: string; message: string; requireAuth: boolean; resolvedAt: string | null; responder: string; response: Record<string, unknown> | null; runId: string; sourceId: string; sourceName: string; startedBy: string; state: string; title: string; urls: { cancel: string; page: string; resume: string; } | null; why: string; workspaceId: string; };
 export type ApproveInput = { payload?: Record<string, unknown> | null; };
 export type ArtifactDetail = { Artifact: { components: number; coverage: string; createdAt: string; digests: string[] | null; ecosystems: string[] | null; format: string; generator: string; id: string; identity: string; kind: string; lastScan: { adapter: string; at: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; error: string; findings: number; id: string; jobId: string; new: number; resolved: number; scanner: string; scannerVersion: string; status: string; } | null; name: string; notes: string[] | null; open: Record<string, number> | null; os: string; platform: string; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; }; scans: ({ adapter: string; at: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; error: string; findings: number; id: string; jobId: string; new: number; resolved: number; scanner: string; scannerVersion: string; status: string; })[] | null; };
@@ -1047,6 +1057,83 @@ export interface Operations {
    * `POST /api/actions/{id}/call` · requires administrator.
    */
   runActionAndWaitForItsResult(id: string, body: ActionCall): Promise<ActionCallResult>;
+  /**
+   * List apps.
+   * Full-code apps, without their files; workspace filters.
+   * `GET /api/apps` · requires administrator.
+   */
+  listApps(query?: Query): Promise<App[]>;
+  /**
+   * Create an app.
+   * framework react, svelte or vanilla; path is where it is served (/apps/<path>), unique. Without files, it starts from the framework's template.
+   * `POST /api/apps` · requires administrator.
+   */
+  createApp(body: AppInput): Promise<App>;
+  /**
+   * Read app settings.
+   * `GET /api/apps/settings` · requires administrator.
+   */
+  readAppSettings(query?: Query): Promise<AppSettings>;
+  /**
+   * Save app settings.
+   * anonymous lets apps with access anonymous be used without signing in.
+   * `PUT /api/apps/settings` · requires administrator.
+   */
+  saveAppSettings(body: AppSettings): Promise<AppSettings>;
+  /**
+   * Read app templates.
+   * The starting files of each framework.
+   * `GET /api/apps/templates` · requires administrator.
+   */
+  readAppTemplates(query?: Query): Promise<AppTemplates>;
+  /**
+   * Generate an app's types.
+   * wmi.d.ts for source files and table names: the wmi module's backend functions, typed from each backend's main, and its tables.
+   * `POST /api/apps/types` · requires administrator.
+   */
+  generateAppSTypes(body: AppTypesInput): Promise<AppTypes>;
+  /**
+   * Read an app.
+   * With its files, backends (and their inputs) and deployed build.
+   * `GET /api/apps/{id}` · requires administrator.
+   */
+  readApp(id: string, query?: Query): Promise<App>;
+  /**
+   * Update an app.
+   * Current version required. Without files, the files stay. access members or anonymous; runAs publisher (whoever deployed it) or viewer (administrators only); tables are what the app may select, insert, update and delete, through connections in shared secrets.
+   * `PUT /api/apps/{id}` · requires administrator.
+   */
+  updateApp(id: string, body: AppInput): Promise<App>;
+  /**
+   * Delete an app.
+   * Current version required. Moves it to its workspace's trash.
+   * `DELETE /api/apps/{id}` · requires administrator.
+   */
+  deleteApp(id: string, body: Version): Promise<OK>;
+  /**
+   * Deploy an app.
+   * Builds the saved version (installing its npm packages, compiling Svelte, bundling with esbuild and snapshotting its backends); once it succeeds, /apps/<path> serves it and its backends run as you. The build ID is in X-WMI-Build.
+   * `POST /api/apps/{id}/deploy` · requires administrator.
+   */
+  deployApp(id: string, body: Version): Promise<Job>;
+  /**
+   * Preview an app.
+   * Builds the given files (or the saved ones) without deploying; administrators open /apps/<path>?preview=<build>. The build ID is in X-WMI-Build.
+   * `POST /api/apps/{id}/preview` · requires administrator.
+   */
+  previewApp(id: string, body: AppPreview): Promise<Job>;
+  /**
+   * List an app's builds.
+   * The latest 30, deployed and previews.
+   * `GET /api/apps/{id}/builds` · requires administrator.
+   */
+  listAppSBuilds(id: string, query?: Query): Promise<AppBuild[]>;
+  /**
+   * Run a backend from source.
+   * Runs a backend's local source as you, for wmi apps dev. 400 for bad inputs, 500 with error when it fails.
+   * `POST /api/apps/{id}/backends/{name}/test` · requires administrator.
+   */
+  runBackendFromSource(id: string, name: string, body: AppBackendTest): Promise<AppCallResult>;
   /**
    * List approvals.
    * Approvals in your workspaces that durable workflows and Flows wait for, newest first: waiting ones, or all recent ones with state=all. workspace and run (a workflow run, or a Flow run's first execution) filter. canRespond and why say whether you may answer.
@@ -2151,6 +2238,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   connectOrDisconnectContainer: ["POST","/api/environments/{id}/networks/{network}/{action}",["id","network","action"],true],
   createAction: ["POST","/api/actions",[],true],
   createAlerter: ["POST","/api/alerters",[],true],
+  createApp: ["POST","/api/apps",[],true],
   createBackupPolicy: ["POST","/api/backup-policies",[],true],
   createCheckout: ["POST","/api/checkouts",[],true],
   createContainerRegistry: ["POST","/api/registries",[],true],
@@ -2177,6 +2265,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   declineWorkspaceInvitation: ["POST","/api/invitations/{invitation}/decline",["invitation"],false],
   deleteAction: ["DELETE","/api/actions/{id}",["id"],true],
   deleteAlerter: ["DELETE","/api/alerters/{id}",["id"],false],
+  deleteApp: ["DELETE","/api/apps/{id}",["id"],true],
   deleteBackupPolicy: ["DELETE","/api/backup-policies/{id}",["id"],false],
   deleteBackupRepository: ["DELETE","/api/backup-repositories/{id}",["id"],false],
   deleteCheckout: ["DELETE","/api/checkouts/{id}",["id"],false],
@@ -2202,6 +2291,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteSharedConfigurationValue: ["DELETE","/api/shared-values/{name}",["name"],true],
   deleteSharedValue: ["DELETE","/api/stack-values/{name}",["name"],true],
   deleteWorkspace: ["DELETE","/api/workspaces/{id}",["id"],true],
+  deployApp: ["POST","/api/apps/{id}/deploy",["id"],true],
   deployDraft: ["POST","/api/actions/{id}/deploy",["id"],true],
   discardDraft: ["DELETE","/api/actions/{id}/draft",["id"],false],
   discoverComposeProjects: ["GET","/api/environments/{id}/compose-projects",["id"],false],
@@ -2214,6 +2304,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   exportFlow: ["GET","/api/flows/{id}/openflow",["id"],false],
   forgetComposeStack: ["DELETE","/api/stacks/{id}",["id"],false],
   forgetEnvironment: ["DELETE","/api/environments/{id}",["id"],false],
+  generateAppSTypes: ["POST","/api/apps/types",[],true],
   generateRemediationPlan: ["POST","/api/vulnerabilities/plans",[],true],
   importKubeconfigContext: ["POST","/api/kubeconfig/import",[],true],
   importSBOM: ["POST","/api/vulnerabilities/sboms",[],true],
@@ -2227,7 +2318,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listActions: ["GET","/api/actions",[],false],
   listAlerters: ["GET","/api/alerters",[],false],
   listAlerts: ["GET","/api/alerts",[],false],
+  listAppSBuilds: ["GET","/api/apps/{id}/builds",["id"],false],
   listApprovals: ["GET","/api/approvals",[],false],
+  listApps: ["GET","/api/apps",[],false],
   listBackupPolicies: ["GET","/api/backup-policies",[],false],
   listBackupRepositories: ["GET","/api/backup-repositories",[],false],
   listCheckouts: ["GET","/api/checkouts",[],false],
@@ -2291,6 +2384,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   openTerminal: ["POST","/api/terminals",[],true],
   pageDockerContainers: ["GET","/api/environments/{id}/containers/page",["id"],false],
   planMovingWorkload: ["POST","/api/moves/plan",[],true],
+  previewApp: ["POST","/api/apps/{id}/preview",["id"],true],
   previewBackupPolicySSources: ["POST","/api/backup-policies/preview",[],true],
   previewScheduleOccurrences: ["POST","/api/schedules/preview",[],true],
   putItemInFolder: ["PUT","/api/workspaces/{id}/items/{kind}/{item}/folder",["id","kind","item"],true],
@@ -2311,6 +2405,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readActionSInputsFromItsScript: ["POST","/api/actions/infer",[],true],
   readActionsRuntime: ["GET","/api/actions/runtime",[],false],
   readActivityHistory: ["GET","/api/audit",[],false],
+  readApp: ["GET","/api/apps/{id}",["id"],false],
+  readAppSettings: ["GET","/api/apps/settings",[],false],
+  readAppTemplates: ["GET","/api/apps/templates",[],false],
   readApproval: ["GET","/api/approvals/{id}",["id"],false],
   readBackupPolicy: ["GET","/api/backup-policies/{id}",["id"],false],
   readBoundedContainerLogs: ["GET","/api/environments/{id}/containers/{container}/logs",["id","container"],false],
@@ -2384,6 +2481,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   rotateWebhookSecret: ["POST","/api/webhooks/{id}/secret",["id"],true],
   runAction: ["POST","/api/actions/{id}/run",["id"],true],
   runActionAndWaitForItsResult: ["POST","/api/actions/{id}/call",["id"],true],
+  runBackendFromSource: ["POST","/api/apps/{id}/backends/{name}/test",["id","name"],true],
   runCommandInContainer: ["POST","/api/environments/{id}/containers/{container}/exec",["id","container"],true],
   runCommandInTerminal: ["POST","/api/terminals/{id}/execute",["id"],true],
   runContainerLifecycleAction: ["POST","/api/environments/{id}/containers/{container}/{action}",["id","container","action"],false],
@@ -2391,6 +2489,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runFlowAndWaitForItsResult: ["POST","/api/flows/{id}/call",["id"],true],
   runGitOpsAutomationNow: ["POST","/api/gitops/automations/{kind}/{id}/run",["kind","id"],false],
   runRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/runs",["id"],true],
+  saveAppSettings: ["PUT","/api/apps/settings",[],true],
   saveBackupSettings: ["PUT","/api/backups/settings",[],true],
   saveDraft: ["PUT","/api/actions/{id}/draft",["id"],true],
   saveExecutionSettings: ["PUT","/api/jobs/settings",[],true],
@@ -2416,6 +2515,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   turnOnAutomaticImageUpdates: ["PUT","/api/image-updates/policies",[],true],
   updateAction: ["PUT","/api/actions/{id}",["id"],true],
   updateAlerter: ["PUT","/api/alerters/{id}",["id"],true],
+  updateApp: ["PUT","/api/apps/{id}",["id"],true],
   updateBackupPolicy: ["PUT","/api/backup-policies/{id}",["id"],true],
   updateBackupRepository: ["PUT","/api/backup-repositories/{id}",["id"],true],
   updateCheckout: ["PUT","/api/checkouts/{id}",["id"],true],

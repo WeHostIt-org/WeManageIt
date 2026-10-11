@@ -18,6 +18,7 @@ import (
 	"wemanageit/internal/modules/alerts"
 	apimodule "wemanageit/internal/modules/api"
 	"wemanageit/internal/modules/approvals"
+	"wemanageit/internal/modules/apps"
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/automation"
 	"wemanageit/internal/modules/backuppolicies"
@@ -405,6 +406,18 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	flowModule.Register(private)
+	// Full-code apps build on Core, in a temporary directory, and run their
+	// backends as Actions.
+	appsDir := filepath.Join(os.TempDir(), "wemanageit-apps")
+	if err = os.MkdirAll(appsDir, 0o700); err != nil {
+		return nil, err
+	}
+	appModule, err := apps.New(migrationCtx, db, vault, queue, actionModule, appsDir)
+	if err != nil {
+		return nil, err
+	}
+	appModule.Protect = a.Protect
+	appModule.Register(private, public)
 	scheduleModule.PrepareFlow = func(ctx context.Context, id string, args map[string]any, loose bool) (schedules.Starter, int, error) {
 		start, v, err := flowModule.PrepareScheduled(ctx, id, args, loose)
 		return start, v, err
@@ -440,6 +453,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	procedureModule.PrepareAction = actionModule.PrepareRun
 	actionModule.Deleted = workspaceModule.Deleted
 	actionModule.Trash, procedureModule.Trash, scheduleModule.Trash, flowModule.Trash = workspaces.Trash, workspaces.Trash, workspaces.Trash, workspaces.Trash
+	appModule.Trash = workspaces.Trash
 	// Approvals pause durable workflows and Flows; their groups are
 	// workspace groups.
 	approvalModule, err := approvals.New(migrationCtx, db, vault)
@@ -541,9 +555,14 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("X-Frame-Options", "DENY")
+		// An app's page may be framed by WeManageIt itself, for previews.
+		ancestors, frames := "'none'", "DENY"
+		if strings.HasPrefix(r.URL.Path, "/apps/") {
+			ancestors, frames = "'self'", "SAMEORIGIN"
+		}
+		w.Header().Set("X-Frame-Options", frames)
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors "+ancestors+"; base-uri 'self'; form-action 'self'")
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("Cache-Control", "no-store")
 			if r.Method != "GET" && r.Method != "HEAD" && r.Method != "OPTIONS" {

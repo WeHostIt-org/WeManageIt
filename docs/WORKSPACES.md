@@ -6,7 +6,7 @@ The design follows [the Automation workspace design plan](AUTOMATION-DESIGN-PLAN
 
 ## The default workspace
 
-Every installation has a **Default** workspace. Actions, Flows, Procedures and Schedules that existed before workspaces are in it, and so is anything created without naming a workspace: the API without `workspaceId`, imports, and the Procedures and Schedules that backup policies and database backups create. The default workspace cannot be deleted.
+Every installation has a **Default** workspace. Actions, Flows, [Apps](APPS.md), Procedures and Schedules that existed before workspaces are in it, and so is anything created without naming a workspace: the API without `workspaceId`, imports, and the Procedures and Schedules that backup policies and database backups create. The default workspace cannot be deleted.
 
 ## Who can do what
 

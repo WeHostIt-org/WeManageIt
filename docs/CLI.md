@@ -59,6 +59,7 @@ wmi report send summary                     # to the Alerters (administrators)
 ```
 
 - Resources are named by ID or by name (exact, or case-insensitive when unambiguous).
+- `apps new|dev|push|pull|list` develop [apps](APPS.md#local-development) locally: `new` writes a template and `app.json`, `dev` serves the app with hot reload against Core's backends and tables, `push` creates or updates it (`--deploy` builds and deploys it), and `pull` writes an app's files.
 - `actions metadata` and `actions push` are for developing Actions locally. `metadata` writes a script's inputs (`<file>.schema.json`) and its dependency lock (`<file>.lock`), resolved on the server, next to it. `push` creates or updates the Action named after the file (or `--name`) in `--workspace` and deploys it with them, with `--codebase DIR` packed as its codebase (`.git`, `node_modules`, `__pycache__`, `.venv`, `venv` and `target` are left out) and `--message` as the version's message. The runtime follows the file extension (`.ts` is Deno) unless `--runtime` says otherwise; container runtimes need `--server`. See [Actions](ACTIONS.md#local-development).
 - Commands that queue an execution print its ID, stream its output until it finishes, and exit with 0 only if it succeeded. A failure or cancellation exits with 1. Add `--detach` to return straight after queuing.
 - Interrupting with Ctrl+C stops waiting, not the execution. Cancel it with `wmi jobs cancel <id>`.

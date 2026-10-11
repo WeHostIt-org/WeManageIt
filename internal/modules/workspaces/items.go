@@ -97,6 +97,11 @@ SELECT 'flow',fl.id::text,fl.name,fl.description,'',fl.folder_id::text,COALESCE(
  LEFT JOIN LATERAL (SELECT id::text,state,actor,COALESCE(finished_at,started_at,created_at) at FROM jobs WHERE resource='flow:'||fl.id ORDER BY sequence DESC LIMIT 1) lr ON true
  WHERE fl.workspace_id::text=$1
 UNION ALL
+SELECT 'app',ap.id::text,ap.name,ap.description,ap.framework||' · /apps/'||ap.path,ap.folder_id::text,COALESCE(f.name,''),COALESCE(md.tags,'{}'),ap.updated_at,ap.updated_by,lr.id,lr.state,lr.actor,lr.at
+ FROM apps ap LEFT JOIN workspace_folders f ON f.id=ap.folder_id LEFT JOIN resource_metadata md ON md.kind='app' AND md.id=ap.id::text
+ LEFT JOIN LATERAL (SELECT id::text,state,actor,COALESCE(finished_at,started_at,created_at) at FROM jobs WHERE resource='app:'||ap.id ORDER BY sequence DESC LIMIT 1) lr ON true
+ WHERE ap.workspace_id::text=$1
+UNION ALL
 SELECT 'procedure',p.id::text,p.name,p.description,jsonb_array_length(p.definition)||' stages',p.folder_id::text,COALESCE(f.name,''),COALESCE(md.tags,'{}'),p.updated_at,'',lr.id,lr.state,lr.actor,lr.at
  FROM procedures p LEFT JOIN workspace_folders f ON f.id=p.folder_id LEFT JOIN resource_metadata md ON md.kind='procedure' AND md.id=p.id::text
  LEFT JOIN LATERAL (SELECT id::text,state,actor,COALESCE(finished_at,started_at,created_at) at FROM jobs WHERE resource='procedure:'||p.id ORDER BY sequence DESC LIMIT 1) lr ON true
@@ -214,6 +219,10 @@ func (m *Module) item(w http.ResponseWriter, r *http.Request) {
 				d.Flow = json.RawMessage(def)
 				runs, err = m.DB.Query(ctx, `SELECT id::text,state,actor,COALESCE(finished_at,started_at,created_at) FROM jobs WHERE resource='flow:'||$1 ORDER BY sequence DESC LIMIT $2`, id, runLimit)
 			}
+		}
+	case "app":
+		if err = m.DB.QueryRow(ctx, `SELECT version FROM apps WHERE id::text=$1`, id).Scan(&d.Version); err == nil {
+			runs, err = m.DB.Query(ctx, `SELECT id::text,state,actor,COALESCE(finished_at,started_at,created_at) FROM jobs WHERE resource='app:'||$1 ORDER BY sequence DESC LIMIT $2`, id, runLimit)
 		}
 	case "procedure":
 		if err = m.DB.QueryRow(ctx, `SELECT version,definition,webhook FROM procedures WHERE id::text=$1`, id).Scan(&d.Version, &d.Stages, &d.Webhook); err == nil {

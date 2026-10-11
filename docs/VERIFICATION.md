@@ -890,3 +890,44 @@ Not verified here: real Docker engines and agents (logs, exec and run options on
   - real external providers
 
   These are tracked as TRG-LIVE.
+
+## Full-code internal applications — 2026-10-11
+
+- Complete Go suite (real Deno, Node.js, Python, Trivy, restic, PostgreSQL and the interpreters), `go vet`, gofmt, and Linux amd64 and arm64 builds.
+  - `TestConcurrencyPauseAndSingleDispatcher` failed once while the browser suites' server held the jobs lock on the same database, and passed when rerun alone.
+- `internal/appbuild` `TestBuildTemplates` builds the React, Svelte and TypeScript templates:
+  - React, ReactDOM and Svelte installed from npm by Deno
+  - Svelte compiled by the app's own compiler, with its styles
+  - the wmi module bundled in, and the stylesheet linked
+  - build errors that name the file, path checks, and the generated declarations
+  - Deno installs packages through directory junctions on Windows; a resolver plugin finds packages without `exports` there.
+- `internal/server` `TestApps`:
+  - a React app from its template, with a second backend and a PostgreSQL table, deployed through a real build
+  - the sandboxed files: CSP, framing and content types, and unknown builds refused
+  - backends called by a workspace viewer, run as the publisher, with input checks and request protection
+  - allowed table operations and columns, refusals for other columns, unsafe identifiers, unfiltered updates and forbidden deletes
+  - a preview of unsaved files for administrators only, the CLI's backend test endpoint, the viewer policy, anonymous publishing behind the setting, the workspace catalog, builds and the trash
+- `internal/server` `TestAppsCLI`:
+  - `wmi apps new` for Svelte, then `push --deploy` with a real build, `list` and `pull`
+  - `wmi apps dev` serving the shell and the app, running a backend from the local file on Core, writing `wmi.d.ts`, and rebuilding after an edit
+  - Builds first ran under DATA_DIR inside the OneDrive-synced repository, where the Svelte compile hung; builds now use the system's temporary directory.
+- Browser:
+  - `apps.mjs`, with real Deno and npm:
+    - a React app created in the page and edited in Monaco, with no type errors for the wmi module and the app's own imports
+    - the backends tab, a preview in a frame, and a deploy
+    - a workspace member using the app in its sandbox (no `allow-same-origin`), with a typed backend call
+    - sign-in for visitors on a phone, the builds table, and the editor's phone layout
+    - The run found and fixed:
+      - JSX handlers that needed contextual types without React's own
+      - pages under /apps/ that the security headers kept out of frames
+      - module scripts blocked in the opaque-origin sandbox, fixed with the server's origin in the CSP and CORS on build files
+  - `actions`, `action-authoring`, `action-dependencies`, `action-runtimes` (the shared code editor changed), `flows`, `workflows`, `approvals`, `http-routes`, `schedule-runnables`, `schedules`, `automation-workspaces`, `procedures`, `openapi` (371 operations), `workspaces.cjs` and `reading.cjs`
+  - Screenshots of the editor, a running app and the phone layouts reviewed.
+- TypeScript client tests and Prettier.
+- Not verified here, because Docker Desktop is unresponsive:
+  - Linux builds with private registries
+  - Python backends on Docker servers
+  - MySQL tables
+  - anonymous apps on a public URL
+
+  These are tracked as APP-LIVE.

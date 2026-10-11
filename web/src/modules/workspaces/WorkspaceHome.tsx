@@ -298,6 +298,7 @@ export default function WorkspaceHome({
             <option value="">All types</option>
             <option value="action">Actions</option>
             <option value="flow">Flows</option>
+            <option value="app">Apps</option>
             <option value="procedure">Procedures</option>
             <option value="schedule">Schedules</option>
           </select>
