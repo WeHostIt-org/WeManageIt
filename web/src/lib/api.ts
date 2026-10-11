@@ -267,6 +267,7 @@ export type Summary = {
   automation?: { total: number; failing: number; waiting: number };
   schedules?: { enabled: number; failed: number };
   certificates?: { expiring: number };
+  backups?: { policies: number; attention: number; failing: number };
   generatedAt: string;
 };
 export type ContainerPage = {

@@ -480,6 +480,10 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	resourceModule.Containers = containerModule.List
 	resourceModule.Services = stackModule.Services
 	resourceModule.Asleep = agentModule.Asleep
+	resourceModule.Backups = func(ctx context.Context) (int, int, int, error) {
+		s, err := policyModule.Status(ctx)
+		return s.Policies, s.Attention, s.Failing, err
+	}
 	resourceModule.Register(private)
 	// Workspaces extend the Action, Procedure and Schedule tables, so they
 	// start after those modules.

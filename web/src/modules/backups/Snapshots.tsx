@@ -45,14 +45,17 @@ const day = (d: string) => (d ? new Date(d + "T00:00:00").toISOString() : "");
 // Snapshots lists the snapshot catalog of every repository, newest first.
 export default function Snapshots({
   environments,
+  policy = "",
 }: {
   environments: Environment[];
+  // policy filters the list to start with.
+  policy?: string;
 }) {
   const servers = agentServers(environments);
   const [policies, setPolicies] = useState<Named[]>([]),
     [repositories, setRepositories] = useState<Named[]>([]),
     [filter, setFilter] = useState({
-      policy: "",
+      policy,
       repository: "",
       host: "",
       provenance: "",

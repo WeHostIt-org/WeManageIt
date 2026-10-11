@@ -29,6 +29,9 @@ type Module struct {
 	Services func(ctx context.Context) ([]stacks.StackServices, error)
 	// Asleep reports whether an asynchronous server is between check-ins.
 	Asleep func(ctx context.Context, id string) bool
+	// Backups counts enabled backup policies, those needing attention, and
+	// those whose last run failed.
+	Backups func(ctx context.Context) (policies, attention, failing int, err error)
 }
 
 // Link is a quick link shown with a resource, such as a runbook or dashboard.

@@ -214,10 +214,14 @@ try {
     .getByRole("button", { name: "Backups", exact: true })
     .click();
 
+  // Backups opens on its overview; with nothing yet, it says so.
+  await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByText("No server backups yet")).toBeVisible();
   // Without a repository, the policy tab sends you to add one.
-  await expect(
-    page.getByRole("tab", { name: "Server backups" }),
-  ).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: "Server backups" }).click();
   await expect(page.getByText("No backup policies yet")).toBeVisible();
   await page.getByRole("button", { name: "Add a repository" }).click();
   await expect(page.getByRole("tab", { name: "Repositories" })).toHaveAttribute(
@@ -854,6 +858,103 @@ try {
     ),
   );
 
+  // The overview: totals, trend, attention and recent runs, with drill-downs.
+  const day = (n) =>
+    new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  await page.route(/\/api\/backup-dashboard$/, (route) =>
+    json(route, {
+      policies: 3,
+      enabledPolicies: 2,
+      servers: 1,
+      repositories: 2,
+      snapshots: 48,
+      storedBytes: 5 * 1024 * 1024 * 1024,
+      measured: 1,
+      trend: Array.from({ length: 30 }, (_, i) => ({
+        day: day(29 - i),
+        succeeded: i % 3 ? 2 : 1,
+        partial: i === 20 ? 1 : 0,
+        failed: i === 29 ? 1 : 0,
+        bytesAdded: (i + 1) * 1024 * 1024,
+      })),
+      recent: [
+        {
+          id: "r1",
+          policyId: "33333333-4444-4555-8666-777777777777",
+          policyName: "nightly",
+          server: "storage-01",
+          trigger: "schedule",
+          status: "failed",
+          error: "Nothing to back up: every source was skipped",
+          startedAt: new Date().toISOString(),
+          finishedAt: new Date().toISOString(),
+          jobId: recoveryJob,
+          bytesAdded: 0,
+        },
+      ],
+      attention: [
+        {
+          policyId: "33333333-4444-4555-8666-777777777777",
+          policyName: "nightly",
+          server: "storage-01",
+          reason: "Last run failed: Nothing to back up",
+          lastRun: new Date().toISOString(),
+        },
+      ],
+    }),
+  );
+  await page.getByRole("tab", { name: "Overview" }).click();
+  const totals = page.getByRole("region", { name: "Backup totals" });
+  await expect(totals).toContainText("2/3");
+  await expect(totals).toContainText("5.0 GiB");
+  await expect(totals).toContainText("1 of 2 measured");
+  await expect(
+    page.getByRole("region", { name: "Needs attention" }),
+  ).toContainText("Last run failed: Nothing to back up");
+  await expect(
+    page.getByRole("region", { name: "Last 30 days" }),
+  ).toContainText("1 partial · 1 failed");
+  await expect(page.getByRole("img", { name: /Runs per day/ })).toBeVisible();
+  const recentRuns = page.getByRole("table", { name: "Recent backup runs" });
+  await recentRuns.getByRole("button", { name: "Output" }).click();
+  await expect(page.getByLabel("Execution output")).toBeVisible();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  snapshotQueries.length = 0;
+  await recentRuns.getByRole("button", { name: "nightly" }).click();
+  await expect(page.getByRole("tab", { name: "Snapshots" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect
+    .poll(() => snapshotQueries.at(-1))
+    .toContain("policy=33333333-4444-4555-8666-777777777777");
+  await expect(
+    page.getByRole("search", { name: "Filter snapshots" }).getByLabel("Policy"),
+  ).toHaveValue("");
+
+  // The workspace status counts backups needing attention, and opens Backups.
+  await page.route(/\/api\/summary$/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.backups = { policies: 2, attention: 1, failing: 1 };
+    return json(route, body);
+  });
+  await page.getByRole("button", { name: /Workspace area:/ }).click();
+  await page
+    .getByRole("navigation", { name: "Workspace areas" })
+    .getByRole("button", { name: /^Overview/ })
+    .click();
+  const backupsCard = page
+    .getByRole("region", { name: "Workspace status" })
+    .getByRole("button", { name: /^Backups/ });
+  await expect(backupsCard).toContainText("1 failing");
+  await expect(backupsCard).toContainText("Needs attention");
+  await backupsCard.click();
+  await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+
   // The Core database tab keeps its snapshots.
   await page.getByRole("tab", { name: "Core database" }).click();
   await expect(page.getByRole("button", { name: "Back up now" })).toBeVisible();
@@ -868,7 +969,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, snapshot catalog, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, snapshot catalog, overview with drill-downs, workspace status card, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

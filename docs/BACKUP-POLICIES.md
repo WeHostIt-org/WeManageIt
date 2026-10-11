@@ -16,6 +16,17 @@ Find them under **Administration → Backups**:
 
 All of it is for administrators.
 
+## Overview
+
+Backups opens on its **Overview**:
+
+- totals: enabled policies, servers backed up, repositories, snapshots in the catalog, and the size stored in the measured repositories;
+- **Needs attention**: enabled policies whose last run did not succeed (with why), that have not backed up successfully for 2 days, or that never ran;
+- **Last 30 days**: runs per day by outcome (succeeded, partial, failed or interrupted) and the bytes they added to repositories;
+- **Recent runs**, each with its execution output, and its policy leading to that policy's snapshots.
+
+The workspace status on the main Overview has a **Backups** card with the number of policies needing attention, and how many failed. It opens Backups. The same data is available as `GET /api/backup-dashboard`.
+
 ## Prepare the server
 
 Policies run on Linux servers with the WeManageIt agent. Backups are off until the agent allows them:

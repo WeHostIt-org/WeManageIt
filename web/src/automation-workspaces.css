@@ -771,3 +771,47 @@ pre.code-view {
 .credential textarea {
   flex: 1 1 240px;
 }
+
+/* Backup overview */
+.backup-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.backup-stats .stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface, transparent);
+  text-align: left;
+  color: inherit;
+  font: inherit;
+}
+.backup-stats button.stat {
+  cursor: pointer;
+}
+.backup-stats .stat strong {
+  font-size: 1.5rem;
+}
+.backup-stats .stat span {
+  color: var(--muted);
+}
+.backup-trend {
+  display: block;
+  width: 100%;
+  height: 90px;
+}
+.backup-trend + .backup-trend {
+  height: 40px;
+  margin-top: 6px;
+}
+.trend-axis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+}

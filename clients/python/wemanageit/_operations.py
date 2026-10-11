@@ -3043,6 +3043,15 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/backup-repositories/{id}", {"id": id}), None, None)
 
+    def read_backup_dashboard(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the backup dashboard.
+
+        Totals (policies, servers, repositories, catalog snapshots, measured stored size), runs per UTC day over the last 30 days by outcome with bytes added, the 10 most recent runs with their executions, and enabled policies needing attention: last run not succeeded, no success for 2 days, or never run.
+
+        ``GET /api/backup-dashboard`` · requires administrator.
+        """
+        return self.call("GET", "/api/backup-dashboard", query, None)
+
     def list_backup_snapshots(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List backup snapshots.
 
@@ -3641,7 +3650,7 @@ class Operations:
     def read_dashboard_summary(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the dashboard summary.
 
-        Environment, server and open alert counts for everyone. Administrators also get executions (running, queued; failed and succeeded in the last 24 hours), GitOps automations failing or waiting, enabled schedules with failed or blocked runs in the last 24 hours, and servers whose certificates expire within 14 days.
+        Environment, server and open alert counts for everyone. Administrators also get backups (enabled policies, those needing attention, those failing), executions (running, queued; failed and succeeded in the last 24 hours), GitOps automations failing or waiting, enabled schedules with failed or blocked runs in the last 24 hours, and servers whose certificates expire within 14 days.
 
         ``GET /api/summary`` · requires any role.
         """

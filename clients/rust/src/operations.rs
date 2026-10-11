@@ -3188,6 +3188,15 @@ impl Client {
         self.call("DELETE", &crate::path("/api/backup-repositories/{id}", &[("id", id)]), &[], None).await
     }
 
+    /// Read the backup dashboard.
+    ///
+    /// Totals (policies, servers, repositories, catalog snapshots, measured stored size), runs per UTC day over the last 30 days by outcome with bytes added, the 10 most recent runs with their executions, and enabled policies needing attention: last run not succeeded, no success for 2 days, or never run.
+    ///
+    /// `GET /api/backup-dashboard` · requires administrator.
+    pub async fn read_backup_dashboard(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/backup-dashboard", query, None).await
+    }
+
     /// List backup snapshots.
     ///
     /// The snapshot catalog of every repository, newest first. Filters: policy, repository (IDs), host, from and to (RFC 3339; from inclusive), provenance (backup or imported). limit 1–200 (default 50); nextCursor continues the list as cursor, empty at the end. hosts lists every host in the catalog.
@@ -3810,7 +3819,7 @@ impl Client {
 
     /// Read the dashboard summary.
     ///
-    /// Environment, server and open alert counts for everyone. Administrators also get executions (running, queued; failed and succeeded in the last 24 hours), GitOps automations failing or waiting, enabled schedules with failed or blocked runs in the last 24 hours, and servers whose certificates expire within 14 days.
+    /// Environment, server and open alert counts for everyone. Administrators also get backups (enabled policies, those needing attention, those failing), executions (running, queued; failed and succeeded in the last 24 hours), GitOps automations failing or waiting, enabled schedules with failed or blocked runs in the last 24 hours, and servers whose certificates expire within 14 days.
     ///
     /// `GET /api/summary` · requires any role.
     pub async fn read_dashboard_summary(&self, query: &[(&str, &str)]) -> Result<Value> {

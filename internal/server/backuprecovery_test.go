@@ -609,3 +609,55 @@ func TestBackupHistoryAfterDeletion(t *testing.T) {
 		t.Fatalf("restored %q %v", b, err)
 	}
 }
+
+// TestBackupDashboard reports backup totals, the daily trend, recent runs
+// and the policies needing attention, and their count in the workspace
+// status.
+func TestBackupDashboard(t *testing.T) {
+	f := newBackupFixture(t)
+	src := f.files(map[string]string{"app/config.yml": "setting: 1"})
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "primary", "kind": "local", "config": map[string]any{"path": filepath.Join(f.dir, "primary")}, "password": "p"}, 200))
+	good := f.policy("good", []string{filepath.Join(src, "app")}, repo)
+	bad := f.policy("bad", []string{filepath.Join(src, "missing")}, repo)
+	f.policy("never", []string{filepath.Join(src, "app")}, repo)
+	if state, output := f.wait(f.call("POST", "/api/backup-policies/"+good+"/run", nil, 202)); state != "succeeded" {
+		t.Fatalf("%s:\n%s", state, output)
+	}
+	if state, _ := f.wait(f.call("POST", "/api/backup-policies/"+bad+"/run", nil, 202)); state != "failed" {
+		t.Fatalf("bad %s", state)
+	}
+	var d struct {
+		Policies, EnabledPolicies, Servers, Repositories, Snapshots int
+		Trend                                                       []struct {
+			Day                        string
+			Succeeded, Partial, Failed int
+			BytesAdded                 int64
+		}
+		Recent []struct {
+			PolicyName, Status, JobID, Server string
+			BytesAdded                        int64
+		}
+		Attention []struct{ PolicyName, Reason string }
+	}
+	json.Unmarshal(f.call("GET", "/api/backup-dashboard", nil, 200), &d)
+	today := d.Trend[len(d.Trend)-1]
+	if d.Policies != 3 || d.EnabledPolicies != 3 || d.Servers != 1 || d.Repositories != 1 || d.Snapshots != 1 || len(d.Trend) != 30 ||
+		today.Day != time.Now().UTC().Format("2006-01-02") || today.Succeeded != 1 || today.Failed != 1 || today.BytesAdded <= 0 {
+		t.Fatalf("dashboard %+v", d)
+	}
+	if len(d.Recent) != 2 || d.Recent[0].PolicyName != "bad" || d.Recent[0].Status != "failed" || d.Recent[1].PolicyName != "good" ||
+		d.Recent[1].BytesAdded != today.BytesAdded || d.Recent[1].JobID == "" || d.Recent[1].Server != "storage-01" {
+		t.Fatalf("recent %+v", d.Recent)
+	}
+	if len(d.Attention) != 2 || d.Attention[0].PolicyName != "bad" || !strings.HasPrefix(d.Attention[0].Reason, "Last run failed: ") ||
+		d.Attention[1].PolicyName != "never" || d.Attention[1].Reason != "Never ran" {
+		t.Fatalf("attention %+v", d.Attention)
+	}
+	var summary struct {
+		Backups struct{ Policies, Attention, Failing int }
+	}
+	json.Unmarshal(f.call("GET", "/api/summary", nil, 200), &summary)
+	if summary.Backups.Policies != 3 || summary.Backups.Attention != 2 || summary.Backups.Failing != 1 {
+		t.Fatalf("summary %+v", summary)
+	}
+}
