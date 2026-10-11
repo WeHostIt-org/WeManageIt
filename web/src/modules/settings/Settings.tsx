@@ -10,6 +10,7 @@ import {
 } from "../../lib/api";
 import { SectionTitle, Field, ErrorBox, Badge } from "../../components/ui";
 import { MailServer } from "./MailServer";
+import { Versions } from "./Versions";
 export default function Settings({
   settings,
   onSaved,
@@ -291,6 +292,7 @@ export default function Settings({
           </section>
         )}
         {admin && <MailServer />}
+        {admin && <Versions />}
         <section className="panel">
           <h3>
             <KeyRound size={20} />

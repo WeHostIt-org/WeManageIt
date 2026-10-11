@@ -51,6 +51,7 @@ import (
 	"wemanageit/internal/modules/terminals"
 	"wemanageit/internal/modules/triggers"
 	"wemanageit/internal/modules/updates"
+	"wemanageit/internal/modules/versions"
 	"wemanageit/internal/modules/vulnerabilities"
 	"wemanageit/internal/modules/webhooks"
 	"wemanageit/internal/modules/workers"
@@ -79,6 +80,7 @@ type App struct {
 	Vulns      *vulnerabilities.Module
 	Hosts      *hosts.Module
 	Kubernetes *kubernetes.Module
+	Versions   *versions.Module
 	Proxmox    *proxmox.Module
 	Workspaces *workspaces.Module
 	Flows      *flows.Module
@@ -708,6 +710,11 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	(&apimodule.Module{Handler: Security(a.Protect(guarded)), Secure: secure}).Register(private)
 	public.Handle("/api/", a.Protect(guarded))
 	probes(public, db, queue, scheduleModule)
+	versionModule, err := versions.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	versionModule.Register(private)
 	public.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := db.Ping(r.Context()); err != nil {
 			platform.Error(w, 503, "Database unavailable")
@@ -737,7 +744,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Kubernetes: kubernetesModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Kubernetes: kubernetesModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -341,6 +341,8 @@ export type TriggerInput = { actionId?: string; argument?: string; config?: Reco
 export type URL = { url: string; };
 export type User = { id: string; role: "viewer" | "operator" | "admin"; username: string; };
 export type Version = { version: number; };
+export type VersionSettings = { autoCheck?: boolean; feed?: string; version: number; };
+export type Versions = { agents: ({ id: string; lastSeen: string; name: string; platform: string; status: string; version: string; })[] | null; autoCheck: boolean; core: string; feed: string; latest: { checkedAt: string | null; error: string; releasedAt: string | null; url: string; version: string; }; update: string; version: number; };
 export type VolumeAttachment = { container: string; readOnly?: boolean; target: string; };
 export type VolumeInput = { driver?: string; labels?: Record<string, string> | null; name: string; options?: Record<string, string> | null; };
 export type VolumePrune = { removed: string[]; spaceReclaimed: number; };
@@ -2096,6 +2098,24 @@ export interface Operations {
    */
   cancelExecution(id: string): Promise<Job>;
   /**
+   * Read versions.
+   * Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown).
+   * `GET /api/versions` · requires administrator.
+   */
+  readVersions(query?: Query): Promise<Versions>;
+  /**
+   * Save the release feed.
+   * feed is an https latest-release API in GitLab's or GitHub's format; autoCheck checks it daily. Current version required.
+   * `PUT /api/versions/settings` · requires administrator.
+   */
+  saveReleaseFeed(body: VersionSettings): Promise<Versions>;
+  /**
+   * Check for a new release.
+   * Asks the release feed once, sending nothing about this installation; 502 with why when it fails.
+   * `POST /api/versions/check` · requires administrator.
+   */
+  checkForNewRelease(): Promise<Versions>;
+  /**
    * Read execution settings.
    * `GET /api/jobs/settings` · requires administrator.
    */
@@ -3126,6 +3146,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkBackupGate: ["POST","/api/backup-gate/check",[],true],
   checkBackupRepositorySIntegrity: ["POST","/api/backup-repositories/{id}/verify",["id"],true],
   checkFlowDefinition: ["POST","/api/flows/check",[],true],
+  checkForNewRelease: ["POST","/api/versions/check",[],false],
   checkImagesForUpdates: ["POST","/api/environments/{id}/images/updates",["id"],false],
   checkPendingPackageUpdates: ["POST","/api/environments/{id}/host/updates/check",["id"],false],
   closePromotion: ["POST","/api/promotions/{id}/close",["id"],false],
@@ -3408,6 +3429,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readStackServicesAndHealth: ["GET","/api/stacks/{id}/services",["id"],false],
   readTerminal: ["GET","/api/terminals/{id}",["id"],false],
   readTerminalSettings: ["GET","/api/terminals/settings",[],false],
+  readVersions: ["GET","/api/versions",[],false],
   readVulnerabilityPolicy: ["GET","/api/vulnerabilities/policy",[],false],
   readWebhookDeliveries: ["GET","/api/webhooks/{id}/deliveries",["id"],false],
   readWorkerGroupSEvents: ["GET","/api/worker-groups/{name}/events",["name"],false],
@@ -3486,6 +3508,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveMailServer: ["PUT","/api/authentication/mail",[],true],
   saveMonitoringSettings: ["PUT","/api/monitoring/settings",[],true],
   savePackageUpdateSettings: ["PUT","/api/host-updates/settings",[],true],
+  saveReleaseFeed: ["PUT","/api/versions/settings",[],true],
   saveServerAlertThresholds: ["PUT","/api/monitoring/{id}/thresholds",["id"],true],
   saveServiceLogSettings: ["PUT","/api/service-logs/settings",[],true],
   saveSharedConfigurationValue: ["PUT","/api/shared-values/{name}",["name"],true],

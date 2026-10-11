@@ -2575,12 +2575,56 @@ try {
     page.getByText(/Pruned \d+ finished run\(s\) past their retention\./),
   ).toBeVisible();
 
+  // Versions: Core's, the newest release, and each agent's.
+  let versionChecked = false;
+  const versionOverview = () => ({
+    core: "1.4.0",
+    update: versionChecked ? "available" : "unknown",
+    latest: versionChecked
+      ? {
+          version: "1.5.0",
+          url: "https://git.example.org/releases/v1.5.0",
+          releasedAt: new Date().toISOString(),
+          checkedAt: new Date().toISOString(),
+          error: "",
+        }
+      : { version: "", url: "", releasedAt: null, checkedAt: null, error: "" },
+    feed: "https://git.example.org/api/latest",
+    autoCheck: false,
+    version: 1,
+    agents: [
+      {
+        id: storage.id,
+        name: "storage-01",
+        version: "1.3.0",
+        platform: "linux/arm64",
+        lastSeen: new Date().toISOString(),
+        status: "behind",
+      },
+    ],
+  });
+  await page.route(/\/api\/versions(\/check)?$/, (route) => {
+    if (route.request().method() === "POST") versionChecked = true;
+    return json(route, versionOverview());
+  });
+
   // Password resets: the mail server, a person's email, and the signed-out
   // forms (a reset link that does not work is refused).
   await page
     .getByRole("navigation", { name: "Administration" })
     .getByRole("button", { name: "Settings" })
     .click();
+  const versionsPanel = page.getByRole("region", { name: "Versions" });
+  await expect(versionsPanel.getByLabel("Core version")).toContainText(
+    "Core runs 1.4.0 not checked yet",
+  );
+  await expect(
+    versionsPanel.getByRole("table", { name: "Agent versions" }),
+  ).toContainText("1.3.0linux/arm64older than Core");
+  await versionsPanel.getByRole("button", { name: "Check now" }).click();
+  await expect(versionsPanel.getByLabel("Core version")).toContainText(
+    "1.5.0 available",
+  );
   const mailPanel = page.getByRole("region", { name: "Mail server" });
   await mailPanel.getByLabel("SMTP host").fill("127.0.0.1");
   await mailPanel.getByLabel("Port").fill("2525");
@@ -2688,7 +2732,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, health check pings, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, backup alert details, the notification inbox and alert deliveries, password reset forms and mail settings, run retention by severity, the installable app and its service worker, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, health check pings, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, backup alert details, the notification inbox and alert deliveries, password reset forms and mail settings, run retention by severity, versions and update availability, the installable app and its service worker, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

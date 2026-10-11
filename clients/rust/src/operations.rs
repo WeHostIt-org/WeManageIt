@@ -2850,6 +2850,35 @@ impl Client {
         self.call("POST", &crate::path("/api/jobs/{id}/cancel", &[("id", id)]), &[], None).await
     }
 
+    /// Read versions.
+    ///
+    /// Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown).
+    ///
+    /// `GET /api/versions` · requires administrator.
+    pub async fn read_versions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/versions", query, None).await
+    }
+
+    /// Save the release feed.
+    ///
+    /// feed is an https latest-release API in GitLab's or GitHub's format; autoCheck checks it daily. Current version required.
+    ///
+    /// `PUT /api/versions/settings` · requires administrator.
+    ///
+    /// Body schema: `VersionSettings` in the OpenAPI contract.
+    pub async fn save_release_feed<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/versions/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Check for a new release.
+    ///
+    /// Asks the release feed once, sending nothing about this installation; 502 with why when it fails.
+    ///
+    /// `POST /api/versions/check` · requires administrator.
+    pub async fn check_for_new_release(&self) -> Result<Value> {
+        self.call("POST", "/api/versions/check", &[], None).await
+    }
+
     /// Read execution settings.
     ///
     /// `GET /api/jobs/settings` · requires administrator.

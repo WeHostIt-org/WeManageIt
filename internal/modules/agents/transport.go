@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"regexp"
 	"strconv"
 	"sync"
 	"time"
@@ -75,7 +76,15 @@ func (m *Module) authenticate(r *http.Request, body []byte) (string, error) {
 		return "", invalid
 	}
 	_, _ = m.DB.Exec(r.Context(), `DELETE FROM agent_nonces WHERE expires_at<now()`)
-	_, err = m.DB.Exec(r.Context(), `UPDATE agents SET last_seen=now() WHERE id=$1 AND NOT revoked`, id)
+	// The version and platform it reports, when well formed.
+	agentVersion, platform := r.Header.Get("X-WMI-Agent-Version"), r.Header.Get("X-WMI-Agent-Platform")
+	if !versionPattern.MatchString(agentVersion) {
+		agentVersion = ""
+	}
+	if !versionPattern.MatchString(platform) {
+		platform = ""
+	}
+	_, err = m.DB.Exec(r.Context(), `UPDATE agents SET last_seen=now(),version=CASE WHEN $2<>'' THEN $2 ELSE version END,platform=CASE WHEN $3<>'' THEN $3 ELSE platform END WHERE id=$1 AND NOT revoked`, id, agentVersion, platform)
 	if err != nil {
 		return "", invalid
 	}
@@ -424,3 +433,6 @@ func (m *Module) ComposeV2(ctx context.Context, id, action, project, definition 
 	_, err = io.Copy(out, response.Body)
 	return err
 }
+
+// versionPattern bounds what agents report as their version and platform.
+var versionPattern = regexp.MustCompile(`^[A-Za-z0-9._+/-]{1,64}$`)
