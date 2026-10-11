@@ -731,6 +731,10 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			http.ServeFile(w, r, filepath.Join(webDir, "index.html"))
 			return
 		}
+		// The service worker and manifest are checked for updates each time.
+		if clean == "/sw.js" || clean == "/manifest.webmanifest" {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
 		files.ServeHTTP(w, r)
 	})
 	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Kubernetes: kubernetesModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule}, nil

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"mime"
 	"net/http"
 	"time"
 
@@ -72,4 +73,9 @@ func probes(mux *http.ServeMux, db *pgxpool.Pool, queue *jobs.Module, schedule *
 		w.Header().Set("Cache-Control", "no-store")
 		platform.JSON(w, code, out)
 	})
+}
+
+func init() {
+	// The web app manifest's own type, for installing the app.
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 }

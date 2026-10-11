@@ -28,6 +28,10 @@ The script generates a random database password locally, pulls the server image 
 
 The app listens on localhost by default. To share it with other people, use an HTTPS reverse proxy, preserve the original Host header, and set `SECURE_COOKIES=true` in the application service. Publishing ports, mounting storage, and the initial database connection are installation concerns; supported day-to-day settings are in the UI.
 
+### Install it as an app
+
+Served over HTTPS (or on localhost), WeManageIt can be installed as an app from the browser: **Install app** in Chrome or Edge, **Add to Home Screen** on iOS and Android. It opens in its own window with the same desktop and mobile layouts and the same sign-in. A service worker (`/sw.js`) keeps the page, scripts, styles and icons so the app starts even when Core cannot be reached, and then says so; it never stores API responses, sign-in pages, agent, webhook or app traffic, so nothing a signed-in person sees is kept on the device, and signing out still ends the session. The manifest is `/manifest.webmanifest`; `web/scripts/icons.mjs` renders the icons from `web/public/icons/icon.svg`.
+
 ### Released images
 
 GitLab CI publishes versioned server and agent images (`<registry>/<project>/server:<version>` and `…/agent:<version>`, for amd64 and arm64) and a GitLab release with a changelog whenever a change to shipped code reaches the default branch. Versions start at 1.0.0 and follow semantic versioning. `compose.yaml` runs Core (`registry.wehostit.org/wehostit_staff/wemanageit/server:1`) with PostgreSQL, and `compose.agent.yaml` runs an agent on another Docker host. To pin another tag, set `WEMANAGEIT_IMAGE` and run `docker compose pull app && docker compose up -d`. See [Releases and images](docs/RELEASES.md).

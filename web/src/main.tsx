@@ -11,6 +11,11 @@ import { applyAppearance } from "./lib/theme";
 import { ApprovalPage } from "./modules/approvals/Approvals";
 import AppHost from "./modules/apps/AppHost";
 applyAppearance();
+// The service worker makes the app installable; it never caches API data.
+if ("serviceWorker" in navigator && import.meta.env.PROD)
+  window.addEventListener("load", () => {
+    void navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
 // Approval links open their own page, signed in or not.
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

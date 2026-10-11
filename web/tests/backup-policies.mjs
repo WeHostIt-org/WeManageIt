@@ -45,8 +45,11 @@ const browser = await chromium.launch({
     ? { executablePath: process.env.WMI_BROWSER_EXECUTABLE }
     : {}),
 });
+// Route fixtures need requests to reach the page, not the service worker,
+// which is checked in its own context below.
 const context = await browser.newContext({
   viewport: { width: 1440, height: 1000 },
+  serviceWorkers: "block",
 });
 const page = await context.newPage();
 const errors = [];
@@ -2621,6 +2624,56 @@ try {
     .getByRole("button", { name: "Backups", exact: true })
     .click();
 
+  // Installable app: the manifest, the service worker, nothing of the API
+  // in its cache, and the shell offline.
+  const pwa = await browser.newContext({
+    viewport: { width: 1280, height: 900 },
+  });
+  const app = await pwa.newPage();
+  await app.goto(base + "/");
+  const manifest = await app.evaluate(async () => {
+    const link = document.querySelector('link[rel="manifest"]');
+    const r = await fetch(link.href);
+    return { type: r.headers.get("content-type"), body: await r.json() };
+  });
+  assert.equal(manifest.type, "application/manifest+json");
+  assert.equal(manifest.body.display, "standalone");
+  assert.ok(
+    manifest.body.icons.some(
+      (i) => i.sizes === "512x512" && i.purpose === "maskable",
+    ),
+  );
+  for (const icon of manifest.body.icons) {
+    const ok = await app.evaluate(
+      (src) => fetch(src).then((r) => r.ok),
+      icon.src,
+    );
+    assert.ok(ok, icon.src);
+  }
+  const worker = await app.evaluate(() =>
+    navigator.serviceWorker.ready.then((r) => r.active.scriptURL),
+  );
+  assert.ok(worker.endsWith("/sw.js"));
+  await app.reload();
+  await app.evaluate(() => fetch("/api/auth/status").then((r) => r.json()));
+  const cached = await app.evaluate(async () => {
+    const keys = [];
+    for (const name of await caches.keys())
+      for (const r of await (await caches.open(name)).keys())
+        keys.push(new URL(r.url).pathname);
+    return keys;
+  });
+  assert.ok(cached.includes("/"), "shell not cached: " + cached.join(", "));
+  assert.ok(
+    !cached.some((p) => p.startsWith("/api/")),
+    "API cached: " + cached.join(", "),
+  );
+  await pwa.setOffline(true);
+  await app.reload();
+  await expect(app.locator("#root")).not.toBeEmpty();
+  await pwa.setOffline(false);
+  await pwa.close();
+
   // The Core database tab keeps its snapshots.
   await page.getByRole("tab", { name: "Core database" }).click();
   await expect(page.getByRole("button", { name: "Back up now" })).toBeVisible();
@@ -2635,7 +2688,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, health check pings, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, backup alert details, the notification inbox and alert deliveries, password reset forms and mail settings, run retention by severity, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, health check pings, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, backup alert details, the notification inbox and alert deliveries, password reset forms and mail settings, run retention by severity, the installable app and its service worker, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();
