@@ -17,7 +17,9 @@ package agentprotocol
 //   - restore: restore Restore's snapshot from the first destination,
 //     ending the output with a BackupRestoreResult line;
 //   - browse: list a directory of Browse's snapshot in the first
-//     destination, as JSON (BackupListing), without locking it.
+//     destination, as JSON (BackupListing), without locking it;
+//   - download: stream Download's file or directory (as ZIP) from the
+//     first destination, without staging it.
 //
 // A run with Retention forgets the policy's snapshots it no longer keeps
 // in each destination every source was saved to, after the backup.
@@ -37,6 +39,7 @@ type Backup struct {
 	Restore      *BackupRestore   `json:",omitempty"`
 	Verify       *BackupVerify    `json:",omitempty"`
 	Browse       *BackupBrowse    `json:",omitempty"`
+	Download     *BackupDownload  `json:",omitempty"`
 }
 
 // BackupRetention is what a run keeps of its policy's snapshots, for each
@@ -79,6 +82,14 @@ type BackupRestore struct {
 type BackupBrowse struct {
 	Snapshot string
 	Path     string
+}
+
+// BackupDownload streams Path of Snapshot (by ID): a file as it is, or,
+// with Archive, a directory as a ZIP archive.
+type BackupDownload struct {
+	Snapshot string
+	Path     string
+	Archive  bool `json:",omitempty"`
 }
 
 // BackupListing answers browse: the snapshot, and the entries of the

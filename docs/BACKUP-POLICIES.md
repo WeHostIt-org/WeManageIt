@@ -147,7 +147,9 @@ Each repository shows when its catalog was last synchronized, or why the last sy
 
 **Browse** (the folder on a snapshot) lists the snapshot's directories one at a time, with each entry's type, size, modification time, mode, owner and, for links, target. Snapshot paths are as restic names them: `/srv/app`, and `/C/Users` for a Windows `C:\Users`. *Restore this directory* opens a restore of the directory you are in.
 
-Listings are read through a server's agent without locking or changing the repository. By default that is the server that made the snapshot while it is online, else another online server with the agent that can reach the repository, as when the original host is lost; the dialog says which. *Read through* picks one. Listings stop at 5000 entries per directory. Snapshots of a repository removed from WeManageIt cannot be browsed until it is added again.
+Listings are read through a server's agent without locking or changing the repository. By default that is the server that made the snapshot while it is online, else another online server with the agent that can reach the repository, as when the original host is lost; the dialog says which. *Read through* picks one. Listings stop at 5000 entries per directory.
+
+**Downloads**: the arrow on a file downloads it, and on a directory, or *Download as ZIP* for the directory you are in, downloads it as a ZIP archive. The server's agent streams it from the repository (`restic dump`, with `--archive zip` for directories) through Core to your browser as restic reads it. Nothing is staged on the server or on Core, so large downloads take no disk space but cannot resume. Each download first gets a **ticket**: a link that works once, for the administrator who asked, for one minute, for that path of that snapshot only. Paths are absolute snapshot paths without `..` parts. Downloads are audited (`backup.snapshot.download`). An error before any data arrives is reported; one midway ends the download early, and a ZIP cut short does not open. Snapshots of a repository removed from WeManageIt cannot be browsed until it is added again.
 
 ### History after deletions
 

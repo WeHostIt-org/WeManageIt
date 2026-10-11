@@ -1,5 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { FileText, Folder, FolderOpen, RotateCcw, Trash2 } from "lucide-react";
+import {
+  Download,
+  FileText,
+  Folder,
+  FolderOpen,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
 import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { size } from "./format";
@@ -598,6 +605,25 @@ function BrowseDialog({
       .finally(() => setBusy(false));
   }, [dir, server, snapshot.id]);
   const parts = dir.split("/").filter(Boolean);
+  // download asks for a single-use ticket, then follows it: Core streams
+  // the file, or the directory as ZIP, from the snapshot.
+  async function download(path: string, archive: boolean) {
+    try {
+      const t = await api<{ url: string; filename: string }>(
+        `/backup-snapshots/${snapshot.id}/download`,
+        "POST",
+        { path, archive, environmentId: server },
+      );
+      const a = document.createElement("a");
+      a.href = t.url;
+      a.download = t.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   return (
     <Modal
       title={"Browse " + snapshot.snapshot.slice(0, 8)}
@@ -639,10 +665,16 @@ function BrowseDialog({
           </span>
         ))}
         {dir !== "/" && (
-          <button onClick={() => onRestore(dir)}>
-            <RotateCcw size={16} />
-            Restore this directory
-          </button>
+          <span className="button-row">
+            <button onClick={() => void download(dir, true)}>
+              <Download size={16} />
+              Download as ZIP
+            </button>
+            <button onClick={() => onRestore(dir)}>
+              <RotateCcw size={16} />
+              Restore this directory
+            </button>
+          </span>
         )}
       </nav>
       <ErrorBox error={error} />
@@ -657,12 +689,13 @@ function BrowseDialog({
                 <th>MODIFIED</th>
                 <th>MODE</th>
                 <th>OWNER</th>
+                <th>ACTIONS</th>
               </tr>
             </thead>
             <tbody>
               {listing.entries.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="muted">
+                  <td colSpan={6} className="muted">
                     Empty directory
                   </td>
                 </tr>
@@ -689,6 +722,21 @@ function BrowseDialog({
                   <td className="mono">{e.mode}</td>
                   <td>
                     {e.user || e.uid}:{e.group || e.gid}
+                  </td>
+                  <td>
+                    {(e.type === "file" || e.type === "dir") && (
+                      <button
+                        className="icon-button"
+                        aria-label={
+                          e.type === "dir"
+                            ? "Download " + e.name + " as ZIP"
+                            : "Download " + e.name
+                        }
+                        onClick={() => void download(e.path, e.type === "dir")}
+                      >
+                        <Download size={16} />
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

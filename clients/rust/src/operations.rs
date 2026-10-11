@@ -3237,6 +3237,17 @@ impl Client {
         self.call("GET", &crate::path("/api/backup-snapshots/{id}/browse", &[("id", id)]), query, None).await
     }
 
+    /// Issue a backup download ticket.
+    ///
+    /// Issues a ticket for path (absolute, without .. parts) in the snapshot: a file, or with archive a directory as ZIP, through environmentId's agent or the one browsing would choose. url works once, for the same user, until expiresAt (one minute).
+    ///
+    /// `POST /api/backup-snapshots/{id}/download` · requires administrator.
+    ///
+    /// Body schema: `BackupDownloadInput` in the OpenAPI contract.
+    pub async fn issue_backup_download_ticket<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/backup-snapshots/{id}/download", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List backup policies.
     ///
     /// Policies with their server, sources, hooks, repositories in priority order, schedule, next run (from its Schedule) and last run. Variable values are never returned.

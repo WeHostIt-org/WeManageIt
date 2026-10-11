@@ -1,12 +1,17 @@
 package server
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -860,4 +865,95 @@ func TestBackupSnapshotBrowse(t *testing.T) {
 		t.Fatal(msg)
 	}
 	f.startAgent()
+}
+
+// TestBackupSnapshotDownload streams files and directories (as ZIP) from
+// snapshots through single-use, short-lived tickets.
+func TestBackupSnapshotDownload(t *testing.T) {
+	f := newBackupFixture(t)
+	src := f.files(map[string]string{"app/config.yml": "setting: 1", "app/sub/nested.txt": "nested"})
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "primary", "kind": "local", "config": map[string]any{"path": filepath.Join(f.dir, "primary")}, "password": "p"}, 200))
+	policy := f.policy("nightly", []string{filepath.Join(src, "app")}, repo)
+	if state, output := f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202)); state != "succeeded" {
+		t.Fatalf("%s:\n%s", state, output)
+	}
+	var p struct{ Items []struct{ ID string } }
+	json.Unmarshal(f.call("GET", "/api/backup-snapshots", nil, 200), &p)
+	id := p.Items[0].ID
+	tree := filepath.ToSlash(filepath.Join(src, "app"))
+	if vol := filepath.VolumeName(src); vol != "" {
+		tree = "/" + strings.TrimSuffix(vol, ":") + tree[len(vol):]
+	}
+	type ticket struct {
+		URL, Server, Filename string
+		ExpiresAt             time.Time
+	}
+	issue := func(body map[string]any) ticket {
+		t.Helper()
+		var tk ticket
+		json.Unmarshal(f.call("POST", "/api/backup-snapshots/"+id+"/download", body, 200), &tk)
+		return tk
+	}
+	get := func(url string) (int, http.Header, []byte) {
+		t.Helper()
+		resp, err := f.admin.Get(f.srv.URL + url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, resp.Header, b
+	}
+	file := issue(map[string]any{"path": tree + "/config.yml"})
+	if file.Server != "storage-01" || file.Filename != "config.yml" || time.Until(file.ExpiresAt) > time.Minute || !strings.HasPrefix(file.URL, "/api/backup-downloads/") {
+		t.Fatalf("ticket %+v", file)
+	}
+	code, header, body := get(file.URL)
+	if code != 200 || string(body) != "setting: 1" || header.Get("Content-Disposition") != `attachment; filename=config.yml` || header.Get("Content-Type") != "application/octet-stream" {
+		t.Fatalf("file %d %v %q", code, header, body)
+	}
+	// A ticket works once.
+	if code, _, _ := get(file.URL); code != 410 {
+		t.Fatalf("reused ticket %d", code)
+	}
+
+	dir := issue(map[string]any{"path": tree, "archive": true})
+	code, header, body = get(dir.URL)
+	if code != 200 || header.Get("Content-Type") != "application/zip" || dir.Filename != "app.zip" {
+		t.Fatalf("archive %d %v", code, header)
+	}
+	archive, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	contents := map[string]string{}
+	for _, e := range archive.File {
+		if e.FileInfo().IsDir() {
+			continue
+		}
+		r, _ := e.Open()
+		b, _ := io.ReadAll(r)
+		r.Close()
+		contents[path.Base(e.Name)] = string(b)
+	}
+	if contents["config.yml"] != "setting: 1" || contents["nested.txt"] != "nested" {
+		t.Fatalf("archive entries %v", contents)
+	}
+
+	// Expired tickets, bad paths and missing files.
+	late := issue(map[string]any{"path": tree + "/config.yml"})
+	f.db.Exec(f.ctx, `UPDATE backup_download_tickets SET expires_at=now()-interval '1 second' WHERE used_at IS NULL`)
+	if code, _, _ := get(late.URL); code != 410 {
+		t.Fatalf("expired ticket %d", code)
+	}
+	for _, bad := range []string{"relative/config.yml", tree + "/../etc", ""} {
+		f.call("POST", "/api/backup-snapshots/"+id+"/download", map[string]any{"path": bad}, 400)
+	}
+	missing := issue(map[string]any{"path": tree + "/missing.txt"})
+	if code, _, body := get(missing.URL); code != 502 || !strings.Contains(string(body), "Could not download") {
+		t.Fatalf("missing %d %s", code, body)
+	}
+	if code, _, _ := get("/api/backup-downloads/not-a-ticket"); code != 410 {
+		t.Fatalf("unknown ticket %d", code)
+	}
 }

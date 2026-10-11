@@ -3090,6 +3090,16 @@ class Operations:
         """
         return self.call("GET", self._path("/api/backup-snapshots/{id}/browse", {"id": id}), query, None)
 
+    def issue_backup_download_ticket(self, id: str, body: Any) -> Any:
+        """Issue a backup download ticket.
+
+        Issues a ticket for path (absolute, without .. parts) in the snapshot: a file, or with archive a directory as ZIP, through environmentId's agent or the one browsing would choose. url works once, for the same user, until expiresAt (one minute).
+
+        ``POST /api/backup-snapshots/{id}/download`` · requires administrator.
+        Body schema: ``BackupDownloadInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/backup-snapshots/{id}/download", {"id": id}), None, body)
+
     def list_backup_policies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List backup policies.
 

@@ -52,6 +52,8 @@ export type AuthSettings = { approval?: boolean; publicURL?: string; registratio
 export type AuthStatus = { approval: boolean; providers: ({ id: string; kind: string; name: string; })[]; registration: boolean; setupRequired: boolean; };
 export type AuthUser = { id: string; role: "viewer" | "operator" | "admin"; status: string; username: string; };
 export type BackupDashboard = { attention: ({ lastRun: string | null; policyId: string; policyName: string; reason: string; server: string; })[] | null; enabledPolicies: number; measured: number; policies: number; recent: ({ bytesAdded: number; error: string; finishedAt: string | null; id: string; jobId: string; policyId: string; policyName: string; server: string; startedAt: string; status: string; trigger: string; })[] | null; repositories: number; servers: number; snapshots: number; storedBytes: number; trend: ({ bytesAdded: number; day: string; failed: number; partial: number; succeeded: number; })[] | null; };
+export type BackupDownloadInput = { archive?: boolean; environmentId?: string; path: string; };
+export type BackupDownloadTicket = { expiresAt: string; filename: string; server: string; url: string; };
 export type BackupImportResult = { added: number; hosts: string[] | null; policies: string[] | null; snapshots: number; };
 export type BackupItem = { kind: string; path: string; protected: boolean; reason: string; source: string; target: string; };
 export type BackupListing = { BackupListing: { entries: ({ gid: number; group: string; link: string; modTime: string; mode: string; name: string; path: string; size: number; type: string; uid: number; user: string; })[] | null; error: string; host: string; id: string; missing: boolean; paths: string[] | null; time: string; truncated: boolean; }; environmentId: string; origin: boolean; path: string; server: string; };
@@ -2279,6 +2281,12 @@ export interface Operations {
    */
   browseBackupSnapshot(id: string, query?: Query): Promise<BackupListing>;
   /**
+   * Issue a backup download ticket.
+   * Issues a ticket for path (absolute, without .. parts) in the snapshot: a file, or with archive a directory as ZIP, through environmentId's agent or the one browsing would choose. url works once, for the same user, until expiresAt (one minute).
+   * `POST /api/backup-snapshots/{id}/download` · requires administrator.
+   */
+  issueBackupDownloadTicket(id: string, body: BackupDownloadInput): Promise<BackupDownloadTicket>;
+  /**
    * List backup policies.
    * Policies with their server, sources, hooks, repositories in priority order, schedule, next run (from its Schedule) and last run. Variable values are never returned.
    * `GET /api/backup-policies` · requires administrator.
@@ -2773,6 +2781,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   inspectDockerVolume: ["GET","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
   inspectImage: ["GET","/api/environments/{id}/images/{image}/inspect",["id","image"],false],
   inviteAccountToWorkspace: ["POST","/api/workspaces/{id}/invitations",["id"],true],
+  issueBackupDownloadTicket: ["POST","/api/backup-snapshots/{id}/download",["id"],true],
   issueWorkerGroupToken: ["POST","/api/worker-groups/{name}/token",["name"],false],
   listAIDrafts: ["GET","/api/vulnerabilities/drafts",[],false],
   listActionRuns: ["GET","/api/actions/{id}/runs",["id"],false],

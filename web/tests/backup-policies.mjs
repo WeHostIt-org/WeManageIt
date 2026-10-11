@@ -982,8 +982,8 @@ try {
     "Read through storage-01, which made this snapshot.",
   );
   const contents = dialog.getByRole("table", { name: "Snapshot contents" });
-  await contents.getByRole("button", { name: "srv" }).click();
-  await contents.getByRole("button", { name: "app" }).click();
+  await contents.getByRole("button", { name: "srv", exact: true }).click();
+  await contents.getByRole("button", { name: "app", exact: true }).click();
   await expect(contents).toContainText("config.yml");
   await expect(contents).toContainText("2.0 KiB");
   await expect(contents).toContainText("root:root");
@@ -992,6 +992,43 @@ try {
     dialog.getByRole("navigation", { name: "Snapshot path" }),
   ).toContainText("srv");
   assert.equal(new URLSearchParams(browsed.at(-1)).get("path"), "/srv/app");
+  // Downloads go through single-use tickets.
+  const tickets = [];
+  await page.route(/\/api\/backup-snapshots\/[^/?]+\/download$/, (route) => {
+    const body = route.request().postDataJSON();
+    tickets.push(body);
+    const name = body.archive ? "app.zip" : "config.yml";
+    return json(route, {
+      url: "/api/backup-downloads/ticket-" + tickets.length,
+      expiresAt: new Date(Date.now() + 60000).toISOString(),
+      server: "storage-01",
+      filename: name,
+    });
+  });
+  await page.route(/\/api\/backup-downloads\/ticket-\d+$/, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/octet-stream",
+      headers: { "Content-Disposition": "attachment; filename=config.yml" },
+      body: "setting: 1",
+    }),
+  );
+  const fileDownload = page.waitForEvent("download");
+  await contents.getByRole("button", { name: "Download config.yml" }).click();
+  assert.equal((await fileDownload).suggestedFilename(), "config.yml");
+  assert.deepEqual(tickets[0], {
+    path: "/srv/app/config.yml",
+    archive: false,
+    environmentId: "",
+  });
+  const zipDownload = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Download as ZIP" }).click();
+  await zipDownload;
+  assert.deepEqual(tickets[1], {
+    path: "/srv/app",
+    archive: true,
+    environmentId: "",
+  });
   await dialog.getByRole("button", { name: "Restore this directory" }).click();
   dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Directory in the snapshot")).toHaveValue(

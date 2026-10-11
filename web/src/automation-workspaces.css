@@ -822,6 +822,6 @@ pre.code-view {
   gap: 6px;
   margin: 8px 0 12px;
 }
-.breadcrumbs > button:last-child {
+.breadcrumbs > .button-row:last-child {
   margin-left: auto;
 }
