@@ -3079,6 +3079,17 @@ impl Client {
         self.call("PUT", &crate::path("/api/backup-repositories/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Test a backup repository.
+    ///
+    /// Opens a repository from a server's agent without changing it: ready, uninitialized (the first backup creates it), wrong-password or unreachable (after at most 30 seconds). id tests a saved repository and keeps the result; repository tests one being edited, with the saved secrets of id where it leaves them empty.
+    ///
+    /// `POST /api/backup-repositories/test` · requires administrator.
+    ///
+    /// Body schema: `BackupRepositoryTest` in the OpenAPI contract.
+    pub async fn test_backup_repository<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/backup-repositories/test", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Delete a backup repository.
     ///
     /// Removes the repository from WeManageIt, not its data. 409 while a policy saves to it.

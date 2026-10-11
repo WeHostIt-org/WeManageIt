@@ -2941,6 +2941,16 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/backup-repositories/{id}", {"id": id}), None, body)
 
+    def test_backup_repository(self, body: Any) -> Any:
+        """Test a backup repository.
+
+        Opens a repository from a server's agent without changing it: ready, uninitialized (the first backup creates it), wrong-password or unreachable (after at most 30 seconds). id tests a saved repository and keeps the result; repository tests one being edited, with the saved secrets of id where it leaves them empty.
+
+        ``POST /api/backup-repositories/test`` · requires administrator.
+        Body schema: ``BackupRepositoryTest`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/backup-repositories/test", None, body)
+
     def delete_backup_repository(self, id: str) -> Any:
         """Delete a backup repository.
 

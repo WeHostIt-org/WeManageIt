@@ -167,7 +167,7 @@ function Editor({
   servers: Environment[];
   repositories: Repository[];
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (warnings: string[]) => void;
 }) {
   const [name, setName] = useState(policy?.name ?? ""),
     [server, setServer] = useState(
@@ -243,9 +243,14 @@ function Editor({
         timezone,
         version: policy?.version ?? 0,
       };
-      if (policy) await api(`/backup-policies/${policy.id}`, "PUT", body);
-      else await api("/backup-policies", "POST", body);
-      onSaved();
+      const saved = policy
+        ? await api<{ warnings?: string[] }>(
+            `/backup-policies/${policy.id}`,
+            "PUT",
+            body,
+          )
+        : await api<{ warnings?: string[] }>("/backup-policies", "POST", body);
+      onSaved(saved.warnings ?? []);
     } catch (err) {
       setError(message(err));
     } finally {
@@ -787,6 +792,7 @@ export default function Policies({
     [history, setHistory] = useState<Policy | null>(null),
     [remove, setRemove] = useState<Policy | null>(null),
     [job, setJob] = useState(""),
+    [warnings, setWarnings] = useState<string[]>([]),
     [error, setError] = useState("");
   const servers = environments.filter(
     (e) => e.kind === "docker" && e.endpoint.startsWith("agent://"),
@@ -840,6 +846,13 @@ export default function Policies({
         </button>
       </div>
       <ErrorBox error={error} />
+      {warnings.length > 0 && (
+        <div className="notice" role="status">
+          {warnings.map((w) => (
+            <p key={w}>{w}</p>
+          ))}
+        </div>
+      )}
       {policies?.length === 0 && (
         <Empty
           title="No backup policies yet"
@@ -961,8 +974,9 @@ export default function Policies({
           servers={servers}
           repositories={repositories}
           onClose={() => setEditing(undefined)}
-          onSaved={() => {
+          onSaved={(w) => {
             setEditing(undefined);
+            setWarnings(w);
             void load();
           }}
         />

@@ -86,7 +86,7 @@ export default function Backups({
           onRepositories={() => setTab("repositories")}
         />
       )}
-      {tab === "repositories" && <Repositories />}
+      {tab === "repositories" && <Repositories environments={environments} />}
       {tab === "core" && <CoreDatabase />}
     </>
   );

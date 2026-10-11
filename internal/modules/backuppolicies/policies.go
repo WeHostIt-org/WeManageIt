@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/schedules"
@@ -360,6 +361,14 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Choose existing repositories")
 		return
 	}
+	// The repositories must open from the policy's server: an empty one is
+	// created by the first backup, but one whose password is wrong would
+	// fail every run.
+	warnings, err := m.checkPolicy(r.Context(), in.EnvironmentID, repositories)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	in.Schedule = strings.Join(strings.Fields(in.Schedule), " ")
 	if in.Timezone == "" {
 		in.Timezone = "UTC"
@@ -432,7 +441,7 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.Audit(m.DB, r, "backup.policy.save", id, "success")
-	platform.JSON(w, 200, map[string]any{"id": id, "version": version})
+	platform.JSON(w, 200, map[string]any{"id": id, "version": version, "warnings": warnings})
 }
 
 type nameConflict struct{ name string }
@@ -592,4 +601,43 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 	}
 	j, err := m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), p.Kind, p.Resource, p.Label, p.Payload)
 	jobs.Accepted(w, j, err)
+}
+
+// checkPolicy opens a policy's enabled repositories from its server. A
+// repository that cannot be opened refuses the policy; when the server
+// cannot check (offline, or an older agent), saving goes on with a
+// warning.
+func (m *Module) checkPolicy(ctx context.Context, environmentID string, repositories []string) ([]string, error) {
+	warnings := []string{}
+	dests := []agentprotocol.BackupDestination{}
+	for _, id := range repositories {
+		dest, enabled, err := m.destination(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if enabled {
+			dests = append(dests, dest)
+		}
+	}
+	if len(dests) == 0 {
+		return warnings, nil
+	}
+	checks, err := m.check(ctx, environmentID, dests)
+	if err != nil {
+		return append(warnings, "The repositories were not tested: "+err.Error()), nil
+	}
+	server, _ := m.agentServer(ctx, environmentID)
+	for _, c := range checks {
+		_, _ = m.DB.Exec(ctx, `UPDATE backup_repositories SET check_state=$2,check_message=$3,check_server=$4,checked_at=$5 WHERE id::text=$1`,
+			c.ID, c.State, c.Message, server, m.now())
+		switch c.State {
+		case "wrong-password":
+			return nil, fmt.Errorf("The repository %s already exists, and its password does not open it. Correct the repository's password", c.Name)
+		case "unreachable":
+			return nil, fmt.Errorf("The repository %s cannot be reached from %s: %s", c.Name, server, c.Message)
+		case "uninitialized":
+			warnings = append(warnings, "The repository "+c.Name+" is empty; the first backup creates it")
+		}
+	}
+	return warnings, nil
 }

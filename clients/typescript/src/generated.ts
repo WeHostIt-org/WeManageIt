@@ -57,8 +57,10 @@ export type BackupPolicy = { destinations: ({ name: string; repositoryId: string
 export type BackupPolicyDetail = { Policy: { destinations: ({ name: string; repositoryId: string; })[] | null; enabled: boolean; envKeys: string[] | null; environmentId: string; excludes: string[] | null; hooks: ({ args: string[] | null; command: string; name: string; onFailure: string; phase: string; timeout: number; })[] | null; id: string; lastRun: { added: string[] | null; error: string; finishedAt: string | null; id: string; jobId: string; removed: string[] | null; result: { destinations: ({ error: string; id: string; initialized: boolean; name: string; snapshots: ({ bytes: number; bytesAdded: number; error: string; files: number; filesChanged: number; filesNew: number; id: string; seconds: number; source: string; status: string; target: string; })[] | null; status: string; })[] | null; error: string; hooks: ({ error: string; exitCode: number; name: string; phase: string; seconds: number; status: string; })[] | null; items: ({ kind: string; path: string; protected: boolean; reason: string; source: string; target: string; })[] | null; status: string; } | null; startedAt: string; status: string; trigger: string; } | null; name: string; nextRun: string | null; procedureId: string; schedule: string; scheduleId: string; server: string; sources: ({ args: string[] | null; command: string; filename: string; kind: string; name: string; paths: string[] | null; skip: string[] | null; timeout: number; volume: string; })[] | null; timezone: string; version: number; }; runs: ({ added: string[] | null; error: string; finishedAt: string | null; id: string; jobId: string; removed: string[] | null; result: { destinations: ({ error: string; id: string; initialized: boolean; name: string; snapshots: ({ bytes: number; bytesAdded: number; error: string; files: number; filesChanged: number; filesNew: number; id: string; seconds: number; source: string; status: string; target: string; })[] | null; status: string; })[] | null; error: string; hooks: ({ error: string; exitCode: number; name: string; phase: string; seconds: number; status: string; })[] | null; items: ({ kind: string; path: string; protected: boolean; reason: string; source: string; target: string; })[] | null; status: string; } | null; startedAt: string; status: string; trigger: string; })[] | null; };
 export type BackupPolicyInput = { destinations: ({ name?: string; repositoryId?: string; })[] | null; enabled?: boolean; env?: Record<string, string> | null; environmentId: string; excludes?: string[] | null; hooks?: ({ args?: string[] | null; command?: string; name?: string; onFailure?: string; phase?: string; timeout?: number; })[] | null; name: string; schedule?: string; sources: ({ args?: string[] | null; command?: string; filename?: string; kind?: string; name?: string; paths?: string[] | null; skip?: string[] | null; timeout?: number; volume?: string; })[] | null; timezone?: string; version?: number; };
 export type BackupPreviewInput = { environmentId: string; excludes?: string[] | null; sources: ({ args?: string[] | null; command?: string; filename?: string; kind?: string; name?: string; paths?: string[] | null; skip?: string[] | null; timeout?: number; volume?: string; })[] | null; };
-export type BackupRepository = { config: Record<string, unknown> | null; createdAt: string; envKeys: string[] | null; hasPassword: boolean; id: string; kind: string; name: string; policies: number; url: string; version: number; };
-export type BackupRepositoryInput = { config?: Record<string, unknown> | null; env?: Record<string, string> | null; kind?: string; name: string; password?: string; url?: string; version?: number; };
+export type BackupRepository = { check: { at: string; message: string; server: string; state: string; } | null; config: Record<string, unknown> | null; createdAt: string; enabled: boolean; envKeys: string[] | null; hasPassword: boolean; id: string; kind: string; name: string; policies: number; url: string; version: number; };
+export type BackupRepositoryCheck = { at: string; message: string; server: string; state: string; };
+export type BackupRepositoryInput = { config?: Record<string, unknown> | null; enabled?: boolean | null; env?: Record<string, string> | null; kind?: string; name: string; password?: string; url?: string; version?: number; };
+export type BackupRepositoryTest = { environmentId: string; id?: string; repository?: { config?: Record<string, unknown> | null; enabled?: boolean | null; env?: Record<string, string> | null; kind?: string; name?: string; password?: string; url?: string; version?: number; } | null; };
 export type BackupSettings = { retention: number; version: number; };
 export type CIRun = { action: string; actionId: string; createdAt: string; finishedAt: string | null; hash: string; jobId: string; kind: string; name: string; number: number; state: string; };
 export type CITest = { action?: string; actionId: string; kind: string; name: string; workspaceId: string; };
@@ -2175,6 +2177,12 @@ export interface Operations {
    */
   updateBackupRepository(id: string, body: BackupRepositoryInput): Promise<IDVersion>;
   /**
+   * Test a backup repository.
+   * Opens a repository from a server's agent without changing it: ready, uninitialized (the first backup creates it), wrong-password or unreachable (after at most 30 seconds). id tests a saved repository and keeps the result; repository tests one being edited, with the saved secrets of id where it leaves them empty.
+   * `POST /api/backup-repositories/test` · requires administrator.
+   */
+  testBackupRepository(body: BackupRepositoryTest): Promise<BackupRepositoryCheck>;
+  /**
    * Delete a backup repository.
    * Removes the repository from WeManageIt, not its data. 409 while a policy saves to it.
    * `DELETE /api/backup-repositories/{id}` · requires administrator.
@@ -2901,6 +2909,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   sendReportToAlerters: ["POST","/api/vulnerabilities/reports/{kind}/send",["kind"],false],
   sendTestNotification: ["POST","/api/alerters/{id}/test",["id"],false],
   shareRunWithPublicLink: ["POST","/api/jobs/{id}/links",["id"],true],
+  testBackupRepository: ["POST","/api/backup-repositories/test",[],true],
   testContainerRegistry: ["POST","/api/registries/{id}/test",["id"],false],
   testDraft: ["POST","/api/actions/{id}/test",["id"],true],
   testFlowDefinition: ["POST","/api/flows/test",[],true],

@@ -28,35 +28,73 @@ func toAgent(sources []Source) []agentprotocol.BackupSource {
 	return out
 }
 
+// destination loads a repository as the agent receives it, with its
+// secrets, and whether it is enabled.
+func (m *Module) destination(ctx context.Context, id string) (agentprotocol.BackupDestination, bool, error) {
+	var name, url, password, sealed, kind string
+	var config map[string]any
+	var enabled bool
+	if err := m.DB.QueryRow(ctx, `SELECT name,url,password,env,kind,config,enabled FROM backup_repositories WHERE id::text=$1`, id).
+		Scan(&name, &url, &password, &sealed, &kind, &config, &enabled); err != nil {
+		return agentprotocol.BackupDestination{}, false, errors.New("Could not load the repository")
+	}
+	secret, err := m.Vault.Open(password)
+	if err != nil {
+		return agentprotocol.BackupDestination{}, false, fmt.Errorf("Could not decrypt the password of %s", name)
+	}
+	values, err := m.openEnv(sealed)
+	if err != nil {
+		return agentprotocol.BackupDestination{}, false, err
+	}
+	// Variables and files the kind derives from its fields.
+	dest, err := resolveDestination(kind, config, url)
+	if err != nil {
+		return agentprotocol.BackupDestination{}, false, fmt.Errorf("The repository %s: %v", name, err)
+	}
+	env, files := dest.prepare(values)
+	return agentprotocol.BackupDestination{ID: id, Name: name, Repository: url, Password: secret, Env: env, Files: files}, enabled, nil
+}
+
 // spec builds the agent's backup task with the repositories' secrets.
-func (m *Module) spec(ctx context.Context, p Policy, env map[string]string) (agentprotocol.Backup, error) {
-	spec := agentprotocol.Backup{Policy: p.ID, Name: p.Name, Host: p.Server, Sources: toAgent(p.Sources), Excludes: p.Excludes, Env: env}
+// Disabled repositories are left out and listed in skipped.
+func (m *Module) spec(ctx context.Context, p Policy, env map[string]string) (spec agentprotocol.Backup, skipped []string, err error) {
+	spec = agentprotocol.Backup{Policy: p.ID, Name: p.Name, Host: p.Server, Sources: toAgent(p.Sources), Excludes: p.Excludes, Env: env}
 	for _, h := range p.Hooks {
 		spec.Hooks = append(spec.Hooks, agentprotocol.BackupHook{Name: h.Name, Phase: h.Phase, Command: h.Command, Args: h.Args, Timeout: h.Timeout, OnFailure: h.OnFailure})
 	}
 	for _, d := range p.Destinations {
-		var url, password, sealed, kind string
-		var config map[string]any
-		if err := m.DB.QueryRow(ctx, `SELECT url,password,env,kind,config FROM backup_repositories WHERE id=$1`, d.RepositoryID).Scan(&url, &password, &sealed, &kind, &config); err != nil {
-			return spec, fmt.Errorf("Could not load the repository %s", d.Name)
-		}
-		secret, err := m.Vault.Open(password)
+		dest, enabled, err := m.destination(ctx, d.RepositoryID)
 		if err != nil {
-			return spec, fmt.Errorf("Could not decrypt the password of %s", d.Name)
+			return spec, nil, err
 		}
-		values, err := m.openEnv(sealed)
-		if err != nil {
-			return spec, err
+		if !enabled {
+			skipped = append(skipped, d.Name)
+			continue
 		}
-		// Variables and files the kind derives from its fields.
-		dest, err := resolveDestination(kind, config, url)
-		if err != nil {
-			return spec, fmt.Errorf("The repository %s: %v", d.Name, err)
-		}
-		env, files := dest.prepare(values)
-		spec.Destinations = append(spec.Destinations, agentprotocol.BackupDestination{ID: d.RepositoryID, Name: d.Name, Repository: url, Password: secret, Env: env, Files: files})
+		spec.Destinations = append(spec.Destinations, dest)
 	}
-	return spec, nil
+	if len(spec.Destinations) == 0 {
+		return spec, skipped, errors.New("Every repository of this policy is disabled")
+	}
+	return spec, skipped, nil
+}
+
+// check opens repositories from a server without changing them.
+func (m *Module) check(ctx context.Context, environmentID string, dests []agentprotocol.BackupDestination) ([]agentprotocol.BackupCheck, error) {
+	if m.Agent == nil {
+		return nil, errors.New("Server agents are unavailable")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	defer cancel()
+	var out bytes.Buffer
+	if err := m.Agent(ctx, environmentID, "check", agentprotocol.Backup{Name: "check", Destinations: dests}, &out); err != nil {
+		return nil, err
+	}
+	checks := []agentprotocol.BackupCheck{}
+	if json.Unmarshal(out.Bytes(), &checks) != nil || len(checks) != len(dests) {
+		return nil, errors.New("The server's agent cannot check repositories; upgrade it")
+	}
+	return checks, nil
 }
 
 func (m *Module) preview(w http.ResponseWriter, r *http.Request) {
@@ -189,7 +227,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if m.Agent == nil {
 		return errors.New("Server agents are unavailable")
 	}
-	spec, err := m.spec(ctx, p, env)
+	spec, skipped, err := m.spec(ctx, p, env)
 	if err != nil {
 		return err
 	}
@@ -202,10 +240,13 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		return err
 	}
 	names := []string{}
-	for _, d := range p.Destinations {
+	for _, d := range spec.Destinations {
 		names = append(names, d.Name)
 	}
 	fmt.Fprintf(out, "Policy %s: %d sources on %s to %s.\n", p.Name, len(p.Sources), p.Server, strings.Join(names, ", "))
+	if len(skipped) > 0 {
+		fmt.Fprintf(out, "Disabled repositories left out: %s.\n", strings.Join(skipped, ", "))
+	}
 	catcher := &resultCatcher{w: out}
 	agentErr := m.Agent(ctx, p.EnvironmentID, "run", spec, catcher)
 	catcher.Flush()

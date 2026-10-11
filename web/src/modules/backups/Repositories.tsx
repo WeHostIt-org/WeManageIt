@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
-import { api, message } from "../../lib/api";
+import { Pencil, PlugZap, Plus, Trash2 } from "lucide-react";
+import { api, message, type Environment } from "../../lib/api";
 import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import Variables, { envOf, rowsOf, type Row } from "./Variables";
 
@@ -15,7 +15,44 @@ export type Repository = {
   policies: number;
   version: number;
   createdAt: string;
+  enabled: boolean;
+  check: Check | null;
 };
+
+// Check is a repository's connection test from a server.
+export type Check = {
+  state: "ready" | "uninitialized" | "wrong-password" | "unreachable";
+  message: string;
+  server: string;
+  at?: string;
+};
+const checkLabels: Record<Check["state"], [string, string]> = {
+  ready: ["Opens", "good"],
+  uninitialized: ["Empty · created by the first backup", "warn"],
+  "wrong-password": ["Wrong password", "bad"],
+  unreachable: ["Unreachable", "bad"],
+};
+export function CheckBadge({ check }: { check: Check }) {
+  const [label, tone] = checkLabels[check.state] ?? [check.state, "neutral"];
+  return (
+    <>
+      <Badge tone={tone}>{label}</Badge>
+      <small>
+        from {check.server}
+        {check.at ? " · " + new Date(check.at).toLocaleString() : ""}
+        {check.message && check.state !== "uninitialized"
+          ? " · " + check.message
+          : ""}
+      </small>
+    </>
+  );
+}
+
+// agentServers are the servers policies (and tests) run on.
+export const agentServers = (environments: Environment[]) =>
+  environments.filter(
+    (e) => e.kind === "docker" && e.endpoint.startsWith("agent://"),
+  );
 
 export type Config = Record<string, string | boolean>;
 // A repository kind's fields; credentials are write-only variables.
@@ -206,10 +243,12 @@ export const repositoryKinds: Record<string, Kind> = {
 
 function Editor({
   repository,
+  servers,
   onClose,
   onSaved,
 }: {
   repository: Repository | null;
+  servers: Environment[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -233,24 +272,46 @@ function Editor({
         ),
       ),
     ),
+    [enabled, setEnabled] = useState(repository?.enabled ?? true),
+    [server, setServer] = useState(servers[0]?.id ?? ""),
+    [tested, setTested] = useState<Check | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const body = () => ({
+    name,
+    kind,
+    config: kind === "restic" ? {} : config,
+    url: kind === "restic" ? url : "",
+    password,
+    env: { ...envOf(rows), ...secrets },
+    enabled,
+    version: repository?.version ?? 0,
+  });
+  async function test() {
+    setBusy(true);
+    setTested(null);
+    try {
+      setTested(
+        await api<Check>("/backup-repositories/test", "POST", {
+          environmentId: server,
+          id: repository?.id ?? "",
+          repository: body(),
+        }),
+      );
+      setError("");
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function save(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     try {
-      const body = {
-        name,
-        kind,
-        config: kind === "restic" ? {} : config,
-        url: kind === "restic" ? url : "",
-        password,
-        env: { ...envOf(rows), ...secrets },
-        version: repository?.version ?? 0,
-      };
       if (repository)
-        await api(`/backup-repositories/${repository.id}`, "PUT", body);
-      else await api("/backup-repositories", "POST", body);
+        await api(`/backup-repositories/${repository.id}`, "PUT", body());
+      else await api("/backup-repositories", "POST", body());
       onSaved();
     } catch (err) {
       setError(message(err));
@@ -413,6 +474,39 @@ function Editor({
           rows={rows}
           onChange={setRows}
         />
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={enabled}
+            onChange={(e) => setEnabled(e.target.checked)}
+          />
+          Enabled: policies save to it (disabled repositories are left out of
+          their runs)
+        </label>
+        {servers.length > 0 && (
+          <div className="inline-form" aria-label="Test the repository">
+            <Field
+              label="Test from"
+              hint="Opens the repository from this server without changing it."
+            >
+              <select
+                value={server}
+                onChange={(e) => setServer(e.target.value)}
+              >
+                {servers.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <button type="button" disabled={busy} onClick={test}>
+              <PlugZap size={16} />
+              Test connection
+            </button>
+            {tested && <CheckBadge check={tested} />}
+          </div>
+        )}
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel
@@ -427,11 +521,17 @@ function Editor({
 }
 
 // Repositories lists the restic repositories policies save to.
-export default function Repositories() {
+export default function Repositories({
+  environments,
+}: {
+  environments: Environment[];
+}) {
   const [items, setItems] = useState<Repository[] | null>(null),
     [editing, setEditing] = useState<Repository | null | undefined>(undefined),
     [remove, setRemove] = useState<Repository | null>(null),
+    [testing, setTesting] = useState<Repository | null>(null),
     [error, setError] = useState("");
+  const servers = agentServers(environments);
   async function load() {
     try {
       setItems(await api<Repository[]>("/backup-repositories"));
@@ -470,6 +570,7 @@ export default function Repositories() {
                 <th>REPOSITORY</th>
                 <th>POLICIES</th>
                 <th>CREDENTIALS</th>
+                <th>STATUS</th>
                 <th>ACTIONS</th>
               </tr>
             </thead>
@@ -493,7 +594,24 @@ export default function Repositories() {
                     )}
                   </td>
                   <td>
+                    {!r.enabled && <Badge tone="neutral">Disabled</Badge>}
+                    {r.check ? (
+                      <CheckBadge check={r.check} />
+                    ) : (
+                      r.enabled && <small className="muted">Not tested</small>
+                    )}
+                  </td>
+                  <td>
                     <div className="button-row">
+                      <button
+                        className="icon-button"
+                        aria-label={"Test " + r.name}
+                        title="Test the connection"
+                        disabled={servers.length === 0}
+                        onClick={() => setTesting(r)}
+                      >
+                        <PlugZap size={16} />
+                      </button>
                       <button
                         className="icon-button"
                         aria-label={"Edit " + r.name}
@@ -521,9 +639,20 @@ export default function Repositories() {
       {editing !== undefined && (
         <Editor
           repository={editing}
+          servers={servers}
           onClose={() => setEditing(undefined)}
           onSaved={() => {
             setEditing(undefined);
+            void load();
+          }}
+        />
+      )}
+      {testing && (
+        <TestDialog
+          repository={testing}
+          servers={servers}
+          onClose={() => {
+            setTesting(null);
             void load();
           }}
         />
@@ -557,5 +686,68 @@ export default function Repositories() {
         </Modal>
       )}
     </>
+  );
+}
+
+// TestDialog tests a saved repository from a server.
+function TestDialog({
+  repository,
+  servers,
+  onClose,
+}: {
+  repository: Repository;
+  servers: Environment[];
+  onClose: () => void;
+}) {
+  const [server, setServer] = useState(servers[0]?.id ?? ""),
+    [result, setResult] = useState<Check | null>(null),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function test() {
+    setBusy(true);
+    setResult(null);
+    try {
+      setResult(
+        await api<Check>("/backup-repositories/test", "POST", {
+          environmentId: server,
+          id: repository.id,
+        }),
+      );
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={"Test " + repository.name} onClose={onClose}>
+      <ErrorBox error={error} />
+      <p className="muted">
+        Opens the repository from a server with its password, without changing
+        anything. An empty repository is created by the first backup.
+      </p>
+      <Field label="From">
+        <select value={server} onChange={(e) => setServer(e.target.value)}>
+          {servers.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {result && (
+        <p role="status">
+          <CheckBadge check={result} />
+        </p>
+      )}
+      <div className="form-actions">
+        <button onClick={onClose}>Close</button>
+        <button className="primary" disabled={busy || !server} onClick={test}>
+          <PlugZap size={16} />
+          {busy ? "Testing…" : "Test connection"}
+        </button>
+      </div>
+    </Modal>
   );
 }

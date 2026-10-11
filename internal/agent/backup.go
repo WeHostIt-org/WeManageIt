@@ -49,7 +49,19 @@ func (c *Client) backup(ctx context.Context, task agentprotocol.Task, out io.Wri
 		return errors.New("Backups are not enabled on this server. Restart the agent with -backups")
 	}
 	var spec agentprotocol.Backup
-	if json.Unmarshal(task.Body, &spec) != nil || len(spec.Sources) == 0 {
+	if json.Unmarshal(task.Body, &spec) != nil {
+		return errors.New("Invalid backup")
+	}
+	if task.Action == "check" {
+		body, err := json.Marshal(c.checkDestinations(ctx, spec))
+		if err != nil {
+			return err
+		}
+		header.Set("Content-Type", "application/json")
+		_, err = out.Write(body)
+		return err
+	}
+	if len(spec.Sources) == 0 {
 		return errors.New("Invalid backup")
 	}
 	units, items := c.resolveBackup(ctx, spec)
@@ -667,6 +679,73 @@ func ensureRepository(ctx context.Context, restic string, env []string) (bool, e
 	}
 	return false, errors.New("Could not open the repository: " + message)
 }
+
+// checkDestinations opens each destination without creating or changing
+// anything.
+func (c *Client) checkDestinations(ctx context.Context, spec agentprotocol.Backup) []agentprotocol.BackupCheck {
+	out := []agentprotocol.BackupCheck{}
+	restic, err := c.resticBinary()
+	for _, d := range spec.Destinations {
+		check := agentprotocol.BackupCheck{ID: d.ID, Name: d.Name, State: "unreachable"}
+		if err != nil {
+			check.Message = err.Error()
+			out = append(out, check)
+			continue
+		}
+		env, cleanup, envErr := c.resticEnv(d)
+		if envErr != nil {
+			check.Message = envErr.Error()
+			out = append(out, check)
+			continue
+		}
+		check.State, check.Message = checkRepository(ctx, restic, env)
+		cleanup()
+		secrets := []string{d.Password}
+		for _, v := range d.Env {
+			secrets = append(secrets, v)
+		}
+		for _, v := range d.Files {
+			secrets = append(secrets, v)
+		}
+		check.Message = newRedactor(io.Discard, secrets).redact(check.Message)
+		out = append(out, check)
+	}
+	return out
+}
+
+// checkRepository opens a repository with its password: ready,
+// uninitialized, wrong-password or unreachable.
+func checkRepository(ctx context.Context, restic string, env []string) (string, string) {
+	// restic retries unreachable backends for minutes; a test answers sooner.
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, restic, "cat", "config", "--quiet", "--no-lock")
+	platform.IsolateCommand(cmd)
+	cmd.Env = env
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	cmd.WaitDelay = 5 * time.Second
+	err := cmd.Run()
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return "ready", ""
+	case errors.As(err, &exit) && exit.ExitCode() == 10:
+		return "uninitialized", "Nothing is there yet; the first backup creates the repository"
+	case errors.As(err, &exit) && exit.ExitCode() == 12:
+		return "wrong-password", "A repository is there and the password does not open it"
+	}
+	message := lastLine(stderr.String())
+	if ctx.Err() != nil {
+		message = fmt.Sprintf("No answer within %s", checkTimeout) + map[bool]string{true: "", false: ": " + message}[message == ""]
+	} else if message == "" {
+		message = err.Error()
+	}
+	return "unreachable", message
+}
+
+// checkTimeout bounds a repository check.
+var checkTimeout = 30 * time.Second
 
 func lastLine(s string) string {
 	lines := strings.Split(strings.TrimSpace(s), "\n")

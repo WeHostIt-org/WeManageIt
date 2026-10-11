@@ -5,7 +5,9 @@ package agentprotocol
 //   - resolve: answer which sources would be protected or skipped, as JSON
 //     ([]BackupItem), without running anything;
 //   - run: run the pre hooks, back each source up to every destination in
-//     order, run the post hooks, and end the output with a BackupResult line.
+//     order, run the post hooks, and end the output with a BackupResult line;
+//   - check: open each destination without changing it, as JSON
+//     ([]BackupCheck); it needs no sources.
 type Backup struct {
 	// Policy is the policy's ID, recorded as a snapshot tag; Name is shown
 	// in the output; Host is the snapshot's host name.
@@ -124,6 +126,17 @@ type BackupResult struct {
 type OSUpdate struct {
 	Family   string
 	Packages []string
+}
+
+// BackupCheck is a "check" action's answer for one destination: ready (it
+// opens with the password), uninitialized (nothing there yet; the first
+// backup creates it), wrong-password (a repository is there and the
+// password does not open it) or unreachable.
+type BackupCheck struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	State   string `json:"state"`
+	Message string `json:"message,omitempty"`
 }
 
 // BackupResultMarker starts the result line of a backup run's output.

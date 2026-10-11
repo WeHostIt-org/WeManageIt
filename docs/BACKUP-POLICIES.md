@@ -82,6 +82,21 @@ The password and credentials are encrypted in Core and never shown again:
 
 A repository that does not exist yet is created by the first backup. An existing repository is used as it is; a wrong password fails that repository.
 
+### Testing and disabling
+
+**Test connection** (in the editor, before saving, and on each repository) opens the repository from a server you choose, with its password, without creating or changing anything. The result is one of:
+
+| Result | Means |
+|---|---|
+| Opens | The repository is there and the password opens it |
+| Empty | Nothing is there yet; the first backup creates the repository |
+| Wrong password | A repository is there, and this password does not open it |
+| Unreachable | The server could not reach it, with restic's reason (a test gives up after 30 seconds) |
+
+The last test of each repository shows in the list. Saving a policy tests its repositories from the policy's server: a repository with a wrong password or that cannot be reached refuses the policy, and an empty one is noted. When the server cannot test (offline, or an older agent), the policy is saved with a warning.
+
+A **disabled** repository is left out of every policy's runs, and the run says so; a policy whose repositories are all disabled fails. Disable a repository while its storage is being replaced, for example.
+
 Deleting a repository in WeManageIt does not touch its data. A repository a policy saves to cannot be deleted.
 
 ## Policies

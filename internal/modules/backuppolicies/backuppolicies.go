@@ -37,14 +37,36 @@ type Repository struct {
 	Name string `json:"name"`
 	// Kind is restic (URL as restic takes it), local, or s3; Config holds
 	// the kind's fields, and URL the repository Core derives from them.
-	Kind        string         `json:"kind"`
-	Config      map[string]any `json:"config"`
-	URL         string         `json:"url"`
-	HasPassword bool           `json:"hasPassword"`
-	EnvKeys     []string       `json:"envKeys"`
-	Policies    int            `json:"policies"`
-	Version     int            `json:"version"`
-	CreatedAt   time.Time      `json:"createdAt"`
+	Kind   string         `json:"kind"`
+	Config map[string]any `json:"config"`
+	// Enabled repositories are saved to; policies leave disabled ones out.
+	Enabled bool `json:"enabled"`
+	// Check is the last connection test.
+	Check       *RepositoryCheck `json:"check"`
+	URL         string           `json:"url"`
+	HasPassword bool             `json:"hasPassword"`
+	EnvKeys     []string         `json:"envKeys"`
+	Policies    int              `json:"policies"`
+	Version     int              `json:"version"`
+	CreatedAt   time.Time        `json:"createdAt"`
+}
+
+// RepositoryCheck is a repository's last connection test from a server:
+// ready, uninitialized (nothing there yet; the first backup creates it),
+// wrong-password or unreachable.
+type RepositoryCheck struct {
+	State   string    `json:"state"`
+	Message string    `json:"message"`
+	Server  string    `json:"server"`
+	At      time.Time `json:"at"`
+}
+
+// TestInput tests a repository from a server: a saved one by its ID, or
+// one being edited (Repository, with the saved secrets of ID when given).
+type TestInput struct {
+	EnvironmentID string           `json:"environmentId"`
+	ID            string           `json:"id"`
+	Repository    *RepositoryInput `json:"repository"`
 }
 
 // RepositoryInput creates or changes a repository. On a change, an empty
@@ -57,7 +79,9 @@ type RepositoryInput struct {
 	URL      string            `json:"url"`
 	Password string            `json:"password"`
 	Env      map[string]string `json:"env"`
-	Version  int               `json:"version"`
+	// Enabled is true when left out.
+	Enabled *bool `json:"enabled"`
+	Version int   `json:"version"`
 }
 
 // Source is something a policy backs up: path (paths), volume (volume),
@@ -187,6 +211,12 @@ CREATE INDEX backup_runs_policy ON backup_runs(policy_id,started_at DESC);`
 const schemaKinds = `ALTER TABLE backup_repositories ADD COLUMN kind text NOT NULL DEFAULT 'restic',ADD COLUMN config jsonb NOT NULL DEFAULT '{}';
 INSERT INTO module_migrations VALUES('backuppolicies',2);`
 
+// schemaChecks (version 3) disables repositories and keeps their last
+// connection test.
+const schemaChecks = `ALTER TABLE backup_repositories ADD COLUMN enabled boolean NOT NULL DEFAULT true,ADD COLUMN check_state text NOT NULL DEFAULT '',
+ ADD COLUMN check_message text NOT NULL DEFAULT '',ADD COLUMN check_server text NOT NULL DEFAULT '',ADD COLUMN checked_at timestamptz;
+INSERT INTO module_migrations VALUES('backuppolicies',3);`
+
 // New applies the module's schema. Procedures and schedules must exist first.
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module) (*Module, error) {
 	tx, err := db.Begin(ctx)
@@ -209,7 +239,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	for _, step := range []struct {
 		version int
 		sql     string
-	}{{2, schemaKinds}} {
+	}{{2, schemaKinds}, {3, schemaChecks}} {
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='backuppolicies' AND version=$1)`, step.version).Scan(&applied); err != nil {
 			return nil, err
 		}
@@ -235,6 +265,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/backup-repositories", m.saveRepository)
 	mux.HandleFunc("PUT /api/backup-repositories/{id}", m.saveRepository)
 	mux.HandleFunc("DELETE /api/backup-repositories/{id}", m.removeRepository)
+	mux.HandleFunc("POST /api/backup-repositories/test", m.testRepository)
 	mux.HandleFunc("GET /api/backup-policies", m.listPolicies)
 	mux.HandleFunc("POST /api/backup-policies", m.savePolicy)
 	mux.HandleFunc("POST /api/backup-policies/preview", m.preview)

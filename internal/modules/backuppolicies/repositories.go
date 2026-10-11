@@ -1,6 +1,7 @@
 package backuppolicies
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,9 +10,11 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/platform"
 )
 
@@ -93,7 +96,7 @@ func (m *Module) listRepositories(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT b.id,b.name,b.kind,b.config,b.url,b.password<>'',b.env,b.version,b.created_at,
+	rows, err := m.DB.Query(r.Context(), `SELECT b.id,b.name,b.kind,b.config,b.url,b.password<>'',b.env,b.version,b.created_at,b.enabled,b.check_state,b.check_message,b.check_server,b.checked_at,
  (SELECT count(*) FROM backup_policy_repositories p WHERE p.repository_id=b.id) FROM backup_repositories b ORDER BY b.name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load repositories")
@@ -104,7 +107,10 @@ func (m *Module) listRepositories(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var repo Repository
 		var env string
-		if err = rows.Scan(&repo.ID, &repo.Name, &repo.Kind, &repo.Config, &repo.URL, &repo.HasPassword, &env, &repo.Version, &repo.CreatedAt, &repo.Policies); err != nil {
+		var check RepositoryCheck
+		var checked *time.Time
+		if err = rows.Scan(&repo.ID, &repo.Name, &repo.Kind, &repo.Config, &repo.URL, &repo.HasPassword, &env, &repo.Version, &repo.CreatedAt,
+			&repo.Enabled, &check.State, &check.Message, &check.Server, &checked, &repo.Policies); err != nil {
 			platform.Error(w, 500, "Could not load repositories")
 			return
 		}
@@ -114,6 +120,10 @@ func (m *Module) listRepositories(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		repo.EnvKeys = keys(values)
+		if checked != nil {
+			check.At = *checked
+			repo.Check = &check
+		}
 		out = append(out, repo)
 	}
 	platform.JSON(w, 200, out)
@@ -145,6 +155,7 @@ func (m *Module) saveRepository(w http.ResponseWriter, r *http.Request) {
 	}
 	in.URL = dest.url
 	config, _ := json.Marshal(in.Config)
+	enabled := in.Enabled == nil || *in.Enabled
 	if len(in.Password) > 4096 || strings.ContainsRune(in.Password, 0) {
 		platform.Error(w, 400, "The password is limited to 4096 characters")
 		return
@@ -170,8 +181,8 @@ func (m *Module) saveRepository(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		id = platform.ID()
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO backup_repositories(id,name,kind,config,url,password,env) VALUES($1,$2,$3,$4,$5,$6,$7)`,
-			id, in.Name, in.Kind, config, in.URL, m.Vault.Seal(in.Password), m.sealEnv(env))
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO backup_repositories(id,name,kind,config,url,password,env,enabled) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+			id, in.Name, in.Kind, config, in.URL, m.Vault.Seal(in.Password), m.sealEnv(env), enabled)
 	} else {
 		var password, env string
 		err = m.DB.QueryRow(r.Context(), `SELECT password,env FROM backup_repositories WHERE id::text=$1`, id).Scan(&password, &env)
@@ -196,8 +207,10 @@ func (m *Module) saveRepository(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, "Enter the credentials: "+strings.Join(missing, ", "))
 			return
 		}
-		err = m.DB.QueryRow(r.Context(), `UPDATE backup_repositories SET name=$3,url=$4,password=$5,env=$6,kind=$7,config=$8,version=version+1 WHERE id::text=$1 AND version=$2 RETURNING version`,
-			id, in.Version, in.Name, in.URL, password, m.sealEnv(merged), in.Kind, config).Scan(&version)
+		// A changed location or password needs a new test.
+		err = m.DB.QueryRow(r.Context(), `UPDATE backup_repositories SET name=$3,url=$4,password=$5,env=$6,kind=$7,config=$8,enabled=$9,
+ checked_at=CASE WHEN url=$4 AND password=$5 AND env=$6 THEN checked_at END,version=version+1 WHERE id::text=$1 AND version=$2 RETURNING version`,
+			id, in.Version, in.Name, in.URL, password, m.sealEnv(merged), in.Kind, config, enabled).Scan(&version)
 		if errors.Is(err, pgx.ErrNoRows) {
 			platform.Error(w, 409, "This repository changed or was deleted; reload it")
 			return
@@ -239,4 +252,78 @@ func (m *Module) removeRepository(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.Audit(m.DB, r, "backup.repository.delete", r.PathValue("id"), "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// draftDestination builds a repository being edited as the agent receives
+// it, with the saved secrets of id where it leaves them empty.
+func (m *Module) draftDestination(ctx context.Context, id string, in RepositoryInput) (agentprotocol.BackupDestination, error) {
+	if in.Kind == "" {
+		in.Kind = "restic"
+	}
+	if in.Config == nil {
+		in.Config = map[string]any{}
+	}
+	dest, err := resolveDestination(in.Kind, in.Config, strings.TrimSpace(in.URL))
+	if err != nil {
+		return agentprotocol.BackupDestination{}, err
+	}
+	password, saved := in.Password, map[string]string{}
+	if id != "" {
+		var sealedPassword, sealedEnv string
+		if m.DB.QueryRow(ctx, `SELECT password,env FROM backup_repositories WHERE id::text=$1`, id).Scan(&sealedPassword, &sealedEnv) != nil {
+			return agentprotocol.BackupDestination{}, errors.New("Repository not found")
+		}
+		if password == "" {
+			if password, err = m.Vault.Open(sealedPassword); err != nil {
+				return agentprotocol.BackupDestination{}, errors.New("Could not decrypt the repository's password")
+			}
+		}
+		if saved, err = m.openEnv(sealedEnv); err != nil {
+			return agentprotocol.BackupDestination{}, err
+		}
+	}
+	if password == "" {
+		return agentprotocol.BackupDestination{}, errors.New("Enter the repository password to test it")
+	}
+	env, files := dest.prepare(mergeEnv(saved, in.Env))
+	return agentprotocol.BackupDestination{ID: id, Name: in.Name, Repository: dest.url, Password: password, Env: env, Files: files}, nil
+}
+
+// testRepository opens a repository from a server, without changing it,
+// and keeps the result for a saved one.
+func (m *Module) testRepository(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in TestInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	server, err := m.agentServer(r.Context(), in.EnvironmentID)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	var dest agentprotocol.BackupDestination
+	if in.Repository != nil {
+		dest, err = m.draftDestination(r.Context(), in.ID, *in.Repository)
+	} else {
+		dest, _, err = m.destination(r.Context(), in.ID)
+	}
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	checks, err := m.check(r.Context(), in.EnvironmentID, []agentprotocol.BackupDestination{dest})
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	check := RepositoryCheck{State: checks[0].State, Message: checks[0].Message, Server: server, At: m.now()}
+	if in.Repository == nil {
+		_, _ = m.DB.Exec(r.Context(), `UPDATE backup_repositories SET check_state=$2,check_message=$3,check_server=$4,checked_at=$5 WHERE id::text=$1`,
+			in.ID, check.State, check.Message, check.Server, check.At)
+	}
+	platform.Audit(m.DB, r, "backup.repository.test", in.ID, check.State)
+	platform.JSON(w, 200, check)
 }

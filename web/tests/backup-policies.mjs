@@ -162,7 +162,13 @@ try {
         },
         version: 1,
       });
-      return json(route, { id: policies[0].id, version: 1 });
+      return json(route, {
+        id: policies[0].id,
+        version: 1,
+        warnings: [
+          "The repository primary is empty; the first backup creates it",
+        ],
+      });
     }
     if (path.endsWith(policies[0]?.id ?? "-")) {
       return json(route, {
@@ -358,6 +364,33 @@ try {
   );
   assert.deepEqual(drive.envKeys, ["token"]);
 
+  // A connection test from the agent's server (the agent is a fixture), and
+  // disabling a repository.
+  await page.route(/\/api\/backup-repositories\/test$/, (route) => {
+    const body = JSON.parse(route.request().postData());
+    assert.equal(body.environmentId, storage.id);
+    return json(route, {
+      state: "wrong-password",
+      message: "A repository is there and the password does not open it",
+      server: "storage-01",
+      at: new Date().toISOString(),
+    });
+  });
+  await page.getByRole("button", { name: "Test rest-vault" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Test connection" }).click();
+  await expect(dialog.getByRole("status")).toContainText("Wrong password");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Edit rclone-drive" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Test connection" }).click();
+  await expect(dialog).toContainText("from storage-01");
+  await dialog.getByLabel(/Enabled/).uncheck();
+  await dialog.getByRole("button", { name: "Save repository" }).click();
+  await expect(
+    repositories.getByRole("row", { name: /rclone-drive/ }),
+  ).toContainText("Disabled");
+
   // A policy with paths, every volume and a database dump.
   await page.getByRole("tab", { name: "Server backups" }).click();
   await page.getByRole("button", { name: "New policy" }).click();
@@ -399,6 +432,9 @@ try {
   await dialog.getByLabel("Variable PGPASSWORD value").fill("db-secret");
   await dialog.getByRole("button", { name: "Save policy" }).click();
   await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("status")).toContainText(
+    "The repository primary is empty",
+  );
   assert.deepEqual(saved.sources, [
     { name: "files", kind: "path", paths: ["/srv/app", "/missing"] },
     { name: "volumes", kind: "volumes", skip: ["logs"] },
