@@ -9,6 +9,7 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import { GuestUpdates } from "./GuestUpdates";
 
 type Integration = {
   id: string;
@@ -286,6 +287,7 @@ export default function Proxmox() {
               </table>
             </div>
           </section>
+          <GuestUpdates cluster={selected} guests={inventory.guests} />
           <section aria-label="Storage">
             <h3>Storage</h3>
             <div className="table-wrap">

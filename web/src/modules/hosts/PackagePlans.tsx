@@ -2,19 +2,16 @@ import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { Badge, ErrorBox, Field } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
+import {
+  WindowsEditor,
+  type Window,
+} from "../../components/MaintenanceWindows";
 
 type Pending = {
   name: string;
   current: string;
   available: string;
   security: boolean;
-};
-type Window = {
-  name: string;
-  days: number[];
-  start: string;
-  end: string;
-  timezone: string;
 };
 type Settings = {
   windows: Window[];
@@ -61,7 +58,6 @@ type Plan = {
 };
 type Procedure = { id: string; name: string };
 
-const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const tones: Record<string, string> = {
   succeeded: "good",
   failed: "bad",
@@ -356,11 +352,6 @@ function WindowSettings({
 }) {
   const [s, set] = useState(settings);
   useEffect(() => set(settings), [settings]);
-  const setWindow = (i: number, change: Partial<Window>) =>
-    set({
-      ...s,
-      windows: s.windows.map((w, j) => (j === i ? { ...w, ...change } : w)),
-    });
   return (
     <details>
       <summary>
@@ -371,88 +362,10 @@ function WindowSettings({
             ? "next " + new Date(settings.nextWindow).toLocaleString()
             : "none"}
       </summary>
-      {s.windows.map((w, i) => (
-        <fieldset
-          key={i}
-          className="backup-source"
-          aria-label={"Window " + (i + 1)}
-        >
-          <div className="form-grid">
-            <Field label="Window name">
-              <input
-                value={w.name}
-                onChange={(e) => setWindow(i, { name: e.target.value })}
-              />
-            </Field>
-            <Field label="Window timezone">
-              <input
-                value={w.timezone}
-                onChange={(e) => setWindow(i, { timezone: e.target.value })}
-              />
-            </Field>
-            <Field label="Starts">
-              <input
-                type="time"
-                value={w.start}
-                onChange={(e) => setWindow(i, { start: e.target.value })}
-              />
-            </Field>
-            <Field label="Ends">
-              <input
-                type="time"
-                value={w.end}
-                onChange={(e) => setWindow(i, { end: e.target.value })}
-              />
-            </Field>
-          </div>
-          <div className="automation-days">
-            {dayNames.map((d, n) => (
-              <label className="check" key={d}>
-                <input
-                  type="checkbox"
-                  checked={w.days.includes(n)}
-                  onChange={(e) =>
-                    setWindow(i, {
-                      days: e.target.checked
-                        ? [...w.days, n].sort()
-                        : w.days.filter((x) => x !== n),
-                    })
-                  }
-                />
-                {d}
-              </label>
-            ))}
-            <button
-              type="button"
-              onClick={() =>
-                set({ ...s, windows: s.windows.filter((_, j) => j !== i) })
-              }
-            >
-              Remove
-            </button>
-          </div>
-        </fieldset>
-      ))}
-      <button
-        type="button"
-        onClick={() =>
-          set({
-            ...s,
-            windows: [
-              ...s.windows,
-              {
-                name: "Nightly",
-                days: [1, 2, 3, 4, 5],
-                start: "02:00",
-                end: "04:00",
-                timezone: "UTC",
-              },
-            ],
-          })
-        }
-      >
-        Add window
-      </button>
+      <WindowsEditor
+        windows={s.windows}
+        onChange={(windows) => set({ ...s, windows })}
+      />
       <label className="check">
         <input
           type="checkbox"

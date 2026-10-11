@@ -1730,6 +1730,82 @@ try {
     if (p.endsWith("/discover")) return json(route, pveInventory);
     return route.fallback();
   });
+  // Guest updates: planned, approved, run with a recovery report.
+  const guestPlans = [];
+  let guestPlanBody, guestDecision, guestRunBody;
+  await page.route(/\/api\/proxmox\/pve-1\/update-plans$/, (route) => {
+    if (route.request().method() === "POST") {
+      guestPlanBody = route.request().postDataJSON();
+      guestPlans.unshift({
+        id: "gp-1",
+        vmid: guestPlanBody.vmid,
+        guest: "web",
+        type: "qemu",
+        method: guestPlanBody.method,
+        reboot: guestPlanBody.reboot,
+        commands: [
+          "Snapshot pve1/100 (qemu) as wmi-update-<time>",
+          "Guest agent: env DEBIAN_FRONTEND=noninteractive apt-get -y upgrade",
+          "On failure: roll back to the snapshot and start the guest",
+        ],
+        digest: "gd",
+        createdBy: "admin",
+        createdAt: new Date().toISOString(),
+        approval: "pending",
+        approvedBy: "",
+        note: "",
+        runs: [],
+      });
+      return json(route, guestPlans[0]);
+    }
+    return json(route, guestPlans);
+  });
+  await page.route(/\/api\/proxmox-updates\/settings$/, (route) =>
+    json(route, {
+      secondApprover: true,
+      windows: [],
+      requireWindow: false,
+      healthSeconds: 120,
+      rebootMinutes: 10,
+      version: 1,
+      open: false,
+      nextWindow: null,
+    }),
+  );
+  await page.route(/\/api\/proxmox-update-plans\/gp-1\/decision$/, (route) => {
+    guestDecision = route.request().postDataJSON();
+    Object.assign(guestPlans[0], {
+      approval: "approved",
+      approvedBy: "second-admin",
+    });
+    return json(route, { approval: "approved" });
+  });
+  await page.route(/\/api\/proxmox-update-plans\/gp-1\/run$/, (route) => {
+    guestRunBody = route.request().postDataJSON();
+    guestPlans[0].runs.unshift({
+      id: "gr-1",
+      status: "rolled-back",
+      jobId: "",
+      requestedBy: "admin",
+      override: "",
+      createdAt: new Date().toISOString(),
+      report: {
+        approval: "approved by second-admin",
+        gate: "",
+        snapshot: "wmi-update-20261011020000",
+        upgraded: true,
+        rebooted: false,
+        health: ["https://web.example.org/health answers 500"],
+        healthy: false,
+        rolledBack: true,
+        recovered: true,
+        message:
+          "Not healthy after the update. Rolled back to wmi-update-20261011020000",
+        seconds: 95,
+      },
+    });
+    return json(route, { id: "", state: "queued" }, 202);
+  });
   await page.getByRole("button", { name: /Workspace area:/ }).click();
   await page
     .getByRole("navigation", { name: "Workspace areas" })
@@ -1763,6 +1839,40 @@ try {
   await expect(
     page.getByRole("table", { name: "Proxmox nodes" }),
   ).toContainText("12% of 16");
+  const guestUpdates = page.getByRole("region", { name: "Guest updates" });
+  await guestUpdates
+    .getByLabel("Health address")
+    .fill("https://web.example.org/health");
+  await guestUpdates.getByRole("button", { name: "Plan update" }).click();
+  assert.deepEqual(guestPlanBody, {
+    vmid: 100,
+    method: "guest-agent",
+    environmentId: "",
+    reboot: "if-required",
+    healthUrl: "https://web.example.org/health",
+    rollback: true,
+  });
+  const guestList = guestUpdates.getByRole("list", {
+    name: "Guest update plans",
+  });
+  await expect(guestList).toContainText("pending");
+  await expect(guestUpdates.getByLabel("Steps of web")).toContainText(
+    "Guest agent: env DEBIAN_FRONTEND=noninteractive apt-get -y upgrade",
+  );
+  await guestList.getByRole("button", { name: "Approve" }).click();
+  assert.deepEqual(guestDecision, { approve: true });
+  await expect(guestList).toContainText("approved by second-admin");
+  await guestList.getByRole("button", { name: "Update web" }).click();
+  assert.deepEqual(guestRunBody, { digest: "gd", override: "" });
+  await expect(guestList.getByLabel("Recovery report")).toContainText(
+    "rolled back and recovered",
+  );
+  await expect(guestList.getByLabel("Recovery report")).toContainText(
+    "snapshot wmi-update-20261011020000",
+  );
+  await expect(guestList.getByLabel("Recovery report")).toContainText(
+    "answers 500",
+  );
 
   // Floating and untagged image references are flagged with their updates.
   const remote = "sha256:" + "ab".repeat(32);
@@ -1937,7 +2047,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, floating image tags, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery and guest updates with approval and recovery reports, floating image tags, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

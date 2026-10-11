@@ -241,9 +241,15 @@ export type PromotionInput = { items?: ({ kind?: string; name?: string; })[] | n
 export type PromotionReview = { approve?: boolean; comment?: string; };
 export type Provider = { clientId: string; directory: { baseDN: string; bindDN: string; filter: string; idAttribute: string; provision: boolean; syncMinutes: number; userAttribute: string; }; enabled: boolean; hasCA: boolean; hasSecret: boolean; id: string; issuer: string; kind: string; lastSync: string; name: string; syncError: string; version: number; };
 export type ProviderInput = { bindPassword?: string; ca?: string; clearCA?: boolean; clientId?: string; clientSecret?: string; directory?: { baseDN?: string; bindDN?: string; filter?: string; idAttribute?: string; provision?: boolean; syncMinutes?: number; userAttribute?: string; }; enabled?: boolean; hasCA?: boolean; hasSecret?: boolean; id?: string; issuer?: string; kind?: string; lastSync?: string; name?: string; syncError?: string; version?: number; };
+export type ProxmoxApproval = { approval: string; };
 export type ProxmoxInput = { fingerprint?: string; name: string; tokenId: string; tokenSecret?: string; url: string; version?: number; };
 export type ProxmoxIntegration = { discoveredAt: string | null; error: string; fingerprint: string; guests: number; id: string; name: string; nodes: number; tokenId: string; url: string; version: number; };
 export type ProxmoxInventory = { discoveredAt: string; guests: ({ configOk: boolean; cpu: number; disk: number; maxCpu: number; maxDisk: number; maxMem: number; mem: number; name: string; node: string; status: string; tags: string[] | null; template: boolean; type: string; uptime: number; vmid: number; volumes: ({ key: string; size: string; storage: string; volume: string; })[] | null; })[] | null; nodes: ({ cpu: number; maxCpu: number; maxMem: number; mem: number; name: string; status: string; uptime: number; })[] | null; storage: ({ content: string; guests: number[] | null; name: string; node: string; shared: boolean; status: string; total: number; type: string; used: number; })[] | null; };
+export type ProxmoxUpdateDecision = { approve: boolean; note?: string; };
+export type ProxmoxUpdatePlan = { approval: string; approvedAt: string | null; approvedBy: string; commands: string[] | null; createdAt: string; createdBy: string; digest: string; environmentId: string; family: string; guest: string; healthUrl: string; id: string; integrationId: string; method: string; node: string; note: string; reboot: string; rollback: boolean; runs: ({ createdAt: string; finishedAt: string | null; id: string; jobId: string; override: string; planId: string; report: { approval: string; gate: string; health: string[] | null; healthy: boolean; message: string; output: string; rebooted: boolean; recovered: boolean; rolledBack: boolean; seconds: number; snapshot: string; upgraded: boolean; }; requestedBy: string; startedAt: string | null; status: string; })[] | null; type: string; vmid: number; };
+export type ProxmoxUpdatePlanInput = { environmentId?: string; healthUrl?: string; method: string; reboot?: string; rollback?: boolean | null; vmid: number; };
+export type ProxmoxUpdateRunInput = { digest: string; override?: string; };
+export type ProxmoxUpdateSettings = { healthSeconds: number; nextWindow?: string | null; open?: boolean; rebootMinutes: number; requireWindow?: boolean; secondApprover?: boolean; version: number; windows?: ({ days?: number[] | null; end?: string; name?: string; start?: string; timezone?: string; })[] | null; };
 export type RecoveryCodes = { recoveryCodes: string[]; };
 export type Registration = { message: string; pending: boolean; };
 export type RegistryMessage = { message: string; };
@@ -769,6 +775,41 @@ export interface Operations {
    * `GET /api/proxmox/{id}/inventory` · requires administrator.
    */
   readProxmoxClusterSInventory(id: string, query?: Query): Promise<ProxmoxInventory>;
+  /**
+   * List guest update plans.
+   * The cluster's 50 latest plans with their runs and recovery reports.
+   * `GET /api/proxmox/{id}/update-plans` · requires administrator.
+   */
+  listGuestUpdatePlans(id: string, query?: Query): Promise<ProxmoxUpdatePlan[]>;
+  /**
+   * Plan a guest update.
+   * A discovered guest (not a template). method guest-agent (virtual machines; reads the system through the QEMU guest agent) or agent (environmentId of the WeManageIt agent in the guest; needed for LXC). reboot never, if-required (default) or always; healthUrl optional http(s); rollback defaults to true. commands lists the steps; the plan waits for approval.
+   * `POST /api/proxmox/{id}/update-plans` · requires administrator.
+   */
+  planGuestUpdate(id: string, body: ProxmoxUpdatePlanInput): Promise<ProxmoxUpdatePlan>;
+  /**
+   * Approve or reject a guest update plan.
+   * 403 when a second approver is required and you made the plan; 409 once decided.
+   * `POST /api/proxmox-update-plans/{id}/decision` · requires administrator.
+   */
+  approveOrRejectGuestUpdatePlan(id: string, body: ProxmoxUpdateDecision): Promise<ProxmoxApproval>;
+  /**
+   * Update a guest.
+   * Needs the plan's digest and approval; 409 outside required maintenance windows without override (a reason) or while the guest is updating. Takes a Proxmox snapshot, upgrades, restarts when the plan says, checks health within the health window and, on failure with rollback on, rolls back to the snapshot; the run's report records each step.
+   * `POST /api/proxmox-update-plans/{id}/run` · requires administrator.
+   */
+  updateGuest(id: string, body: ProxmoxUpdateRunInput): Promise<Job>;
+  /**
+   * Read guest update rules.
+   * `GET /api/proxmox-updates/settings` · requires administrator.
+   */
+  readGuestUpdateRules(query?: Query): Promise<ProxmoxUpdateSettings>;
+  /**
+   * Save guest update rules.
+   * Current version required. secondApprover; windows as in remediation policies; requireWindow needs one; healthSeconds 10–3600; rebootMinutes 2–60.
+   * `PUT /api/proxmox-updates/settings` · requires administrator.
+   */
+  saveGuestUpdateRules(body: ProxmoxUpdateSettings): Promise<ProxmoxUpdateSettings>;
   /**
    * Check pending package updates.
    * Lists the server's pending package updates with its package manager (apt, dnf, apk or zypper, recognized from /etc/os-release) from its cached package lists, read-only, with when they were refreshed (metadataAt), security updates, restart needs and the command's output as evidence; keeps the result. Needs host management on and the agent's -host-root.
@@ -2851,6 +2892,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   applyReviewedResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/apply",["id"],true],
   approve: ["POST","/api/approvals/{id}/approve",["id"],true],
   approveOrRejectException: ["PUT","/api/vulnerabilities/exceptions/{id}/decision",["id"],true],
+  approveOrRejectGuestUpdatePlan: ["POST","/api/proxmox-update-plans/{id}/decision",["id"],true],
   askForAIDraft: ["POST","/api/vulnerabilities/drafts",[],true],
   associateCITest: ["PUT","/api/ci-tests",[],true],
   attachVolumeToContainer: ["POST","/api/environments/{id}/volumes/{volume}/attach",["id","volume"],true],
@@ -3004,6 +3046,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listGitRepositories: ["GET","/api/git/repositories",[],false],
   listGitWebhookTriggers: ["GET","/api/webhooks",[],false],
   listGroups: ["GET","/api/workspaces/{id}/groups",["id"],false],
+  listGuestUpdatePlans: ["GET","/api/proxmox/{id}/update-plans",["id"],false],
   listHTTPRoutes: ["GET","/api/http-routes",[],false],
   listHostPCIDevices: ["GET","/api/environments/{id}/host/devices",["id"],false],
   listImageBuilds: ["GET","/api/builds",[],false],
@@ -3055,6 +3098,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   openTerminal: ["POST","/api/terminals",[],true],
   pageDockerContainers: ["GET","/api/environments/{id}/containers/page",["id"],false],
   planBackupRestore: ["POST","/api/backup-restores/plan",[],true],
+  planGuestUpdate: ["POST","/api/proxmox/{id}/update-plans",["id"],true],
   planMovingWorkload: ["POST","/api/moves/plan",[],true],
   previewApp: ["POST","/api/apps/{id}/preview",["id"],true],
   previewBackupPolicySSources: ["POST","/api/backup-policies/preview",[],true],
@@ -3108,6 +3152,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readFinding: ["GET","/api/vulnerabilities/findings/{id}",["id"],false],
   readFlow: ["GET","/api/flows/{id}",["id"],false],
   readFlowRun: ["GET","/api/flow-runs/{job}",["job"],false],
+  readGuestUpdateRules: ["GET","/api/proxmox-updates/settings",[],false],
   readHTTPRoute: ["GET","/api/http-routes/{id}",["id"],false],
   readHistoricalServerMetrics: ["GET","/api/monitoring/history",[],false],
   readHostUptimeAndRestartNeeds: ["GET","/api/environments/{id}/host/status",["id"],false],
@@ -3199,6 +3244,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveDraft: ["PUT","/api/actions/{id}/draft",["id"],true],
   saveExecutionSettings: ["PUT","/api/jobs/settings",[],true],
   saveGitOpsAutomation: ["PUT","/api/gitops/automations/{kind}/{id}",["kind","id"],true],
+  saveGuestUpdateRules: ["PUT","/api/proxmox-updates/settings",[],true],
   saveImageUpdateSettings: ["PUT","/api/image-updates/settings",[],true],
   saveMonitoringSettings: ["PUT","/api/monitoring/settings",[],true],
   savePackageUpdateSettings: ["PUT","/api/host-updates/settings",[],true],
@@ -3249,6 +3295,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateGitRepository: ["PUT","/api/git/repositories/{id}",["id"],true],
   updateGitWebhookTrigger: ["PUT","/api/webhooks/{id}",["id"],true],
   updateGroup: ["PUT","/api/workspaces/{id}/groups/{group}",["id","group"],true],
+  updateGuest: ["POST","/api/proxmox-update-plans/{id}/run",["id"],true],
   updateHTTPRoute: ["PUT","/api/http-routes/{id}",["id"],true],
   updateImageBuild: ["PUT","/api/builds/{id}",["id"],true],
   updateProcedure: ["PUT","/api/procedures/{id}",["id"],true],

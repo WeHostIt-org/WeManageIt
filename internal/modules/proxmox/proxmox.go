@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 )
 
@@ -34,6 +35,18 @@ const schema = `CREATE TABLE IF NOT EXISTS proxmox_integrations(id uuid PRIMARY 
 type Module struct {
 	DB    *pgxpool.Pool
 	Vault *platform.Vault
+	// Guest updates: Jobs runs them; BackupGate judges a linked server's
+	// backups; PackageCheck, PackageUpgrade and Reachable act through the
+	// WeManageIt agent in a guest (its environment).
+	Jobs           *jobs.Module
+	BackupGate     func(ctx context.Context, environmentID, kind, target string) (passed, blocked bool, message string, err error)
+	PackageCheck   func(ctx context.Context, environmentID string) (family string, pending []string, rebootRequired bool, err error)
+	PackageUpgrade func(ctx context.Context, environmentID, family string, packages []string, out io.Writer) error
+	Reachable      func(ctx context.Context, environmentID string) bool
+	// Now, Poll and HealthClient are replaced in tests.
+	Now          func() time.Time
+	Poll         time.Duration
+	HealthClient *http.Client
 }
 
 // Integration is a Proxmox VE cluster WeManageIt reads with an API token.
@@ -140,7 +153,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.proxmox.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema); err != nil {
+	if _, err = tx.Exec(ctx, schema+updateSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Vault: vault}, tx.Commit(ctx)
@@ -153,6 +166,15 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/proxmox/{id}", m.remove)
 	mux.HandleFunc("POST /api/proxmox/{id}/discover", m.discover)
 	mux.HandleFunc("GET /api/proxmox/{id}/inventory", m.inventory)
+	mux.HandleFunc("GET /api/proxmox/{id}/update-plans", m.plans)
+	mux.HandleFunc("POST /api/proxmox/{id}/update-plans", m.createPlan)
+	mux.HandleFunc("POST /api/proxmox-update-plans/{id}/decision", m.decide)
+	mux.HandleFunc("POST /api/proxmox-update-plans/{id}/run", m.runPlan)
+	mux.HandleFunc("GET /api/proxmox-updates/settings", m.getUpdateSettings)
+	mux.HandleFunc("PUT /api/proxmox-updates/settings", m.saveUpdateSettings)
+	if m.Jobs != nil {
+		m.Jobs.Handle("proxmox.update", m.runUpdate)
+	}
 }
 
 // normalizeFingerprint accepts a SHA-256 fingerprint with or without
@@ -298,9 +320,26 @@ func (m *Module) Connect(ctx context.Context, id string) (*Client, string, error
 
 // Get reads an API path (below /api2/json) into out's data.
 func (c *Client) Get(ctx context.Context, p string, out any) error {
-	req, err := http.NewRequestWithContext(ctx, "GET", c.base+"/api2/json"+p, nil)
+	return c.do(ctx, "GET", p, nil, out)
+}
+
+// Post changes something through an API path with form values, reading
+// the answer's data (often a task's UPID) into out when it is not nil.
+func (c *Client) Post(ctx context.Context, p string, form url.Values, out any) error {
+	return c.do(ctx, "POST", p, form, out)
+}
+
+func (c *Client) do(ctx context.Context, method, p string, form url.Values, out any) error {
+	var body io.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.base+"/api2/json"+p, body)
 	if err != nil {
 		return err
+	}
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
 	req.Header.Set("Authorization", c.token)
 	res, err := c.http.Do(req)
@@ -308,18 +347,23 @@ func (c *Client) Get(ctx context.Context, p string, out any) error {
 		return err
 	}
 	defer res.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(res.Body, 32<<20))
+	raw, _ := io.ReadAll(io.LimitReader(res.Body, 32<<20))
 	switch {
 	case res.StatusCode == 401:
 		return errors.New("Proxmox refused the token; check its ID and secret")
+	case res.StatusCode == 403 && method != "GET":
+		return fmt.Errorf("The token may not change %s; give it the update roles in docs/PROXMOX.md", p)
 	case res.StatusCode == 403:
 		return fmt.Errorf("The token may not read %s; give it the PVEAuditor role on /", p)
 	case res.StatusCode != 200:
 		return fmt.Errorf("Proxmox answered %s for %s", res.Status, p)
 	}
 	var envelope struct{ Data json.RawMessage }
-	if json.Unmarshal(body, &envelope) != nil {
+	if json.Unmarshal(raw, &envelope) != nil {
 		return errors.New("Proxmox answered in a form WeManageIt does not read")
+	}
+	if out == nil {
+		return nil
 	}
 	return json.Unmarshal(envelope.Data, out)
 }

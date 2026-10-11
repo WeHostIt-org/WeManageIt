@@ -672,6 +672,63 @@ class Operations:
         """
         return self.call("GET", self._path("/api/proxmox/{id}/inventory", {"id": id}), query, None)
 
+    def list_guest_update_plans(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List guest update plans.
+
+        The cluster's 50 latest plans with their runs and recovery reports.
+
+        ``GET /api/proxmox/{id}/update-plans`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/update-plans", {"id": id}), query, None)
+
+    def plan_guest_update(self, id: str, body: Any) -> Any:
+        """Plan a guest update.
+
+        A discovered guest (not a template). method guest-agent (virtual machines; reads the system through the QEMU guest agent) or agent (environmentId of the WeManageIt agent in the guest; needed for LXC). reboot never, if-required (default) or always; healthUrl optional http(s); rollback defaults to true. commands lists the steps; the plan waits for approval.
+
+        ``POST /api/proxmox/{id}/update-plans`` · requires administrator.
+        Body schema: ``ProxmoxUpdatePlanInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/update-plans", {"id": id}), None, body)
+
+    def approve_or_reject_guest_update_plan(self, id: str, body: Any) -> Any:
+        """Approve or reject a guest update plan.
+
+        403 when a second approver is required and you made the plan; 409 once decided.
+
+        ``POST /api/proxmox-update-plans/{id}/decision`` · requires administrator.
+        Body schema: ``ProxmoxUpdateDecision`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox-update-plans/{id}/decision", {"id": id}), None, body)
+
+    def update_guest(self, id: str, body: Any) -> Any:
+        """Update a guest.
+
+        Needs the plan's digest and approval; 409 outside required maintenance windows without override (a reason) or while the guest is updating. Takes a Proxmox snapshot, upgrades, restarts when the plan says, checks health within the health window and, on failure with rollback on, rolls back to the snapshot; the run's report records each step.
+
+        ``POST /api/proxmox-update-plans/{id}/run`` · requires administrator.
+        Body schema: ``ProxmoxUpdateRunInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox-update-plans/{id}/run", {"id": id}), None, body)
+
+    def read_guest_update_rules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read guest update rules.
+
+        ``GET /api/proxmox-updates/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/proxmox-updates/settings", query, None)
+
+    def save_guest_update_rules(self, body: Any) -> Any:
+        """Save guest update rules.
+
+        Current version required. secondApprover; windows as in remediation policies; requireWindow needs one; healthSeconds 10–3600; rebootMinutes 2–60.
+
+        ``PUT /api/proxmox-updates/settings`` · requires administrator.
+        Body schema: ``ProxmoxUpdateSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/proxmox-updates/settings", None, body)
+
     def check_pending_package_updates(self, id: str) -> Any:
         """Check pending package updates.
 

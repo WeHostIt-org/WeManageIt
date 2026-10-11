@@ -13,7 +13,8 @@ import (
 
 // fakeProxmox answers the Proxmox VE API for a two-node cluster, checking
 // the API token.
-func fakeProxmox(t *testing.T, token string) (*httptest.Server, *[]string) {
+// extra answers other requests first, such as guest updates.
+func fakeProxmox(t *testing.T, token string, extra ...func(w http.ResponseWriter, r *http.Request) bool) (*httptest.Server, *[]string) {
 	t.Helper()
 	var mu sync.Mutex
 	seen := []string{}
@@ -24,6 +25,9 @@ func fakeProxmox(t *testing.T, token string) (*httptest.Server, *[]string) {
 		mu.Unlock()
 		if r.Header.Get("Authorization") != "PVEAPIToken="+token {
 			http.Error(w, `{"data":null}`, 401)
+			return
+		}
+		if len(extra) > 0 && extra[0](w, r) {
 			return
 		}
 		switch r.URL.Path {

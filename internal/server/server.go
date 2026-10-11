@@ -77,6 +77,7 @@ type App struct {
 	Policies   *backuppolicies.Module
 	Vulns      *vulnerabilities.Module
 	Hosts      *hosts.Module
+	Proxmox    *proxmox.Module
 	Workspaces *workspaces.Module
 	Flows      *flows.Module
 	// ServiceLogs keeps Core's and workers' logs; Workers supervises
@@ -130,6 +131,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	if err != nil {
 		return nil, err
 	}
+	proxmoxModule.Jobs = queue
 	proxmoxModule.Register(private)
 	containerModule := &containers.Module{DB: db, Environments: env, Jobs: queue, RegistryAuth: registryModule.EngineAuth, RemoteDigest: registryModule.RemoteDigest}
 	containerModule.Register(private)
@@ -416,6 +418,45 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return p, err
 	}
 	hostModule.Procedure = vulnModule.Procedure
+	// Guest updates act through the agent in a guest, by its server.
+	agentOf := func(ctx context.Context, id string) (string, error) {
+		e, _, err := env.Get(ctx, id)
+		if err != nil {
+			return "", errors.New("Server unavailable")
+		}
+		agent, ok := strings.CutPrefix(e.Endpoint, "agent://")
+		if !ok {
+			return "", errors.New("The server is not managed by a WeManageIt agent")
+		}
+		return agent, nil
+	}
+	proxmoxModule.BackupGate = updateModule.BackupGate
+	proxmoxModule.PackageCheck = func(ctx context.Context, id string) (string, []string, bool, error) {
+		agent, err := agentOf(ctx, id)
+		if err != nil {
+			return "", nil, false, err
+		}
+		c, err := agentModule.OSCheck(ctx, agent)
+		if err == nil && c.Error != "" {
+			err = errors.New(c.Error)
+		}
+		names := []string{}
+		for _, u := range c.Updates {
+			names = append(names, u.Name)
+		}
+		return c.Family, names, c.RebootRequired, err
+	}
+	proxmoxModule.PackageUpgrade = func(ctx context.Context, id, family string, packages []string, out io.Writer) error {
+		agent, err := agentOf(ctx, id)
+		if err != nil {
+			return err
+		}
+		return agentModule.OSUpdate(ctx, agent, family, packages, out)
+	}
+	proxmoxModule.Reachable = func(ctx context.Context, id string) bool {
+		agent, err := agentOf(ctx, id)
+		return err == nil && agentModule.Online(ctx, agent)
+	}
 	vulnModule.Notify = func(ctx context.Context, key, title, message string) error {
 		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.VulnerabilityReport, Level: "info", Title: title, Message: message})
 	}
@@ -664,7 +705,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

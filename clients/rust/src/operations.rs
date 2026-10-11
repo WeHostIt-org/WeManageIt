@@ -703,6 +703,67 @@ impl Client {
         self.call("GET", &crate::path("/api/proxmox/{id}/inventory", &[("id", id)]), query, None).await
     }
 
+    /// List guest update plans.
+    ///
+    /// The cluster's 50 latest plans with their runs and recovery reports.
+    ///
+    /// `GET /api/proxmox/{id}/update-plans` · requires administrator.
+    pub async fn list_guest_update_plans(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/update-plans", &[("id", id)]), query, None).await
+    }
+
+    /// Plan a guest update.
+    ///
+    /// A discovered guest (not a template). method guest-agent (virtual machines; reads the system through the QEMU guest agent) or agent (environmentId of the WeManageIt agent in the guest; needed for LXC). reboot never, if-required (default) or always; healthUrl optional http(s); rollback defaults to true. commands lists the steps; the plan waits for approval.
+    ///
+    /// `POST /api/proxmox/{id}/update-plans` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxUpdatePlanInput` in the OpenAPI contract.
+    pub async fn plan_guest_update<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/update-plans", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Approve or reject a guest update plan.
+    ///
+    /// 403 when a second approver is required and you made the plan; 409 once decided.
+    ///
+    /// `POST /api/proxmox-update-plans/{id}/decision` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxUpdateDecision` in the OpenAPI contract.
+    pub async fn approve_or_reject_guest_update_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox-update-plans/{id}/decision", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a guest.
+    ///
+    /// Needs the plan's digest and approval; 409 outside required maintenance windows without override (a reason) or while the guest is updating. Takes a Proxmox snapshot, upgrades, restarts when the plan says, checks health within the health window and, on failure with rollback on, rolls back to the snapshot; the run's report records each step.
+    ///
+    /// `POST /api/proxmox-update-plans/{id}/run` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxUpdateRunInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn update_guest<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox-update-plans/{id}/run", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read guest update rules.
+    ///
+    /// `GET /api/proxmox-updates/settings` · requires administrator.
+    pub async fn read_guest_update_rules(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/proxmox-updates/settings", query, None).await
+    }
+
+    /// Save guest update rules.
+    ///
+    /// Current version required. secondApprover; windows as in remediation policies; requireWindow needs one; healthSeconds 10–3600; rebootMinutes 2–60.
+    ///
+    /// `PUT /api/proxmox-updates/settings` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxUpdateSettings` in the OpenAPI contract.
+    pub async fn save_guest_update_rules<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/proxmox-updates/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Check pending package updates.
     ///
     /// Lists the server's pending package updates with its package manager (apt, dnf, apk or zypper, recognized from /etc/os-release) from its cached package lists, read-only, with when they were refreshed (metadataAt), security updates, restart needs and the command's output as evidence; keeps the result. Needs host management on and the agent's -host-root.
