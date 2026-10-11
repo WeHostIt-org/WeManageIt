@@ -49,7 +49,7 @@ See the [OpenAPI contract](openapi.json):
 - `GET /api/environments/{id}/host`: engine details and management status (any role).
 - `PUT /api/environments/{id}/host/settings`: `{"enabled": true|false}` (admin).
 - `GET /api/environments/{id}/host/devices` and `/host/disks` (admin, enabled).
-- `GET /api/environments/{id}/host/status`: uptime, boot time, running kernel and restart needs (admin, enabled). Host details include the same as `status` while host management is on.
+- `GET /api/environments/{id}/host/status`: uptime, boot time, running kernel and restart needs (admin, enabled). Host details include the same as `status` for administrators while host management is on.
 - `GET /api/environments/{id}/host/files?path=/etc` (admin, enabled).
 - `GET /api/environments/{id}/host/files/content?path=/etc/hostname`: base64 `content` (admin, enabled, audited).
 

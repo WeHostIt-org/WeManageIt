@@ -67,7 +67,8 @@ type Details struct {
 	Plugins         Plugins    `json:"plugins"`
 	Management      Management `json:"management"`
 	// Status is the host's uptime and whether it needs a restart, read
-	// through the agent while host management is on; nil otherwise.
+	// through the agent for administrators while host management is on; nil
+	// otherwise.
 	Status *hostinfo.Status `json:"status"`
 }
 type SettingsInput struct {
@@ -148,8 +149,9 @@ func (m *Module) details(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	details.Management = management
-	// Uptime and restart needs come from the host itself, when allowed.
-	if agent, ok := agentID(env); ok && management.Enabled && m.Environments.AgentHost != nil {
+	// Uptime and restart needs come from the host itself: a host operation,
+	// so only for administrators, and only while host management is on.
+	if agent, ok := agentID(env); ok && management.Enabled && m.Environments.AgentHost != nil && platform.CurrentUser(r).Role == "admin" {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		if res, err := m.Environments.AgentHost(ctx, agent, "status", ""); err == nil {
 			var s hostinfo.Status
