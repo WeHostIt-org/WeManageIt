@@ -4028,6 +4028,25 @@
           "procedureId": {
             "type": "string"
           },
+          "recovery": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "attempts": {
+                    "type": "integer"
+                  },
+                  "waitMinutes": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "retention": {
             "anyOf": [
               {
@@ -4554,6 +4573,25 @@
               "procedureId": {
                 "type": "string"
               },
+              "recovery": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "attempts": {
+                        "type": "integer"
+                      },
+                      "waitMinutes": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "retention": {
                 "anyOf": [
                   {
@@ -5065,6 +5103,25 @@
           },
           "name": {
             "type": "string"
+          },
+          "recovery": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "attempts": {
+                    "type": "integer"
+                  },
+                  "waitMinutes": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "retention": {
             "anyOf": [

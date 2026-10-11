@@ -90,6 +90,7 @@ export type Policy = {
   excludes: string[];
   hooks: Hook[];
   retention: Retention | null;
+  recovery: { attempts: number; waitMinutes: number } | null;
   envKeys: string[];
   destinations: { repositoryId: string; name: string }[];
   schedule: string;
@@ -110,6 +111,7 @@ const tones: Record<string, string> = {
   succeeded: "good",
   partial: "warn",
   failed: "bad",
+  interrupted: "bad",
 };
 const kinds: Record<Source["kind"], string> = {
   path: "Files and directories",
@@ -217,6 +219,11 @@ function Editor({
         (repositories[0] ? [repositories[0].id] : []),
     ),
     [retention, setRetention] = useState<Retention>(policy?.retention ?? {}),
+    [recover, setRecover] = useState(!!policy?.recovery),
+    [attempts, setAttempts] = useState(policy?.recovery?.attempts ?? 2),
+    [waitMinutes, setWaitMinutes] = useState(
+      policy?.recovery?.waitMinutes ?? 30,
+    ),
     [schedule, setSchedule] = useState(policy?.schedule ?? "0 2 * * *"),
     [timezone, setTimezone] = useState(
       policy?.timezone ??
@@ -269,6 +276,7 @@ function Editor({
         retention: keeps.some(([k]) => (retention[k] ?? 0) > 0)
           ? retention
           : null,
+        recovery: recover ? { attempts, waitMinutes } : null,
         schedule,
         timezone,
         version: policy?.version ?? 0,
@@ -623,6 +631,45 @@ function Editor({
           Prune: remove the data only forgotten snapshots used (takes longer,
           and locks the repository meanwhile)
         </label>
+
+        <h3>Interruptions</h3>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={recover}
+            onChange={(e) => setRecover(e.target.checked)}
+          />
+          Try again when the connection to the server is lost during a backup
+        </label>
+        {recover && (
+          <div className="form-grid">
+            <Field label="More attempts" hint="1–5.">
+              <input
+                type="number"
+                min={1}
+                max={5}
+                value={attempts}
+                onChange={(e) => setAttempts(Number(e.target.value))}
+              />
+            </Field>
+            <Field
+              label="Minutes to wait for reconnection"
+              hint="How long each attempt waits for the connection to return."
+            >
+              <input
+                type="number"
+                min={1}
+                max={1440}
+                value={waitMinutes}
+                onChange={(e) => setWaitMinutes(Number(e.target.value))}
+              />
+            </Field>
+          </div>
+        )}
+        <p className="muted">
+          Without this, an interrupted backup fails. Restores are never tried
+          again, and neither is anything interrupted by restarting WeManageIt.
+        </p>
 
         <h3>Schedule</h3>
         <div className="form-grid">

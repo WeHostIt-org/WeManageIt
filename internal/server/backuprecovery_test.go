@@ -178,10 +178,91 @@ func TestBackupRepositoryQueue(t *testing.T) {
 	if state != "failed" || !strings.Contains(output, "Waited 5s for the repository shared, which Back up slow is still using") {
 		t.Fatalf("deadline %s:\n%s", state, output)
 	}
-	var detail struct{ Runs []struct{ Status, Error string } }
+	var detail struct {
+		Runs []struct{ Status, Error string }
+	}
 	json.Unmarshal(f.call("GET", "/api/backup-policies/"+quick, nil, 200), &detail)
 	if len(detail.Runs) == 0 || detail.Runs[0].Status != "failed" || !strings.Contains(detail.Runs[0].Error, "Waited 5s") {
 		t.Fatalf("history %+v", detail.Runs)
 	}
 	f.wait(slowJob)
+}
+
+// TestBackupInterruptedRecovery tries a backup interrupted by a lost
+// connection to its server again after the server reconnects, when its
+// policy opts in, and otherwise fails it as interrupted.
+func TestBackupInterruptedRecovery(t *testing.T) {
+	f := newBackupFixture(t)
+	src := f.files(map[string]string{"app/config.yml": "setting: 1"})
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "primary", "kind": "local", "config": map[string]any{"path": filepath.Join(f.dir, "primary")}, "password": "p"}, 200))
+	body := func(name, sleep string, recovery map[string]any, version int) map[string]any {
+		b := map[string]any{"name": name, "environmentId": f.server, "enabled": true, "version": version,
+			"sources":      []map[string]any{{"name": "files", "kind": "path", "paths": []string{filepath.Join(src, "app")}}},
+			"destinations": []map[string]string{{"repositoryId": repo}},
+			"hooks":        []map[string]any{{"name": "hold", "phase": "pre", "command": os.Args[0], "args": []string{"-test.run=^TestBackupPolicyHelperProcess$"}, "timeout": 120, "onFailure": "fail"}},
+			"env":          map[string]string{"BACKUP_HELPER": "1", "HELPER_SLEEP": sleep}}
+		if recovery != nil {
+			b["recovery"] = recovery
+		}
+		return b
+	}
+	for _, bad := range []map[string]any{{"attempts": 0, "waitMinutes": 5}, {"attempts": 6, "waitMinutes": 5}, {"attempts": 1, "waitMinutes": 0}} {
+		f.call("POST", "/api/backup-policies", body("bad", "0s", bad, 0), 400)
+	}
+	resilient := idFrom(f.call("POST", "/api/backup-policies", body("resilient", "60s", map[string]any{"attempts": 1, "waitMinutes": 5}, 0), 200))
+	plain := idFrom(f.call("POST", "/api/backup-policies", body("plain", "60s", nil, 0), 200))
+	output := func(accepted []byte) string {
+		var j struct{ Output string }
+		json.Unmarshal(f.call("GET", "/api/jobs/"+idFrom(accepted), nil, 200), &j)
+		return j.Output
+	}
+	until := func(accepted []byte, text string) {
+		t.Helper()
+		for start := time.Now(); time.Since(start) < 90*time.Second; time.Sleep(200 * time.Millisecond) {
+			if strings.Contains(output(accepted), text) {
+				return
+			}
+		}
+		t.Fatalf("no %q in:\n%s", text, output(accepted))
+	}
+	// The server goes away mid-backup: Core notices once it stops checking in.
+	lose := func() {
+		f.stopAgent()
+		if _, err := f.db.Exec(f.ctx, `UPDATE agents SET last_seen=now()-interval '5 minutes'`); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	job := f.call("POST", "/api/backup-policies/"+resilient+"/run", nil, 202)
+	until(job, "Running the pre hook hold")
+	lose()
+	until(job, "Waiting up to 5m0s for storage-01 to reconnect, then trying again (attempt 2 of 2)")
+	// The next attempt uses the policy as it is then.
+	f.call("PUT", "/api/backup-policies/"+resilient, body("resilient", "0s", map[string]any{"attempts": 1, "waitMinutes": 5}, 1), 200)
+	f.startAgent()
+	state, out := f.wait(job)
+	if state != "succeeded" || !strings.Contains(out, "The connection to storage-01 was lost during the backup") || !strings.Contains(out, "storage-01 reconnected") {
+		t.Fatalf("resilient %s:\n%s", state, out)
+	}
+	var detail struct {
+		Runs []struct{ Status, Error string }
+	}
+	json.Unmarshal(f.call("GET", "/api/backup-policies/"+resilient, nil, 200), &detail)
+	if len(detail.Runs) != 2 || detail.Runs[0].Status != "succeeded" || detail.Runs[1].Status != "interrupted" {
+		t.Fatalf("history %+v", detail.Runs)
+	}
+
+	// Without recovery an interrupted backup fails, and is not tried again.
+	job = f.call("POST", "/api/backup-policies/"+plain+"/run", nil, 202)
+	until(job, "Running the pre hook hold")
+	lose()
+	state, out = f.wait(job)
+	if state != "failed" || !strings.Contains(out, "The connection to storage-01 was lost during the backup") || strings.Contains(out, "trying again") {
+		t.Fatalf("plain %s:\n%s", state, out)
+	}
+	json.Unmarshal(f.call("GET", "/api/backup-policies/"+plain, nil, 200), &detail)
+	if len(detail.Runs) != 1 || detail.Runs[0].Status != "interrupted" {
+		t.Fatalf("plain history %+v", detail.Runs)
+	}
+	f.startAgent()
 }

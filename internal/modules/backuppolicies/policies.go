@@ -25,6 +25,21 @@ type definition struct {
 	Excludes  []string                       `json:"excludes"`
 	Hooks     []Hook                         `json:"hooks"`
 	Retention *agentprotocol.BackupRetention `json:"retention,omitempty"`
+	Recovery  *Recovery                      `json:"recovery,omitempty"`
+}
+
+// validateRecovery checks a policy's interrupted-backup recovery.
+func validateRecovery(r *Recovery) error {
+	if r == nil {
+		return nil
+	}
+	if r.Attempts < 1 || r.Attempts > 5 {
+		return errors.New("Try an interrupted backup again 1–5 times")
+	}
+	if r.WaitMinutes < 1 || r.WaitMinutes > 1440 {
+		return errors.New("Wait 1–1440 minutes for the server to reconnect")
+	}
+	return nil
 }
 
 // validateRetention checks a policy's retention; keeping nothing in
@@ -209,7 +224,7 @@ func (m *Module) scanPolicy(row pgx.Row) (Policy, map[string]string, error) {
 	if err := json.Unmarshal(raw, &d); err != nil {
 		return p, nil, err
 	}
-	p.Sources, p.Excludes, p.Hooks, p.Retention = d.Sources, d.Excludes, d.Hooks, d.Retention
+	p.Sources, p.Excludes, p.Hooks, p.Retention, p.Recovery = d.Sources, d.Excludes, d.Hooks, d.Retention, d.Recovery
 	if p.Excludes == nil {
 		p.Excludes = []string{}
 	}
@@ -360,6 +375,9 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 		in.Retention, err = validateRetention(in.Retention)
 	}
 	if err == nil {
+		err = validateRecovery(in.Recovery)
+	}
+	if err == nil {
 		err = checkEnv(in.Env, func(k string) bool {
 			return !strings.HasPrefix(k, "WMI_") && !strings.HasPrefix(k, "RESTIC_") && k != "PATH"
 		})
@@ -407,7 +425,7 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	raw, _ := json.Marshal(definition{Sources: in.Sources, Excludes: in.Excludes, Hooks: in.Hooks, Retention: in.Retention})
+	raw, _ := json.Marshal(definition{Sources: in.Sources, Excludes: in.Excludes, Hooks: in.Hooks, Retention: in.Retention, Recovery: in.Recovery})
 	ctx := r.Context()
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {

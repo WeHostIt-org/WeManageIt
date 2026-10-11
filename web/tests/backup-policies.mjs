@@ -579,7 +579,9 @@ try {
   await page.getByRole("button", { name: "New policy" }).click();
   dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name", { exact: true }).fill("nightly");
-  await expect(dialog.getByLabel("Server")).toHaveValue(storage.id);
+  await expect(dialog.getByLabel("Server", { exact: true })).toHaveValue(
+    storage.id,
+  );
   await dialog.getByLabel("Paths").fill("/srv/app\n/missing");
   await dialog.getByRole("button", { name: "Add source" }).click();
   await dialog.getByLabel("Source name").nth(1).fill("volumes");
@@ -608,6 +610,9 @@ try {
   await dialog.getByLabel("Keep daily").fill("14");
   await dialog.getByLabel("Keep monthly").fill("6");
   await dialog.getByLabel(/^Prune/).check();
+  await dialog.getByLabel(/^Try again when the connection/).check();
+  await dialog.getByLabel("More attempts").fill("3");
+  await dialog.getByLabel("Minutes to wait for reconnection").fill("45");
   await dialog.getByLabel("Cron schedule").fill("0 3 * * *");
   await dialog.getByLabel("Timezone").fill("UTC");
   await dialog.getByRole("button", { name: "Add hook" }).click();
@@ -635,6 +640,7 @@ try {
     },
   ]);
   assert.deepEqual(saved.excludes, ["*.tmp"]);
+  assert.deepEqual(saved.recovery, { attempts: 3, waitMinutes: 45 });
   assert.deepEqual(saved.retention, {
     last: 3,
     daily: 14,

@@ -223,6 +223,18 @@ A run is:
 - **Prune** also removes the data only forgotten snapshots used (`restic prune`). It takes longer and locks the repository meanwhile. Without it, forgotten snapshots' data stays until a later prune.
 - The run's output and history show, for each repository, how many snapshots were kept and forgotten. Forgotten snapshots leave WeManageIt's snapshot catalog. A retention failure makes the run partial, with the reason.
 
+### Interruptions
+
+A backup whose server stops answering midway (the agent stops or its connection drops long enough for Core to count the server offline) ends as **interrupted**, a status of its own in the policy's history.
+
+By default an interrupted backup fails like any other. **Try again when the connection to the server is lost** (under *Interruptions* in the editor) opts a policy in to recovery:
+
+- the execution keeps its repositories, waits for the server to reconnect (*Minutes to wait for reconnection*, per attempt), and runs the backup again with the policy as it is then;
+- it tries at most *More attempts* (1–5) more times, each recorded as a run in the history;
+- after the last attempt, or when the server does not come back in time, the execution fails and the last run says why.
+
+Only backups are tried again. Restores, checks and other executions are never repeated by themselves, and executions interrupted by restarting WeManageIt stay interrupted as before; the policy's next scheduled run backs up again.
+
 ### Hooks
 
 Hooks run commands on the server with arguments (no shell) and a deadline (default 300 seconds), for example to pause an application or flush a database:

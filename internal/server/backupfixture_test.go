@@ -41,6 +41,21 @@ type backupFixture struct {
 	admin  *http.Client
 	mu     sync.Mutex
 	vols   []map[string]string
+	// agent is the running agent's configuration and stop function.
+	agentConfig agent.Config
+	stopAgent   func()
+}
+
+// startAgent starts the agent with its saved identity.
+func (f *backupFixture) startAgent() {
+	worker, err := agent.New(f.agentConfig)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(f.ctx)
+	done := make(chan error, 1)
+	go func() { done <- worker.Run(ctx) }()
+	f.stopAgent = func() { cancel(); <-done }
 }
 
 // tool finds an executable from its WMI_TEST_ variable or PATH, or skips.
@@ -130,14 +145,9 @@ func newBackupFixture(t *testing.T, configure ...func(*agent.Config)) *backupFix
 	for _, fn := range configure {
 		fn(&config)
 	}
-	worker, err := agent.New(config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	agentCtx, stopAgent := context.WithCancel(ctx)
-	agentDone := make(chan error, 1)
-	go func() { agentDone <- worker.Run(agentCtx) }()
-	t.Cleanup(func() { stopAgent(); <-agentDone })
+	f.agentConfig = config
+	f.startAgent()
+	t.Cleanup(func() { f.stopAgent() })
 	for deadline := time.Now().Add(15 * time.Second); f.server == "" && time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 		var servers []struct {
 			ID     string

@@ -282,9 +282,74 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if err != nil {
 		return err
 	}
+	outcome := runOutcome{}
+	attempts := 1
+	if p.Recovery != nil {
+		attempts += p.Recovery.Attempts
+	}
+	for attempt := 1; ; attempt++ {
+		if outcome, err = m.runOnce(ctx, p, spec, skipped, in.Trigger, job, out); err != nil {
+			return err
+		}
+		if !outcome.interrupted || p.Recovery == nil {
+			break
+		}
+		if attempt == attempts {
+			outcome.message = fmt.Sprintf("Interrupted %d times; no more attempts. %s", attempt, outcome.message)
+			fmt.Fprintln(out, outcome.message)
+			break
+		}
+		wait := time.Duration(p.Recovery.WaitMinutes) * time.Minute
+		fmt.Fprintf(out, "%s. Waiting up to %s for %s to reconnect, then trying again (attempt %d of %d).\n", outcome.message, wait, p.Server, attempt+1, attempts)
+		if !m.awaitOnline(ctx, p.EnvironmentID, wait) {
+			if ctx.Err() != nil {
+				return errors.New("Canceled while waiting for " + p.Server + " to reconnect")
+			}
+			outcome.message = fmt.Sprintf("%s did not reconnect within %s after the backup was interrupted; no more attempts", p.Server, wait)
+			fmt.Fprintln(out, outcome.message)
+			break
+		}
+		fmt.Fprintf(out, "%s reconnected.\n", p.Server)
+		// The next attempt uses the policy as it is now.
+		if p, env, err = m.Get(ctx, in.ID); err != nil {
+			return errors.New("The backup policy was deleted while this run waited")
+		}
+		if spec, skipped, err = m.spec(ctx, p, env); err != nil {
+			return err
+		}
+	}
+	status, message := outcome.status, outcome.message
+	if outcome.interrupted && p.Recovery != nil {
+		// The policy's history shows why no more attempts were made.
+		if _, err := m.DB.Exec(context.WithoutCancel(ctx), `UPDATE backup_runs SET error=$2 WHERE id=$1`, outcome.id, message); err != nil {
+			return err
+		}
+	}
+	switch status {
+	case "succeeded":
+		fmt.Fprintln(out, "Backup complete.")
+		return nil
+	case "partial":
+		return errors.New("The backup was only partly saved: " + message)
+	}
+	if message == "" {
+		message = "The backup failed"
+	}
+	return errors.New(message)
+}
+
+// runOutcome is one attempt of a backup run: its status and message, and
+// whether the connection to the server's agent was lost during it.
+type runOutcome struct {
+	id, status, message string
+	interrupted         bool
+}
+
+// runOnce runs a policy's backup once and records the run.
+func (m *Module) runOnce(ctx context.Context, p Policy, spec agentprotocol.Backup, skipped []string, trigger string, job any, out io.Writer) (outcome runOutcome, err error) {
 	runID := platform.ID()
-	if _, err = m.DB.Exec(ctx, `INSERT INTO backup_runs(id,policy_id,job_id,trigger,status) VALUES($1,$2,$3,$4,'running')`, runID, p.ID, job, in.Trigger); err != nil {
-		return err
+	if _, err = m.DB.Exec(ctx, `INSERT INTO backup_runs(id,policy_id,job_id,trigger,status) VALUES($1,$2,$3,$4,'running')`, runID, p.ID, job, trigger); err != nil {
+		return outcome, err
 	}
 	names := []string{}
 	for _, d := range spec.Destinations {
@@ -314,6 +379,12 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		message = agentErr.Error()
 	} else {
 		message = "The server's agent did not report a result; upgrade it"
+	}
+	// The connection was lost when the operation ended without a result
+	// while the execution itself still runs.
+	interrupted := result == nil && ctx.Err() == nil && errors.Is(agentErr, context.Canceled)
+	if interrupted {
+		status, message = "interrupted", "The connection to "+p.Server+" was lost during the backup"
 	}
 	// Compare the volumes found with the last run that found them.
 	added, removed := []string{}, []string{}
@@ -363,7 +434,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 				// Forgotten snapshots leave the catalog.
 				if len(r.Forgotten) > 0 {
 					if _, err := m.DB.Exec(context.WithoutCancel(ctx), `DELETE FROM backup_snapshots WHERE repository_id::text=$1 AND snapshot=ANY($2)`, d.ID, r.Forgotten); err != nil {
-						return err
+						return outcome, err
 					}
 				}
 			}
@@ -378,19 +449,9 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	// Record the outcome even when the execution was canceled.
 	if _, err = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE backup_runs SET status=$2,error=$3,finished_at=now(),result=$4,volumes=$5,added=$6,removed=$7 WHERE id=$1`,
 		runID, status, message, resultJSON, volumes, addedJSON, removedJSON); err != nil {
-		return err
+		return outcome, err
 	}
-	switch status {
-	case "succeeded":
-		fmt.Fprintln(out, "Backup complete.")
-		return nil
-	case "partial":
-		return errors.New("The backup was only partly saved: " + message)
-	}
-	if message == "" {
-		message = "The backup failed"
-	}
-	return errors.New(message)
+	return runOutcome{id: runID, status: status, message: message, interrupted: interrupted}, nil
 }
 
 func size(n int64) string {
@@ -433,4 +494,25 @@ func (m *Module) Recent(ctx context.Context, environmentID string, maxAge time.D
 	}
 	err = find()
 	return policy, name, run, at, true, err
+}
+
+// awaitOnline waits up to wait for a server's agent to be connected.
+func (m *Module) awaitOnline(ctx context.Context, id string, wait time.Duration) bool {
+	if m.Online == nil {
+		return false
+	}
+	deadline := time.Now().Add(wait)
+	for {
+		if m.Online(ctx, id) {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(pollInterval):
+		}
+	}
 }

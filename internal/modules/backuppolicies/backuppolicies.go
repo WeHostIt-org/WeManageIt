@@ -22,9 +22,11 @@ import (
 )
 
 type Module struct {
-	DB    *pgxpool.Pool
-	Vault *platform.Vault
-	Jobs  *jobs.Module
+	// Online reports whether a server's agent is connected.
+	Online func(ctx context.Context, id string) bool
+	DB     *pgxpool.Pool
+	Vault  *platform.Vault
+	Jobs   *jobs.Module
 	// Agent runs a backup task on a server (agents.Module.Backup).
 	Agent func(ctx context.Context, id, action string, spec agentprotocol.Backup, out io.Writer) error
 	Now   func() time.Time
@@ -166,16 +168,28 @@ type Policy struct {
 	Hooks         []Hook   `json:"hooks"`
 	// Retention is what each run keeps of the policy's snapshots in each
 	// repository; nil keeps everything.
-	Retention    *agentprotocol.BackupRetention `json:"retention"`
-	EnvKeys      []string                       `json:"envKeys"`
-	Destinations []Destination                  `json:"destinations"`
-	Schedule     string                         `json:"schedule"`
-	Timezone     string                         `json:"timezone"`
-	NextRun      *time.Time                     `json:"nextRun"`
-	LastRun      *Run                           `json:"lastRun"`
-	ProcedureID  string                         `json:"procedureId"`
-	ScheduleID   string                         `json:"scheduleId"`
-	Version      int                            `json:"version"`
+	Retention *agentprotocol.BackupRetention `json:"retention"`
+	// Recovery, when set, tries a backup again after the connection to the
+	// server was lost during it; nil fails it.
+	Recovery     *Recovery     `json:"recovery"`
+	EnvKeys      []string      `json:"envKeys"`
+	Destinations []Destination `json:"destinations"`
+	Schedule     string        `json:"schedule"`
+	Timezone     string        `json:"timezone"`
+	NextRun      *time.Time    `json:"nextRun"`
+	LastRun      *Run          `json:"lastRun"`
+	ProcedureID  string        `json:"procedureId"`
+	ScheduleID   string        `json:"scheduleId"`
+	Version      int           `json:"version"`
+}
+
+// Recovery tries a backup interrupted by a lost connection to its server
+// again, up to Attempts more times, each after the server reconnects
+// within WaitMinutes. Only backups are tried again: restores and other
+// executions interrupted this way, or by a Core restart, are not.
+type Recovery struct {
+	Attempts    int `json:"attempts"`
+	WaitMinutes int `json:"waitMinutes"`
 }
 
 // PolicyDetail is a policy with its recent runs, newest first.
@@ -195,6 +209,7 @@ type PolicyInput struct {
 	Excludes      []string                       `json:"excludes"`
 	Hooks         []Hook                         `json:"hooks"`
 	Retention     *agentprotocol.BackupRetention `json:"retention"`
+	Recovery      *Recovery                      `json:"recovery"`
 	Env           map[string]string              `json:"env"`
 	Destinations  []Destination                  `json:"destinations"`
 	Schedule      string                         `json:"schedule"`
