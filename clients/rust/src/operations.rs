@@ -3101,6 +3101,18 @@ impl Client {
         self.call("POST", &crate::path("/api/backup-repositories/{id}/import", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Measure a backup repository.
+    ///
+    /// Queues backup.maintenance measuring what the repository stores (after deduplication and compression, and before compression) and its snapshot count from a server's agent, without locking it. Maintenance of one repository runs one at a time; the repository shows the last measurement and maintenance running or waiting.
+    ///
+    /// `POST /api/backup-repositories/{id}/measure` · requires administrator.
+    ///
+    /// Body schema: `BackupMaintenance` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn measure_backup_repository<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/backup-repositories/{id}/measure", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Delete a backup repository.
     ///
     /// Removes the repository from WeManageIt, not its data. 409 while a policy saves to it.

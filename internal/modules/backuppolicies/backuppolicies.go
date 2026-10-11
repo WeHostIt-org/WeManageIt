@@ -54,10 +54,14 @@ type Repository struct {
 	Snapshots  int        `json:"snapshots"`
 	ImportedAt *time.Time `json:"importedAt"`
 	ImportedBy string     `json:"importedBy"`
-	EnvKeys    []string   `json:"envKeys"`
-	Policies   int        `json:"policies"`
-	Version    int        `json:"version"`
-	CreatedAt  time.Time  `json:"createdAt"`
+	// Size is the last measurement; Active is maintenance running or
+	// waiting on the repository.
+	Size      *Measurement `json:"size"`
+	Active    *ActiveJob   `json:"active"`
+	EnvKeys   []string     `json:"envKeys"`
+	Policies  int          `json:"policies"`
+	Version   int          `json:"version"`
+	CreatedAt time.Time    `json:"createdAt"`
 }
 
 // RepositoryCheck is a repository's last connection test from a server:
@@ -256,7 +260,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	for _, step := range []struct {
 		version int
 		sql     string
-	}{{2, schemaKinds}, {3, schemaChecks}, {4, schemaShared}, {5, schemaCatalog}} {
+	}{{2, schemaKinds}, {3, schemaChecks}, {4, schemaShared}, {5, schemaCatalog}, {6, schemaMeasure}} {
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='backuppolicies' AND version=$1)`, step.version).Scan(&applied); err != nil {
 			return nil, err
 		}
@@ -278,12 +282,14 @@ func (m *Module) now() time.Time {
 
 func (m *Module) Register(mux *http.ServeMux) {
 	m.Jobs.Handle("backup.run", m.execute)
+	m.Jobs.Handle("backup.maintenance", m.maintain)
 	mux.HandleFunc("GET /api/backup-repositories", m.listRepositories)
 	mux.HandleFunc("POST /api/backup-repositories", m.saveRepository)
 	mux.HandleFunc("PUT /api/backup-repositories/{id}", m.saveRepository)
 	mux.HandleFunc("DELETE /api/backup-repositories/{id}", m.removeRepository)
 	mux.HandleFunc("POST /api/backup-repositories/test", m.testRepository)
 	mux.HandleFunc("POST /api/backup-repositories/{id}/import", m.importRepository)
+	mux.HandleFunc("POST /api/backup-repositories/{id}/measure", m.startMaintenance("measure"))
 	mux.HandleFunc("GET /api/backup-policies", m.listPolicies)
 	mux.HandleFunc("POST /api/backup-policies", m.savePolicy)
 	mux.HandleFunc("POST /api/backup-policies/preview", m.preview)

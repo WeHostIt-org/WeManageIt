@@ -52,12 +52,15 @@ func (c *Client) backup(ctx context.Context, task agentprotocol.Task, out io.Wri
 	if json.Unmarshal(task.Body, &spec) != nil {
 		return errors.New("Invalid backup")
 	}
-	if task.Action == "check" || task.Action == "snapshots" {
+	if task.Action == "check" || task.Action == "snapshots" || task.Action == "stats" {
 		var answer any
-		if task.Action == "check" {
+		switch task.Action {
+		case "check":
 			answer = c.checkDestinations(ctx, spec)
-		} else {
+		case "snapshots":
 			answer = c.listSnapshots(ctx, spec)
+		default:
+			answer = c.measure(ctx, spec)
 		}
 		body, err := json.Marshal(answer)
 		if err != nil {
@@ -744,6 +747,55 @@ func (c *Client) listSnapshots(ctx context.Context, spec agentprotocol.Backup) [
 		}
 		list.Error = newRedactor(io.Discard, secrets).redact(list.Error)
 		out = append(out, list)
+	}
+	return out
+}
+
+// measure reports each destination's stored size.
+func (c *Client) measure(ctx context.Context, spec agentprotocol.Backup) []agentprotocol.BackupStats {
+	out := []agentprotocol.BackupStats{}
+	restic, err := c.resticBinary()
+	for _, d := range spec.Destinations {
+		stats := agentprotocol.BackupStats{ID: d.ID, Name: d.Name}
+		if err != nil {
+			stats.Error = err.Error()
+			out = append(out, stats)
+			continue
+		}
+		env, cleanup, envErr := c.resticEnv(d)
+		if envErr != nil {
+			stats.Error = envErr.Error()
+			out = append(out, stats)
+			continue
+		}
+		var stdout, stderr bytes.Buffer
+		cmd := exec.CommandContext(ctx, restic, "stats", "--json", "--mode", "raw-data", "--no-lock")
+		platform.IsolateCommand(cmd)
+		cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = env, &stdout, &stderr, 5*time.Second
+		runErr := cmd.Run()
+		cleanup()
+		var raw struct {
+			Size         int64 `json:"total_size"`
+			Uncompressed int64 `json:"total_uncompressed_size"`
+			Snapshots    int   `json:"snapshots_count"`
+		}
+		switch {
+		case runErr != nil:
+			stats.Error = lastLine(stderr.String())
+			if stats.Error == "" {
+				stats.Error = runErr.Error()
+			}
+		case json.Unmarshal(stdout.Bytes(), &raw) != nil:
+			stats.Error = "restic reported the size in a form the agent does not read"
+		default:
+			stats.Bytes, stats.Uncompressed, stats.Snapshots = raw.Size, raw.Uncompressed, raw.Snapshots
+		}
+		secrets := []string{d.Password}
+		for _, v := range d.Env {
+			secrets = append(secrets, v)
+		}
+		stats.Error = newRedactor(io.Discard, secrets).redact(stats.Error)
+		out = append(out, stats)
 	}
 	return out
 }

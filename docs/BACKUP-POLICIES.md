@@ -90,6 +90,12 @@ A restic repository made elsewhere (by hand, another tool, or a WeManageIt insta
 
 A repository that does not exist yet is created by the first backup. An existing repository is used as it is; a wrong password fails that repository.
 
+### Size and maintenance
+
+**Measure** (the ruler on each repository) reads, from a server you choose, what the repository stores after deduplication and compression, what that is before compression, and how many snapshots it holds, without locking it. The list shows the last measurement, when and from which server it was taken, under *Stored*; a repository never measured shows *Not measured*.
+
+Measuring runs as **repository maintenance**, a `backup.maintenance` execution in Executions that holds the repository, so maintenance of one repository runs one at a time. Maintenance running or waiting shows on the repository, and opens its output.
+
 ### Testing and disabling
 
 **Test connection** (in the editor, before saving, and on each repository) opens the repository from a server you choose, with its password, without creating or changing anything. The result is one of:
@@ -220,7 +226,6 @@ These are tracked in the feature checklist:
 
 - snapshot browsing and restores from WeManageIt
 - retention (`forget`/`prune`) and integrity checks
-- repository connection tests and imports
 - serializing jobs that share a repository
 - notifications
 - bandwidth limits

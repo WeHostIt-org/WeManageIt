@@ -188,3 +188,53 @@ func TestBackupRepositoryImport(t *testing.T) {
 		t.Fatal(msg)
 	}
 }
+
+// TestBackupRepositoryMeasure measures a repository's stored size as
+// maintenance, and shows the maintenance while it waits.
+func TestBackupRepositoryMeasure(t *testing.T) {
+	f := newBackupFixture(t)
+	src := f.files(map[string]string{"app/a.bin": strings.Repeat("abcdefgh", 4096), "app/b.bin": strings.Repeat("abcdefgh", 4096)})
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "measured", "kind": "local", "config": map[string]any{"path": filepath.Join(f.dir, "measured")}, "password": "p"}, 200))
+	policy := f.policy("measure-me", []string{filepath.Join(src, "app")}, repo)
+	if state, output := f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202)); state != "succeeded" {
+		t.Fatalf("%s:\n%s", state, output)
+	}
+	type repoView struct {
+		Policies int
+		Size     *struct {
+			Bytes, Uncompressed int64
+			Snapshots           int
+			Server              string
+		}
+		Active *struct{ ID, Label, State string }
+	}
+	get := func() repoView {
+		var repos []repoView
+		json.Unmarshal(f.call("GET", "/api/backup-repositories", nil, 200), &repos)
+		return repos[0]
+	}
+	if r := get(); r.Size != nil || r.Policies != 1 {
+		t.Fatalf("before measuring %+v", r)
+	}
+	// While the queue is paused the measurement waits, and shows.
+	var settings map[string]any
+	json.Unmarshal(f.call("GET", "/api/jobs/settings", nil, 200), &settings)
+	settings["paused"] = true
+	f.call("PUT", "/api/jobs/settings", settings, 200)
+	f.call("POST", "/api/backup-repositories/"+repo+"/measure", map[string]any{"environmentId": "nope"}, 400)
+	job := f.call("POST", "/api/backup-repositories/"+repo+"/measure", map[string]any{"environmentId": f.server}, 202)
+	if r := get(); r.Active == nil || r.Active.State != "pending" || r.Active.Label != "Measure measured" {
+		t.Fatalf("active %+v", r.Active)
+	}
+	settings["paused"] = false
+	f.call("PUT", "/api/jobs/settings", settings, 200)
+	state, output := f.wait(job)
+	if state != "succeeded" || !strings.Contains(output, "in 1 snapshots") {
+		t.Fatalf("%s:\n%s", state, output)
+	}
+	r := get()
+	// Two identical files deduplicate: far less is stored than was read.
+	if r.Size == nil || r.Size.Snapshots != 1 || r.Size.Bytes <= 0 || r.Size.Bytes >= 2*32768 || r.Size.Server != "storage-01" || r.Active != nil {
+		t.Fatalf("measured %+v", r)
+	}
+}

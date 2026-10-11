@@ -1,8 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { History, Pencil, PlugZap, Plus, Trash2 } from "lucide-react";
+import { History, Pencil, PlugZap, Plus, Ruler, Trash2 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
 import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import Variables, { envOf, rowsOf, type Row } from "./Variables";
+import { size } from "./format";
+import { JobDialog } from "../jobs/Executions";
 
 export type Repository = {
   id: string;
@@ -22,6 +24,14 @@ export type Repository = {
   snapshots: number;
   importedAt: string | null;
   importedBy: string;
+  size: {
+    bytes: number;
+    uncompressed: number;
+    snapshots: number;
+    at: string;
+    server: string;
+  } | null;
+  active: { id: string; label: string; state: string } | null;
 };
 
 // Check is a repository's connection test from a server.
@@ -599,6 +609,8 @@ export default function Repositories({
     [remove, setRemove] = useState<Repository | null>(null),
     [testing, setTesting] = useState<Repository | null>(null),
     [importing, setImporting] = useState<Repository | null>(null),
+    [measuring, setMeasuring] = useState<Repository | null>(null),
+    [job, setJob] = useState(""),
     [error, setError] = useState("");
   const servers = agentServers(environments);
   async function load() {
@@ -639,6 +651,7 @@ export default function Repositories({
                 <th>REPOSITORY</th>
                 <th>POLICIES</th>
                 <th>SNAPSHOTS</th>
+                <th>STORED</th>
                 <th>CREDENTIALS</th>
                 <th>STATUS</th>
                 <th>ACTIONS</th>
@@ -673,6 +686,29 @@ export default function Repositories({
                     )}
                   </td>
                   <td>
+                    {r.size ? (
+                      <>
+                        {size(r.size.bytes)}
+                        <small>
+                          measured {new Date(r.size.at).toLocaleString()} from{" "}
+                          {r.size.server}
+                        </small>
+                      </>
+                    ) : (
+                      <small className="muted">Not measured</small>
+                    )}
+                  </td>
+                  <td>
+                    {r.active && (
+                      <button
+                        className="text-button"
+                        onClick={() => setJob(r.active!.id)}
+                      >
+                        <Badge tone="warn">
+                          {r.active.label} · {r.active.state}
+                        </Badge>
+                      </button>
+                    )}
                     {!r.enabled && <Badge tone="neutral">Disabled</Badge>}
                     {r.check ? (
                       <CheckBadge check={r.check} />
@@ -682,6 +718,15 @@ export default function Repositories({
                   </td>
                   <td>
                     <div className="button-row">
+                      <button
+                        className="icon-button"
+                        aria-label={"Measure " + r.name}
+                        title="Measure the stored size"
+                        disabled={servers.length === 0 || !!r.active}
+                        onClick={() => setMeasuring(r)}
+                      >
+                        <Ruler size={16} />
+                      </button>
                       <button
                         className="icon-button"
                         aria-label={"Import history of " + r.name}
@@ -731,6 +776,27 @@ export default function Repositories({
           onClose={() => setEditing(undefined)}
           onSaved={() => {
             setEditing(undefined);
+            void load();
+          }}
+        />
+      )}
+      {measuring && (
+        <MeasureDialog
+          repository={measuring}
+          servers={servers}
+          onClose={() => setMeasuring(null)}
+          onQueued={(id) => {
+            setMeasuring(null);
+            setJob(id);
+            void load();
+          }}
+        />
+      )}
+      {job && (
+        <JobDialog
+          id={job}
+          onClose={() => {
+            setJob("");
             void load();
           }}
         />
@@ -917,6 +983,63 @@ function ImportDialog({
         <button className="primary" disabled={busy || !server} onClick={run}>
           <History size={16} />
           {busy ? "Importing…" : "Import snapshots"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+// MeasureDialog queues measuring a repository from a server.
+function MeasureDialog({
+  repository,
+  servers,
+  onClose,
+  onQueued,
+}: {
+  repository: Repository;
+  servers: Environment[];
+  onClose: () => void;
+  onQueued: (job: string) => void;
+}) {
+  const [server, setServer] = useState(servers[0]?.id ?? ""),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function run() {
+    setBusy(true);
+    try {
+      const j = await api<{ id: string }>(
+        `/backup-repositories/${repository.id}/measure`,
+        "POST",
+        { environmentId: server },
+      );
+      onQueued(j.id);
+    } catch (e) {
+      setError(message(e));
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={"Measure " + repository.name} onClose={onClose}>
+      <ErrorBox error={error} />
+      <p className="muted">
+        Reads what the repository stores, after deduplication and compression,
+        from a server that can reach it. It runs as maintenance of the
+        repository, one at a time.
+      </p>
+      <Field label="From">
+        <select value={server} onChange={(e) => setServer(e.target.value)}>
+          {servers.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <div className="form-actions">
+        <button onClick={onClose}>Cancel</button>
+        <button className="primary" disabled={busy || !server} onClick={run}>
+          <Ruler size={16} />
+          Measure
         </button>
       </div>
     </Modal>

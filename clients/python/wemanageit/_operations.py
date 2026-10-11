@@ -2961,6 +2961,17 @@ class Operations:
         """
         return self.call("POST", self._path("/api/backup-repositories/{id}/import", {"id": id}), None, body)
 
+    def measure_backup_repository(self, id: str, body: Any) -> Any:
+        """Measure a backup repository.
+
+        Queues backup.maintenance measuring what the repository stores (after deduplication and compression, and before compression) and its snapshot count from a server's agent, without locking it. Maintenance of one repository runs one at a time; the repository shows the last measurement and maintenance running or waiting.
+
+        ``POST /api/backup-repositories/{id}/measure`` · requires administrator.
+        Body schema: ``BackupMaintenance`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/backup-repositories/{id}/measure", {"id": id}), None, body)
+
     def delete_backup_repository(self, id: str) -> Any:
         """Delete a backup repository.
 

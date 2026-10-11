@@ -418,6 +418,36 @@ try {
   });
   assert.equal(again.status, 409);
 
+  // Measuring a repository queues maintenance and follows it.
+  await expect(
+    repositories.getByRole("row", { name: /rest-vault/ }),
+  ).toContainText("Not measured");
+  const measureJob = "55555555-6666-4777-8888-999999999999";
+  await page.route(/\/api\/backup-repositories\/[^/]+\/measure$/, (route) =>
+    json(route, { id: measureJob, state: "pending" }, 202),
+  );
+  await page.route(new RegExp("/api/jobs/" + measureJob + "$"), (route) =>
+    json(route, {
+      id: measureJob,
+      kind: "backup.maintenance",
+      label: "Measure rest-vault",
+      actor: "backup-admin",
+      state: "succeeded",
+      createdAt: new Date().toISOString(),
+      startedAt: new Date().toISOString(),
+      finishedAt: new Date().toISOString(),
+      output:
+        "rest-vault stores 1.2 GiB (3.4 GiB before compression) in 40 snapshots.\n",
+    }),
+  );
+  await page.getByRole("button", { name: "Measure rest-vault" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Measure", exact: true }).click();
+  await expect(page.getByLabel("Execution output")).toContainText(
+    "stores 1.2 GiB",
+  );
+  await page.getByRole("button", { name: "Close dialog" }).click();
+
   // Importing a repository's existing history (the agent is a fixture).
   await page.route(/\/api\/backup-repositories\/[^/]+\/import$/, (route) =>
     json(route, {

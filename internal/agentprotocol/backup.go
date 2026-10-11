@@ -9,7 +9,9 @@ package agentprotocol
 //   - check: open each destination without changing it, as JSON
 //     ([]BackupCheck); it needs no sources;
 //   - snapshots: list each destination's snapshots, as JSON
-//     ([]BackupSnapshotList), without locking or changing anything.
+//     ([]BackupSnapshotList), without locking or changing anything;
+//   - stats: measure each destination's stored size, as JSON
+//     ([]BackupStats).
 type Backup struct {
 	// Policy is the policy's ID, recorded as a snapshot tag; Name is shown
 	// in the output; Host is the snapshot's host name.
@@ -161,6 +163,18 @@ type BackupSnapshotList struct {
 	Name      string               `json:"name"`
 	Error     string               `json:"error,omitempty"`
 	Snapshots []BackupSnapshotInfo `json:"snapshots"`
+}
+
+// BackupStats is a destination's size: what it stores after deduplication
+// and compression (Bytes), before compression (Uncompressed), and its
+// snapshot count.
+type BackupStats struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Error        string `json:"error,omitempty"`
+	Bytes        int64  `json:"bytes"`
+	Uncompressed int64  `json:"uncompressed"`
+	Snapshots    int    `json:"snapshots"`
 }
 
 // BackupResultMarker starts the result line of a backup run's output.
