@@ -27,6 +27,7 @@ When both switches are on, administrators can:
 - **Browse the filesystem.** Directories list name, type, size, modification time, mode and symlink targets, directories first, up to 5000 entries. Files download as-is up to 8 MiB. Each download, successful or failed, is recorded in Activity as `host.download` with the environment and path.
 - **View PCI devices.** Address, class, vendor/device IDs, kernel driver and, when the host has `pci.ids` installed (`/usr/share/hwdata`, `/usr/share/misc` or `/usr/share`), vendor and device names.
 - **View physical disks.** Device path, size, vendor/model, serial or WWID, SSD/HDD, transport (NVMe, ATA, SCSI, USB, virtio, MMC), removable flag and partitions. Loop, RAM, device-mapper and software-RAID devices are excluded because they are not physical disks.
+- **See uptime and restart needs.** Host details add *Up for* (with the boot time), the running kernel and *Restart: needed* or *not needed*. A restart is needed when the distribution flags it (`/run/reboot-required` on Debian and Ubuntu, listing the packages that asked), or when a kernel in `/lib/modules` was installed after the running one, or the running one was removed (other distributions). Uptime comes from the kernel the agent shares with the host. The rest of the inventory (operating system, kernel, hardware, containers, images and their digests, ports and volumes) is the engine's and the existing pages', and is not duplicated.
 
 ## Security model
 
@@ -48,6 +49,7 @@ See the [OpenAPI contract](openapi.json):
 - `GET /api/environments/{id}/host`: engine details and management status (any role).
 - `PUT /api/environments/{id}/host/settings`: `{"enabled": true|false}` (admin).
 - `GET /api/environments/{id}/host/devices` and `/host/disks` (admin, enabled).
+- `GET /api/environments/{id}/host/status`: uptime, boot time, running kernel and restart needs (admin, enabled). Host details include the same as `status` while host management is on.
 - `GET /api/environments/{id}/host/files?path=/etc` (admin, enabled).
 - `GET /api/environments/{id}/host/files/content?path=/etc/hostname`: base64 `content` (admin, enabled, audited).
 

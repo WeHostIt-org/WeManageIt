@@ -194,6 +194,20 @@ export default function Hosts({
             .join(" · "),
         ],
         ["Root directory", details.rootDir],
+        ...(details.status
+          ? ([
+              [
+                "Up for",
+                uptime(details.status.uptimeSeconds) +
+                  " · since " +
+                  new Date(details.status.bootTime).toLocaleString(),
+              ],
+              [
+                "Restart",
+                details.status.rebootRequired ? "Needed" : "Not needed",
+              ],
+            ] as [string, string][])
+          : []),
       ]
     : [];
   return (
@@ -244,6 +258,16 @@ export default function Hosts({
                   ))}
                 </dl>
               </section>
+              {details.status?.rebootRequired && (
+                <p className="notice" role="note" aria-label="Restart needed">
+                  This server needs a restart:{" "}
+                  {details.status.rebootReasons.join("; ")}.
+                  {details.status.rebootPackages.length > 0 &&
+                    " Waiting on: " +
+                      details.status.rebootPackages.join(", ") +
+                      "."}
+                </p>
+              )}
               <div className="host-columns">
                 <section className="panel">
                   <div className="panel-heading">
@@ -607,4 +631,14 @@ export default function Hosts({
       )}
     </>
   );
+}
+
+// uptime describes how long a host has been up, to the minute.
+function uptime(seconds: number) {
+  const days = Math.floor(seconds / 86400),
+    hours = Math.floor((seconds % 86400) / 3600),
+    minutes = Math.floor((seconds % 3600) / 60);
+  return [days && days + "d", (days || hours) && hours + "h", minutes + "m"]
+    .filter(Boolean)
+    .join(" ");
 }

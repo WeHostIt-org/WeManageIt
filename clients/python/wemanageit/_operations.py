@@ -606,6 +606,15 @@ class Operations:
         """
         return self.call("GET", self._path("/api/environments/{id}/host/devices", {"id": id}), query, None)
 
+    def read_host_uptime_and_restart_needs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read host uptime and restart needs.
+
+        Uptime, boot time, running kernel and whether a restart is needed (the distribution's flag with the packages that asked, or a kernel installed after the running one). Needs host management on and the agent's -host-root.
+
+        ``GET /api/environments/{id}/host/status`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/host/status", {"id": id}), query, None)
+
     def list_physical_disks(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List physical disks.
 

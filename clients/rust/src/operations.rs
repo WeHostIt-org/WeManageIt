@@ -634,6 +634,15 @@ impl Client {
         self.call("GET", &crate::path("/api/environments/{id}/host/devices", &[("id", id)]), query, None).await
     }
 
+    /// Read host uptime and restart needs.
+    ///
+    /// Uptime, boot time, running kernel and whether a restart is needed (the distribution's flag with the packages that asked, or a kernel installed after the running one). Needs host management on and the agent's -host-root.
+    ///
+    /// `GET /api/environments/{id}/host/status` · requires administrator.
+    pub async fn read_host_uptime_and_restart_needs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/host/status", &[("id", id)]), query, None).await
+    }
+
     /// List physical disks.
     ///
     /// Requires enabled host management. Loop, RAM, device-mapper and software RAID devices are excluded.

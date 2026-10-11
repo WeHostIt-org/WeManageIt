@@ -66,6 +66,9 @@ type Details struct {
 	Images          int        `json:"images"`
 	Plugins         Plugins    `json:"plugins"`
 	Management      Management `json:"management"`
+	// Status is the host's uptime and whether it needs a restart, read
+	// through the agent while host management is on; nil otherwise.
+	Status *hostinfo.Status `json:"status"`
 }
 type SettingsInput struct {
 	Enabled bool `json:"enabled"`
@@ -99,6 +102,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/environments/{id}/host/settings", m.settings)
 	mux.HandleFunc("GET /api/environments/{id}/host/devices", m.devices)
 	mux.HandleFunc("GET /api/environments/{id}/host/disks", m.disks)
+	mux.HandleFunc("GET /api/environments/{id}/host/status", m.status)
 	mux.HandleFunc("GET /api/environments/{id}/host/files", m.files)
 	mux.HandleFunc("GET /api/environments/{id}/host/files/content", m.content)
 }
@@ -144,6 +148,18 @@ func (m *Module) details(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	details.Management = management
+	// Uptime and restart needs come from the host itself, when allowed.
+	if agent, ok := agentID(env); ok && management.Enabled && m.Environments.AgentHost != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		if res, err := m.Environments.AgentHost(ctx, agent, "status", ""); err == nil {
+			var s hostinfo.Status
+			if res.StatusCode == 200 && json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&s) == nil {
+				details.Status = &s
+			}
+			res.Body.Close()
+		}
+		cancel()
+	}
 	platform.JSON(w, 200, details)
 }
 
@@ -331,6 +347,11 @@ func (m *Module) devices(w http.ResponseWriter, r *http.Request) {
 }
 func (m *Module) disks(w http.ResponseWriter, r *http.Request) {
 	m.call(w, r, "disks", "", 30*time.Second)
+}
+
+// status reads the host's uptime and restart needs.
+func (m *Module) status(w http.ResponseWriter, r *http.Request) {
+	m.call(w, r, "status", "", 15*time.Second)
 }
 func (m *Module) path(w http.ResponseWriter, r *http.Request) (string, bool) {
 	p, err := hostinfo.CleanPath(r.URL.Query().Get("path"))

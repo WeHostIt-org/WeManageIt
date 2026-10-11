@@ -1357,6 +1357,72 @@ try {
     page.getByRole("search", { name: "Filter snapshots" }).getByLabel("Policy"),
   ).toHaveValue("");
 
+  // A server's uptime and restart needs, from its agent, in Hosts.
+  await page.route(/\/api\/environments\/[^/]+\/host$/, (route) =>
+    json(route, {
+      hostname: "storage-01",
+      operatingSystem: "Ubuntu 24.04.1 LTS",
+      osType: "linux",
+      kernel: "6.8.0-45-generic",
+      architecture: "x86_64",
+      cpus: 4,
+      memory: 8 * 1024 ** 3,
+      engine: "Docker Engine",
+      engineVersion: "27.3.1",
+      apiVersion: "1.47",
+      storageDriver: "overlay2",
+      driverStatus: [],
+      loggingDriver: "json-file",
+      cgroupDriver: "systemd",
+      cgroupVersion: "2",
+      rootDir: "/var/lib/docker",
+      defaultRuntime: "runc",
+      runtimes: [],
+      securityOptions: [],
+      containers: 3,
+      images: 5,
+      plugins: {
+        volume: [],
+        network: [],
+        log: [],
+        authorization: [],
+        managed: [],
+      },
+      management: { enabled: true, available: true, reason: "" },
+      status: {
+        uptimeSeconds: 3 * 86400 + 4 * 3600 + 5 * 60,
+        bootTime: "2026-10-08T07:55:00Z",
+        runningKernel: "6.8.0-45-generic",
+        rebootRequired: true,
+        rebootReasons: ["The system asks for a restart (/run/reboot-required)"],
+        rebootPackages: ["linux-image-6.8.0-47-generic"],
+      },
+    }),
+  );
+  await page.route(
+    /\/api\/environments\/[^/]+\/host\/(files|devices|disks)/,
+    (route) => json(route, { path: "/", truncated: false, entries: [] }),
+  );
+  await page.getByRole("button", { name: /Workspace area:/ }).click();
+  await page
+    .getByRole("navigation", { name: "Workspace areas" })
+    .getByRole("button", { name: /^Infrastructure/ })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("button", { name: "Hosts", exact: true })
+    .click();
+  await page.getByLabel("Environment").selectOption(storage.id);
+  await expect(
+    page.getByRole("region", { name: "Host details" }),
+  ).toContainText("3d 4h 5m");
+  await expect(
+    page.getByRole("region", { name: "Host details" }),
+  ).toContainText("Needed");
+  await expect(
+    page.getByRole("note", { name: "Restart needed" }),
+  ).toContainText("Waiting on: linux-image-6.8.0-47-generic");
+
   // The workspace status counts backups needing attention, and opens Backups.
   await page.route(/\/api\/summary$/, async (route) => {
     const response = await route.fetch();
@@ -1394,7 +1460,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, snapshot catalog, overview with drill-downs, workspace status card, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, snapshot catalog, overview with drill-downs, workspace status card, host uptime and restart, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

@@ -57,6 +57,15 @@ export type HostDetails = {
     managed: { name: string; enabled: boolean; types: string[] }[];
   };
   management: { enabled: boolean; available: boolean; reason: string };
+  // status is read from the host while host management is on.
+  status: {
+    uptimeSeconds: number;
+    bootTime: string;
+    runningKernel: string;
+    rebootRequired: boolean;
+    rebootReasons: string[];
+    rebootPackages: string[];
+  } | null;
 };
 export type Thresholds = {
   cpuWarning: number;
