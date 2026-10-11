@@ -33,6 +33,7 @@ type Backup struct {
 	Destinations []BackupDestination
 	Retention    *BackupRetention `json:",omitempty"`
 	Restore      *BackupRestore   `json:",omitempty"`
+	Verify       *BackupVerify    `json:",omitempty"`
 }
 
 // BackupRetention is what a run keeps of its policy's snapshots, for each
@@ -70,12 +71,22 @@ type BackupRestore struct {
 	Include  []string `json:",omitempty"`
 }
 
+// BackupVerify says how deeply verify checks: metadata (structure, index
+// and snapshots only), sampled (also reads Sample percent of the data) or
+// full (reads all data). Empty is metadata.
+type BackupVerify struct {
+	Mode   string `json:"mode,omitempty"`
+	Sample int    `json:"sample,omitempty"`
+}
+
 // BackupVerifyResult ends a verify's output: ok, damaged (restic found
-// errors) or failed (the check could not run).
+// errors; Packs lists the data packs it named) or failed (the check could
+// not run).
 type BackupVerifyResult struct {
-	Status  string  `json:"status"`
-	Error   string  `json:"error,omitempty"`
-	Seconds float64 `json:"seconds"`
+	Status  string   `json:"status"`
+	Error   string   `json:"error,omitempty"`
+	Packs   []string `json:"packs,omitempty"`
+	Seconds float64  `json:"seconds"`
 }
 
 // BackupRestoreResult ends a restore's output: restored, incomplete (some

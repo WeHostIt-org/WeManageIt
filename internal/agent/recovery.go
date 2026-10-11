@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -154,12 +155,33 @@ func (c *Client) verify(ctx context.Context, spec agentprotocol.Backup, raw io.W
 	if err != nil {
 		res.Error = err.Error()
 	} else {
-		fmt.Fprintf(out, "Checking the integrity of %s.\n", d.Name)
+		args := []string{"check"}
+		mode, sample := "metadata", 0
+		if spec.Verify != nil && spec.Verify.Mode != "" {
+			mode, sample = spec.Verify.Mode, spec.Verify.Sample
+		}
+		switch mode {
+		case "metadata":
+			fmt.Fprintf(out, "Checking the structure and metadata of %s.\n", d.Name)
+		case "sampled":
+			if sample < 1 || sample > 100 {
+				return finishVerify(raw, out, res, start, "Sample 1–100% of the data")
+			}
+			args = append(args, fmt.Sprintf("--read-data-subset=%d%%", sample))
+			fmt.Fprintf(out, "Checking %s and reading %d%% of its data.\n", d.Name, sample)
+		case "full":
+			args = append(args, "--read-data")
+			fmt.Fprintf(out, "Checking %s and reading all of its data.\n", d.Name)
+		default:
+			return finishVerify(raw, out, res, start, "Choose a check mode: metadata, sampled or full")
+		}
 		var stderr tail
-		cmd := exec.CommandContext(ctx, restic, "check")
+		var stdout tail
+		cmd := exec.CommandContext(ctx, restic, args...)
 		platform.IsolateCommand(cmd)
-		cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = env, out, io.MultiWriter(&stderr, out), 10*time.Second
+		cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = env, io.MultiWriter(&stdout, out), io.MultiWriter(&stderr, out), 10*time.Second
 		err := cmd.Run()
+		res.Packs = packsIn(stdout.String() + "\n" + stderr.String())
 		switch {
 		case err == nil:
 			res.Status = "ok"
@@ -171,10 +193,45 @@ func (c *Client) verify(ctx context.Context, spec agentprotocol.Backup, raw io.W
 			res.Error = failure(stderr.String(), err)
 		}
 	}
+	return finishVerify(raw, out, res, start, "")
+}
+
+// finishVerify ends a verify's output with its result.
+func finishVerify(raw io.Writer, out *redactor, res agentprotocol.BackupVerifyResult, start time.Time, failed string) error {
+	if failed != "" {
+		res.Status, res.Error = "failed", failed
+	}
 	res.Seconds = time.Since(start).Seconds()
 	out.Flush()
 	res.Error = out.redact(res.Error)
 	return resultLine(raw, res)
+}
+
+// packLine and repairPacks find the data packs restic check reports: lines
+// starting "pack <ID>" (missing or damaged) and the packs it says to
+// repair.
+var (
+	packLine    = regexp.MustCompile(`(?m)^\s*pack ([0-9a-f]{64})\b`)
+	repairPacks = regexp.MustCompile(`restic repair packs((?: [0-9a-f]{64})+)`)
+)
+
+// packsIn lists the distinct packs named in restic check's output.
+func packsIn(output string) []string {
+	out := []string{}
+	add := func(id string) {
+		if !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	for _, m := range packLine.FindAllStringSubmatch(output, -1) {
+		add(m[1])
+	}
+	for _, m := range repairPacks.FindAllStringSubmatch(output, -1) {
+		for _, id := range strings.Fields(m[1]) {
+			add(id)
+		}
+	}
+	return out
 }
 
 // restore restores a snapshot into an empty or new host directory.

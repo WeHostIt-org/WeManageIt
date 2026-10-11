@@ -3135,7 +3135,7 @@ impl Client {
 
     /// Check a backup repository's integrity.
     ///
-    /// Queues backup.maintenance running restic check from a server's agent. It fails when the repository is damaged, with how to repair it.
+    /// Queues backup.maintenance running restic check from a server's agent: mode metadata (default), sampled (reading sample percent of the data, 1–100) or full (reading all data). The repository records the result (verify), with the packs restic named and repair guidance; the execution fails when it is damaged.
     ///
     /// `POST /api/backup-repositories/{id}/verify` · requires administrator.
     ///
@@ -3143,6 +3143,17 @@ impl Client {
     /// Returns the queued execution; see [`Client::wait_for_job`].
     pub async fn check_backup_repository_s_integrity<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/backup-repositories/{id}/verify", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Set a backup repository's check schedule.
+    ///
+    /// Checks the repository on a cron schedule (schedule, timezone) in mode and sample from environmentId, through a managed Procedure (Repository check: name, one backup.verify step) and Schedule. An empty schedule removes them.
+    ///
+    /// `PUT /api/backup-repositories/{id}/verify-schedule` · requires administrator.
+    ///
+    /// Body schema: `BackupVerifySchedule` in the OpenAPI contract.
+    pub async fn set_backup_repository_s_check_schedule<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/backup-repositories/{id}/verify-schedule", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Synchronize a backup repository's catalog.

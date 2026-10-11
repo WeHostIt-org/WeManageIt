@@ -135,7 +135,7 @@ func (m *Module) queueSyncs(ctx context.Context, u platform.User, due time.Durat
 		env, err := m.syncServer(ctx, r.id)
 		var p jobs.Prepared
 		if err == nil {
-			p, err = m.PrepareMaintenance(ctx, r.id, env, "sync")
+			p, err = m.PrepareMaintenance(ctx, Maintenance{RepositoryID: r.id, EnvironmentID: env, Action: "sync"})
 		}
 		if err == nil {
 			_, err = m.Jobs.Enqueue(ctx, u, p.Kind, p.Resource, p.Label, p.Payload)

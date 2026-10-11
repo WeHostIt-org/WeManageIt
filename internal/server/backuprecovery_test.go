@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -659,5 +660,135 @@ func TestBackupDashboard(t *testing.T) {
 	json.Unmarshal(f.call("GET", "/api/summary", nil, 200), &summary)
 	if summary.Backups.Policies != 3 || summary.Backups.Attention != 2 || summary.Backups.Failing != 1 {
 		t.Fatalf("summary %+v", summary)
+	}
+}
+
+// TestBackupRepositoryVerifyModes checks repositories in metadata, sampled
+// and full modes, records the last result with the damaged packs and
+// repair steps, and checks on a schedule of the repository's own.
+func TestBackupRepositoryVerifyModes(t *testing.T) {
+	f := newBackupFixture(t)
+	// Data that does not compress, so the data pack is the largest.
+	random := make([]byte, 300000)
+	rand.Read(random)
+	src := f.files(map[string]string{"app/data.bin": string(random)})
+	path := filepath.Join(f.dir, "primary")
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "primary", "kind": "local", "config": map[string]any{"path": path}, "password": "p"}, 200))
+	policy := f.policy("nightly", []string{filepath.Join(src, "app")}, repo)
+	if state, output := f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202)); state != "succeeded" {
+		t.Fatalf("%s:\n%s", state, output)
+	}
+	type verification struct {
+		Status, Mode, Message, Server string
+		Packs, Guidance               []string
+	}
+	type repoView struct {
+		Verify         *verification
+		VerifySchedule *struct {
+			Schedule, Timezone, Mode, EnvironmentID string
+			Sample                                  int
+			NextRun                                 *time.Time
+		}
+	}
+	get := func() repoView {
+		var repos []repoView
+		json.Unmarshal(f.call("GET", "/api/backup-repositories", nil, 200), &repos)
+		return repos[0]
+	}
+	verify := func(body map[string]any) (string, string) {
+		body["environmentId"] = f.server
+		return f.wait(f.call("POST", "/api/backup-repositories/"+repo+"/verify", body, 202))
+	}
+	for _, bad := range []map[string]any{{"mode": "deep"}, {"mode": "sampled", "sample": 0}, {"mode": "sampled", "sample": 101}} {
+		bad["environmentId"] = f.server
+		f.call("POST", "/api/backup-repositories/"+repo+"/verify", bad, 400)
+	}
+	if state, output := verify(map[string]any{}); state != "succeeded" || !strings.Contains(output, "reading metadata") {
+		t.Fatalf("metadata %s:\n%s", state, output)
+	}
+	if v := get().Verify; v == nil || v.Status != "ok" || v.Mode != "metadata" || v.Server != "storage-01" || len(v.Guidance) != 0 {
+		t.Fatalf("after metadata %+v", v)
+	}
+	if state, output := verify(map[string]any{"mode": "sampled", "sample": 50}); state != "succeeded" || !strings.Contains(output, "--read-data-subset=50%") && !strings.Contains(output, "50% of its data") {
+		t.Fatalf("sampled %s:\n%s", state, output)
+	}
+	if v := get().Verify; v.Mode != "50% of the data" {
+		t.Fatalf("after sampled %+v", v)
+	}
+
+	// A damaged pack: only reading the data finds it.
+	packs, _ := filepath.Glob(filepath.Join(path, "data", "*", "*"))
+	var damaged string
+	var largest int64
+	for _, p := range packs {
+		if info, _ := os.Stat(p); info.Size() > largest {
+			damaged, largest = p, info.Size()
+		}
+	}
+	file, err := os.OpenFile(damaged, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file.WriteAt([]byte("garbage-garbage-garbage"), largest/3)
+	file.Close()
+	if state, _ := verify(map[string]any{"mode": "metadata"}); state != "succeeded" {
+		t.Fatalf("metadata after damage %s", state)
+	}
+	state, output := verify(map[string]any{"mode": "full"})
+	pack := filepath.Base(damaged)
+	if state != "failed" || !strings.Contains(output, "To repair it:") || !strings.Contains(output, "Affected packs: "+pack) {
+		t.Fatalf("full %s:\n%s", state, output)
+	}
+	v := get().Verify
+	if v.Status != "damaged" || v.Mode != "all data" || len(v.Packs) != 1 || v.Packs[0] != pack || !strings.Contains(strings.Join(v.Guidance, "\n"), "restic repair packs "+pack) {
+		t.Fatalf("after full %+v", v)
+	}
+
+	// A schedule of its own runs a managed Procedure in its mode.
+	f.call("PUT", "/api/backup-repositories/"+repo+"/verify-schedule", map[string]any{"schedule": "0 4 * * 0", "mode": "sampled", "sample": 0, "environmentId": f.server}, 400)
+	f.call("PUT", "/api/backup-repositories/"+repo+"/verify-schedule", map[string]any{"schedule": "not cron", "mode": "full", "environmentId": f.server}, 400)
+	f.call("PUT", "/api/backup-repositories/"+repo+"/verify-schedule", map[string]any{"schedule": "0 4 * * 0", "timezone": "UTC", "mode": "sampled", "sample": 100, "environmentId": f.server}, 200)
+	s := get().VerifySchedule
+	if s == nil || s.Schedule != "0 4 * * 0" || s.Mode != "sampled" || s.Sample != 100 || s.EnvironmentID != f.server || s.NextRun == nil || s.NextRun.Weekday() != time.Sunday {
+		t.Fatalf("schedule %+v", s)
+	}
+	var procs []struct {
+		ID, Name string
+		Version  int
+	}
+	json.Unmarshal(f.call("GET", "/api/procedures", nil, 200), &procs)
+	var managed string
+	version := 0
+	for _, p := range procs {
+		if p.Name == "Repository check: primary" {
+			managed, version = p.ID, p.Version
+		}
+	}
+	if managed == "" {
+		t.Fatalf("procedures %+v", procs)
+	}
+	var run struct{ ID string }
+	json.Unmarshal(f.call("POST", "/api/procedures/"+managed+"/run", map[string]any{"version": version}, 202), &run)
+	for start := time.Now(); ; time.Sleep(200 * time.Millisecond) {
+		if v := get().Verify; v.Mode == "100% of the data" {
+			if v.Status != "damaged" {
+				t.Fatalf("scheduled check %+v", v)
+			}
+			break
+		}
+		if time.Since(start) > 2*time.Minute {
+			t.Fatalf("the scheduled check did not run: %+v", get().Verify)
+		}
+	}
+	// Clearing the schedule removes its Procedure.
+	f.call("PUT", "/api/backup-repositories/"+repo+"/verify-schedule", map[string]any{"schedule": ""}, 200)
+	if get().VerifySchedule != nil {
+		t.Fatal("schedule kept")
+	}
+	json.Unmarshal(f.call("GET", "/api/procedures", nil, 200), &procs)
+	for _, p := range procs {
+		if p.Name == "Repository check: primary" {
+			t.Fatal("procedure kept")
+		}
 	}
 }

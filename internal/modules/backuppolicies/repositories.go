@@ -97,7 +97,8 @@ func (m *Module) listRepositories(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT b.id,b.name,b.kind,b.config,b.url,b.password<>'',b.env,b.version,b.created_at,b.enabled,b.check_state,b.check_message,b.check_server,b.checked_at,b.password_secret,b.shared_env,b.imported_at,b.imported_by,b.size_bytes,b.uncompressed_bytes,b.measured_snapshots,b.measured_at,b.measured_from,b.immutability,b.synced_at,b.sync_error,(SELECT count(*) FROM backup_snapshots s WHERE s.repository_id=b.id),
+	rows, err := m.DB.Query(r.Context(), `SELECT b.id,b.name,b.kind,b.config,b.url,b.password<>'',b.env,b.version,b.created_at,b.enabled,b.check_state,b.check_message,b.check_server,b.checked_at,b.password_secret,b.shared_env,b.imported_at,b.imported_by,b.size_bytes,b.uncompressed_bytes,b.measured_snapshots,b.measured_at,b.measured_from,b.immutability,b.synced_at,b.sync_error,b.verify_status,b.verify_mode,b.verify_message,b.verify_packs,b.verify_server,b.verified_at,
+ b.verify_schedule,b.verify_timezone,b.verify_check_mode,b.verify_sample,COALESCE(b.verify_environment::text,''),(SELECT s.next_run FROM schedules s WHERE s.id=b.verify_schedule_id),(SELECT count(*) FROM backup_snapshots s WHERE s.repository_id=b.id),
  (SELECT count(*) FROM backup_policy_repositories p WHERE p.repository_id=b.id) FROM backup_repositories b ORDER BY b.name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load repositories")
@@ -114,8 +115,13 @@ func (m *Module) listRepositories(w http.ResponseWriter, r *http.Request) {
 		var measuredSnapshots *int
 		var measuredAt *time.Time
 		var measuredFrom string
+		var vStatus, vMode, vMessage, vServer string
+		var vPacks []byte
+		var vAt *time.Time
+		var schedule VerifySchedule
 		if err = rows.Scan(&repo.ID, &repo.Name, &repo.Kind, &repo.Config, &repo.URL, &repo.HasPassword, &env, &repo.Version, &repo.CreatedAt,
-			&repo.Enabled, &check.State, &check.Message, &check.Server, &checked, &repo.PasswordSecret, &repo.SharedEnv, &repo.ImportedAt, &repo.ImportedBy, &sizeBytes, &uncompressed, &measuredSnapshots, &measuredAt, &measuredFrom, &repo.Immutability, &repo.SyncedAt, &repo.SyncError, &repo.Snapshots, &repo.Policies); err != nil {
+			&repo.Enabled, &check.State, &check.Message, &check.Server, &checked, &repo.PasswordSecret, &repo.SharedEnv, &repo.ImportedAt, &repo.ImportedBy, &sizeBytes, &uncompressed, &measuredSnapshots, &measuredAt, &measuredFrom, &repo.Immutability, &repo.SyncedAt, &repo.SyncError, &vStatus, &vMode, &vMessage, &vPacks, &vServer, &vAt,
+			&schedule.Schedule, &schedule.Timezone, &schedule.Mode, &schedule.Sample, &schedule.EnvironmentID, &schedule.NextRun, &repo.Snapshots, &repo.Policies); err != nil {
 			platform.Error(w, 500, "Could not load repositories")
 			return
 		}
@@ -142,6 +148,10 @@ func (m *Module) listRepositories(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		repo.Active, repo.Queue = m.queue(r.Context(), repo.ID)
+		repo.Verify = lastVerification(vStatus, vMode, vMessage, vServer, vPacks, vAt)
+		if schedule.Schedule != "" {
+			repo.VerifySchedule = &schedule
+		}
 		out = append(out, repo)
 	}
 	platform.JSON(w, 200, out)
@@ -294,6 +304,9 @@ func (m *Module) removeRepository(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, fmt.Sprintf("%d backup policies save to this repository; remove it from them first", used))
 		return
 	}
+	// Its check schedule goes with it.
+	_, _ = m.DB.Exec(r.Context(), `DELETE FROM schedules WHERE id=(SELECT verify_schedule_id FROM backup_repositories WHERE id::text=$1)`, r.PathValue("id"))
+	_, _ = m.DB.Exec(r.Context(), `DELETE FROM procedures WHERE id=(SELECT verify_procedure_id FROM backup_repositories WHERE id::text=$1)`, r.PathValue("id"))
 	tag, err := m.DB.Exec(r.Context(), `DELETE FROM backup_repositories WHERE id::text=$1`, r.PathValue("id"))
 	if err != nil {
 		platform.Error(w, 500, "Could not delete the repository")

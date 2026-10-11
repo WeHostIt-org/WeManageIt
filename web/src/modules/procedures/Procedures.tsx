@@ -54,6 +54,11 @@ const actions = [
   ["build.run", "Build an image", "build"],
   ["database.backup", "Back up the Core database", "database"],
   ["backup.run", "Run a backup policy", "backup-policy"],
+  [
+    "backup.verify",
+    "Check a backup repository's integrity",
+    "backup-repository",
+  ],
   ["vulnerability.scan", "Scan for vulnerabilities", "environment"],
   ["action.run", "Run an Action", "action"],
 ];

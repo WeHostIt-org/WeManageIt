@@ -528,10 +528,90 @@ try {
     .getByRole("button", { name: "Check integrity of rest-vault" })
     .click();
   dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Check", { exact: true }).selectOption("sampled");
+  await dialog.getByLabel("Sample (%)").fill("25");
   await dialog.getByRole("button", { name: "Check", exact: true }).click();
   await expect(page.getByLabel("Execution output")).toBeVisible();
-  assert.equal(verified.environmentId, storage.id);
+  assert.deepEqual(verified, {
+    environmentId: storage.id,
+    mode: "sampled",
+    sample: 25,
+  });
   await page.getByRole("button", { name: "Close dialog" }).click();
+
+  // Checks on a schedule of the repository's own.
+  let scheduled;
+  await page.route(
+    /\/api\/backup-repositories\/[^/]+\/verify-schedule$/,
+    (route) => {
+      scheduled = route.request().postDataJSON();
+      return json(route, { ok: true });
+    },
+  );
+  await page
+    .getByRole("button", { name: "Check schedule of rest-vault" })
+    .click();
+  dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Repository check: rest-vault");
+  await dialog.getByLabel("Cron schedule").fill("30 3 * * 6");
+  await dialog.getByLabel("Timezone").fill("UTC");
+  await dialog.getByLabel("Check", { exact: true }).selectOption("full");
+  await dialog.getByRole("button", { name: "Save schedule" }).click();
+  await expect(dialog).toHaveCount(0);
+  assert.deepEqual(scheduled, {
+    schedule: "30 3 * * 6",
+    timezone: "UTC",
+    mode: "full",
+    sample: 10,
+    environmentId: storage.id,
+  });
+
+  // A damaged repository shows its packs and the repair steps.
+  const damagedPack =
+    "12c68ecd25c5083b64c6d6b4fcdadb948a965c57bd9a789c9418b5e865fdbe67";
+  await page.route(/\/api\/backup-repositories$/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const r of body)
+      if (r.name === "rest-vault") {
+        r.verify = {
+          status: "damaged",
+          mode: "all data",
+          message:
+            "restic found errors in the repository: repository contains errors",
+          packs: [damagedPack],
+          server: "storage-01",
+          at: new Date().toISOString(),
+          guidance: [
+            "restic repair packs " +
+              damagedPack +
+              " — salvages what can be read",
+            "restic repair index — rebuilds the index",
+          ],
+        };
+        r.verifySchedule = {
+          schedule: "30 3 * * 6",
+          timezone: "UTC",
+          mode: "full",
+          sample: 0,
+          environmentId: storage.id,
+          nextRun: new Date(Date.now() + 864e5).toISOString(),
+        };
+      }
+    return json(route, body);
+  });
+  await page.getByRole("tab", { name: "Snapshots" }).click();
+  await page.getByRole("tab", { name: "Repositories" }).click();
+  const vaultRow = repositories.getByRole("row", { name: /rest-vault/ });
+  await expect(vaultRow).toContainText("Damaged");
+  await expect(vaultRow).toContainText("Checked on schedule 30 3 * * 6");
+  await vaultRow.getByText("Damaged").click();
+  await expect(vaultRow).toContainText("Affected packs: " + damagedPack);
+  await expect(
+    vaultRow.getByRole("list", { name: "Repair steps for rest-vault" }),
+  ).toContainText("restic repair packs " + damagedPack);
+  await page.unroute(/\/api\/backup-repositories$/);
   await page
     .getByRole("button", { name: "Sync catalog of rest-vault" })
     .click();

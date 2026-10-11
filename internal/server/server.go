@@ -277,6 +277,8 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return backupModule.PrepareProcedure(ctx)
 		case action == "backup.run":
 			return policyModule.PrepareProcedure(ctx, id)
+		case action == "backup.verify":
+			return policyModule.PrepareVerify(ctx, id)
 		case action == "vulnerability.scan":
 			return vulnModule.PrepareProcedure(ctx, id)
 		default:
@@ -303,6 +305,11 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		if err != nil {
 			return nil, err
 		}
+		repositories, err := policyModule.RepositoryTargets(ctx)
+		if err != nil {
+			return nil, err
+		}
+		policies = append(policies, repositories...)
 		// Actions, with their Resources tags for tag filters.
 		rows, err := db.Query(ctx, `SELECT a.id::text,a.name,'action',COALESCE(md.tags,'{}') FROM actions a
  LEFT JOIN resource_metadata md ON md.kind='action' AND md.id=a.id::text ORDER BY a.name`)

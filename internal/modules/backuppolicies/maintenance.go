@@ -27,6 +27,9 @@ type Maintenance struct {
 	RepositoryID  string `json:"repositoryId"`
 	EnvironmentID string `json:"environmentId"`
 	Action        string `json:"action"`
+	// Mode and Sample say how deeply verify checks (see checkMode).
+	Mode   string `json:"mode,omitempty"`
+	Sample int    `json:"sample,omitempty"`
 }
 
 // Measurement is a repository's last measured size.
@@ -50,6 +53,10 @@ type ActiveJob struct {
 // MaintenanceInput starts maintenance from a server.
 type MaintenanceInput struct {
 	EnvironmentID string `json:"environmentId"`
+	// Mode (metadata, sampled or full) and Sample (percent read when
+	// sampled) apply to integrity checks.
+	Mode   string `json:"mode,omitempty"`
+	Sample int    `json:"sample,omitempty"`
 }
 
 func repositoryResource(id string) string { return "backup-repository:" + id }
@@ -57,7 +64,8 @@ func repositoryResource(id string) string { return "backup-repository:" + id }
 var maintenanceLabels = map[string]string{"measure": "Measure", "verify": "Check integrity of", "sync": "Sync catalog of"}
 
 // PrepareMaintenance prepares maintenance of a repository.
-func (m *Module) PrepareMaintenance(ctx context.Context, repositoryID, environmentID, action string) (jobs.Prepared, error) {
+func (m *Module) PrepareMaintenance(ctx context.Context, in Maintenance) (jobs.Prepared, error) {
+	repositoryID, environmentID, action := in.RepositoryID, in.EnvironmentID, in.Action
 	var name string
 	if m.DB.QueryRow(ctx, `SELECT name FROM backup_repositories WHERE id::text=$1`, repositoryID).Scan(&name) != nil {
 		return jobs.Prepared{}, errors.New("Repository not found")
@@ -74,9 +82,19 @@ func (m *Module) PrepareMaintenance(ctx context.Context, repositoryID, environme
 	if _, err := m.agentServer(ctx, environmentID); err != nil {
 		return jobs.Prepared{}, err
 	}
+	label += " " + name
+	if action == "verify" {
+		var err error
+		if in.Mode, in.Sample, err = checkMode(in.Mode, in.Sample); err != nil {
+			return jobs.Prepared{}, err
+		}
+		label += " (" + modeLabel(in.Mode, in.Sample) + ")"
+	} else {
+		in.Mode, in.Sample = "", 0
+	}
 	// One of each kind of maintenance per repository is queued at a time;
 	// the execution holds the repository while it runs.
-	return jobs.Prepare("backup.maintenance", "backup-maintenance:"+repositoryID+":"+action, label+" "+name, Maintenance{RepositoryID: repositoryID, EnvironmentID: environmentID, Action: action})
+	return jobs.Prepare("backup.maintenance", "backup-maintenance:"+repositoryID+":"+action, label, in)
 }
 
 // startMaintenance queues maintenance from an API request.
@@ -89,7 +107,7 @@ func (m *Module) startMaintenance(action string) http.HandlerFunc {
 		if !platform.Decode(w, r, &in) {
 			return
 		}
-		p, err := m.PrepareMaintenance(r.Context(), r.PathValue("id"), in.EnvironmentID, action)
+		p, err := m.PrepareMaintenance(r.Context(), Maintenance{RepositoryID: r.PathValue("id"), EnvironmentID: in.EnvironmentID, Action: action, Mode: in.Mode, Sample: in.Sample})
 		if err != nil {
 			platform.Error(w, 400, err.Error())
 			return
@@ -146,25 +164,7 @@ func (m *Module) maintain(ctx context.Context, raw json.RawMessage, out io.Write
 		fmt.Fprintf(out, "Synchronizing the catalog of %s from %s.\n", dest.Name, server)
 		return m.syncCatalog(ctx, in.EnvironmentID, []agentprotocol.BackupDestination{dest}, nil, nil, nil, actor, out)
 	case "verify":
-		fmt.Fprintf(out, "Checking the integrity of %s from %s.\n", dest.Name, server)
-		catcher := &resultCatcher{w: out}
-		agentErr := m.Agent(ctx, in.EnvironmentID, "verify", agentprotocol.Backup{Name: "verify", Destinations: []agentprotocol.BackupDestination{dest}}, catcher)
-		catcher.Flush()
-		var res agentprotocol.BackupVerifyResult
-		if catcher.raw == nil || json.Unmarshal(catcher.raw, &res) != nil {
-			if agentErr != nil {
-				return agentErr
-			}
-			return errors.New("The server's agent cannot check repositories; upgrade it")
-		}
-		switch res.Status {
-		case "ok":
-			fmt.Fprintf(out, "%s has no errors (%.0fs).\n", dest.Name, res.Seconds)
-			return nil
-		case "damaged":
-			return errors.New(res.Error + ". Run restic check --read-data on the repository to find the affected data, then restic repair index and restic repair snapshots, and back up again")
-		}
-		return errors.New("Could not check the repository: " + res.Error)
+		return m.verifyRepository(ctx, in, dest, server, out)
 	}
 	return errors.New("Unknown repository maintenance")
 }

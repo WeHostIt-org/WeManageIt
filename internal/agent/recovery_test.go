@@ -138,3 +138,22 @@ func TestBackupRecovery(t *testing.T) {
 		t.Fatalf("verify after damage %+v", verified)
 	}
 }
+
+// TestPacksIn reads the packs restic check reports, and not the hashes it
+// quotes in passing.
+func TestPacksIn(t *testing.T) {
+	output := `check all packs
+pack 12c68ecd25c5083b64c6d6b4fcdadb948a965c57bd9a789c9418b5e865fdbe67 contains 2 errors: [blob 714dca48f6cdaeed7eba073da1927a30f5831dbab628549db0c03834cc6c8e9b: decrypting blob <data/714dca48> from 12c68ecd failed: ciphertext verification failed unexpected pack id 370773c6d0d80feec35e165c86e67e38bb71a0354fa7e3c54da96e9f3c92a89f]
+pack 82164e7a0b7fb30ddf2b9efc2a463f1fb68f3c4430a6effcd10457344057f101: does not exist
+The repository contains damaged pack files.
+restic repair packs 12c68ecd25c5083b64c6d6b4fcdadb948a965c57bd9a789c9418b5e865fdbe67 204e0cc134c5633a4982d504e87515b2f99e4031c2d0e0ae85e85ab37c3d6d88
+restic repair snapshots --forget`
+	got := strings.Join(packsIn(output), " ")
+	want := "12c68ecd25c5083b64c6d6b4fcdadb948a965c57bd9a789c9418b5e865fdbe67 82164e7a0b7fb30ddf2b9efc2a463f1fb68f3c4430a6effcd10457344057f101 204e0cc134c5633a4982d504e87515b2f99e4031c2d0e0ae85e85ab37c3d6d88"
+	if got != want {
+		t.Fatalf("packs %s", got)
+	}
+	if len(packsIn("no errors were found")) != 0 {
+		t.Fatal("packs in a clean check")
+	}
+}

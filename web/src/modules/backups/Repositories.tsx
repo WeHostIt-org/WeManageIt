@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
+  CalendarClock,
   History,
   Pencil,
   PlugZap,
@@ -16,6 +17,14 @@ import Variables, { envOf, rowsOf, type Row } from "./Variables";
 import { size } from "./format";
 import { JobDialog } from "../jobs/Executions";
 
+type CheckSchedule = {
+  schedule: string;
+  timezone: string;
+  mode: string;
+  sample: number;
+  environmentId: string;
+  nextRun?: string | null;
+};
 type QueuedJob = { id: string; label: string; state: string; reason?: string };
 export type Repository = {
   id: string;
@@ -38,6 +47,16 @@ export type Repository = {
   importedBy: string;
   syncedAt: string | null;
   syncError: string;
+  verify: {
+    status: string;
+    mode: string;
+    message: string;
+    packs: string[];
+    server: string;
+    at: string;
+    guidance: string[];
+  } | null;
+  verifySchedule: CheckSchedule | null;
   size: {
     bytes: number;
     uncompressed: number;
@@ -652,6 +671,7 @@ export default function Repositories({
     } | null>(null),
     [notice, setNotice] = useState(""),
     [restoring, setRestoring] = useState<Repository | null>(null),
+    [scheduling, setScheduling] = useState<Repository | null>(null),
     [job, setJob] = useState(""),
     [error, setError] = useState("");
   const servers = agentServers(environments);
@@ -823,6 +843,7 @@ export default function Repositories({
                     ) : (
                       r.enabled && <small className="muted">Not tested</small>
                     )}
+                    <VerifyResult repository={r} />
                   </td>
                   <td>
                     <div className="button-row">
@@ -858,6 +879,15 @@ export default function Repositories({
                         }
                       >
                         <ShieldCheck size={16} />
+                      </button>
+                      <button
+                        className="icon-button"
+                        aria-label={"Check schedule of " + r.name}
+                        title="Check the integrity on a schedule"
+                        disabled={servers.length === 0}
+                        onClick={() => setScheduling(r)}
+                      >
+                        <CalendarClock size={16} />
                       </button>
                       <button
                         className="icon-button"
@@ -931,6 +961,17 @@ export default function Repositories({
           onQueued={(id) => {
             setMeasuring(null);
             setJob(id);
+            void load();
+          }}
+        />
+      )}
+      {scheduling && (
+        <CheckScheduleDialog
+          repository={scheduling}
+          servers={servers}
+          onClose={() => setScheduling(null)}
+          onSaved={() => {
+            setScheduling(null);
             void load();
           }}
         />
@@ -1185,6 +1226,8 @@ function MeasureDialog({
   onQueued: (job: string) => void;
 }) {
   const [server, setServer] = useState(servers[0]?.id ?? ""),
+    [mode, setMode] = useState("metadata"),
+    [sample, setSample] = useState(10),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   async function run() {
@@ -1193,7 +1236,9 @@ function MeasureDialog({
       const j = await api<{ id: string }>(
         `/backup-repositories/${repository.id}/${action}`,
         "POST",
-        { environmentId: server },
+        action === "verify"
+          ? { environmentId: server, mode, sample }
+          : { environmentId: server },
       );
       onQueued(j.id);
     } catch (e) {
@@ -1220,6 +1265,14 @@ function MeasureDialog({
           ))}
         </select>
       </Field>
+      {action === "verify" && (
+        <CheckMode
+          mode={mode}
+          sample={sample}
+          onMode={setMode}
+          onSample={setSample}
+        />
+      )}
       <div className="form-actions">
         <button onClick={onClose}>Cancel</button>
         <button className="primary" disabled={busy || !server} onClick={run}>
@@ -1438,5 +1491,205 @@ function QueueSettings() {
       )}
       {notice && <small role="status">{notice}</small>}
     </form>
+  );
+}
+
+// CheckMode chooses how deeply an integrity check reads the repository.
+function CheckMode({
+  mode,
+  sample,
+  onMode,
+  onSample,
+}: {
+  mode: string;
+  sample: number;
+  onMode: (m: string) => void;
+  onSample: (n: number) => void;
+}) {
+  return (
+    <>
+      <Field
+        label="Check"
+        hint="Reading data finds damaged files the structure check cannot, and takes longer: it downloads what it reads."
+      >
+        <select value={mode} onChange={(e) => onMode(e.target.value)}>
+          <option value="metadata">Structure and metadata only</option>
+          <option value="sampled">Also read a sample of the data</option>
+          <option value="full">Also read all of the data</option>
+        </select>
+      </Field>
+      {mode === "sampled" && (
+        <Field label="Sample (%)">
+          <input
+            type="number"
+            min={1}
+            max={100}
+            value={sample}
+            onChange={(e) => onSample(Number(e.target.value))}
+          />
+        </Field>
+      )}
+    </>
+  );
+}
+
+// VerifyResult shows a repository's last integrity check and its check
+// schedule; a damaged repository's packs and repair steps open below it.
+function VerifyResult({ repository: r }: { repository: Repository }) {
+  const v = r.verify;
+  return (
+    <>
+      {v &&
+        (v.status === "ok" ? (
+          <small>
+            <Badge tone="good">Intact</Badge> {v.mode} checked{" "}
+            {new Date(v.at).toLocaleString()}
+          </small>
+        ) : (
+          <details className="verify-result">
+            <summary>
+              <Badge tone={v.status === "damaged" ? "bad" : "warn"}>
+                {v.status === "damaged" ? "Damaged" : "Check failed"}
+              </Badge>{" "}
+              <small>
+                {v.mode} checked {new Date(v.at).toLocaleString()} from{" "}
+                {v.server}
+              </small>
+            </summary>
+            {v.message && <p>{v.message}</p>}
+            {v.packs.length > 0 && (
+              <p>
+                Affected packs:{" "}
+                <span className="mono">{v.packs.join(", ")}</span>
+              </p>
+            )}
+            <ol aria-label={"Repair steps for " + r.name}>
+              {v.guidance.map((g) => (
+                <li key={g}>{g}</li>
+              ))}
+            </ol>
+          </details>
+        ))}
+      {r.verifySchedule && (
+        <small>
+          Checked on schedule{" "}
+          <span className="mono">{r.verifySchedule.schedule}</span>
+          {r.verifySchedule.nextRun &&
+            ", next " + new Date(r.verifySchedule.nextRun).toLocaleString()}
+        </small>
+      )}
+    </>
+  );
+}
+
+// CheckScheduleDialog sets when a repository's integrity is checked, how
+// deeply and from which server; it runs as a managed Procedure and Schedule.
+function CheckScheduleDialog({
+  repository,
+  servers,
+  onClose,
+  onSaved,
+}: {
+  repository: Repository;
+  servers: Environment[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const current = repository.verifySchedule;
+  const [schedule, setSchedule] = useState(current?.schedule ?? "0 4 * * 0"),
+    [timezone, setTimezone] = useState(
+      current?.timezone ??
+        Intl.DateTimeFormat().resolvedOptions().timeZone ??
+        "UTC",
+    ),
+    [mode, setMode] = useState(current?.mode ?? "sampled"),
+    [sample, setSample] = useState(current?.sample || 10),
+    [server, setServer] = useState(
+      current?.environmentId || servers[0]?.id || "",
+    ),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function save(off: boolean) {
+    setBusy(true);
+    try {
+      await api(
+        `/backup-repositories/${repository.id}/verify-schedule`,
+        "PUT",
+        off
+          ? { schedule: "" }
+          : { schedule, timezone, mode, sample, environmentId: server },
+      );
+      onSaved();
+    } catch (e) {
+      setError(message(e));
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={"Check schedule of " + repository.name} onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save(false);
+        }}
+      >
+        <ErrorBox error={error} />
+        <p className="muted">
+          Checks the repository's integrity on a schedule of its own, separate
+          from the policies that save to it. It runs as the Procedure
+          "Repository check: {repository.name}" and its Schedule.
+        </p>
+        <Field
+          label="Cron schedule"
+          hint="Five fields: minute hour day month weekday, such as 0 4 * * 0 for Sundays at 04:00."
+        >
+          <input
+            className="mono"
+            value={schedule}
+            onChange={(e) => setSchedule(e.target.value)}
+            required
+          />
+        </Field>
+        <Field label="Timezone">
+          <input
+            value={timezone}
+            onChange={(e) => setTimezone(e.target.value)}
+          />
+        </Field>
+        <CheckMode
+          mode={mode}
+          sample={sample}
+          onMode={setMode}
+          onSample={setSample}
+        />
+        <Field label="From">
+          <select value={server} onChange={(e) => setServer(e.target.value)}>
+            {servers.map((sv) => (
+              <option key={sv.id} value={sv.id}>
+                {sv.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          {current && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void save(true)}
+            >
+              Turn off
+            </button>
+          )}
+          <button className="primary" type="submit" disabled={busy || !server}>
+            <CalendarClock size={16} />
+            Save schedule
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }

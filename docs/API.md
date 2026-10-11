@@ -130,7 +130,7 @@ Findings also filter by `priority`, `workflow`, `owner` (an ID, `me` or `none`) 
 
 ## Backup policies
 
-Administrator routes. `/api/backup-repositories` lists, creates, updates (current version; empty password and variable values keep the saved ones) and deletes restic repositories; secrets are never returned. `/api/backup-policies` lists, creates, reads (with the last 50 runs), updates and deletes policies. `POST /api/backup-policies/preview` asks the server which sources it can back up now, and `POST …/{id}/run` queues a `backup.run` execution (202 Job). Procedures use the `backup.run` step with backup-policy targets. See [BACKUP-POLICIES.md](BACKUP-POLICIES.md).
+Administrator routes. `/api/backup-repositories` lists, creates, updates (current version; empty password and variable values keep the saved ones) and deletes restic repositories; secrets are never returned. `/api/backup-policies` lists, creates, reads (with the last 50 runs), updates and deletes policies. `POST /api/backup-policies/preview` asks the server which sources it can back up now, and `POST …/{id}/run` queues a `backup.run` execution (202 Job). Procedures use the `backup.run` step with backup-policy targets, and `backup.verify` with backup-repository targets. See [BACKUP-POLICIES.md](BACKUP-POLICIES.md).
 
 ## Alerts
 

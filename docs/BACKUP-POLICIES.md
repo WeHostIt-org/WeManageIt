@@ -184,7 +184,17 @@ Backups, retention, integrity checks, measurements and restores that use the sam
 
 ### Integrity checks
 
-**Check integrity** (the shield on each repository) runs `restic check` from a server you choose: it checks the repository's structure, index and snapshots, without reading every file's data. It runs as repository maintenance, so its output is in Executions. When restic finds errors the execution fails with what to do: `restic check --read-data` to find the affected data, then `restic repair index` and `restic repair snapshots`, and a new backup.
+**Check integrity** (the shield on each repository) runs `restic check` from a server you choose, as repository maintenance with its output in Executions. Choose how deeply:
+
+| Check | Reads | Finds |
+|---|---|---|
+| Structure and metadata only | The index and snapshots | Missing packs, broken trees and index errors |
+| Also read a sample of the data | That, and a percentage of the data (`--read-data-subset`) | Also damaged data in the part it reads; different checks read different parts |
+| Also read all of the data | That, and every pack (`--read-data`) | Any damaged data. It downloads the whole repository |
+
+The repository shows its last check: *Intact*, or *Damaged* or *Check failed* with restic's message, the packs restic named, and the repair steps. The steps are to read restic's troubleshooting guide, `restic repair packs <packs>` for damaged packs, `restic repair index`, `restic repair snapshots --forget`, then a backup and a full check. The failed execution lists them too. WeManageIt does not repair repositories itself.
+
+**Check schedule** (the calendar on each repository) checks it on a schedule of its own, independent of the policies that save to it: a cron expression and timezone, the check depth and the server to check from. It runs as a managed Procedure, *Repository check: <name>*, with a Schedule, like a policy's schedule; turning it off removes them, and so does deleting the repository. Procedures can also check repositories with the *Check a backup repository's integrity* step (`backup.verify`), which uses the repository's schedule settings, or a metadata check from the server of a policy using it.
 
 ### Testing and disabling
 
