@@ -514,7 +514,7 @@ impl Client {
 
     /// Read image update status.
     ///
-    /// Settings of the scheduled check (the notification address is never returned), the latest result for every image containers use, automatic update policies and the last 50 events. state is current, available, local or error; outdated lists containers still running the old digest.
+    /// Each image has pinning: digest, version, floating (a tag that moves: latest, a major or minor version, a channel or codename) or untagged, with the risk and the reference pinned to the registry digest; risky counts flagged images. Settings of the scheduled check (the notification address is never returned), the latest result for every image containers use, automatic update policies and the last 50 events. state is current, available, local or error; outdated lists containers still running the old digest.
     ///
     /// `GET /api/image-updates` · requires any role.
     pub async fn read_image_update_status(&self, query: &[(&str, &str)]) -> Result<Value> {

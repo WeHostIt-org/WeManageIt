@@ -16,6 +16,19 @@ A check looks at every Docker environment, or one when started from a Procedure 
 
 Containers run by image ID or pinned to a digest (`image@sha256:…`) are skipped, because there is nothing to follow. At most 100 references are checked per environment and run. Kubernetes clusters are not checked.
 
+## Floating and untagged references
+
+Comparing digests tells you that a tag moved; it does not tell you that the reference was risky to begin with. Each image is also classified by how firmly its reference names what runs:
+
+| Reference | Such as | Flagged |
+|---|---|---|
+| Pinned to a digest | `nginx@sha256:…`, `nginx:1.27@sha256:…` | No |
+| A specific version | `redis:7.2.4`, `traefik:v3.0.4`, `app:2024.06.1`, `ubuntu:noble-20240605`, `sha-1a2b3c4` | No |
+| A floating tag | `latest`, `stable`, `main`, a major version (`postgres:16`, `postgres:16-alpine`), a minor version (`node:20.11`), a codename (`debian:bookworm`) | Yes: it moves to new releases |
+| No tag | `nginx` | Yes: it means latest |
+
+Flagged images show **Floating tag** or **No tag** with why, and, when the registry digest is known, the reference pinned to it (such as `nginx:latest@sha256:…`). Paste it into the stack or container to run exactly that image until you choose to update. The page also counts flagged images. A flagged image can still be current; the flag says a redeploy could run a different release than the one checked.
+
 ## Schedule and notifications
 
 The scheduled check is **on by default**, every 6 hours, for every Docker environment. Change the frequency (15 minutes to a week) or turn it off under **Image updates → Schedule and notifications**.

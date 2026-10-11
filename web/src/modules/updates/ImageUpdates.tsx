@@ -23,6 +23,11 @@ type Status = {
   targets: Target[];
   checkedAt: string;
   availableSince: string | null;
+  pinning: {
+    kind: "digest" | "version" | "floating" | "untagged";
+    risk?: string;
+    pinned?: string;
+  };
 };
 type Policy = {
   id: string;
@@ -54,6 +59,7 @@ type Overview = {
     version: number;
   };
   images: Status[];
+  risky: number;
   policies: Policy[];
   events: Event[];
 };
@@ -264,6 +270,14 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
               </small>
             </div>
           </section>
+          {data.risky > 0 && (
+            <p className="notice" role="note" aria-label="Floating tags">
+              {data.risky} {data.risky === 1 ? "image is" : "images are"}{" "}
+              referenced by a tag that moves, or by no tag. A redeploy can then
+              run a different release than the one checked here. Pin them to a
+              version, or to the digest shown.
+            </p>
+          )}
           {data.images.length === 0 ? (
             <Empty title="Nothing checked yet">
               The scheduled check compares the images your containers run with
@@ -284,11 +298,29 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                   {data.images.map((s) => (
                     <tr key={s.environmentId + s.image}>
                       <td>
-                        <strong className="mono">{s.image}</strong>
+                        <strong className="mono">{s.image}</strong>{" "}
+                        {s.pinning.risk && (
+                          <span title={s.pinning.risk}>
+                            <Badge tone="warn">
+                              {s.pinning.kind === "untagged"
+                                ? "No tag"
+                                : "Floating tag"}
+                            </Badge>
+                          </span>
+                        )}
                         <small>
                           {s.environment} · checked{" "}
                           {new Date(s.checkedAt).toLocaleString()}
                         </small>
+                        {s.pinning.risk && <small>{s.pinning.risk}.</small>}
+                        {s.pinning.risk && s.pinning.pinned && (
+                          <small
+                            className="mono"
+                            title="Pinned to the digest last seen"
+                          >
+                            Pin: {s.pinning.pinned}
+                          </small>
+                        )}
                       </td>
                       <td>
                         <Badge tone={tones[s.state]}>{labels[s.state]}</Badge>

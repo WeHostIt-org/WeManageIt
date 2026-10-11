@@ -1612,6 +1612,75 @@ try {
     page.getByRole("table", { name: "Proxmox nodes" }),
   ).toContainText("12% of 16");
 
+  // Floating and untagged image references are flagged with their updates.
+  const remote = "sha256:" + "ab".repeat(32);
+  await page.route(/\/api\/image-updates$/, (route) =>
+    json(route, {
+      settings: {
+        enabled: true,
+        intervalMinutes: 360,
+        notify: false,
+        nextRun: new Date().toISOString(),
+        lastRun: null,
+        version: 1,
+      },
+      images: [
+        {
+          environmentId: storage.id,
+          environment: "storage-01",
+          image: "nginx:latest",
+          state: "available",
+          remoteDigest: remote,
+          message: "",
+          containers: ["web"],
+          outdated: ["web"],
+          targets: [],
+          checkedAt: new Date().toISOString(),
+          availableSince: null,
+          pinning: {
+            kind: "floating",
+            risk: "The tag latest moves to new releases without notice",
+            pinned: "nginx:latest@" + remote,
+          },
+        },
+        {
+          environmentId: storage.id,
+          environment: "storage-01",
+          image: "redis:7.2.4",
+          state: "current",
+          remoteDigest: remote,
+          message: "",
+          containers: ["cache"],
+          outdated: [],
+          targets: [],
+          checkedAt: new Date().toISOString(),
+          availableSince: null,
+          pinning: { kind: "version" },
+        },
+      ],
+      risky: 1,
+      policies: [],
+      events: [],
+    }),
+  );
+  await page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("button", { name: "Image updates", exact: true })
+    .click();
+  await expect(page.getByRole("note", { name: "Floating tags" })).toContainText(
+    "1 image is referenced by a tag that moves",
+  );
+  const imageRows = page.getByRole("table", { name: "Images" });
+  await expect(
+    imageRows.getByRole("row", { name: /nginx:latest/ }),
+  ).toContainText("Floating tag");
+  await expect(
+    imageRows.getByRole("row", { name: /nginx:latest/ }),
+  ).toContainText("Pin: nginx:latest@" + remote);
+  await expect(
+    imageRows.getByRole("row", { name: /redis:7.2.4/ }),
+  ).not.toContainText("Floating tag");
+
   // The workspace status counts backups needing attention, and opens Backups.
   await page.route(/\/api\/summary$/, async (route) => {
     const response = await route.fetch();
@@ -1649,7 +1718,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, snapshot catalog, overview with drill-downs, workspace status card, host uptime, restart and package updates, Proxmox discovery, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, snapshot catalog, overview with drill-downs, workspace status card, host uptime, restart and package updates, Proxmox discovery, floating image tags, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

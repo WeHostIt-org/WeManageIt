@@ -210,7 +210,9 @@ func TestImageUpdates(t *testing.T) {
 			Image, State, RemoteDigest string
 			Containers, Outdated       []string
 			Targets                    []struct{ Kind, ID, Name string }
+			Pinning                    struct{ Kind, Risk, Pinned string }
 		}
+		Risky    int
 		Policies []struct{ ID, Kind, TargetName string }
 		Events   []struct{ Kind, Target, Outcome, Message, JobID string }
 	}
@@ -257,6 +259,19 @@ func TestImageUpdates(t *testing.T) {
 	}
 	if states["team/web:1"] != "available:web" || states["team/api:1"] != "current:" || states["team/db:1"] != "available:shop-db-1,shop-cache-1" || states["local-build:dev"] != "local:" || len(states) != 4 {
 		t.Fatalf("states %v", states)
+	}
+	// Major-only and channel tags float: each is flagged, with the
+	// reference pinned to the registry digest when there is one.
+	for _, img := range overview.Images {
+		if img.Pinning.Kind != "floating" || img.Pinning.Risk == "" {
+			t.Fatalf("pinning of %s: %+v", img.Image, img.Pinning)
+		}
+		if img.RemoteDigest != "" && img.Pinning.Pinned != img.Image+"@"+img.RemoteDigest {
+			t.Fatalf("pinned %s: %+v", img.Image, img.Pinning)
+		}
+	}
+	if overview.Risky != 4 {
+		t.Fatalf("risky %d", overview.Risky)
 	}
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 		mu.Lock()

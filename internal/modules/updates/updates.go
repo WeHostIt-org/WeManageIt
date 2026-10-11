@@ -73,6 +73,9 @@ type Status struct {
 	Targets        []Target   `json:"targets"`
 	CheckedAt      time.Time  `json:"checkedAt"`
 	AvailableSince *time.Time `json:"availableSince"`
+	// Pinning says how firmly the reference names what runs, and why a
+	// floating or untagged one is risky.
+	Pinning Pinning `json:"pinning"`
 }
 
 // Target is a container (ID is its name) or a saved stack (ID is the stack's).
@@ -113,6 +116,8 @@ type Event struct {
 type Overview struct {
 	Settings Settings `json:"settings"`
 	Images   []Status `json:"images"`
+	// Risky counts images referenced by a floating tag or no tag.
+	Risky    int      `json:"risky"`
 	Policies []Policy `json:"policies"`
 	Events   []Event  `json:"events"`
 }
@@ -240,6 +245,10 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 			var s Status
 			if err = rows.Scan(&s.EnvironmentID, &s.Environment, &s.Image, &s.State, &s.RemoteDigest, &s.Message, &s.Containers, &s.Outdated, &s.Targets, &s.CheckedAt, &s.AvailableSince); err != nil {
 				break
+			}
+			s.Pinning = Pin(s.Image, s.RemoteDigest)
+			if s.Pinning.Risk != "" {
+				out.Risky++
 			}
 			out.Images = append(out.Images, s)
 		}
