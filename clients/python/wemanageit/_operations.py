@@ -2924,7 +2924,7 @@ class Operations:
     def add_backup_repository(self, body: Any) -> Any:
         """Add a backup repository.
 
-        url is a restic repository: an absolute path on the policy's server, or s3:, sftp:, rest:, rclone:, b2:, azure:, gs: or swift: followed by its address. password encrypts the repository and is required; restic needs it to restore. env holds backend credentials such as AWS_ACCESS_KEY_ID, given only to restic. A repository that does not exist yet is created by the first backup.
+        kind is local (config.path), s3 (config provider aws, minio, b2, r2 or other, endpoint, bucket, prefix and region, with AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in env) or restic (url as restic takes it: an absolute path on the policy's server, or s3:, sftp:, rest:, rclone:, b2:, azure:, gs: or swift: followed by its address). password encrypts the repository and is required; restic needs it to restore. env holds backend credentials such as AWS_ACCESS_KEY_ID, given only to restic. A repository that does not exist yet is created by the first backup.
 
         ``POST /api/backup-repositories`` · requires administrator.
         Body schema: ``BackupRepositoryInput`` in the OpenAPI contract.

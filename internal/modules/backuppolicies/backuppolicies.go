@@ -33,14 +33,18 @@ type Module struct {
 // Repository is a restic repository policies save to. Its password and
 // backend variables are write-only.
 type Repository struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	URL         string    `json:"url"`
-	HasPassword bool      `json:"hasPassword"`
-	EnvKeys     []string  `json:"envKeys"`
-	Policies    int       `json:"policies"`
-	Version     int       `json:"version"`
-	CreatedAt   time.Time `json:"createdAt"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Kind is restic (URL as restic takes it), local, or s3; Config holds
+	// the kind's fields, and URL the repository Core derives from them.
+	Kind        string         `json:"kind"`
+	Config      map[string]any `json:"config"`
+	URL         string         `json:"url"`
+	HasPassword bool           `json:"hasPassword"`
+	EnvKeys     []string       `json:"envKeys"`
+	Policies    int            `json:"policies"`
+	Version     int            `json:"version"`
+	CreatedAt   time.Time      `json:"createdAt"`
 }
 
 // RepositoryInput creates or changes a repository. On a change, an empty
@@ -48,6 +52,8 @@ type Repository struct {
 // keeps its saved value; variables left out are removed.
 type RepositoryInput struct {
 	Name     string            `json:"name"`
+	Kind     string            `json:"kind"`
+	Config   map[string]any    `json:"config"`
 	URL      string            `json:"url"`
 	Password string            `json:"password"`
 	Env      map[string]string `json:"env"`
@@ -177,6 +183,10 @@ CREATE TABLE backup_runs(id uuid PRIMARY KEY,policy_id uuid NOT NULL REFERENCES 
  volumes jsonb,added jsonb NOT NULL DEFAULT '[]',removed jsonb NOT NULL DEFAULT '[]');
 CREATE INDEX backup_runs_policy ON backup_runs(policy_id,started_at DESC);`
 
+// schemaKinds (version 2) describes repositories by kind and fields.
+const schemaKinds = `ALTER TABLE backup_repositories ADD COLUMN kind text NOT NULL DEFAULT 'restic',ADD COLUMN config jsonb NOT NULL DEFAULT '{}';
+INSERT INTO module_migrations VALUES('backuppolicies',2);`
+
 // New applies the module's schema. Procedures and schedules must exist first.
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module) (*Module, error) {
 	tx, err := db.Begin(ctx)
@@ -194,6 +204,19 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if !applied {
 		if _, err = tx.Exec(ctx, schema+`INSERT INTO module_migrations VALUES('backuppolicies',1);`); err != nil {
 			return nil, err
+		}
+	}
+	for _, step := range []struct {
+		version int
+		sql     string
+	}{{2, schemaKinds}} {
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='backuppolicies' AND version=$1)`, step.version).Scan(&applied); err != nil {
+			return nil, err
+		}
+		if !applied {
+			if _, err = tx.Exec(ctx, step.sql); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return &Module{DB: db, Vault: vault, Jobs: queue}, tx.Commit(ctx)

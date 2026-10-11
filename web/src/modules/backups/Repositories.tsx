@@ -7,12 +7,89 @@ import Variables, { envOf, rowsOf, type Row } from "./Variables";
 export type Repository = {
   id: string;
   name: string;
+  kind: string;
+  config: Record<string, string>;
   url: string;
   hasPassword: boolean;
   envKeys: string[];
   policies: number;
   version: number;
   createdAt: string;
+};
+
+// A repository kind's fields; credentials are write-only variables.
+type KindField = {
+  key: string;
+  label: string;
+  hint?: string;
+  placeholder?: string;
+  required?: boolean;
+  options?: [string, string][];
+};
+type Kind = {
+  label: string;
+  fields: KindField[];
+  credentials: [string, string][];
+};
+export const repositoryKinds: Record<string, Kind> = {
+  local: {
+    label: "Directory on the server",
+    fields: [
+      {
+        key: "path",
+        label: "Directory",
+        hint: "An absolute path on the policy's server, mounted into the agent's container.",
+        placeholder: "/srv/backups/restic",
+        required: true,
+      },
+    ],
+    credentials: [],
+  },
+  s3: {
+    label: "S3-compatible storage",
+    fields: [
+      {
+        key: "provider",
+        label: "Service",
+        required: true,
+        options: [
+          ["aws", "Amazon S3"],
+          ["minio", "MinIO"],
+          ["b2", "Backblaze B2"],
+          ["r2", "Cloudflare R2"],
+          ["other", "Another S3-compatible service"],
+        ],
+      },
+      {
+        key: "endpoint",
+        label: "Endpoint",
+        hint: "Not needed for Amazon S3. Such as https://s3.us-west-004.backblazeb2.com or https://<account>.r2.cloudflarestorage.com.",
+        placeholder: "https://minio.example.org:9000",
+      },
+      { key: "bucket", label: "Bucket", required: true },
+      {
+        key: "prefix",
+        label: "Prefix",
+        hint: "A folder in the bucket, so several repositories share it.",
+        placeholder: "servers/storage-01",
+      },
+      {
+        key: "region",
+        label: "Region",
+        hint: "Such as eu-west-1; R2 uses auto.",
+        placeholder: "us-east-1",
+      },
+    ],
+    credentials: [
+      ["AWS_ACCESS_KEY_ID", "Access key ID"],
+      ["AWS_SECRET_ACCESS_KEY", "Secret access key"],
+    ],
+  },
+  restic: {
+    label: "Other restic repository",
+    fields: [],
+    credentials: [],
+  },
 };
 
 function Editor({
@@ -25,9 +102,23 @@ function Editor({
   onSaved: () => void;
 }) {
   const [name, setName] = useState(repository?.name ?? ""),
+    [kind, setKind] = useState(repository?.kind ?? "s3"),
+    [config, setConfig] = useState<Record<string, string>>(
+      repository?.config ?? { provider: "aws" },
+    ),
     [url, setUrl] = useState(repository?.url ?? ""),
     [password, setPassword] = useState(""),
-    [rows, setRows] = useState<Row[]>(rowsOf(repository?.envKeys ?? [])),
+    [secrets, setSecrets] = useState<Record<string, string>>({}),
+    [rows, setRows] = useState<Row[]>(
+      rowsOf(
+        (repository?.envKeys ?? []).filter(
+          (k) =>
+            !(repositoryKinds[repository?.kind ?? ""]?.credentials ?? []).some(
+              ([c]) => c === k,
+            ),
+        ),
+      ),
+    ),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   async function save(e: FormEvent) {
@@ -36,9 +127,11 @@ function Editor({
     try {
       const body = {
         name,
-        url,
+        kind,
+        config: kind === "restic" ? {} : config,
+        url: kind === "restic" ? url : "",
         password,
-        env: envOf(rows),
+        env: { ...envOf(rows), ...secrets },
         version: repository?.version ?? 0,
       };
       if (repository)
@@ -66,18 +159,79 @@ function Editor({
             required
           />
         </Field>
-        <Field
-          label="Repository"
-          hint="Where restic keeps the backups: an absolute path on the policy's server (mounted into the agent's container), or s3:, sftp:, rest:, rclone:, b2:, azure:, gs: or swift: followed by its address. It is created by the first backup."
-        >
-          <input
-            className="mono"
-            value={url}
-            placeholder="s3:https://s3.amazonaws.com/bucket/server-01"
-            onChange={(e) => setUrl(e.target.value)}
-            required
-          />
+        <Field label="Kind">
+          <select value={kind} onChange={(e) => setKind(e.target.value)}>
+            {Object.entries(repositoryKinds).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v.label}
+              </option>
+            ))}
+          </select>
         </Field>
+        {kind === "restic" && (
+          <Field
+            label="Repository"
+            hint="Where restic keeps the backups: an absolute path on the policy's server (mounted into the agent's container), or s3:, sftp:, rest:, rclone:, b2:, azure:, gs: or swift: followed by its address. It is created by the first backup."
+          >
+            <input
+              className="mono"
+              value={url}
+              placeholder="s3:https://s3.amazonaws.com/bucket/server-01"
+              onChange={(e) => setUrl(e.target.value)}
+              required
+            />
+          </Field>
+        )}
+        {kind !== "restic" && (
+          <div className="form-grid">
+            {repositoryKinds[kind].fields.map((field) => (
+              <Field key={field.key} label={field.label} hint={field.hint}>
+                {field.options ? (
+                  <select
+                    value={config[field.key] ?? ""}
+                    onChange={(e) =>
+                      setConfig({ ...config, [field.key]: e.target.value })
+                    }
+                  >
+                    {field.options.map(([v, label]) => (
+                      <option key={v} value={v}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    className="mono"
+                    value={config[field.key] ?? ""}
+                    placeholder={field.placeholder}
+                    required={field.required}
+                    onChange={(e) =>
+                      setConfig({ ...config, [field.key]: e.target.value })
+                    }
+                  />
+                )}
+              </Field>
+            ))}
+            {repositoryKinds[kind].credentials.map(([key, label]) => (
+              <Field key={key} label={label}>
+                <input
+                  type="password"
+                  autoComplete="off"
+                  value={secrets[key] ?? ""}
+                  placeholder={
+                    repository?.envKeys.includes(key)
+                      ? "Saved · leave empty to keep"
+                      : ""
+                  }
+                  required={!repository?.envKeys.includes(key)}
+                  onChange={(e) =>
+                    setSecrets({ ...secrets, [key]: e.target.value })
+                  }
+                />
+              </Field>
+            ))}
+          </div>
+        )}
         <Field
           label="Password"
           hint="restic encrypts the repository with it on the server. Keep a copy elsewhere: restoring needs it, also without WeManageIt."
@@ -94,7 +248,7 @@ function Editor({
           />
         </Field>
         <Variables
-          label="Backend credentials"
+          label={kind === "restic" ? "Backend credentials" : "More variables"}
           hint="Environment variables only restic receives, such as AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, B2_ACCOUNT_ID or RESTIC_REST_PASSWORD."
           rows={rows}
           onChange={setRows}
@@ -165,7 +319,10 @@ export default function Repositories() {
                   <td>
                     <strong>{r.name}</strong>
                   </td>
-                  <td className="mono">{r.url}</td>
+                  <td>
+                    <span className="mono">{r.url}</span>
+                    <small>{repositoryKinds[r.kind]?.label ?? r.kind}</small>
+                  </td>
                   <td>{r.policies}</td>
                   <td>
                     <Badge tone={r.hasPassword ? "good" : "warn"}>

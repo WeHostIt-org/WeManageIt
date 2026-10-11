@@ -198,9 +198,14 @@ try {
     }),
   );
   await page.reload();
+  await page.getByRole("button", { name: /Workspace area:/ }).click();
   await page
-    .getByRole("navigation", { name: "Administration", exact: true })
-    .getByRole("button", { name: "Backups" })
+    .getByRole("navigation", { name: "Workspace areas" })
+    .getByRole("button", { name: /^Backup & recovery/ })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("button", { name: "Backups", exact: true })
     .click();
 
   // Without a repository, the policy tab sends you to add one.
@@ -216,6 +221,9 @@ try {
   await page.getByRole("button", { name: "Add repository" }).click();
   let dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name").fill("primary");
+  await dialog
+    .getByLabel("Kind")
+    .selectOption({ label: "Other restic repository" });
   await dialog.getByLabel("Repository", { exact: true }).fill("/srv/backups");
   await dialog.getByLabel("Password").fill("repository-password");
   await dialog.getByRole("button", { name: "Add variable" }).click();
@@ -241,6 +249,42 @@ try {
   assert.equal(repo.hasPassword, true);
   assert.deepEqual(repo.envKeys, ["AWS_ACCESS_KEY_ID"]);
   assert.equal(repo.version, 2);
+
+  // S3-compatible storage by its fields, with write-only keys.
+  await page.getByRole("button", { name: "Add repository" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("s3-archive");
+  await expect(dialog.getByLabel("Kind")).toHaveValue("s3");
+  await dialog.getByLabel("Service").selectOption({ label: "Cloudflare R2" });
+  await dialog
+    .getByLabel("Endpoint")
+    .fill("https://acct.r2.cloudflarestorage.com");
+  await dialog.getByLabel("Bucket").fill("company-backups");
+  await dialog.getByLabel("Prefix").fill("storage-01");
+  await dialog.getByLabel("Access key ID").fill("r2-key-id");
+  await dialog.getByLabel("Secret access key").fill("r2-secret");
+  await dialog.getByLabel("Password").fill("archive-password");
+  await dialog.getByRole("button", { name: "Save repository" }).click();
+  await expect(repositories).toContainText(
+    "s3:https://acct.r2.cloudflarestorage.com/company-backups/storage-01",
+  );
+  await expect(repositories).toContainText("S3-compatible storage");
+  const archive = (await request("/backup-repositories")).body.find(
+    (r) => r.name === "s3-archive",
+  );
+  assert.equal(archive.kind, "s3");
+  assert.deepEqual(archive.envKeys, [
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+  ]);
+  await page.getByRole("button", { name: "Edit s3-archive" }).click();
+  dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Bucket")).toHaveValue("company-backups");
+  await expect(dialog.getByLabel("Secret access key")).toHaveAttribute(
+    "placeholder",
+    "Saved · leave empty to keep",
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
 
   // A policy with paths, every volume and a database dump.
   await page.getByRole("tab", { name: "Server backups" }).click();

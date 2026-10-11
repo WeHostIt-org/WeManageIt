@@ -49,11 +49,20 @@ restic keeps its cache in `/var/lib/wemanageit-agent/restic-cache`.
 
 A repository is where restic stores snapshots. Several policies can share one; each snapshot records the policy, source and server.
 
+Choose its **kind** and fill in its fields; WeManageIt builds the restic repository from them:
+
+| Kind | Fields | Credentials |
+|---|---|---|
+| Directory on the server | An absolute directory on the policy's server | — |
+| S3-compatible storage | Service (Amazon S3, MinIO, Backblaze B2, Cloudflare R2 or another), endpoint (not needed for Amazon S3), bucket, prefix (a folder in the bucket, so several repositories can share it) and region (R2 uses `auto`) | Access key ID and secret access key |
+| Other restic repository | A restic repository string: an absolute path, or `s3:`, `sftp:`, `rest:`, `rclone:`, `b2:`, `azure:`, `gs:` or `swift:` followed by its address. See [restic's documentation](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html). | Environment variables, as below |
+
+For example, MinIO at `https://minio.example.org:9000`, bucket `backups` and prefix `storage-01` becomes `s3:https://minio.example.org:9000/backups/storage-01`, and Amazon S3's bucket `company-backups` becomes `s3:s3.amazonaws.com/company-backups`. The region is given to restic as `AWS_DEFAULT_REGION`.
+
 | Field | |
 |---|---|
-| Repository | An absolute path on the policy's server, or a restic backend: `s3:`, `sftp:`, `rest:`, `rclone:`, `b2:`, `azure:`, `gs:` or `swift:` followed by its address. See [restic's documentation](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html). |
 | Password | Encrypts the repository. **Keep a copy outside WeManageIt**; without it nothing can be restored. |
-| Backend credentials | Environment variables given only to restic, such as `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`, `B2_ACCOUNT_ID`/`B2_ACCOUNT_KEY` or `RESTIC_REST_USERNAME`/`RESTIC_REST_PASSWORD`. |
+| Credentials and variables | Environment variables given only to restic, such as `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`, `B2_ACCOUNT_ID`/`B2_ACCOUNT_KEY` or `RESTIC_REST_USERNAME`/`RESTIC_REST_PASSWORD`. A kind's credential fields are stored the same way. |
 
 The password and credentials are encrypted in Core and never shown again:
 

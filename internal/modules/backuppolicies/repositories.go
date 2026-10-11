@@ -93,7 +93,7 @@ func (m *Module) listRepositories(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT b.id,b.name,b.url,b.password<>'',b.env,b.version,b.created_at,
+	rows, err := m.DB.Query(r.Context(), `SELECT b.id,b.name,b.kind,b.config,b.url,b.password<>'',b.env,b.version,b.created_at,
  (SELECT count(*) FROM backup_policy_repositories p WHERE p.repository_id=b.id) FROM backup_repositories b ORDER BY b.name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load repositories")
@@ -104,7 +104,7 @@ func (m *Module) listRepositories(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var repo Repository
 		var env string
-		if err = rows.Scan(&repo.ID, &repo.Name, &repo.URL, &repo.HasPassword, &env, &repo.Version, &repo.CreatedAt, &repo.Policies); err != nil {
+		if err = rows.Scan(&repo.ID, &repo.Name, &repo.Kind, &repo.Config, &repo.URL, &repo.HasPassword, &env, &repo.Version, &repo.CreatedAt, &repo.Policies); err != nil {
 			platform.Error(w, 500, "Could not load repositories")
 			return
 		}
@@ -132,10 +132,19 @@ func (m *Module) saveRepository(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Use a name up to 80 characters")
 		return
 	}
-	if !validURL(in.URL) {
-		platform.Error(w, 400, "Enter a restic repository: an absolute path on the server, or s3:, sftp:, rest:, rclone:, b2:, azure:, gs: or swift: followed by its address")
+	if in.Kind == "" {
+		in.Kind = "restic"
+	}
+	if in.Config == nil {
+		in.Config = map[string]any{}
+	}
+	dest, err := resolveDestination(in.Kind, in.Config, in.URL)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
 		return
 	}
+	in.URL = dest.url
+	config, _ := json.Marshal(in.Config)
 	if len(in.Password) > 4096 || strings.ContainsRune(in.Password, 0) {
 		platform.Error(w, 400, "The password is limited to 4096 characters")
 		return
@@ -145,16 +154,20 @@ func (m *Module) saveRepository(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	var err error
 	version := 1
 	if id == "" {
 		if in.Password == "" {
 			platform.Error(w, 400, "Enter the repository password. restic encrypts the repository with it, and it is needed to restore")
 			return
 		}
+		env := mergeEnv(nil, in.Env)
+		if missing := dest.missing(env); len(missing) > 0 {
+			platform.Error(w, 400, "Enter the credentials: "+strings.Join(missing, ", "))
+			return
+		}
 		id = platform.ID()
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO backup_repositories(id,name,url,password,env) VALUES($1,$2,$3,$4,$5)`,
-			id, in.Name, in.URL, m.Vault.Seal(in.Password), m.sealEnv(mergeEnv(nil, in.Env)))
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO backup_repositories(id,name,kind,config,url,password,env) VALUES($1,$2,$3,$4,$5,$6,$7)`,
+			id, in.Name, in.Kind, config, in.URL, m.Vault.Seal(in.Password), m.sealEnv(env))
 	} else {
 		var password, env string
 		err = m.DB.QueryRow(r.Context(), `SELECT password,env FROM backup_repositories WHERE id::text=$1`, id).Scan(&password, &env)
@@ -174,8 +187,13 @@ func (m *Module) saveRepository(w http.ResponseWriter, r *http.Request) {
 		if in.Password != "" {
 			password = m.Vault.Seal(in.Password)
 		}
-		err = m.DB.QueryRow(r.Context(), `UPDATE backup_repositories SET name=$3,url=$4,password=$5,env=$6,version=version+1 WHERE id::text=$1 AND version=$2 RETURNING version`,
-			id, in.Version, in.Name, in.URL, password, m.sealEnv(mergeEnv(saved, in.Env))).Scan(&version)
+		merged := mergeEnv(saved, in.Env)
+		if missing := dest.missing(merged); len(missing) > 0 {
+			platform.Error(w, 400, "Enter the credentials: "+strings.Join(missing, ", "))
+			return
+		}
+		err = m.DB.QueryRow(r.Context(), `UPDATE backup_repositories SET name=$3,url=$4,password=$5,env=$6,kind=$7,config=$8,version=version+1 WHERE id::text=$1 AND version=$2 RETURNING version`,
+			id, in.Version, in.Name, in.URL, password, m.sealEnv(merged), in.Kind, config).Scan(&version)
 		if errors.Is(err, pgx.ErrNoRows) {
 			platform.Error(w, 409, "This repository changed or was deleted; reload it")
 			return

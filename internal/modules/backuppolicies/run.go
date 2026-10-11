@@ -35,8 +35,9 @@ func (m *Module) spec(ctx context.Context, p Policy, env map[string]string) (age
 		spec.Hooks = append(spec.Hooks, agentprotocol.BackupHook{Name: h.Name, Phase: h.Phase, Command: h.Command, Args: h.Args, Timeout: h.Timeout, OnFailure: h.OnFailure})
 	}
 	for _, d := range p.Destinations {
-		var url, password, sealed string
-		if err := m.DB.QueryRow(ctx, `SELECT url,password,env FROM backup_repositories WHERE id=$1`, d.RepositoryID).Scan(&url, &password, &sealed); err != nil {
+		var url, password, sealed, kind string
+		var config map[string]any
+		if err := m.DB.QueryRow(ctx, `SELECT url,password,env,kind,config FROM backup_repositories WHERE id=$1`, d.RepositoryID).Scan(&url, &password, &sealed, &kind, &config); err != nil {
 			return spec, fmt.Errorf("Could not load the repository %s", d.Name)
 		}
 		secret, err := m.Vault.Open(password)
@@ -46,6 +47,12 @@ func (m *Module) spec(ctx context.Context, p Policy, env map[string]string) (age
 		values, err := m.openEnv(sealed)
 		if err != nil {
 			return spec, err
+		}
+		// Variables the kind derives from its fields, such as the region.
+		if dest, err := resolveDestination(kind, config, url); err == nil {
+			for k, v := range dest.env {
+				values[k] = v
+			}
 		}
 		spec.Destinations = append(spec.Destinations, agentprotocol.BackupDestination{ID: d.RepositoryID, Name: d.Name, Repository: url, Password: secret, Env: values})
 	}
