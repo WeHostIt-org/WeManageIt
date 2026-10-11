@@ -1378,3 +1378,90 @@ func TestBackupCoverage(t *testing.T) {
 	}
 	f.call("GET", "/api/backup-coverage?staleHours=0", nil, 400)
 }
+
+// TestBackupGate judges updates by the backups of exactly the data they
+// affect: recent, in enough repositories, and verified.
+func TestBackupGate(t *testing.T) {
+	f := newBackupFixture(t)
+	src := f.files(map[string]string{"app/config.yml": "setting: 1"})
+	db := filepath.Join(f.dir, "volumes", "db", "_data")
+	os.MkdirAll(db, 0700)
+	os.WriteFile(filepath.Join(db, "table"), []byte("rows"), 0600)
+	f.mu.Lock()
+	f.vols = []map[string]string{{"Name": "db", "Driver": "local", "Mountpoint": db}}
+	f.containers = []any{
+		map[string]any{"Names": []string{"/postgres"}, "Image": "postgres:16", "Mounts": []map[string]string{{"Type": "volume", "Name": "db", "Source": db, "Destination": "/var/lib/postgresql/data"}}},
+		map[string]any{"Names": []string{"/worker"}, "Image": "busybox", "Mounts": []map[string]string{}},
+	}
+	f.mu.Unlock()
+	type gate struct {
+		Mode            string
+		Passed, Blocked bool
+		Message         string
+		Resources       []struct {
+			Name, Data, Reason string
+			Passed             bool
+			Copies             int
+		}
+	}
+	check := func(kind, target string) gate {
+		t.Helper()
+		var g gate
+		json.Unmarshal(f.call("POST", "/api/backup-gate/check", map[string]any{"environmentId": f.server, "kind": kind, "target": target}, 200), &g)
+		return g
+	}
+	if g := check("container", "postgres"); g.Mode != "off" || !g.Passed {
+		t.Fatalf("off %+v", g)
+	}
+	var settings map[string]any
+	json.Unmarshal(f.call("GET", "/api/backup-gate", nil, 200), &settings)
+	settings["mode"] = "sometimes"
+	f.call("PUT", "/api/backup-gate", settings, 400)
+	settings["mode"], settings["copies"] = "block", 1
+	json.Unmarshal(f.call("PUT", "/api/backup-gate", settings, 200), &settings)
+	if g := check("container", "postgres"); !g.Blocked || g.Resources[0].Reason != "No enabled policy backs it up" {
+		t.Fatalf("uncovered %+v", g)
+	}
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "primary", "kind": "local", "config": map[string]any{"path": filepath.Join(f.dir, "primary")}, "password": "p"}, 200))
+	database := idFrom(f.call("POST", "/api/backup-policies", map[string]any{"name": "database", "environmentId": f.server, "enabled": true,
+		"sources": []map[string]any{{"name": "db", "kind": "volume", "volume": "db"}}, "destinations": []map[string]string{{"repositoryId": repo}}}, 200))
+	if g := check("container", "postgres"); !g.Blocked || g.Resources[0].Reason != "Never backed up successfully" {
+		t.Fatalf("never %+v", g)
+	}
+	if state, output := f.wait(f.call("POST", "/api/backup-policies/"+database+"/run", nil, 202)); state != "succeeded" {
+		t.Fatalf("%s:\n%s", state, output)
+	}
+	// Backed up, but an unverified backup does not satisfy the gate.
+	if g := check("container", "postgres"); !g.Blocked || g.Resources[0].Copies != 1 || !strings.Contains(g.Resources[0].Reason, "Not verified") {
+		t.Fatalf("unverified %+v", g)
+	}
+	var page struct{ Items []struct{ ID string } }
+	json.Unmarshal(f.call("GET", "/api/backup-snapshots", nil, 200), &page)
+	if state, output := f.wait(f.call("POST", "/api/backup-snapshots/"+page.Items[0].ID+"/restore-test", map[string]any{}, 202)); state != "succeeded" {
+		t.Fatalf("restore test %s:\n%s", state, output)
+	}
+	if g := check("container", "postgres"); !g.Passed || g.Blocked || !strings.Contains(g.Message, "passed") {
+		t.Fatalf("verified %+v", g)
+	}
+	// Two copies are required: one repository is not enough.
+	settings["copies"] = 2
+	json.Unmarshal(f.call("PUT", "/api/backup-gate", settings, 200), &settings)
+	if g := check("container", "postgres"); !g.Blocked || !strings.Contains(g.Resources[0].Reason, "Only 1 of 2 required copies") {
+		t.Fatalf("copies %+v", g)
+	}
+	// Stateless containers have nothing to back up; the server's files do.
+	if g := check("container", "worker"); !g.Passed {
+		t.Fatalf("stateless %+v", g)
+	}
+	if g := check("host", ""); !g.Blocked || g.Resources[0].Reason != "No enabled policy backs it up" {
+		t.Fatalf("host %+v", g)
+	}
+	f.policy("files", []string{filepath.Join(src, "app")}, repo)
+	// Warn lets the update go ahead, saying what is missing.
+	settings["mode"] = "warn"
+	json.Unmarshal(f.call("PUT", "/api/backup-gate", settings, 200), &settings)
+	if g := check("host", ""); g.Passed || g.Blocked || !strings.HasPrefix(g.Message, "The backup gate warns") {
+		t.Fatalf("warn %+v", g)
+	}
+	f.call("POST", "/api/backup-gate/check", map[string]any{"environmentId": f.server, "kind": "container", "target": "missing"}, 400)
+}

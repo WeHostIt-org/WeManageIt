@@ -91,6 +91,7 @@ const outcomeTones: Record<string, string> = {
   skipped: "neutral",
   failed: "bad",
   "notify-failed": "bad",
+  blocked: "bad",
 };
 
 // ImageUpdates shows which images containers run have newer registry

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { api, message } from "../../lib/api";
 import { Badge, ErrorBox, Field } from "../../components/ui";
 
@@ -101,6 +101,7 @@ export default function Coverage() {
         </label>
       </div>
       <ErrorBox error={error} />
+      <UpdateGate />
       {data && (
         <section className="backup-stats" aria-label="Coverage totals">
           {Object.entries(statuses).map(([key, [, label]]) => (
@@ -178,5 +179,94 @@ export default function Coverage() {
         );
       })}
     </>
+  );
+}
+
+type GateSettings = {
+  mode: string;
+  maxAgeHours: number;
+  copies: number;
+  verifyDays: number;
+  version: number;
+};
+
+// UpdateGate sets the backup gate updates pass first: the data each update
+// affects must be backed up recently, in enough repositories, and
+// restore-tested.
+function UpdateGate() {
+  const [gate, setGate] = useState<GateSettings | null>(null),
+    [notice, setNotice] = useState(""),
+    [error, setError] = useState("");
+  useEffect(() => {
+    void api<GateSettings>("/backup-gate")
+      .then(setGate)
+      .catch((e) => setError(message(e)));
+  }, []);
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!gate) return;
+    try {
+      setGate(await api<GateSettings>("/backup-gate", "PUT", gate));
+      setNotice("Saved.");
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  if (!gate) return <ErrorBox error={error} />;
+  const set = (k: keyof GateSettings, v: string | number) =>
+    setGate({ ...gate, [k]: v });
+  return (
+    <form className="panel" aria-label="Update gate" onSubmit={save}>
+      <h3>Backup gate before updates</h3>
+      <p className="muted">
+        Image updates and vulnerability fixes check that the data they affect
+        (each container's volumes and mounts, or the server's files) has a
+        recent copy in enough repositories and a passed restore test. An
+        unverified or unknown backup does not count.
+      </p>
+      <ErrorBox error={error} />
+      <div className="form-grid">
+        <Field label="Gate">
+          <select
+            value={gate.mode}
+            onChange={(e) => set("mode", e.target.value)}
+          >
+            <option value="off">Off</option>
+            <option value="warn">Warn: update, noting what is missing</option>
+            <option value="block">Block: wait until it is backed up</option>
+          </select>
+        </Field>
+        <Field label="Copy within (hours)">
+          <input
+            type="number"
+            min={1}
+            max={8760}
+            value={gate.maxAgeHours}
+            onChange={(e) => set("maxAgeHours", Number(e.target.value))}
+          />
+        </Field>
+        <Field label="Repositories with a copy">
+          <input
+            type="number"
+            min={1}
+            max={5}
+            value={gate.copies}
+            onChange={(e) => set("copies", Number(e.target.value))}
+          />
+        </Field>
+        <Field label="Restore-tested within (days)">
+          <input
+            type="number"
+            min={1}
+            max={365}
+            value={gate.verifyDays}
+            onChange={(e) => set("verifyDays", Number(e.target.value))}
+          />
+        </Field>
+      </div>
+      <button type="submit">Save gate</button>{" "}
+      {notice && <small role="status">{notice}</small>}
+    </form>
   );
 }

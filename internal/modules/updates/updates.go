@@ -36,6 +36,9 @@ type Module struct {
 	Services func(ctx context.Context, stackID string) ([]string, error)
 	// OnFound is told about newly found updates, once per new digest.
 	OnFound func(context.Context, []Status)
+	// BackupGate judges an update of a container or saved stack against
+	// the backup gate: blocked updates wait, warned ones note why.
+	BackupGate func(ctx context.Context, environmentID, kind, target string) (passed, blocked bool, message string, err error)
 	// Now and Client are replaced in tests.
 	Now    func() time.Time
 	Client *http.Client
@@ -477,9 +480,25 @@ func (m *Module) apply(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	note := ""
+	if m.BackupGate != nil {
+		passed, blocked, message, err := m.BackupGate(r.Context(), in.EnvironmentID, in.Kind, in.Target)
+		if err != nil {
+			platform.Error(w, 400, "Backup gate: "+err.Error())
+			return
+		}
+		if blocked {
+			m.event(r.Context(), in.EnvironmentID, in.Kind, in.Target, "", "", "blocked", message, "")
+			platform.Error(w, 409, message)
+			return
+		}
+		if !passed {
+			note = ". " + message
+		}
+	}
 	j, err := m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), p.Kind, p.Resource, p.Label, p.Payload)
 	if err == nil {
-		m.event(r.Context(), in.EnvironmentID, in.Kind, in.Target, "", "", "queued", "Updated on request by "+platform.CurrentUser(r).Username, j.ID)
+		m.event(r.Context(), in.EnvironmentID, in.Kind, in.Target, "", "", "queued", "Updated on request by "+platform.CurrentUser(r).Username+note, j.ID)
 	}
 	jobs.Accepted(w, j, err)
 }

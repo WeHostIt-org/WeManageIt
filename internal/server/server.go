@@ -348,6 +348,11 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	policyModule.Agent = agentModule.Backup
 	policyModule.Online = agentModule.Online
+	updateModule.BackupGate = func(ctx context.Context, environmentID, kind, target string) (bool, bool, string, error) {
+		res, err := policyModule.Gate(ctx, environmentID, kind, target)
+		return res.Passed, res.Blocked, res.Message, err
+	}
+	vulnModule.BackupGate = updateModule.BackupGate
 	policyModule.Inventory = func(ctx context.Context, id string) ([]map[string]any, []map[string]any, error) {
 		list, err := containerModule.List(ctx, id)
 		if err != nil {

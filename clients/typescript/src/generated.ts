@@ -55,6 +55,9 @@ export type BackupCoverage = { servers: ({ error: string; id: string; name: stri
 export type BackupDashboard = { attention: ({ lastRun: string | null; policyId: string; policyName: string; reason: string; server: string; })[] | null; enabledPolicies: number; measured: number; policies: number; recent: ({ bytesAdded: number; error: string; finishedAt: string | null; id: string; jobId: string; policyId: string; policyName: string; server: string; startedAt: string; status: string; trigger: string; })[] | null; repositories: number; servers: number; snapshots: number; storedBytes: number; trend: ({ bytesAdded: number; day: string; failed: number; partial: number; succeeded: number; })[] | null; };
 export type BackupDownloadInput = { archive?: boolean; environmentId?: string; path: string; };
 export type BackupDownloadTicket = { expiresAt: string; filename: string; server: string; url: string; };
+export type BackupGate = { copies: number; maxAgeHours: number; mode: string; verifyDays: number; version: number; };
+export type BackupGateInput = { environmentId: string; kind: string; target?: string; };
+export type BackupGateResult = { blocked: boolean; message: string; mode: string; passed: boolean; resources: ({ copies: number; data: string; kind: string; lastCopy: string | null; lastVerified: string | null; name: string; passed: boolean; reason: string; })[] | null; };
 export type BackupImportResult = { added: number; hosts: string[] | null; policies: string[] | null; snapshots: number; };
 export type BackupItem = { kind: string; path: string; protected: boolean; reason: string; source: string; target: string; };
 export type BackupListing = { BackupListing: { entries: ({ gid: number; group: string; link: string; modTime: string; mode: string; name: string; path: string; size: number; type: string; uid: number; user: string; })[] | null; error: string; host: string; id: string; missing: boolean; paths: string[] | null; time: string; truncated: boolean; }; environmentId: string; origin: boolean; path: string; server: string; };
@@ -677,7 +680,7 @@ export interface Operations {
   turnOffAutomaticImageUpdates(id: string): Promise<OK>;
   /**
    * Update with fresh images now.
-   * Pulls the images again and redeploys one container (with its current configuration) or stack (except excluded services).
+   * Pulls the images again and redeploys one container (with its current configuration) or stack (except excluded services). 409 when the backup gate blocks it, with why.
    * `POST /api/image-updates/apply` · requires administrator.
    */
   updateWithFreshImagesNow(body: ImageUpdateApply): Promise<Job>;
@@ -2328,6 +2331,24 @@ export interface Operations {
    */
   readBackupDashboard(query?: Query): Promise<BackupDashboard>;
   /**
+   * Read the backup gate.
+   * mode off, warn or block; maxAgeHours, copies (repositories) and verifyDays updates require of the data they change.
+   * `GET /api/backup-gate` · requires administrator.
+   */
+  readBackupGate(query?: Query): Promise<BackupGate>;
+  /**
+   * Update the backup gate.
+   * Current version required. Image updates (on request and automatic) and vulnerability fixes check it.
+   * `PUT /api/backup-gate` · requires administrator.
+   */
+  updateBackupGate(body: BackupGate): Promise<BackupGate>;
+  /**
+   * Check the backup gate.
+   * The gate's verdict for updating a container (target: its name), a saved stack (its ID) or the server's packages (kind host): each piece of data it changes, with its latest copy, copies within the limit, latest passed restore test, and why it fails. An unverified or unknown backup fails.
+   * `POST /api/backup-gate/check` · requires administrator.
+   */
+  checkBackupGate(body: BackupGateInput): Promise<BackupGateResult>;
+  /**
    * Read backup coverage.
    * For each agent server: the server, its Docker volumes and containers (through their volume and bind mounts), the enabled policies covering each, the latest successful copy and passed restore test, and a status: protected, unverified (no passed restore test within verifyDays, default 30), stale (no copy within staleHours, default 48), unprotected, or stateless. totals counts them.
    * `GET /api/backup-coverage` · requires administrator.
@@ -2793,6 +2814,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   cancelScheduledRemediationRun: ["DELETE","/api/vulnerabilities/runs/{id}",["id"],false],
   cancelWorkflowRun: ["POST","/api/workflow-runs/{id}/cancel",["id"],false],
   changeMemberSRole: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
+  checkBackupGate: ["POST","/api/backup-gate/check",[],true],
   checkBackupRepositorySIntegrity: ["POST","/api/backup-repositories/{id}/verify",["id"],true],
   checkFlowDefinition: ["POST","/api/flows/check",[],true],
   checkImagesForUpdates: ["POST","/api/environments/{id}/images/updates",["id"],false],
@@ -3011,6 +3033,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readApproval: ["GET","/api/approvals/{id}",["id"],false],
   readBackupCoverage: ["GET","/api/backup-coverage",[],false],
   readBackupDashboard: ["GET","/api/backup-dashboard",[],false],
+  readBackupGate: ["GET","/api/backup-gate",[],false],
   readBackupPolicy: ["GET","/api/backup-policies/{id}",["id"],false],
   readBackupRestorePlan: ["GET","/api/backup-restores/{id}",["id"],false],
   readBoundedContainerLogs: ["GET","/api/environments/{id}/containers/{container}/logs",["id","container"],false],
@@ -3151,6 +3174,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateAction: ["PUT","/api/actions/{id}",["id"],true],
   updateAlerter: ["PUT","/api/alerters/{id}",["id"],true],
   updateApp: ["PUT","/api/apps/{id}",["id"],true],
+  updateBackupGate: ["PUT","/api/backup-gate",[],true],
   updateBackupPolicy: ["PUT","/api/backup-policies/{id}",["id"],true],
   updateBackupRepository: ["PUT","/api/backup-repositories/{id}",["id"],true],
   updateBackupRepositoryQueueSettings: ["PUT","/api/backup-repositories/settings",[],true],

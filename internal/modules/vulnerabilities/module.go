@@ -46,11 +46,14 @@ type Module struct {
 	// saved build; OSUpdate upgrades a server's packages through its agent;
 	// Backup returns a recent backup of a server (running one first when
 	// asked); Procedure prepares a Procedure run.
-	Redeploy  func(ctx context.Context, env environments.Environment, t Target, pull bool, out io.Writer) error
-	RunBuild  func(ctx context.Context, buildID string, out io.Writer) error
-	OSUpdate  func(ctx context.Context, agent, family string, packages []string, out io.Writer) error
-	Backup    func(ctx context.Context, environmentID string, maxAge time.Duration, runFirst bool, out io.Writer) (BackupEvidence, error)
-	Procedure func(ctx context.Context, id string) (jobs.Prepared, error)
+	Redeploy func(ctx context.Context, env environments.Environment, t Target, pull bool, out io.Writer) error
+	RunBuild func(ctx context.Context, buildID string, out io.Writer) error
+	OSUpdate func(ctx context.Context, agent, family string, packages []string, out io.Writer) error
+	Backup   func(ctx context.Context, environmentID string, maxAge time.Duration, runFirst bool, out io.Writer) (BackupEvidence, error)
+	// BackupGate judges a remediation against the workspace's backup gate:
+	// the containers it changes (kind container) or the server (host).
+	BackupGate func(ctx context.Context, environmentID, kind, target string) (passed, blocked bool, message string, err error)
+	Procedure  func(ctx context.Context, id string) (jobs.Prepared, error)
 	// Notify delivers a report to the Alerters.
 	Notify func(ctx context.Context, key, title, message string) error
 	// AIClient calls the Claude API; nil uses http.DefaultClient.

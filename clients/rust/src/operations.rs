@@ -564,7 +564,7 @@ impl Client {
 
     /// Update with fresh images now.
     ///
-    /// Pulls the images again and redeploys one container (with its current configuration) or stack (except excluded services).
+    /// Pulls the images again and redeploys one container (with its current configuration) or stack (except excluded services). 409 when the backup gate blocks it, with why.
     ///
     /// `POST /api/image-updates/apply` · requires administrator.
     ///
@@ -3291,6 +3291,37 @@ impl Client {
     /// `GET /api/backup-dashboard` · requires administrator.
     pub async fn read_backup_dashboard(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/backup-dashboard", query, None).await
+    }
+
+    /// Read the backup gate.
+    ///
+    /// mode off, warn or block; maxAgeHours, copies (repositories) and verifyDays updates require of the data they change.
+    ///
+    /// `GET /api/backup-gate` · requires administrator.
+    pub async fn read_backup_gate(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/backup-gate", query, None).await
+    }
+
+    /// Update the backup gate.
+    ///
+    /// Current version required. Image updates (on request and automatic) and vulnerability fixes check it.
+    ///
+    /// `PUT /api/backup-gate` · requires administrator.
+    ///
+    /// Body schema: `BackupGate` in the OpenAPI contract.
+    pub async fn update_backup_gate<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/backup-gate", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Check the backup gate.
+    ///
+    /// The gate's verdict for updating a container (target: its name), a saved stack (its ID) or the server's packages (kind host): each piece of data it changes, with its latest copy, copies within the limit, latest passed restore test, and why it fails. An unverified or unknown backup fails.
+    ///
+    /// `POST /api/backup-gate/check` · requires administrator.
+    ///
+    /// Body schema: `BackupGateInput` in the OpenAPI contract.
+    pub async fn check_backup_gate<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/backup-gate/check", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Read backup coverage.

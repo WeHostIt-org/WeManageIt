@@ -651,6 +651,27 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 			res.Backup = &ev
 			fmt.Fprintf(out, "  Backup gate: %s run %s of %s.\n", ev.Policy, ev.RunID[:8], ev.FinishedAt.UTC().Format("2006-01-02 15:04 UTC"))
 		}
+		// The workspace's backup gate: the affected data itself must be
+		// backed up and verified.
+		if m.BackupGate != nil {
+			kind, targets := "host", []string{""}
+			if item.Kind != "host" {
+				kind, targets = "container", p.names
+			}
+			for _, target := range targets {
+				passed, blocked, message, err := m.BackupGate(ctx, p.env.ID, kind, target)
+				switch {
+				case err != nil:
+					fail("Backup gate on %s: %v", p.env.Name, err)
+					return
+				case blocked:
+					fail("%s", message)
+					return
+				case !passed:
+					fmt.Fprintf(out, "  %s\n", message)
+				}
+			}
+		}
 		// Workloads to watch: the image's containers, or for a server's
 		// packages every running container on it.
 		names := p.names

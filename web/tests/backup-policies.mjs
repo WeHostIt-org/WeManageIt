@@ -1255,6 +1255,15 @@ try {
   );
   await page.getByLabel("Stale after (hours)").fill("24");
   await expect.poll(() => coverageQueries.at(-1)).toContain("staleHours=24");
+  // The backup gate updates pass first.
+  const gateForm = page.getByRole("form", { name: "Update gate" });
+  await gateForm.getByLabel("Gate").selectOption("block");
+  await gateForm.getByLabel("Repositories with a copy").fill("2");
+  await gateForm.getByRole("button", { name: "Save gate" }).click();
+  await expect(gateForm.getByRole("status")).toContainText("Saved");
+  const gateSaved = (await request("/backup-gate")).body;
+  assert.equal(gateSaved.mode, "block");
+  assert.equal(gateSaved.copies, 2);
 
   // The overview: totals, trend, attention and recent runs, with drill-downs.
   const day = (n) =>
@@ -1718,7 +1727,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, snapshot catalog, overview with drill-downs, workspace status card, host uptime, restart and package updates, Proxmox discovery, floating image tags, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates, Proxmox discovery, floating image tags, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

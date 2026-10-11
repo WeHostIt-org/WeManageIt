@@ -541,7 +541,7 @@ class Operations:
     def update_with_fresh_images_now(self, body: Any) -> Any:
         """Update with fresh images now.
 
-        Pulls the images again and redeploys one container (with its current configuration) or stack (except excluded services).
+        Pulls the images again and redeploys one container (with its current configuration) or stack (except excluded services). 409 when the backup gate blocks it, with why.
 
         ``POST /api/image-updates/apply`` · requires administrator.
         Body schema: ``ImageUpdateApply`` in the OpenAPI contract.
@@ -3144,6 +3144,35 @@ class Operations:
         ``GET /api/backup-dashboard`` · requires administrator.
         """
         return self.call("GET", "/api/backup-dashboard", query, None)
+
+    def read_backup_gate(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the backup gate.
+
+        mode off, warn or block; maxAgeHours, copies (repositories) and verifyDays updates require of the data they change.
+
+        ``GET /api/backup-gate`` · requires administrator.
+        """
+        return self.call("GET", "/api/backup-gate", query, None)
+
+    def update_backup_gate(self, body: Any) -> Any:
+        """Update the backup gate.
+
+        Current version required. Image updates (on request and automatic) and vulnerability fixes check it.
+
+        ``PUT /api/backup-gate`` · requires administrator.
+        Body schema: ``BackupGate`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/backup-gate", None, body)
+
+    def check_backup_gate(self, body: Any) -> Any:
+        """Check the backup gate.
+
+        The gate's verdict for updating a container (target: its name), a saved stack (its ID) or the server's packages (kind host): each piece of data it changes, with its latest copy, copies within the limit, latest passed restore test, and why it fails. An unverified or unknown backup fails.
+
+        ``POST /api/backup-gate/check`` · requires administrator.
+        Body schema: ``BackupGateInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/backup-gate/check", None, body)
 
     def read_backup_coverage(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read backup coverage.

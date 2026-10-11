@@ -47,6 +47,26 @@ Each shows the policies covering it, its latest successful copy and its latest p
 
 Change both limits on the tab, or list only what needs attention. Servers that cannot list their containers and volumes, such as offline ones, say so and show only their own coverage. `GET /api/backup-coverage` returns the same, with `staleHours` and `verifyDays`.
 
+## Backup gate before updates
+
+The **backup gate** (on the Coverage tab) makes updates wait for the backups of exactly the data they change. It applies to image updates, on request and automatic, and to vulnerability fixes:
+
+| Update | Data it changes |
+|---|---|
+| A container's image | Each of the container's volumes and bind mounts |
+| A stack's services | Each volume and bind mount of the stack's containers |
+| A server's packages | The server's files and command output that policies back up |
+
+Each piece of data passes when it has a successful copy within *Copy within (hours)* (24 by default) in at least *Repositories with a copy* repositories (1 by default), and a passed [restore test](#restore-tests) of its data within *Restore-tested within (days)* (30). **An unverified or unknown backup does not satisfy the gate**: data no policy covers, never backed up, or never restore-tested fails it. Containers with no volumes or mounts have nothing to back up and pass.
+
+| Gate | Effect |
+|---|---|
+| Off | No effect (the default) |
+| Warn | The update goes ahead; its event and output say what is missing |
+| Block | The update waits. A requested update is refused with why; an automatic one is recorded as *blocked* and tried again at the next check; a vulnerability fix fails |
+
+`POST /api/backup-gate/check` shows the verdict for a container, stack or server without updating anything. This gate is separate from vulnerability remediation's own *backup first* setting, which asks only for a recent successful run on the server; both apply.
+
 ## Prepare the server
 
 Policies run on Linux servers with the WeManageIt agent. Backups are off until the agent allows them:

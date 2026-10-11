@@ -60,7 +60,7 @@ func TestImageUpdates(t *testing.T) {
 		return fmt.Sprintf(`{"com.docker.compose.project":"shop","com.docker.compose.service":"%s"}`, service)
 	}
 	containersJSON := fmt.Sprintf(`[
-{"Id":"%[1]s","Names":["/web"],"Image":"%[5]s/team/web:1","ImageID":"sha256:%[1]s","State":"running","Labels":{}},
+{"Id":"%[1]s","Names":["/web"],"Image":"%[5]s/team/web:1","ImageID":"sha256:%[1]s","State":"running","Labels":{},"Mounts":[{"Type":"volume","Name":"webdata","Source":"/var/lib/docker/volumes/webdata/_data","Destination":"/srv/data"}]},
 {"Id":"%[2]s","Names":["/shop-api-1"],"Image":"%[5]s/team/api:1","ImageID":"sha256:%[2]s","State":"running","Labels":%[6]s},
 {"Id":"%[3]s","Names":["/shop-db-1"],"Image":"%[5]s/team/db:1","ImageID":"sha256:%[3]s","State":"running","Labels":%[7]s},
 {"Id":"%[3]s0","Names":["/shop-cache-1"],"Image":"%[5]s/team/db:1","ImageID":"sha256:%[3]s","State":"running","Labels":%[8]s},
@@ -85,6 +85,8 @@ func TestImageUpdates(t *testing.T) {
 			fmt.Fprint(w, containersJSON)
 		case "/images/json":
 			fmt.Fprint(w, imagesJSON)
+		case "/volumes":
+			fmt.Fprint(w, `{"Volumes":[{"Name":"webdata","Driver":"local","Mountpoint":"/var/lib/docker/volumes/webdata/_data"}]}`)
 		case "/containers/" + webID + "/json":
 			fmt.Fprintf(w, `{"Id":"%s","Name":"/web","Config":{"Image":"%s/team/web:1","Env":["MODE=prod"],"Cmd":["serve"],"Labels":{}},"HostConfig":{"NetworkMode":"bridge","RestartPolicy":{"Name":"always"}},"State":{"Running":true},"NetworkSettings":{"Networks":{"bridge":{}}}}`, webID, host)
 		default:
@@ -359,4 +361,19 @@ func TestImageUpdates(t *testing.T) {
 	}
 	call(admin, "DELETE", "/api/image-updates/policies/"+overview.Policies[0].ID, nil, 200)
 	call(admin, "DELETE", "/api/image-updates/policies/"+overview.Policies[0].ID, nil, 404)
+
+	// With the backup gate blocking, web's data is not backed up, so its
+	// update waits; the stack's containers hold no data and update.
+	var gate map[string]any
+	json.Unmarshal(call(admin, "GET", "/api/backup-gate", nil, 200), &gate)
+	gate["mode"] = "block"
+	call(admin, "PUT", "/api/backup-gate", gate, 200)
+	if msg := string(call(admin, "POST", "/api/image-updates/apply", map[string]any{"kind": "container", "environmentId": env, "target": "web"}, 409)); !strings.Contains(msg, "No enabled policy backs it up") {
+		t.Fatal(msg)
+	}
+	wait(id(call(admin, "POST", "/api/image-updates/apply", map[string]any{"kind": "stack", "target": stack}, 202)))
+	json.Unmarshal(call(viewer, "GET", "/api/image-updates", nil, 200), &overview)
+	if overview.Events[0].Outcome != "queued" || overview.Events[1].Outcome != "blocked" || !strings.Contains(overview.Events[1].Message, "The backup gate blocks this update") {
+		t.Fatalf("gate events %+v", overview.Events[:2])
+	}
 }

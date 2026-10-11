@@ -307,6 +307,25 @@ func (m *Module) applyPolicies(ctx context.Context, envID, envName string, updat
 			fmt.Fprintf(out, "%s: skipped %s: its automatic updates need to be turned on again by an administrator.\n", envName, t.name)
 			continue
 		}
+		// The backup gate holds back what is not backed up and verified;
+		// the next check tries again.
+		note := ""
+		if m.BackupGate != nil {
+			passed, blocked, message, gateErr := m.BackupGate(ctx, envID, t.kind, t.id)
+			switch {
+			case gateErr != nil:
+				m.event(ctx, envID, t.kind, t.id, digest, "", "blocked", "Backup gate: "+gateErr.Error(), "")
+				fmt.Fprintf(out, "%s: held back %s: backup gate: %v\n", envName, t.name, gateErr)
+				continue
+			case blocked:
+				m.event(ctx, envID, t.kind, t.id, digest, "", "blocked", message, "")
+				fmt.Fprintf(out, "%s: held back %s: %s\n", envName, t.name, message)
+				continue
+			case !passed:
+				note = ". " + message
+				fmt.Fprintf(out, "%s: %s: %s\n", envName, t.name, message)
+			}
+		}
 		var p jobs.Prepared
 		if t.kind == "stack" {
 			p, err = m.UpdateStack(ctx, t.id, t.services)
@@ -328,7 +347,7 @@ func (m *Module) applyPolicies(ctx context.Context, envID, envName string, updat
 		if len(t.services) > 0 {
 			what += " (" + strings.Join(t.services, ", ") + ")"
 		}
-		m.event(ctx, envID, t.kind, t.id, strings.Join(slices.Compact(t.images), ", "), digest, "queued", "Automatic update of "+what+" as "+owner.Username, j.ID)
+		m.event(ctx, envID, t.kind, t.id, strings.Join(slices.Compact(t.images), ", "), digest, "queued", "Automatic update of "+what+" as "+owner.Username+note, j.ID)
 		fmt.Fprintf(out, "%s: queued an automatic update of %s.\n", envName, what)
 	}
 	return queued

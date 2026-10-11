@@ -16,6 +16,10 @@ A check looks at every Docker environment, or one when started from a Procedure 
 
 Containers run by image ID or pinned to a digest (`image@sha256:…`) are skipped, because there is nothing to follow. At most 100 references are checked per environment and run. Kubernetes clusters are not checked.
 
+## Backup gate
+
+With the [backup gate](BACKUP-POLICIES.md#backup-gate-before-updates) on, updates first check that the data of the containers they replace is backed up and verified. In *warn* the update goes ahead and its event says what is missing; in *block* it waits: an update on request is refused with why, and an automatic one is recorded as *blocked* and tried again at the next check.
+
 ## Floating and untagged references
 
 Comparing digests tells you that a tag moved; it does not tell you that the reference was risky to begin with. Each image is also classified by how firmly its reference names what runs:
