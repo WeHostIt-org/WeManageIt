@@ -55,6 +55,10 @@ Each Alerter chooses:
 
 Notifications are stored with the alert and sent by Core's worker within a few seconds. A failed delivery is retried after 30 seconds, 2 minutes, 10 minutes and 1 hour; after the fifth failure it is marked failed. Each alert lists its deliveries and their state, and each Alerter shows its last delivery and last error. Error messages never include the destination address, which can hold a token.
 
+## Notification inbox
+
+Besides Alerters, every person has an **inbox** under the bell in the header: each alert that opens or resolves is added to the inbox of everyone it concerns, with an **unread count** on the bell. Opening a notification marks it read and shows the alerts; **Mark all read** clears the count. Each person chooses, under **Settings** in the inbox, the minimum level (warning and critical by default) and the alert types that reach them (every type when none is ticked). Notifications are personal: reading one marks it read only for you. They are kept with their alert, for 90 days.
+
 ## Roles
 
 Everyone can see alerts. Operators and administrators can resolve them. Only administrators manage Alerters. Changes, tests and manual resolutions are recorded in Activity.
@@ -64,6 +68,9 @@ Everyone can see alerts. Operators and administrators can resolve them. Only adm
 | Method | Path | Access |
 |---|---|---|
 | GET | `/api/alerts?state=open\|all&limit=` | any role |
+| GET | `/api/notifications?unread=true&limit=` (0–200, default 30): your inbox and unread count | any role |
+| POST | `/api/notifications/{id}/read`, `/api/notifications/read` (all) | any role |
+| GET, PUT | `/api/notifications/settings` (`minLevel`, `types`) | any role |
 | POST | `/api/alerts/{id}/resolve` | operator |
 | GET, POST | `/api/alerters` | admin |
 | PUT, DELETE | `/api/alerters/{id}` | admin |

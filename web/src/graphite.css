@@ -495,3 +495,65 @@ td {
     transition: none;
   }
 }
+.notification-inbox summary {
+  position: relative;
+}
+.inbox-popover {
+  width: min(360px, calc(100vw - 32px));
+  max-height: 70vh;
+  overflow: auto;
+}
+.inbox-popover ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.inbox-popover li button {
+  align-items: flex-start;
+  text-align: left;
+}
+.inbox-popover li strong,
+.inbox-popover li small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.inbox-popover li small {
+  color: var(--secondary);
+  margin-top: 2px;
+}
+.inbox-popover li.unread strong {
+  color: var(--foreground);
+}
+.inbox-popover li:not(.unread) {
+  opacity: 0.72;
+}
+.inbox-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 4px 8px;
+}
+.inbox-heading button {
+  width: auto;
+}
+.inbox-level {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--secondary);
+}
+.inbox-level.warning {
+  background: #c27c00;
+}
+.inbox-level.critical {
+  background: #bd008f;
+}
+.inbox-popover fieldset {
+  display: grid;
+  gap: 6px;
+  border: 0;
+  padding: 8px 4px;
+}

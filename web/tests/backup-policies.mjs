@@ -2380,7 +2380,59 @@ try {
       },
     ]),
   );
-  await page.getByRole("button", { name: /^Notifications:/ }).click();
+  // The inbox: unread count, mark all read, then all alerts.
+  const inboxItems = [
+    {
+      id: 11,
+      alertId: 7,
+      event: "open",
+      type: "backup_run",
+      level: "critical",
+      title: "Backup failed: nightly",
+      message: "",
+      environment: "storage-01",
+      createdAt: new Date().toISOString(),
+      readAt: null,
+    },
+    {
+      id: 10,
+      alertId: 6,
+      event: "resolve",
+      type: "server_usage",
+      level: "warning",
+      title: "Disk 85% on storage-01",
+      message: "",
+      environment: "storage-01",
+      createdAt: new Date().toISOString(),
+      readAt: null,
+    },
+  ];
+  let readAll = false;
+  await page.route(/\/api\/notifications(\?.*)?$/, (route) =>
+    json(route, {
+      unread: inboxItems.filter((i) => !i.readAt).length,
+      items: inboxItems,
+    }),
+  );
+  await page.route(/\/api\/notifications\/read$/, (route) => {
+    readAll = true;
+    for (const i of inboxItems) i.readAt = new Date().toISOString();
+    return json(route, { read: 2 });
+  });
+  await page.reload();
+  await expect(page.getByLabel("Notifications: 2 unread")).toBeVisible();
+  await page.getByLabel("Notifications: 2 unread").click();
+  const inboxPanel = page.getByRole("dialog", { name: "Notifications" });
+  await expect(
+    inboxPanel.getByRole("list", { name: "Notification list" }),
+  ).toContainText("Backup failed: nightly");
+  await expect(
+    inboxPanel.getByRole("list", { name: "Notification list" }),
+  ).toContainText("Resolved: Disk 85% on storage-01");
+  await inboxPanel.getByRole("button", { name: "Mark all read" }).click();
+  await expect(page.getByLabel("Notifications: 0 unread")).toBeVisible();
+  assert.equal(readAll, true);
+  await inboxPanel.getByRole("button", { name: "All alerts" }).click();
   await expect(page.getByLabel("Details of Backup failed: nightly")).toHaveText(
     "Error: rest-vault: unreachable · Execution: job-1 · Policy: nightly",
   );
@@ -2426,7 +2478,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, backup alert details, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, backup alert details and the notification inbox, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

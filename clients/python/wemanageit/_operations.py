@@ -4049,6 +4049,50 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/vulnerabilities/drafts/{id}/review", {"id": id}), None, body)
 
+    def read_your_notification_inbox(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your notification inbox.
+
+        Your notifications of alerts opened or resolved, newest first, with the unread count. unread=true lists only unread ones; limit 0–200 (default 30).
+
+        ``GET /api/notifications`` · requires any role.
+        """
+        return self.call("GET", "/api/notifications", query, None)
+
+    def mark_notification_read(self, id: str) -> Any:
+        """Mark a notification read.
+
+        Yours only; 404 otherwise.
+
+        ``POST /api/notifications/{id}/read`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/notifications/{id}/read", {"id": id}), None, None)
+
+    def mark_all_your_notifications_read(self) -> Any:
+        """Mark all your notifications read.
+
+        ``POST /api/notifications/read`` · requires any role.
+        """
+        return self.call("POST", "/api/notifications/read", None, None)
+
+    def read_your_notification_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your notification settings.
+
+        minLevel (default warning) and types (empty: every type) of the alerts that reach your inbox.
+
+        ``GET /api/notifications/settings`` · requires any role.
+        """
+        return self.call("GET", "/api/notifications/settings", query, None)
+
+    def save_your_notification_settings(self, body: Any) -> Any:
+        """Save your notification settings.
+
+        minLevel info, warning or critical; types from the alert types.
+
+        ``PUT /api/notifications/settings`` · requires any role.
+        Body schema: ``InboxSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/notifications/settings", None, body)
+
     def list_alerts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List alerts.
 

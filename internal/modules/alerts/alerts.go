@@ -219,6 +219,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='alerts' AND version=3)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, inboxSchema); err != nil {
+			return nil, err
+		}
+	}
 	return &Module{DB: db, Vault: vault, wake: make(chan struct{}, 1), seen: map[string]string{}, fails: map[string]int{}, started: time.Now()}, tx.Commit(ctx)
 }
 
@@ -231,6 +239,11 @@ func (m *Module) now() time.Time {
 
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/alerts", m.list)
+	mux.HandleFunc("GET /api/notifications", m.listInbox)
+	mux.HandleFunc("POST /api/notifications/{id}/read", m.readOne)
+	mux.HandleFunc("POST /api/notifications/read", m.readAll)
+	mux.HandleFunc("GET /api/notifications/settings", m.getInboxSettings)
+	mux.HandleFunc("PUT /api/notifications/settings", m.saveInboxSettings)
 	mux.HandleFunc("POST /api/alerts/{id}/resolve", m.resolve)
 	mux.HandleFunc("GET /api/alerters", m.listAlerters)
 	mux.HandleFunc("POST /api/alerters", m.save)
@@ -315,7 +328,7 @@ func (m *Module) queue(ctx context.Context, tx pgx.Tx, id int64, e Event, event 
 			return err
 		}
 	}
-	return nil
+	return m.inbox(ctx, tx, id, e, event)
 }
 
 func valid(e Event) error {

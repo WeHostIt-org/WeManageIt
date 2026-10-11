@@ -4244,6 +4244,51 @@ impl Client {
         self.call("PUT", &crate::path("/api/vulnerabilities/drafts/{id}/review", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read your notification inbox.
+    ///
+    /// Your notifications of alerts opened or resolved, newest first, with the unread count. unread=true lists only unread ones; limit 0–200 (default 30).
+    ///
+    /// `GET /api/notifications` · requires any role.
+    pub async fn read_your_notification_inbox(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/notifications", query, None).await
+    }
+
+    /// Mark a notification read.
+    ///
+    /// Yours only; 404 otherwise.
+    ///
+    /// `POST /api/notifications/{id}/read` · requires any role.
+    pub async fn mark_notification_read(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/notifications/{id}/read", &[("id", id)]), &[], None).await
+    }
+
+    /// Mark all your notifications read.
+    ///
+    /// `POST /api/notifications/read` · requires any role.
+    pub async fn mark_all_your_notifications_read(&self) -> Result<Value> {
+        self.call("POST", "/api/notifications/read", &[], None).await
+    }
+
+    /// Read your notification settings.
+    ///
+    /// minLevel (default warning) and types (empty: every type) of the alerts that reach your inbox.
+    ///
+    /// `GET /api/notifications/settings` · requires any role.
+    pub async fn read_your_notification_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/notifications/settings", query, None).await
+    }
+
+    /// Save your notification settings.
+    ///
+    /// minLevel info, warning or critical; types from the alert types.
+    ///
+    /// `PUT /api/notifications/settings` · requires any role.
+    ///
+    /// Body schema: `InboxSettings` in the OpenAPI contract.
+    pub async fn save_your_notification_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/notifications/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List alerts.
     ///
     /// Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved.

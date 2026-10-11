@@ -201,6 +201,8 @@ export type ImportApply = { deploy?: boolean; items: string[] | null; version: n
 export type ImportMapping = { servers: Record<string, string> | null; version: number; };
 export type ImportSource = { address?: string; files?: ({ content?: string; name?: string; })[] | null; key?: string; secret?: string; source: "komodo" | "portainer"; token?: string; };
 export type ImportSummary = { address: string; appliedAt: string | null; createdAt: string; createdBy: string; id: string; items: number; source: "komodo" | "portainer"; };
+export type Inbox = { items: ({ alertId: number; createdAt: string; environment: string; event: string; id: number; level: string; message: string; readAt: string | null; title: string; type: string; })[] | null; unread: number; };
+export type InboxSettings = { minLevel: string; types?: string[] | null; };
 export type IntelFile = string;
 export type IntelLoaded = { loaded: string; };
 export type ItemDiff = { diff: string; from: Record<string, unknown>; to: Record<string, unknown>; };
@@ -265,6 +267,7 @@ export type ProxmoxUpdatePlanInput = { environmentId?: string; healthUrl?: strin
 export type ProxmoxUpdateRunInput = { digest: string; override?: string; };
 export type ProxmoxUpdateSettings = { healthSeconds: number; nextWindow?: string | null; open?: boolean; rebootMinutes: number; requireWindow?: boolean; secondApprover?: boolean; version: number; windows?: ({ days?: number[] | null; end?: string; name?: string; start?: string; timezone?: string; })[] | null; };
 export type ProxmoxVerifyInput = { node: string; storage: string; volid: string; };
+export type ReadCount = { read: number; };
 export type RecoveryCodes = { recoveryCodes: string[]; };
 export type Registration = { message: string; pending: boolean; };
 export type RegistryMessage = { message: string; };
@@ -2919,6 +2922,35 @@ export interface Operations {
    */
   reviewAIDraft(id: string, body: DraftReview): Promise<ExceptionStatus>;
   /**
+   * Read your notification inbox.
+   * Your notifications of alerts opened or resolved, newest first, with the unread count. unread=true lists only unread ones; limit 0–200 (default 30).
+   * `GET /api/notifications` · requires any role.
+   */
+  readYourNotificationInbox(query?: Query): Promise<Inbox>;
+  /**
+   * Mark a notification read.
+   * Yours only; 404 otherwise.
+   * `POST /api/notifications/{id}/read` · requires any role.
+   */
+  markNotificationRead(id: string): Promise<OK>;
+  /**
+   * Mark all your notifications read.
+   * `POST /api/notifications/read` · requires any role.
+   */
+  markAllYourNotificationsRead(): Promise<ReadCount>;
+  /**
+   * Read your notification settings.
+   * minLevel (default warning) and types (empty: every type) of the alerts that reach your inbox.
+   * `GET /api/notifications/settings` · requires any role.
+   */
+  readYourNotificationSettings(query?: Query): Promise<InboxSettings>;
+  /**
+   * Save your notification settings.
+   * minLevel info, warning or critical; types from the alert types.
+   * `PUT /api/notifications/settings` · requires any role.
+   */
+  saveYourNotificationSettings(body: InboxSettings): Promise<InboxSettings>;
+  /**
    * List alerts.
    * Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved.
    * `GET /api/alerts` · requires any role.
@@ -3212,7 +3244,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listYourWorkspaceInvitations: ["GET","/api/invitations",[],false],
   mCPServerStream: ["GET","/api/mcp",[],false],
   mapSourceServersToEnvironments: ["PUT","/api/imports/{id}/mapping",["id"],true],
+  markAllYourNotificationsRead: ["POST","/api/notifications/read",[],false],
   markFailedRunResolved: ["POST","/api/jobs/{id}/resolve",["id"],true],
+  markNotificationRead: ["POST","/api/notifications/{id}/read",["id"],false],
   measureBackupRepository: ["POST","/api/backup-repositories/{id}/measure",["id"],true],
   modelContextProtocol: ["POST","/api/mcp",[],true],
   moveItemToAnotherWorkspace: ["POST","/api/workspaces/{id}/items/{kind}/{item}/move",["id","kind","item"],true],
@@ -3314,6 +3348,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWorkspaceRun: ["GET","/api/workspaces/{id}/runs/{job}",["id","job"],false],
   readWorkspaceSDeliverySettings: ["GET","/api/workspaces/{id}/delivery",["id"],false],
   readWorkspaceSettings: ["GET","/api/settings",[],false],
+  readYourNotificationInbox: ["GET","/api/notifications",[],false],
+  readYourNotificationSettings: ["GET","/api/notifications/settings",[],false],
   redeployItemVersion: ["POST","/api/item-versions/{id}/redeploy",["id"],true],
   refreshAdvisoryDatabase: ["POST","/api/vulnerabilities/refresh",[],false],
   refreshExploitationData: ["POST","/api/vulnerabilities/intel/refresh",[],false],
@@ -3387,6 +3423,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveVulnerabilitySettings: ["PUT","/api/vulnerabilities/settings",[],true],
   saveWorkspaceSDeliverySettings: ["PUT","/api/workspaces/{id}/delivery",["id"],true],
   saveWorkspaceSettings: ["PUT","/api/settings",[],true],
+  saveYourNotificationSettings: ["PUT","/api/notifications/settings",[],true],
   scanKomodoOrPortainer: ["POST","/api/imports",[],true],
   scanServer: ["POST","/api/vulnerabilities/scan",[],true],
   searchWorkspace: ["GET","/api/search",[],false],
