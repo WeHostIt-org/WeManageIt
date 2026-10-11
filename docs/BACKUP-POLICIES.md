@@ -358,6 +358,20 @@ A backup is only as good as its restore. A **restore test** (the flask on a snap
 
 It **passes** only with no problems and at least one file read back; otherwise it **fails**, listing up to 20 problems. Each test is recorded: status, files read back and bytes, problems, server, how long, whether the directory was removed, and its execution. Snapshots shows each snapshot's last test, and the Overview the recent ones. `GET /api/backup-restore-tests` lists them by snapshot or policy.
 
+**Application checks.** Reading files back proves the files, not the application. A policy's **recovery checks** are hooks with the phase *On restored data, in restore tests*. They run only in restore tests, after the read-back, with the policy's variables, `WMI_RESTORE_DIR` (the restored paths, each at its own path below it: `/srv/app` at `$WMI_RESTORE_DIR/srv/app`) and `WMI_SNAPSHOT`. Exiting 0 passes; anything else fails the test. For example, import a database dump into a throwaway container and query it:
+
+```sh
+docker run --rm -v "$WMI_RESTORE_DIR/srv/db:/dump:ro" postgres:16 \
+  sh -c 'pg_ctl init -D /tmp/pg >/dev/null && pg_ctl -D /tmp/pg -w start >/dev/null &&
+         psql -q -U postgres -f /dump/database.sql && psql -U postgres -c "SELECT count(*) FROM orders"'
+```
+
+Checks need `-backup-commands` on the server. Their output (the last 4 KB) is kept with the test.
+
+The agent also checks **file metadata**: each file's modification time, and its permissions on Linux, must match the snapshot.
+
+**Evidence.** Each test keeps what it proved, tied to the exact snapshot: the snapshot ID, the repository and server, every check's result and output, and a **manifest digest**. That is the SHA-256 of the sorted list of every file read back with its size and SHA-256, so the same snapshot restores to the same digest, and a different digest means different data. It also keeps the **measured recovery time**: restoring, reading back, checks, and in all. *Evidence* on a restore test downloads it as JSON (`GET /api/backup-restore-tests/{id}/evidence`).
+
 To test regularly, add the Procedure step **Test restoring a backup policy's latest snapshot** (`backup.restoretest`) and give the Procedure a Schedule. It tests the policy's newest snapshot in its first enabled repository, from the policy's server. Restore tests need room on the server for the data they restore.
 
 ### Volumes and paths containers use

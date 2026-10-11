@@ -74,7 +74,7 @@ export type BackupRepositoryTest = { environmentId: string; id?: string; reposit
 export type BackupRestore = { environmentId: string; include?: string[] | null; path?: string; snapshot?: string; target: string; };
 export type BackupRestorePlan = { confirm: string; createdBy: string; destination: string; digest: string; environmentId: string; expiresAt: string; id: string; jobId: string; origin: boolean; overwrite: string; paths: string[] | null; plan: { bytes: number; digest: string; items: ({ action: string; path: string; size: number; })[] | null; restored: number; truncated: boolean; unchanged: number; updated: number; }; repository: string; server: string; snapshot: string; snapshotId: string; sources: ({ bytes: number; files: number; path: string; reason: string; status: string; })[] | null; status: string; target: string; };
 export type BackupRestorePlanInput = { destination: string; environmentId?: string; overwrite?: string; paths?: string[] | null; snapshotId: string; target?: string; };
-export type BackupRestoreTest = { cleanedUp: boolean; error: string; files: number; finishedAt: string | null; id: string; jobId: string; policy: string; policyId: string; problemCount: number; problems: string[] | null; repository: string; seconds: number; server: string; snapshot: string; snapshotId: string; startedAt: string; status: string; trigger: string; verified: number; verifiedBytes: number; };
+export type BackupRestoreTest = { checks: ({ error: string; exitCode: number; name: string; output: string; seconds: number; status: string; })[] | null; cleanedUp: boolean; error: string; evidence: { bytes: number; checkSeconds: number; files: number; manifestDigest: string; readSeconds: number; restoreSeconds: number; totalSeconds: number; } | null; files: number; finishedAt: string | null; id: string; jobId: string; policy: string; policyId: string; problemCount: number; problems: string[] | null; repository: string; seconds: number; server: string; snapshot: string; snapshotId: string; startedAt: string; status: string; trigger: string; verified: number; verifiedBytes: number; };
 export type BackupRestoreTestInput = { environmentId?: string; paths?: string[] | null; };
 export type BackupRunPlan = { confirm?: string; digest: string; };
 export type BackupSettings = { retention: number; version: number; };
@@ -2299,10 +2299,16 @@ export interface Operations {
   testRestoringBackupSnapshot(id: string, body: BackupRestoreTestInput): Promise<Job>;
   /**
    * List backup restore tests.
-   * Newest first, by snapshot or policy (IDs); limit 1–200 (default 50).
+   * Newest first, by snapshot or policy (IDs); limit 1–200 (default 50). Each has its recovery checks (the policy's check hooks, run on the restored data) and evidence: manifest digest of every file read back and the measured recovery time.
    * `GET /api/backup-restore-tests` · requires administrator.
    */
   listBackupRestoreTests(query?: Query): Promise<BackupRestoreTest[]>;
+  /**
+   * Download restore test evidence.
+   * The restore test as a JSON attachment named after the snapshot and time: the exact snapshot, files read back, problems, checks with their output, manifest digest and recovery time.
+   * `GET /api/backup-restore-tests/{id}/evidence` · requires administrator.
+   */
+  downloadRestoreTestEvidence(id: string, query?: Query): Promise<BackupRestoreTest>;
   /**
    * Plan a backup restore.
    * Plans restoring a catalog snapshot, or paths of it, to the original location (destination original, overwrite never, if-changed, if-newer or always) or into an empty or new directory (destination directory, target) with a dry run on the server (environmentId, or as browsing chooses). Nothing is written. The plan lists what is new, overwritten and unchanged; it expires after an hour.
@@ -2796,6 +2802,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   disputeFinding: ["PUT","/api/vulnerabilities/findings/{id}/dispute",["id"],true],
   downloadHostFile: ["GET","/api/environments/{id}/host/files/content",["id"],false],
   downloadOpenAPISpecification: ["GET","/api/openapi.json",[],false],
+  downloadRestoreTestEvidence: ["GET","/api/backup-restore-tests/{id}/evidence",["id"],false],
   downloadSBOM: ["GET","/api/vulnerabilities/artifacts/{id}/sbom",["id"],false],
   enableOrDisableHostManagement: ["PUT","/api/environments/{id}/host/settings",["id"],true],
   exportDeclarativeConfiguration: ["GET","/api/gitops/export",[],false],

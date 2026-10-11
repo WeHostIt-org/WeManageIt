@@ -695,7 +695,11 @@ function Editor({
         <p className="muted">
           Commands on the server before and after the backups, such as pausing
           an application. Post hooks always run, with WMI_BACKUP_STATUS set to
-          succeeded, partial or failed. Needs -backup-commands.
+          succeeded, partial or failed. Recovery checks run only in restore
+          tests, on the restored data at WMI_RESTORE_DIR (a path such as
+          /srv/app at WMI_RESTORE_DIR/srv/app), such as importing a database
+          dump into a throwaway container; exiting 0 passes. Needs
+          -backup-commands.
         </p>
         {hooks.map((h, i) => (
           <fieldset className="backup-source" key={i}>
@@ -716,6 +720,9 @@ function Editor({
                 >
                   <option value="pre">Before the backup</option>
                   <option value="post">After the backup</option>
+                  <option value="check">
+                    On restored data, in restore tests (recovery check)
+                  </option>
                 </select>
               </Field>
             </div>

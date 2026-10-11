@@ -6,11 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"path"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/modules/jobs"
@@ -27,6 +30,11 @@ const schemaRestoreTests = `CREATE TABLE backup_restore_tests(id uuid PRIMARY KE
  started_at timestamptz NOT NULL DEFAULT now(),finished_at timestamptz);
 CREATE INDEX backup_restore_tests_snapshot ON backup_restore_tests(snapshot_id,started_at DESC);
 INSERT INTO module_migrations VALUES('backuppolicies',15);`
+
+// schemaRestoreEvidence (version 16) keeps restore tests' recovery checks
+// and evidence.
+const schemaRestoreEvidence = `ALTER TABLE backup_restore_tests ADD COLUMN checks jsonb NOT NULL DEFAULT '[]',ADD COLUMN evidence jsonb;
+INSERT INTO module_migrations VALUES('backuppolicies',16);`
 
 // RestoreTestInput tests restoring a catalog snapshot (or Paths of it)
 // through EnvironmentID's agent, by default as browsing chooses.
@@ -66,6 +74,10 @@ type RestoreTest struct {
 	Seconds       float64    `json:"seconds"`
 	StartedAt     time.Time  `json:"startedAt"`
 	FinishedAt    *time.Time `json:"finishedAt"`
+	// Checks are the policy's recovery checks; Evidence is what the test
+	// proved, tied to the snapshot.
+	Checks   []agentprotocol.BackupCheckRun `json:"checks"`
+	Evidence *agentprotocol.BackupEvidence  `json:"evidence"`
 }
 
 // PrepareRestoreTest prepares a restore test of a catalog snapshot.
@@ -160,9 +172,21 @@ func (m *Module) restoreTest(ctx context.Context, raw json.RawMessage, out io.Wr
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'running')`, id, in.SnapshotID, snapshot, *repositoryID, repository, policyID, policyName, server, job, in.Trigger); err != nil {
 		return err
 	}
+	// The policy's recovery checks run on the restored data, with its
+	// variables.
+	spec := agentprotocol.Backup{Name: "restore-test", Destinations: []agentprotocol.BackupDestination{dest}, Restore: &agentprotocol.BackupRestore{Snapshot: snapshot, Paths: in.Paths}}
+	if policyID != nil {
+		if p, env, err := m.Get(ctx, *policyID); err == nil {
+			spec.Name, spec.Env = p.Name, env
+			for _, h := range p.Hooks {
+				if h.Phase == "check" {
+					spec.Hooks = append(spec.Hooks, agentprotocol.BackupHook{Name: h.Name, Phase: h.Phase, Command: h.Command, Args: h.Args, Timeout: h.Timeout, OnFailure: h.OnFailure})
+				}
+			}
+		}
+	}
 	catcher := &resultCatcher{w: out}
-	agentErr := m.Agent(ctx, in.EnvironmentID, "restore-test", agentprotocol.Backup{Name: "restore-test", Destinations: []agentprotocol.BackupDestination{dest},
-		Restore: &agentprotocol.BackupRestore{Snapshot: snapshot, Paths: in.Paths}}, catcher)
+	agentErr := m.Agent(ctx, in.EnvironmentID, "restore-test", spec, catcher)
 	catcher.Flush()
 	var res agentprotocol.BackupRestoreTestResult
 	if catcher.raw == nil || json.Unmarshal(catcher.raw, &res) != nil {
@@ -174,11 +198,22 @@ func (m *Module) restoreTest(ctx context.Context, raw json.RawMessage, out io.Wr
 	if res.Problems == nil {
 		res.Problems = []string{}
 	}
+	if res.Checks == nil {
+		res.Checks = []agentprotocol.BackupCheckRun{}
+	}
 	problems, _ := json.Marshal(res.Problems)
+	checks, _ := json.Marshal(res.Checks)
+	var evidence any
+	if res.Evidence != nil {
+		evidence, _ = json.Marshal(res.Evidence)
+	}
 	if _, err := m.DB.Exec(context.WithoutCancel(ctx), `UPDATE backup_restore_tests SET status=$2,files=$3,bytes=$4,verified=$5,verified_bytes=$6,problems=$7,problem_count=$8,
- error=$9,cleaned_up=$10,seconds=$11,finished_at=now() WHERE id=$1`, id, res.Status, res.Files, res.Bytes, res.Verified, res.VerifiedBytes, problems, res.ProblemCount,
-		res.Error, res.CleanedUp, res.Seconds); err != nil {
+ error=$9,cleaned_up=$10,seconds=$11,finished_at=now(),checks=$12,evidence=$13 WHERE id=$1`, id, res.Status, res.Files, res.Bytes, res.Verified, res.VerifiedBytes, problems, res.ProblemCount,
+		res.Error, res.CleanedUp, res.Seconds, checks, evidence); err != nil {
 		return err
+	}
+	if e := res.Evidence; e != nil {
+		fmt.Fprintf(out, "Recovered in %.1fs: restore %.1fs, reading back %.1fs, checks %.1fs. Manifest %s.\n", e.TotalSeconds, e.RestoreSeconds, e.ReadSeconds, e.CheckSeconds, e.ManifestDigest[:16])
 	}
 	if res.Status != "passed" {
 		return errors.New("The restore test failed: " + res.Error)
@@ -202,8 +237,7 @@ func (m *Module) listRestoreTests(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT id::text,COALESCE(snapshot_id::text,''),snapshot,repository_name,COALESCE(policy_id::text,''),policy_name,server,COALESCE(job_id::text,''),
- trigger,status,files,verified,verified_bytes,problems,problem_count,error,cleaned_up,seconds,started_at,finished_at FROM backup_restore_tests
+	rows, err := m.DB.Query(r.Context(), `SELECT `+testColumns+` FROM backup_restore_tests
  WHERE ($1='' OR snapshot_id::text=$1) AND ($2='' OR policy_id::text=$2) ORDER BY started_at DESC LIMIT $3`, q.Get("snapshot"), q.Get("policy"), limit)
 	if err != nil {
 		platform.Error(w, 500, "Could not load restore tests")
@@ -212,16 +246,47 @@ func (m *Module) listRestoreTests(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	out := []RestoreTest{}
 	for rows.Next() {
-		var t RestoreTest
-		var problems []byte
-		if err := rows.Scan(&t.ID, &t.SnapshotID, &t.Snapshot, &t.Repository, &t.PolicyID, &t.Policy, &t.Server, &t.JobID, &t.Trigger, &t.Status, &t.Files, &t.Verified,
-			&t.VerifiedBytes, &problems, &t.ProblemCount, &t.Error, &t.CleanedUp, &t.Seconds, &t.StartedAt, &t.FinishedAt); err != nil {
+		t, err := scanTest(rows)
+		if err != nil {
 			platform.Error(w, 500, "Could not load restore tests")
 			return
 		}
-		t.Problems = []string{}
-		_ = json.Unmarshal(problems, &t.Problems)
 		out = append(out, t)
 	}
 	platform.JSON(w, 200, out)
+}
+
+const testColumns = `id::text,COALESCE(snapshot_id::text,''),snapshot,repository_name,COALESCE(policy_id::text,''),policy_name,server,COALESCE(job_id::text,''),
+ trigger,status,files,verified,verified_bytes,problems,problem_count,error,cleaned_up,seconds,started_at,finished_at,checks,evidence`
+
+func scanTest(row pgx.Row) (RestoreTest, error) {
+	var t RestoreTest
+	var problems, checks, evidence []byte
+	if err := row.Scan(&t.ID, &t.SnapshotID, &t.Snapshot, &t.Repository, &t.PolicyID, &t.Policy, &t.Server, &t.JobID, &t.Trigger, &t.Status, &t.Files, &t.Verified,
+		&t.VerifiedBytes, &problems, &t.ProblemCount, &t.Error, &t.CleanedUp, &t.Seconds, &t.StartedAt, &t.FinishedAt, &checks, &evidence); err != nil {
+		return t, err
+	}
+	t.Problems, t.Checks = []string{}, []agentprotocol.BackupCheckRun{}
+	_ = json.Unmarshal(problems, &t.Problems)
+	_ = json.Unmarshal(checks, &t.Checks)
+	if len(evidence) > 0 {
+		t.Evidence = &agentprotocol.BackupEvidence{}
+		_ = json.Unmarshal(evidence, t.Evidence)
+	}
+	return t, nil
+}
+
+// testEvidence is a restore test's record as a document to keep: the exact
+// snapshot, what came back, the checks and the recovery time.
+func (m *Module) testEvidence(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	t, err := scanTest(m.DB.QueryRow(r.Context(), `SELECT `+testColumns+` FROM backup_restore_tests WHERE id::text=$1`, r.PathValue("id")))
+	if err != nil {
+		platform.Error(w, 404, "Restore test not found")
+		return
+	}
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": "restore-test-" + t.Snapshot[:min(8, len(t.Snapshot))] + "-" + t.StartedAt.UTC().Format("20060102T150405Z") + ".json"}))
+	platform.JSON(w, 200, t)
 }

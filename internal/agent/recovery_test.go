@@ -282,7 +282,7 @@ func TestBackupRestoreTest(t *testing.T) {
 	os.WriteFile(filepath.Join(src, "a.txt"), []byte("one"), 0600)
 	os.WriteFile(filepath.Join(src, "sub", "b.txt"), []byte("two"), 0600)
 	os.WriteFile(filepath.Join(src, "data.bin"), random, 0600)
-	c, err := New(Config{Core: "https://core.invalid", StateFile: filepath.Join(dir, "state", "identity.json"), Socket: filepath.Join(dir, "d.sock"), Backups: true, Restic: restic})
+	c, err := New(Config{Core: "https://core.invalid", StateFile: filepath.Join(dir, "state", "identity.json"), Socket: filepath.Join(dir, "d.sock"), Backups: true, BackupCommands: true, Restic: restic})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -290,6 +290,7 @@ func TestBackupRestoreTest(t *testing.T) {
 	defer cancel()
 	repo := filepath.Join(dir, "repo")
 	dest := agentprotocol.BackupDestination{ID: "a", Name: "primary", Repository: repo, Password: "p"}
+	var checks []agentprotocol.BackupHook
 	call := func(spec agentprotocol.Backup, action string) []byte {
 		t.Helper()
 		body, _ := json.Marshal(spec)
@@ -307,8 +308,8 @@ func TestBackupRestoreTest(t *testing.T) {
 	test := func(paths ...string) agentprotocol.BackupRestoreTestResult {
 		t.Helper()
 		var res agentprotocol.BackupRestoreTestResult
-		json.Unmarshal(call(agentprotocol.Backup{Name: "restore-test", Destinations: []agentprotocol.BackupDestination{dest},
-			Restore: &agentprotocol.BackupRestore{Snapshot: snapshot, Paths: paths}}, "restore-test"), &res)
+		json.Unmarshal(call(agentprotocol.Backup{Name: "restore-test", Destinations: []agentprotocol.BackupDestination{dest}, Hooks: checks,
+			Env: map[string]string{"BACKUP_HELPER": "1"}, Restore: &agentprotocol.BackupRestore{Snapshot: snapshot, Paths: paths}}, "restore-test"), &res)
 		return res
 	}
 	res := test()
@@ -318,6 +319,30 @@ func TestBackupRestoreTest(t *testing.T) {
 	if _, err := os.Stat(res.Target); !os.IsNotExist(err) {
 		t.Fatalf("%s kept: %v", res.Target, err)
 	}
+	// Evidence: the same snapshot restores to the same manifest, and the
+	// recovery is timed.
+	e := res.Evidence
+	if e == nil || len(e.ManifestDigest) != 64 || e.Files != 3 || e.Bytes != 200006 || e.RestoreSeconds <= 0 || e.TotalSeconds < e.RestoreSeconds {
+		t.Fatalf("evidence %+v", e)
+	}
+	if again := test(); again.Evidence.ManifestDigest != e.ManifestDigest {
+		t.Fatal("the manifest differs for the same snapshot")
+	}
+	// Recovery checks run on the restored data, at its own paths.
+	helper := func(args ...string) agentprotocol.BackupHook {
+		return agentprotocol.BackupHook{Name: "config", Phase: "check", Command: os.Args[0], Args: append([]string{"-test.run=^TestBackupHelperProcess$", "--", "check"}, args...), Timeout: 60}
+	}
+	appPath := strings.TrimPrefix(treePath(src), "/") + "/a.txt"
+	checks = []agentprotocol.BackupHook{helper(appPath, "one")}
+	if res := test(); res.Status != "passed" || len(res.Checks) != 1 || res.Checks[0].Status != "passed" || !strings.Contains(res.Checks[0].Output, "is intact in snapshot "+snapshot[:8]) ||
+		res.Evidence.CheckSeconds <= 0 {
+		t.Fatalf("check %+v", res)
+	}
+	checks = []agentprotocol.BackupHook{helper(appPath, "something else")}
+	if res := test(); res.Status != "failed" || res.Checks[0].Status != "failed" || res.Checks[0].ExitCode != 1 || !strings.Contains(res.Problems[0], "check config") {
+		t.Fatalf("failing check %+v", res)
+	}
+	checks = nil
 	if res := test(treePath(filepath.Join(src, "sub"))); res.Status != "passed" || res.Verified != 1 {
 		t.Fatalf("one directory %+v", res)
 	}

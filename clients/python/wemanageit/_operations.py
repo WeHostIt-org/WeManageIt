@@ -3114,11 +3114,20 @@ class Operations:
     def list_backup_restore_tests(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List backup restore tests.
 
-        Newest first, by snapshot or policy (IDs); limit 1–200 (default 50).
+        Newest first, by snapshot or policy (IDs); limit 1–200 (default 50). Each has its recovery checks (the policy's check hooks, run on the restored data) and evidence: manifest digest of every file read back and the measured recovery time.
 
         ``GET /api/backup-restore-tests`` · requires administrator.
         """
         return self.call("GET", "/api/backup-restore-tests", query, None)
+
+    def download_restore_test_evidence(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Download restore test evidence.
+
+        The restore test as a JSON attachment named after the snapshot and time: the exact snapshot, files read back, problems, checks with their output, manifest digest and recovery time.
+
+        ``GET /api/backup-restore-tests/{id}/evidence`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/backup-restore-tests/{id}/evidence", {"id": id}), query, None)
 
     def plan_backup_restore(self, body: Any) -> Any:
         """Plan a backup restore.

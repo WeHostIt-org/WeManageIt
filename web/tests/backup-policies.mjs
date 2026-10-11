@@ -1232,13 +1232,20 @@ try {
         verifiedBytes: 4096,
         error: "",
         startedAt: new Date().toISOString(),
+        checks: [{ name: "db-import", status: "passed" }],
+        evidence: { totalSeconds: 42.5, manifestDigest: "ab".repeat(32) },
       },
     ]),
   );
   await page.getByRole("tab", { name: "Overview" }).click();
+  const restoreTests = page.getByRole("region", { name: "Restore tests" });
+  await expect(restoreTests).toContainText("12 files (4.0 KiB) read back");
+  await expect(restoreTests).toContainText(
+    "recovered in 42.5s, 1 of 1 checks passed",
+  );
   await expect(
-    page.getByRole("region", { name: "Restore tests" }),
-  ).toContainText("12 files (4.0 KiB) read back");
+    restoreTests.getByRole("link", { name: "Evidence" }),
+  ).toHaveAttribute("href", "/api/backup-restore-tests/t1/evidence");
   const totals = page.getByRole("region", { name: "Backup totals" });
   await expect(totals).toContainText("2/3");
   await expect(totals).toContainText("5.0 GiB");

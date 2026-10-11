@@ -33,6 +33,17 @@ func TestBackupPolicyHelperProcess(t *testing.T) {
 	if d, err := time.ParseDuration(os.Getenv("HELPER_SLEEP")); err == nil {
 		time.Sleep(d)
 	}
+	// A recovery check: HELPER_CHECK is path=content under WMI_RESTORE_DIR.
+	if check := os.Getenv("HELPER_CHECK"); check != "" && os.Getenv("WMI_BACKUP_PHASE") == "check" {
+		rel, want, _ := strings.Cut(check, "=")
+		b, err := os.ReadFile(filepath.Join(os.Getenv("WMI_RESTORE_DIR"), filepath.FromSlash(rel)))
+		if err != nil || string(b) != want {
+			fmt.Printf("%s holds %q (%v)\n", rel, b, err)
+			os.Exit(1)
+		}
+		fmt.Printf("%s intact\n", rel)
+		os.Exit(0)
+	}
 	fmt.Print("dump-contents\n")
 	fmt.Fprintf(os.Stderr, "dumping with %q\n", os.Getenv("DB_PASSWORD"))
 	os.Exit(0)

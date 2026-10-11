@@ -212,6 +212,34 @@ type BackupRestoreTestResult struct {
 	ProblemCount  int      `json:"problemCount"`
 	CleanedUp     bool     `json:"cleanedUp"`
 	Seconds       float64  `json:"seconds"`
+	// Checks are the policy's recovery checks, run on the restored data.
+	Checks   []BackupCheckRun `json:"checks"`
+	Evidence *BackupEvidence  `json:"evidence,omitempty"`
+}
+
+// BackupCheckRun is a recovery check run on restored data: passed or
+// failed, with the end of its output.
+type BackupCheckRun struct {
+	Name     string  `json:"name"`
+	Status   string  `json:"status"`
+	ExitCode int     `json:"exitCode"`
+	Error    string  `json:"error,omitempty"`
+	Output   string  `json:"output"`
+	Seconds  float64 `json:"seconds"`
+}
+
+// BackupEvidence is what a restore test proved: ManifestDigest is the
+// SHA-256 of the sorted list of every file read back with its size and
+// SHA-256, so the same snapshot restores to the same digest; the times
+// measure recovery (restore, reading back, checks, in all).
+type BackupEvidence struct {
+	ManifestDigest string  `json:"manifestDigest"`
+	Files          int     `json:"files"`
+	Bytes          int64   `json:"bytes"`
+	RestoreSeconds float64 `json:"restoreSeconds"`
+	ReadSeconds    float64 `json:"readSeconds"`
+	CheckSeconds   float64 `json:"checkSeconds"`
+	TotalSeconds   float64 `json:"totalSeconds"`
 }
 
 // BackupRestoreSource is one path of a restore: restored, planned (a dry

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,7 +15,8 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
-	"strconv"
+	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -36,7 +38,9 @@ func (c *Client) restoreTest(ctx context.Context, spec agentprotocol.Backup, raw
 	}
 	d, r := spec.Destinations[0], spec.Restore
 	out := newRedactor(raw, destinationSecrets(d))
-	res := agentprotocol.BackupRestoreTestResult{Status: "failed", Snapshot: r.Snapshot, Problems: []string{}}
+	res := agentprotocol.BackupRestoreTestResult{Status: "failed", Snapshot: r.Snapshot, Problems: []string{}, Checks: []agentprotocol.BackupCheckRun{}}
+	evidence := &agentprotocol.BackupEvidence{}
+	manifest := []string{}
 	start := time.Now()
 	problem := func(format string, args ...any) {
 		if len(res.Problems) < problemLimit {
@@ -61,6 +65,11 @@ func (c *Client) restoreTest(ctx context.Context, spec agentprotocol.Backup, raw
 			fmt.Fprintf(out, "Restore test failed: %s\n", failed)
 		}
 		res.Seconds = time.Since(start).Seconds()
+		evidence.TotalSeconds = res.Seconds
+		slices.Sort(manifest)
+		sum := sha256.Sum256([]byte(strings.Join(manifest, "\n")))
+		evidence.ManifestDigest, evidence.Files, evidence.Bytes = hex.EncodeToString(sum[:]), res.Verified, res.VerifiedBytes
+		res.Evidence = evidence
 		out.Flush()
 		res.Error = out.redact(res.Error)
 		for i := range res.Problems {
@@ -92,7 +101,8 @@ func (c *Client) restoreTest(ctx context.Context, spec agentprotocol.Backup, raw
 		}
 	}
 	fmt.Fprintf(out, "Testing a restore of snapshot %s from %s into %s.\n", r.Snapshot, d.Name, dir)
-	for i, p := range paths {
+	root := filepath.Join(dir, "root")
+	for _, p := range paths {
 		if !strings.HasPrefix(p, "/") || path.Clean(p) != p || strings.ContainsAny(p, "\x00\r\n") {
 			return finish("Choose paths in the snapshot as absolute paths, such as /srv/app")
 		}
@@ -102,10 +112,15 @@ func (c *Client) restoreTest(ctx context.Context, spec agentprotocol.Backup, raw
 		if err != nil {
 			return finish(err.Error())
 		}
-		target := filepath.Join(dir, strconv.Itoa(i))
-		from, include := r.Snapshot+":"+p, []string(nil)
+		// Each path lands under root at its own path, so checks find
+		// /srv/app at $WMI_RESTORE_DIR/srv/app.
+		from, include, at := r.Snapshot+":"+p, []string(nil), p
 		if kind != "dir" {
-			from, include = r.Snapshot+":"+path.Dir(p), []string{"/" + path.Base(p)}
+			from, include, at = r.Snapshot+":"+path.Dir(p), []string{"/" + path.Base(p)}, path.Dir(p)
+		}
+		target := filepath.Join(root, filepath.FromSlash(strings.TrimPrefix(at, "/")))
+		if err := os.MkdirAll(target, 0700); err != nil {
+			return finish(err.Error())
 		}
 		args := []string{"restore", from, "--json", "--verify", "--target", target}
 		for _, inc := range include {
@@ -113,7 +128,9 @@ func (c *Client) restoreTest(ctx context.Context, spec agentprotocol.Backup, raw
 		}
 		fmt.Fprintf(out, "Restoring %s and verifying what restic wrote.\n", p)
 		plan := &agentprotocol.BackupRestorePlan{}
+		restoring := time.Now()
 		files, bytes, _, problems, err := runRestore(ctx, restic, env, args, target, p, plan, sha256.New(), out)
+		evidence.RestoreSeconds += time.Since(restoring).Seconds()
 		res.Files += files
 		res.Bytes += bytes
 		for _, pr := range problems {
@@ -127,25 +144,52 @@ func (c *Client) restoreTest(ctx context.Context, spec agentprotocol.Backup, raw
 		}
 		// Read every file back, as anything restoring it would.
 		fmt.Fprintf(out, "Reading back %d files of %s.\n", len(expected), p)
+		reading := time.Now()
 		for rel, want := range expected {
-			f, err := os.Open(filepath.Join(target, filepath.FromSlash(rel)))
+			name := path.Join(at, rel)
+			if kind != "dir" {
+				name = p
+			}
+			file := filepath.Join(target, filepath.FromSlash(rel))
+			f, err := os.Open(file)
 			if err != nil {
-				problem("%s: missing after the restore", path.Join(p, rel))
+				problem("%s: missing after the restore", name)
 				continue
 			}
-			n, err := io.Copy(sha256.New(), f)
+			h := sha256.New()
+			n, err := io.Copy(h, f)
 			f.Close()
+			info, statErr := os.Stat(file)
 			switch {
 			case err != nil:
-				problem("%s: unreadable: %v", path.Join(p, rel), err)
-			case n != want:
-				problem("%s: %d bytes read back, the snapshot has %d", path.Join(p, rel), n, want)
+				problem("%s: unreadable: %v", name, err)
+			case n != want.size:
+				problem("%s: %d bytes read back, the snapshot has %d", name, n, want.size)
+			case statErr == nil && !want.modTime.IsZero() && !info.ModTime().Truncate(time.Second).Equal(want.modTime.Truncate(time.Second)):
+				problem("%s: modified %s after the restore, %s in the snapshot", name, info.ModTime().UTC().Format(time.RFC3339), want.modTime.UTC().Format(time.RFC3339))
+			case statErr == nil && runtime.GOOS != "windows" && want.mode != "" && info.Mode().String() != want.mode:
+				problem("%s: permissions %s after the restore, %s in the snapshot", name, info.Mode(), want.mode)
 			default:
 				res.Verified++
 				res.VerifiedBytes += n
+				manifest = append(manifest, fmt.Sprintf("%s\t%d\t%x", name, n, h.Sum(nil)))
 			}
 		}
+		evidence.ReadSeconds += time.Since(reading).Seconds()
 	}
+	// The policy's recovery checks run on the restored data.
+	checking := time.Now()
+	for _, h := range spec.Hooks {
+		if h.Phase != "check" || ctx.Err() != nil {
+			continue
+		}
+		run := c.runCheck(ctx, spec, h, root, r.Snapshot, out)
+		res.Checks = append(res.Checks, run)
+		if run.Status != "passed" {
+			problem("check %s: %s", h.Name, run.Error)
+		}
+	}
+	evidence.CheckSeconds = time.Since(checking).Seconds()
 	if res.ProblemCount > 0 {
 		return finish(fmt.Sprintf("%d problems, such as %s", res.ProblemCount, res.Problems[0]))
 	}
@@ -155,6 +199,49 @@ func (c *Client) restoreTest(ctx context.Context, spec agentprotocol.Backup, raw
 	res.Status = "passed"
 	fmt.Fprintf(out, "Passed: %d files (%s) restored, verified by restic and read back intact.\n", res.Verified, size(res.VerifiedBytes))
 	return finish("")
+}
+
+// runCheck runs a recovery check on restored data, with the policy's
+// variables, WMI_RESTORE_DIR (where the snapshot's paths are, at their own
+// paths below it) and WMI_SNAPSHOT. Exiting 0 passes.
+func (c *Client) runCheck(ctx context.Context, spec agentprotocol.Backup, h agentprotocol.BackupHook, root, snapshot string, out io.Writer) agentprotocol.BackupCheckRun {
+	r := agentprotocol.BackupCheckRun{Name: h.Name, Status: "passed"}
+	fmt.Fprintf(out, "Running the recovery check %s.\n", h.Name)
+	if !c.config.BackupCommands {
+		r.Status, r.Error, r.ExitCode = "failed", "Recovery checks are not enabled on this server. Restart the agent with -backup-commands", -1
+		fmt.Fprintf(out, "  %s\n", r.Error)
+		return r
+	}
+	timeout := time.Duration(h.Timeout) * time.Second
+	if timeout <= 0 {
+		timeout = 5 * time.Minute
+	}
+	checkCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(checkCtx, h.Command, h.Args...)
+	platform.IsolateCommand(cmd)
+	cmd.Env = append(c.commandEnv(spec, "check", ""), "WMI_RESTORE_DIR="+root, "WMI_SNAPSHOT="+snapshot)
+	var output tail
+	cmd.Stdout, cmd.Stderr = io.MultiWriter(out, &output), io.MultiWriter(out, &output)
+	cmd.WaitDelay = 5 * time.Second
+	started := time.Now()
+	err := cmd.Run()
+	r.Seconds = time.Since(started).Seconds()
+	r.Output = output.String()
+	if len(r.Output) > 4096 {
+		r.Output = r.Output[len(r.Output)-4096:]
+	}
+	var exit *exec.ExitError
+	switch {
+	case checkCtx.Err() == context.DeadlineExceeded:
+		r.Status, r.Error, r.ExitCode = "failed", fmt.Sprintf("Did not finish within %s", timeout), -1
+	case errors.As(err, &exit):
+		r.Status, r.Error, r.ExitCode = "failed", fmt.Sprintf("Exited with status %d", exit.ExitCode()), exit.ExitCode()
+	case err != nil:
+		r.Status, r.Error, r.ExitCode = "failed", err.Error(), -1
+	}
+	fmt.Fprintf(out, "  %s: %s.\n", h.Name, r.Status)
+	return r
 }
 
 // snapshotPaths are the paths a snapshot was taken of, as restic names
@@ -189,10 +276,17 @@ func treePath(p string) string {
 	return p
 }
 
+// snapshotFile is a regular file in a snapshot, as its listing has it.
+type snapshotFile struct {
+	size    int64
+	mode    string
+	modTime time.Time
+}
+
 // snapshotFiles lists the regular files at or below p in a snapshot, by
 // their path relative to the directory a restore of p writes, with their
-// sizes, and p's own type.
-func snapshotFiles(ctx context.Context, restic string, env []string, snapshot, p string) (map[string]int64, string, error) {
+// sizes, permissions and modification times, and p's own type.
+func snapshotFiles(ctx context.Context, restic string, env []string, snapshot, p string) (map[string]snapshotFile, string, error) {
 	cmd := exec.CommandContext(ctx, restic, "ls", "--json", "--no-lock", "--recursive", snapshot, p)
 	platform.IsolateCommand(cmd)
 	cmd.Env, cmd.WaitDelay = env, 5*time.Second
@@ -205,7 +299,7 @@ func snapshotFiles(ctx context.Context, restic string, env []string, snapshot, p
 	if err != nil {
 		return nil, "", err
 	}
-	files, kind := map[string]int64{}, ""
+	files, kind := map[string]snapshotFile{}, ""
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 64<<10), 4<<20)
 	for scanner.Scan() {
@@ -214,6 +308,8 @@ func snapshotFiles(ctx context.Context, restic string, env []string, snapshot, p
 			Type   string `json:"type"`
 			Path   string `json:"path"`
 			Size   int64  `json:"size"`
+			Mode   string `json:"permissions"`
+			MTime  string `json:"mtime"`
 		}
 		if json.Unmarshal(scanner.Bytes(), &n) != nil || n.Struct != "node" {
 			continue
@@ -228,7 +324,8 @@ func snapshotFiles(ctx context.Context, restic string, env []string, snapshot, p
 		if n.Path == p {
 			rel = path.Base(p)
 		}
-		files[rel] = n.Size
+		modTime, _ := time.Parse(time.RFC3339Nano, n.MTime)
+		files[rel] = snapshotFile{size: n.Size, mode: n.Mode, modTime: modTime}
 	}
 	if err := cmd.Wait(); err != nil {
 		return nil, "", errors.New(failure(stderr.String(), err))

@@ -163,8 +163,8 @@ func validateHooks(hooks []Hook) error {
 			return errors.New("Give each hook a unique lowercase name of letters, digits, ., - and _ (up to 63)")
 		}
 		names[h.Name] = true
-		if h.Phase != "pre" && h.Phase != "post" {
-			return fmt.Errorf("Hook %s: run it before (pre) or after (post) the backup", h.Name)
+		if h.Phase != "pre" && h.Phase != "post" && h.Phase != "check" {
+			return fmt.Errorf("Hook %s: run it before (pre) or after (post) the backup, or on restored data in restore tests (check)", h.Name)
 		}
 		if strings.TrimSpace(h.Command) == "" || len(h.Command) > 4096 || !clean(h.Command) {
 			return fmt.Errorf("Hook %s: enter the command to run", h.Name)

@@ -37,6 +37,14 @@ func TestBackupHelperProcess(t *testing.T) {
 	case "exit":
 		code, _ := strconv.Atoi(args[1])
 		os.Exit(code)
+	case "check":
+		// A recovery check: the restored file holds what it should.
+		b, err := os.ReadFile(filepath.Join(os.Getenv("WMI_RESTORE_DIR"), filepath.FromSlash(args[1])))
+		if err != nil || string(b) != args[2] {
+			fmt.Printf("%s holds %q (%v)\n", args[1], b, err)
+			os.Exit(1)
+		}
+		fmt.Printf("%s is intact in snapshot %s\n", args[1], os.Getenv("WMI_SNAPSHOT")[:8])
 	}
 	os.Exit(0)
 }

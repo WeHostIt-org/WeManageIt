@@ -1220,3 +1220,72 @@ func TestBackupRestoreTests(t *testing.T) {
 	}
 	f.call("POST", "/api/backup-snapshots/"+snapshot+"/restore-test", map[string]any{"paths": []string{"relative"}}, 400)
 }
+
+// TestBackupRecoveryEvidence runs a policy's recovery checks on restored
+// data and keeps the evidence, tied to the snapshot.
+func TestBackupRecoveryEvidence(t *testing.T) {
+	f := newBackupFixture(t)
+	src := f.files(map[string]string{"app/config.yml": "setting: 1"})
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "primary", "kind": "local", "config": map[string]any{"path": filepath.Join(f.dir, "primary")}, "password": "p"}, 200))
+	tree := filepath.ToSlash(filepath.Join(src, "app"))
+	if vol := filepath.VolumeName(src); vol != "" {
+		tree = "/" + strings.TrimSuffix(vol, ":") + tree[len(vol):]
+	}
+	body := func(want string, version int) map[string]any {
+		return map[string]any{"name": "nightly", "environmentId": f.server, "enabled": true, "version": version,
+			"sources":      []map[string]any{{"name": "files", "kind": "path", "paths": []string{filepath.Join(src, "app")}}},
+			"destinations": []map[string]string{{"repositoryId": repo}},
+			"hooks":        []map[string]any{{"name": "config-intact", "phase": "check", "command": os.Args[0], "args": []string{"-test.run=^TestBackupPolicyHelperProcess$"}, "timeout": 60}},
+			"env":          map[string]string{"BACKUP_HELPER": "1", "HELPER_CHECK": strings.TrimPrefix(tree, "/") + "/config.yml=" + want}}
+	}
+	bad := body("x", 0)
+	bad["hooks"].([]map[string]any)[0]["phase"] = "during"
+	f.call("POST", "/api/backup-policies", bad, 400)
+	policy := idFrom(f.call("POST", "/api/backup-policies", body("setting: 1", 0), 200))
+	// The check runs only in restore tests, not in backups.
+	if state, output := f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202)); state != "succeeded" || strings.Contains(output, "config-intact") {
+		t.Fatalf("%s:\n%s", state, output)
+	}
+	var page struct {
+		Items []struct{ ID, Snapshot string }
+	}
+	json.Unmarshal(f.call("GET", "/api/backup-snapshots", nil, 200), &page)
+	snapshot := page.Items[0]
+	state, output := f.wait(f.call("POST", "/api/backup-snapshots/"+snapshot.ID+"/restore-test", map[string]any{}, 202))
+	if state != "succeeded" || !strings.Contains(output, "Running the recovery check config-intact") || !strings.Contains(output, "Recovered in ") {
+		t.Fatalf("test %s:\n%s", state, output)
+	}
+	type outcome struct {
+		ID, Status, Snapshot string
+		Checks               []struct{ Name, Status, Output string }
+		Evidence             *struct {
+			ManifestDigest string
+			Files          int
+			TotalSeconds   float64
+		}
+	}
+	var tests []outcome
+	json.Unmarshal(f.call("GET", "/api/backup-restore-tests?snapshot="+snapshot.ID, nil, 200), &tests)
+	o := tests[0]
+	if o.Status != "passed" || len(o.Checks) != 1 || o.Checks[0].Status != "passed" || !strings.Contains(o.Checks[0].Output, "config.yml intact") ||
+		o.Evidence == nil || len(o.Evidence.ManifestDigest) != 64 || o.Evidence.Files != 1 || o.Evidence.TotalSeconds <= 0 {
+		t.Fatalf("outcome %+v", o)
+	}
+	// The evidence document names the exact snapshot.
+	resp, err := f.admin.Get(f.srv.URL + "/api/backup-restore-tests/" + o.ID + "/evidence")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc outcome
+	json.NewDecoder(resp.Body).Decode(&doc)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || doc.Snapshot != snapshot.Snapshot || doc.Evidence.ManifestDigest != o.Evidence.ManifestDigest ||
+		!strings.HasPrefix(resp.Header.Get("Content-Disposition"), "attachment; filename=restore-test-"+snapshot.Snapshot[:8]+"-") {
+		t.Fatalf("evidence %d %v %+v", resp.StatusCode, resp.Header, doc)
+	}
+	// A failing check fails the test.
+	f.call("PUT", "/api/backup-policies/"+policy, body("something else", 1), 200)
+	if state, output := f.wait(f.call("POST", "/api/backup-snapshots/"+snapshot.ID+"/restore-test", map[string]any{}, 202)); state != "failed" || !strings.Contains(output, "check config-intact") {
+		t.Fatalf("failing check %s:\n%s", state, output)
+	}
+}

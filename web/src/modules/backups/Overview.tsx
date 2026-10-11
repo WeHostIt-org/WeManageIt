@@ -53,6 +53,8 @@ type RestoreTest = {
   verifiedBytes: number;
   error: string;
   startedAt: string;
+  checks: { name: string; status: string }[];
+  evidence: { totalSeconds: number; manifestDigest: string } | null;
 };
 
 const tones: Record<string, string> = {
@@ -254,9 +256,23 @@ export default function Overview({
                 {t.status === "passed"
                   ? `${t.verified} files (${size(t.verifiedBytes)}) read back`
                   : t.error}{" "}
+                {t.evidence && (
+                  <small>
+                    recovered in {t.evidence.totalSeconds.toFixed(1)}s
+                    {t.checks.length > 0 &&
+                      `, ${t.checks.filter((c) => c.status === "passed").length} of ${t.checks.length} checks passed`}
+                  </small>
+                )}{" "}
                 <small className="muted">
                   {new Date(t.startedAt).toLocaleString()}
                 </small>{" "}
+                <a
+                  className="text-button"
+                  href={`/api/backup-restore-tests/${t.id}/evidence`}
+                  download
+                >
+                  Evidence
+                </a>{" "}
                 {t.jobId && (
                   <button
                     className="text-button"
