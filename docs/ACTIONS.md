@@ -379,6 +379,20 @@ Results print as tables in the log, up to 1000 rows each, and statements without
 
 DuckDB is a container runtime instead: its SQL runs in an in-memory DuckDB that can read files and URLs directly.
 
+### SSH
+
+The **SSH** runtime runs a shell script on another host from Core. Its **SSH host** names a shared secret with `host:`, `user:`, and `password:` or a PEM private key; `fingerprint: SHA256:…` pins the host key. Arguments arrive as `WMI_ARGS` (JSON) and as environment variables; the result is the last line printed as `WMI_RESULT {json}`. See [Workers](WORKERS.md#ssh-hosts).
+
+### Workers, priority and debounce
+
+Under **Where and when it runs**:
+
+- **Worker tag:** Deno and container-runtime Actions run on [workers](WORKERS.md) with the tag, natively with the interpreters installed there. A tagged container Action needs no Docker server.
+- **Priority** (−100 to 100): higher runs first among waiting work.
+- **Debounce** (seconds): a run waits this long, and a newer run of the Action replaces a waiting one. Flow steps that run the Action are not debounced.
+
+Each run reports its peak memory, and scripts can report progress with `WMI_PROGRESS {json}` lines; see [Jobs & Executions](JOBS.md#run-history).
+
 ## Sandbox and security
 
 Actions are administrator-only, and so are their run tokens. Deno runs with:

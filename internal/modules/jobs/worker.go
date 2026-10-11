@@ -19,6 +19,9 @@ type Module struct {
 	DB           *pgxpool.Pool
 	Vault        *platform.Vault
 	handlers     map[string]Handler
+	routes       map[string]func(string, []byte) Options
+	inspectors   map[string]inspector
+	scrubbers    []func(ctx context.Context, id string)
 	PollInterval time.Duration
 	// Finished, when set, is called after an execution ends with its kind
 	// and final state (succeeded, failed or cancelled).
@@ -82,7 +85,7 @@ func (m *Module) Run(ctx context.Context) error {
 		}
 		if !config.Paused {
 			for i := 0; i < config.Concurrency+4; i++ {
-				id, payload, kind, err := m.claim(runCtx, workerID, config.Concurrency)
+				id, payload, kind, err := m.claim(runCtx, workerID, config.Concurrency, config.tags())
 				if errors.Is(err, pgx.ErrNoRows) {
 					break
 				}
@@ -112,7 +115,8 @@ func (m *Module) recover(ctx context.Context) error {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	rows, err := tx.Query(ctx, `SELECT id,actor,output FROM jobs WHERE state='running' FOR UPDATE`)
+	// Workers run remote executions on their own; Core recovers its own.
+	rows, err := tx.Query(ctx, `SELECT id,actor,output FROM jobs WHERE state='running' AND NOT remote FOR UPDATE`)
 	if err != nil {
 		return err
 	}
@@ -132,7 +136,7 @@ func (m *Module) recover(ctx context.Context) error {
 		return err
 	}
 	// Only this dispatcher executes jobs, so every lease left by an earlier process is stale.
-	if _, err = tx.Exec(ctx, `DELETE FROM job_leases`); err != nil {
+	if _, err = tx.Exec(ctx, `DELETE FROM job_leases WHERE job_id NOT IN (SELECT id FROM jobs WHERE remote AND state='running')`); err != nil {
 		return err
 	}
 	for _, e := range entries {
@@ -158,7 +162,7 @@ func (m *Module) recover(ctx context.Context) error {
 	}
 	return tx.Commit(ctx)
 }
-func (m *Module) claim(ctx context.Context, owner string, limit int) (id, payload, kind string, err error) {
+func (m *Module) claim(ctx context.Context, owner string, limit int, tags []string) (id, payload, kind string, err error) {
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		return "", "", "", err
@@ -166,12 +170,12 @@ func (m *Module) claim(ctx context.Context, owner string, limit int) (id, payloa
 	defer tx.Rollback(ctx)
 	var actor string
 	err = tx.QueryRow(ctx, `WITH next AS (
- SELECT id FROM jobs j WHERE state='pending'
+ SELECT id FROM jobs j WHERE state='pending' AND (j.tag=ANY($3) OR kind IN ('procedure.run','flow.run') OR kind<>'action.run') AND (run_after IS NULL OR run_after<=now())
  AND (parent_id IS NULL OR EXISTS(SELECT 1 FROM jobs p WHERE p.id=j.parent_id AND p.state='running' AND NOT p.cancel_requested))
  AND ((kind IN ('procedure.run','flow.run') AND (SELECT count(*) FROM jobs r WHERE r.state='running' AND r.kind=j.kind) < 4)
- OR (kind NOT IN ('procedure.run','flow.run') AND (SELECT count(*) FROM jobs WHERE state='running' AND kind NOT IN ('procedure.run','flow.run')) < $2))
- ORDER BY sequence FOR UPDATE SKIP LOCKED LIMIT 1)
- UPDATE jobs j SET state='running',worker_id=$1,started_at=now() FROM next WHERE j.id=next.id RETURNING j.id,j.payload,j.kind,j.actor`, owner, limit).Scan(&id, &payload, &kind, &actor)
+ OR (kind NOT IN ('procedure.run','flow.run') AND (SELECT count(*) FROM jobs WHERE state='running' AND NOT remote AND kind NOT IN ('procedure.run','flow.run')) < $2))
+ ORDER BY priority DESC,sequence FOR UPDATE SKIP LOCKED LIMIT 1)
+ UPDATE jobs j SET state='running',worker_id=$1,started_at=now() FROM next WHERE j.id=next.id RETURNING j.id,j.payload,j.kind,j.actor`, owner, limit, tags).Scan(&id, &payload, &kind, &actor)
 	if err != nil {
 		return
 	}
@@ -222,7 +226,9 @@ wait:
 		case <-ticker.C:
 			checkCtx, checkCancel := context.WithTimeout(context.Background(), 3*time.Second)
 			var requested bool
-			err := m.DB.QueryRow(checkCtx, `UPDATE jobs SET output=$1 WHERE id=$2 AND state='running' AND worker_id=$3 RETURNING cancel_requested`, m.Vault.Seal(output.String()), id, owner).Scan(&requested)
+			text := output.String()
+			err := m.DB.QueryRow(checkCtx, `UPDATE jobs SET output=$1,progress=COALESCE($4::jsonb,progress) WHERE id=$2 AND state='running' AND worker_id=$3 RETURNING cancel_requested`,
+				m.Vault.Seal(text), id, owner, progressJSON(text)).Scan(&requested)
 			checkCancel()
 			if err != nil || requested {
 				cancel()
@@ -267,7 +273,8 @@ wait:
 		fmt.Fprintln(&output, "Cancellation requested. External engine changes are not rolled back; verify the resource before retrying.")
 	}
 	fmt.Fprintln(&output, "\nExecution "+state+".")
-	if _, err = tx.Exec(finishCtx, `UPDATE jobs SET state=$1,output=$2,interrupted=$3,finished_at=now() WHERE id=$4`, state, m.Vault.Seal(output.String()), interrupted, id); err != nil {
+	text := output.String()
+	if _, err = tx.Exec(finishCtx, `UPDATE jobs SET state=$1,output=$2,interrupted=$3,finished_at=now(),progress=COALESCE($5::jsonb,progress) WHERE id=$4`, state, m.Vault.Seal(text), interrupted, id, progressJSON(text)); err != nil {
 		return
 	}
 	if _, err = tx.Exec(finishCtx, `DELETE FROM job_leases WHERE job_id=$1`, id); err != nil {

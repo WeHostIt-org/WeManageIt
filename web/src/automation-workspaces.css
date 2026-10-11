@@ -626,3 +626,134 @@ pre.code-view {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Delivery, triggers, workers and run history. */
+.diff-view {
+  background: var(--surface-152b29);
+  color: var(--text-c8ddcc);
+  padding: 14px 18px;
+  border-radius: 7px;
+  overflow: auto;
+  max-height: 420px;
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+.diff-view span {
+  display: block;
+  white-space: pre;
+}
+.diff-view .diff-add {
+  background: var(--surface-e7f2e9);
+  color: var(--text-3b8652);
+}
+.diff-view .diff-remove {
+  background: var(--surface-fbece8);
+  color: var(--text-a55143);
+}
+.diff-view .diff-skip {
+  color: var(--muted);
+  font-style: italic;
+}
+.job-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+}
+.job-progress progress {
+  flex: 0 1 240px;
+}
+.job-structured {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+.job-structured .log-output,
+.job-resolve,
+.job-links {
+  margin-top: 8px;
+}
+.job-links input,
+.notice input[readonly] {
+  width: min(100%, 520px);
+}
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin: 10px 0;
+}
+.inline-form .field {
+  flex: 1 1 220px;
+}
+.inline-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.job-filters {
+  flex-wrap: wrap;
+}
+.job-filters input:not([type="datetime-local"]) {
+  max-width: 180px;
+}
+.worker-group {
+  margin-bottom: 16px;
+}
+.event-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.log-table td {
+  vertical-align: top;
+}
+.log-line {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.error-text {
+  display: block;
+  color: var(--text-a55143);
+}
+.production-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.runtime-routing {
+  border: 0;
+  padding: 0;
+  margin: 12px 0 0;
+}
+.runtime-routing legend {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.restart-run {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.check.inline {
+  display: inline-flex;
+}
+.git-status {
+  margin-top: 10px;
+}
+.promotion-changes details {
+  margin: 8px 0;
+}
+.promotion-changes summary {
+  cursor: pointer;
+}
+.shared-run {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 24px 16px;
+}

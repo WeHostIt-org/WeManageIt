@@ -80,6 +80,62 @@ type Run = RunInfo & {
   definition: OpenFlow | null;
   currentJob?: string;
 };
+// RestartRun runs a finished run again from one of its top-level steps:
+// the steps before it keep their results.
+function RestartRun({
+  run,
+  onRestarted,
+  onError,
+}: {
+  run: Run;
+  onRestarted: (job: string) => void;
+  onError: (e: string) => void;
+}) {
+  const steps = run.definition?.value.modules ?? [];
+  const failed = run.steps
+    .find((s) => s.state === "failed")
+    ?.path.split(/[/[>]/)[0];
+  const [from, setFrom] = useState(failed ?? steps[0]?.id ?? "");
+  const [latest, setLatest] = useState(true);
+  return (
+    <span className="restart-run">
+      {" "}
+      <select
+        aria-label="Restart from step"
+        value={from}
+        onChange={(e) => setFrom(e.target.value)}
+      >
+        {steps.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.summary || s.id}
+          </option>
+        ))}
+      </select>{" "}
+      <label className="check inline">
+        <input
+          type="checkbox"
+          checked={latest}
+          onChange={(e) => setLatest(e.target.checked)}
+        />
+        latest version
+      </label>{" "}
+      <button
+        type="button"
+        className="link-button"
+        onClick={() =>
+          void api<{ id: string }>(`/flow-runs/${run.jobId}/restart`, "POST", {
+            from,
+            latest,
+          })
+            .then((j) => onRestarted(j.id))
+            .catch((e) => onError(message(e)))
+        }
+      >
+        Restart from this step
+      </button>
+    </span>
+  );
+}
 type Editing = {
   id?: string;
   version: number;
@@ -995,6 +1051,16 @@ export default function Flows({
                           </button>
                         </>
                       )}
+                      {["succeeded", "failed", "cancelled"].includes(
+                        run.state,
+                      ) &&
+                        (run.definition?.value.modules.length ?? 0) > 0 && (
+                          <RestartRun
+                            run={run}
+                            onRestarted={(id) => void showRun(id)}
+                            onError={setError}
+                          />
+                        )}
                     </p>
                     {waitingFor.map((id) => (
                       <Prompt

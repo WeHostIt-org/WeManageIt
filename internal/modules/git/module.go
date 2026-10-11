@@ -10,6 +10,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"time"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/stacks"
@@ -29,6 +30,8 @@ type Module struct {
 	Guard platform.Guard
 }
 type Account struct {
+	// Kind is "" (a token), github-app or gitlab-project.
+	Kind     string `json:"kind"`
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Address  string `json:"address"`
@@ -40,6 +43,20 @@ type Credential struct {
 	Username string
 	Token    string
 	CA       string
+	// Kind selects how tokens are obtained (see providers.go).
+	Kind string `json:",omitempty"`
+	// API overrides the provider's API address.
+	API string `json:",omitempty"`
+	// AppID, InstallationID and PrivateKey are a GitHub App's.
+	AppID          string `json:",omitempty"`
+	InstallationID string `json:",omitempty"`
+	PrivateKey     string `json:",omitempty"`
+	// ProjectID and AdminToken let WeManageIt manage a GitLab project's
+	// access token (Token, TokenID, ExpiresAt).
+	ProjectID  string `json:",omitempty"`
+	AdminToken string `json:",omitempty"`
+	TokenID    string `json:",omitempty"`
+	ExpiresAt  string `json:",omitempty"`
 }
 type Repo struct {
 	ID            string `json:"id"`
@@ -149,8 +166,29 @@ func validateCredential(c Credential) error {
 	if len(c.CA) > 256*1024 || strings.ContainsRune(c.Username+c.Token, 0) || len(c.Token) > 8192 || len(c.Username) > 200 || strings.ContainsAny(c.Username, "\r\n:") || strings.ContainsAny(c.Token, "\r\n") {
 		return errors.New("Invalid username or access token")
 	}
-	if c.Token != "" && c.Username == "" {
-		return errors.New("A username is required with a token")
+	switch c.Kind {
+	case KindToken:
+		if c.Token != "" && c.Username == "" {
+			return errors.New("A username is required with a token")
+		}
+	case KindGitHubApp:
+		if c.AppID == "" || c.InstallationID == "" || c.PrivateKey == "" {
+			return errors.New("A GitHub App needs its app ID, installation ID and private key")
+		}
+		if _, err := appJWT(c.AppID, c.PrivateKey, time.Now()); err != nil {
+			return err
+		}
+	case KindGitLab:
+		if c.ProjectID == "" || c.AdminToken == "" {
+			return errors.New("A managed GitLab token needs the project ID and a token allowed to manage its access tokens")
+		}
+	default:
+		return errors.New("Unknown kind of account")
+	}
+	if c.API != "" {
+		if _, err := httpsAddress(c.API); err != nil {
+			return errors.New("Use an HTTPS API address")
+		}
 	}
 	if c.CA != "" {
 		pool := x509.NewCertPool()

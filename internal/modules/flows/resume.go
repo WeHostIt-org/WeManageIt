@@ -34,7 +34,15 @@ var final = map[string]bool{"succeeded": true, "cached": true, "mocked": true, "
 func (m *Module) reload(ctx context.Context, r *run) {
 	var steps []byte
 	_ = m.DB.QueryRow(ctx, `SELECT steps FROM flow_runs WHERE job_id::text=$1`, r.id).Scan(&steps)
-	_ = json.Unmarshal(steps, &r.records)
+	var records []StepRun
+	_ = json.Unmarshal(steps, &records)
+	r.seed(records)
+}
+
+// seed starts a run from earlier step records, whose finished steps keep
+// their results.
+func (r *run) seed(records []StepRun) {
+	r.records = append([]StepRun(nil), records...)
 	r.index, r.prior = map[string]int{}, map[string]StepRun{}
 	for i, s := range r.records {
 		r.index[s.Path] = i

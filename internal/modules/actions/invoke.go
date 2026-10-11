@@ -257,6 +257,10 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	}
 	p.Arguments = inputs
 	switch rt.Kind {
+	case "ssh":
+		result, err := m.runSSH(ctx, p, out)
+		m.saveResult(ctx, p, result, out)
+		return err
 	case "sql":
 		result, err := m.runSQL(ctx, p, out)
 		m.saveResult(ctx, p, result, out)
@@ -349,7 +353,12 @@ func (m *Module) runDeno(ctx context.Context, p payload, out io.Writer) error {
 	cmd.WaitDelay = 5 * time.Second
 	platform.IsolateCommand(cmd)
 	fmt.Fprintf(out, "Running Action %q with %s\n", p.Name, m.DenoVersion())
-	err = cmd.Run()
+	err = cmd.Start()
+	if err == nil {
+		peak := platform.TrackMemory(cmd)
+		err = cmd.Wait()
+		m.Jobs.ReportMemory(ctx, peak())
+	}
 	if b, readErr := os.ReadFile(result); readErr == nil {
 		m.saveResult(ctx, p, b, out)
 	}

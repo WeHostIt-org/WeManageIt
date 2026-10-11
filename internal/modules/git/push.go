@@ -1,0 +1,160 @@
+package git
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+// ErrMoved is returned by Commit when the branch moved while committing.
+var ErrMoved = errors.New("The branch moved while committing; try again")
+
+// Commit writes files as one commit on top of the repository branch's head
+// and pushes it. The paths in owned (files or directories) are replaced:
+// what is there and not in files is removed, everything else is kept. It
+// returns the new commit, or the head and false when nothing changed. A
+// branch that does not exist yet is created.
+func Commit(ctx context.Context, r Repo, c Credential, owned []string, files map[string][]byte, message, author, email string) (string, bool, error) {
+	for _, p := range append(append([]string(nil), owned...), keys(files)...) {
+		if !ValidPath(p) {
+			return "", false, fmt.Errorf("%s is not a repository-relative path", p)
+		}
+	}
+	t, err := newTree(ctx, c)
+	if err != nil {
+		return "", false, err
+	}
+	defer t.Close()
+	if _, err = t.run(4096, "init", "--bare", "."); err != nil {
+		return "", false, err
+	}
+	ref := "refs/heads/" + r.Branch
+	heads, err := t.run(4096, "ls-remote", "--", r.URL, ref)
+	if err != nil {
+		return "", false, err
+	}
+	work := filepath.Join(t.dir, "wmi-work")
+	if err = os.Mkdir(work, 0700); err != nil {
+		return "", false, err
+	}
+	// A separate index and an empty work tree: nothing is checked out.
+	index := []string{"GIT_INDEX_FILE=" + filepath.Join(t.dir, "wmi-index"), "GIT_WORK_TREE=" + work}
+	parent := ""
+	if strings.TrimSpace(heads) != "" {
+		if _, err = t.run(4096, "fetch", "--no-tags", "--depth=1", "--", r.URL, ref); err != nil {
+			return "", false, err
+		}
+		if parent, err = t.run(128, "rev-parse", "--verify", "FETCH_HEAD^{commit}"); err != nil {
+			return "", false, err
+		}
+		parent = strings.TrimSpace(parent)
+		if _, err = t.exec(4096, nil, index, "read-tree", parent); err != nil {
+			return "", false, err
+		}
+		if len(owned) > 0 {
+			if _, err = t.exec(MaxFile, nil, index, append([]string{"rm", "--cached", "-r", "-q", "--ignore-unmatch", "--"}, owned...)...); err != nil {
+				return "", false, err
+			}
+		}
+	}
+	for _, name := range keys(files) {
+		sha, err := t.exec(128, files[name], nil, "hash-object", "-w", "--stdin")
+		if err != nil {
+			return "", false, err
+		}
+		if _, err = t.exec(4096, nil, index, "update-index", "--add", "--cacheinfo", "100644,"+strings.TrimSpace(sha)+","+name); err != nil {
+			return "", false, err
+		}
+	}
+	tree, err := t.exec(128, nil, index, "write-tree")
+	if err != nil {
+		return "", false, err
+	}
+	tree = strings.TrimSpace(tree)
+	if parent != "" {
+		if old, err := t.run(128, "rev-parse", parent+"^{tree}"); err == nil && strings.TrimSpace(old) == tree {
+			return parent, false, nil
+		}
+	}
+	args := []string{"commit-tree", tree, "-m", message}
+	if parent != "" {
+		args = append(args, "-p", parent)
+	}
+	if author == "" {
+		author = "WeManageIt"
+	}
+	if email == "" {
+		email = "wemanageit@localhost"
+	}
+	who := []string{"GIT_AUTHOR_NAME=" + author, "GIT_AUTHOR_EMAIL=" + email, "GIT_COMMITTER_NAME=WeManageIt", "GIT_COMMITTER_EMAIL=wemanageit@localhost"}
+	commit, err := t.exec(128, nil, who, args...)
+	if err != nil {
+		return "", false, err
+	}
+	commit = strings.TrimSpace(commit)
+	if _, err = t.run(MaxFile, "push", "--", r.URL, commit+":"+ref); err != nil {
+		if ctx.Err() == nil {
+			if now, e := t.run(4096, "ls-remote", "--", r.URL, ref); e == nil && !strings.HasPrefix(strings.TrimSpace(now), parent) {
+				return "", false, ErrMoved
+			}
+		}
+		return "", false, err
+	}
+	return commit, true, nil
+}
+
+func keys(files map[string][]byte) []string {
+	out := make([]string, 0, len(files))
+	for k := range files {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Files reads every regular file at or below dir of a commit (the branch
+// head when commit is empty), with their paths relative to dir.
+func Files(ctx context.Context, r Repo, c Credential, commit, dir string) (string, map[string][]byte, error) {
+	t, err := OpenTree(ctx, r, c, commit)
+	if err != nil {
+		return "", nil, err
+	}
+	defer t.Close()
+	names, err := t.List(dir)
+	if err != nil {
+		return "", nil, err
+	}
+	if len(names) > 5000 {
+		return "", nil, errors.New("The directory has more than 5000 files")
+	}
+	out := map[string][]byte{}
+	prefix := strings.Trim(dir, "/")
+	for _, name := range names {
+		body, err := t.Read(name)
+		if err != nil {
+			return "", nil, err
+		}
+		rel := name
+		if prefix != "" && prefix != "." {
+			rel = strings.TrimPrefix(name, prefix+"/")
+		}
+		out[rel] = []byte(body)
+	}
+	return t.Commit(), out, nil
+}
+
+// Credentials resolves a repository's account credential: a saved token,
+// a GitHub App installation token, or a managed GitLab project access
+// token.
+func (m *Module) Credentials(ctx context.Context, repoID string) (Repo, Credential, error) {
+	r, err := m.getRepo(ctx, repoID)
+	if err != nil {
+		return r, Credential{}, errors.New("Repository not found")
+	}
+	c, err := m.credential(ctx, r)
+	return r, c, err
+}

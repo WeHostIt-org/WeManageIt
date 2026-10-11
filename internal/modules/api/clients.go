@@ -156,3 +156,67 @@ func RustClient() string {
 	s := b.String()
 	return strings.TrimSuffix(s, "\n") + "}\n"
 }
+
+// PythonClient returns wemanageit/_operations.py of the Python client
+// (clients/python): a method per operation, named as in `wmi call` in snake
+// case, on the Operations mixin of Client.
+func PythonClient() string {
+	var b strings.Builder
+	b.WriteString("# Generated from the WeManageIt API catalog by `go run ./cmd/clients`. Do not edit.\n")
+	b.WriteString("\"\"\"Every API operation an API key may call, named as in ``wmi call`` (in snake case).\"\"\"\n\n")
+	b.WriteString("from typing import Any, Mapping, Optional\n\n\nclass Operations:\n")
+	b.WriteString("    def call(self, method: str, path: str, query: Optional[Mapping[str, Any]] = None, body: Any = None) -> Any:  # pragma: no cover\n        raise NotImplementedError\n\n")
+	for _, c := range clientRoutes() {
+		name := snake(c.name)
+		args := []string{"self"}
+		path := fmt.Sprintf("%q", c.path)
+		if len(c.params) > 0 {
+			var subs []string
+			for _, p := range c.params {
+				arg := snake(p)
+				args = append(args, arg+": str")
+				subs = append(subs, fmt.Sprintf("%q: %s", p, arg))
+			}
+			path = fmt.Sprintf("self._path(%q, {%s})", c.path, strings.Join(subs, ", "))
+		}
+		body := "None"
+		if c.route.input != "" {
+			if optionalBody[c.route.input] {
+				args = append(args, "body: Any = None")
+			} else {
+				args = append(args, "body: Any")
+			}
+			body = "body"
+		}
+		query := "None"
+		if c.method == "GET" {
+			args = append(args, "query: Optional[Mapping[str, Any]] = None")
+			query = "query"
+		}
+		doc := []string{c.route.title + "."}
+		if c.route.note != "" {
+			doc = append(doc, "", c.route.note)
+		}
+		doc = append(doc, "", fmt.Sprintf("``%s %s`` · requires %s.", c.method, c.path, accessText[c.route.access]))
+		if c.route.input != "" {
+			doc = append(doc, fmt.Sprintf("Body schema: ``%s`` in the OpenAPI contract.", c.route.input))
+		}
+		if c.route.status == 202 {
+			doc = append(doc, "Returns the queued execution; see ``Client.wait_for_job``.")
+		}
+		fmt.Fprintf(&b, "    def %s(%s) -> Any:\n        \"\"\"", name, strings.Join(args, ", "))
+		for i, l := range doc {
+			l = strings.ReplaceAll(strings.ReplaceAll(l, `\`, `\`), `"""`, `'''`)
+			if i == 0 {
+				b.WriteString(l + "\n")
+			} else if l == "" {
+				b.WriteString("\n")
+			} else {
+				b.WriteString("        " + l + "\n")
+			}
+		}
+		b.WriteString("        \"\"\"\n")
+		fmt.Fprintf(&b, "        return self.call(%q, %s, %s, %s)\n\n", c.method, path, query, body)
+	}
+	return strings.TrimSuffix(b.String(), "\n")
+}

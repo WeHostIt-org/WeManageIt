@@ -931,3 +931,52 @@ Not verified here: real Docker engines and agents (logs, exec and run options on
   - anonymous apps on a public URL
 
   These are tracked as APP-LIVE.
+
+## Triggers, workers, run history and delivery — 2026-10-11
+
+- Complete Go suite (real Deno, PostgreSQL with `wal_level=logical`, Git and the interpreters), `go vet`, gofmt, and builds of the server, `wmi` and `wmi-worker` for Linux amd64 and arm64, macOS arm64 and Windows amd64.
+  - In the full parallel run, `TestRealGitHTTPSFetch` (its 30-second deadline) and `TestComposeProcessCancellation` (its promptness check) timed out under load; both passed when rerun alone.
+  - Two tests asserted old limits (four concurrent jobs, nineteen runtimes) and were updated.
+- `internal/server` `TestEventTriggers` (11 s), every source against an embedded broker or a stand-in for its API:
+  - Event Grid's validation handshake, a wrong token, deliveries, and a disabled trigger answering 503
+  - email over Core's SMTP receiver (wrong tokens refused with 550) and over IMAP (`go-imap`'s in-memory server; older messages skipped)
+  - a WebSocket server with initial messages and an Authorization header, and a source that cannot be reached showing its error
+  - MQTT (`mochi-mqtt`), Kafka in a consumer group from the beginning (`kfake`), NATS in a queue group (an embedded `nats-server`)
+  - PostgreSQL logical replication: inserts, updates and deletes once the slot is active, typed values, the event count, version-checked deletion and the slot dropped with the trigger
+  - SQS with Signature Version 4 recomputed by the stand-in, and messages deleted once queued
+  - Pub/Sub with a service account key (a JWT exchanged at the key's token URI), acknowledged
+  - Google Drive changes and Calendar sync tokens, and Nextcloud activity filtered by type
+  - The signer also matches AWS's `get-vanilla` test vector, and email parsing covers multipart, quoted-printable, encoded headers and attachments.
+- `internal/server` `TestWorkers` and `TestFlowControls` (from the earlier part of this branch), rerun in the suite:
+  - an in-process worker running Deno, Python and PowerShell; priority, debounce, cancellation, the initialization script and autoscaling; a lost worker
+  - SSH against an in-process server; service logs; run history filters, output search, resolution, deletion after use and retention
+  - Flow steps deleted after use, step priorities, and restarts from a step with the latest version
+- `internal/modules/git` `TestCommitAndFiles` and `TestProviderTokens`:
+  - commits to a real HTTPS repository (Git's `http-backend` behind TLS): creating the branch, replacing only the owned directory, no commit when nothing changed, the author, and a refused token
+  - GitHub App JWTs checked by the stand-in's RSA verification, with cached installation tokens; GitLab project access tokens created, rotated when near expiry, and saved
+- `internal/server` `TestDelivery` (21 s):
+  - versions with messages, diffs, redeploys, unchanged saves keeping no version, and variable history with secrets shown only as fingerprints
+  - definitions as files, and problems reported with their lines
+  - protection refusing direct changes, bypass users audited, protected rules, apps open to anyone and forks refused
+  - a test Action named by its comment running on deployment
+  - a promotion bringing a route's Flow and Action, gated by an approval from someone other than the requester, applied as the chosen identity, with versions in the target; a failing test and drift blocking the next one, a refresh, and a bypass apply
+  - run links shared, read publicly, revoked, and refused where the workspace restricts them
+  - a fork with its prefix and disabled route, fork and parent changes, an update from the parent, and a conflict
+  - Git sync committing a deployment and deploying an edit and a new Flow pushed to the repository through the webhook, without committing back
+  - a promotion to a second instance with its API key
+- `internal/server` `TestMCP`: initialize, a notification, tools listed with an Action's input schema, an Action and a Flow run as tools, a Flow validated, saved, read back, versioned and deleted, an invalid Flow refused, protection refusing a save, and unknown tools and methods.
+- `internal/server` `TestCLIDelivery`: `wmi init`, `lint` with file and line, `sync diff`, `push` with an environment's variables (and a second push that changes nothing), `flows list|run`, `triggers list`, `versions list`, `sync pull` removing stale definitions but not other files, and `promote request|apply`.
+- `internal/definitions`: files round trip (scripts beside their YAML, App files, variables), lint, the diff, and the VS Code schemas' freshness.
+- Python client (`unittest`, Python 3.13 and 3.8) and VS Code extension (`node --test`: pull, push with problems, running an Action, and activation registering every command, against local servers); TypeScript client tests; Prettier.
+- Browser:
+  - `delivery.mjs`, with real Deno:
+    - an Event Grid trigger made in the page, run by a delivery to its endpoint
+    - executions searched by output, with inputs, result and peak memory; a public link read in a fresh browser; a failure marked resolved and filtered out
+    - a worker group and its token
+    - versions compared (removed and added lines) and redeployed
+    - pairing, a path prefix and a test in Delivery settings; production protection refusing a direct save
+    - a promotion requested from the paired workspace and applied, with the production banner
+    - service logs searched, and the phone layout
+  - Regression suites: `actions`, `action-authoring`, `action-dependencies`, `action-runtimes` (the runtime fields changed), `flows` (the step editor changed), `workflows`, `approvals`, `http-routes`, `schedule-runnables`, `schedules`, `automation-workspaces`, `procedures`, `apps`, `openapi` (424 operations), `workspaces.cjs` and `reading.cjs`
+  - Screenshots of the trigger editor, executions with filters, versions, a promotion and the phone layout reviewed.
+- Not verified here: real brokers and cloud services (AMQP has no embedded broker, so it was not run at all), workers on other machines and operating systems, autoscaling through a cloud API, real GitHub Apps and GitLab tokens, TLS between instances, VS Code itself and MCP from AI clients. These are tracked as OPS-LIVE.

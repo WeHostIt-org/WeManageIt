@@ -34,6 +34,8 @@ export type StepValue = {
   default?: Step[];
   "x-wmi-runtime"?: string;
   "x-wmi-settings"?: RuntimeSettings;
+  // tag routes a script step to workers with the tag.
+  tag?: string;
 };
 export type Step = {
   id: string;
@@ -54,6 +56,11 @@ export type Step = {
   };
   mock?: { enabled: boolean; return_value: unknown };
   continue_on_error?: boolean;
+  // priority orders the step's executions among waiting work (−100 to 100).
+  priority?: number;
+  // delete_after_use deletes the step's arguments, output and result once
+  // the flow has read it.
+  delete_after_use?: boolean;
   // suspend waits for an approval after the step.
   suspend?: Suspend;
 };

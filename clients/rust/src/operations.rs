@@ -2480,13 +2480,515 @@ impl Client {
 
     /// Save execution settings.
     ///
-    /// concurrency 1–4; timeoutMinutes 1–120. Pausing prevents new dispatch.
+    /// concurrency 1–32; timeoutMinutes 1–1440; retentionDays keeps run history (0 keeps it all); coreTags are the worker tags Core itself runs. Pausing prevents new dispatch.
     ///
     /// `PUT /api/jobs/settings` · requires administrator.
     ///
     /// Body schema: `JobSettings` in the OpenAPI contract.
     pub async fn save_execution_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("PUT", "/api/jobs/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read execution details.
+    ///
+    /// Inputs with secret arguments shown as [secret], and the structured result, of Action runs.
+    ///
+    /// `GET /api/jobs/{id}/details` · requires administrator.
+    pub async fn read_execution_details(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/jobs/{id}/details", &[("id", id)]), query, None).await
+    }
+
+    /// Mark a failed run resolved.
+    ///
+    /// Only failed or cancelled runs; resolved=false reopens it. The run's outcome is unchanged.
+    ///
+    /// `POST /api/jobs/{id}/resolve` · requires administrator.
+    ///
+    /// Body schema: `JobResolve` in the OpenAPI contract.
+    pub async fn mark_failed_run_resolved<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/jobs/{id}/resolve", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a run's public links.
+    ///
+    /// Active links only; the tokens are never shown again.
+    ///
+    /// `GET /api/jobs/{id}/links` · requires administrator.
+    pub async fn list_run_s_public_links(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/jobs/{id}/links", &[("id", id)]), query, None).await
+    }
+
+    /// Share a run with a public link.
+    ///
+    /// hours 1–720 (24 by default). Refused when the run's workspace restricts public links, unless you bypass its rules.
+    ///
+    /// `POST /api/jobs/{id}/links` · requires administrator.
+    ///
+    /// Body schema: `RunLinkInput` in the OpenAPI contract.
+    pub async fn share_run_with_public_link<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/jobs/{id}/links", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revoke a run's public links.
+    ///
+    /// `DELETE /api/jobs/{id}/links` · requires administrator.
+    pub async fn revoke_run_s_public_links(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/jobs/{id}/links", &[("id", id)]), &[], None).await
+    }
+
+    /// Restart a Flow run from a step.
+    ///
+    /// from is a top-level step; the steps before it keep their results. latest runs the Flow's saved version.
+    ///
+    /// `POST /api/flow-runs/{job}/restart` · requires administrator.
+    ///
+    /// Body schema: `FlowRestart` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn restart_flow_run_from_step<B: Serialize + ?Sized>(&self, job: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flow-runs/{job}/restart", &[("job", job)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read service logs.
+    ///
+    /// Core's and workers' log lines, newest first, 200 per page. Filter by source, level, q (text), from and to (RFC 3339); before pages by id.
+    ///
+    /// `GET /api/service-logs` · requires administrator.
+    pub async fn read_service_logs(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/service-logs", query, None).await
+    }
+
+    /// List service log sources.
+    ///
+    /// core and one per worker.
+    ///
+    /// `GET /api/service-logs/sources` · requires administrator.
+    pub async fn list_service_log_sources(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/service-logs/sources", query, None).await
+    }
+
+    /// Read service log settings.
+    ///
+    /// `GET /api/service-logs/settings` · requires administrator.
+    pub async fn read_service_log_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/service-logs/settings", query, None).await
+    }
+
+    /// Save service log settings.
+    ///
+    /// retentionDays 1–365.
+    ///
+    /// `PUT /api/service-logs/settings` · requires administrator.
+    ///
+    /// Body schema: `ServiceLogSettings` in the OpenAPI contract.
+    pub async fn save_service_log_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/service-logs/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List worker groups.
+    ///
+    /// With their workers, and the pending and running work for their tags.
+    ///
+    /// `GET /api/worker-groups` · requires administrator.
+    pub async fn list_worker_groups(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/worker-groups", query, None).await
+    }
+
+    /// Create a worker group.
+    ///
+    /// Tags route Actions and Flow steps to its workers; dedicated limits it to one Action.
+    ///
+    /// `POST /api/worker-groups` · requires administrator.
+    ///
+    /// Body schema: `WorkerGroup` in the OpenAPI contract.
+    pub async fn create_worker_group<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/worker-groups", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a worker group.
+    ///
+    /// Current version required.
+    ///
+    /// `PUT /api/worker-groups/{name}` · requires administrator.
+    ///
+    /// Body schema: `WorkerGroup` in the OpenAPI contract.
+    pub async fn update_worker_group<B: Serialize + ?Sized>(&self, name: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/worker-groups/{name}", &[("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a worker group.
+    ///
+    /// Its workers stop being able to claim work.
+    ///
+    /// `DELETE /api/worker-groups/{name}` · requires administrator.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    pub async fn delete_worker_group<B: Serialize + ?Sized>(&self, name: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/worker-groups/{name}", &[("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Issue a worker group token.
+    ///
+    /// Shown once; replaces the previous token.
+    ///
+    /// `POST /api/worker-groups/{name}/token` · requires administrator.
+    pub async fn issue_worker_group_token(&self, name: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/worker-groups/{name}/token", &[("name", name)]), &[], None).await
+    }
+
+    /// Read a worker group's events.
+    ///
+    /// Starts, losses, scaling and script results, newest first.
+    ///
+    /// `GET /api/worker-groups/{name}/events` · requires administrator.
+    pub async fn read_worker_group_s_events(&self, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/worker-groups/{name}/events", &[("name", name)]), query, None).await
+    }
+
+    /// List event triggers.
+    ///
+    /// workspace limits the list. Each shows its status, last error and event count.
+    ///
+    /// `GET /api/triggers` · requires administrator.
+    pub async fn list_event_triggers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/triggers", query, None).await
+    }
+
+    /// Create an event trigger.
+    ///
+    /// Kinds: email (smtp or imap), websocket, postgres, mqtt, kafka, nats, amqp, sqs, pubsub, eventgrid, nextcloud, gdrive, gcalendar. See docs/TRIGGERS.md for each kind's config.
+    ///
+    /// `POST /api/triggers` · requires administrator.
+    ///
+    /// Body schema: `TriggerInput` in the OpenAPI contract.
+    pub async fn create_event_trigger<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/triggers", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an event trigger.
+    ///
+    /// SMTP triggers show their address and Event Grid triggers their endpoint, each with its token.
+    ///
+    /// `GET /api/triggers/{id}` · requires administrator.
+    pub async fn read_event_trigger(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/triggers/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update an event trigger.
+    ///
+    /// Current version required. A changed source starts over from its newest events.
+    ///
+    /// `PUT /api/triggers/{id}` · requires administrator.
+    ///
+    /// Body schema: `TriggerInput` in the OpenAPI contract.
+    pub async fn update_event_trigger<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/triggers/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an event trigger.
+    ///
+    /// PostgreSQL triggers also drop their replication slot.
+    ///
+    /// `DELETE /api/triggers/{id}` · requires administrator.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    pub async fn delete_event_trigger<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/triggers/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List item versions.
+    ///
+    /// Filter by workspace, kind (action, flow, app, route, schedule, trigger, variable), id or name. Newest first.
+    ///
+    /// `GET /api/item-versions` · requires administrator.
+    pub async fn list_item_versions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/item-versions", query, None).await
+    }
+
+    /// Read an item version.
+    ///
+    /// With its definition; secret variable values are never shown.
+    ///
+    /// `GET /api/item-versions/{id}` · requires administrator.
+    pub async fn read_item_version(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/item-versions/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Compare an item version.
+    ///
+    /// against=previous (default), current, or another version's ID of the same item.
+    ///
+    /// `GET /api/item-versions/{id}/diff` · requires administrator.
+    pub async fn compare_item_version(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/item-versions/{id}/diff", &[("id", id)]), query, None).await
+    }
+
+    /// Redeploy an item version.
+    ///
+    /// Deploys it as a new version, under the workspace's protection rules.
+    ///
+    /// `POST /api/item-versions/{id}/redeploy` · requires administrator.
+    ///
+    /// Body schema: `Message` in the OpenAPI contract.
+    pub async fn redeploy_item_version<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/item-versions/{id}/redeploy", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a workspace's delivery settings.
+    ///
+    /// Pairing, protection rules, path prefix and Git sync (with its webhook).
+    ///
+    /// `GET /api/workspaces/{id}/delivery` · requires administrator.
+    pub async fn read_workspace_s_delivery_settings(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/delivery", &[("id", id)]), query, None).await
+    }
+
+    /// Save a workspace's delivery settings.
+    ///
+    /// Current version required. When protected, only its bypass users and groups change it.
+    ///
+    /// `PUT /api/workspaces/{id}/delivery` · requires administrator.
+    ///
+    /// Body schema: `DeliveryRules` in the OpenAPI contract.
+    pub async fn save_workspace_s_delivery_settings<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/workspaces/{id}/delivery", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Export a workspace's definitions.
+    ///
+    /// format=files returns the file format ({path: content}); kinds limits it.
+    ///
+    /// `GET /api/workspaces/{id}/definitions` · requires administrator.
+    pub async fn export_workspace_s_definitions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/definitions", &[("id", id)]), query, None).await
+    }
+
+    /// Import definitions into a workspace.
+    ///
+    /// A bundle or files. dryRun only plans; prune deletes what they lack. Protected workspaces take it only from bypass users.
+    ///
+    /// `POST /api/workspaces/{id}/definitions` · requires administrator.
+    ///
+    /// Body schema: `DefinitionImport` in the OpenAPI contract.
+    pub async fn import_definitions_into_workspace<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/definitions", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Commit a workspace to Git now.
+    ///
+    /// Needs Git push on.
+    ///
+    /// `POST /api/workspaces/{id}/git/push` · requires administrator.
+    pub async fn commit_workspace_to_git_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/git/push", &[("id", id)]), &[], None).await
+    }
+
+    /// Deploy a workspace from Git now.
+    ///
+    /// Even when the commit is unchanged. 207 when some items failed.
+    ///
+    /// `POST /api/workspaces/{id}/git/pull` · requires administrator.
+    pub async fn deploy_workspace_from_git_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/git/pull", &[("id", id)]), &[], None).await
+    }
+
+    /// Preview a Git pull.
+    ///
+    /// `GET /api/workspaces/{id}/git/plan` · requires administrator.
+    pub async fn preview_git_pull(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/git/plan", &[("id", id)]), query, None).await
+    }
+
+    /// Fork a workspace.
+    ///
+    /// Copies its items; Routes, Schedules and Triggers start disabled and paths carry the fork's prefix. Refused when the workspace restricts forks.
+    ///
+    /// `POST /api/workspaces/{id}/fork` · requires administrator.
+    ///
+    /// Body schema: `ForkInput` in the OpenAPI contract.
+    pub async fn fork_workspace<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/fork", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Compare a fork with its parent.
+    ///
+    /// How each item changed in the fork and in the parent since forking, with conflicts.
+    ///
+    /// `GET /api/workspaces/{id}/fork` · requires administrator.
+    pub async fn compare_fork_with_its_parent(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/fork", &[("id", id)]), query, None).await
+    }
+
+    /// Update a fork from its parent.
+    ///
+    /// Takes the parent's changes the fork did not make; conflicts are listed for you to resolve.
+    ///
+    /// `POST /api/workspaces/{id}/fork/update` · requires administrator.
+    pub async fn update_fork_from_its_parent(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/fork/update", &[("id", id)]), &[], None).await
+    }
+
+    /// List remote instances.
+    ///
+    /// `GET /api/remote-instances` · requires administrator.
+    pub async fn list_remote_instances(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/remote-instances", query, None).await
+    }
+
+    /// Add a remote instance.
+    ///
+    /// With an administrator's API key there, checked before saving.
+    ///
+    /// `POST /api/remote-instances` · requires administrator.
+    ///
+    /// Body schema: `RemoteInstance` in the OpenAPI contract.
+    pub async fn add_remote_instance<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/remote-instances", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a remote instance.
+    ///
+    /// `DELETE /api/remote-instances/{id}` · requires administrator.
+    pub async fn remove_remote_instance(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/remote-instances/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List a remote instance's workspaces.
+    ///
+    /// `GET /api/remote-instances/{id}/workspaces` · requires administrator.
+    pub async fn list_remote_instance_s_workspaces(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/remote-instances/{id}/workspaces", &[("id", id)]), query, None).await
+    }
+
+    /// Preview a promotion.
+    ///
+    /// What would change in the target, with the items' dependencies, tests and gates.
+    ///
+    /// `POST /api/promotions/preview` · requires administrator.
+    ///
+    /// Body schema: `PromotionInput` in the OpenAPI contract.
+    pub async fn preview_promotion<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/promotions/preview", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List promotions.
+    ///
+    /// workspace (source or target) and status filter it.
+    ///
+    /// `GET /api/promotions` · requires administrator.
+    pub async fn list_promotions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/promotions", query, None).await
+    }
+
+    /// Request a promotion.
+    ///
+    /// Snapshots the items and the target's state for review.
+    ///
+    /// `POST /api/promotions` · requires administrator.
+    ///
+    /// Body schema: `PromotionInput` in the OpenAPI contract.
+    pub async fn request_promotion<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/promotions", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a promotion.
+    ///
+    /// Changes against the target now, drift since the request, tests and what still blocks it.
+    ///
+    /// `GET /api/promotions/{id}` · requires administrator.
+    pub async fn read_promotion(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/promotions/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Review a promotion.
+    ///
+    /// Someone other than the requester.
+    ///
+    /// `POST /api/promotions/{id}/review` · requires administrator.
+    ///
+    /// Body schema: `PromotionReview` in the OpenAPI contract.
+    pub async fn review_promotion<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/promotions/{id}/review", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Refresh a promotion.
+    ///
+    /// Takes the current source and target; reviews start over.
+    ///
+    /// `POST /api/promotions/{id}/refresh` · requires administrator.
+    pub async fn refresh_promotion(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/promotions/{id}/refresh", &[("id", id)]), &[], None).await
+    }
+
+    /// Apply a promotion.
+    ///
+    /// Once approved, tested and without drift (bypass users skip approvals and tests). Runs as the chosen identity.
+    ///
+    /// `POST /api/promotions/{id}/apply` · requires administrator.
+    pub async fn apply_promotion(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/promotions/{id}/apply", &[("id", id)]), &[], None).await
+    }
+
+    /// Close a promotion.
+    ///
+    /// `POST /api/promotions/{id}/close` · requires administrator.
+    pub async fn close_promotion(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/promotions/{id}/close", &[("id", id)]), &[], None).await
+    }
+
+    /// List CI tests.
+    ///
+    /// Test Actions and the items they test; a // wmi:test kind/name comment in a test Action adds it.
+    ///
+    /// `GET /api/ci-tests` · requires administrator.
+    pub async fn list_c_i_tests(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ci-tests", query, None).await
+    }
+
+    /// Associate a CI test.
+    ///
+    /// `PUT /api/ci-tests` · requires administrator.
+    ///
+    /// Body schema: `CITest` in the OpenAPI contract.
+    pub async fn associate_c_i_test<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/ci-tests", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a CI test.
+    ///
+    /// `DELETE /api/ci-tests` · requires administrator.
+    ///
+    /// Body schema: `CITest` in the OpenAPI contract.
+    pub async fn remove_c_i_test<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("DELETE", "/api/ci-tests", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read CI results.
+    ///
+    /// The latest run of each test, by workspace, kind and name.
+    ///
+    /// `GET /api/ci-results` · requires administrator.
+    pub async fn read_c_i_results(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ci-results", query, None).await
+    }
+
+    /// Model Context Protocol.
+    ///
+    /// JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, and list, read, validate, save and delete items. workspace limits the tools.
+    ///
+    /// `POST /api/mcp` · requires administrator.
+    ///
+    /// Body schema: `MCPMessage` in the OpenAPI contract.
+    pub async fn model_context_protocol<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/mcp", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// MCP server stream.
+    ///
+    /// Not offered: the server answers each POST.
+    ///
+    /// `GET /api/mcp` · requires administrator.
+    pub async fn m_c_p_server_stream(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/mcp", query, None).await
     }
 
     /// Read workspace settings.

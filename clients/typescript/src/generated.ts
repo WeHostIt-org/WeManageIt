@@ -4,13 +4,13 @@
 export type AIDraft = { content: string; createdAt: string; createdBy: string; error: string; evidence: unknown; id: string; kind: string; model: string; note: string; reviewedAt: string | null; reviewedBy: string; status: string; subject: string; title: string; };
 export type APIKey = { expiresAt: string; id: string; lastUsed: string; name: string; role: "viewer" | "operator" | "admin"; };
 export type AccountStatus = { status: "active" | "disabled"; };
-export type Action = { arguments: Record<string, unknown> | null; codebase: string; description: string; draft: { arguments: Record<string, unknown> | null; baseVersion: number; codebase: string; description: string; name: string; runtime: string; schema: Record<string, unknown> | null; script: string; settings: { command: string; connection: string; dialect: string; env: Record<string, string> | null; environmentId: string; image: string; inventory: string; }; updatedAt: string; updatedBy: string; } | null; folderId: string | null; id: string; name: string; runtime: string; schema: Record<string, unknown> | null; script: string; settings: { command: string; connection: string; dialect: string; env: Record<string, string> | null; environmentId: string; image: string; inventory: string; }; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
+export type Action = { arguments: Record<string, unknown> | null; codebase: string; description: string; draft: { arguments: Record<string, unknown> | null; baseVersion: number; codebase: string; description: string; name: string; runtime: string; schema: Record<string, unknown> | null; script: string; settings: { command: string; connection: string; debounceSeconds: number; dialect: string; env: Record<string, string> | null; environmentId: string; image: string; inventory: string; priority: number; ssh: string; tag: string; }; updatedAt: string; updatedBy: string; } | null; folderId: string | null; id: string; name: string; runtime: string; schema: Record<string, unknown> | null; script: string; settings: { command: string; connection: string; debounceSeconds: number; dialect: string; env: Record<string, string> | null; environmentId: string; image: string; inventory: string; priority: number; ssh: string; tag: string; }; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
 export type ActionCall = { arguments?: Record<string, unknown> | null; timeoutSeconds?: number; version?: number; };
 export type ActionCallResult = { jobId: string; output: string; result: unknown; state: string; workflowRunId: string; };
 export type ActionCodebase = { files: number; hash: string; list: string[] | null; size: number; top: string[] | null; unpacked: number; uploadedAt: string; uploadedBy: string; };
 export type ActionDependencies = { ecosystem: string; jobId: string; lock: { ecosystem: string; files: Record<string, string> | null; installer: string; key: string; packages: ({ from: string; name: string; version: string; })[] | null; resolvedAt: string; } | null; manifest: { deps: ({ from: string; name: string; version: string; })[] | null; ecosystem: string; image: string; installer: string; key: string; registry: string; } | null; registry: string; shared: string[] | null; };
 export type ActionDependencyCache = { createdAt: string; environment: string; environmentId: string; fromS3: boolean; image: string; installer: string; key: string; packages: number; ready: boolean; usedAt: string; volume: string; };
-export type ActionDependencyInput = { actionId?: string; codebase?: string; refresh?: boolean; resolve?: boolean; runtime: string; script: string; settings?: { command?: string; connection?: string; dialect?: string; env?: Record<string, string> | null; environmentId?: string; image?: string; inventory?: string; }; workspaceId?: string; };
+export type ActionDependencyInput = { actionId?: string; codebase?: string; refresh?: boolean; resolve?: boolean; runtime: string; script: string; settings?: { command?: string; connection?: string; debounceSeconds?: number; dialect?: string; env?: Record<string, string> | null; environmentId?: string; image?: string; inventory?: string; priority?: number; ssh?: string; tag?: string; }; workspaceId?: string; };
 export type ActionDependencySet = { content: string; default: boolean; ecosystem: string; id: string; name: string; updatedAt: string; updatedBy: string; workspaceId: string; };
 export type ActionDependencySetInput = { content: string; default?: boolean; ecosystem: string; name: string; workspaceId?: string; };
 export type ActionDependencySettings = { cache: { retentionDays: number; s3: { accessKey: string; bucket: string; endpoint: string; pathStyle: boolean; prefix: string; region: string; secretKey: string; } | null; }; ecosystems: ({ id: string; infers: boolean; label: string; runtimes: string[] | null; syntax: string; })[] | null; registries: Record<string, { credential: string; exclusive: boolean; scope: string; url: string; }> | null; };
@@ -18,14 +18,14 @@ export type ActionDependencySettingsInput = { cache?: { retentionDays?: number; 
 export type ActionDeploy = { message?: string; version: number; };
 export type ActionInfer = { runtime: string; schema?: Record<string, unknown> | null; script: string; };
 export type ActionInferred = { main: boolean; schema: Record<string, unknown> | null; supported: boolean; };
-export type ActionInput = { arguments?: Record<string, unknown> | null; codebase?: string; description?: string; lock?: { ecosystem?: string; files?: Record<string, string> | null; installer?: string; key?: string; packages?: ({ from?: string; name?: string; version?: string; })[] | null; resolvedAt?: string; } | null; message?: string; name: string; runtime?: string; schema?: Record<string, unknown> | null; script: string; settings?: { command?: string; connection?: string; dialect?: string; env?: Record<string, string> | null; environmentId?: string; image?: string; inventory?: string; }; version?: number; workspaceId?: string; };
+export type ActionInput = { arguments?: Record<string, unknown> | null; codebase?: string; description?: string; lock?: { ecosystem?: string; files?: Record<string, string> | null; installer?: string; key?: string; packages?: ({ from?: string; name?: string; version?: string; })[] | null; resolvedAt?: string; } | null; message?: string; name: string; runtime?: string; schema?: Record<string, unknown> | null; script: string; settings?: { command?: string; connection?: string; debounceSeconds?: number; dialect?: string; env?: Record<string, string> | null; environmentId?: string; image?: string; inventory?: string; priority?: number; ssh?: string; tag?: string; }; version?: number; workspaceId?: string; };
 export type ActionLock = { ecosystem: string; files: Record<string, string> | null; installer: string; key: string; packages: ({ from: string; name: string; version: string; })[] | null; resolvedAt: string; };
 export type ActionRun = { arguments?: Record<string, unknown> | null; version: number; };
 export type ActionRunResult = { result: unknown; test: boolean; version: number; };
 export type ActionRunSummary = { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; hasResult: boolean; id: string; startedAt: string | null; state: "pending" | "running" | "succeeded" | "failed" | "cancelled"; test: boolean; version: number; };
 export type ActionRuntime = { declarations: string; denoVersion: string; dialects: string[] | null; ecosystems: ({ id: string; infers: boolean; label: string; runtimes: string[] | null; syntax: string; })[] | null; runtimes: ({ command: string[] | null; file: string; id: string; image: string; kind: string; label: string; language: string; template: string; })[] | null; workflow: string; };
 export type ActionSummary = { description: string; folderId: string | null; id: string; lastRun: { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; hasResult: boolean; id: string; startedAt: string | null; state: string; test: boolean; version: number; } | null; name: string; runtime: string; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
-export type ActionVersion = { arguments: Record<string, unknown> | null; codebase: string; deployedAt: string; deployedBy: string; description: string; message: string; name: string; runtime: string; schema: Record<string, unknown> | null; script: string; settings: { command: string; connection: string; dialect: string; env: Record<string, string> | null; environmentId: string; image: string; inventory: string; }; version: number; };
+export type ActionVersion = { arguments: Record<string, unknown> | null; codebase: string; deployedAt: string; deployedBy: string; description: string; message: string; name: string; runtime: string; schema: Record<string, unknown> | null; script: string; settings: { command: string; connection: string; debounceSeconds: number; dialect: string; env: Record<string, string> | null; environmentId: string; image: string; inventory: string; priority: number; ssh: string; tag: string; }; version: number; };
 export type Agent = { asleep: boolean; certificateExpires: string; checkinSeconds: number; id: string; kind: string; lastSeen: string; mode: "standard" | "async"; name: string; online: boolean; revoked: boolean; snapshotAt: string; tags: string[]; };
 export type AgentInput = { name: string; tags?: string[]; };
 export type AgentKey = { expiresAt: string; id: string; maxUses: number; name: string; revoked: boolean; tags: string[]; uses: number; };
@@ -60,6 +60,8 @@ export type BackupPreviewInput = { environmentId: string; excludes?: string[] | 
 export type BackupRepository = { createdAt: string; envKeys: string[] | null; hasPassword: boolean; id: string; name: string; policies: number; url: string; version: number; };
 export type BackupRepositoryInput = { env?: Record<string, string> | null; name: string; password?: string; url: string; version?: number; };
 export type BackupSettings = { retention: number; version: number; };
+export type CIRun = { action: string; actionId: string; createdAt: string; finishedAt: string | null; hash: string; jobId: string; kind: string; name: string; number: number; state: string; };
+export type CITest = { action?: string; actionId: string; kind: string; name: string; workspaceId: string; };
 export type Challenge = { mfaRequired: boolean; passkey: boolean; totp: boolean; };
 export type Checkout = { command: string; env: Record<string, string> | null; environmentId: string; id: string; lastCommit: string; name: string; onClone: string; onPull: string; repository: string; repositoryId: string; server: string; syncedAt: string | null; version: number; };
 export type CheckoutInput = { command?: string; env?: Record<string, unknown>; environmentId: string; name: string; onClone?: string; onPull?: string; repositoryId: string; version?: number; };
@@ -77,8 +79,12 @@ export type ContainerReplacement = { args?: string[] | null; bindings?: Record<s
 export type CreateUser = { password: string; role: "viewer" | "operator" | "admin"; username: string; };
 export type Credentials = { password: string; username: string; };
 export type DatabaseArchive = string;
+export type DefinitionBundle = { items: ({ folder: string; kind: string; name: string; spec: Record<string, unknown> | null; })[] | null; variables: ({ name: string; secret: boolean; value: string | null; })[] | null; };
+export type DefinitionChanges = { changes: Record<string, unknown>; };
+export type DefinitionImport = { bundle?: { items?: ({ folder?: string; kind?: string; name?: string; spec?: Record<string, unknown> | null; })[] | null; variables?: ({ name?: string; secret?: boolean; value?: string | null; })[] | null; } | null; dryRun?: boolean; env?: string; files?: Record<string, string> | null; kinds?: string[] | null; message?: string; prune?: boolean; };
 export type Delivery = { commit: string; delivery: string; detail: string; jobId: string; jobState: string; outcome: string; receivedAt: string; ref: string; sequence: number; };
 export type DeliveryPage = { items: Delivery[]; nextCursor: number; };
+export type DeliveryRules = { bypassGroups?: string[] | null; bypassUsers?: string[] | null; git?: { commit?: string; error?: string; intervalSeconds?: number; path?: string; prune?: boolean; pull?: boolean; push?: boolean; repositoryId?: string | null; status?: string; syncedAt?: string | null; webhook?: string; }; pathPrefix?: string; promotesFrom?: string; promotesTo?: string | null; protected?: boolean; requireApprovals?: number; requireCi?: boolean; restrictForks?: boolean; restrictPublicApps?: boolean; restrictPublicLinks?: boolean; version?: number; workspaceId?: string; };
 export type DirectorySync = { accounts: number; };
 export type Disk = { model: string; name: string; partitions: ({ name: string; sizeBytes: number; })[] | null; path: string; removable: boolean; rotational: boolean; serial: string; sizeBytes: number; transport: string; vendor: string; };
 export type Dispute = { disputed: boolean; note?: string; };
@@ -107,13 +113,18 @@ export type FlowInput = { definition: { description?: string; schema?: Record<st
 export type FlowLanguage = { language: string; runtime: string; };
 export type FlowParsed = { definition: { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; }; problems: string[] | null; };
 export type FlowProblems = { problems: string[] | null; };
+export type FlowRestart = { from: string; latest?: boolean; };
 export type FlowRun = { RunInfo: { actor: string; createdAt: string; finishedAt: string | null; jobId: string; skipped: boolean; state: string; test: boolean; version: number; }; currentJob: string; definition: { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; } | null; earlyResult: unknown; flowId: string; result: unknown; steps: ({ attempts: number; error: string; finishedAt: string | null; id: string; jobIds: string[] | null; note: string; path: string; result: unknown; startedAt: string; state: string; summary: string; type: string; })[] | null; };
 export type FlowRunInfo = { actor: string; createdAt: string; finishedAt: string | null; jobId: string; skipped: boolean; state: string; test: boolean; version: number; };
 export type FlowRunInput = { input?: Record<string, unknown> | null; version: number; };
 export type FlowTest = { definition: { description?: string; schema?: Record<string, unknown> | null; summary?: string; value?: { early_return?: string; failure_module?: Record<string, unknown> | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; modules?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; }; }; flowId?: string; input?: Record<string, unknown> | null; name?: string; workspaceId?: string; };
 export type FlowText = { text: string; };
+export type Fork = { changes: ({ conflict: boolean; diff: string; fork: string; kind: string; name: string; parent: string; })[] | null; createdAt: string; createdBy: string; forkId: string; parentId: string; parentName: string; };
+export type ForkCreated = { changes: Record<string, unknown>; id: string; };
+export type ForkInput = { description?: string; name: string; pathPrefix?: string; };
+export type ForkUpdate = { changes: Record<string, unknown>; conflicts: string[]; };
 export type GateDecision = { at: string; environment: string; exceptions: string[] | null; id: string; jobId: string; kind: string; outcome: string; reasons: string[] | null; subject: string; };
-export type GitAccount = { address: string; hasCA: boolean; hasToken: boolean; id: string; name: string; username: string; };
+export type GitAccount = { address: string; hasCA: boolean; hasToken: boolean; id: string; kind: string; name: string; username: string; };
 export type GitAccountInput = { address: string; ca?: string; name: string; token?: string; username?: string; };
 export type GitOpsAutomation = { autoApply: boolean; enabled: boolean; gitOnly: boolean; headCommit: string; id: string; inWindow: boolean; lastCheckedAt: string | null; lastJobId: string; lastJobState: string; lastRunAt: string | null; message: string; owner: string; pending: boolean; pollMinutes: number; reconcileMinutes: number; status: "idle" | "current" | "waiting" | "queued" | "error"; targetId: string; targetKind: "repository" | "sync"; targetName: string; timezone: string; version: number; windows: ({ days: string[] | null; end: string; start: string; })[] | null; };
 export type GitOpsAutomationInput = { autoApply?: boolean; enabled: boolean; gitOnly?: boolean; pollMinutes?: number; reconcileMinutes?: number; timezone?: string; version: number; windows?: ({ days?: string[] | null; end?: string; start?: string; })[] | null; };
@@ -149,15 +160,21 @@ export type ImportSource = { address?: string; files?: ({ content?: string; name
 export type ImportSummary = { address: string; appliedAt: string | null; createdAt: string; createdBy: string; id: string; items: number; source: "komodo" | "portainer"; };
 export type IntelFile = string;
 export type IntelLoaded = { loaded: string; };
-export type Job = { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; id: string; interrupted: boolean; kind: string; label: string; output: string; parentId: string; resource: string; sequence: number; stageIndex: number | null; startedAt: string | null; state: "pending" | "running" | "succeeded" | "failed" | "cancelled"; };
-export type JobPage = { items: Job[]; nextCursor: number; };
-export type JobSettings = { concurrency?: number; paused?: boolean; timeoutMinutes?: number; };
+export type ItemDiff = { diff: string; from: Record<string, unknown>; to: Record<string, unknown>; };
+export type ItemVersion = { author: string; createdAt: string; hash: string; id: string; item: { folder: string; kind: string; name: string; spec: Record<string, unknown> | null; } | null; itemId: string; kind: string; message: string; name: string; number: number; secret: boolean; value: string | null; workspaceId: string | null; };
+export type Job = { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; id: string; interrupted: boolean; kind: string; label: string; output: string; parentId: string; peakMemory: number | null; priority: number; progress: { data: Record<string, unknown> | null; events: number; message: string; percent: number | null; } | null; remote: boolean; resolution: string; resolvedAt: string | null; resolvedBy: string; resource: string; runAfter: string | null; scrubbed: boolean; sequence: number; stageIndex: number | null; startedAt: string | null; state: "pending" | "running" | "succeeded" | "failed" | "cancelled"; tag: string; };
+export type JobDetails = { Job: { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; id: string; interrupted: boolean; kind: string; label: string; output: string; parentId: string; peakMemory: number | null; priority: number; progress: { data: Record<string, unknown> | null; events: number; message: string; percent: number | null; } | null; remote: boolean; resolution: string; resolvedAt: string | null; resolvedBy: string; resource: string; runAfter: string | null; scrubbed: boolean; sequence: number; stageIndex: number | null; startedAt: string | null; state: string; tag: string; }; inputs: unknown; result: unknown; };
+export type JobPage = { items: Job[]; nextCursor: number; searched: number; };
+export type JobResolve = { note?: string; resolved?: boolean; };
+export type JobSettings = { concurrency?: number; coreTags?: string[] | null; paused?: boolean; retentionDays?: number; timeoutMinutes?: number; };
 export type KubeContext = { auth: string; cluster: string; current: boolean; name: string; namespace: string; problem: string; server: string; user: string; };
 export type KubeconfigImport = { context?: string; kubeconfig: string; name?: string; tags?: string[]; };
 export type KubeconfigInput = { kubeconfig: string; };
 export type KubernetesOverview = { namespaces: string[] | null; nodes: ({ architecture: string; cpus: number; kubeletVersion: string; memory: number; name: string; osImage: string; ready: boolean; roles: string[] | null; runtime: string; })[] | null; platform: string; podTotal: number; pods: Record<string, number> | null; snapshotAt: string | null; truncated: boolean; version: string; };
 export type LocalImage = { containers: number; created: string; dangling: boolean; digests: string[] | null; id: string; size: number; tags: string[] | null; };
 export type Logs = { limited: boolean; lines: number; logs: string; matched: number; };
+export type MCPMessage = Record<string, unknown>;
+export type Message = { message?: string; };
 export type MetricHistory = { bucketSeconds: number; range: "1h" | "6h" | "24h" | "7d" | "30d"; series: ({ environmentId: string; points: ({ at: string; cpu: number; disk: number | null; memory: number; })[] | null; })[] | null; };
 export type MonitoredServer = { alerts: ({ environment: string; environmentId: string; id: number; level: string; resolvedAt: string | null; resource: string; startedAt: string; threshold: number; value: number; })[] | null; environmentId: string; lastAttempt: string | null; lastError: string; latest: { at: string; cpu: number; diskTotal: number; diskUsed: number; disks: ({ device: string; fsType: string; mount: string; total: number; used: number; })[] | null; memoryTotal: number; memoryUsed: number; } | null; name: string; supported: boolean; tags: string[] | null; thresholds: { cpuCritical: number; cpuWarning: number; diskCritical: number; diskWarning: number; memoryCritical: number; memoryWarning: number; }; };
 export type MonitoringAlert = { environment: string; environmentId: string; id: number; level: "warning" | "critical"; resolvedAt: string | null; resource: "cpu" | "memory" | "disk"; startedAt: string; threshold: number; value: number; };
@@ -165,6 +182,7 @@ export type MonitoringSettings = { intervalSeconds: number; retentionDays: numbe
 export type MovePlan = { binds: ({ copy: boolean; reason: string; source: string; target: string; })[] | null; blockers: string[] | null; containers: ({ image: string; name: string; service: string; state: string; })[] | null; deployed: boolean; destination: { id: string; name: string; }; kind: string; name: string; networks: ({ action: string; name: string; })[] | null; ports: string[] | null; source: { id: string; name: string; }; volumes: ({ copy: boolean; driver: string; name: string; reason: string; target: string; })[] | null; warnings: string[] | null; };
 export type MoveRequest = { container?: string; destination: string; environmentId?: string; id?: string; kind: "stack" | "git" | "container"; removeSource?: boolean; };
 export type Name = { name: string; };
+export type Names = string[];
 export type NetworkConnection = { aliases?: string[] | null; container: string; force?: boolean; ipv4?: string; ipv6?: string; };
 export type NetworkCreated = { id: string; warning: string; };
 export type NetworkInput = { attachable?: boolean; driver?: string; internal?: boolean; ipv6?: boolean; labels?: Record<string, string> | null; name: string; options?: Record<string, string> | null; subnets?: ({ gateway?: string; ipRange?: string; subnet?: string; })[] | null; };
@@ -184,6 +202,9 @@ export type PlanRequest = { filter?: { artifact?: string; environment?: string; 
 export type PlanReview = { note?: string; };
 export type Procedure = { description?: string; folderId?: string | null; hasSecret?: boolean; id?: string; name?: string; stages?: ({ name?: string; steps?: ({ action?: string; arguments?: Record<string, unknown> | null; image?: string; tags?: string[] | null; targets?: string[] | null; })[] | null; })[] | null; version?: number; webhook?: boolean; workspaceId?: string; };
 export type ProcedureTarget = { id: string; kind: string; name: string; tags: string[] | null; };
+export type Promotion = { appliedAt: string | null; changes: ({ after: { folder: string; kind: string; name: string; spec: Record<string, unknown> | null; } | null; before: { folder: string; kind: string; name: string; spec: Record<string, unknown> | null; } | null; diff: string; error: string; kind: string; name: string; notes: string[] | null; op: string; })[] | null; createdAt: string; createdBy: string; drift: string[] | null; gates: string[] | null; id: string; items: ({ kind: string; name: string; })[] | null; message: string; remoteId: string | null; remoteWorkspace: string; result: ({ after: { folder: string; kind: string; name: string; spec: Record<string, unknown> | null; } | null; before: { folder: string; kind: string; name: string; spec: Record<string, unknown> | null; } | null; diff: string; error: string; kind: string; name: string; notes: string[] | null; op: string; })[] | null; reviews: ({ approve: boolean; at: string; comment: string; reviewer: string; })[] | null; runAs: string; sourceId: string; sourceName: string; status: string; targetId: string | null; targetName: string; tests: ({ kind: string; name: string; runs: ({ action: string; actionId: string; createdAt: string; finishedAt: string | null; hash: string; jobId: string; kind: string; name: string; number: number; state: string; })[] | null; state: string; })[] | null; version: number; };
+export type PromotionInput = { items?: ({ kind?: string; name?: string; })[] | null; message?: string; remoteId?: string; remoteWorkspace?: string; runAs?: string; sourceId: string; targetId?: string; };
+export type PromotionReview = { approve?: boolean; comment?: string; };
 export type Provider = { clientId: string; directory: { baseDN: string; bindDN: string; filter: string; idAttribute: string; provision: boolean; syncMinutes: number; userAttribute: string; }; enabled: boolean; hasCA: boolean; hasSecret: boolean; id: string; issuer: string; kind: string; lastSync: string; name: string; syncError: string; version: number; };
 export type ProviderInput = { bindPassword?: string; ca?: string; clearCA?: boolean; clientId?: string; clientSecret?: string; directory?: { baseDN?: string; bindDN?: string; filter?: string; idAttribute?: string; provision?: boolean; syncMinutes?: number; userAttribute?: string; }; enabled?: boolean; hasCA?: boolean; hasSecret?: boolean; id?: string; issuer?: string; kind?: string; lastSync?: string; name?: string; syncError?: string; version?: number; };
 export type RecoveryCodes = { recoveryCodes: string[]; };
@@ -194,6 +215,7 @@ export type RegistryTags = { image: string; repository: string; tags: string[] |
 export type RejectInput = { message?: string; };
 export type RemediationPlan = { createdAt: string; createdBy: string; filter: { artifact: string; environment: string; priority: string[] | null; severity: string[] | null; }; id: string; items: ({ action: string; artifactId: string; buildId: string; buildName: string; command: string; detail: string; findings: ({ advisory: string; bucket: string; fixed: string; id: string; installed: string; kev: boolean; package: string; status: string; })[] | null; fixedArtifactId: string; fixedImage: string; kind: string; target: string; })[] | null; name: string; reviewNote: string; reviewedAt: string | null; reviewedBy: string; status: string; };
 export type RemediationRun = { createdAt: string; finishedAt: string | null; id: string; jobId: string; override: string; plan: string; planId: string; procedures: Record<string, string> | null; requestedBy: string; scheduledFor: string | null; startedAt: string | null; status: string; steps: ({ action: string; after: ({ health: string; image: string; imageId: string; name: string; running: boolean; })[] | null; backup: { finishedAt: string; policy: string; policyId: string; ran: boolean; runId: string; } | null; batch: number; before: ({ health: string; image: string; imageId: string; name: string; running: boolean; })[] | null; detail: string; environment: string; extra: Record<string, string> | null; findings: ({ advisory: string; bucket: string; fixed: string; id: string; installed: string; kev: boolean; package: string; status: string; })[] | null; finishedAt: string | null; index: number; procedure: string; remaining: string[] | null; resolved: string[] | null; rollback: { attempted: boolean; condition: string; result: string; }; startedAt: string | null; status: string; target: string; })[] | null; };
+export type RemoteInstance = { ca?: string; createdAt?: string; id?: string; name?: string; requireApprovals?: number; requireCi?: boolean; token?: string; url?: string; };
 export type ReportDelivery = { actor: string; at: string; channel: string; id: string; kind: string; summary: string; };
 export type ReportSent = { sent: string; };
 export type Repository = { accountId?: string; autoDeploy?: boolean; branch?: string; commit?: string; composePath?: string; environmentId?: string; id?: string; lastCommit?: string; name?: string; project?: string; provider?: string; syncedAt?: string; url?: string; version?: number; webhook?: boolean; };
@@ -203,9 +225,12 @@ export type ResourcePage = { items: ({ context: string; description: string; id:
 export type ResourcePlan = { commit: string; digest: string; files: string[] | null; sources: ({ commit: string; repository: string; })[] | null; steps: ({ action: string; adopt: boolean; after: string[] | null; current: string; deploy: boolean; desired: string; diff: string; environment: string; kind: string; name: string; notes: string[] | null; })[] | null; summary: Record<string, number> | null; };
 export type ResourceSync = { appliedAt: string; appliedCommit: string; appliedDigest: string; id: string; name: string; path: string; planCommit: string; planDigest: string; plannedAt: string; prune: boolean; repositoryId: string; summary: Record<string, number> | null; version: number; };
 export type ResourceSyncInput = { name: string; path?: string; prune?: boolean; repositoryId: string; version?: number; };
+export type Revoked = { revoked: number; };
 export type RouteFile = { content: string; contentType: string; path: string; size: number; };
 export type RouteFileUpload = { files: ({ content?: string; contentType?: string; path?: string; size?: number; })[]; };
 export type RouteSecret = { secret: string; };
+export type RunLink = { createdAt: string; createdBy: string; expiresAt: string; url: string; };
+export type RunLinkInput = { hours?: number; };
 export type RunRequest = { override?: string; procedures?: Record<string, string> | null; when: string; };
 export type SBOMDocument = Record<string, unknown>;
 export type SBOMImport = { content: string; name: string; };
@@ -215,6 +240,8 @@ export type SchedulePreview = { expression: string; timezone: string; };
 export type SearchResults = { results: ({ context: string; detail: string; environmentId: string; id: string; kind: string; name: string; stackId: string; })[] | null; truncated: boolean; unreachable: string[] | null; };
 export type Secret = { path: string; secret: string; };
 export type SecurityInfo = { identities: ({ id: string; kind: string; name: string; })[]; localPassword: boolean; passkey: boolean; passkeys: ({ id: string; name: string; })[]; providers: ({ id: string; kind: string; name: string; })[]; recoveryRemaining: number; totp: boolean; };
+export type ServiceLogLine = { at: string; id: number; level: string; message: string; source: string; };
+export type ServiceLogSettings = { retentionDays?: number; };
 export type Settings = { allowContainerRemoval?: boolean; inspectRole?: "viewer" | "operator" | "admin"; instanceName?: string; logsRole?: "viewer" | "operator" | "admin"; maskEnvironment?: boolean; refreshSeconds?: number; };
 export type Setup = { password: string; setupToken: string; username: string; };
 export type Stack = { configuration: { arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; envFile: string; files: ({ content: string; name: string; })[] | null; hostFiles: string[] | null; ignoredServices: string[] | null; source: string; }; definition: string; environmentId: string; id: string; name: string; services: ({ build: boolean; image: string; name: string; })[] | null; updated: string; version: number; };
@@ -225,6 +252,7 @@ export type StackServices = { health: string; services: ComposeService[]; };
 export type StackValue = { name: string; secret: boolean; value: string; version: number; };
 export type StackValueInput = { secret?: boolean; value?: string; version: number; };
 export type Summary = { alerts: { critical: number; open: number; }; automation: { failing: number; total: number; waiting: number; } | null; certificates: { expiring: number; } | null; environments: { docker: number; kubernetes: number; total: number; }; executions: { failed: number; queued: number; running: number; succeeded: number; } | null; generatedAt: string; imageUpdates: { containers: number; images: number; }; schedules: { enabled: number; failed: number; } | null; servers: { asleep: number; offline: number; online: number; revoked: number; total: number; }; };
+export type SyncResult = { changed: boolean; changes: ({ after: { folder: string; kind: string; name: string; spec: Record<string, unknown> | null; } | null; before: { folder: string; kind: string; name: string; spec: Record<string, unknown> | null; } | null; diff: string; error: string; kind: string; name: string; notes: string[] | null; op: string; })[] | null; commit: string; };
 export type TOTPEnrollment = { challenge: string; secret: string; uri: string; };
 export type TOTPFinish = { challenge: string; code: string; };
 export type TerminalCommand = { command: string; timeoutSeconds?: number; };
@@ -235,6 +263,8 @@ export type TerminalSettings = { containerEnabled: boolean; defaultShell: string
 export type Thresholds = { cpuCritical: number; cpuWarning: number; diskCritical: number; diskWarning: number; memoryCritical: number; memoryWarning: number; };
 export type TimelineEntry = { at: string; detail: string; jobId: string; jobState: string; name: string; outcome: string; runState: string; scheduleId: string; target: string; upcoming: boolean; };
 export type Timestamp = string;
+export type Trigger = { actionId: string; address: string; argument: string; config: Record<string, unknown> | null; description: string; enabled: boolean; endpoint: string; events: number; flowId: string; folderId: string | null; id: string; kind: string; lastError: string; lastEventAt: string | null; name: string; owner: string; secret: string; status: string; version: number; workspaceId: string; };
+export type TriggerInput = { actionId?: string; argument?: string; config?: Record<string, unknown>; description?: string; enabled?: boolean; flowId?: string; kind: string; name: string; secret?: string; version?: number; workspaceId?: string; };
 export type URL = { url: string; };
 export type User = { id: string; role: "viewer" | "operator" | "admin"; username: string; };
 export type Version = { version: number; };
@@ -255,6 +285,9 @@ export type WebhookInput = { action: string; enabled?: boolean; name: string; pl
 export type WebhookSecret = { path: string; secret: string; version: number; };
 export type WebhookToken = { createdAt: string; createdBy: string; expiresAt: string | null; id: string; lastUsed: string | null; name: string; scopes: string[] | null; token: string; workspaceId: string; };
 export type WebhookTokenInput = { expiresAt?: string | null; name: string; scopes: string[] | null; workspaceId?: string; };
+export type WorkerEvent = { at: string; id: number; kind: string; message: string; };
+export type WorkerGroup = { autoscale?: { actionId?: string; cooldownSeconds?: number; enabled?: boolean; max?: number; min?: number; }; concurrency?: number; createdAt?: string; dedicated?: string; description?: string; hasToken?: boolean; initScript?: string; name?: string; pending?: number; periodicMinutes?: number; periodicScript?: string; running?: number; tags?: string[] | null; version?: number; workers?: ({ alive?: boolean; arch?: string; hostname?: string; id?: string; lastSeen?: string; name?: string; os?: string; running?: number; runtimes?: string[] | null; startedAt?: string; version?: string; })[] | null; };
+export type WorkerToken = { token: string; };
 export type WorkflowRun = { actionId: string; actor: string; createdAt: string; error: string; finishedAt: string | null; id: string; name: string; replayJob: string | null; replays: number; result: unknown; state: string; tasks: ({ approvalId: string; error: string; finishedAt: string | null; jobId: string | null; kind: string; name: string; replay: number; result: unknown; seq: number; startedAt: string; state: string; wakeAt: string | null; })[] | null; test: boolean; updatedAt: string; version: number; };
 export type WorkflowUpdate = { dueAt?: string | null; note?: string; ownerId?: string | null; resetDue?: boolean; state?: string; };
 export type Workspace = { color: string; createdAt: string; createdBy: string; default: boolean; description: string; id: string; items: number; members: number; name: string; role: string; trashDays: number; version: number; };
@@ -269,6 +302,7 @@ export type WorkspaceInvitationInput = { role: string; username: string; };
 export type WorkspaceItem = { description: string; detail: string; folder: string; folderId: string | null; id: string; kind: string; lastRun: { actor: string; at: string; id: string; state: string; } | null; name: string; tags: string[] | null; updatedAt: string; updatedBy: string; };
 export type WorkspaceItemDetail = { Item: { description: string; detail: string; folder: string; folderId: string | null; id: string; kind: string; lastRun: { actor: string; at: string; id: string; state: string; } | null; name: string; tags: string[] | null; updatedAt: string; updatedBy: string; }; arguments: Record<string, unknown> | null; flow: unknown; runs: ({ actor: string; at: string; id: string; state: string; })[] | null; schedule: { enabled: boolean; expression: string; flow: string; flowId: string; missedPolicy: string; nextRun: string; owner: string; procedure: string; procedureId: string; timezone: string; } | null; script: string; stages: unknown; version: number; webhook: boolean; };
 export type WorkspaceJoined = { workspaceId: string; };
+export type WorkspaceList = (Record<string, unknown>)[];
 export type WorkspaceMembers = { invitations: ({ createdAt: string; expiresAt: string; id: string; invitedBy: string; role: string; userId: string; username: string; workspace: string; workspaceId: string; })[] | null; members: ({ addedAt: string; addedBy: string; role: string; userId: string; username: string; })[] | null; };
 export type WorkspaceMove = { workspaceId: string; };
 export type WorkspaceMoveResult = { moved: ({ description: string; detail: string; folder: string; folderId: string | null; id: string; kind: string; lastRun: { actor: string; at: string; id: string; state: string; } | null; name: string; tags: string[] | null; updatedAt: string; updatedBy: string; })[] | null; };
@@ -1774,10 +1808,319 @@ export interface Operations {
   readExecutionSettings(query?: Query): Promise<JobSettings>;
   /**
    * Save execution settings.
-   * concurrency 1–4; timeoutMinutes 1–120. Pausing prevents new dispatch.
+   * concurrency 1–32; timeoutMinutes 1–1440; retentionDays keeps run history (0 keeps it all); coreTags are the worker tags Core itself runs. Pausing prevents new dispatch.
    * `PUT /api/jobs/settings` · requires administrator.
    */
   saveExecutionSettings(body: JobSettings): Promise<JobSettings>;
+  /**
+   * Read execution details.
+   * Inputs with secret arguments shown as [secret], and the structured result, of Action runs.
+   * `GET /api/jobs/{id}/details` · requires administrator.
+   */
+  readExecutionDetails(id: string, query?: Query): Promise<JobDetails>;
+  /**
+   * Mark a failed run resolved.
+   * Only failed or cancelled runs; resolved=false reopens it. The run's outcome is unchanged.
+   * `POST /api/jobs/{id}/resolve` · requires administrator.
+   */
+  markFailedRunResolved(id: string, body: JobResolve): Promise<Job>;
+  /**
+   * List a run's public links.
+   * Active links only; the tokens are never shown again.
+   * `GET /api/jobs/{id}/links` · requires administrator.
+   */
+  listRunSPublicLinks(id: string, query?: Query): Promise<RunLink[]>;
+  /**
+   * Share a run with a public link.
+   * hours 1–720 (24 by default). Refused when the run's workspace restricts public links, unless you bypass its rules.
+   * `POST /api/jobs/{id}/links` · requires administrator.
+   */
+  shareRunWithPublicLink(id: string, body: RunLinkInput): Promise<RunLink>;
+  /**
+   * Revoke a run's public links.
+   * `DELETE /api/jobs/{id}/links` · requires administrator.
+   */
+  revokeRunSPublicLinks(id: string): Promise<Revoked>;
+  /**
+   * Restart a Flow run from a step.
+   * from is a top-level step; the steps before it keep their results. latest runs the Flow's saved version.
+   * `POST /api/flow-runs/{job}/restart` · requires administrator.
+   */
+  restartFlowRunFromStep(job: string, body: FlowRestart): Promise<Job>;
+  /**
+   * Read service logs.
+   * Core's and workers' log lines, newest first, 200 per page. Filter by source, level, q (text), from and to (RFC 3339); before pages by id.
+   * `GET /api/service-logs` · requires administrator.
+   */
+  readServiceLogs(query?: Query): Promise<ServiceLogLine[]>;
+  /**
+   * List service log sources.
+   * core and one per worker.
+   * `GET /api/service-logs/sources` · requires administrator.
+   */
+  listServiceLogSources(query?: Query): Promise<Names>;
+  /**
+   * Read service log settings.
+   * `GET /api/service-logs/settings` · requires administrator.
+   */
+  readServiceLogSettings(query?: Query): Promise<ServiceLogSettings>;
+  /**
+   * Save service log settings.
+   * retentionDays 1–365.
+   * `PUT /api/service-logs/settings` · requires administrator.
+   */
+  saveServiceLogSettings(body: ServiceLogSettings): Promise<ServiceLogSettings>;
+  /**
+   * List worker groups.
+   * With their workers, and the pending and running work for their tags.
+   * `GET /api/worker-groups` · requires administrator.
+   */
+  listWorkerGroups(query?: Query): Promise<WorkerGroup[]>;
+  /**
+   * Create a worker group.
+   * Tags route Actions and Flow steps to its workers; dedicated limits it to one Action.
+   * `POST /api/worker-groups` · requires administrator.
+   */
+  createWorkerGroup(body: WorkerGroup): Promise<WorkerGroup>;
+  /**
+   * Update a worker group.
+   * Current version required.
+   * `PUT /api/worker-groups/{name}` · requires administrator.
+   */
+  updateWorkerGroup(name: string, body: WorkerGroup): Promise<WorkerGroup>;
+  /**
+   * Delete a worker group.
+   * Its workers stop being able to claim work.
+   * `DELETE /api/worker-groups/{name}` · requires administrator.
+   */
+  deleteWorkerGroup(name: string, body: Version): Promise<OK>;
+  /**
+   * Issue a worker group token.
+   * Shown once; replaces the previous token.
+   * `POST /api/worker-groups/{name}/token` · requires administrator.
+   */
+  issueWorkerGroupToken(name: string): Promise<WorkerToken>;
+  /**
+   * Read a worker group's events.
+   * Starts, losses, scaling and script results, newest first.
+   * `GET /api/worker-groups/{name}/events` · requires administrator.
+   */
+  readWorkerGroupSEvents(name: string, query?: Query): Promise<WorkerEvent[]>;
+  /**
+   * List event triggers.
+   * workspace limits the list. Each shows its status, last error and event count.
+   * `GET /api/triggers` · requires administrator.
+   */
+  listEventTriggers(query?: Query): Promise<Trigger[]>;
+  /**
+   * Create an event trigger.
+   * Kinds: email (smtp or imap), websocket, postgres, mqtt, kafka, nats, amqp, sqs, pubsub, eventgrid, nextcloud, gdrive, gcalendar. See docs/TRIGGERS.md for each kind's config.
+   * `POST /api/triggers` · requires administrator.
+   */
+  createEventTrigger(body: TriggerInput): Promise<Trigger>;
+  /**
+   * Read an event trigger.
+   * SMTP triggers show their address and Event Grid triggers their endpoint, each with its token.
+   * `GET /api/triggers/{id}` · requires administrator.
+   */
+  readEventTrigger(id: string, query?: Query): Promise<Trigger>;
+  /**
+   * Update an event trigger.
+   * Current version required. A changed source starts over from its newest events.
+   * `PUT /api/triggers/{id}` · requires administrator.
+   */
+  updateEventTrigger(id: string, body: TriggerInput): Promise<Trigger>;
+  /**
+   * Delete an event trigger.
+   * PostgreSQL triggers also drop their replication slot.
+   * `DELETE /api/triggers/{id}` · requires administrator.
+   */
+  deleteEventTrigger(id: string, body: Version): Promise<OK>;
+  /**
+   * List item versions.
+   * Filter by workspace, kind (action, flow, app, route, schedule, trigger, variable), id or name. Newest first.
+   * `GET /api/item-versions` · requires administrator.
+   */
+  listItemVersions(query?: Query): Promise<ItemVersion[]>;
+  /**
+   * Read an item version.
+   * With its definition; secret variable values are never shown.
+   * `GET /api/item-versions/{id}` · requires administrator.
+   */
+  readItemVersion(id: string, query?: Query): Promise<ItemVersion>;
+  /**
+   * Compare an item version.
+   * against=previous (default), current, or another version's ID of the same item.
+   * `GET /api/item-versions/{id}/diff` · requires administrator.
+   */
+  compareItemVersion(id: string, query?: Query): Promise<ItemDiff>;
+  /**
+   * Redeploy an item version.
+   * Deploys it as a new version, under the workspace's protection rules.
+   * `POST /api/item-versions/{id}/redeploy` · requires administrator.
+   */
+  redeployItemVersion(id: string, body: Message): Promise<OK>;
+  /**
+   * Read a workspace's delivery settings.
+   * Pairing, protection rules, path prefix and Git sync (with its webhook).
+   * `GET /api/workspaces/{id}/delivery` · requires administrator.
+   */
+  readWorkspaceSDeliverySettings(id: string, query?: Query): Promise<DeliveryRules>;
+  /**
+   * Save a workspace's delivery settings.
+   * Current version required. When protected, only its bypass users and groups change it.
+   * `PUT /api/workspaces/{id}/delivery` · requires administrator.
+   */
+  saveWorkspaceSDeliverySettings(id: string, body: DeliveryRules): Promise<DeliveryRules>;
+  /**
+   * Export a workspace's definitions.
+   * format=files returns the file format ({path: content}); kinds limits it.
+   * `GET /api/workspaces/{id}/definitions` · requires administrator.
+   */
+  exportWorkspaceSDefinitions(id: string, query?: Query): Promise<DefinitionBundle>;
+  /**
+   * Import definitions into a workspace.
+   * A bundle or files. dryRun only plans; prune deletes what they lack. Protected workspaces take it only from bypass users.
+   * `POST /api/workspaces/{id}/definitions` · requires administrator.
+   */
+  importDefinitionsIntoWorkspace(id: string, body: DefinitionImport): Promise<DefinitionChanges>;
+  /**
+   * Commit a workspace to Git now.
+   * Needs Git push on.
+   * `POST /api/workspaces/{id}/git/push` · requires administrator.
+   */
+  commitWorkspaceToGitNow(id: string): Promise<SyncResult>;
+  /**
+   * Deploy a workspace from Git now.
+   * Even when the commit is unchanged. 207 when some items failed.
+   * `POST /api/workspaces/{id}/git/pull` · requires administrator.
+   */
+  deployWorkspaceFromGitNow(id: string): Promise<SyncResult>;
+  /**
+   * Preview a Git pull.
+   * `GET /api/workspaces/{id}/git/plan` · requires administrator.
+   */
+  previewGitPull(id: string, query?: Query): Promise<SyncResult>;
+  /**
+   * Fork a workspace.
+   * Copies its items; Routes, Schedules and Triggers start disabled and paths carry the fork's prefix. Refused when the workspace restricts forks.
+   * `POST /api/workspaces/{id}/fork` · requires administrator.
+   */
+  forkWorkspace(id: string, body: ForkInput): Promise<ForkCreated>;
+  /**
+   * Compare a fork with its parent.
+   * How each item changed in the fork and in the parent since forking, with conflicts.
+   * `GET /api/workspaces/{id}/fork` · requires administrator.
+   */
+  compareForkWithItsParent(id: string, query?: Query): Promise<Fork>;
+  /**
+   * Update a fork from its parent.
+   * Takes the parent's changes the fork did not make; conflicts are listed for you to resolve.
+   * `POST /api/workspaces/{id}/fork/update` · requires administrator.
+   */
+  updateForkFromItsParent(id: string): Promise<ForkUpdate>;
+  /**
+   * List remote instances.
+   * `GET /api/remote-instances` · requires administrator.
+   */
+  listRemoteInstances(query?: Query): Promise<RemoteInstance[]>;
+  /**
+   * Add a remote instance.
+   * With an administrator's API key there, checked before saving.
+   * `POST /api/remote-instances` · requires administrator.
+   */
+  addRemoteInstance(body: RemoteInstance): Promise<RemoteInstance>;
+  /**
+   * Remove a remote instance.
+   * `DELETE /api/remote-instances/{id}` · requires administrator.
+   */
+  removeRemoteInstance(id: string): Promise<OK>;
+  /**
+   * List a remote instance's workspaces.
+   * `GET /api/remote-instances/{id}/workspaces` · requires administrator.
+   */
+  listRemoteInstanceSWorkspaces(id: string, query?: Query): Promise<WorkspaceList>;
+  /**
+   * Preview a promotion.
+   * What would change in the target, with the items' dependencies, tests and gates.
+   * `POST /api/promotions/preview` · requires administrator.
+   */
+  previewPromotion(body: PromotionInput): Promise<Promotion>;
+  /**
+   * List promotions.
+   * workspace (source or target) and status filter it.
+   * `GET /api/promotions` · requires administrator.
+   */
+  listPromotions(query?: Query): Promise<Promotion[]>;
+  /**
+   * Request a promotion.
+   * Snapshots the items and the target's state for review.
+   * `POST /api/promotions` · requires administrator.
+   */
+  requestPromotion(body: PromotionInput): Promise<Promotion>;
+  /**
+   * Read a promotion.
+   * Changes against the target now, drift since the request, tests and what still blocks it.
+   * `GET /api/promotions/{id}` · requires administrator.
+   */
+  readPromotion(id: string, query?: Query): Promise<Promotion>;
+  /**
+   * Review a promotion.
+   * Someone other than the requester.
+   * `POST /api/promotions/{id}/review` · requires administrator.
+   */
+  reviewPromotion(id: string, body: PromotionReview): Promise<Promotion>;
+  /**
+   * Refresh a promotion.
+   * Takes the current source and target; reviews start over.
+   * `POST /api/promotions/{id}/refresh` · requires administrator.
+   */
+  refreshPromotion(id: string): Promise<Promotion>;
+  /**
+   * Apply a promotion.
+   * Once approved, tested and without drift (bypass users skip approvals and tests). Runs as the chosen identity.
+   * `POST /api/promotions/{id}/apply` · requires administrator.
+   */
+  applyPromotion(id: string): Promise<Promotion>;
+  /**
+   * Close a promotion.
+   * `POST /api/promotions/{id}/close` · requires administrator.
+   */
+  closePromotion(id: string): Promise<Promotion>;
+  /**
+   * List CI tests.
+   * Test Actions and the items they test; a // wmi:test kind/name comment in a test Action adds it.
+   * `GET /api/ci-tests` · requires administrator.
+   */
+  listCITests(query?: Query): Promise<CITest[]>;
+  /**
+   * Associate a CI test.
+   * `PUT /api/ci-tests` · requires administrator.
+   */
+  associateCITest(body: CITest): Promise<OK>;
+  /**
+   * Remove a CI test.
+   * `DELETE /api/ci-tests` · requires administrator.
+   */
+  removeCITest(body: CITest): Promise<OK>;
+  /**
+   * Read CI results.
+   * The latest run of each test, by workspace, kind and name.
+   * `GET /api/ci-results` · requires administrator.
+   */
+  readCIResults(query?: Query): Promise<CIRun[]>;
+  /**
+   * Model Context Protocol.
+   * JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, and list, read, validate, save and delete items. workspace limits the tools.
+   * `POST /api/mcp` · requires administrator.
+   */
+  modelContextProtocol(body: MCPMessage): Promise<MCPMessage>;
+  /**
+   * MCP server stream.
+   * Not offered: the server answers each POST.
+   * `GET /api/mcp` · requires administrator.
+   */
+  mCPServerStream(query?: Query): Promise<OK>;
   /**
    * Read workspace settings.
    * `GET /api/settings` · requires any role.
@@ -2218,11 +2561,14 @@ export interface Operations {
 export const routes: Record<keyof Operations, [string, string, string[], boolean]> = {
   acceptWorkspaceInvitation: ["POST","/api/invitations/{invitation}/accept",["invitation"],false],
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
+  addRemoteInstance: ["POST","/api/remote-instances",[],true],
   applyImport: ["POST","/api/imports/{id}/apply",["id"],true],
+  applyPromotion: ["POST","/api/promotions/{id}/apply",["id"],false],
   applyReviewedResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/apply",["id"],true],
   approve: ["POST","/api/approvals/{id}/approve",["id"],true],
   approveOrRejectException: ["PUT","/api/vulnerabilities/exceptions/{id}/decision",["id"],true],
   askForAIDraft: ["POST","/api/vulnerabilities/drafts",[],true],
+  associateCITest: ["PUT","/api/ci-tests",[],true],
   attachVolumeToContainer: ["POST","/api/environments/{id}/volumes/{volume}/attach",["id","volume"],true],
   backUpDatabaseNow: ["POST","/api/backups",[],false],
   backUpNow: ["POST","/api/backup-policies/{id}/run",["id"],false],
@@ -2234,7 +2580,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeMemberSRole: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
   checkFlowDefinition: ["POST","/api/flows/check",[],true],
   checkImagesForUpdates: ["POST","/api/environments/{id}/images/updates",["id"],false],
+  closePromotion: ["POST","/api/promotions/{id}/close",["id"],false],
   closeTerminal: ["DELETE","/api/terminals/{id}",["id"],false],
+  commitWorkspaceToGitNow: ["POST","/api/workspaces/{id}/git/push",["id"],false],
+  compareForkWithItsParent: ["GET","/api/workspaces/{id}/fork",["id"],false],
+  compareItemVersion: ["GET","/api/item-versions/{id}/diff",["id"],false],
   connectOrDisconnectContainer: ["POST","/api/environments/{id}/networks/{network}/{action}",["id","network","action"],true],
   createAction: ["POST","/api/actions",[],true],
   createAlerter: ["POST","/api/alerters",[],true],
@@ -2246,6 +2596,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createDockerNetwork: ["POST","/api/environments/{id}/networks",["id"],true],
   createDockerVolume: ["POST","/api/environments/{id}/volumes",["id"],true],
   createEnvironment: ["POST","/api/environments",[],true],
+  createEventTrigger: ["POST","/api/triggers",[],true],
   createFlow: ["POST","/api/flows",[],true],
   createFolder: ["POST","/api/workspaces/{id}/folders",["id"],true],
   createGitAccount: ["POST","/api/git/accounts",[],true],
@@ -2261,6 +2612,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createResourceSync: ["POST","/api/gitops/syncs",[],true],
   createSchedule: ["POST","/api/schedules",[],true],
   createWebhookToken: ["POST","/api/webhook-tokens",[],true],
+  createWorkerGroup: ["POST","/api/worker-groups",[],true],
   createWorkspace: ["POST","/api/workspaces",[],true],
   declineWorkspaceInvitation: ["POST","/api/invitations/{invitation}/decline",["invitation"],false],
   deleteAction: ["DELETE","/api/actions/{id}",["id"],true],
@@ -2272,6 +2624,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteContainerRegistry: ["DELETE","/api/registries/{id}",["id"],true],
   deleteDatabaseBackup: ["DELETE","/api/backups/{name}",["name"],false],
   deleteDependencySet: ["DELETE","/api/action-dependency-sets/{id}",["id"],false],
+  deleteEventTrigger: ["DELETE","/api/triggers/{id}",["id"],true],
   deleteFlow: ["DELETE","/api/flows/{id}",["id"],true],
   deleteFolder: ["DELETE","/api/workspaces/{id}/folders/{folder}",["id","folder"],true],
   deleteGitAccount: ["DELETE","/api/git/accounts/{id}",["id"],false],
@@ -2290,9 +2643,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteSchedule: ["DELETE","/api/schedules/{id}",["id"],true],
   deleteSharedConfigurationValue: ["DELETE","/api/shared-values/{name}",["name"],true],
   deleteSharedValue: ["DELETE","/api/stack-values/{name}",["name"],true],
+  deleteWorkerGroup: ["DELETE","/api/worker-groups/{name}",["name"],true],
   deleteWorkspace: ["DELETE","/api/workspaces/{id}",["id"],true],
   deployApp: ["POST","/api/apps/{id}/deploy",["id"],true],
   deployDraft: ["POST","/api/actions/{id}/deploy",["id"],true],
+  deployWorkspaceFromGitNow: ["POST","/api/workspaces/{id}/git/pull",["id"],false],
   discardDraft: ["DELETE","/api/actions/{id}/draft",["id"],false],
   discoverComposeProjects: ["GET","/api/environments/{id}/compose-projects",["id"],false],
   disputeFinding: ["PUT","/api/vulnerabilities/findings/{id}/dispute",["id"],true],
@@ -2302,10 +2657,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   enableOrDisableHostManagement: ["PUT","/api/environments/{id}/host/settings",["id"],true],
   exportDeclarativeConfiguration: ["GET","/api/gitops/export",[],false],
   exportFlow: ["GET","/api/flows/{id}/openflow",["id"],false],
+  exportWorkspaceSDefinitions: ["GET","/api/workspaces/{id}/definitions",["id"],false],
   forgetComposeStack: ["DELETE","/api/stacks/{id}",["id"],false],
   forgetEnvironment: ["DELETE","/api/environments/{id}",["id"],false],
+  forkWorkspace: ["POST","/api/workspaces/{id}/fork",["id"],true],
   generateAppSTypes: ["POST","/api/apps/types",[],true],
   generateRemediationPlan: ["POST","/api/vulnerabilities/plans",[],true],
+  importDefinitionsIntoWorkspace: ["POST","/api/workspaces/{id}/definitions",["id"],true],
   importKubeconfigContext: ["POST","/api/kubeconfig/import",[],true],
   importSBOM: ["POST","/api/vulnerabilities/sboms",[],true],
   inspectContainer: ["GET","/api/environments/{id}/containers/{container}/inspect",["id","container"],false],
@@ -2313,6 +2671,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   inspectDockerVolume: ["GET","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
   inspectImage: ["GET","/api/environments/{id}/images/{image}/inspect",["id","image"],false],
   inviteAccountToWorkspace: ["POST","/api/workspaces/{id}/invitations",["id"],true],
+  issueWorkerGroupToken: ["POST","/api/worker-groups/{name}/token",["name"],false],
   listAIDrafts: ["GET","/api/vulnerabilities/drafts",[],false],
   listActionRuns: ["GET","/api/actions/{id}/runs",["id"],false],
   listActions: ["GET","/api/actions",[],false],
@@ -2323,6 +2682,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listApps: ["GET","/api/apps",[],false],
   listBackupPolicies: ["GET","/api/backup-policies",[],false],
   listBackupRepositories: ["GET","/api/backup-repositories",[],false],
+  listCITests: ["GET","/api/ci-tests",[],false],
   listCheckouts: ["GET","/api/checkouts",[],false],
   listContainerRegistries: ["GET","/api/registries",[],false],
   listDatabaseBackups: ["GET","/api/backups",[],false],
@@ -2333,6 +2693,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listDockerNetworks: ["GET","/api/environments/{id}/networks",["id"],false],
   listDockerVolumes: ["GET","/api/environments/{id}/volumes",["id"],false],
   listEnvironments: ["GET","/api/environments",[],false],
+  listEventTriggers: ["GET","/api/triggers",[],false],
   listExceptions: ["GET","/api/vulnerabilities/exceptions",[],false],
   listExecutions: ["GET","/api/jobs",[],false],
   listFindings: ["GET","/api/vulnerabilities/findings",[],false],
@@ -2350,6 +2711,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listHostPCIDevices: ["GET","/api/environments/{id}/host/devices",["id"],false],
   listImageBuilds: ["GET","/api/builds",[],false],
   listImports: ["GET","/api/imports",[],false],
+  listItemVersions: ["GET","/api/item-versions",[],false],
   listKubeconfigContexts: ["POST","/api/kubeconfig/contexts",[],true],
   listLocalImages: ["GET","/api/environments/{id}/images",["id"],false],
   listManagedServers: ["GET","/api/agents",[],false],
@@ -2357,15 +2719,20 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listPhysicalDisks: ["GET","/api/environments/{id}/host/disks",["id"],false],
   listProcedureTargets: ["GET","/api/procedures/targets",[],false],
   listProcedures: ["GET","/api/procedures",[],false],
+  listPromotions: ["GET","/api/promotions",[],false],
   listRegistryRepositories: ["GET","/api/registries/{id}/repositories",["id"],false],
   listRemediationPlans: ["GET","/api/vulnerabilities/plans",[],false],
   listRemediationRuns: ["GET","/api/vulnerabilities/runs",[],false],
+  listRemoteInstanceSWorkspaces: ["GET","/api/remote-instances/{id}/workspaces",["id"],false],
+  listRemoteInstances: ["GET","/api/remote-instances",[],false],
   listRepositoryTags: ["GET","/api/registries/{id}/tags",["id"],false],
   listResourceSyncs: ["GET","/api/gitops/syncs",[],false],
   listResources: ["GET","/api/resources",[],false],
+  listRunSPublicLinks: ["GET","/api/jobs/{id}/links",["id"],false],
   listSavedComposeStacks: ["GET","/api/stacks",[],false],
   listSchedules: ["GET","/api/schedules",[],false],
   listSentReports: ["GET","/api/vulnerabilities/reports",[],false],
+  listServiceLogSources: ["GET","/api/service-logs/sources",[],false],
   listSharedConfigurationValues: ["GET","/api/shared-values",[],false],
   listSharedStackValues: ["GET","/api/stack-values",[],false],
   listStaticRouteSFiles: ["GET","/api/http-routes/{id}/files",["id"],false],
@@ -2373,12 +2740,16 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
   listWebhookTokens: ["GET","/api/webhook-tokens",[],false],
+  listWorkerGroups: ["GET","/api/worker-groups",[],false],
   listWorkflowRuns: ["GET","/api/actions/{id}/workflow-runs",["id"],false],
   listWorkspaceItems: ["GET","/api/workspaces/{id}/items",["id"],false],
   listWorkspaceMembers: ["GET","/api/workspaces/{id}/members",["id"],false],
   listWorkspaces: ["GET","/api/workspaces",[],false],
   listYourWorkspaceInvitations: ["GET","/api/invitations",[],false],
+  mCPServerStream: ["GET","/api/mcp",[],false],
   mapSourceServersToEnvironments: ["PUT","/api/imports/{id}/mapping",["id"],true],
+  markFailedRunResolved: ["POST","/api/jobs/{id}/resolve",["id"],true],
+  modelContextProtocol: ["POST","/api/mcp",[],true],
   moveItemToAnotherWorkspace: ["POST","/api/workspaces/{id}/items/{kind}/{item}/move",["id","kind","item"],true],
   moveWorkload: ["POST","/api/moves",[],true],
   openTerminal: ["POST","/api/terminals",[],true],
@@ -2386,6 +2757,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   planMovingWorkload: ["POST","/api/moves/plan",[],true],
   previewApp: ["POST","/api/apps/{id}/preview",["id"],true],
   previewBackupPolicySSources: ["POST","/api/backup-policies/preview",[],true],
+  previewGitPull: ["GET","/api/workspaces/{id}/git/plan",["id"],false],
+  previewPromotion: ["POST","/api/promotions/preview",[],true],
   previewScheduleOccurrences: ["POST","/api/schedules/preview",[],true],
   putItemInFolder: ["PUT","/api/workspaces/{id}/items/{kind}/{item}/folder",["id","kind","item"],true],
   queueCheckoutOperation: ["POST","/api/checkouts/{id}/{action}",["id","action"],true],
@@ -2411,6 +2784,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readApproval: ["GET","/api/approvals/{id}",["id"],false],
   readBackupPolicy: ["GET","/api/backup-policies/{id}",["id"],false],
   readBoundedContainerLogs: ["GET","/api/environments/{id}/containers/{container}/logs",["id","container"],false],
+  readCIResults: ["GET","/api/ci-results",[],false],
   readCodebase: ["GET","/api/action-codebases/{hash}",["hash"],false],
   readComposeServiceLogs: ["GET","/api/stacks/{id}/logs",["id"],false],
   readCurrentIdentity: ["GET","/api/me",[],false],
@@ -2421,7 +2795,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readDockerEngineHealth: ["GET","/api/environments/{id}/health",["id"],false],
   readEditableContainerDefinition: ["GET","/api/environments/{id}/containers/{container}/definition",["id","container"],false],
   readEngineHostDetails: ["GET","/api/environments/{id}/host",["id"],false],
+  readEventTrigger: ["GET","/api/triggers/{id}",["id"],false],
   readExecutionAndOutput: ["GET","/api/jobs/{id}",["id"],false],
+  readExecutionDetails: ["GET","/api/jobs/{id}/details",["id"],false],
   readExecutionSettings: ["GET","/api/jobs/settings",[],false],
   readFetchedComposeSnapshot: ["GET","/api/git/repositories/{id}/snapshot",["id"],false],
   readFinding: ["GET","/api/vulnerabilities/findings/{id}",["id"],false],
@@ -2432,10 +2808,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readImageLayers: ["GET","/api/environments/{id}/images/{image}/history",["id","image"],false],
   readImageUpdateStatus: ["GET","/api/image-updates",[],false],
   readImportPlan: ["GET","/api/imports/{id}",["id"],false],
+  readItemVersion: ["GET","/api/item-versions/{id}",["id"],false],
   readKubernetesClusterOverview: ["GET","/api/environments/{id}/kubernetes",["id"],false],
   readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
   readOpenFlowDocument: ["POST","/api/flows/openflow",[],true],
   readProcedureChildExecutions: ["GET","/api/procedures/runs/{id}/children",["id"],false],
+  readPromotion: ["GET","/api/promotions/{id}",["id"],false],
   readRemediationPlan: ["GET","/api/vulnerabilities/plans/{id}",["id"],false],
   readRemediationRun: ["GET","/api/vulnerabilities/runs/{id}",["id"],false],
   readReport: ["GET","/api/vulnerabilities/reports/{kind}",["kind"],false],
@@ -2444,34 +2822,46 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readScheduleHistory: ["GET","/api/schedules/{id}/history",["id"],false],
   readScheduleTimeline: ["GET","/api/schedules/timeline",[],false],
   readServerMonitoringStatus: ["GET","/api/monitoring",[],false],
+  readServiceLogSettings: ["GET","/api/service-logs/settings",[],false],
+  readServiceLogs: ["GET","/api/service-logs",[],false],
   readStackServicesAndHealth: ["GET","/api/stacks/{id}/services",["id"],false],
   readTerminal: ["GET","/api/terminals/{id}",["id"],false],
   readTerminalSettings: ["GET","/api/terminals/settings",[],false],
   readVulnerabilityPolicy: ["GET","/api/vulnerabilities/policy",[],false],
   readWebhookDeliveries: ["GET","/api/webhooks/{id}/deliveries",["id"],false],
+  readWorkerGroupSEvents: ["GET","/api/worker-groups/{name}/events",["name"],false],
   readWorkflowRun: ["GET","/api/workflow-runs/{id}",["id"],false],
   readWorkspace: ["GET","/api/workspaces/{id}",["id"],false],
   readWorkspaceItem: ["GET","/api/workspaces/{id}/items/{kind}/{item}",["id","kind","item"],false],
   readWorkspaceRun: ["GET","/api/workspaces/{id}/runs/{job}",["id","job"],false],
+  readWorkspaceSDeliverySettings: ["GET","/api/workspaces/{id}/delivery",["id"],false],
   readWorkspaceSettings: ["GET","/api/settings",[],false],
+  redeployItemVersion: ["POST","/api/item-versions/{id}/redeploy",["id"],true],
   refreshAdvisoryDatabase: ["POST","/api/vulnerabilities/refresh",[],false],
   refreshExploitationData: ["POST","/api/vulnerabilities/intel/refresh",[],false],
+  refreshPromotion: ["POST","/api/promotions/{id}/refresh",["id"],false],
   reject: ["POST","/api/approvals/{id}/reject",["id"],true],
+  removeCITest: ["DELETE","/api/ci-tests",[],true],
   removeDependencyCache: ["DELETE","/api/action-dependencies/caches/{environment}/{key}",["environment","key"],false],
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
   removeDockerVolume: ["DELETE","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
   removeImage: ["DELETE","/api/environments/{id}/images/{image}",["id","image"],true],
+  removeRemoteInstance: ["DELETE","/api/remote-instances/{id}",["id"],false],
   removeUnusedDockerNetworks: ["POST","/api/environments/{id}/networks/prune",["id"],false],
   removeUnusedDockerVolumes: ["POST","/api/environments/{id}/volumes/prune",["id"],true],
   removeWorkspaceMember: ["DELETE","/api/workspaces/{id}/members/{user}",["id","user"],false],
   replaceStaticRouteSFiles: ["PUT","/api/http-routes/{id}/files",["id"],true],
   requestException: ["POST","/api/vulnerabilities/exceptions",[],true],
+  requestPromotion: ["POST","/api/promotions",[],true],
   resolveAlert: ["POST","/api/alerts/{id}/resolve",["id"],false],
+  restartFlowRunFromStep: ["POST","/api/flow-runs/{job}/restart",["job"],true],
   restoreDeletedItem: ["POST","/api/workspaces/{id}/trash/{entry}/restore",["id","entry"],false],
   reviewAIDraft: ["PUT","/api/vulnerabilities/drafts/{id}/review",["id"],true],
+  reviewPromotion: ["POST","/api/promotions/{id}/review",["id"],true],
   reviewRemediationPlan: ["PUT","/api/vulnerabilities/plans/{id}/review",["id"],true],
   revokeException: ["DELETE","/api/vulnerabilities/exceptions/{id}",["id"],false],
   revokeOnboardingKey: ["DELETE","/api/agent-keys/{id}",["id"],false],
+  revokeRunSPublicLinks: ["DELETE","/api/jobs/{id}/links",["id"],false],
   revokeServerIdentity: ["POST","/api/agents/{id}/revoke",["id"],false],
   revokeWebhookToken: ["DELETE","/api/webhook-tokens/{id}",["id"],false],
   revokeWorkspaceInvitation: ["DELETE","/api/workspaces/{id}/invitations/{invitation}",["id","invitation"],false],
@@ -2497,10 +2887,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveImageUpdateSettings: ["PUT","/api/image-updates/settings",[],true],
   saveMonitoringSettings: ["PUT","/api/monitoring/settings",[],true],
   saveServerAlertThresholds: ["PUT","/api/monitoring/{id}/thresholds",["id"],true],
+  saveServiceLogSettings: ["PUT","/api/service-logs/settings",[],true],
   saveSharedConfigurationValue: ["PUT","/api/shared-values/{name}",["name"],true],
   saveTerminalSettings: ["PUT","/api/terminals/settings",[],true],
   saveVulnerabilityPolicy: ["PUT","/api/vulnerabilities/policy",[],true],
   saveVulnerabilitySettings: ["PUT","/api/vulnerabilities/settings",[],true],
+  saveWorkspaceSDeliverySettings: ["PUT","/api/workspaces/{id}/delivery",["id"],true],
   saveWorkspaceSettings: ["PUT","/api/settings",[],true],
   scanKomodoOrPortainer: ["POST","/api/imports",[],true],
   scanServer: ["POST","/api/vulnerabilities/scan",[],true],
@@ -2508,6 +2900,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   searchWorkspaceContent: ["GET","/api/workspaces/search",[],false],
   sendReportToAlerters: ["POST","/api/vulnerabilities/reports/{kind}/send",["kind"],false],
   sendTestNotification: ["POST","/api/alerters/{id}/test",["id"],false],
+  shareRunWithPublicLink: ["POST","/api/jobs/{id}/links",["id"],true],
   testContainerRegistry: ["POST","/api/registries/{id}/test",["id"],false],
   testDraft: ["POST","/api/actions/{id}/test",["id"],true],
   testFlowDefinition: ["POST","/api/flows/test",[],true],
@@ -2524,9 +2917,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateDependencySet: ["PUT","/api/action-dependency-sets/{id}",["id"],true],
   updateDependencySettings: ["PUT","/api/action-dependencies/settings",[],true],
   updateEnvironment: ["PUT","/api/environments/{id}",["id"],true],
+  updateEventTrigger: ["PUT","/api/triggers/{id}",["id"],true],
   updateFindingSWorkflow: ["PUT","/api/vulnerabilities/findings/{id}/workflow",["id"],true],
   updateFlow: ["PUT","/api/flows/{id}",["id"],true],
   updateFolder: ["PUT","/api/workspaces/{id}/folders/{folder}",["id","folder"],true],
+  updateForkFromItsParent: ["POST","/api/workspaces/{id}/fork/update",["id"],false],
   updateGitAccount: ["PUT","/api/git/accounts/{id}",["id"],true],
   updateGitRepository: ["PUT","/api/git/repositories/{id}",["id"],true],
   updateGitWebhookTrigger: ["PUT","/api/webhooks/{id}",["id"],true],
@@ -2539,6 +2934,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateSchedule: ["PUT","/api/schedules/{id}",["id"],true],
   updateServerNameAndTags: ["PUT","/api/agents/{id}",["id"],true],
   updateWithFreshImagesNow: ["POST","/api/image-updates/apply",[],true],
+  updateWorkerGroup: ["PUT","/api/worker-groups/{name}",["name"],true],
   updateWorkspace: ["PUT","/api/workspaces/{id}",["id"],true],
   uploadCodebase: ["POST","/api/action-codebases",[],true],
   vulnerabilityOverview: ["GET","/api/vulnerabilities",[],false],

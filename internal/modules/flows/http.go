@@ -34,6 +34,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/flows/{id}/runs", m.runs)
 	mux.HandleFunc("GET /api/flow-runs/{job}", m.runDetail)
 	mux.HandleFunc("POST /api/flow-runs/{job}/cancel", m.cancelRun)
+	mux.HandleFunc("POST /api/flow-runs/{job}/restart", m.restart)
 }
 
 // Input saves a flow.

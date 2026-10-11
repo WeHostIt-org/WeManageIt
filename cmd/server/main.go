@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -72,6 +73,21 @@ func main() {
 	}
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	defer stopWorker()
+	// Core's log lines also go to the service logs, for the UI.
+	log.SetOutput(io.MultiWriter(os.Stderr, app.ServiceLogs.Writer("core")))
+	logsDone := make(chan struct{})
+	go func() { defer close(logsDone); app.ServiceLogs.Run(workerCtx) }()
+	supervisionDone := make(chan struct{})
+	go func() { defer close(supervisionDone); app.Workers.Run(workerCtx) }()
+	retentionDone := make(chan struct{})
+	go func() { defer close(retentionDone); app.Jobs.RunRetention(workerCtx) }()
+	// Event triggers; WMI_SMTP_ADDR (such as :2525) receives their email.
+	app.Triggers.SMTPAddr, app.Triggers.SMTPDomain = os.Getenv("WMI_SMTP_ADDR"), os.Getenv("WMI_SMTP_DOMAIN")
+	triggersDone := make(chan struct{})
+	go func() { defer close(triggersDone); app.Triggers.Run(workerCtx) }()
+	// Workspaces that pull their definitions from Git.
+	deliveryDone := make(chan struct{})
+	go func() { defer close(deliveryDone); app.Delivery.Run(workerCtx) }()
 	srv := &http.Server{Addr: get("LISTEN_ADDR", "127.0.0.1:8080"), Handler: app, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 4 * time.Minute, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
@@ -134,6 +150,11 @@ func main() {
 	<-directoryDone
 	<-schedulesDone
 	<-workflowsDone
+	<-supervisionDone
+	<-retentionDone
+	<-triggersDone
+	<-deliveryDone
+	<-logsDone
 	<-resumesDone
 	<-monitoringDone
 }

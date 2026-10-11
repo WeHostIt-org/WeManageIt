@@ -1,0 +1,52 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "access": {
+      "enum": [
+        "members",
+        "anonymous"
+      ],
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "folder": {
+      "type": "string"
+    },
+    "framework": {
+      "enum": [
+        "react",
+        "svelte",
+        "vanilla"
+      ],
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string"
+    },
+    "runAs": {
+      "enum": [
+        "publisher",
+        "viewer"
+      ],
+      "type": "string"
+    },
+    "settings": {
+      "description": "Runtime settings; environment names a Docker server, tag routes to workers",
+      "type": "object"
+    },
+    "tables": {
+      "type": "array"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "title": "WeManageIt app",
+  "type": "object"
+}

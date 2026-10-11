@@ -26,6 +26,7 @@ import (
 	"wemanageit/internal/modules/builds"
 	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/modules/delivery"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/flows"
 	gitmodule "wemanageit/internal/modules/git"
@@ -34,6 +35,7 @@ import (
 	"wemanageit/internal/modules/imports"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/kubernetes"
+	"wemanageit/internal/modules/mcp"
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
 	"wemanageit/internal/modules/procedures"
@@ -41,12 +43,15 @@ import (
 	"wemanageit/internal/modules/resources"
 	"wemanageit/internal/modules/routes"
 	"wemanageit/internal/modules/schedules"
+	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/modules/terminals"
+	"wemanageit/internal/modules/triggers"
 	"wemanageit/internal/modules/updates"
 	"wemanageit/internal/modules/vulnerabilities"
 	"wemanageit/internal/modules/webhooks"
+	"wemanageit/internal/modules/workers"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/version"
@@ -72,6 +77,14 @@ type App struct {
 	Vulns      *vulnerabilities.Module
 	Workspaces *workspaces.Module
 	Flows      *flows.Module
+	// ServiceLogs keeps Core's and workers' logs; Workers supervises
+	// remote workers.
+	ServiceLogs *servicelogs.Module
+	Workers     *workers.Module
+	// Triggers start runs from events and messages.
+	Triggers *triggers.Module
+	// Delivery versions, synchronizes, forks and promotes definitions.
+	Delivery *delivery.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -406,6 +419,33 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	flowModule.Register(private)
+	// Service logs and workers that run Actions over HTTPS.
+	serviceLogs, err := servicelogs.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	serviceLogs.Register(private)
+	workerModule, err := workers.New(migrationCtx, db, vault, queue, actionModule, serviceLogs)
+	if err != nil {
+		return nil, err
+	}
+	workerModule.StartAction = func(ctx context.Context, u platform.User, actionID string, args map[string]any) (string, error) {
+		start, _, err := actionModule.PrepareScheduled(ctx, actionID, args, true)
+		if err != nil {
+			return "", err
+		}
+		tx, err := db.Begin(ctx)
+		if err != nil {
+			return "", err
+		}
+		defer tx.Rollback(ctx)
+		job, _, err := start(ctx, tx, u, true)
+		if err != nil {
+			return "", err
+		}
+		return job, tx.Commit(ctx)
+	}
+	workerModule.Register(private, public)
 	// Full-code apps build on Core, in a temporary directory, and run their
 	// backends as Actions.
 	appsDir := filepath.Join(os.TempDir(), "wemanageit-apps")
@@ -489,6 +529,14 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	routeModule.Protect = a.Protect
 	routeModule.Register(private, public)
+	triggerModule, err := triggers.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	triggerModule.PrepareAction = actionModule.PrepareScheduled
+	triggerModule.PrepareFlow = flowModule.PrepareScheduled
+	triggerModule.Base = actionModule.PublicURL
+	triggerModule.Register(private, public)
 	importModule, err := imports.New(migrationCtx, db, vault, queue)
 	if err != nil {
 		return nil, err
@@ -521,10 +569,21 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return err
 	}
 	moveModule.Register(private)
+	// Delivery guards every change to workspace items: protection rules,
+	// versions, CI tests and Git commits.
+	deliveryModule, err := delivery.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	guarded := deliveryModule.Guard(private)
+	deliveryModule.API, deliveryModule.Git, deliveryModule.Base = guarded, gitModule, actionModule.PublicURL
+	deliveryModule.PrepareAction = actionModule.PrepareScheduled
+	deliveryModule.Register(private, public)
+	(&mcp.Module{API: guarded, Delivery: deliveryModule}).Register(private)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
-	(&apimodule.Module{Handler: Security(a.Protect(private)), Secure: secure}).Register(private)
-	public.Handle("/api/", a.Protect(private))
+	(&apimodule.Module{Handler: Security(a.Protect(guarded)), Secure: secure}).Register(private)
+	public.Handle("/api/", a.Protect(guarded))
 	public.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := db.Ping(r.Context()); err != nil {
 			platform.Error(w, 503, "Database unavailable")
@@ -550,7 +609,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Workspaces: workspaceModule, Flows: flowModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/definitions"
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/alerts"
@@ -20,6 +21,7 @@ import (
 	"wemanageit/internal/modules/builds"
 	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/modules/delivery"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/flows"
 	gitmodule "wemanageit/internal/modules/git"
@@ -35,12 +37,15 @@ import (
 	"wemanageit/internal/modules/resources"
 	"wemanageit/internal/modules/routes"
 	"wemanageit/internal/modules/schedules"
+	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/modules/terminals"
+	"wemanageit/internal/modules/triggers"
 	"wemanageit/internal/modules/updates"
 	"wemanageit/internal/modules/vulnerabilities"
 	"wemanageit/internal/modules/webhooks"
+	"wemanageit/internal/modules/workers"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 )
@@ -429,7 +434,60 @@ var catalog = []route{
 	{"GET", "/api/jobs/{id}", "Read an execution and output", "", "Job", "admin", 200, "Output is bounded and may contain workload secrets."},
 	{"POST", "/api/jobs/{id}/cancel", "Cancel an execution", "", "Job", "admin", 200, "Running work receives a cancellation request; terminal jobs return 409."},
 	{"GET", "/api/jobs/settings", "Read execution settings", "", "JobSettings", "admin", 200, ""},
-	{"PUT", "/api/jobs/settings", "Save execution settings", "JobSettings", "JobSettings", "admin", 200, "concurrency 1–4; timeoutMinutes 1–120. Pausing prevents new dispatch."},
+	{"PUT", "/api/jobs/settings", "Save execution settings", "JobSettings", "JobSettings", "admin", 200, "concurrency 1–32; timeoutMinutes 1–1440; retentionDays keeps run history (0 keeps it all); coreTags are the worker tags Core itself runs. Pausing prevents new dispatch."},
+	{"GET", "/api/jobs/{id}/details", "Read execution details", "", "JobDetails", "admin", 200, "Inputs with secret arguments shown as [secret], and the structured result, of Action runs."},
+	{"POST", "/api/jobs/{id}/resolve", "Mark a failed run resolved", "JobResolve", "Job", "admin", 200, "Only failed or cancelled runs; resolved=false reopens it. The run's outcome is unchanged."},
+	{"GET", "/api/jobs/{id}/links", "List a run's public links", "", "RunLink[]", "admin", 200, "Active links only; the tokens are never shown again."},
+	{"POST", "/api/jobs/{id}/links", "Share a run with a public link", "RunLinkInput", "RunLink", "admin", 200, "hours 1–720 (24 by default). Refused when the run's workspace restricts public links, unless you bypass its rules."},
+	{"DELETE", "/api/jobs/{id}/links", "Revoke a run's public links", "", "Revoked", "admin", 200, ""},
+	{"POST", "/api/flow-runs/{job}/restart", "Restart a Flow run from a step", "FlowRestart", "Job", "admin", 202, "from is a top-level step; the steps before it keep their results. latest runs the Flow's saved version."},
+	{"GET", "/api/service-logs", "Read service logs", "", "ServiceLogLine[]", "admin", 200, "Core's and workers' log lines, newest first, 200 per page. Filter by source, level, q (text), from and to (RFC 3339); before pages by id."},
+	{"GET", "/api/service-logs/sources", "List service log sources", "", "Names", "admin", 200, "core and one per worker."},
+	{"GET", "/api/service-logs/settings", "Read service log settings", "", "ServiceLogSettings", "admin", 200, ""},
+	{"PUT", "/api/service-logs/settings", "Save service log settings", "ServiceLogSettings", "ServiceLogSettings", "admin", 200, "retentionDays 1–365."},
+	{"GET", "/api/worker-groups", "List worker groups", "", "WorkerGroup[]", "admin", 200, "With their workers, and the pending and running work for their tags."},
+	{"POST", "/api/worker-groups", "Create a worker group", "WorkerGroup", "WorkerGroup", "admin", 200, "Tags route Actions and Flow steps to its workers; dedicated limits it to one Action."},
+	{"PUT", "/api/worker-groups/{name}", "Update a worker group", "WorkerGroup", "WorkerGroup", "admin", 200, "Current version required."},
+	{"DELETE", "/api/worker-groups/{name}", "Delete a worker group", "Version", "OK", "admin", 200, "Its workers stop being able to claim work."},
+	{"POST", "/api/worker-groups/{name}/token", "Issue a worker group token", "", "WorkerToken", "admin", 200, "Shown once; replaces the previous token."},
+	{"GET", "/api/worker-groups/{name}/events", "Read a worker group's events", "", "WorkerEvent[]", "admin", 200, "Starts, losses, scaling and script results, newest first."},
+	{"GET", "/api/triggers", "List event triggers", "", "Trigger[]", "admin", 200, "workspace limits the list. Each shows its status, last error and event count."},
+	{"POST", "/api/triggers", "Create an event trigger", "TriggerInput", "Trigger", "admin", 200, "Kinds: email (smtp or imap), websocket, postgres, mqtt, kafka, nats, amqp, sqs, pubsub, eventgrid, nextcloud, gdrive, gcalendar. See docs/TRIGGERS.md for each kind's config."},
+	{"GET", "/api/triggers/{id}", "Read an event trigger", "", "Trigger", "admin", 200, "SMTP triggers show their address and Event Grid triggers their endpoint, each with its token."},
+	{"PUT", "/api/triggers/{id}", "Update an event trigger", "TriggerInput", "Trigger", "admin", 200, "Current version required. A changed source starts over from its newest events."},
+	{"DELETE", "/api/triggers/{id}", "Delete an event trigger", "Version", "OK", "admin", 200, "PostgreSQL triggers also drop their replication slot."},
+	{"GET", "/api/item-versions", "List item versions", "", "ItemVersion[]", "admin", 200, "Filter by workspace, kind (action, flow, app, route, schedule, trigger, variable), id or name. Newest first."},
+	{"GET", "/api/item-versions/{id}", "Read an item version", "", "ItemVersion", "admin", 200, "With its definition; secret variable values are never shown."},
+	{"GET", "/api/item-versions/{id}/diff", "Compare an item version", "", "ItemDiff", "admin", 200, "against=previous (default), current, or another version's ID of the same item."},
+	{"POST", "/api/item-versions/{id}/redeploy", "Redeploy an item version", "Message", "OK", "admin", 200, "Deploys it as a new version, under the workspace's protection rules."},
+	{"GET", "/api/workspaces/{id}/delivery", "Read a workspace's delivery settings", "", "DeliveryRules", "admin", 200, "Pairing, protection rules, path prefix and Git sync (with its webhook)."},
+	{"PUT", "/api/workspaces/{id}/delivery", "Save a workspace's delivery settings", "DeliveryRules", "DeliveryRules", "admin", 200, "Current version required. When protected, only its bypass users and groups change it."},
+	{"GET", "/api/workspaces/{id}/definitions", "Export a workspace's definitions", "", "DefinitionBundle", "admin", 200, "format=files returns the file format ({path: content}); kinds limits it."},
+	{"POST", "/api/workspaces/{id}/definitions", "Import definitions into a workspace", "DefinitionImport", "DefinitionChanges", "admin", 200, "A bundle or files. dryRun only plans; prune deletes what they lack. Protected workspaces take it only from bypass users."},
+	{"POST", "/api/workspaces/{id}/git/push", "Commit a workspace to Git now", "", "SyncResult", "admin", 200, "Needs Git push on."},
+	{"POST", "/api/workspaces/{id}/git/pull", "Deploy a workspace from Git now", "", "SyncResult", "admin", 200, "Even when the commit is unchanged. 207 when some items failed."},
+	{"GET", "/api/workspaces/{id}/git/plan", "Preview a Git pull", "", "SyncResult", "admin", 200, ""},
+	{"POST", "/api/workspaces/{id}/fork", "Fork a workspace", "ForkInput", "ForkCreated", "admin", 200, "Copies its items; Routes, Schedules and Triggers start disabled and paths carry the fork's prefix. Refused when the workspace restricts forks."},
+	{"GET", "/api/workspaces/{id}/fork", "Compare a fork with its parent", "", "Fork", "admin", 200, "How each item changed in the fork and in the parent since forking, with conflicts."},
+	{"POST", "/api/workspaces/{id}/fork/update", "Update a fork from its parent", "", "ForkUpdate", "admin", 200, "Takes the parent's changes the fork did not make; conflicts are listed for you to resolve."},
+	{"GET", "/api/remote-instances", "List remote instances", "", "RemoteInstance[]", "admin", 200, ""},
+	{"POST", "/api/remote-instances", "Add a remote instance", "RemoteInstance", "RemoteInstance", "admin", 200, "With an administrator's API key there, checked before saving."},
+	{"DELETE", "/api/remote-instances/{id}", "Remove a remote instance", "", "OK", "admin", 200, ""},
+	{"GET", "/api/remote-instances/{id}/workspaces", "List a remote instance's workspaces", "", "WorkspaceList", "admin", 200, ""},
+	{"POST", "/api/promotions/preview", "Preview a promotion", "PromotionInput", "Promotion", "admin", 200, "What would change in the target, with the items' dependencies, tests and gates."},
+	{"GET", "/api/promotions", "List promotions", "", "Promotion[]", "admin", 200, "workspace (source or target) and status filter it."},
+	{"POST", "/api/promotions", "Request a promotion", "PromotionInput", "Promotion", "admin", 200, "Snapshots the items and the target's state for review."},
+	{"GET", "/api/promotions/{id}", "Read a promotion", "", "Promotion", "admin", 200, "Changes against the target now, drift since the request, tests and what still blocks it."},
+	{"POST", "/api/promotions/{id}/review", "Review a promotion", "PromotionReview", "Promotion", "admin", 200, "Someone other than the requester."},
+	{"POST", "/api/promotions/{id}/refresh", "Refresh a promotion", "", "Promotion", "admin", 200, "Takes the current source and target; reviews start over."},
+	{"POST", "/api/promotions/{id}/apply", "Apply a promotion", "", "Promotion", "admin", 200, "Once approved, tested and without drift (bypass users skip approvals and tests). Runs as the chosen identity."},
+	{"POST", "/api/promotions/{id}/close", "Close a promotion", "", "Promotion", "admin", 200, ""},
+	{"GET", "/api/ci-tests", "List CI tests", "", "CITest[]", "admin", 200, "Test Actions and the items they test; a // wmi:test kind/name comment in a test Action adds it."},
+	{"PUT", "/api/ci-tests", "Associate a CI test", "CITest", "OK", "admin", 200, ""},
+	{"DELETE", "/api/ci-tests", "Remove a CI test", "CITest", "OK", "admin", 200, ""},
+	{"GET", "/api/ci-results", "Read CI results", "", "CIRun[]", "admin", 200, "The latest run of each test, by workspace, kind and name."},
+	{"POST", "/api/mcp", "Model Context Protocol", "MCPMessage", "MCPMessage", "admin", 200, "JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, and list, read, validate, save and delete items. workspace limits the tools."},
+	{"GET", "/api/mcp", "MCP server stream", "", "OK", "admin", 405, "Not offered: the server answers each POST."},
 	{"GET", "/api/settings", "Read workspace settings", "", "Settings", "user", 200, ""},
 	{"PUT", "/api/settings", "Save workspace settings", "Settings", "Settings", "admin", 200, "refreshSeconds 5–300. logsRole and inspectRole (viewer, operator or admin) choose who reads logs and inspections; maskEnvironment stops administrators from revealing environment values."},
 	{"GET", "/api/backups", "List database backups", "", "BackupOverview", "admin", 200, "Snapshots in Core's backup directory, newest first, with their size, contents and how they were taken; the retention setting; and the Schedules whose Procedure includes a database backup step."},
@@ -584,6 +642,9 @@ func Specification() schema {
 		}
 		if r.path == "/api/jobs" {
 			params = append(params, schema{"name": "before", "in": "query", "schema": schema{"type": "integer", "minimum": 1}}, schema{"name": "state", "in": "query", "schema": schema{"type": "string", "enum": []string{"pending", "running", "succeeded", "failed", "cancelled"}}})
+			for _, p := range []string{"kind", "resource", "tag", "actor", "resolved", "from", "to", "q"} {
+				params = append(params, schema{"name": p, "in": "query", "schema": schema{"type": "string"}})
+			}
 		}
 		if strings.HasSuffix(r.path, "/host/files") || strings.HasSuffix(r.path, "/host/files/content") {
 			params = append(params, schema{"name": "path", "in": "query", "required": strings.HasSuffix(r.path, "/content"), "description": "Absolute host path; listings default to /.", "schema": schema{"type": "string", "pattern": "^/", "maxLength": 4096}})
@@ -747,8 +808,24 @@ func schemas() schema {
 		"ActionDependencySettings": typed(actions.DependencySettingsView{}), "ActionDependencySettingsInput": typed(actions.DependencySettings{}),
 		"ActionDependencySet": typed(actions.DependencySet{}), "ActionDependencySetInput": required(fields("workspaceId name ecosystem content default:bool"), "name", "ecosystem", "content"),
 		"ActionDependencyCache": typed(actions.DependencyCache{}), "ActionCodebase": typed(actions.Codebase{}), "CodebaseArchive": schema{"type": "string", "contentMediaType": "application/gzip", "description": "A gzipped tar of the codebase's files."},
-		"Job": typed(jobs.Job{}), "JobPage": fields("items:object nextCursor:int"), "JobSettings": typed(jobs.Settings{}), "Settings": typed(settings.General{}), "AuditEvent": fields("id:int actor action resource outcome at"), "ContainerPage": fields("items:object total:int offset:int limit:int states:object"), "ResourcePage": typed(resources.Page{}), "ResourceDetails": typed(resources.Details{}), "SearchResults": typed(resources.Results{}), "Summary": typed(resources.Summary{}), "OpenAPI": schema{"type": "object", "additionalProperties": true, "description": "An OpenAPI 3.1 document."},
+		"Job": typed(jobs.Job{}), "JobPage": fields("items:object nextCursor:int searched:int"), "JobSettings": typed(jobs.Settings{}), "Settings": typed(settings.General{}), "AuditEvent": fields("id:int actor action resource outcome at"), "ContainerPage": fields("items:object total:int offset:int limit:int states:object"), "ResourcePage": typed(resources.Page{}), "ResourceDetails": typed(resources.Details{}), "SearchResults": typed(resources.Results{}), "Summary": typed(resources.Summary{}), "OpenAPI": schema{"type": "object", "additionalProperties": true, "description": "An OpenAPI 3.1 document."},
 		"WebSocketMessage": required(fields("id type method path body:object"), "id", "type"), "WebSocketReply": required(fields("id type status:int body:object location"), "id", "type", "status", "body"),
+	}
+	for k, v := range map[string]schema{
+		"JobDetails": typed(jobs.Details{}), "JobResolve": typed(jobs.ResolveInput{}), "RunLink": typed(delivery.Link{}), "RunLinkInput": fields("hours:int"), "Revoked": fields("revoked:int"),
+		"FlowRestart": required(typed(flows.RestartInput{}), "from"), "ServiceLogLine": typed(servicelogs.Line{}), "Names": array(schema{"type": "string"}),
+		"ServiceLogSettings": typed(servicelogs.Settings{}), "WorkerGroup": typed(workers.Group{}), "WorkerToken": fields("token"), "WorkerEvent": typed(workers.Event{}),
+		"Trigger": typed(triggers.Trigger{}), "TriggerInput": required(fields("workspaceId name description kind config:object secret actionId flowId argument enabled:bool version:int"), "name", "kind"),
+		"ItemVersion": typed(delivery.Version{}), "ItemDiff": fields("diff from:object to:object"), "Message": fields("message"),
+		"DeliveryRules": typed(delivery.Rules{}), "DefinitionBundle": typed(definitions.Bundle{}), "DefinitionImport": typed(delivery.ImportInput{}),
+		"DefinitionChanges": fields("changes:object"), "SyncResult": typed(delivery.SyncResult{}), "ForkInput": required(typed(delivery.ForkInput{}), "name"),
+		"ForkCreated": fields("id changes:object"), "Fork": typed(delivery.Fork{}), "ForkUpdate": fields("changes:object conflicts:strings"),
+		"RemoteInstance": typed(delivery.Remote{}), "WorkspaceList": array(schema{"type": "object", "additionalProperties": true}),
+		"PromotionInput": required(typed(delivery.PromotionInput{}), "sourceId"), "Promotion": typed(delivery.Promotion{}), "PromotionReview": fields("approve:bool comment"),
+		"CITest": required(typed(delivery.Test{}), "workspaceId", "kind", "name", "actionId"), "CIRun": typed(delivery.TestRun{}),
+		"MCPMessage": schema{"type": "object", "additionalProperties": true, "description": "A JSON-RPC 2.0 request, notification or batch; the answer is a JSON-RPC response."},
+	} {
+		s[k] = v
 	}
 	set := func(name, field string, value schema) { s[name].(schema)["properties"].(schema)[field] = value }
 	set("JobPage", "items", array(ref("Job")))

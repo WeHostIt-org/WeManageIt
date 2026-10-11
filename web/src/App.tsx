@@ -45,6 +45,12 @@ import {
   Tags,
   DatabaseBackup,
   Import as ImportIcon,
+  Radio,
+  Boxes,
+  GitCompare,
+  GitMerge,
+  Settings2,
+  ScrollText,
 } from "lucide-react";
 import {
   api,
@@ -116,6 +122,13 @@ import WorkspaceHome from "./modules/workspaces/WorkspaceHome";
 import WorkspaceFolders from "./modules/workspaces/Folders";
 import WorkspaceTrash from "./modules/workspaces/Trash";
 import WorkspaceSettings from "./modules/workspaces/Settings";
+import Triggers from "./modules/triggers/Triggers";
+import Workers from "./modules/workers/Workers";
+import ServiceLogs from "./modules/workers/ServiceLogs";
+import Versions from "./modules/delivery/Versions";
+import Promotions from "./modules/delivery/Promotions";
+import DeliverySettings from "./modules/delivery/DeliverySettings";
+import SharedRun from "./modules/delivery/SharedRun";
 import {
   editors,
   type Invitation,
@@ -204,6 +217,12 @@ export default function App() {
         "Schedules",
         "HTTP routes",
         "Git webhooks",
+        "Triggers",
+        "Workers",
+        "Service logs",
+        "Versions",
+        "Changes & promotion",
+        "Delivery settings",
       ].includes(page)
     )
       go("Overview");
@@ -404,6 +423,9 @@ export default function App() {
       setError(message(e));
     }
   }
+  // Runs shared by public link need no account.
+  const shared = /^#\/shared\/run\/([A-Za-z0-9_]+)$/.exec(location.hash);
+  if (shared) return <SharedRun token={shared[1]} />;
   if (!ready)
     return (
       <div className="boot">
@@ -470,6 +492,11 @@ export default function App() {
           ["Terminals", SquareTerminal] as [Page, typeof Server],
           ["Schedules", CalendarClock] as [Page, typeof Server],
           ["HTTP routes", Globe] as [Page, typeof Server],
+          ["Triggers", Radio] as [Page, typeof Server],
+          ["Workers", Boxes] as [Page, typeof Server],
+          ["Versions", GitCompare] as [Page, typeof Server],
+          ["Changes & promotion", GitMerge] as [Page, typeof Server],
+          ["Delivery settings", Settings2] as [Page, typeof Server],
           ["Git webhooks", GitBranch] as [Page, typeof Server],
         ]
       : []),
@@ -492,6 +519,7 @@ export default function App() {
     ...(admin
       ? ([
           ["Activity", History],
+          ["Service logs", ScrollText],
           ["Backups", DatabaseBackup],
           ["Import", ImportIcon],
         ] as typeof nav)
@@ -934,6 +962,28 @@ export default function App() {
           )}
           {page === "HTTP routes" && admin && (
             <HTTPRoutes workspace={workspaceId || undefined} />
+          )}
+          {page === "Triggers" && admin && workspaceId && (
+            <Triggers workspaceId={workspaceId} />
+          )}
+          {page === "Workers" && admin && <Workers />}
+          {page === "Service logs" && admin && <ServiceLogs />}
+          {page === "Versions" && admin && workspaceId && (
+            <Versions workspaceId={workspaceId} />
+          )}
+          {page === "Changes & promotion" && admin && workspaceId && (
+            <Promotions
+              workspaceId={workspaceId}
+              workspaces={automation}
+              me={user.username}
+            />
+          )}
+          {page === "Delivery settings" && admin && workspaceId && (
+            <DeliverySettings
+              workspaceId={workspaceId}
+              workspaces={automation}
+              onForked={(id) => void loadWorkspaces(id)}
+            />
           )}
           {page === "Approvals" && (admin || automation.length > 0) && (
             <Approvals workspace={workspaceId || undefined} />

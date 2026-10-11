@@ -4,61 +4,18 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
+	"strings"
 	"wemanageit/internal/platform"
 )
 
 func (m *Module) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/jobs", m.list)
+	mux.HandleFunc("GET /api/jobs", m.history)
 	mux.HandleFunc("GET /api/jobs/{id}", m.get)
 	mux.HandleFunc("POST /api/jobs/{id}/cancel", m.cancel)
+	mux.HandleFunc("GET /api/jobs/{id}/details", m.details)
+	mux.HandleFunc("POST /api/jobs/{id}/resolve", m.resolve)
 	mux.HandleFunc("GET /api/jobs/settings", m.settings)
 	mux.HandleFunc("PUT /api/jobs/settings", m.settings)
-}
-func (m *Module) list(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
-		return
-	}
-	state := r.URL.Query().Get("state")
-	switch state {
-	case "", "pending", "running", "succeeded", "failed", "cancelled":
-	default:
-		platform.Error(w, 400, "Invalid execution state")
-		return
-	}
-	before := int64(0)
-	if raw := r.URL.Query().Get("before"); raw != "" {
-		var err error
-		before, err = strconv.ParseInt(raw, 10, 64)
-		if err != nil || before < 1 {
-			platform.Error(w, 400, "Invalid page cursor")
-			return
-		}
-	}
-	rows, err := m.DB.Query(r.Context(), `SELECT `+columns+` FROM jobs WHERE ($1='' OR state=$1) AND ($2::bigint=0 OR sequence<$2) ORDER BY sequence DESC LIMIT 50`, state, before)
-	if err != nil {
-		platform.Error(w, 500, "Could not load executions")
-		return
-	}
-	defer rows.Close()
-	items := []Job{}
-	for rows.Next() {
-		j, err := scan(rows)
-		if err != nil {
-			platform.Error(w, 500, "Could not read executions")
-			return
-		}
-		items = append(items, j)
-	}
-	if rows.Err() != nil {
-		platform.Error(w, 500, "Could not read executions")
-		return
-	}
-	next := int64(0)
-	if len(items) == 50 {
-		next = items[len(items)-1].Sequence
-	}
-	platform.JSON(w, 200, map[string]any{"items": items, "nextCursor": next})
 }
 func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
@@ -103,9 +60,15 @@ func (m *Module) settings(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &s) {
 		return
 	}
-	if s.Concurrency < 1 || s.Concurrency > 4 || s.TimeoutMinutes < 1 || s.TimeoutMinutes > 120 {
-		platform.Error(w, 400, "Choose 1–4 workers and a 1–120 minute timeout")
+	if s.Concurrency < 1 || s.Concurrency > 32 || s.TimeoutMinutes < 1 || s.TimeoutMinutes > 1440 || s.RetentionDays < 0 || s.RetentionDays > 3650 || len(s.CoreTags) > 20 {
+		platform.Error(w, 400, "Choose 1–32 workers, a 1–1440 minute timeout, up to 20 tags and a retention of 0–3650 days")
 		return
+	}
+	for _, t := range s.CoreTags {
+		if len(t) > 50 || strings.ContainsAny(t, " ,") {
+			platform.Error(w, 400, "Tags are up to 50 characters without spaces or commas")
+			return
+		}
 	}
 	b, _ := json.Marshal(s)
 	tx, err := m.DB.Begin(r.Context())

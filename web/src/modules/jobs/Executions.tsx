@@ -1,5 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { RefreshCw, Settings2, Clock3 } from "lucide-react";
+import {
+  RefreshCw,
+  Settings2,
+  Clock3,
+  Search,
+  Link2,
+  CheckCircle2,
+} from "lucide-react";
 import { api, message } from "../../lib/api";
 import {
   Badge,
@@ -25,21 +32,57 @@ export type Job = {
   output?: string;
   parentId?: string;
   stageIndex?: number;
+  // Routing and runtime controls.
+  tag?: string;
+  priority?: number;
+  runAfter?: string;
+  remote?: boolean;
+  peakMemory?: number | null;
+  resolvedAt?: string;
+  resolvedBy?: string;
+  resolution?: string;
+  progress?: { percent?: number; message?: string; events: number };
+  scrubbed?: boolean;
 };
 type Configuration = {
   concurrency: number;
   timeoutMinutes: number;
   paused: boolean;
+  coreTags?: string[];
+  retentionDays?: number;
 };
+type Details = { inputs?: unknown; result?: unknown };
+type Link = { url?: string; createdBy: string; expiresAt: string };
 const active = (job: Job) => job.state === "pending" || job.state === "running";
 const tone = (job: Job) =>
-  job.interrupted || job.state === "failed"
-    ? "bad"
-    : job.state === "succeeded"
-      ? "good"
-      : active(job)
-        ? "warn"
-        : "neutral";
+  job.resolvedAt
+    ? "neutral"
+    : job.interrupted || job.state === "failed"
+      ? "bad"
+      : job.state === "succeeded"
+        ? "good"
+        : active(job)
+          ? "warn"
+          : "neutral";
+/** Formats bytes as MiB/GiB. */
+export function memory(bytes?: number | null) {
+  if (!bytes) return "—";
+  const mib = bytes / 1048576;
+  return mib >= 1024
+    ? (mib / 1024).toFixed(1) + " GiB"
+    : mib.toFixed(0) + " MiB";
+}
+function duration(job: Job) {
+  if (!job.startedAt) return "—";
+  const end = job.finishedAt ? new Date(job.finishedAt) : new Date();
+  const s = Math.max(
+    0,
+    (end.getTime() - new Date(job.startedAt).getTime()) / 1000,
+  );
+  return s < 60
+    ? s.toFixed(1) + " s"
+    : Math.floor(s / 60) + " min " + Math.round(s % 60) + " s";
+}
 export function JobDialog({
   id,
   onClose,
@@ -50,6 +93,10 @@ export function JobDialog({
   const [job, setJob] = useState<Job | null>(null),
     [children, setChildren] = useState<Job[]>([]),
     [child, setChild] = useState(""),
+    [details, setDetails] = useState<Details | null>(null),
+    [links, setLinks] = useState<Link[]>([]),
+    [shared, setShared] = useState(""),
+    [note, setNote] = useState(""),
     [error, setError] = useState(""),
     [confirm, setConfirm] = useState(false),
     [busy, setBusy] = useState(false);
@@ -68,11 +115,17 @@ export function JobDialog({
           setChildren(steps);
           setError("");
         }
+        if (live && !active(result)) {
+          setDetails(
+            await api<Details>("/jobs/" + id + "/details").catch(() => ({})),
+          );
+          setLinks(await api<Link[]>("/jobs/" + id + "/links").catch(() => []));
+          return;
+        }
       } catch (e) {
         if (live) setError(message(e));
-      } finally {
-        if (live) timer = setTimeout(load, 1500);
       }
+      if (live) timer = setTimeout(load, 1500);
     }
     void load();
     return () => {
@@ -80,12 +133,10 @@ export function JobDialog({
       clearTimeout(timer);
     };
   }, [id]);
-  async function cancel() {
+  async function act(fn: () => Promise<void>) {
     setBusy(true);
     try {
-      await api("/jobs/" + id + "/cancel", "POST");
-      setJob(await api<Job>("/jobs/" + id));
-      setConfirm(false);
+      await fn();
       setError("");
     } catch (e) {
       setError(message(e));
@@ -93,6 +144,33 @@ export function JobDialog({
       setBusy(false);
     }
   }
+  const cancel = () =>
+    act(async () => {
+      await api("/jobs/" + id + "/cancel", "POST");
+      setJob(await api<Job>("/jobs/" + id));
+      setConfirm(false);
+    });
+  const resolve = (resolved: boolean) =>
+    act(async () => {
+      setJob(
+        await api<Job>("/jobs/" + id + "/resolve", "POST", { resolved, note }),
+      );
+      setNote("");
+    });
+  const share = () =>
+    act(async () => {
+      const link = await api<Link>("/jobs/" + id + "/links", "POST", {
+        hours: 24,
+      });
+      setShared(link.url || "");
+      setLinks(await api<Link[]>("/jobs/" + id + "/links"));
+    });
+  const unshare = () =>
+    act(async () => {
+      await api("/jobs/" + id + "/links", "DELETE");
+      setShared("");
+      setLinks([]);
+    });
   return (
     <Modal title="Execution progress" onClose={onClose} wide>
       <ErrorBox error={error} />
@@ -105,6 +183,9 @@ export function JobDialog({
               <h3>{job.label}</h3>
               <p className="muted">
                 {job.kind} · Started by {job.actor}
+                {job.tag ? " · tag " + job.tag : ""}
+                {job.priority ? " · priority " + job.priority : ""}
+                {job.remote ? " · on a remote worker" : ""}
               </p>
             </div>
             <Badge tone={tone(job)}>
@@ -112,7 +193,9 @@ export function JobDialog({
                 ? "Interrupted"
                 : job.cancelRequested && job.state === "running"
                   ? "Cancelling"
-                  : job.state}
+                  : job.resolvedAt
+                    ? job.state + " · resolved"
+                    : job.state}
             </Badge>
           </div>
           <p className="notice">
@@ -128,13 +211,34 @@ export function JobDialog({
               Started:{" "}
               {job.startedAt
                 ? new Date(job.startedAt).toLocaleString()
-                : "Not started"}
+                : job.runAfter
+                  ? "Waiting until " +
+                    new Date(job.runAfter).toLocaleTimeString() +
+                    " (debounced)"
+                  : "Not started"}
             </span>
             <span>
               Finished:{" "}
               {job.finishedAt ? new Date(job.finishedAt).toLocaleString() : "—"}
             </span>
+            <span>Duration: {duration(job)}</span>
+            <span>Peak memory: {memory(job.peakMemory)}</span>
           </div>
+          {job.progress && (
+            <div className="job-progress" aria-label="Progress">
+              {job.progress.percent !== undefined && (
+                <progress max={100} value={job.progress.percent}>
+                  {job.progress.percent}%
+                </progress>
+              )}
+              <span>
+                {job.progress.percent !== undefined
+                  ? Math.round(job.progress.percent) + "% · "
+                  : ""}
+                {job.progress.message || "Progress reported"}
+              </span>
+            </div>
+          )}
           <pre className="log-output" aria-label="Execution output">
             {job.output ||
               (job.state === "pending"
@@ -143,6 +247,32 @@ export function JobDialog({
                   ? "Cancelled before execution started."
                   : "Waiting for output…")}
           </pre>
+          {job.scrubbed && (
+            <p className="muted small">
+              Its arguments, output and result were deleted after use.
+            </p>
+          )}
+          {details &&
+            (details.inputs !== undefined || details.result !== undefined) && (
+              <div className="job-structured">
+                {details.inputs !== undefined && (
+                  <section aria-label="Inputs">
+                    <h3>Inputs</h3>
+                    <pre className="log-output">
+                      {JSON.stringify(details.inputs, null, 2)}
+                    </pre>
+                  </section>
+                )}
+                {details.result !== undefined && details.result !== null && (
+                  <section aria-label="Result">
+                    <h3>Result</h3>
+                    <pre className="log-output">
+                      {JSON.stringify(details.result, null, 2)}
+                    </pre>
+                  </section>
+                )}
+              </div>
+            )}
           {children.length > 0 && (
             <section
               className="procedure-children"
@@ -160,6 +290,71 @@ export function JobDialog({
                   <button onClick={() => setChild(c.id)}>View operation</button>
                 </div>
               ))}
+            </section>
+          )}
+          {(job.state === "failed" || job.state === "cancelled") && (
+            <section className="job-resolve" aria-label="Resolution">
+              {job.resolvedAt ? (
+                <p>
+                  <CheckCircle2 size={16} /> Resolved by {job.resolvedBy} on{" "}
+                  {new Date(job.resolvedAt).toLocaleString()}
+                  {job.resolution ? ": " + job.resolution : ""}{" "}
+                  <button
+                    className="text-button"
+                    disabled={busy}
+                    onClick={() => resolve(false)}
+                  >
+                    Reopen
+                  </button>
+                </p>
+              ) : (
+                <div className="inline-form">
+                  <input
+                    aria-label="Resolution note"
+                    placeholder="What was done (optional)"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                  />
+                  <button disabled={busy} onClick={() => resolve(true)}>
+                    Mark resolved
+                  </button>
+                </div>
+              )}
+              <small className="muted">
+                Resolving keeps the run's outcome; it marks the failure as
+                handled.
+              </small>
+            </section>
+          )}
+          {!active(job) && (
+            <section className="job-links" aria-label="Sharing">
+              {shared ? (
+                <p>
+                  Anyone with this link can see the run for 24 hours:{" "}
+                  <input
+                    readOnly
+                    aria-label="Public link"
+                    value={shared}
+                    onFocus={(e) => e.target.select()}
+                  />
+                </p>
+              ) : links.length > 0 ? (
+                <p className="muted">
+                  Shared publicly by {links[0].createdBy} until{" "}
+                  {new Date(links[0].expiresAt).toLocaleString()}.
+                </p>
+              ) : null}
+              <div className="form-actions">
+                <button disabled={busy} onClick={share}>
+                  <Link2 size={16} />
+                  Share a public link
+                </button>
+                {(links.length > 0 || shared) && (
+                  <button disabled={busy} onClick={unshare}>
+                    Revoke links
+                  </button>
+                )}
+              </div>
             </section>
           )}
           {active(job) && (
@@ -197,11 +392,43 @@ export function JobDialog({
     </Modal>
   );
 }
+type Filters = {
+  state: string;
+  kind: string;
+  actor: string;
+  tag: string;
+  resolved: string;
+  from: string;
+  to: string;
+  q: string;
+};
+const noFilters: Filters = {
+  state: "",
+  kind: "",
+  actor: "",
+  tag: "",
+  resolved: "",
+  from: "",
+  to: "",
+  q: "",
+};
+function query(f: Filters, cursor: number) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) {
+    if (!v) continue;
+    // Date inputs are local times; the API takes RFC 3339.
+    q.set(k, k === "from" || k === "to" ? new Date(v).toISOString() : v);
+  }
+  if (cursor) q.set("before", String(cursor));
+  return "/jobs?" + q.toString();
+}
 export default function Executions() {
   const [jobs, setJobs] = useState<Job[]>([]),
-    [state, setState] = useState(""),
+    [filters, setFilters] = useState<Filters>(noFilters),
+    [draft, setDraft] = useState<Filters>(noFilters),
     [cursor, setCursor] = useState(0),
     [next, setNext] = useState(0),
+    [searched, setSearched] = useState(0),
     [previous, setPrevious] = useState<number[]>([]),
     [selected, setSelected] = useState(""),
     [error, setError] = useState(""),
@@ -211,11 +438,14 @@ export default function Executions() {
     [notice, setNotice] = useState("");
   async function load() {
     try {
-      const data = await api<{ items: Job[]; nextCursor: number }>(
-        "/jobs?state=" + state + (cursor ? "&before=" + cursor : ""),
-      );
+      const data = await api<{
+        items: Job[];
+        nextCursor: number;
+        searched?: number;
+      }>(query(filters, cursor));
       setJobs(data.items);
       setNext(data.nextCursor);
+      setSearched(data.searched ?? 0);
       setError("");
     } catch (e) {
       setError(message(e));
@@ -226,18 +456,22 @@ export default function Executions() {
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
       try {
-        const data = await api<{ items: Job[]; nextCursor: number }>(
-          "/jobs?state=" + state + (cursor ? "&before=" + cursor : ""),
-        );
+        const data = await api<{
+          items: Job[];
+          nextCursor: number;
+          searched?: number;
+        }>(query(filters, cursor));
         if (live) {
           setJobs(data.items);
           setNext(data.nextCursor);
+          setSearched(data.searched ?? 0);
           setError("");
         }
       } catch (e) {
         if (live) setError(message(e));
       } finally {
-        if (live) timer = setTimeout(poll, 2000);
+        // Searching output is heavier; refresh it less often.
+        if (live) timer = setTimeout(poll, filters.q ? 10000 : 2000);
       }
     }
     void poll();
@@ -245,7 +479,7 @@ export default function Executions() {
       live = false;
       clearTimeout(timer);
     };
-  }, [state, cursor]);
+  }, [filters, cursor]);
   useEffect(() => {
     void api<Configuration>("/jobs/settings")
       .then((value) => {
@@ -254,6 +488,11 @@ export default function Executions() {
       })
       .catch((e) => setError(message(e)));
   }, []);
+  function apply(f: Filters) {
+    setFilters(f);
+    setCursor(0);
+    setPrevious([]);
+  }
   async function save(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -271,6 +510,7 @@ export default function Executions() {
       setBusy(false);
     }
   }
+  const set = (k: keyof Filters, v: string) => setDraft({ ...draft, [k]: v });
   return (
     <>
       <SectionTitle
@@ -296,12 +536,12 @@ export default function Executions() {
             <div className="form-grid">
               <Field
                 label="Concurrent workers"
-                hint="Between 1 and 4. Operations on the same resource cannot overlap."
+                hint="Between 1 and 32 on Core. Operations on the same resource cannot overlap."
               >
                 <input
                   type="number"
                   min={1}
-                  max={4}
+                  max={32}
                   required
                   value={config.concurrency}
                   onChange={(e) =>
@@ -314,18 +554,52 @@ export default function Executions() {
               </Field>
               <Field
                 label="Execution timeout (minutes)"
-                hint="Between 1 and 120. Applies when a pending job starts."
+                hint="Between 1 and 1440. Applies when a pending job starts."
               >
                 <input
                   type="number"
                   min={1}
-                  max={120}
+                  max={1440}
                   required
                   value={config.timeoutMinutes}
                   onChange={(e) =>
                     setConfig({
                       ...config,
                       timeoutMinutes: Number(e.target.value),
+                    })
+                  }
+                />
+              </Field>
+              <Field
+                label="Keep run history (days)"
+                hint="Finished runs older than this are deleted daily; 0 keeps them all."
+              >
+                <input
+                  type="number"
+                  min={0}
+                  max={3650}
+                  value={config.retentionDays ?? 0}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      retentionDays: Number(e.target.value),
+                    })
+                  }
+                />
+              </Field>
+              <Field
+                label="Worker tags Core runs"
+                hint="Comma-separated. Empty runs untagged work only; tagged work waits for a worker group with its tag."
+              >
+                <input
+                  value={(config.coreTags ?? []).filter(Boolean).join(", ")}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      coreTags: e.target.value
+                        .split(",")
+                        .map((s) => s.trim())
+                        .filter(Boolean),
                     })
                   }
                 />
@@ -352,15 +626,22 @@ export default function Executions() {
           </form>
         </details>
       )}
-      <div className="toolbar">
+      <form
+        className="toolbar job-filters"
+        aria-label="Filter executions"
+        onSubmit={(e) => {
+          e.preventDefault();
+          apply(draft);
+        }}
+      >
         <Clock3 size={18} />
         <select
           aria-label="Execution state"
-          value={state}
+          value={draft.state}
           onChange={(e) => {
-            setState(e.target.value);
-            setCursor(0);
-            setPrevious([]);
+            const f = { ...draft, state: e.target.value };
+            setDraft(f);
+            apply(f);
           }}
         >
           <option value="">All states</option>
@@ -372,10 +653,94 @@ export default function Executions() {
             ),
           )}
         </select>
-        <span className="muted small">
-          Updates every 2 seconds. No automatic retries.
-        </span>
-      </div>
+        <select
+          aria-label="Resolution"
+          value={draft.resolved}
+          onChange={(e) => {
+            const f = { ...draft, resolved: e.target.value };
+            setDraft(f);
+            apply(f);
+          }}
+        >
+          <option value="">Resolved or not</option>
+          <option value="false">Unresolved</option>
+          <option value="true">Resolved</option>
+        </select>
+        <input
+          aria-label="Kind"
+          placeholder="Kind (action.run, flow.run…)"
+          value={draft.kind}
+          onChange={(e) => set("kind", e.target.value)}
+          list="job-kinds"
+        />
+        <datalist id="job-kinds">
+          {[
+            "action.run",
+            "flow.run",
+            "procedure.run",
+            "compose.action",
+            "backup.run",
+          ].map((k) => (
+            <option key={k} value={k} />
+          ))}
+        </datalist>
+        <input
+          aria-label="Person"
+          placeholder="Person"
+          value={draft.actor}
+          onChange={(e) => set("actor", e.target.value)}
+        />
+        <input
+          aria-label="Worker tag"
+          placeholder="Worker tag"
+          value={draft.tag}
+          onChange={(e) => set("tag", e.target.value)}
+        />
+        <label className="inline-label">
+          From
+          <input
+            type="datetime-local"
+            aria-label="From"
+            value={draft.from}
+            onChange={(e) => set("from", e.target.value)}
+          />
+        </label>
+        <label className="inline-label">
+          To
+          <input
+            type="datetime-local"
+            aria-label="To"
+            value={draft.to}
+            onChange={(e) => set("to", e.target.value)}
+          />
+        </label>
+        <input
+          aria-label="Search output"
+          placeholder="Text in output"
+          value={draft.q}
+          onChange={(e) => set("q", e.target.value)}
+        />
+        <button className="primary">
+          <Search size={16} />
+          Apply
+        </button>
+        {JSON.stringify(filters) !== JSON.stringify(noFilters) && (
+          <button
+            type="button"
+            onClick={() => {
+              setDraft(noFilters);
+              apply(noFilters);
+            }}
+          >
+            Clear
+          </button>
+        )}
+      </form>
+      <p className="muted small">
+        {filters.q
+          ? `Searched the output of ${searched} recent runs. Updates every 10 seconds.`
+          : "Updates every 2 seconds. No automatic retries."}
+      </p>
       <div className="table-wrap">
         <table>
           <thead>
@@ -384,6 +749,8 @@ export default function Executions() {
               <th>STATE</th>
               <th>PERSON</th>
               <th>QUEUED</th>
+              <th>DURATION</th>
+              <th>PEAK MEMORY</th>
               <th>DETAILS</th>
             </tr>
           </thead>
@@ -392,7 +759,11 @@ export default function Executions() {
               <tr key={j.id}>
                 <td>
                   <strong>{j.label}</strong>
-                  <small>{j.kind}</small>
+                  <small>
+                    {j.kind}
+                    {j.tag ? " · " + j.tag : ""}
+                    {j.priority ? " · priority " + j.priority : ""}
+                  </small>
                 </td>
                 <td>
                   <Badge tone={tone(j)}>
@@ -400,11 +771,18 @@ export default function Executions() {
                       ? "Interrupted"
                       : j.cancelRequested && j.state === "running"
                         ? "Cancelling"
-                        : j.state}
+                        : j.resolvedAt
+                          ? j.state + " · resolved"
+                          : j.state}
                   </Badge>
+                  {j.progress?.percent !== undefined && active(j) && (
+                    <small> {Math.round(j.progress.percent)}%</small>
+                  )}
                 </td>
                 <td>{j.actor}</td>
                 <td>{new Date(j.createdAt).toLocaleString()}</td>
+                <td>{duration(j)}</td>
+                <td>{memory(j.peakMemory)}</td>
                 <td>
                   <button onClick={() => setSelected(j.id)}>
                     View execution
@@ -415,9 +793,16 @@ export default function Executions() {
           </tbody>
         </table>
         {jobs.length === 0 && (
-          <Empty title="No executions here yet">
-            Compose operations and image pulls appear here as soon as you submit
-            them.
+          <Empty
+            title={
+              JSON.stringify(filters) === JSON.stringify(noFilters)
+                ? "No executions here yet"
+                : "No executions match"
+            }
+          >
+            {JSON.stringify(filters) === JSON.stringify(noFilters)
+              ? "Compose operations and image pulls appear here as soon as you submit them."
+              : "Change or clear the filters."}
           </Empty>
         )}
       </div>

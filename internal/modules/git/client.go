@@ -21,6 +21,8 @@ type Tree struct {
 	commit string
 	dir    string
 	run    func(limit int, args ...string) (string, error)
+	// exec runs git with standard input and extra environment.
+	exec func(limit int, stdin []byte, env []string, args ...string) (string, error)
 	// archive writes "git archive" output for the fetched commit.
 	archive func(w io.Writer) error
 }
@@ -140,12 +142,15 @@ func newTree(ctx context.Context, c Credential) (*Tree, error) {
 		}
 		return nil
 	}
-	t.run = func(limit int, args ...string) (string, error) {
+	t.exec = func(limit int, stdin []byte, extra []string, args ...string) (string, error) {
 		cmd := exec.CommandContext(ctx, "git", args...)
 		platform.IsolateCommand(cmd)
 		cmd.Dir = dir
-		cmd.Env = env
+		cmd.Env = append(append([]string(nil), env...), extra...)
 		cmd.WaitDelay = 5 * time.Second
+		if stdin != nil {
+			cmd.Stdin = bytes.NewReader(stdin)
+		}
 		output := &limitedBuffer{limit: limit}
 		cmd.Stdout = output
 		cmd.Stderr = io.Discard
@@ -160,6 +165,7 @@ func newTree(ctx context.Context, c Credential) (*Tree, error) {
 		}
 		return output.String(), nil
 	}
+	t.run = func(limit int, args ...string) (string, error) { return t.exec(limit, nil, nil, args...) }
 	ok = true
 	return t, nil
 }

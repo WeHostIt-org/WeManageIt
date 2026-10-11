@@ -120,7 +120,25 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 var imageRef = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._/:@-]{0,511}$`)
 
 // validateRuntime checks a runtime's settings and drops those it ignores.
+// validateRuntime checks a runtime and its settings, keeping the routing
+// settings every runtime shares.
 func (m *Module) validateRuntime(ctx context.Context, in *Input) error {
+	controls := in.Settings
+	controls.normalize()
+	if err := controls.checkControls(); err != nil {
+		return err
+	}
+	if err := m.validateRuntimeKind(ctx, in); err != nil {
+		return err
+	}
+	if controls.Tag != "" && !Remote(in.Runtime) {
+		return errors.New("SQL and SSH Actions run on Core; leave the worker tag empty")
+	}
+	in.Settings.Tag, in.Settings.Priority, in.Settings.DebounceSeconds = controls.Tag, controls.Priority, controls.DebounceSeconds
+	return nil
+}
+
+func (m *Module) validateRuntimeKind(ctx context.Context, in *Input) error {
 	if in.Runtime == "" {
 		in.Runtime = "deno"
 	}
@@ -134,6 +152,13 @@ func (m *Module) validateRuntime(ctx context.Context, in *Input) error {
 	case "deno":
 		in.Settings = Settings{}
 		return nil
+	case "ssh":
+		in.Settings = Settings{SSH: s.SSH, Env: s.Env}
+		var exists bool
+		if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM stack_values WHERE name=$1)`, s.SSH).Scan(&exists) != nil || !exists {
+			return errors.New("Choose the shared secret with the SSH host and credentials")
+		}
+		return sharedvalues.Validate(s.Env)
 	case "sql":
 		in.Settings = Settings{Connection: s.Connection, Dialect: s.Dialect}
 		if !slices.Contains(Dialects, s.Dialect) {
@@ -151,6 +176,10 @@ func (m *Module) validateRuntime(ctx context.Context, in *Input) error {
 	}
 	if rt.ID == "ansible" {
 		in.Settings.Inventory = s.Inventory
+	}
+	// Runs routed to workers run natively there; no Docker server needed.
+	if s.Tag != "" && s.EnvironmentID == "" {
+		return sharedvalues.Validate(s.Env)
 	}
 	var docker bool
 	if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM environments WHERE id::text=$1 AND kind<>'kubernetes')`, s.EnvironmentID).Scan(&docker) != nil || !docker {

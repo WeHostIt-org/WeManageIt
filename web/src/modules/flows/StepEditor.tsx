@@ -104,18 +104,20 @@ function NumberField({
   onChange,
   hint,
   max,
+  min = 0,
 }: {
   label: string;
   value?: number;
   onChange: (n: number | undefined) => void;
   hint?: string;
   max?: number;
+  min?: number;
 }) {
   return (
     <Field label={label} hint={hint}>
       <input
         type="number"
-        min={0}
+        min={min}
         max={max}
         value={value ?? ""}
         onChange={(e) =>
@@ -761,6 +763,32 @@ export default function StepEditor({
             hint="Stops each try after this long."
           />
           <NumberField
+            label="Priority"
+            value={step.priority}
+            min={-100}
+            max={100}
+            onChange={(n) => set({ priority: n || undefined })}
+            hint="Higher runs first among waiting work."
+          />
+          {["rawscript", "script"].includes(step.value.type) && (
+            <Field
+              label="Worker tag"
+              hint="Runs the step on workers with this tag; empty uses the script's own."
+            >
+              <input
+                value={step.value.tag ?? ""}
+                onChange={(e) =>
+                  set({
+                    value: {
+                      ...step.value,
+                      tag: e.target.value.trim() || undefined,
+                    },
+                  })
+                }
+              />
+            </Field>
+          )}
+          <NumberField
             label="Cache results for (seconds)"
             value={step.cache_ttl}
             max={2592000}
@@ -858,6 +886,19 @@ export default function StepEditor({
           />
           Continue when it fails; its result is then {"{error: {message}}"}
         </label>
+        {["rawscript", "script"].includes(step.value.type) && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={!!step.delete_after_use}
+              onChange={(e) =>
+                set({ delete_after_use: e.target.checked || undefined })
+              }
+            />
+            Delete its arguments, output and result once the flow has used them
+            (for secrets; restarting after it then runs it again)
+          </label>
+        )}
         <label className="check">
           <input
             type="checkbox"

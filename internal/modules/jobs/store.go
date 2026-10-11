@@ -32,18 +32,53 @@ type Job struct {
 	Output          string     `json:"output,omitempty"`
 	ParentID        string     `json:"parentId,omitempty"`
 	StageIndex      *int       `json:"stageIndex,omitempty"`
+	// Tag routes the execution to workers with the tag; "" is Core's.
+	Tag      string     `json:"tag"`
+	Priority int        `json:"priority"`
+	RunAfter *time.Time `json:"runAfter,omitempty"`
+	// Remote reports that a worker, not Core, ran it.
+	Remote bool `json:"remote"`
+	// PeakMemory is the most memory its process used, in bytes, when
+	// measured.
+	PeakMemory *int64     `json:"peakMemory"`
+	ResolvedAt *time.Time `json:"resolvedAt,omitempty"`
+	ResolvedBy string     `json:"resolvedBy,omitempty"`
+	Resolution string     `json:"resolution,omitempty"`
+	Progress   *Progress  `json:"progress,omitempty"`
+	Scrubbed   bool       `json:"scrubbed"`
 }
 type Settings struct {
 	Concurrency    int  `json:"concurrency"`
 	TimeoutMinutes int  `json:"timeoutMinutes"`
 	Paused         bool `json:"paused"`
+	// CoreTags are the worker tags Core's own worker runs; "" is untagged.
+	// Empty means untagged only.
+	CoreTags []string `json:"coreTags,omitempty"`
+	// RetentionDays deletes finished executions older than this; 0 keeps
+	// them.
+	RetentionDays int `json:"retentionDays,omitempty"`
 }
 
-const columns = `id,sequence,kind,resource,label,actor,state,cancel_requested,interrupted,created_at,started_at,finished_at,COALESCE(parent_id::text,''),stage_index`
+// tags are the worker tags Core runs.
+func (s Settings) tags() []string {
+	if len(s.CoreTags) == 0 {
+		return []string{""}
+	}
+	return s.CoreTags
+}
+
+const columns = `id,sequence,kind,resource,label,actor,state,cancel_requested,interrupted,created_at,started_at,finished_at,COALESCE(parent_id::text,''),stage_index,
+ tag,priority,run_after,remote,peak_memory,resolved_at,resolved_by,resolution,progress,scrubbed`
 
 func scan(row pgx.Row) (Job, error) {
 	var j Job
-	err := row.Scan(&j.ID, &j.Sequence, &j.Kind, &j.Resource, &j.Label, &j.Actor, &j.State, &j.CancelRequested, &j.Interrupted, &j.CreatedAt, &j.StartedAt, &j.FinishedAt, &j.ParentID, &j.StageIndex)
+	var progress []byte
+	err := row.Scan(&j.ID, &j.Sequence, &j.Kind, &j.Resource, &j.Label, &j.Actor, &j.State, &j.CancelRequested, &j.Interrupted, &j.CreatedAt, &j.StartedAt, &j.FinishedAt, &j.ParentID, &j.StageIndex,
+		&j.Tag, &j.Priority, &j.RunAfter, &j.Remote, &j.PeakMemory, &j.ResolvedAt, &j.ResolvedBy, &j.Resolution, &progress, &j.Scrubbed)
+	if len(progress) > 0 {
+		j.Progress = &Progress{}
+		_ = json.Unmarshal(progress, j.Progress)
+	}
 	return j, err
 }
 
@@ -98,10 +133,18 @@ INSERT INTO module_migrations VALUES('jobs',3);`); err != nil {
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='jobs' AND version=4)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaControls); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Vault: vault, handlers: map[string]Handler{}, PollInterval: time.Second}, nil
+	return &Module{DB: db, Vault: vault, handlers: map[string]Handler{}, routes: map[string]func(string, []byte) Options{}, inspectors: map[string]inspector{}, PollInterval: time.Second}, nil
 }
 
 const schema = `
@@ -166,7 +209,17 @@ func (m *Module) EnqueueTx(ctx context.Context, tx pgx.Tx, u platform.User, kind
 	if leased {
 		return Job{}, ErrBusy
 	}
-	j, err := scan(tx.QueryRow(ctx, `INSERT INTO jobs(id,kind,resource,label,actor_id,actor,payload) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING `+columns, platform.ID(), kind, resource, label, u.ID, u.Username, m.Vault.Seal(string(b))))
+	o := m.options(kind, resource, b)
+	runAfter, err := debounce(ctx, tx, o, u.Username)
+	if err != nil {
+		return Job{}, err
+	}
+	var key any
+	if o.DebounceKey != "" && o.DebounceSeconds > 0 {
+		key = o.DebounceKey
+	}
+	j, err := scan(tx.QueryRow(ctx, `INSERT INTO jobs(id,kind,resource,label,actor_id,actor,payload,tag,priority,debounce_key,run_after) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING `+columns,
+		platform.ID(), kind, resource, label, u.ID, u.Username, m.Vault.Seal(string(b)), o.Tag, o.Priority, key, runAfter))
 	if err != nil {
 		var pgerr *pgconn.PgError
 		if errors.As(err, &pgerr) && pgerr.Code == "23505" {
@@ -243,7 +296,7 @@ func (m *Module) Configuration(ctx context.Context) (Settings, error) {
 		return s, err
 	}
 	err = json.Unmarshal(b, &s)
-	if err == nil && (s.Concurrency < 1 || s.Concurrency > 4 || s.TimeoutMinutes < 1 || s.TimeoutMinutes > 120) {
+	if err == nil && (s.Concurrency < 1 || s.Concurrency > 32 || s.TimeoutMinutes < 1 || s.TimeoutMinutes > 1440) {
 		err = fmt.Errorf("invalid execution settings")
 	}
 	return s, err

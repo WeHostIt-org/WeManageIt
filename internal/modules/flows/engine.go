@@ -31,6 +31,9 @@ type plan struct {
 	Steps       map[string]actions.Snapshot `json:"steps"`
 	Subflows    map[string]OpenFlow         `json:"subflows"`
 	Input       map[string]any              `json:"input"`
+	// Prior are step records a restarted run keeps: the steps before the
+	// one it restarts from.
+	Prior []StepRun `json:"prior,omitempty"`
 	// RunID is the run a resumed execution continues: its first
 	// execution's ID.
 	RunID string `json:"runId,omitempty"`
@@ -230,6 +233,10 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		m.reload(ctx, r)
 	} else {
 		m.begin(ctx, parent, p)
+		if len(p.Prior) > 0 {
+			r.seed(p.Prior)
+			fmt.Fprintf(out, "Restarted: %d earlier step records keep their results.\n", len(p.Prior))
+		}
 	}
 	_ = m.DB.QueryRow(ctx, `SELECT actor_id::text,actor FROM jobs WHERE id::text=$1`, r.id).Scan(&r.actor.ID, &r.actor.Username)
 	r.prepareApprovals(ctx)
@@ -545,12 +552,18 @@ func (r *run) do(ctx context.Context, s *scope, m *Step, path string, vars map[s
 		if err != nil {
 			return nil, next, err
 		}
-		if key != "" {
+		if key != "" && !m.DeleteAfterUse {
 			raw, _ := json.Marshal(res)
 			_, _ = r.m.DB.Exec(ctx, `INSERT INTO flow_step_cache(key,result,expires_at) VALUES($1,$2::json,now()+make_interval(secs => $3))
  ON CONFLICT (key) DO UPDATE SET result=EXCLUDED.result,expires_at=EXCLUDED.expires_at`, key, string(raw), m.CacheTTL)
 		}
-		r.finish(path, "succeeded", res, nil)
+		if m.DeleteAfterUse {
+			// The run's records keep no copy either.
+			r.finish(path, "succeeded", nil, nil)
+			r.update(path, func(st *StepRun) { st.Note = "deleted after use" })
+		} else {
+			r.finish(path, "succeeded", res, nil)
+		}
 		return res, next, nil
 	case "flow":
 		args, err := inputs(v.InputTransforms, vars)
@@ -737,6 +750,13 @@ func (r *run) script(ctx context.Context, s *scope, m *Step, path string, args m
 	if m.Summary != "" {
 		label += " (" + m.Summary + ")"
 	}
+	// The step's tag and priority route its execution.
+	if m.Value.Tag != "" {
+		snap.Settings.Tag = m.Value.Tag
+	}
+	if m.Priority != 0 {
+		snap.Settings.Priority = m.Priority
+	}
 	prepared, err := r.m.Actions.PrepareStep(snap, args, label, m.Timeout)
 	if err != nil {
 		return nil, err
@@ -764,8 +784,19 @@ func (r *run) script(ctx context.Context, s *scope, m *Step, path string, args m
 				return nil, fmt.Errorf("execution %s %s", child.ID, j.State)
 			}
 			raw, err := r.m.Actions.Result(ctx, child.ID)
-			if err != nil || raw == nil {
+			if err != nil {
 				return nil, err
+			}
+			if m.DeleteAfterUse {
+				// The flow has the result now; the execution keeps nothing.
+				if err := r.m.Jobs.Scrub(context.WithoutCancel(ctx), child.ID); err != nil {
+					r.logf("%s: could not delete the execution's data: %v", m.ID, err)
+				} else {
+					r.logf("%s: arguments, output and result deleted after use.", m.ID)
+				}
+			}
+			if raw == nil {
+				return nil, nil
 			}
 			var res any
 			if err = json.Unmarshal(raw, &res); err != nil {

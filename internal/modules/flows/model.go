@@ -61,6 +61,12 @@ type Step struct {
 	// ContinueOnError makes a failure the step's result ({"error": ...})
 	// instead of failing the flow.
 	ContinueOnError bool `json:"continue_on_error,omitempty"`
+	// Priority orders the step's executions among pending ones (-100 to
+	// 100).
+	Priority int `json:"priority,omitempty"`
+	// DeleteAfterUse deletes the step's execution arguments, output and
+	// result once the flow has read it.
+	DeleteAfterUse bool `json:"delete_after_use,omitempty"`
 	// Suspend waits for an approval after the step: the run ends its
 	// execution and resumes on another once someone responds.
 	Suspend *Suspend `json:"suspend,omitempty"`
@@ -114,6 +120,8 @@ type ModuleValue struct {
 	Default []Step `json:"default,omitempty"`
 	// Runtime picks an Action runtime the language does not name (r,
 	// browser, container, node); Settings are its runtime settings.
+	// Tag routes a script step to workers with the tag.
+	Tag      string            `json:"tag,omitempty"`
 	Runtime  string            `json:"x-wmi-runtime,omitempty"`
 	Settings *actions.Settings `json:"x-wmi-settings,omitempty"`
 }
@@ -379,6 +387,12 @@ func (c *checker) module(m *Step, depth int) {
 		if len(s.Description) > 10000 {
 			c.problem("%s: an approval description is at most 10000 characters", where)
 		}
+	}
+	if m.Priority < -100 || m.Priority > 100 {
+		c.problem("%s: priority is -100 to 100", where)
+	}
+	if len(m.Value.Tag) > 50 || strings.ContainsAny(m.Value.Tag, " ,") {
+		c.problem("%s: a worker tag is up to 50 characters without spaces or commas", where)
 	}
 	if m.Timeout < 0 || m.Timeout > maxStepTimeout {
 		c.problem("%s: a timeout is at most 24 hours", where)

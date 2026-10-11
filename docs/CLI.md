@@ -39,6 +39,8 @@ wmi stacks deploy web --services api,worker
 wmi actions list
 wmi actions run cleanup --arg target=staging --args '{"dryRun": false}'
 wmi procedures run "Nightly release"
+wmi flows list                              # also schedules, routes and triggers list
+wmi flows run "Dev/nightly report" --arg day=monday
 wmi actions run "Platform Operations/cleanup"  # workspace/name when a name is in several workspaces
 wmi actions metadata report.py --server web1   # writes report.py.schema.json and report.py.lock
 wmi actions push report.py --server web1 --codebase ./lib --message "Add totals"
@@ -66,6 +68,7 @@ wmi report send summary                     # to the Alerters (administrators)
 - Every run uses the resource's current version, so the server rejects it (HTTP 409) if someone changed the resource in the meantime. Run the command again.
 - `--arg key=value` passes strings to Actions. `--args` takes a JSON object, `@file` or `-` for stdin. Both are merged over the Action's saved defaults.
 - `vars` manages the shared values that Compose stacks bind to (see [STACKS.md](STACKS.md)). Secret values are never shown. When no value is given, `vars set` prompts for it without echo, or reads it from stdin, so secrets stay out of shell history. A changed value takes effect on each stack's next deploy.
+- `init`, `lint`, `sync`, `versions` and `promote` work with [workspace definitions](DELIVERY.md#local-development): `init` writes editor schemas, Deno types and an example; `lint` checks files offline (`--server` also against Core, with a dry run); `sync pull` writes a workspace's definitions (removing stale ones in the directories it owns, keeping other files); `sync diff` and `sync push` show and deploy changes (`--env E` applies `variables.E.yaml`, `--prune` deletes what the files lack); `versions` lists, compares and redeploys versions; `promote` requests, reviews and applies promotions.
 - List commands accept `--json`.
 - `backups` needs an administrator key. `download` checks the whole file before keeping it. See [Backups](BACKUPS.md).
 - `report` prints a vulnerability report as Markdown (default), CSV or JSON, or writes it with `--out`. See [Vulnerabilities](VULNERABILITIES.md#reports).

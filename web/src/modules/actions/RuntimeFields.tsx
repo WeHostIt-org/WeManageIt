@@ -1,11 +1,12 @@
+import { useEffect, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { Field } from "../../components/ui";
-import type { Environment } from "../../lib/api";
+import { api, type Environment } from "../../lib/api";
 
 export type RuntimeOption = {
   id: string;
   label: string;
-  kind: "deno" | "container" | "sql";
+  kind: "deno" | "container" | "sql" | "ssh";
   image?: string;
   language: string;
   template: string;
@@ -18,6 +19,12 @@ export type RuntimeSettings = {
   inventory?: string;
   connection?: string;
   dialect?: string;
+  // Worker routing and queue controls.
+  tag?: string;
+  priority?: number;
+  debounceSeconds?: number;
+  // ssh names the shared secret with the SSH host and credentials.
+  ssh?: string;
 };
 export const dialectLabels: Record<string, string> = {
   postgresql: "PostgreSQL",
@@ -65,6 +72,15 @@ export function RuntimeFields({
   const set = (patch: Partial<RuntimeSettings>) =>
     onSettings({ ...settings, ...patch });
   const env = Object.entries(settings.env ?? {});
+  const [tags, setTags] = useState<string[]>([]);
+  useEffect(() => {
+    void api<{ tags: string[] }[]>("/worker-groups")
+      .then((groups) => setTags([...new Set(groups.flatMap((g) => g.tags))]))
+      .catch(() => {});
+  }, []);
+  // Scripts on Core or in containers can run on tagged workers; SQL and SSH
+  // connect out from Core.
+  const remote = rt?.kind === "deno" || rt?.kind === "container";
   return (
     <div className="runtime-fields">
       <div className="form-grid">
@@ -72,7 +88,16 @@ export function RuntimeFields({
           <select value={runtime} onChange={(e) => onRuntime(e.target.value)}>
             <optgroup label="On Core">
               {runtimes
-                .filter((r) => r.kind !== "container")
+                .filter((r) => r.kind !== "container" && r.kind !== "ssh")
+                .map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label}
+                  </option>
+                ))}
+            </optgroup>
+            <optgroup label="On another host">
+              {runtimes
+                .filter((r) => r.kind === "ssh")
                 .map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.label}
@@ -93,7 +118,11 @@ export function RuntimeFields({
         {rt?.kind === "container" && (
           <Field
             label="Server"
-            hint="A short-lived container runs here; the image is pulled on first use."
+            hint={
+              settings.tag
+                ? "Runs on a worker with the tag instead; choose a server to run here when no tag is set."
+                : "A short-lived container runs here; the image is pulled on first use."
+            }
           >
             <select
               value={settings.environmentId ?? ""}
@@ -104,6 +133,22 @@ export function RuntimeFields({
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        {rt?.kind === "ssh" && (
+          <Field
+            label="SSH host"
+            hint="A shared secret with host: host:port, user: name, and password: or a PEM private key; fingerprint: SHA256:… pins the host key."
+          >
+            <select
+              value={settings.ssh ?? ""}
+              onChange={(e) => set({ ssh: e.target.value })}
+            >
+              <option value="">Choose a shared secret</option>
+              {secrets.map((s) => (
+                <option key={s}>{s}</option>
               ))}
             </select>
           </Field>
@@ -144,6 +189,58 @@ export function RuntimeFields({
           </>
         )}
       </div>
+      <fieldset className="runtime-routing">
+        <legend>Where and when it runs</legend>
+        <div className="form-grid">
+          {remote && (
+            <Field
+              label="Worker tag"
+              hint="Runs on a worker group with this tag (GPU, Windows, a private network); empty runs on Core."
+            >
+              <input
+                list="worker-tags"
+                value={settings.tag ?? ""}
+                onChange={(e) =>
+                  set({ tag: e.target.value.trim() || undefined })
+                }
+              />
+            </Field>
+          )}
+          <datalist id="worker-tags">
+            {tags.map((t) => (
+              <option key={t} value={t} />
+            ))}
+          </datalist>
+          <Field
+            label="Priority"
+            hint="−100 to 100; higher runs first among waiting work."
+          >
+            <input
+              type="number"
+              min={-100}
+              max={100}
+              value={settings.priority ?? 0}
+              onChange={(e) =>
+                set({ priority: Number(e.target.value) || undefined })
+              }
+            />
+          </Field>
+          <Field
+            label="Debounce (seconds)"
+            hint="Waits this long for more runs; a newer one replaces a waiting one. 0 runs each."
+          >
+            <input
+              type="number"
+              min={0}
+              max={3600}
+              value={settings.debounceSeconds ?? 0}
+              onChange={(e) =>
+                set({ debounceSeconds: Number(e.target.value) || undefined })
+              }
+            />
+          </Field>
+        </div>
+      </fieldset>
       {rt?.kind === "container" && (
         <>
           <div className="form-grid">

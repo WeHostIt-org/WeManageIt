@@ -85,6 +85,9 @@ Resources:
   apps dev <dir> [--port 5173]  Serve a local app with hot reload, backends and tables from Core
   apps push <dir> [--deploy]    Create or update the app, and deploy it
   apps pull <app> <dir>
+  flows list
+  flows run <flow> [--arg key=value]... [--args JSON|@file] [--detach]
+  schedules|routes|triggers list
   procedures list
   procedures run <procedure> [--detach]
   jobs list [--state STATE]
@@ -97,6 +100,19 @@ Resources:
   backups download <snapshot|latest> [--out FILE]
   report <summary|vulnerabilities|sboms|backups|remediation> [--format md|csv|json] [--out FILE]
   report send <kind>          Send a vulnerability report to the Alerters
+
+Workspace definitions (the same files as Git sync; see docs/DELIVERY.md):
+  init [dir]                  Editor schemas, Deno types and an example Action
+  lint [dir] [--env E] [--server [--workspace W]]
+                              Check definition files (offline, or also against Core)
+  sync pull [dir] [--workspace W] [--kinds K]
+  sync push|diff [dir] [--workspace W] [--env E] [--prune] [--dry-run] [--message M]
+                              variables.<env>.yaml overrides variables.yaml with --env
+  versions list <kind> <name> [--workspace W]
+  versions diff <version-id> [--against previous|current|ID]
+  versions redeploy <version-id> [--message M]
+  promote request --from W [--to W] [--item kind/name]... [--message M]
+  promote list | show|approve|reject|apply|refresh <id> [--comment C]
 
 Terminals (Ctrl+] detaches and leaves the session running):
   ssh <server> [--name NAME] [--shell PATH] [--new]
@@ -184,6 +200,19 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.admin(ctx, args[1:])
 	case "import":
 		err = c.importer(ctx, args[1:])
+	case "flows", "flow", "schedules", "schedule", "routes", "route", "triggers", "trigger":
+		kind := strings.TrimSuffix(args[0], "s") + "s"
+		err = c.items(ctx, kind, args[1:])
+	case "sync":
+		err = c.sync(ctx, args[1:])
+	case "lint":
+		err = c.lint(ctx, args[1:])
+	case "init":
+		err = c.initDir(args[1:])
+	case "versions", "version-history":
+		err = c.versions(ctx, args[1:])
+	case "promote", "promotions":
+		err = c.promotions(ctx, args[1:])
 	default:
 		err = usageError("unknown command " + args[0] + "; run wmi help")
 	}

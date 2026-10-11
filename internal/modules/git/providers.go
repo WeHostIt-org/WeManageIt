@@ -1,0 +1,188 @@
+package git
+
+import (
+	"bytes"
+	"context"
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Account kinds: a saved token (the default), a GitHub App installation
+// whose short-lived tokens are minted per use, or a GitLab project whose
+// project access token WeManageIt creates and rotates.
+const (
+	KindToken     = ""
+	KindGitHubApp = "github-app"
+	KindGitLab    = "gitlab-project"
+)
+
+// tokenCache keeps minted installation tokens until shortly before they
+// expire.
+var tokenCache = struct {
+	sync.Mutex
+	m map[string]Credential
+}{m: map[string]Credential{}}
+
+// apiClient calls a provider's API, trusting the account's CA.
+func apiClient(c Credential) *http.Client {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	if c.CA != "" {
+		pool := x509.NewCertPool()
+		pool.AppendCertsFromPEM([]byte(c.CA))
+		tr.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+	}
+	return &http.Client{Transport: tr, Timeout: 30 * time.Second}
+}
+
+func apiCall(ctx context.Context, c Credential, method, address string, header map[string]string, body, out any) error {
+	var r io.Reader
+	if body != nil {
+		raw, _ := json.Marshal(body)
+		r = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, address, r)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	for k, v := range header {
+		req.Header.Set(k, v)
+	}
+	res, err := apiClient(c).Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	data, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if res.StatusCode >= 300 {
+		return fmt.Errorf("%s answered %d", req.URL.Host, res.StatusCode)
+	}
+	return json.Unmarshal(data, out)
+}
+
+// appJWT signs a GitHub App's JSON Web Token (RS256, valid nine minutes).
+func appJWT(appID, key string, now time.Time) (string, error) {
+	block, _ := pem.Decode([]byte(key))
+	if block == nil {
+		return "", errors.New("The GitHub App private key is not PEM")
+	}
+	var signer *rsa.PrivateKey
+	if k, err := x509.ParsePKCS1PrivateKey(block.Bytes); err == nil {
+		signer = k
+	} else if k, err := x509.ParsePKCS8PrivateKey(block.Bytes); err == nil {
+		signer, _ = k.(*rsa.PrivateKey)
+	}
+	if signer == nil {
+		return "", errors.New("The GitHub App private key is not an RSA key")
+	}
+	enc := base64.RawURLEncoding
+	header := enc.EncodeToString([]byte(`{"alg":"RS256","typ":"JWT"}`))
+	claims, _ := json.Marshal(map[string]any{"iat": now.Add(-time.Minute).Unix(), "exp": now.Add(9 * time.Minute).Unix(), "iss": appID})
+	unsigned := header + "." + enc.EncodeToString(claims)
+	sum := sha256.Sum256([]byte(unsigned))
+	sig, err := rsa.SignPKCS1v15(rand.Reader, signer, crypto.SHA256, sum[:])
+	if err != nil {
+		return "", err
+	}
+	return unsigned + "." + enc.EncodeToString(sig), nil
+}
+
+// githubAPI is the REST API of the account's GitHub: api.github.com for
+// github.com, /api/v3 for GitHub Enterprise Server, or as configured.
+func githubAPI(c Credential, address string) string {
+	if c.API != "" {
+		return strings.TrimRight(c.API, "/")
+	}
+	u, err := url.Parse(address)
+	if err == nil && u.Host != "github.com" {
+		return "https://" + u.Host + "/api/v3"
+	}
+	return "https://api.github.com"
+}
+
+// resolve turns an account's saved credential into one Git can use.
+func (m *Module) resolve(ctx context.Context, accountID, address string, c Credential) (Credential, error) {
+	switch c.Kind {
+	case KindGitHubApp:
+		tokenCache.Lock()
+		cached, ok := tokenCache.m[accountID]
+		tokenCache.Unlock()
+		if ok && cached.ExpiresAt > time.Now().Add(5*time.Minute).Format(time.RFC3339) {
+			return cached, nil
+		}
+		jwt, err := appJWT(c.AppID, c.PrivateKey, time.Now())
+		if err != nil {
+			return c, err
+		}
+		var out struct {
+			Token     string `json:"token"`
+			ExpiresAt string `json:"expires_at"`
+		}
+		err = apiCall(ctx, c, "POST", githubAPI(c, address)+"/app/installations/"+url.PathEscape(c.InstallationID)+"/access_tokens",
+			map[string]string{"Authorization": "Bearer " + jwt, "Accept": "application/vnd.github+json"}, map[string]any{}, &out)
+		if err != nil || out.Token == "" {
+			return c, fmt.Errorf("Could not get a GitHub App installation token: %v", err)
+		}
+		cred := Credential{Kind: c.Kind, Username: "x-access-token", Token: out.Token, CA: c.CA, ExpiresAt: out.ExpiresAt}
+		tokenCache.Lock()
+		tokenCache.m[accountID] = cred
+		tokenCache.Unlock()
+		return cred, nil
+	case KindGitLab:
+		if c.Token != "" && c.ExpiresAt > time.Now().AddDate(0, 0, 7).Format("2006-01-02") {
+			return Credential{Kind: c.Kind, Username: "oauth2", Token: c.Token, CA: c.CA}, nil
+		}
+		return m.rotateGitLab(ctx, accountID, address, c)
+	}
+	return c, nil
+}
+
+// rotateGitLab creates the project access token, or rotates it, for 30
+// days, and saves it.
+func (m *Module) rotateGitLab(ctx context.Context, accountID, address string, c Credential) (Credential, error) {
+	api := strings.TrimRight(c.API, "/")
+	if api == "" {
+		u, _ := url.Parse(address)
+		api = "https://" + u.Host + "/api/v4"
+	}
+	project := api + "/projects/" + url.PathEscape(c.ProjectID) + "/access_tokens"
+	expires := time.Now().AddDate(0, 0, 30).Format("2006-01-02")
+	auth := map[string]string{"PRIVATE-TOKEN": c.AdminToken}
+	var out struct {
+		ID        json.Number `json:"id"`
+		Token     string      `json:"token"`
+		ExpiresAt string      `json:"expires_at"`
+	}
+	var err error
+	if c.TokenID != "" {
+		err = apiCall(ctx, c, "POST", project+"/"+url.PathEscape(c.TokenID)+"/rotate", auth, map[string]any{"expires_at": expires}, &out)
+	}
+	if c.TokenID == "" || err != nil {
+		err = apiCall(ctx, c, "POST", project, auth, map[string]any{"name": "WeManageIt", "scopes": []string{"read_repository", "write_repository"},
+			"access_level": 40, "expires_at": expires}, &out)
+	}
+	if err != nil || out.Token == "" {
+		return c, fmt.Errorf("Could not create the GitLab project access token: %v", err)
+	}
+	c.Token, c.TokenID, c.ExpiresAt = out.Token, out.ID.String(), out.ExpiresAt
+	raw, _ := json.Marshal(c)
+	if _, err = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE git_accounts SET secret=$2 WHERE id::text=$1`, accountID, m.Vault.Seal(string(raw))); err != nil {
+		return c, errors.New("Could not save the rotated GitLab token")
+	}
+	return Credential{Kind: c.Kind, Username: "oauth2", Token: c.Token, CA: c.CA}, nil
+}

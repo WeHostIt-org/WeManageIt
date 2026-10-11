@@ -51,7 +51,8 @@ func (m *Module) accounts(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 500, "Could not decrypt account")
 			return
 		}
-		a.HasToken = c.Token != ""
+		a.Kind = c.Kind
+		a.HasToken = c.Token != "" || c.PrivateKey != "" || c.AdminToken != ""
 		a.HasCA = c.CA != ""
 		out = append(out, a)
 	}
@@ -71,6 +72,14 @@ func (m *Module) saveAccount(w http.ResponseWriter, r *http.Request) {
 		Username string  `json:"username"`
 		Token    *string `json:"token"`
 		CA       *string `json:"ca"`
+		// Kind and the provider fields: see Credential.
+		Kind           string  `json:"kind"`
+		API            string  `json:"api"`
+		AppID          string  `json:"appId"`
+		InstallationID string  `json:"installationId"`
+		PrivateKey     *string `json:"privateKey"`
+		ProjectID      string  `json:"projectId"`
+		AdminToken     *string `json:"adminToken"`
 	}
 	if !platform.Decode(w, r, &in) {
 		return
@@ -115,6 +124,20 @@ func (m *Module) saveAccount(w http.ResponseWriter, r *http.Request) {
 	if in.CA != nil {
 		c.CA = *in.CA
 	}
+	if c.Kind != in.Kind || c.ProjectID != in.ProjectID {
+		// A different provider or project starts without a managed token.
+		c.Token, c.TokenID, c.ExpiresAt = "", "", ""
+	}
+	c.Kind, c.API, c.AppID, c.InstallationID, c.ProjectID = in.Kind, in.API, in.AppID, in.InstallationID, in.ProjectID
+	if in.PrivateKey != nil {
+		c.PrivateKey = *in.PrivateKey
+	}
+	if in.AdminToken != nil {
+		c.AdminToken = *in.AdminToken
+	}
+	tokenCache.Lock()
+	delete(tokenCache.m, id)
+	tokenCache.Unlock()
 	if err = validateCredential(c); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
@@ -224,7 +247,7 @@ func (m *Module) credentialWith(ctx context.Context, q querier, r Repo) (Credent
 	if json.Unmarshal([]byte(raw), &c) != nil {
 		return c, errors.New("Invalid saved account")
 	}
-	return c, nil
+	return m.resolve(ctx, r.AccountID, address, c)
 }
 func (m *Module) saveRepo(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {

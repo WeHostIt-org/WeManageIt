@@ -16,11 +16,27 @@ On startup, previously running jobs are marked failed/interrupted, keeping saved
 
 Administrators manage these in **Executions → Execution settings**:
 
-- Concurrent workers: 1–4, default 2.
-- Timeout: 1–120 minutes, default 30; captured when each job starts.
+- Concurrent workers: 1–32, default 2.
+- Timeout: 1–1440 minutes, default 30; captured when each job starts.
 - Pause: prevents new claims while letting running work finish. Already claimed work may start during the brief settings-poll interval.
+- Worker tags Core runs: Core claims untagged work, and work with these tags; other tagged work waits for a [worker group](WORKERS.md) with its tag.
+- Keep run history: finished runs older than this many days are deleted daily (0, the default, keeps them all). Rows that refer to a deleted run lose the reference.
 
-Queue settings persist in PostgreSQL. Output retains its most recent 64 KiB and shows a truncation notice. History uses stable sequence-based pagination, 50 entries at a time, with state filtering. The UI polls the open execution every 1.5 seconds and history every 2 seconds; progress is text/status, not a fabricated percentage.
+Waiting work is claimed by **priority** (−100 to 100, set on Actions and Flow steps), then in order. A **debounced** Action's run waits its debounce time, and a newer run of the same Action replaces a waiting one. See [Workers](WORKERS.md#queue-controls).
+
+Queue settings persist in PostgreSQL. Output retains its most recent 64 KiB and shows a truncation notice. The UI polls the open execution every 1.5 seconds and history every 2 seconds.
+
+## Run history
+
+History uses stable sequence-based pagination, 50 entries at a time, and filters by state, kind, resource (such as `action:<id>`), worker tag, person, resolution and a time range (`from` and `to`, RFC 3339). `q` searches the text of runs' output: Core decrypts and searches the newest 2000 matching runs and says how many it searched.
+
+Each execution shows its duration and **peak memory** (the process's maximum resident set on Core and on workers, for Actions in Deno and native runtimes; container runtimes report none). **Execution details** (`/api/jobs/{id}/details`) show an Action run's inputs, with secret inputs as `[secret]`, and its structured result.
+
+Scripts report **progress** by printing `WMI_PROGRESS {"percent": 40, "message": "Uploading"}` (any JSON object with optional `percent`, `message` and `data`). The latest report shows on the execution and in history.
+
+Failed or cancelled runs can be **marked resolved**, with a note. Resolution records who resolved it and when, leaves the run's outcome as it was, and can be undone. Filter by resolution to find failures nobody has handled.
+
+A run can be **shared by public link** for 1 hour to 30 days: anyone with the link sees its state, output and result, read as whoever shared it, until it expires or is revoked. Workspaces can forbid public links ([Delivery](DELIVERY.md#protection-and-rules)).
 
 ## Inputs, locks, and authorization
 
@@ -38,7 +54,7 @@ The worker holds a PostgreSQL session advisory lock for its lifetime and stops d
 
 Compose runs without shell interpolation, with private temporary files and a restricted environment. Cancellation targets the process group on Unix and the process tree on Windows; remote engine operations may continue after the local client exits. Image pulls stream bounded JSON events under the worker context. Always inspect the managed resource after cancellation, interruption, or timeout before retrying.
 
-History has no automatic pruning yet. Scheduling, action scripts and build orchestration remain separate future modules. Procedures, Flows and outbound agents are implemented; Procedures and Flows each run up to four coordinating executions outside the worker limit, and their steps are child executions; see [Procedures](PROCEDURES.md) and [Agent setup](AGENT-SETUP.md).
+History is pruned only with *Keep run history* set. Procedures, Flows and outbound agents are implemented; Procedures and Flows each run up to four coordinating executions outside the worker limit, and their steps are child executions; see [Procedures](PROCEDURES.md) and [Agent setup](AGENT-SETUP.md).
 
 ## Verification
 

@@ -1,6 +1,7 @@
 package actions
 
 import (
+	"errors"
 	"slices"
 	"strings"
 )
@@ -11,7 +12,7 @@ import (
 type Runtime struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
-	// Kind is deno, container or sql.
+	// Kind is deno, container, sql or ssh.
 	Kind string `json:"kind"`
 	// Image is the default image for container runtimes.
 	Image string `json:"image,omitempty"`
@@ -158,6 +159,12 @@ let args = ($env.WMI_ARGS | from json)
 let environments = (http get --headers [Authorization $"Bearer ($env.WMI_TOKEN)"] $"($env.WMI_API_URL)/api/environments")
 print $"Found ($environments | length) environments; arguments ($args | to json -r)"
 `},
+	{ID: "ssh", Label: "Shell over SSH", Kind: "ssh", Language: "shell", Template: `# Runs with bash on the host in the SSH secret. WMI_ARGS holds the
+# arguments as JSON; print "WMI_RESULT <json>" last to return a result.
+echo "Running on $(hostname) as $(whoami)"
+uptime
+echo 'WMI_RESULT {"ok": true}'
+`},
 	{ID: "sql", Label: "SQL (on Core)", Kind: "sql", Language: "sql", Template: `-- Runs against the database in the connection's shared secret.
 -- Arguments: {"params": [...]} binds positional parameters.
 SELECT 1 AS answer;
@@ -217,9 +224,34 @@ type Settings struct {
 	Connection string `json:"connection,omitempty"`
 	// Dialect is the SQL database.
 	Dialect string `json:"dialect,omitempty"`
+	// Tag routes runs to workers with this tag (GPU, high memory, …); empty
+	// runs on Core.
+	Tag string `json:"tag,omitempty"`
+	// Priority orders pending runs: higher first, -100 to 100.
+	Priority int `json:"priority,omitempty"`
+	// DebounceSeconds lets a newer run replace a pending one, and wait
+	// this long before it starts.
+	DebounceSeconds int `json:"debounceSeconds,omitempty"`
+	// SSH names the Shared configuration secret the ssh runtime connects
+	// with (user@host:port, then a private key or password).
+	SSH string `json:"ssh,omitempty"`
 }
 
 func (s *Settings) normalize() {
 	s.EnvironmentID, s.Image, s.Command = strings.TrimSpace(s.EnvironmentID), strings.TrimSpace(s.Image), strings.TrimSpace(s.Command)
 	s.Connection, s.Dialect = strings.TrimSpace(s.Connection), strings.TrimSpace(s.Dialect)
+	s.Tag, s.SSH = strings.TrimSpace(s.Tag), strings.TrimSpace(s.SSH)
+}
+
+// checkControls validates the routing settings every runtime shares.
+func (s Settings) checkControls() error {
+	switch {
+	case len(s.Tag) > 50 || strings.ContainsAny(s.Tag, " ,"):
+		return errors.New("Use a worker tag of up to 50 characters without spaces or commas")
+	case s.Priority < -100 || s.Priority > 100:
+		return errors.New("Priority is -100 to 100")
+	case s.DebounceSeconds < 0 || s.DebounceSeconds > 3600:
+		return errors.New("Debounce for 0 to 3600 seconds")
+	}
+	return nil
 }

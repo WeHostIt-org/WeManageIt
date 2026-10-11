@@ -1,0 +1,80 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "description": "Name of the Action it runs",
+      "type": "string"
+    },
+    "auth": {
+      "enum": [
+        "none",
+        "token",
+        "signature",
+        "user"
+      ],
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "flow": {
+      "description": "Name of the Flow it runs",
+      "type": "string"
+    },
+    "folder": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string"
+    },
+    "method": {
+      "enum": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE",
+        "ANY"
+      ],
+      "type": "string"
+    },
+    "mode": {
+      "enum": [
+        "async",
+        "sync",
+        "stream"
+      ],
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string"
+    },
+    "preprocessor": {
+      "description": "Name of the preprocessor Action",
+      "type": "string"
+    },
+    "rawResponse": {
+      "type": "boolean"
+    },
+    "requestArg": {
+      "type": "string"
+    },
+    "timeoutSeconds": {
+      "maximum": 300,
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "title": "WeManageIt route",
+  "type": "object"
+}

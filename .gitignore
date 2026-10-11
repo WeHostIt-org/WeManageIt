@@ -9,3 +9,6 @@ playwright-report/
 test-results/
 *.tsbuildinfo
 .cache/
+__pycache__/
+*.pyc
+*.vsix

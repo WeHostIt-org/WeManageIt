@@ -182,7 +182,7 @@ func TestRecoveryRetainsOutputAndDoesNotRetry(t *testing.T) {
 	m.Handle("test", func(context.Context, json.RawMessage, io.Writer) error { calls.Add(1); return nil })
 	old := enqueue(t, m, u, "old")
 	owner := platform.ID()
-	if _, _, _, err := m.claim(context.Background(), owner, 2); err != nil {
+	if _, _, _, err := m.claim(context.Background(), owner, 2, []string{""}); err != nil {
 		t.Fatal(err)
 	}
 	_, err := m.DB.Exec(context.Background(), `UPDATE jobs SET output=$1 WHERE id=$2`, m.Vault.Seal("saved before crash"), old.ID)
@@ -304,7 +304,7 @@ func TestTimeoutAndShutdown(t *testing.T) {
 	m.Handle("test", func(ctx context.Context, _ json.RawMessage, _ io.Writer) error { <-ctx.Done(); return ctx.Err() })
 	j := enqueue(t, m, u, "timeout")
 	owner := platform.ID()
-	id, payload, kind, err := m.claim(context.Background(), owner, 1)
+	id, payload, kind, err := m.claim(context.Background(), owner, 1, []string{""})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -380,7 +380,7 @@ func TestHistoryPaginationAndHTTPPermissions(t *testing.T) {
 	if request("GET", "/api/jobs?before=invalid", u, "").Code != 400 {
 		t.Fatal("invalid cursor accepted")
 	}
-	if request("PUT", "/api/jobs/settings", u, `{"concurrency":9,"timeoutMinutes":30,"paused":false}`).Code != 400 {
+	if request("PUT", "/api/jobs/settings", u, `{"concurrency":33,"timeoutMinutes":30,"paused":false}`).Code != 400 || request("PUT", "/api/jobs/settings", u, `{"concurrency":2,"timeoutMinutes":1441,"paused":false}`).Code != 400 {
 		t.Fatal("invalid settings accepted")
 	}
 	if request("PUT", "/api/jobs/settings", u, `{"concurrency":1,"timeoutMinutes":5,"paused":true}`).Code != 200 {

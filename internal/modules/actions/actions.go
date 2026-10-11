@@ -260,6 +260,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	m := &Module{DB: db, Vault: vault, Jobs: queue, Client: client, Deno: "deno", DenoDir: filepath.Join(os.TempDir(), "wemanageit-deno"),
 		CodebaseDir: filepath.Join(os.TempDir(), "wemanageit-codebases")}
 	queue.Handle("action.run", m.execute)
+	m.registerJobs(queue)
 	queue.Handle("action.lock", m.executeLock)
 	return m, nil
 }
