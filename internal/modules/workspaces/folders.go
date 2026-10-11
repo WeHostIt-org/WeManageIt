@@ -40,7 +40,7 @@ type FolderInput struct {
 }
 
 const folderColumns = `f.id,f.workspace_id,f.name,f.description,f.version,f.created_at,f.created_by,
- (SELECT count(*) FROM actions WHERE folder_id=f.id)+(SELECT count(*) FROM procedures WHERE folder_id=f.id)+(SELECT count(*) FROM schedules WHERE folder_id=f.id),
+ (SELECT count(*) FROM actions WHERE folder_id=f.id)+(SELECT count(*) FROM flows WHERE folder_id=f.id)+(SELECT count(*) FROM procedures WHERE folder_id=f.id)+(SELECT count(*) FROM schedules WHERE folder_id=f.id),
  COALESCE((SELECT json_agg(json_build_object('id',u.id,'username',u.username) ORDER BY lower(u.username)) FROM users u WHERE u.id=ANY(f.owners)),'[]')`
 
 func (m *Module) folders(w http.ResponseWriter, r *http.Request) {
@@ -155,7 +155,7 @@ func (m *Module) removeFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var items int
-	if err := m.DB.QueryRow(r.Context(), `SELECT (SELECT count(*) FROM actions WHERE folder_id::text=$1)+(SELECT count(*) FROM procedures WHERE folder_id::text=$1)+(SELECT count(*) FROM schedules WHERE folder_id::text=$1)`, folder).Scan(&items); err != nil {
+	if err := m.DB.QueryRow(r.Context(), `SELECT (SELECT count(*) FROM actions WHERE folder_id::text=$1)+(SELECT count(*) FROM flows WHERE folder_id::text=$1)+(SELECT count(*) FROM procedures WHERE folder_id::text=$1)+(SELECT count(*) FROM schedules WHERE folder_id::text=$1)`, folder).Scan(&items); err != nil {
 		platform.Error(w, 500, "Could not check the folder")
 		return
 	}

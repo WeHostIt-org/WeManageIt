@@ -46,10 +46,13 @@ export default function SchemaEditor({
   schema,
   inferred,
   onChange,
+  context = "action",
 }: {
   schema: InputSchema | null;
   inferred: { supported: boolean; main: boolean };
   onChange: (s: InputSchema) => void;
+  // context is "flow" for a Flow's inputs, which steps read as flow_input.
+  context?: "action" | "flow";
 }) {
   const s: InputSchema = schema ?? { type: "object", properties: {} };
   const [raw, setRaw] = useState(false),
@@ -75,11 +78,13 @@ export default function SchemaEditor({
       <p className="muted small">
         {/* A saved schema already says whether it came from main(), before
             the editor's own inference answers. */}
-        {inferred.main || s["x-wmi-main"]
-          ? "Inputs are read from the script's parameters as you type; customize them here."
-          : inferred.supported
-            ? "Add a main function (or parameter block) to read inputs from the script, or add inputs here. Runs get them in WMI_ARGS."
-            : "Add inputs here; runs get them in WMI_ARGS and /work/args.json."}
+        {context === "flow"
+          ? "Add the flow's inputs here."
+          : inferred.main || s["x-wmi-main"]
+            ? "Inputs are read from the script's parameters as you type; customize them here."
+            : inferred.supported
+              ? "Add a main function (or parameter block) to read inputs from the script, or add inputs here. Runs get them in WMI_ARGS."
+              : "Add inputs here; runs get them in WMI_ARGS and /work/args.json."}
       </p>
       <div className="segmented" role="group" aria-label="Inputs editor">
         <button

@@ -214,6 +214,7 @@ export type ResourceKind =
   | "automation"
   | "procedure"
   | "action"
+  | "flow"
   | "schedule"
   | "registry"
   | "webhook";

@@ -12,10 +12,14 @@ import {
 import { JobDialog } from "../jobs/Executions";
 
 type Procedure = { id: string; name: string };
+// A Schedule runs a Procedure or a Flow; targets name them as
+// procedure:<id> or flow:<id>.
+type Target = { kind: "procedure" | "flow"; id: string; name: string };
 type Schedule = {
   id: string;
   name: string;
   procedureId: string;
+  flowId: string;
   expression: string;
   timezone: string;
   missedPolicy: string;
@@ -43,6 +47,7 @@ function date(value: string, timezone: string) {
 const payload = (s: Schedule) => ({
   name: s.name,
   procedureId: s.procedureId,
+  flowId: s.flowId,
   expression: s.expression,
   timezone: s.timezone,
   missedPolicy: s.missedPolicy,
@@ -51,18 +56,24 @@ const payload = (s: Schedule) => ({
 });
 function Editor({
   schedule,
-  procedures,
+  targets,
   close,
   saved,
 }: {
   schedule: Schedule | null;
-  procedures: Procedure[];
+  targets: Target[];
   close: () => void;
   saved: () => Promise<void>;
 }) {
   const [name, setName] = useState(schedule?.name || "");
-  const [procedureId, setProcedureId] = useState(
-    schedule?.procedureId || procedures[0]?.id || "",
+  const [target, setTarget] = useState(
+    schedule
+      ? schedule.flowId
+        ? "flow:" + schedule.flowId
+        : "procedure:" + schedule.procedureId
+      : targets[0]
+        ? targets[0].kind + ":" + targets[0].id
+        : "",
   );
   const [expression, setExpression] = useState(
     schedule?.expression || "0 2 * * *",
@@ -108,7 +119,8 @@ function Editor({
         schedule ? "PUT" : "POST",
         {
           name,
-          procedureId,
+          procedureId: target.startsWith("procedure:") ? target.slice(10) : "",
+          flowId: target.startsWith("flow:") ? target.slice(5) : "",
           expression,
           timezone,
           missedPolicy,
@@ -138,19 +150,30 @@ function Editor({
           />
         </Field>
         <Field
-          label="Procedure"
-          hint="Each run uses the current saved procedure and resolves its targets at submission."
+          label="Runs"
+          hint="Each run uses the current saved Procedure or Flow. A Flow runs with its default inputs."
         >
           <select
             required
-            value={procedureId}
-            onChange={(e) => setProcedureId(e.target.value)}
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
           >
-            {procedures.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
+            {(["procedure", "flow"] as const).map((kind) =>
+              targets.some((t) => t.kind === kind) ? (
+                <optgroup
+                  key={kind}
+                  label={kind === "flow" ? "Flows" : "Procedures"}
+                >
+                  {targets
+                    .filter((t) => t.kind === kind)
+                    .map((t) => (
+                      <option key={t.id} value={kind + ":" + t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                </optgroup>
+              ) : null,
+            )}
           </select>
         </Field>
         <Field
@@ -233,11 +256,11 @@ function Editor({
     </Modal>
   );
 }
-// workspace limits the list, and the Procedures a Schedule can run, to an
-// automation workspace; a Schedule lives in its Procedure's workspace.
+// workspace limits the list, and the Procedures and Flows a Schedule can
+// run, to an automation workspace; a Schedule lives in their workspace.
 export default function Schedules({ workspace }: { workspace?: string }) {
   const [items, setItems] = useState<Schedule[]>([]),
-    [procedures, setProcedures] = useState<Procedure[]>([]);
+    [targets, setTargets] = useState<Target[]>([]);
   const [ready, setReady] = useState(false),
     [error, setError] = useState("");
   const [editing, setEditing] = useState<Schedule | null | undefined>(
@@ -251,17 +274,21 @@ export default function Schedules({ workspace }: { workspace?: string }) {
   const [job, setJob] = useState(""),
     [paused, setPaused] = useState(false);
   async function load() {
-    const [s, p, config] = await Promise.all([
+    const [s, p, f, config] = await Promise.all([
       api<Schedule[]>(
         "/schedules" + (workspace ? "?workspace=" + workspace : ""),
       ),
       api<Procedure[]>(
         "/procedures" + (workspace ? "?workspace=" + workspace : ""),
       ),
+      api<Procedure[]>("/flows" + (workspace ? "?workspace=" + workspace : "")),
       api<{ paused: boolean }>("/jobs/settings"),
     ]);
     setItems(s);
-    setProcedures(p);
+    setTargets([
+      ...p.map((x) => ({ kind: "procedure" as const, id: x.id, name: x.name })),
+      ...f.map((x) => ({ kind: "flow" as const, id: x.id, name: x.name })),
+    ]);
     setPaused(config.paused);
     setReady(true);
   }
@@ -333,11 +360,11 @@ export default function Schedules({ workspace }: { workspace?: string }) {
       <SectionTitle
         eyebrow="AUTOMATION"
         title="Schedules"
-        description="Run your procedures on a recurring timetable."
+        description="Run your Procedures and Flows on a recurring timetable."
         action={
           <button
             className="button primary"
-            disabled={!procedures.length}
+            disabled={!targets.length}
             onClick={() => setEditing(null)}
           >
             <Plus size={16} /> New schedule
@@ -356,14 +383,14 @@ export default function Schedules({ workspace }: { workspace?: string }) {
       ) : !items.length ? (
         <Empty
           title={
-            procedures.length
+            targets.length
               ? "Give your workflows a timetable"
-              : "Create a procedure first"
+              : "Create a Procedure or Flow first"
           }
         >
-          {procedures.length
-            ? "Schedule a procedure, choose its timezone and preview when it will run."
-            : "Schedules run saved procedures. Add a workflow in Procedures, then return here."}
+          {targets.length
+            ? "Schedule a Procedure or Flow, choose its timezone and preview when it will run."
+            : "Schedules run saved Procedures and Flows. Add one, then return here."}
         </Empty>
       ) : (
         <div className="procedure-list">
@@ -375,8 +402,8 @@ export default function Schedules({ workspace }: { workspace?: string }) {
                     <CalendarClock size={20} /> {s.name}
                   </h2>
                   <p>
-                    {procedures.find((p) => p.id === s.procedureId)?.name ||
-                      "Procedure"}{" "}
+                    {targets.find((t) => t.id === (s.flowId || s.procedureId))
+                      ?.name || (s.flowId ? "Flow" : "Procedure")}{" "}
                     · Owned by {s.owner}
                   </p>
                 </div>
@@ -435,7 +462,7 @@ export default function Schedules({ workspace }: { workspace?: string }) {
       {editing !== undefined && (
         <Editor
           schedule={editing}
-          procedures={procedures}
+          targets={targets}
           close={() => setEditing(undefined)}
           saved={load}
         />

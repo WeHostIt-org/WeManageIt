@@ -10,6 +10,8 @@ import { api, message, type Resource, type ResourcePage } from "../../lib/api";
 import { Badge, ErrorBox, Field, Modal } from "../../components/ui";
 import { DetailsEditor } from "../resources/Resources";
 import ResultView from "../actions/ResultView";
+import FlowGraph, { canonical } from "../flows/FlowGraph";
+import type { StepRun } from "../flows/model";
 import {
   canEdit,
   canManage,
@@ -29,6 +31,8 @@ type Run = {
   output: string;
   label: string;
   result?: unknown;
+  // steps are a Flow run's steps.
+  steps?: StepRun[];
 };
 
 // Inspector shows an item as members see it: its definition and runs.
@@ -160,10 +164,34 @@ export default function Inspector({
               )}
             </>
           )}
+          {d.flow && (
+            <>
+              <h4>Steps</h4>
+              <FlowGraph
+                flow={d.flow}
+                edit={false}
+                selected={[]}
+                onSelect={() => undefined}
+                runtimeLabel={(id) => id}
+                runs={
+                  run?.steps
+                    ? run.steps.reduce<Record<string, StepRun[]>>((m, s) => {
+                        (m[canonical(s.path)] ??= []).push(s);
+                        return m;
+                      }, {})
+                    : undefined
+                }
+              />
+            </>
+          )}
           {d.schedule && (
             <dl className="definition-list">
               <dt>Runs</dt>
-              <dd>{d.schedule.procedure}</dd>
+              <dd>
+                {d.schedule.flow
+                  ? `Flow ${d.schedule.flow}`
+                  : d.schedule.procedure}
+              </dd>
               <dt>When</dt>
               <dd>
                 <code>{d.schedule.expression}</code> ({d.schedule.timezone})
@@ -289,7 +317,7 @@ export default function Inspector({
           <Field
             label="Move to workspace"
             hint={
-              item.kind === "procedure"
+              item.kind === "procedure" || item.kind === "flow"
                 ? "Its Schedules move with it. Folders stay behind."
                 : "Folders stay behind."
             }

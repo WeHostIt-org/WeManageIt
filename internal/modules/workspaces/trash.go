@@ -113,9 +113,10 @@ func (m *Module) restore(w http.ResponseWriter, r *http.Request) {
 	}
 	if kind == "schedule" {
 		var ready bool
-		_ = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM procedures WHERE id::text=$1::jsonb->>'procedure_id' AND workspace_id::text=$2)`, string(data), r.PathValue("id")).Scan(&ready)
+		_ = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM procedures WHERE id::text=$1::jsonb->>'procedure_id' AND workspace_id::text=$2)
+ OR EXISTS(SELECT 1 FROM flows WHERE id::text=$1::jsonb->>'flow_id' AND workspace_id::text=$2)`, string(data), r.PathValue("id")).Scan(&ready)
 		if !ready {
-			platform.Error(w, 409, "Restore the Schedule's Procedure first")
+			platform.Error(w, 409, "Restore what the Schedule runs first")
 			return
 		}
 	}

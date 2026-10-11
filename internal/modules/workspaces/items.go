@@ -36,8 +36,11 @@ type Item struct {
 }
 
 type ScheduleDetail struct {
+	// A Schedule runs a Procedure or a Flow.
 	ProcedureID  string    `json:"procedureId"`
 	Procedure    string    `json:"procedure"`
+	FlowID       string    `json:"flowId"`
+	Flow         string    `json:"flow"`
 	Expression   string    `json:"expression"`
 	Timezone     string    `json:"timezone"`
 	MissedPolicy string    `json:"missedPolicy"`
@@ -54,15 +57,19 @@ type ItemDetail struct {
 	Script    string          `json:"script,omitempty"`
 	Arguments map[string]any  `json:"arguments,omitempty"`
 	Stages    json.RawMessage `json:"stages,omitempty"`
-	Webhook   bool            `json:"webhook,omitempty"`
-	Schedule  *ScheduleDetail `json:"schedule,omitempty"`
-	Runs      []RunSummary    `json:"runs"`
+	// Flow is a Flow's OpenFlow definition.
+	Flow     json.RawMessage `json:"flow,omitempty"`
+	Webhook  bool            `json:"webhook,omitempty"`
+	Schedule *ScheduleDetail `json:"schedule,omitempty"`
+	Runs     []RunSummary    `json:"runs"`
 }
 
-// WorkspaceRun is an execution with the result its Action returned.
+// WorkspaceRun is an execution with the result its Action or Flow
+// returned, and a Flow run's steps.
 type WorkspaceRun struct {
 	jobs.Job
 	Result json.RawMessage `json:"result,omitempty"`
+	Steps  json.RawMessage `json:"steps,omitempty"`
 }
 
 type FolderAssignment struct {
@@ -84,6 +91,11 @@ SELECT 'action' AS kind,a.id::text AS id,a.name AS name,a.description AS descrip
  FROM actions a LEFT JOIN workspace_folders f ON f.id=a.folder_id LEFT JOIN resource_metadata md ON md.kind='action' AND md.id=a.id::text
  LEFT JOIN LATERAL (SELECT id::text,state,actor,COALESCE(finished_at,started_at,created_at) at FROM jobs WHERE resource='action:'||a.id ORDER BY sequence DESC LIMIT 1) lr ON true
  WHERE a.workspace_id::text=$1
+UNION ALL
+SELECT 'flow',fl.id::text,fl.name,fl.description,'',fl.folder_id::text,COALESCE(f.name,''),COALESCE(md.tags,'{}'),fl.updated_at,fl.updated_by,lr.id,lr.state,lr.actor,lr.at
+ FROM flows fl LEFT JOIN workspace_folders f ON f.id=fl.folder_id LEFT JOIN resource_metadata md ON md.kind='flow' AND md.id=fl.id::text
+ LEFT JOIN LATERAL (SELECT id::text,state,actor,COALESCE(finished_at,started_at,created_at) at FROM jobs WHERE resource='flow:'||fl.id ORDER BY sequence DESC LIMIT 1) lr ON true
+ WHERE fl.workspace_id::text=$1
 UNION ALL
 SELECT 'procedure',p.id::text,p.name,p.description,jsonb_array_length(p.definition)||' stages',p.folder_id::text,COALESCE(f.name,''),COALESCE(md.tags,'{}'),p.updated_at,'',lr.id,lr.state,lr.actor,lr.at
  FROM procedures p LEFT JOIN workspace_folders f ON f.id=p.folder_id LEFT JOIN resource_metadata md ON md.kind='procedure' AND md.id=p.id::text
@@ -195,14 +207,22 @@ func (m *Module) item(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			runs, err = m.DB.Query(ctx, `SELECT id::text,state,actor,COALESCE(finished_at,started_at,created_at) FROM jobs WHERE resource='action:'||$1 ORDER BY sequence DESC LIMIT $2`, id, runLimit)
 		}
+	case "flow":
+		var sealed, def string
+		if err = m.DB.QueryRow(ctx, `SELECT version,definition FROM flows WHERE id::text=$1`, id).Scan(&d.Version, &sealed); err == nil {
+			if def, err = m.Vault.Open(sealed); err == nil {
+				d.Flow = json.RawMessage(def)
+				runs, err = m.DB.Query(ctx, `SELECT id::text,state,actor,COALESCE(finished_at,started_at,created_at) FROM jobs WHERE resource='flow:'||$1 ORDER BY sequence DESC LIMIT $2`, id, runLimit)
+			}
+		}
 	case "procedure":
 		if err = m.DB.QueryRow(ctx, `SELECT version,definition,webhook FROM procedures WHERE id::text=$1`, id).Scan(&d.Version, &d.Stages, &d.Webhook); err == nil {
 			runs, err = m.DB.Query(ctx, `SELECT id::text,state,actor,COALESCE(finished_at,started_at,created_at) FROM jobs WHERE resource='procedure:'||$1 ORDER BY sequence DESC LIMIT $2`, id, runLimit)
 		}
 	case "schedule":
 		s := ScheduleDetail{}
-		if err = m.DB.QueryRow(ctx, `SELECT s.version,s.procedure_id,p.name,s.expression,s.timezone,s.missed_policy,s.enabled,s.next_run,u.username
- FROM schedules s JOIN procedures p ON p.id=s.procedure_id JOIN users u ON u.id=s.owner_id WHERE s.id::text=$1`, id).Scan(&d.Version, &s.ProcedureID, &s.Procedure, &s.Expression, &s.Timezone, &s.MissedPolicy, &s.Enabled, &s.NextRun, &s.Owner); err == nil {
+		if err = m.DB.QueryRow(ctx, `SELECT s.version,COALESCE(s.procedure_id::text,''),COALESCE(p.name,''),COALESCE(s.flow_id::text,''),COALESCE(fl.name,''),s.expression,s.timezone,s.missed_policy,s.enabled,s.next_run,u.username
+ FROM schedules s LEFT JOIN procedures p ON p.id=s.procedure_id LEFT JOIN flows fl ON fl.id=s.flow_id JOIN users u ON u.id=s.owner_id WHERE s.id::text=$1`, id).Scan(&d.Version, &s.ProcedureID, &s.Procedure, &s.FlowID, &s.Flow, &s.Expression, &s.Timezone, &s.MissedPolicy, &s.Enabled, &s.NextRun, &s.Owner); err == nil {
 			d.Schedule = &s
 			runs, err = m.DB.Query(ctx, `SELECT j.id::text,j.state,j.actor,COALESCE(j.finished_at,j.started_at,j.created_at) FROM schedule_occurrences o JOIN jobs j ON j.id=o.job_id WHERE o.schedule_id::text=$1 ORDER BY o.id DESC LIMIT $2`, id, runLimit)
 		}
@@ -231,7 +251,9 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 	var ok bool
 	_ = m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM jobs j WHERE j.id::text=$1 AND (
  EXISTS(SELECT 1 FROM actions a WHERE j.resource='action:'||a.id AND a.workspace_id::text=$2) OR
- EXISTS(SELECT 1 FROM procedures p WHERE j.resource='procedure:'||p.id AND p.workspace_id::text=$2)))`, r.PathValue("job"), r.PathValue("id")).Scan(&ok)
+ EXISTS(SELECT 1 FROM procedures p WHERE j.resource='procedure:'||p.id AND p.workspace_id::text=$2) OR
+ EXISTS(SELECT 1 FROM flows f WHERE j.resource='flow:'||f.id AND f.workspace_id::text=$2) OR
+ EXISTS(SELECT 1 FROM jobs p JOIN flows f ON p.resource='flow:'||f.id WHERE p.id=j.parent_id AND f.workspace_id::text=$2)))`, r.PathValue("job"), r.PathValue("id")).Scan(&ok)
 	if !ok {
 		platform.Error(w, 404, "Execution not found in this workspace")
 		return
@@ -245,6 +267,13 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 	var raw []byte
 	if m.DB.QueryRow(r.Context(), `SELECT result FROM action_results WHERE job_id::text=$1`, j.ID).Scan(&raw) == nil && raw != nil {
 		out.Result = raw
+	}
+	var steps []byte
+	if m.DB.QueryRow(r.Context(), `SELECT result,steps FROM flow_runs WHERE job_id::text=$1`, j.ID).Scan(&raw, &steps) == nil {
+		if raw != nil {
+			out.Result = raw
+		}
+		out.Steps = steps
 	}
 	platform.JSON(w, 200, out)
 }
@@ -283,7 +312,7 @@ func (m *Module) assign(w http.ResponseWriter, r *http.Request) {
 }
 
 // move transfers an item to another workspace, leaving its folder behind.
-// A Procedure takes its Schedules along; a Schedule follows its Procedure.
+// A Procedure or Flow takes its Schedules along; a Schedule follows them.
 func (m *Module) move(w http.ResponseWriter, r *http.Request) {
 	if _, ok := m.require(w, r, access.Items); !ok {
 		return
@@ -311,20 +340,20 @@ func (m *Module) move(w http.ResponseWriter, r *http.Request) {
 	}
 	if kind == "schedule" {
 		var same bool
-		if err = tx.QueryRow(r.Context(), `SELECT p.workspace_id::text=$2 FROM schedules s JOIN procedures p ON p.id=s.procedure_id WHERE s.id::text=$1 AND s.workspace_id::text=$3`, id, in.WorkspaceID, from).Scan(&same); err != nil {
+		if err = tx.QueryRow(r.Context(), `SELECT COALESCE(p.workspace_id,fl.workspace_id)::text=$2 FROM schedules s LEFT JOIN procedures p ON p.id=s.procedure_id LEFT JOIN flows fl ON fl.id=s.flow_id WHERE s.id::text=$1 AND s.workspace_id::text=$3`, id, in.WorkspaceID, from).Scan(&same); err != nil {
 			fail(404, "Item not found")
 			return
 		}
 		if !same {
-			fail(409, "A Schedule stays with its Procedure; move the Procedure instead")
+			fail(409, "A Schedule stays with what it runs; move its Procedure or Flow instead")
 			return
 		}
 	}
 	moved := [][2]string{{kind, id}}
-	if kind == "procedure" {
-		rows, err := tx.Query(r.Context(), `SELECT id::text FROM schedules WHERE procedure_id::text=$1`, id)
+	if kind == "procedure" || kind == "flow" {
+		rows, err := tx.Query(r.Context(), `SELECT id::text FROM schedules WHERE procedure_id::text=$1 OR flow_id::text=$1`, id)
 		if err != nil {
-			fail(500, "Could not load the Procedure's Schedules")
+			fail(500, "Could not load the Schedules")
 			return
 		}
 		for rows.Next() {

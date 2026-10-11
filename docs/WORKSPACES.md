@@ -1,12 +1,12 @@
 # Automation workspaces
 
-Automation workspaces organize Actions, Procedures and Schedules. Each workspace has its own members, folders, trash and settings. They are separate from the product areas in the header (Overview, Infrastructure, Automation and so on): a workspace is a namespace inside **Automation**, chosen with **Automation workspace** at the top of the Automation sidebar.
+Automation workspaces organize Actions, [Flows](FLOWS.md), Procedures and Schedules. Each workspace has its own members, folders, trash and settings. They are separate from the product areas in the header (Overview, Infrastructure, Automation and so on): a workspace is a namespace inside **Automation**, chosen with **Automation workspace** at the top of the Automation sidebar.
 
 The design follows [the Automation workspace design plan](AUTOMATION-DESIGN-PLAN.md), stage A: workspaces, catalog and folders. Development and Production pairing, drafts and promotion are later stages and are not built yet.
 
 ## The default workspace
 
-Every installation has a **Default** workspace. Actions, Procedures and Schedules that existed before workspaces are in it, and so is anything created without naming a workspace: the API without `workspaceId`, imports, and the Procedures and Schedules that backup policies and database backups create. The default workspace cannot be deleted.
+Every installation has a **Default** workspace. Actions, Flows, Procedures and Schedules that existed before workspaces are in it, and so is anything created without naming a workspace: the API without `workspaceId`, imports, and the Procedures and Schedules that backup policies and database backups create. The default workspace cannot be deleted.
 
 ## Who can do what
 
@@ -32,14 +32,14 @@ Workspace admins change roles and remove members; anyone can leave. A member who
 
 - **Recent failures**: items whose last run failed.
 - **Search content** (see below).
-- **All items**: every Action, Procedure and Schedule, with its folder, tags, modification time and last run. You can filter by type, folder (including *No folder*), tag and text in names and descriptions.
+- **All items**: every Action, Flow, Procedure and Schedule, with its folder, tags, modification time and last run. You can filter by type, folder (including *No folder*), tag and text in names and descriptions.
 
 Selecting an item shows its details:
 
-- its definition: an Action's script and default arguments, a Procedure's stages, or a Schedule's timing
-- its last 20 runs, with their output and, for Actions, their results
+- its definition: an Action's script and default arguments, a Flow's steps drawn as a graph, a Procedure's stages, or a Schedule's timing
+- its last 20 runs, with their output and results; a Flow run also shows each step's state on the graph, and members can open its steps' executions
 - for workspace admins, its folder
-- for administrators, **Open in Actions/Procedures/Schedules**, **Edit tags**, **Move** and **Delete**
+- for administrators, **Open in Actions/Flows/Procedures/Schedules**, **Edit tags**, **Move** and **Delete**
 
 ## Folders
 
@@ -63,7 +63,7 @@ Each item shows up to five matches, with line numbers in scripts. By default it 
 
 ## Moving items
 
-Administrators move an item to another workspace from its details. Its folder stays behind. A Procedure takes its Schedules with it. A Schedule always lives in its Procedure's workspace, and saving a Schedule with a Procedure from another workspace moves the Schedule there. A move fails if the name is already taken in the destination.
+Administrators move an item to another workspace from its details. Its folder stays behind. A Procedure or Flow takes its Schedules with it. A Schedule always lives in the workspace of what it runs, and saving a Schedule with a Procedure or Flow from another workspace moves the Schedule there. A move fails if the name is already taken in the destination.
 
 ## Names
 
@@ -71,7 +71,7 @@ Names are unique within a workspace, so the same name can exist in two workspace
 
 ## Trash
 
-Deleting an Action, Procedure or Schedule moves it to its workspace's **Trash**. This applies in Actions, Procedures, Schedules, the item details and the API. A Procedure that Schedules run cannot be deleted until the Schedules are.
+Deleting an Action, Flow, Procedure or Schedule moves it to its workspace's **Trash**. This applies in each of their pages, the item details and the API. A Procedure or Flow that Schedules run cannot be deleted until the Schedules are.
 
 Administrators restore items or delete them for good. Restoring:
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"github.com/jackc/pgx/v5"
 	"io"
+	"slices"
 	"wemanageit/internal/platform"
 )
 
@@ -26,6 +27,20 @@ type executionKey struct{}
 
 func ExecutionID(ctx context.Context) string { id, _ := ctx.Value(executionKey{}).(string); return id }
 
+// Coordinators are executions that queue and wait for child executions:
+// Procedures and Flows. Up to four of each kind run outside the worker
+// limit, so a coordinator never waits for its own slot.
+var Coordinators = []string{"procedure.run", "flow.run"}
+
+// EnqueueChild accepts one child execution of a running coordinator.
+func (m *Module) EnqueueChild(ctx context.Context, parent string, stage int, action Prepared) (Job, error) {
+	jobs, err := m.EnqueueStage(ctx, parent, stage, []Prepared{action})
+	if err != nil {
+		return Job{}, err
+	}
+	return jobs[0], nil
+}
+
 // EnqueueStage atomically accepts the entire stage, holding the parent row against cancellation.
 func (m *Module) EnqueueStage(ctx context.Context, parent string, stage int, actions []Prepared) ([]Job, error) {
 	tx, err := m.DB.Begin(ctx)
@@ -34,9 +49,9 @@ func (m *Module) EnqueueStage(ctx context.Context, parent string, stage int, act
 	}
 	defer tx.Rollback(ctx)
 	var actorID string
-	err = tx.QueryRow(ctx, `SELECT actor_id FROM jobs WHERE id=$1 AND kind='procedure.run' AND state='running' AND NOT cancel_requested FOR UPDATE`, parent).Scan(&actorID)
+	err = tx.QueryRow(ctx, `SELECT actor_id FROM jobs WHERE id=$1 AND kind=ANY($2) AND state='running' AND NOT cancel_requested FOR UPDATE`, parent, Coordinators).Scan(&actorID)
 	if err != nil {
-		return nil, errors.New("Procedure is no longer running")
+		return nil, errors.New("The coordinating execution is no longer running")
 	}
 	var u platform.User
 	err = tx.QueryRow(ctx, `SELECT id,username,role FROM users WHERE id=$1 AND role='admin' AND status='active'`, actorID).Scan(&u.ID, &u.Username, &u.Role)
@@ -45,8 +60,8 @@ func (m *Module) EnqueueStage(ctx context.Context, parent string, stage int, act
 	}
 	out := []Job{}
 	for _, a := range actions {
-		if a.Kind == "procedure.run" {
-			return nil, errors.New("Nested procedures are not supported")
+		if slices.Contains(Coordinators, a.Kind) {
+			return nil, errors.New("Nested procedures and flows are not supported")
 		}
 		j, err := m.EnqueueTx(ctx, tx, u, a.Kind, a.Resource, a.Label, a.Payload)
 		if err != nil {

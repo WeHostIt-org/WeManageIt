@@ -161,15 +161,26 @@ The run token and the shared-value bindings are resolved when the run starts.
 - **Caches:** a volume per lock key, image and server (`wmi-deps-<key>`) is filled by an install container under a per-server, per-key PostgreSQL advisory lock and recorded in `action_dep_caches`; runs mount it at `/deps`. With S3 (`internal/s3`, Signature Version 4 with unsigned payloads), the install container's `/deps` is archived to a temporary file and uploaded, and other servers restore it into a new volume through a container that never starts. Pruning removes volumes unused past the retention when a server installs.
 - **Codebases** (`codebase.go`): content-addressed, sealed with the vault under `DATA_DIR/actions/codebases`, recorded in `action_codebases` with their top-level names (which inference treats as local modules), and unpacked into `/work` or Deno's run directory before the generated files.
 
+## Flows
+
+`internal/modules/flows` stores OpenFlow definitions, sealed with the vault, in `flows`, with runs in `flow_runs` and cached step results in `flow_step_cache`.
+
+- **Accepting a run** (`plan`): the definition is checked, the inputs are applied to its schema, and every script and Action step is snapshotted through the actions module (`SnapshotScript`, `SnapshotAction`, with their dependencies and shared modules). Subflows are loaded recursively, with cycles refused. The plan is the `flow.run` job's encrypted payload.
+- **Running** (`engine.go`): the coordinator walks the plan. Script steps become `action.run` child executions through `jobs.EnqueueChild`, each with its own `flow-step:` resource and an optional timeout, and the coordinator polls them and reads their results from `action_results`. Loops, branches, subflows, retries, sleeps, caching, mocks, skip and stop conditions, early return and the failure handler run in the coordinator. Parallel iterations and branches run in goroutines, bounded by their parallelism.
+- **Expressions:** JavaScript, evaluated by goja (`github.com/dop251/goja`) with JSON-copied variables and a one-second interrupt.
+- **Progress:** step records are written to `flow_runs.steps` as the run goes.
+- **Coordinators:** `jobs.Coordinators` lists `procedure.run` and `flow.run`. Each kind claims up to four slots outside the worker limit, and only coordinators may own children.
+- **Workspaces and Schedules:** the workspaces module treats `flow` as an item kind, so it appears in the catalog, search, folders, trash and moves, and adds the Flow constraints in its second migration. Schedules have `procedure_id` or `flow_id` (version 3 of their migration), and webhooks have a `flow.run` action. Both prepare runs through `PrepareSchedule`.
+
 ## Automation workspaces
 
 `internal/modules/workspaces` adds `workspaces`, `workspace_members`, `workspace_invitations`, `workspace_folders` and `workspace_trash`. The default workspace has a fixed ID (`DefaultID`).
 
-**Item tables.** Actions, Procedures and Schedules add `workspace_id` (defaulting to the default workspace) and `folder_id` in their own migrations, so they still work without this module (as in their own tests). This module then adds the foreign keys and replaces the global name constraints with per-workspace unique indexes. It must start after those modules. There are no triggers or functions, which Core database snapshots do not cover; handlers set `updated_at`.
+**Item tables.** Actions, Flows, Procedures and Schedules add `workspace_id` (defaulting to the default workspace) and `folder_id` in their own migrations, so they still work without this module (as in their own tests). This module then adds the foreign keys and replaces the global name constraints with per-workspace unique indexes. It must start after those modules. There are no triggers or functions, which Core database snapshots do not cover; handlers set `updated_at`.
 
 **Access.** `accessTo` resolves a role per request: `owner` for administrators, otherwise the membership. A workspace you are not a member of is not found. Reads are open to members. Organizing (members, invitations, settings, folders, filing) needs `Manage`, and changing items needs `Items` (administrators), because jobs, workers and Action tokens only accept administrators.
 
-**Catalog.** The catalog is one `UNION ALL` over the kinds in `kinds`, joined with folders, `resource_metadata` tags and each item's latest job (for Schedules, through `schedule_occurrences`). Search decrypts Action scripts in Go and matches line by line.
+**Catalog.** The catalog is one `UNION ALL` over the kinds in `kinds`, joined with folders, `resource_metadata` tags and each item's latest job (for Schedules, through `schedule_occurrences`). Search decrypts Action scripts and Flow definitions in Go and matches line by line.
 
 **Trash.** `Trash(ctx, tx, kind, id, actor)` is a hook the item modules call inside their delete transaction. It snapshots the row with `to_jsonb`, along with its `resource_metadata` row, which the resources module forgets for missing items. Restore rebuilds the row with `jsonb_populate_record`, drops a vanished folder and disables Schedules. `expire` applies each workspace's retention hourly and when the trash is read.
 

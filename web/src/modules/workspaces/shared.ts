@@ -48,7 +48,7 @@ export type Folder = {
   createdBy: string;
   canManage: boolean;
 };
-export type ItemKind = "action" | "procedure" | "schedule";
+export type ItemKind = "action" | "flow" | "procedure" | "schedule";
 export type RunSummary = {
   id: string;
   state: "pending" | "running" | "succeeded" | "failed" | "cancelled";
@@ -79,10 +79,14 @@ export type ItemDetail = Item & {
   script?: string;
   arguments?: Record<string, unknown>;
   stages?: { name: string; steps: Step[] }[];
+  // flow is a Flow's OpenFlow definition.
+  flow?: import("../flows/model").OpenFlow;
   webhook?: boolean;
   schedule?: {
     procedureId: string;
     procedure: string;
+    flowId: string;
+    flow: string;
     expression: string;
     timezone: string;
     missedPolicy: string;
@@ -115,16 +119,20 @@ export type SearchResult = {
 
 export const kinds: Record<ItemKind, string> = {
   action: "Action",
+  flow: "Flow",
   procedure: "Procedure",
   schedule: "Schedule",
 };
 // The page where administrators edit each kind.
-export const editors: Record<ItemKind, "Actions" | "Procedures" | "Schedules"> =
-  {
-    action: "Actions",
-    procedure: "Procedures",
-    schedule: "Schedules",
-  };
+export const editors: Record<
+  ItemKind,
+  "Actions" | "Flows" | "Procedures" | "Schedules"
+> = {
+  action: "Actions",
+  flow: "Flows",
+  procedure: "Procedures",
+  schedule: "Schedules",
+};
 export const colors = [
   "",
   "cyan",

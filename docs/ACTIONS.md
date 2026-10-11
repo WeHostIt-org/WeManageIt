@@ -363,7 +363,7 @@ Actions also take `codebase` (a hash), `message` (the version's deploy message) 
 
 ## Not included
 
-- Running Actions from schedules (WMI-0171) or Git webhooks (WMI-0145).
+- Running Actions directly from schedules (WMI-0171) or Git webhooks (WMI-0145); a [Flow](FLOWS.md) with an Action step can be scheduled or started by a webhook.
 - Dependencies for Java, Bash, Nushell, DuckDB and container-image Actions.
 - Build tools in the images: packages that compile native code need an image with a compiler.
 - Apps that call Actions from a UI. App backends can use the call endpoint.

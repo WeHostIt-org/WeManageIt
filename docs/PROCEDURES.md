@@ -25,7 +25,7 @@ Examples: pull images across production environments, then deploy saved stacks; 
 - Restart recovery fails interrupted coordinators and running children and cancels their pending children. It never automatically replays those operations. A procedure still pending at restart remains queued and undergoes normal version/authorization checks.
 - Queue pause prevents dispatch of new coordinators and children. Already-running work finishes. A coordinator may queue its next stage while paused; those children wait. The configured execution deadline applies to both the overall procedure (including queue waits between stages) and each child individually.
 
-Limits: 16 stages, 16 action selectors per stage, 64 selectors total, at most 64 expanded operations, and an 8 MiB encrypted-job input limit measured before encryption. Nested procedures, automatic retries, rollback and conditional branches are not supported. Scripts run only as Action steps.
+Limits: 16 stages, 16 action selectors per stage, 64 selectors total, at most 64 expanded operations, and an 8 MiB encrypted-job input limit measured before encryption. Nested procedures, automatic retries, rollback and conditional branches are not supported; [Flows](FLOWS.md) have branches, loops, retries and failure handlers. Scripts run only as Action steps.
 
 ## API
 

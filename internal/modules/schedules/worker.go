@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/jackc/pgx/v5"
 	"log"
+	"strings"
 	"time"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
@@ -73,14 +74,20 @@ func (m *Module) dispatch(ctx context.Context, s Schedule, now time.Time) error 
 	if next.IsZero() {
 		return errors.New("Schedule has no future occurrence")
 	}
-	outcome, detail := "queued", "Submitted the current procedure definition"
+	target, table, targetID, prepare := "procedure", "procedures", s.ProcedureID, m.Prepare
+	if s.FlowID != "" {
+		target, table, targetID, prepare = "flow", "flows", s.FlowID, m.PrepareFlow
+	}
+	outcome, detail := "queued", "Submitted the current "+target+" definition"
 	var prepared jobs.Prepared
 	var procedureVersion int
 	var prepErr error
 	if s.MissedPolicy == "skip" && now.Sub(s.NextRun) >= time.Minute {
 		outcome, detail = "skipped", "Missed occurrences skipped; advanced to the next future run"
+	} else if prepare == nil {
+		prepErr = errors.New("Flows are unavailable")
 	} else {
-		prepared, procedureVersion, prepErr = m.Prepare(ctx, s.ProcedureID)
+		prepared, procedureVersion, prepErr = prepare(ctx, targetID)
 	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
@@ -113,10 +120,11 @@ func (m *Module) dispatch(ctx context.Context, s Schedule, now time.Time) error 
 	var jobID any
 	if outcome == "queued" {
 		if prepErr != nil {
-			outcome, detail = "failed", "Procedure preparation failed; review its targets and configuration"
+			outcome, detail = "failed", strings.ToUpper(target[:1])+target[1:]+" preparation failed; review its targets and configuration"
 		} else {
 			var currentVersion int
-			if err = tx.QueryRow(ctx, `SELECT version FROM procedures WHERE id=$1 FOR SHARE`, s.ProcedureID).Scan(&currentVersion); err != nil {
+			// table is procedures or flows, never user input.
+			if err = tx.QueryRow(ctx, `SELECT version FROM `+table+` WHERE id=$1 FOR SHARE`, targetID).Scan(&currentVersion); err != nil {
 				return err
 			}
 			if currentVersion != procedureVersion {
@@ -132,7 +140,7 @@ func (m *Module) dispatch(ctx context.Context, s Schedule, now time.Time) error 
 					return err
 				}
 				if errors.Is(enqueueErr, jobs.ErrBusy) {
-					outcome, detail = "skipped", "Procedure already pending or running; overlapping occurrence skipped"
+					outcome, detail = "skipped", strings.ToUpper(target[:1])+target[1:]+" already pending or running; overlapping occurrence skipped"
 				} else {
 					return enqueueErr
 				}

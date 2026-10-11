@@ -1,4 +1,5 @@
-// Package schedules persists cron occurrences and submits ordinary Procedure jobs.
+// Package schedules persists cron occurrences and submits ordinary Procedure
+// and Flow jobs.
 package schedules
 
 import (
@@ -15,9 +16,11 @@ import (
 )
 
 type Schedule struct {
-	ID           string    `json:"id"`
-	Name         string    `json:"name"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// A Schedule runs a Procedure or a Flow; the other is empty.
 	ProcedureID  string    `json:"procedureId"`
+	FlowID       string    `json:"flowId"`
 	Expression   string    `json:"expression"`
 	Timezone     string    `json:"timezone"`
 	MissedPolicy string    `json:"missedPolicy"`
@@ -25,7 +28,7 @@ type Schedule struct {
 	Version      int       `json:"version"`
 	NextRun      time.Time `json:"nextRun"`
 	Owner        string    `json:"owner"`
-	// WorkspaceID is always its Procedure's workspace.
+	// WorkspaceID is always its Procedure's or Flow's workspace.
 	WorkspaceID string  `json:"workspaceId"`
 	FolderID    *string `json:"folderId"`
 }
@@ -43,16 +46,18 @@ type Module struct {
 	DB      *pgxpool.Pool
 	Jobs    *jobs.Module
 	Prepare Prepare
+	// PrepareFlow prepares a Flow run; nil until the flows module starts.
+	PrepareFlow Prepare
 	// Trash snapshots an item into its workspace's trash before it is
 	// deleted; nil deletes outright.
 	Trash func(ctx context.Context, tx pgx.Tx, kind, id, actor string) error
 }
 
-const columns = `s.id,s.name,s.procedure_id,s.expression,s.timezone,s.missed_policy,s.enabled,s.version,s.next_run,u.username,s.workspace_id,s.folder_id`
+const columns = `s.id,s.name,COALESCE(s.procedure_id::text,''),COALESCE(s.flow_id::text,''),s.expression,s.timezone,s.missed_policy,s.enabled,s.version,s.next_run,u.username,s.workspace_id,s.folder_id`
 
 func scan(row pgx.Row) (Schedule, error) {
 	var s Schedule
-	err := row.Scan(&s.ID, &s.Name, &s.ProcedureID, &s.Expression, &s.Timezone, &s.MissedPolicy, &s.Enabled, &s.Version, &s.NextRun, &s.Owner, &s.WorkspaceID, &s.FolderID)
+	err := row.Scan(&s.ID, &s.Name, &s.ProcedureID, &s.FlowID, &s.Expression, &s.Timezone, &s.MissedPolicy, &s.Enabled, &s.Version, &s.NextRun, &s.Owner, &s.WorkspaceID, &s.FolderID)
 	return s, err
 }
 func New(ctx context.Context, db *pgxpool.Pool, queue *jobs.Module, prepare Prepare) (*Module, error) {
@@ -91,6 +96,18 @@ func New(ctx context.Context, db *pgxpool.Pool, queue *jobs.Module, prepare Prep
  ADD COLUMN folder_id uuid,ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now();
  UPDATE schedules s SET workspace_id=p.workspace_id FROM procedures p WHERE p.id=s.procedure_id;
  INSERT INTO module_migrations VALUES('schedules',2);`); err != nil {
+			return nil, err
+		}
+	}
+	// Version 3: Schedules run Flows too. The workspaces module adds the
+	// foreign key once the flows table exists.
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='schedules' AND version=3)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, `ALTER TABLE schedules ALTER COLUMN procedure_id DROP NOT NULL, ADD COLUMN flow_id uuid,
+ ADD CONSTRAINT schedules_target CHECK ((procedure_id IS NULL) <> (flow_id IS NULL));
+ INSERT INTO module_migrations VALUES('schedules',3);`); err != nil {
 			return nil, err
 		}
 	}

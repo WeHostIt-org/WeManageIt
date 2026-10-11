@@ -37,6 +37,8 @@ JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Re
 | GET, PUT /action-dependencies/settings; GET, POST /action-dependency-sets; PUT, DELETE /action-dependency-sets/{id} | Admin | Private registries, the dependency cache and S3 copies, and workspace dependency sets |
 | GET /action-dependencies/caches; DELETE /action-dependencies/caches/{environment}/{key} | Admin | Cache volumes with installed packages on servers |
 | POST /action-codebases; GET /action-codebases/{hash} | Admin | Upload a codebase (.tar.gz body, up to 50 MiB) and read its files |
+| GET, POST /flows; GET, PUT, DELETE /flows/{id}; GET /flows/{id}/openflow; POST /flows/openflow; POST /flows/check; GET /flows/languages | Admin | [Flows](FLOWS.md) in the OpenFlow format: versioned, checked and resolved on save (400 lists the problems), exported and imported as JSON or YAML |
+| POST /flows/{id}/run; POST /flows/test; POST /flows/{id}/call; GET /flows/{id}/runs; GET /flow-runs/{job} | Admin | Run the saved version or test a definition (202 Job), run and wait for the result or early result, list runs, read a run's steps and results |
 | POST /actions/{id}/call | Admin | Run the deployed version and wait up to 300 seconds: 200 with the result, or 202 with the job while it runs |
 | GET /environments/{id}/images; GET .../images/{image}/inspect, .../history | Viewer (list); Admin (inspect, layers) | Local images with usage counts; raw inspection; layer history |
 | DELETE /environments/{id}/images/{image}; POST .../images/prune; POST .../images/updates | Admin (remove, prune); Operator (updates) | Remove or untag; prune dangling or unused images (202 Job); compare local digests with registries |

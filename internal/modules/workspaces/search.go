@@ -132,10 +132,12 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 	sources := []source{
 		{"action", `SELECT a.workspace_id::text,a.id::text,a.name,a.description,COALESCE(f.name,''),COALESCE(md.tags,'{}'),a.script,a.arguments::text,''
  FROM actions a LEFT JOIN workspace_folders f ON f.id=a.folder_id LEFT JOIN resource_metadata md ON md.kind='action' AND md.id=a.id::text WHERE a.workspace_id::text=ANY($1) ORDER BY a.name`},
+		{"flow", `SELECT fl.workspace_id::text,fl.id::text,fl.name,fl.description,COALESCE(f.name,''),COALESCE(md.tags,'{}'),fl.definition,'',''
+ FROM flows fl LEFT JOIN workspace_folders f ON f.id=fl.folder_id LEFT JOIN resource_metadata md ON md.kind='flow' AND md.id=fl.id::text WHERE fl.workspace_id::text=ANY($1) ORDER BY fl.name`},
 		{"procedure", `SELECT p.workspace_id::text,p.id::text,p.name,p.description,COALESCE(f.name,''),COALESCE(md.tags,'{}'),'',jsonb_pretty(p.definition),''
  FROM procedures p LEFT JOIN workspace_folders f ON f.id=p.folder_id LEFT JOIN resource_metadata md ON md.kind='procedure' AND md.id=p.id::text WHERE p.workspace_id::text=ANY($1) ORDER BY p.name`},
-		{"schedule", `SELECT s.workspace_id::text,s.id::text,s.name,'',COALESCE(f.name,''),COALESCE(md.tags,'{}'),'','',s.expression||' '||s.timezone||' · runs '||p.name
- FROM schedules s JOIN procedures p ON p.id=s.procedure_id LEFT JOIN workspace_folders f ON f.id=s.folder_id LEFT JOIN resource_metadata md ON md.kind='schedule' AND md.id=s.id::text WHERE s.workspace_id::text=ANY($1) ORDER BY s.name`},
+		{"schedule", `SELECT s.workspace_id::text,s.id::text,s.name,'',COALESCE(f.name,''),COALESCE(md.tags,'{}'),'','',s.expression||' '||s.timezone||' · runs '||COALESCE(p.name,fl.name)
+ FROM schedules s LEFT JOIN procedures p ON p.id=s.procedure_id LEFT JOIN flows fl ON fl.id=s.flow_id LEFT JOIN workspace_folders f ON f.id=s.folder_id LEFT JOIN resource_metadata md ON md.kind='schedule' AND md.id=s.id::text WHERE s.workspace_id::text=ANY($1) ORDER BY s.name`},
 	}
 	for _, src := range sources {
 		if kind != "" && kind != src.kind {
@@ -160,14 +162,18 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 					script = ""
 				}
 			}
-			field := "definition"
+			field, scriptField := "definition", "script"
 			if src.kind == "action" {
 				field = "arguments"
+			}
+			// A Flow's encrypted definition holds its inline scripts.
+			if src.kind == "flow" {
+				scriptField = "definition"
 			}
 			var matches []Match
 			for _, part := range []struct{ field, text string }{
 				{"name", res.Name}, {"description", description}, {"tag", strings.Join(res.Tags, "\n")}, {"folder", res.Folder},
-				{"script", script}, {field, arguments}, {"schedule", timing},
+				{scriptField, script}, {field, arguments}, {"schedule", timing},
 			} {
 				if part.text != "" && len(matches) < matchesPerHit {
 					matches = append(matches, find(part.field, part.text, q, matchesPerHit-len(matches))...)

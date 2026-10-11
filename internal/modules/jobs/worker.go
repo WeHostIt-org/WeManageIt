@@ -168,8 +168,8 @@ func (m *Module) claim(ctx context.Context, owner string, limit int) (id, payloa
 	err = tx.QueryRow(ctx, `WITH next AS (
  SELECT id FROM jobs j WHERE state='pending'
  AND (parent_id IS NULL OR EXISTS(SELECT 1 FROM jobs p WHERE p.id=j.parent_id AND p.state='running' AND NOT p.cancel_requested))
- AND ((kind='procedure.run' AND (SELECT count(*) FROM jobs WHERE state='running' AND kind='procedure.run') < 4)
- OR (kind<>'procedure.run' AND (SELECT count(*) FROM jobs WHERE state='running' AND kind<>'procedure.run') < $2))
+ AND ((kind IN ('procedure.run','flow.run') AND (SELECT count(*) FROM jobs r WHERE r.state='running' AND r.kind=j.kind) < 4)
+ OR (kind NOT IN ('procedure.run','flow.run') AND (SELECT count(*) FROM jobs WHERE state='running' AND kind NOT IN ('procedure.run','flow.run')) < $2))
  ORDER BY sequence FOR UPDATE SKIP LOCKED LIMIT 1)
  UPDATE jobs j SET state='running',worker_id=$1,started_at=now() FROM next WHERE j.id=next.id RETURNING j.id,j.payload,j.kind,j.actor`, owner, limit).Scan(&id, &payload, &kind, &actor)
 	if err != nil {

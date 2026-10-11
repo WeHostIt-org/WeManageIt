@@ -44,6 +44,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 type input struct {
 	Name         string `json:"name"`
 	ProcedureID  string `json:"procedureId"`
+	FlowID       string `json:"flowId"`
 	Expression   string `json:"expression"`
 	Timezone     string `json:"timezone"`
 	MissedPolicy string `json:"missedPolicy"`
@@ -64,10 +65,25 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Use a name up to 80 characters and a missed-run policy of skip or once")
 		return
 	}
+	if (in.ProcedureID == "") == (in.FlowID == "") {
+		platform.Error(w, 400, "Choose the Procedure or the Flow to run")
+		return
+	}
 	times, err := upcoming(in.Expression, in.Timezone, time.Now())
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
+	}
+	// The target is a Procedure or a Flow; the Schedule lives in its workspace.
+	target, targetID := "procedures", in.ProcedureID
+	if in.FlowID != "" {
+		target, targetID = "flows", in.FlowID
+	}
+	var procedureID, flowID any
+	if in.FlowID != "" {
+		flowID = in.FlowID
+	} else {
+		procedureID = in.ProcedureID
 	}
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {
@@ -80,16 +96,16 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	var version int
 	if id == "" {
 		id = platform.ID()
-		err = tx.QueryRow(r.Context(), `INSERT INTO schedules(id,name,procedure_id,expression,timezone,missed_policy,enabled,next_run,owner_id,workspace_id)
- SELECT $1::uuid,$2::text,$3::uuid,$4::text,$5::text,$6::text,$7::boolean,$8::timestamptz,$9::uuid,p.workspace_id FROM procedures p WHERE p.id=$3::uuid RETURNING version`, id, in.Name, in.ProcedureID, in.Expression, in.Timezone, in.MissedPolicy, in.Enabled, times[0], u.ID).Scan(&version)
+		err = tx.QueryRow(r.Context(), `INSERT INTO schedules(id,name,procedure_id,flow_id,expression,timezone,missed_policy,enabled,next_run,owner_id,workspace_id)
+ SELECT $1::uuid,$2::text,$3::uuid,$11::uuid,$4::text,$5::text,$6::text,$7::boolean,$8::timestamptz,$9::uuid,t.workspace_id FROM `+target+` t WHERE t.id=$10::uuid RETURNING version`, id, in.Name, procedureID, in.Expression, in.Timezone, in.MissedPolicy, in.Enabled, times[0], u.ID, targetID, flowID).Scan(&version)
 	} else {
 		// A saved edit explicitly resets the cursor and ownership. Accepted jobs survive edits.
 		// A Schedule lives in its Procedure's workspace, keeping its folder there.
-		err = tx.QueryRow(r.Context(), `UPDATE schedules s SET name=$2,procedure_id=$3::uuid,expression=$4,timezone=$5,missed_policy=$6,enabled=$7,next_run=$8,owner_id=$9,version=s.version+1,updated_at=now(),
- workspace_id=p.workspace_id,folder_id=CASE WHEN s.workspace_id=p.workspace_id THEN s.folder_id END FROM procedures p WHERE p.id=$3::uuid AND s.id=$1 AND s.version=$10 RETURNING s.version`, id, in.Name, in.ProcedureID, in.Expression, in.Timezone, in.MissedPolicy, in.Enabled, times[0], u.ID, in.Version).Scan(&version)
+		err = tx.QueryRow(r.Context(), `UPDATE schedules s SET name=$2,procedure_id=$3::uuid,flow_id=$12::uuid,expression=$4,timezone=$5,missed_policy=$6,enabled=$7,next_run=$8,owner_id=$9,version=s.version+1,updated_at=now(),
+ workspace_id=t.workspace_id,folder_id=CASE WHEN s.workspace_id=t.workspace_id THEN s.folder_id END FROM `+target+` t WHERE t.id=$11::uuid AND s.id=$1 AND s.version=$10 RETURNING s.version`, id, in.Name, procedureID, in.Expression, in.Timezone, in.MissedPolicy, in.Enabled, times[0], u.ID, in.Version, targetID, flowID).Scan(&version)
 	}
 	if err != nil {
-		platform.Error(w, 409, "Could not save schedule. Reload stale edits, choose a unique name and an existing procedure.")
+		platform.Error(w, 409, "Could not save schedule. Reload stale edits, choose a unique name and an existing Procedure or Flow.")
 		return
 	}
 	if _, err = tx.Exec(r.Context(), `INSERT INTO audit(actor,action,resource,outcome) VALUES($1,'schedule.save',$2,'success')`, u.Username, id); err != nil {

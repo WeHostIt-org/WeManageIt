@@ -216,6 +216,12 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		return errors.New("Invalid Action payload")
 	}
 	p.Job = jobs.Current(ctx)
+	if p.TimeoutSeconds > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(p.TimeoutSeconds)*time.Second)
+		defer cancel()
+		fmt.Fprintf(out, "Step timeout: %d seconds.\n", p.TimeoutSeconds)
+	}
 	if p.UserID == "" {
 		// Procedure steps run as the Procedure's actor.
 		_ = m.DB.QueryRow(ctx, `SELECT actor_id::text FROM jobs WHERE id::text=$1`, p.Job).Scan(&p.UserID)

@@ -1,12 +1,12 @@
 # Scheduled automation
 
-Administrators can schedule saved Procedures from **Schedules**. This implements WMI-0170, WMI-0172 and WMI-0174. Scripting Actions, built-in image update checks and automated backups remain separate work (WMI-0171 and WMI-0173).
+Administrators can schedule saved Procedures and [Flows](FLOWS.md) from **Schedules**. This implements WMI-0170, WMI-0172 and WMI-0174. Scripting Actions, built-in image update checks and automated backups remain separate work (WMI-0171 and WMI-0173).
 
-A Schedule lives in its Procedure's [automation workspace](WORKSPACES.md); **Schedules** offers the selected workspace's Procedures. Deleting a Schedule moves it to the trash; a restored Schedule comes back disabled.
+A Schedule lives in its Procedure's or Flow's [automation workspace](WORKSPACES.md); **Schedules** offers the selected workspace's Procedures and Flows. A Flow runs with its inputs' defaults, so a Flow with required inputs that have no default fails to start, and the occurrence is recorded as failed. Deleting a Schedule moves it to the trash; a restored Schedule comes back disabled.
 
 ## Configuration
 
-Choose a procedure, a five-field cron expression, an IANA timezone and a missed-run policy. The editor previews five upcoming occurrences with timezone offsets. Expressions support lists, ranges, steps and named months/weekdays using [robfig/cron](https://pkg.go.dev/github.com/robfig/cron/v3); seconds, descriptors such as `@daily`, embedded timezone prefixes and the machine-dependent `Local` timezone are rejected. `0 2 * * *` runs daily at 02:00 in the selected timezone. When both day-of-month and day-of-week are restricted, either matching field can trigger a run.
+Choose a Procedure or Flow, a five-field cron expression, an IANA timezone and a missed-run policy. The editor previews five upcoming occurrences with timezone offsets. Expressions support lists, ranges, steps and named months/weekdays using [robfig/cron](https://pkg.go.dev/github.com/robfig/cron/v3); seconds, descriptors such as `@daily`, embedded timezone prefixes and the machine-dependent `Local` timezone are rejected. `0 2 * * *` runs daily at 02:00 in the selected timezone. When both day-of-month and day-of-week are restricted, either matching field can trigger a run.
 
 Timezone data is embedded in the server binary. Nonexistent local times during a spring DST transition are skipped. A repeated local time during the autumn transition can trigger twice, at different UTC instants. These are distinct occurrences, subject to the overlap policy.
 
@@ -17,7 +17,7 @@ The last administrator to save or enable a schedule becomes its execution owner.
 - The scheduler checks persisted cursors every five seconds, up to 100 due schedules per poll. Each poll has a 30-second bound. This is not a real-time scheduling guarantee.
 - **Skip missed runs** accepts occurrences less than one minute late. Older occurrences are recorded as skipped and the cursor advances to the next future time.
 - **Run once to catch up** submits one run covering the missed interval, then advances to the next future time. It never replays every missed occurrence. History records the oldest unconsumed due time for the consolidated interval.
-- **Skip overlaps** is fixed for this first version. A pending or running job for the same Procedure prevents submission, even if it came from another schedule, a manual run or a webhook. The skipped occurrence is recorded and is not retried. Child resource conflicts retain the existing Procedures behavior.
+- **Skip overlaps** is fixed for this first version. A pending or running job for the same Procedure or Flow prevents submission, even if it came from another schedule, a manual run or a webhook. The skipped occurrence is recorded and is not retried. Child resource conflicts retain the existing Procedures behavior.
 - Pausing the Jobs queue also pauses scheduled submission without advancing schedule cursors. Resuming applies each missed-run policy. Disabling a schedule prevents future submissions. Saving any edit or re-enabling it resets its cursor from the save time; it does not catch up the disabled interval.
 - Each occurrence resolves the current Procedure definition, expands its targets and captures encrypted input snapshots through the existing Procedures/Jobs system. An edit during preparation is retried with a fresh snapshot; a Procedure edit after enqueue but before execution fails that queued run under existing stale-version rules.
 - A database transaction records the job, occurrence, audit event and next cursor together. Row locking and unique occurrence constraints prevent duplicate submissions by concurrent pollers. A database failure rolls back all of these, allowing a later poll to retry. This guarantees atomic submission, not exactly-once external side effects.

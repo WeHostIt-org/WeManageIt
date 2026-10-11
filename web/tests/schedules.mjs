@@ -94,7 +94,7 @@ try {
   });
   await openAutomation("Schedules");
   await expect(
-    page.getByText("Create a procedure first", { exact: true }),
+    page.getByText("Create a Procedure or Flow first", { exact: true }),
   ).toBeVisible();
   const procedure = await api("/procedures", "POST", {
     name: "Nightly image refresh",

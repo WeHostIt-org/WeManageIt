@@ -27,6 +27,7 @@ import {
   Gauge,
   Zap,
   PackageOpen,
+  Waypoints,
   SquareTerminal,
   Package,
   Disc3,
@@ -95,6 +96,7 @@ import Executions from "./modules/jobs/Executions";
 import Procedures from "./modules/procedures/Procedures";
 import Actions from "./modules/actions/Actions";
 import DependencySettings from "./modules/actions/DependencySettings";
+import Flows from "./modules/flows/Flows";
 import Schedules from "./modules/schedules/Schedules";
 import APIExplorer from "./modules/api/APIExplorer";
 import Webhooks from "./modules/webhooks/Webhooks";
@@ -189,6 +191,7 @@ export default function App() {
         "GitOps automation",
         "Procedures",
         "Actions",
+        "Flows",
         "Dependencies",
         "Terminals",
         "Schedules",
@@ -353,6 +356,7 @@ export default function App() {
     sync: "Resource syncs",
     automation: "GitOps automation",
     procedure: "Procedures",
+    flow: "Flows",
     action: "Actions",
     schedule: "Schedules",
     registry: "Registries",
@@ -452,6 +456,7 @@ export default function App() {
           ["GitOps automation", Repeat] as [Page, typeof Server],
           ["Procedures", Workflow] as [Page, typeof Server],
           ["Actions", Zap] as [Page, typeof Server],
+          ["Flows", Waypoints] as [Page, typeof Server],
           ["Dependencies", PackageOpen] as [Page, typeof Server],
           ["Terminals", SquareTerminal] as [Page, typeof Server],
           ["Schedules", CalendarClock] as [Page, typeof Server],
@@ -893,6 +898,9 @@ export default function App() {
               initial={openAction}
               servers={docker}
             />
+          )}
+          {page === "Flows" && admin && (
+            <Flows workspace={workspaceId || undefined} servers={docker} />
           )}
           {page === "Dependencies" && admin && (
             <DependencySettings workspace={workspaceId || undefined} />

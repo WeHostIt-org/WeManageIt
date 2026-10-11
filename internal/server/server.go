@@ -25,6 +25,7 @@ import (
 	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/flows"
 	gitmodule "wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/gitops"
 	"wemanageit/internal/modules/hosts"
@@ -67,6 +68,7 @@ type App struct {
 	Policies   *backuppolicies.Module
 	Vulns      *vulnerabilities.Module
 	Workspaces *workspaces.Module
+	Flows      *flows.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -350,6 +352,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	vulnModule.Notify = func(ctx context.Context, key, title, message string) error {
 		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.VulnerabilityReport, Level: "info", Title: title, Message: message})
 	}
+	// Flows start after Actions, which run their steps; webhooks reach them
+	// through this variable.
+	var flowModule *flows.Module
 	hooks, err := webhooks.New(migrationCtx, db, vault, queue, gitModule, func(ctx context.Context, t webhooks.Trigger, commit string, actor platform.User) (jobs.Prepared, []webhooks.Guard, error) {
 		switch t.Action {
 		case "git.sync", "git.deploy", "stack.refresh":
@@ -365,6 +370,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		case "procedure.run":
 			p, v, e := procedureModule.PrepareSchedule(ctx, t.TargetID)
 			return p, []webhooks.Guard{{Table: "procedures", ID: t.TargetID, Version: v}}, e
+		case "flow.run":
+			p, v, e := flowModule.PrepareSchedule(ctx, t.TargetID)
+			return p, []webhooks.Guard{{Table: "flows", ID: t.TargetID, Version: v}}, e
 		default:
 			p, v, e := syncModule.PrepareWebhook(ctx, t.TargetID, t.RepositoryID, t.Action, commit, t.PlanDigest, actor)
 			return p, []webhooks.Guard{{Table: "gitops_syncs", ID: t.TargetID, Version: v, Digest: t.PlanDigest}}, e
@@ -391,6 +399,11 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	actionModule.Pull = containerModule.Pull
 	actionModule.CodebaseDir = filepath.Join(dataDir, "actions", "codebases")
 	actionModule.Register(private)
+	if flowModule, err = flows.New(migrationCtx, db, vault, queue, actionModule); err != nil {
+		return nil, err
+	}
+	flowModule.Register(private)
+	scheduleModule.PrepareFlow = flowModule.PrepareSchedule
 	a.RunTokens = actionModule.VerifyToken
 	resourceModule, err := resources.New(migrationCtx, db)
 	if err != nil {
@@ -412,7 +425,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	// Procedures run Actions as steps.
 	procedureModule.PrepareAction = actionModule.PrepareRun
 	actionModule.Deleted = workspaceModule.Deleted
-	actionModule.Trash, procedureModule.Trash, scheduleModule.Trash = workspaces.Trash, workspaces.Trash, workspaces.Trash
+	actionModule.Trash, procedureModule.Trash, scheduleModule.Trash, flowModule.Trash = workspaces.Trash, workspaces.Trash, workspaces.Trash, workspaces.Trash
 	importModule, err := imports.New(migrationCtx, db, vault, queue)
 	if err != nil {
 		return nil, err
@@ -474,7 +487,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Workspaces: workspaceModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Workspaces: workspaceModule, Flows: flowModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

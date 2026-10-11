@@ -147,6 +147,11 @@ func (m *Module) validate(ctx context.Context, t Trigger) error {
 		if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM procedures WHERE id=$1)`, t.TargetID).Scan(&exists) != nil || !exists {
 			return errors.New("Choose an existing Procedure")
 		}
+	case "flow.run":
+		var exists bool
+		if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM flows WHERE id::text=$1)`, t.TargetID).Scan(&exists) != nil || !exists {
+			return errors.New("Choose an existing Flow")
+		}
 	case "build.run":
 		if m.BuildTarget == nil || !m.BuildTarget(ctx, t.TargetID, r.ID) {
 			return errors.New("Choose a build of this repository")

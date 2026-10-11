@@ -18,6 +18,7 @@ import (
 	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/flows"
 	gitmodule "wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/gitops"
 	"wemanageit/internal/modules/hosts"
@@ -73,6 +74,10 @@ func typeSchema(t reflect.Type) schema {
 		return schema{"type": "string", "format": "date-time"}
 	}
 	// An Action's inputs are themselves a JSON Schema, which nests.
+	// Flow steps nest too.
+	if t == reflect.TypeOf(flows.Step{}) {
+		return schema{"type": "object", "additionalProperties": true, "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall or identity, with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime and x-wmi-settings), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error."}
+	}
 	if t == reflect.TypeOf(actions.Schema{}) {
 		return schema{"type": "object", "additionalProperties": true, "description": "A JSON Schema of the inputs: type, title, description, default, enum, format, minimum, maximum, minLength, maxLength, pattern, properties, required, items, and x-wmi-order, x-wmi-resource, x-wmi-inferred and x-wmi-main."}
 	}
@@ -326,8 +331,22 @@ var catalog = []route{
 	{"POST", "/api/procedures/{id}/run", "Queue a Procedure", "Version", "Job", "admin", 202, "Current version required. Resolves immutable target snapshots at submission."},
 	{"POST", "/api/procedures/{id}/webhook-secret", "Rotate a Procedure webhook secret", "", "Secret", "admin", 200, "Returned once."},
 	{"GET", "/api/procedures/runs/{id}/children", "Read Procedure child executions", "", "Job[]", "admin", 200, "id is the parent job ID."},
+	{"GET", "/api/flows", "List Flows", "", "Flow[]", "admin", 200, "workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run."},
+	{"POST", "/api/flows", "Create a Flow", "FlowInput", "Flow", "admin", 200, "definition is an OpenFlow document. Saving checks it and resolves its Actions, subflows and inline scripts' runtime settings; 400 lists every problem. workspaceId places it; names are unique per workspace."},
+	{"GET", "/api/flows/languages", "List Flow step languages", "", "FlowLanguage[]", "admin", 200, "OpenFlow languages and the Action runtimes they run on."},
+	{"POST", "/api/flows/check", "Check a Flow definition", "FlowCheck", "FlowProblems", "admin", 200, "Problems that would stop it saving or running; empty when there are none."},
+	{"POST", "/api/flows/test", "Test a Flow definition", "FlowTest", "Job", "admin", 202, "Runs a definition without saving it, as a test run: mocked steps return their pinned results. flowId names the saved Flow it belongs to, if any."},
+	{"POST", "/api/flows/openflow", "Read an OpenFlow document", "FlowText", "FlowParsed", "admin", 200, "Parses OpenFlow JSON or YAML for importing, with the problems found."},
+	{"GET", "/api/flows/{id}", "Read a Flow", "", "Flow", "admin", 200, "With its definition; inline scripts are encrypted at rest."},
+	{"PUT", "/api/flows/{id}", "Update a Flow", "FlowInput", "Flow", "admin", 200, "Current version required."},
+	{"DELETE", "/api/flows/{id}", "Delete a Flow", "Version", "OK", "admin", 200, "Current version required. Moves it to its workspace's trash; 409 while Schedules run it."},
+	{"GET", "/api/flows/{id}/openflow", "Export a Flow", "", "OpenFlow", "admin", 200, "The OpenFlow document; ?format=yaml returns YAML."},
+	{"POST", "/api/flows/{id}/run", "Run a Flow", "FlowRunInput", "Job", "admin", 202, "Current version required. input is checked against the Flow's schema (400 lists what is wrong). Script and Action steps run as child executions; one run per Flow at a time."},
+	{"POST", "/api/flows/{id}/call", "Run a Flow and wait for its result", "FlowCall", "FlowCallResult", "admin", 200, "Waits up to timeoutSeconds (default 60, at most 300): 200 with the result when the run finished, or with the early result (early true) when its early-return step finished; 202 with the job otherwise."},
+	{"GET", "/api/flows/{id}/runs", "List Flow runs", "", "FlowRunInfo[]", "admin", 200, "Latest 50 runs and test runs."},
+	{"GET", "/api/flow-runs/{job}", "Read a Flow run", "", "FlowRun", "admin", 200, "Its steps (loop iterations as id[n]/step, subflow steps as sub>step) with states, attempts, child executions and results, the result and early result, and the definition it ran."},
 	{"GET", "/api/schedules", "List schedules", "", "Schedule[]", "admin", 200, "workspace filters by workspace ID."},
-	{"POST", "/api/schedules", "Create a schedule", "ScheduleInput", "IDVersion", "admin", 200, "Five-field cron; IANA timezone; missedPolicy skip or once. A schedule lives in its Procedure's workspace; names are unique per workspace."},
+	{"POST", "/api/schedules", "Create a schedule", "ScheduleInput", "IDVersion", "admin", 200, "Five-field cron; IANA timezone; missedPolicy skip or once. Give procedureId or flowId. A schedule lives in its Procedure's or Flow's workspace; names are unique per workspace."},
 	{"PUT", "/api/schedules/{id}", "Update a schedule", "ScheduleInput", "IDVersion", "admin", 200, "Current version required. Saving resets the next-run cursor."},
 	{"DELETE", "/api/schedules/{id}", "Delete a schedule", "Version", "OK", "admin", 200, "Current version required. Moves it to its workspace's trash."},
 	{"GET", "/api/workspaces", "List workspaces", "", "Workspace[]", "user", 200, "Administrators see every workspace (role owner); others see the workspaces they are members of, with their role."},
@@ -349,7 +368,7 @@ var catalog = []route{
 	{"PUT", "/api/workspaces/{id}/folders/{folder}", "Update a folder", "WorkspaceFolderInput", "WorkspaceFolder", "user", 200, "Workspace administrators, administrators and the folder's owners. Current version required."},
 	{"DELETE", "/api/workspaces/{id}/folders/{folder}", "Delete a folder", "Version", "OK", "user", 200, "Workspace administrators, administrators and the folder's owners; only empty folders."},
 	{"GET", "/api/workspaces/{id}/items", "List workspace items", "", "WorkspaceItem[]", "user", 200, "Members and administrators. Actions, Procedures and Schedules with folder, tags, modification time and last run. Filters: kind, folder (an ID or none), tag, q (names and descriptions)."},
-	{"GET", "/api/workspaces/{id}/items/{kind}/{item}", "Read a workspace item", "", "WorkspaceItemDetail", "user", 200, "Members and administrators: the definition (an Action's script and default arguments, a Procedure's stages, a Schedule's timing) and its latest 20 runs. Webhook secrets are never included."},
+	{"GET", "/api/workspaces/{id}/items/{kind}/{item}", "Read a workspace item", "", "WorkspaceItemDetail", "user", 200, "Members and administrators: the definition (an Action's script and default arguments, a Flow's OpenFlow document, a Procedure's stages, a Schedule's timing) and its latest 20 runs. Webhook secrets are never included."},
 	{"PUT", "/api/workspaces/{id}/items/{kind}/{item}/folder", "Put an item in a folder", "WorkspaceFolderAssignment", "OK", "user", 200, "Workspace administrators and administrators. folderId null takes it out of its folder."},
 	{"POST", "/api/workspaces/{id}/items/{kind}/{item}/move", "Move an item to another workspace", "WorkspaceMove", "WorkspaceMoveResult", "admin", 200, "Leaves its folder behind. A Procedure takes its Schedules along; a Schedule moves with its Procedure (409). 409 when a name is taken in the destination."},
 	{"GET", "/api/workspaces/{id}/runs/{job}", "Read a workspace run", "", "Job", "user", 200, "Members and administrators: an execution of one of the workspace's Actions or Procedures, with its output."},
@@ -648,7 +667,11 @@ func schemas() schema {
 		"DockerVolume": typed(containers.Volume{}), "VolumeInput": required(typed(containers.VolumeInput{}), "name"), "VolumePruneInput": fields("all:bool"), "VolumePrune": fields("removed:strings spaceReclaimed:int"), "VolumeAttachment": required(typed(containers.VolumeAttachment{}), "container", "target"),
 		"ImageBuild": typed(builds.Build{}), "ImageBuildInput": required(fields("name environmentId source repositoryId branch commit context dockerfile dockerfileContent builder args:object secrets:object labels:object flags:strings preBuild image tags:strings push:bool version:int"), "name", "environmentId", "source", "image"),
 		"Checkout": typed(checkouts.Checkout{}), "CheckoutInput": required(fields("name repositoryId environmentId onClone onPull command env:object version:int"), "name", "repositoryId", "environmentId"), "CheckoutRun": fields("command"),
-		"Procedure": typed(procedures.Procedure{}), "ProcedureTarget": typed(procedures.Target{}), "Schedule": typed(schedules.Schedule{}), "ScheduleInput": required(fields("name procedureId expression timezone missedPolicy enabled:bool version:int"), "name", "procedureId", "expression", "timezone", "missedPolicy"), "SchedulePreview": required(fields("expression timezone"), "expression", "timezone"), "Occurrence": typed(schedules.Occurrence{}),
+		"Procedure": typed(procedures.Procedure{}), "ProcedureTarget": typed(procedures.Target{}), "Schedule": typed(schedules.Schedule{}), "ScheduleInput": required(fields("name procedureId flowId expression timezone missedPolicy enabled:bool version:int"), "name", "expression", "timezone", "missedPolicy"),
+		"Flow": typed(flows.Flow{}), "FlowInput": required(typed(flows.Input{}), "name", "definition"), "OpenFlow": typed(flows.OpenFlow{}), "FlowLanguage": typed(flows.Language{}),
+		"FlowCheck": required(typed(flows.CheckInput{}), "definition"), "FlowProblems": typed(flows.CheckResult{}), "FlowTest": required(typed(flows.TestInput{}), "definition"),
+		"FlowText": required(fields("text"), "text"), "FlowParsed": typed(flows.Parsed{}), "FlowRunInput": required(typed(flows.RunInput{}), "version"),
+		"FlowCall": typed(flows.CallInput{}), "FlowCallResult": typed(flows.CallResult{}), "FlowRunInfo": typed(flows.RunInfo{}), "FlowRun": typed(flows.Run{}), "SchedulePreview": required(fields("expression timezone"), "expression", "timezone"), "Occurrence": typed(schedules.Occurrence{}),
 		"Webhook": typed(webhooks.Trigger{}), "WebhookInput": required(fields("name repositoryId action targetId planDigest enabled:bool version:int"), "name", "repositoryId", "action"), "WebhookSecret": fields("secret path version:int"), "Delivery": typed(webhooks.Delivery{}), "DeliveryPage": fields("items:object nextCursor:int"),
 		"GitOpsAutomation": typed(automation.Automation{}), "GitOpsAutomationInput": required(typed(automation.Input{}), "enabled", "version"),
 		"ResourceSync": typed(gitops.Sync{}), "ResourceSyncInput": required(fields("name repositoryId path prune:bool version:int"), "name", "repositoryId"), "ResourcePlan": typed(gitops.Plan{}), "PlanApproval": required(fields("digest"), "digest"), "ResourceExport": fields("toml"),

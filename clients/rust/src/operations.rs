@@ -1623,6 +1623,150 @@ impl Client {
         self.call("GET", &crate::path("/api/procedures/runs/{id}/children", &[("id", id)]), query, None).await
     }
 
+    /// List Flows.
+    ///
+    /// workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run.
+    ///
+    /// `GET /api/flows` · requires administrator.
+    pub async fn list_flows(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/flows", query, None).await
+    }
+
+    /// Create a Flow.
+    ///
+    /// definition is an OpenFlow document. Saving checks it and resolves its Actions, subflows and inline scripts' runtime settings; 400 lists every problem. workspaceId places it; names are unique per workspace.
+    ///
+    /// `POST /api/flows` · requires administrator.
+    ///
+    /// Body schema: `FlowInput` in the OpenAPI contract.
+    pub async fn create_flow<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/flows", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Flow step languages.
+    ///
+    /// OpenFlow languages and the Action runtimes they run on.
+    ///
+    /// `GET /api/flows/languages` · requires administrator.
+    pub async fn list_flow_step_languages(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/flows/languages", query, None).await
+    }
+
+    /// Check a Flow definition.
+    ///
+    /// Problems that would stop it saving or running; empty when there are none.
+    ///
+    /// `POST /api/flows/check` · requires administrator.
+    ///
+    /// Body schema: `FlowCheck` in the OpenAPI contract.
+    pub async fn check_flow_definition<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/flows/check", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Test a Flow definition.
+    ///
+    /// Runs a definition without saving it, as a test run: mocked steps return their pinned results. flowId names the saved Flow it belongs to, if any.
+    ///
+    /// `POST /api/flows/test` · requires administrator.
+    ///
+    /// Body schema: `FlowTest` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn test_flow_definition<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/flows/test", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an OpenFlow document.
+    ///
+    /// Parses OpenFlow JSON or YAML for importing, with the problems found.
+    ///
+    /// `POST /api/flows/openflow` · requires administrator.
+    ///
+    /// Body schema: `FlowText` in the OpenAPI contract.
+    pub async fn read_open_flow_document<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/flows/openflow", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Flow.
+    ///
+    /// With its definition; inline scripts are encrypted at rest.
+    ///
+    /// `GET /api/flows/{id}` · requires administrator.
+    pub async fn read_flow(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flows/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update a Flow.
+    ///
+    /// Current version required.
+    ///
+    /// `PUT /api/flows/{id}` · requires administrator.
+    ///
+    /// Body schema: `FlowInput` in the OpenAPI contract.
+    pub async fn update_flow<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/flows/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a Flow.
+    ///
+    /// Current version required. Moves it to its workspace's trash; 409 while Schedules run it.
+    ///
+    /// `DELETE /api/flows/{id}` · requires administrator.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    pub async fn delete_flow<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/flows/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Export a Flow.
+    ///
+    /// The OpenFlow document; ?format=yaml returns YAML.
+    ///
+    /// `GET /api/flows/{id}/openflow` · requires administrator.
+    pub async fn export_flow(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flows/{id}/openflow", &[("id", id)]), query, None).await
+    }
+
+    /// Run a Flow.
+    ///
+    /// Current version required. input is checked against the Flow's schema (400 lists what is wrong). Script and Action steps run as child executions; one run per Flow at a time.
+    ///
+    /// `POST /api/flows/{id}/run` · requires administrator.
+    ///
+    /// Body schema: `FlowRunInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_flow<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flows/{id}/run", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Run a Flow and wait for its result.
+    ///
+    /// Waits up to timeoutSeconds (default 60, at most 300): 200 with the result when the run finished, or with the early result (early true) when its early-return step finished; 202 with the job otherwise.
+    ///
+    /// `POST /api/flows/{id}/call` · requires administrator.
+    ///
+    /// Body schema: `FlowCall` in the OpenAPI contract.
+    pub async fn run_flow_and_wait_for_its_result<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flows/{id}/call", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Flow runs.
+    ///
+    /// Latest 50 runs and test runs.
+    ///
+    /// `GET /api/flows/{id}/runs` · requires administrator.
+    pub async fn list_flow_runs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flows/{id}/runs", &[("id", id)]), query, None).await
+    }
+
+    /// Read a Flow run.
+    ///
+    /// Its steps (loop iterations as id[n]/step, subflow steps as sub>step) with states, attempts, child executions and results, the result and early result, and the definition it ran.
+    ///
+    /// `GET /api/flow-runs/{job}` · requires administrator.
+    pub async fn read_flow_run(&self, job: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/flow-runs/{job}", &[("job", job)]), query, None).await
+    }
+
     /// List schedules.
     ///
     /// workspace filters by workspace ID.
@@ -1634,7 +1778,7 @@ impl Client {
 
     /// Create a schedule.
     ///
-    /// Five-field cron; IANA timezone; missedPolicy skip or once. A schedule lives in its Procedure's workspace; names are unique per workspace.
+    /// Five-field cron; IANA timezone; missedPolicy skip or once. Give procedureId or flowId. A schedule lives in its Procedure's or Flow's workspace; names are unique per workspace.
     ///
     /// `POST /api/schedules` · requires administrator.
     ///
@@ -1852,7 +1996,7 @@ impl Client {
 
     /// Read a workspace item.
     ///
-    /// Members and administrators: the definition (an Action's script and default arguments, a Procedure's stages, a Schedule's timing) and its latest 20 runs. Webhook secrets are never included.
+    /// Members and administrators: the definition (an Action's script and default arguments, a Flow's OpenFlow document, a Procedure's stages, a Schedule's timing) and its latest 20 runs. Webhook secrets are never included.
     ///
     /// `GET /api/workspaces/{id}/items/{kind}/{item}` · requires any role.
     pub async fn read_workspace_item(&self, id: &str, kind: &str, item: &str, query: &[(&str, &str)]) -> Result<Value> {

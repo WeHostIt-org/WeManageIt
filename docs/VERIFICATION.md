@@ -748,3 +748,43 @@ Not verified here: real Docker engines and agents (logs, exec and run options on
   - S3 on AWS or other providers
 
   These are tracked as DEP-LIVE.
+
+## Visual workflow orchestration — 2026-10-10
+
+- Complete Go suite (real Deno, Trivy, restic, PostgreSQL and the interpreters), `go vet`, gofmt, and Linux amd64 and arm64 builds.
+  - The schedules test caught a failed occurrence that showed the preparation error's text; that was reverted.
+  - `TestRealGitHTTPSFetch` timed out reaching GitHub once and passed when rerun.
+- `internal/modules/flows`:
+  - expressions in goja: values, objects, template strings, errors and a runaway loop interrupted after a second
+  - definition checks naming every problem
+  - failure messages taken from a step's output
+- `internal/server` `TestFlows`, with real Deno steps through the server:
+  - inputs checked against the schema, an inline script, an Action step, and a parallel for loop with item and index
+  - a conditional branch falling to its default, parallel branches, and a while loop ended by a stop condition
+  - three attempts of a failing step with continue on error, and a one-second timeout
+  - a cached result reused by the next run, a skipped step and a one-second sleep
+  - a subflow, and early return through the call endpoint while the rest finished
+  - a failure handler that receives the script's own error, and a top-level stop that marks the run skipped
+  - mocks applied to test runs and ignored by saved runs
+  - duplicate IDs, bad expressions, missing Actions and a flow that runs itself, all refused
+  - YAML export and import
+  - the workspace catalog, item detail, a run's steps for members, and a step's own execution
+  - a Schedule that runs a Flow and blocks deleting it, and the trash and restore
+- Browser:
+  - `flows.mjs` (real Deno), building the flow through the UI:
+    - insert points, a script typed into Monaco with its input inferred, an Action step and a loop
+    - expression inputs
+    - grouping and collapsing, duplicating, deleting and moving steps, and a Markdown note
+    - saving, then a test run and a saved run with step states, loop counts and step results
+    - OpenFlow YAML import with a branch and a subflow, and expanding the subflow
+    - the workspace inspector's graph, the Schedules target list and the phone layout
+  - `action-dependencies`, `actions`, `action-authoring`, `action-runtimes`, `automation-workspaces`, `procedures`, `schedules` (its expected wording updated), `openapi` (332 operations), `workspaces.cjs` and `reading.cjs`
+  - Screenshots of the editor and a run reviewed. This led to notes that no longer cover steps on narrow canvases, export buttons, a runs list that follows the watched run, and an editor that fits phone width.
+- OpenAPI and the clients regenerated; the contract, client freshness and Deno declaration tests, the TypeScript client tests, prettier and the theme check pass.
+- Not verified here:
+  - container-runtime steps on real Docker engines and agents (Docker Desktop is still unavailable on this machine)
+  - long runs near the execution timeout and across a Core restart
+  - large parallel loops under load
+  - documents exported from Windmill itself
+
+  These are tracked as FLOW-LIVE.

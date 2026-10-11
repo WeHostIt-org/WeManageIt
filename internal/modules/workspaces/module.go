@@ -24,7 +24,7 @@ const DefaultID = "00000000-0000-4000-8000-000000000001"
 
 // Kinds are the item kinds a workspace holds, in display order. New kinds
 // (scripts, flows, apps) join here; tags and search follow automatically.
-var Kinds = []string{"action", "procedure", "schedule"}
+var Kinds = []string{"action", "flow", "procedure", "schedule"}
 
 type kindInfo struct {
 	table string
@@ -34,6 +34,7 @@ type kindInfo struct {
 
 var kinds = map[string]kindInfo{
 	"action":    {"actions", "action:"},
+	"flow":      {"flows", "flow:"},
 	"procedure": {"procedures", "procedure:"},
 	"schedule":  {"schedules", ""},
 }
@@ -73,8 +74,16 @@ CREATE INDEX procedures_folder ON procedures(folder_id) WHERE folder_id IS NOT N
 CREATE INDEX schedules_folder ON schedules(folder_id) WHERE folder_id IS NOT NULL;
 INSERT INTO module_migrations VALUES('workspaces',1);`
 
-// Module serves workspaces. It must start after the actions, procedures
-// and schedules modules: they add workspace and folder columns, and this
+// schemaFlows adds Flows (version 2): their constraints, and Schedules
+// that run them.
+const schemaFlows = `
+ALTER TABLE flows ADD CONSTRAINT flows_workspace FOREIGN KEY(workspace_id) REFERENCES workspaces(id),
+ ADD CONSTRAINT flows_folder FOREIGN KEY(folder_id) REFERENCES workspace_folders(id) ON DELETE SET NULL;
+ALTER TABLE schedules ADD CONSTRAINT schedules_flow FOREIGN KEY(flow_id) REFERENCES flows(id);
+INSERT INTO module_migrations VALUES('workspaces',2);`
+
+// Module serves workspaces. It must start after the actions, flows,
+// procedures and schedules modules: they add workspace and folder columns, and this
 // module adds their constraints.
 type Module struct {
 	DB    *pgxpool.Pool
@@ -101,6 +110,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	}
 	if !exists {
 		if _, err = tx.Exec(ctx, schema); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='workspaces' AND version=2)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaFlows); err != nil {
 			return nil, err
 		}
 	}

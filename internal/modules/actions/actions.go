@@ -159,6 +159,9 @@ type payload struct {
 	Manifest *Manifest         `json:"manifest,omitempty"`
 	LockKey  string            `json:"lockKey,omitempty"`
 	Codebase string            `json:"codebase,omitempty"`
+	// TimeoutSeconds stops the run sooner than the execution timeout (Flow
+	// steps).
+	TimeoutSeconds int `json:"timeoutSeconds,omitempty"`
 	// Job is set when the run starts.
 	Job string `json:"-"`
 }

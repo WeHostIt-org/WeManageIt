@@ -38,7 +38,7 @@ The worker holds a PostgreSQL session advisory lock for its lifetime and stops d
 
 Compose runs without shell interpolation, with private temporary files and a restricted environment. Cancellation targets the process group on Unix and the process tree on Windows; remote engine operations may continue after the local client exits. Image pulls stream bounded JSON events under the worker context. Always inspect the managed resource after cancellation, interruption, or timeout before retrying.
 
-History has no automatic pruning yet. Scheduling, action scripts and build orchestration remain separate future modules. Procedures and outbound agents are implemented; see [Procedures](PROCEDURES.md) and [Agent setup](AGENT-SETUP.md).
+History has no automatic pruning yet. Scheduling, action scripts and build orchestration remain separate future modules. Procedures, Flows and outbound agents are implemented; Procedures and Flows each run up to four coordinating executions outside the worker limit, and their steps are child executions; see [Procedures](PROCEDURES.md) and [Agent setup](AGENT-SETUP.md).
 
 ## Verification
 
