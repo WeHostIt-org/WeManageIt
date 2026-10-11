@@ -4,6 +4,21 @@ Completed module checklists appear first. The remaining-features sections contai
 
 Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), [Host management](HOSTS.md), and [Monitoring](MONITORING.md). Git history retains the original comprehensive checklist.
 
+## Durable workflows as code — implementation complete
+
+Implemented on 2026-10-10. See [Durable workflows](ACTIONS.md#durable-workflows). An Action becomes a durable workflow when its TypeScript (Deno, Bun or Node.js) or Python script imports the workflow helpers. Workflows run tasks of their own script, other Actions and Flows, in turn or in parallel, record steps and sleep for up to 30 days. Each resume replays main from recorded results, and a replay that changes its calls fails. Replays and calls are ordinary executions; between them a run holds no worker. The Actions page lists workflow runs and shows each as a live diagram of its calls, with results, executions and cancellation. Live acceptance is tracked by WFC-LIVE.
+
+- [x] WMI-0747 — Author orchestration in TypeScript.
+- [x] WMI-0748 — Author orchestration in Python.
+- [x] WMI-0749 — Use checkpoint/replay orchestration for durable execution.
+- [x] WMI-0750 — Call scripts and workflows from code-defined orchestration.
+- [x] WMI-0751 — Compose parallel work from code.
+- [x] WMI-0752 — Inspect code-defined workflow execution through Windmill runs.
+- [x] WMI-0753 — Generate a live workflow diagram from orchestration code.
+- [x] WMI-0754 — Suspend durable sleeps and waits without occupying a worker.
+
+Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/workflows_as_code).
+
 ## Visual workflow orchestration — implementation complete
 
 Implemented on 2026-10-10. See [FLOWS.md](FLOWS.md). Flows are a new workspace item: graphs of steps in any Action runtime, Actions and subflows, with for and while loops, conditional and parallel branches, inputs from expressions over earlier results, retries, timeouts, caching, sleeps, mocks in test runs, early return, failure handlers and stop conditions. The editor inserts, groups, collapses, duplicates, moves and deletes steps, adds Markdown notes and expands subflows. Definitions use the OpenFlow format and export and import as JSON or YAML. Each run is one coordinating execution with its steps as child executions, and Schedules and webhooks can start Flows. Live acceptance is tracked by FLOW-LIVE.
@@ -657,6 +672,7 @@ Removing a completed implementation from the backlog does not mark live deployme
 - [ ] RT-LIVE — Run every Action runtime's default image on real local-socket, TLS and agent-managed Docker servers (including streamed output through agents, pulls from private registries and cancellation), browser automation against real sites, Ansible against real inventories, SQL against real MySQL, SQL Server, Oracle, BigQuery and Snowflake, and the input wrappers and results of every runtime inside its default image (including Bun, Nushell and browser automation), on local and agent-managed servers.
 - [ ] DEP-LIVE — Resolve and install every ecosystem's packages inside the runtimes' default images on real local-socket, TLS and agent-managed Docker servers (including Cargo, NuGet, CRAN and Ansible Galaxy), from private registries of each kind with real credentials, and distribute caches through AWS S3 and another S3-compatible service between servers.
 - [ ] FLOW-LIVE — Run Flows whose steps use container runtimes on real local-socket, TLS and agent-managed Docker servers; long runs near the execution timeout and across a Core restart; large parallel loops under the worker limit; and OpenFlow documents exported from Windmill.
+- [ ] WFC-LIVE — Run durable workflows in container runtimes on real local-socket, TLS and agent-managed Docker servers, and with Bun; sleeps of hours and days across Core restarts; and runs with hundreds of parallel tasks under the worker limit.
 - [ ] WH-LIVE — Verify live provider signatures/delivery retries through HTTPS, private repository access, agent-managed stack refresh and real Docker deployment.
 - [ ] API-LIVE — Verify HTTPS/WebSocket proxy upgrades, heartbeat/reconnect, a real external API-key client and live workload completion/cancellation.
 - [ ] RS-LIVE — Apply Resource Sync stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
@@ -976,19 +992,6 @@ These advance WMI-0001–0006 with a WeManageIt-native agent, not the upstream P
 Researched on 2026-10-08 from [Windmill](https://www.windmill.dev/), its [documentation](https://www.windmill.dev/docs) and [edition comparison](https://www.windmill.dev/pricing). Reconciled against WeManageIt's completed modules on 2026-10-08. Existing capabilities and duplicate scopes have been removed or narrowed to their unfinished extensions; retired IDs are recorded in FEATURE-RECONCILIATION.md.
 
 **Edition and maturity key:** `EE` identifies features documented for Enterprise (cloud availability can differ); `Self-hosted` identifies deployment-specific capabilities. Unmarked entries are not a promise of availability in every plan. Community quotas and commercial entitlements vary; consult the linked edition comparison. Alpha, beta and legacy labels reflect the current documentation. Categories cover documented product capabilities rather than every third-party integration, API method or configuration field.
-
-### Durable workflows as code
-
-- [ ] WMI-0747 — Author orchestration in TypeScript.
-- [ ] WMI-0748 — Author orchestration in Python.
-- [ ] WMI-0749 — Use checkpoint/replay orchestration for durable execution.
-- [ ] WMI-0750 — Call scripts and workflows from code-defined orchestration.
-- [ ] WMI-0751 — Compose parallel work from code.
-- [ ] WMI-0752 — Inspect code-defined workflow execution through Windmill runs.
-- [ ] WMI-0753 — Generate a live workflow diagram from orchestration code.
-- [ ] WMI-0754 — Suspend durable sleeps and waits without occupying a worker.
-
-Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/workflows_as_code).
 
 ### Approvals and human interaction
 
