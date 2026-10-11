@@ -4,6 +4,22 @@ Completed module checklists appear first. The remaining-features sections contai
 
 Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), [Host management](HOSTS.md), and [Monitoring](MONITORING.md). Git history retains the original comprehensive checklist.
 
+## Dependencies and shared code — implementation complete
+
+Implemented on 2026-10-10. See [ACTIONS.md](ACTIONS.md#dependencies). Actions install the packages their scripts import, read per ecosystem (pip, npm, Bun, Composer, Bundler, Go modules, Cargo, NuGet, PowerShell Gallery, CRAN, Ansible Galaxy and Deno's npm imports) or declared in a requirements block. Requirements resolve to the installer's own lockfile on deploy and install into per-server cache volumes, shared between servers through S3. Workspaces share dependency sets, scripts import other Actions as modules, and codebases deploy with Actions. Live acceptance is tracked by DEP-LIVE.
+
+- [x] WMI-0716 — Extend automatic dependency resolution beyond existing Deno/npm/jsr imports to the additional supported runtimes.
+- [x] WMI-0717 — Generate dependency lockfiles with pinned versions for reproducible deployed scripts.
+- [x] WMI-0719 — Add dependency caching for new worker runtimes; Core already caches Deno imports.
+- [x] WMI-0720 — Manage shared dependency definitions at workspace level.
+- [x] WMI-0721 — Import common logic from other workspace scripts.
+- [x] WMI-0722 — Generate metadata and lockfiles during local development.
+- [x] WMI-0723 — EE: install dependencies from private package registries.
+- [x] WMI-0724 — EE: distribute dependency caches through S3.
+- [x] WMI-0725 — EE: deploy bundled codebases.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/imports); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/workspace_dependencies); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/sharing_common_logic).
+
 ## Script editor, input forms and results — implementation complete
 
 Implemented on 2026-10-10. See [ACTIONS.md](ACTIONS.md#inputs-and-main-functions). Actions read their inputs from the script's `main` function, or from a PowerShell param block, Bash positional variables, a Nushell `def main` or SQL comments. The inputs become a JSON Schema that generates the run, test and Procedure forms, with customizations that survive signature changes. Each Action has one shared draft that can be tested, compared with any version and deployed with a message. Results are shown as tables, sandboxed HTML, Markdown, images, downloads and errors. Live acceptance in container images is tracked by RT-LIVE.
@@ -611,6 +627,7 @@ Removing a completed implementation from the backlog does not mark live deployme
 - [ ] HM-LIVE — Verify host details, filesystem browsing/downloads, PCI devices and disks on a real Linux agent with `-host-root /`, systemd `ProtectHome` behaviour, older-agent upgrade messaging and both disable switches.
 - [ ] ACT-LIVE — Verify Actions in the Docker image (Alpine Deno package), behind a TLS reverse proxy with ACTIONS_API_URL, with long-running scripts across Core restarts and cancellation of real workloads.
 - [ ] RT-LIVE — Run every Action runtime's default image on real local-socket, TLS and agent-managed Docker servers (including streamed output through agents, pulls from private registries and cancellation), browser automation against real sites, Ansible against real inventories, SQL against real MySQL, SQL Server, Oracle, BigQuery and Snowflake, and the input wrappers and results of every runtime inside its default image (including Bun, Nushell and browser automation), on local and agent-managed servers.
+- [ ] DEP-LIVE — Resolve and install every ecosystem's packages inside the runtimes' default images on real local-socket, TLS and agent-managed Docker servers (including Cargo, NuGet, CRAN and Ansible Galaxy), from private registries of each kind with real credentials, and distribute caches through AWS S3 and another S3-compatible service between servers.
 - [ ] WH-LIVE — Verify live provider signatures/delivery retries through HTTPS, private repository access, agent-managed stack refresh and real Docker deployment.
 - [ ] API-LIVE — Verify HTTPS/WebSocket proxy upgrades, heartbeat/reconnect, a real external API-key client and live workload completion/cancellation.
 - [ ] RS-LIVE — Apply Resource Sync stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
@@ -930,20 +947,6 @@ These advance WMI-0001–0006 with a WeManageIt-native agent, not the upstream P
 Researched on 2026-10-08 from [Windmill](https://www.windmill.dev/), its [documentation](https://www.windmill.dev/docs) and [edition comparison](https://www.windmill.dev/pricing). Reconciled against WeManageIt's completed modules on 2026-10-08. Existing capabilities and duplicate scopes have been removed or narrowed to their unfinished extensions; retired IDs are recorded in FEATURE-RECONCILIATION.md.
 
 **Edition and maturity key:** `EE` identifies features documented for Enterprise (cloud availability can differ); `Self-hosted` identifies deployment-specific capabilities. Unmarked entries are not a promise of availability in every plan. Community quotas and commercial entitlements vary; consult the linked edition comparison. Alpha, beta and legacy labels reflect the current documentation. Categories cover documented product capabilities rather than every third-party integration, API method or configuration field.
-
-### Dependencies and shared code
-
-- [ ] WMI-0716 — Extend automatic dependency resolution beyond existing Deno/npm/jsr imports to the additional supported runtimes.
-- [ ] WMI-0717 — Generate dependency lockfiles with pinned versions for reproducible deployed scripts.
-- [ ] WMI-0719 — Add dependency caching for new worker runtimes; Core already caches Deno imports.
-- [ ] WMI-0720 — Manage shared dependency definitions at workspace level.
-- [ ] WMI-0721 — Import common logic from other workspace scripts.
-- [ ] WMI-0722 — Generate metadata and lockfiles during local development.
-- [ ] WMI-0723 — EE: install dependencies from private package registries.
-- [ ] WMI-0724 — EE: distribute dependency caches through S3.
-- [ ] WMI-0725 — EE: deploy bundled codebases.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/imports); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/workspace_dependencies); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/sharing_common_logic).
 
 ### Visual workflow orchestration
 
