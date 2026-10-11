@@ -60,6 +60,8 @@ export type BackupGateInput = { environmentId: string; kind: string; target?: st
 export type BackupGateResult = { blocked: boolean; message: string; mode: string; passed: boolean; resources: ({ copies: number; data: string; kind: string; lastCopy: string | null; lastVerified: string | null; name: string; passed: boolean; reason: string; })[] | null; };
 export type BackupImportResult = { added: number; hosts: string[] | null; policies: string[] | null; snapshots: number; };
 export type BackupItem = { kind: string; path: string; protected: boolean; reason: string; source: string; target: string; };
+export type BackupLimit = { downloadKiB?: number; name?: string; scope: string; target: string; uploadKiB?: number; };
+export type BackupLimits = { effective: ({ downloadFrom: string; downloadKiB: number; repository: string; repositoryId: string; uploadFrom: string; uploadKiB: number; })[] | null; limits: ({ downloadKiB: number; name: string; scope: string; target: string; uploadKiB: number; })[] | null; };
 export type BackupListing = { BackupListing: { entries: ({ gid: number; group: string; link: string; modTime: string; mode: string; name: string; path: string; size: number; type: string; uid: number; user: string; })[] | null; error: string; host: string; id: string; missing: boolean; paths: string[] | null; time: string; truncated: boolean; }; environmentId: string; origin: boolean; path: string; server: string; };
 export type BackupMaintenance = { environmentId: string; mode?: string; sample?: number; };
 export type BackupOverview = { directory: string; schedules: ({ enabled: boolean; expression: string; id: string; name: string; nextRun: string; timezone: string; })[] | null; settings: { retention: number; version: number; }; snapshots: ({ actor: string; created: string; name: string; rows: number; size: number; tables: number; trigger: string; version: string; })[] | null; };
@@ -2421,6 +2423,18 @@ export interface Operations {
    */
   readBackupDashboard(query?: Query): Promise<BackupDashboard>;
   /**
+   * Read bandwidth limits.
+   * limits set for servers, policies and repositories (KiB/s; 0 is none). With environmentId, effective lists each repository's lowest upload and download limit for that server (and policyId's backups, limited to its repositories) with where each comes from.
+   * `GET /api/backup-limits` · requires administrator.
+   */
+  readBandwidthLimits(query?: Query): Promise<BackupLimits>;
+  /**
+   * Set a bandwidth limit.
+   * scope server, policy or repository; target its ID; uploadKiB and downloadKiB 0–10000000. Both 0 removes the limit. Agents apply them as restic's --limit-upload and --limit-download.
+   * `PUT /api/backup-limits` · requires administrator.
+   */
+  setBandwidthLimit(body: BackupLimit): Promise<BackupLimit>;
+  /**
    * Read the backup gate.
    * mode off, warn or block; maxAgeHours, copies (repositories) and verifyDays updates require of the data they change.
    * `GET /api/backup-gate` · requires administrator.
@@ -3132,6 +3146,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readBackupGate: ["GET","/api/backup-gate",[],false],
   readBackupPolicy: ["GET","/api/backup-policies/{id}",["id"],false],
   readBackupRestorePlan: ["GET","/api/backup-restores/{id}",["id"],false],
+  readBandwidthLimits: ["GET","/api/backup-limits",[],false],
   readBoundedContainerLogs: ["GET","/api/environments/{id}/containers/{container}/logs",["id","container"],false],
   readCIResults: ["GET","/api/ci-results",[],false],
   readCodebase: ["GET","/api/action-codebases/{hash}",["hash"],false],
@@ -3263,6 +3278,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   sendReportToAlerters: ["POST","/api/vulnerabilities/reports/{kind}/send",["kind"],false],
   sendTestNotification: ["POST","/api/alerters/{id}/test",["id"],false],
   setBackupRepositorySCheckSchedule: ["PUT","/api/backup-repositories/{id}/verify-schedule",["id"],true],
+  setBandwidthLimit: ["PUT","/api/backup-limits",[],true],
   shareRunWithPublicLink: ["POST","/api/jobs/{id}/links",["id"],true],
   synchronizeBackupRepositorySCatalog: ["POST","/api/backup-repositories/{id}/sync",["id"],true],
   synchronizeEveryCatalog: ["POST","/api/backup-repositories/sync",[],false],

@@ -299,6 +299,10 @@ type BackupDestination struct {
 	// Immutability is append-only or object-lock when the storage refuses
 	// deletions; actions that delete (Deletes) are refused there.
 	Immutability string `json:",omitempty"`
+	// LimitUpload and LimitDownload bound restic's transfers to and from
+	// the repository, in KiB/s (0: unlimited).
+	LimitUpload   int `json:",omitempty"`
+	LimitDownload int `json:",omitempty"`
 }
 
 // Deletes reports whether a backup action deletes data from a repository
@@ -464,3 +468,4 @@ type BackupStats struct {
 
 // BackupResultMarker starts the result line of a backup run's output.
 const BackupResultMarker = "\x1eWMI-BACKUP-RESULT "
+

@@ -142,7 +142,7 @@ func (m *Module) download(w http.ResponseWriter, r *http.Request) {
 	if archive {
 		out.contentType = "application/zip"
 	}
-	err = m.Agent(r.Context(), env, "download", agentprotocol.Backup{Name: "download", Destinations: []agentprotocol.BackupDestination{dest},
+	err = m.agent(r.Context(), env, "download", agentprotocol.Backup{Name: "download", Destinations: []agentprotocol.BackupDestination{dest},
 		Download: &agentprotocol.BackupDownload{Snapshot: snapshot, Path: dir, Archive: archive}}, out)
 	outcome := "success"
 	if err != nil {

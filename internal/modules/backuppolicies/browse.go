@@ -98,7 +98,7 @@ func (m *Module) browseSnapshot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var buf bytes.Buffer
-	if err := m.Agent(r.Context(), env, "browse", agentprotocol.Backup{Name: "browse", Destinations: []agentprotocol.BackupDestination{dest},
+	if err := m.agent(r.Context(), env, "browse", agentprotocol.Backup{Name: "browse", Destinations: []agentprotocol.BackupDestination{dest},
 		Browse: &agentprotocol.BackupBrowse{Snapshot: snapshot, Path: dir}}, &buf); err != nil {
 		platform.Error(w, 502, err.Error())
 		return

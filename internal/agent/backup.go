@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -645,6 +646,12 @@ func (c *Client) resticEnv(d agentprotocol.BackupDestination) (env []string, cle
 	if err != nil {
 		return nil, cleanup, err
 	}
+	if d.LimitUpload > 0 {
+		env = append(env, limitUpload+strconv.Itoa(d.LimitUpload))
+	}
+	if d.LimitDownload > 0 {
+		env = append(env, limitDownload+strconv.Itoa(d.LimitDownload))
+	}
 	env = append(env, "RESTIC_REPOSITORY="+repository, "RESTIC_PASSWORD="+d.Password,
 		"RESTIC_CACHE_DIR="+filepath.Join(filepath.Dir(c.config.StateFile), "restic-cache"), "RESTIC_PROGRESS_FPS=0.1")
 	paths := map[string]string{}
@@ -708,6 +715,7 @@ func ensureRepository(ctx context.Context, restic string, env []string) (bool, e
 		cmd := exec.CommandContext(ctx, restic, args...)
 		platform.IsolateCommand(cmd)
 		cmd.Env = env
+		limitRestic(cmd)
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
 		cmd.WaitDelay = 5 * time.Second
@@ -822,6 +830,7 @@ func (c *Client) measure(ctx context.Context, spec agentprotocol.Backup) []agent
 		cmd := exec.CommandContext(ctx, restic, "stats", "--json", "--mode", "raw-data", "--no-lock")
 		platform.IsolateCommand(cmd)
 		cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = env, &stdout, &stderr, 5*time.Second
+		limitRestic(cmd)
 		runErr := cmd.Run()
 		cleanup()
 		var raw struct {
@@ -857,6 +866,7 @@ func resticSnapshots(ctx context.Context, restic string, env []string) ([]agentp
 	cmd := exec.CommandContext(ctx, restic, "snapshots", "--json", "--no-lock")
 	platform.IsolateCommand(cmd)
 	cmd.Env = env
+	limitRestic(cmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	cmd.WaitDelay = 5 * time.Second
@@ -908,6 +918,7 @@ func checkRepository(ctx context.Context, restic string, env []string) (string, 
 	cmd := exec.CommandContext(ctx, restic, "cat", "config", "--quiet", "--no-lock")
 	platform.IsolateCommand(cmd)
 	cmd.Env = env
+	limitRestic(cmd)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	cmd.WaitDelay = 5 * time.Second
@@ -945,6 +956,7 @@ func runRestic(ctx context.Context, restic string, env, args []string, stdin io.
 	cmd := exec.CommandContext(ctx, restic, args...)
 	platform.IsolateCommand(cmd)
 	cmd.Env = env
+	limitRestic(cmd)
 	cmd.WaitDelay = 10 * time.Second
 	var input io.WriteCloser
 	var err error
@@ -1186,4 +1198,28 @@ func size(n int64) string {
 		return fmt.Sprintf("%.1f KiB", float64(n)/(1<<10))
 	}
 	return fmt.Sprintf("%d B", n)
+}
+
+// The repository's bandwidth limits travel with its environment and become
+// restic's flags.
+const (
+	limitUpload   = "WMI_RESTIC_LIMIT_UPLOAD="
+	limitDownload = "WMI_RESTIC_LIMIT_DOWNLOAD="
+)
+
+// limitRestic adds the bandwidth limits in a restic command's environment
+// to its flags.
+func limitRestic(cmd *exec.Cmd) {
+	flags := []string{}
+	for _, kv := range cmd.Env {
+		if v, ok := strings.CutPrefix(kv, limitUpload); ok {
+			flags = append(flags, "--limit-upload", v)
+		}
+		if v, ok := strings.CutPrefix(kv, limitDownload); ok {
+			flags = append(flags, "--limit-download", v)
+		}
+	}
+	if len(flags) > 0 && len(cmd.Args) > 0 {
+		cmd.Args = append(append([]string{cmd.Args[0]}, flags...), cmd.Args[1:]...)
+	}
 }

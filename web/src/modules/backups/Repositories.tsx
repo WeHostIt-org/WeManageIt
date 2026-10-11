@@ -16,6 +16,7 @@ import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import Variables, { envOf, rowsOf, type Row } from "./Variables";
 import { size } from "./format";
 import { JobDialog } from "../jobs/Executions";
+import { Bandwidth } from "./Bandwidth";
 
 type CheckSchedule = {
   schedule: string;
@@ -941,6 +942,7 @@ export default function Repositories({
         </div>
       )}
       <QueueSettings />
+      <Bandwidth />
       {editing !== undefined && (
         <Editor
           repository={editing}

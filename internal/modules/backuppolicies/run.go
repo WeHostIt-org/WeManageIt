@@ -98,7 +98,7 @@ func (m *Module) check(ctx context.Context, environmentID string, dests []agentp
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
 	var out bytes.Buffer
-	if err := m.Agent(ctx, environmentID, "check", agentprotocol.Backup{Name: "check", Destinations: dests}, &out); err != nil {
+	if err := m.agent(ctx, environmentID, "check", agentprotocol.Backup{Name: "check", Destinations: dests}, &out); err != nil {
 		return nil, err
 	}
 	checks := []agentprotocol.BackupCheck{}
@@ -135,7 +135,7 @@ func (m *Module) preview(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	var out bytes.Buffer
-	if err = m.Agent(ctx, in.EnvironmentID, "resolve", agentprotocol.Backup{Name: "preview", Host: server, Sources: toAgent(in.Sources), Excludes: in.Excludes}, &out); err != nil {
+	if err = m.agent(ctx, in.EnvironmentID, "resolve", agentprotocol.Backup{Name: "preview", Host: server, Sources: toAgent(in.Sources), Excludes: in.Excludes}, &out); err != nil {
 		// The server's own answer; 400 so proxies pass it through.
 		platform.Error(w, 400, err.Error())
 		return
@@ -360,7 +360,7 @@ func (m *Module) runOnce(ctx context.Context, p Policy, spec agentprotocol.Backu
 		fmt.Fprintf(out, "Disabled repositories left out: %s.\n", strings.Join(skipped, ", "))
 	}
 	catcher := &resultCatcher{w: out}
-	agentErr := m.Agent(ctx, p.EnvironmentID, "run", spec, catcher)
+	agentErr := m.agent(ctx, p.EnvironmentID, "run", spec, catcher)
 	catcher.Flush()
 	result := catcher.result
 	status, message := "failed", ""

@@ -621,6 +621,24 @@ try {
   await expect(page.getByLabel("Execution output")).toBeVisible();
   assert.equal(synced.environmentId, storage.id);
   await page.getByRole("button", { name: "Close dialog" }).click();
+
+  // Bandwidth: a repository's limit applies to work with it.
+  const bandwidth = page.getByRole("region", { name: "Bandwidth limits" });
+  await bandwidth.getByLabel("Limit for").selectOption("repository");
+  await bandwidth.getByLabel("Which").selectOption({ label: "rest-vault" });
+  await bandwidth.getByLabel("Upload (KiB/s)").fill("2048");
+  await bandwidth.getByRole("button", { name: "Save limit" }).click();
+  await expect(
+    bandwidth.getByRole("table", { name: "Limits set" }),
+  ).toContainText("2048 KiB/s");
+  await bandwidth
+    .getByLabel("Server", { exact: true })
+    .selectOption(storage.id);
+  await expect(
+    bandwidth.getByRole("list", { name: "Effective limits" }),
+  ).toContainText(
+    "rest-vault: upload 2,048 KiB/s (repository), download unlimited",
+  );
   await page.getByRole("button", { name: "Restore from rest-vault" }).click();
   dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Snapshot", { exact: true })).toHaveValue(
@@ -2047,7 +2065,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery and guest updates with approval and recovery reports, floating image tags, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, bandwidth limits, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery and guest updates with approval and recovery reports, floating image tags, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

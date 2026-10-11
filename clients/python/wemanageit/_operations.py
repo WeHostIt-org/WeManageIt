@@ -3270,6 +3270,25 @@ class Operations:
         """
         return self.call("GET", "/api/backup-dashboard", query, None)
 
+    def read_bandwidth_limits(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read bandwidth limits.
+
+        limits set for servers, policies and repositories (KiB/s; 0 is none). With environmentId, effective lists each repository's lowest upload and download limit for that server (and policyId's backups, limited to its repositories) with where each comes from.
+
+        ``GET /api/backup-limits`` · requires administrator.
+        """
+        return self.call("GET", "/api/backup-limits", query, None)
+
+    def set_bandwidth_limit(self, body: Any) -> Any:
+        """Set a bandwidth limit.
+
+        scope server, policy or repository; target its ID; uploadKiB and downloadKiB 0–10000000. Both 0 removes the limit. Agents apply them as restic's --limit-upload and --limit-download.
+
+        ``PUT /api/backup-limits`` · requires administrator.
+        Body schema: ``BackupLimit`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/backup-limits", None, body)
+
     def read_backup_gate(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the backup gate.
 

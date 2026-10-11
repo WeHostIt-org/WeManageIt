@@ -230,6 +230,16 @@ Backups, retention, integrity checks, measurements and restores that use the sam
 - After waiting, a backup **checks its policy again**: a deleted policy stops, a disabled one stops unless it was run manually, and repositories added meanwhile are held too. The output notes when the policy changed after the run was queued; the run uses the current version.
 - One of each kind of maintenance is queued per repository at a time; another request answers that one is already queued. Restores queue freely.
 
+### Bandwidth limits
+
+**Bandwidth** (under the repository list) bounds how fast backups, restores, checks, browsing, downloads and other work move data to and from repositories, in KiB/s, separately for upload and download:
+
+- a **server**'s limit applies to everything its agent does with any repository;
+- a **policy**'s limit applies to its backups (and the retention after them);
+- a **repository**'s limit applies to all work with it, from any server.
+
+The **lowest** limit set applies in each direction. **Effective limits** shows, for a server and optionally a policy, the limit that applies to each repository and where it comes from; a backup's, restore's, restore test's and integrity check's output also states it. Limits are restic's own (`--limit-upload`, `--limit-download`), so they bound every backend, rclone and SFTP included, and apply per restic process: two repositories written at once each get their limit. Setting both directions to 0 removes a limit. Agents released before limits ignore them.
+
 ### Integrity checks
 
 **Check integrity** (the shield on each repository) runs `restic check` from a server you choose, as repository maintenance with its output in Executions. Choose how deeply:
@@ -456,10 +466,7 @@ To restore a volume in place with restic directly, stop the containers that use 
 
 These are tracked in the feature checklist:
 
-- snapshot browsing, reviewed in-place restores and volume restores
-- serializing jobs that share a repository
 - notifications
-- bandwidth limits
 
 Live acceptance on real servers and storage backends is tracked as BACKUP-POLICY-LIVE.
 

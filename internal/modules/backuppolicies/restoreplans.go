@@ -117,7 +117,7 @@ func (m *Module) agentRestore(ctx context.Context, environmentID string, dest ag
 		return agentprotocol.BackupRestoreResult{}, errors.New("Server agents are unavailable")
 	}
 	catcher := &resultCatcher{w: out}
-	agentErr := m.Agent(ctx, environmentID, "restore", agentprotocol.Backup{Name: "restore", Destinations: []agentprotocol.BackupDestination{dest}, Restore: r}, catcher)
+	agentErr := m.agent(ctx, environmentID, "restore", agentprotocol.Backup{Name: "restore", Destinations: []agentprotocol.BackupDestination{dest}, Restore: r}, catcher)
 	catcher.Flush()
 	var res agentprotocol.BackupRestoreResult
 	if catcher.raw == nil || json.Unmarshal(catcher.raw, &res) != nil {

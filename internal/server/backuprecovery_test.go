@@ -1465,3 +1465,55 @@ func TestBackupGate(t *testing.T) {
 	}
 	f.call("POST", "/api/backup-gate/check", map[string]any{"environmentId": f.server, "kind": "container", "target": "missing"}, 400)
 }
+
+// TestBackupBandwidthLimits sets limits for a server, a policy and a
+// repository; the lowest applies to each direction, shows as effective,
+// and real restic runs with it through the agent.
+func TestBackupBandwidthLimits(t *testing.T) {
+	f := newBackupFixture(t)
+	src := f.files(map[string]string{"limited/data.txt": strings.Repeat("data\n", 1000)})
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "slow-link", "kind": "local", "config": map[string]any{"path": filepath.Join(f.dir, "slow")}, "password": "p"}, 200))
+	policy := f.policy("limited", []string{filepath.Join(src, "limited")}, repo)
+	f.call("PUT", "/api/backup-limits", map[string]any{"scope": "server", "target": f.server, "uploadKiB": -1}, 400)
+	f.call("PUT", "/api/backup-limits", map[string]any{"scope": "server", "target": f.server, "uploadKiB": 20_000_000}, 400)
+	f.call("PUT", "/api/backup-limits", map[string]any{"scope": "galaxy", "target": f.server, "uploadKiB": 1}, 400)
+	f.call("PUT", "/api/backup-limits", map[string]any{"scope": "policy", "target": "00000000-0000-4000-8000-000000000000", "uploadKiB": 1}, 404)
+	f.call("PUT", "/api/backup-limits", map[string]any{"scope": "server", "target": f.server, "uploadKiB": 4096, "downloadKiB": 8192}, 200)
+	f.call("PUT", "/api/backup-limits", map[string]any{"scope": "policy", "target": policy, "uploadKiB": 2048}, 200)
+	f.call("PUT", "/api/backup-limits", map[string]any{"scope": "repository", "target": repo, "uploadKiB": 3000, "downloadKiB": 1024}, 200)
+	type listing struct {
+		Limits []struct {
+			Scope, Name            string
+			UploadKiB, DownloadKiB int
+		}
+		Effective []struct {
+			Repository               string
+			UploadKiB, DownloadKiB   int
+			UploadFrom, DownloadFrom string
+		}
+	}
+	var l listing
+	json.Unmarshal(f.call("GET", "/api/backup-limits?environmentId="+f.server+"&policyId="+policy, nil, 200), &l)
+	if len(l.Limits) != 3 || len(l.Effective) != 1 {
+		t.Fatalf("limits %+v", l)
+	}
+	if e := l.Effective[0]; e.Repository != "slow-link" || e.UploadKiB != 2048 || e.UploadFrom != "policy" || e.DownloadKiB != 1024 || e.DownloadFrom != "repository" {
+		t.Fatalf("effective %+v", e)
+	}
+	state, output := f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202))
+	if state != "succeeded" || !strings.Contains(output, "Bandwidth to slow-link: upload at most 2048 KiB/s (policy limit), download at most 1024 KiB/s (repository limit).") {
+		t.Fatalf("run %s:\n%s", state, output)
+	}
+	// Without the policy, the server's upload limit is lower than the
+	// repository's; clearing both directions removes a limit.
+	f.call("PUT", "/api/backup-limits", map[string]any{"scope": "repository", "target": repo, "uploadKiB": 0, "downloadKiB": 0}, 200)
+	json.Unmarshal(f.call("GET", "/api/backup-limits?environmentId="+f.server, nil, 200), &l)
+	if e := l.Effective[0]; len(l.Limits) != 2 || e.UploadKiB != 4096 || e.UploadFrom != "server" || e.DownloadKiB != 8192 || e.DownloadFrom != "server" {
+		t.Fatalf("without the policy %+v", l)
+	}
+	state, output = f.wait(f.call("POST", "/api/backup-repositories/"+repo+"/verify", map[string]any{"environmentId": f.server}, 202))
+	if state != "succeeded" || !strings.Contains(output, "Bandwidth to slow-link: upload at most 4096 KiB/s (server limit), download at most 8192 KiB/s (server limit).") {
+		t.Fatalf("verify %s:\n%s", state, output)
+	}
+}
+

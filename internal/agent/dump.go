@@ -47,6 +47,7 @@ func (c *Client) dumpSnapshot(ctx context.Context, spec agentprotocol.Backup, ou
 	platform.IsolateCommand(cmd)
 	var stderr tail
 	cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = env, out, &stderr, 10*time.Second
+	limitRestic(cmd)
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
 			return errors.New("The download was canceled")

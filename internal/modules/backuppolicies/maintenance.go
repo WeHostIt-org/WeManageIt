@@ -141,7 +141,7 @@ func (m *Module) maintain(ctx context.Context, raw json.RawMessage, out io.Write
 	case "measure":
 		fmt.Fprintf(out, "Measuring %s from %s.\n", dest.Name, server)
 		var buf bytes.Buffer
-		if err := m.Agent(ctx, in.EnvironmentID, "stats", agentprotocol.Backup{Name: "stats", Destinations: []agentprotocol.BackupDestination{dest}}, &buf); err != nil {
+		if err := m.agent(ctx, in.EnvironmentID, "stats", agentprotocol.Backup{Name: "stats", Destinations: []agentprotocol.BackupDestination{dest}}, &buf); err != nil {
 			return err
 		}
 		stats := []agentprotocol.BackupStats{}

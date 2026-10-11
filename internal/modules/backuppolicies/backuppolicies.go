@@ -32,7 +32,7 @@ type Module struct {
 	Jobs      *jobs.Module
 	// Agent runs a backup task on a server (agents.Module.Backup).
 	Agent func(ctx context.Context, id, action string, spec agentprotocol.Backup, out io.Writer) error
-	Now   func() time.Time
+	Now          func() time.Time
 }
 
 // Repository is a restic repository policies save to. Its password and
@@ -299,7 +299,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	for _, step := range []struct {
 		version int
 		sql     string
-	}{{2, schemaKinds}, {3, schemaChecks}, {4, schemaShared}, {5, schemaCatalog}, {6, schemaMeasure}, {7, schemaImmutable}, {8, schemaQueue}, {9, schemaSync}, {10, schemaDetached}, {11, schemaVerify}, {12, schemaDownloads}, {13, schemaRestorePlans}, {14, schemaRestoreSources}, {15, schemaRestoreTests}, {16, schemaRestoreEvidence}, {17, schemaGate}} {
+	}{{2, schemaKinds}, {3, schemaChecks}, {4, schemaShared}, {5, schemaCatalog}, {6, schemaMeasure}, {7, schemaImmutable}, {8, schemaQueue}, {9, schemaSync}, {10, schemaDetached}, {11, schemaVerify}, {12, schemaDownloads}, {13, schemaRestorePlans}, {14, schemaRestoreSources}, {15, schemaRestoreTests}, {16, schemaRestoreEvidence}, {17, schemaGate}, {18, schemaLimits}} {
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='backuppolicies' AND version=$1)`, step.version).Scan(&applied); err != nil {
 			return nil, err
 		}
@@ -340,6 +340,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/backup-repositories/{id}/restore", m.startRestore)
 	mux.HandleFunc("GET /api/backup-dashboard", m.dashboard)
 	mux.HandleFunc("GET /api/backup-coverage", m.coverage)
+	mux.HandleFunc("GET /api/backup-limits", m.listLimits)
+	mux.HandleFunc("PUT /api/backup-limits", m.saveLimit)
 	mux.HandleFunc("GET /api/backup-gate", m.getGate)
 	mux.HandleFunc("PUT /api/backup-gate", m.saveGate)
 	mux.HandleFunc("POST /api/backup-gate/check", m.checkGate)

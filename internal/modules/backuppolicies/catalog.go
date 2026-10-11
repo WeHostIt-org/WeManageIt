@@ -51,7 +51,7 @@ func (m *Module) listSnapshots(ctx context.Context, environmentID string, dests 
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
 	var out bytes.Buffer
-	if err := m.Agent(ctx, environmentID, "snapshots", agentprotocol.Backup{Name: "snapshots", Destinations: dests}, &out); err != nil {
+	if err := m.agent(ctx, environmentID, "snapshots", agentprotocol.Backup{Name: "snapshots", Destinations: dests}, &out); err != nil {
 		return nil, err
 	}
 	lists := []agentprotocol.BackupSnapshotList{}

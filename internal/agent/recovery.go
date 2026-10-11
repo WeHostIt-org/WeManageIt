@@ -66,6 +66,7 @@ func retain(ctx context.Context, restic string, spec agentprotocol.Backup, r rea
 	cmd := exec.CommandContext(ctx, restic, args...)
 	platform.IsolateCommand(cmd)
 	cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = r.env, &stdout, io.MultiWriter(&stderr, out), 10*time.Second
+	limitRestic(cmd)
 	if err := cmd.Run(); err != nil {
 		res.Status, res.Error = "failed", failure(stderr.String(), err)
 		fmt.Fprintf(out, "  Retention failed: %s\n", res.Error)
@@ -93,6 +94,7 @@ func retain(ctx context.Context, restic string, spec agentprotocol.Backup, r rea
 		cmd := exec.CommandContext(ctx, restic, "prune")
 		platform.IsolateCommand(cmd)
 		cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = r.env, out, io.MultiWriter(&stderr, out), 10*time.Second
+		limitRestic(cmd)
 		if err := cmd.Run(); err != nil {
 			res.Status, res.Error = "failed", fmt.Sprintf("%d snapshots were forgotten, but pruning failed: %s. Their data stays until a prune succeeds", len(res.Forgotten), failure(stderr.String(), err))
 			fmt.Fprintf(out, "  %s\n", res.Error)
@@ -184,6 +186,7 @@ func (c *Client) verify(ctx context.Context, spec agentprotocol.Backup, raw io.W
 		cmd := exec.CommandContext(ctx, restic, args...)
 		platform.IsolateCommand(cmd)
 		cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = env, io.MultiWriter(&stdout, out), io.MultiWriter(&stderr, out), 10*time.Second
+		limitRestic(cmd)
 		err := cmd.Run()
 		res.Packs = packsIn(stdout.String() + "\n" + stderr.String())
 		switch {
@@ -465,6 +468,7 @@ func snapshotNodeType(ctx context.Context, restic string, env []string, snapshot
 	cmd := exec.CommandContext(ctx, restic, "ls", "--json", "--no-lock", snapshot, p)
 	platform.IsolateCommand(cmd)
 	cmd.Env, cmd.WaitDelay = env, 5*time.Second
+	limitRestic(cmd)
 	var stdout bytes.Buffer
 	var stderr tail
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -491,6 +495,7 @@ func runRestore(ctx context.Context, restic string, env, args []string, target, 
 	cmd := exec.CommandContext(ctx, restic, args...)
 	platform.IsolateCommand(cmd)
 	cmd.Env, cmd.WaitDelay = env, 10*time.Second
+	limitRestic(cmd)
 	stderr := &resticErrors{out: out}
 	cmd.Stderr = stderr
 	stdout, err := cmd.StdoutPipe()

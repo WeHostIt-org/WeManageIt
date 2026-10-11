@@ -3426,6 +3426,26 @@ impl Client {
         self.call("GET", "/api/backup-dashboard", query, None).await
     }
 
+    /// Read bandwidth limits.
+    ///
+    /// limits set for servers, policies and repositories (KiB/s; 0 is none). With environmentId, effective lists each repository's lowest upload and download limit for that server (and policyId's backups, limited to its repositories) with where each comes from.
+    ///
+    /// `GET /api/backup-limits` · requires administrator.
+    pub async fn read_bandwidth_limits(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/backup-limits", query, None).await
+    }
+
+    /// Set a bandwidth limit.
+    ///
+    /// scope server, policy or repository; target its ID; uploadKiB and downloadKiB 0–10000000. Both 0 removes the limit. Agents apply them as restic's --limit-upload and --limit-download.
+    ///
+    /// `PUT /api/backup-limits` · requires administrator.
+    ///
+    /// Body schema: `BackupLimit` in the OpenAPI contract.
+    pub async fn set_bandwidth_limit<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/backup-limits", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read the backup gate.
     ///
     /// mode off, warn or block; maxAgeHours, copies (repositories) and verifyDays updates require of the data they change.

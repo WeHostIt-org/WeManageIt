@@ -54,6 +54,7 @@ func (c *Client) browse(ctx context.Context, spec agentprotocol.Backup) agentpro
 	cmd := exec.CommandContext(ctx, restic, "ls", "--json", "--no-lock", b.Snapshot, dir)
 	platform.IsolateCommand(cmd)
 	cmd.Env, cmd.WaitDelay = env, 5*time.Second
+	limitRestic(cmd)
 	var stderr tail
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()

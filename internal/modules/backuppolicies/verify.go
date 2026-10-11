@@ -105,7 +105,7 @@ func guidance(status string, packs []string) []string {
 func (m *Module) verifyRepository(ctx context.Context, in Maintenance, dest agentprotocol.BackupDestination, server string, out io.Writer) error {
 	fmt.Fprintf(out, "Checking the integrity of %s from %s, reading %s.\n", dest.Name, server, modeLabel(in.Mode, in.Sample))
 	catcher := &resultCatcher{w: out}
-	agentErr := m.Agent(ctx, in.EnvironmentID, "verify", agentprotocol.Backup{Name: "verify", Destinations: []agentprotocol.BackupDestination{dest},
+	agentErr := m.agent(ctx, in.EnvironmentID, "verify", agentprotocol.Backup{Name: "verify", Destinations: []agentprotocol.BackupDestination{dest},
 		Verify: &agentprotocol.BackupVerify{Mode: in.Mode, Sample: in.Sample}}, catcher)
 	catcher.Flush()
 	var res agentprotocol.BackupVerifyResult

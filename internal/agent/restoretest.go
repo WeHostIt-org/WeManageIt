@@ -250,6 +250,7 @@ func snapshotPaths(ctx context.Context, restic string, env []string, snapshot st
 	cmd := exec.CommandContext(ctx, restic, "snapshots", "--json", "--no-lock", snapshot)
 	platform.IsolateCommand(cmd)
 	cmd.Env, cmd.WaitDelay = env, 5*time.Second
+	limitRestic(cmd)
 	var stdout bytes.Buffer
 	var stderr tail
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -290,6 +291,7 @@ func snapshotFiles(ctx context.Context, restic string, env []string, snapshot, p
 	cmd := exec.CommandContext(ctx, restic, "ls", "--json", "--no-lock", "--recursive", snapshot, p)
 	platform.IsolateCommand(cmd)
 	cmd.Env, cmd.WaitDelay = env, 5*time.Second
+	limitRestic(cmd)
 	var stderr tail
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()

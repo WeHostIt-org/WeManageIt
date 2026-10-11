@@ -186,7 +186,7 @@ func (m *Module) restoreTest(ctx context.Context, raw json.RawMessage, out io.Wr
 		}
 	}
 	catcher := &resultCatcher{w: out}
-	agentErr := m.Agent(ctx, in.EnvironmentID, "restore-test", spec, catcher)
+	agentErr := m.agent(ctx, in.EnvironmentID, "restore-test", spec, catcher)
 	catcher.Flush()
 	var res agentprotocol.BackupRestoreTestResult
 	if catcher.raw == nil || json.Unmarshal(catcher.raw, &res) != nil {
