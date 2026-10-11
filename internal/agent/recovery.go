@@ -244,6 +244,9 @@ func packsIn(output string) []string {
 type restoreStep struct {
 	from, target, host string
 	include            []string
+	// path is the host path restored in place, guarded against running
+	// containers.
+	path string
 }
 
 // overwrites are restic's --overwrite choices.
@@ -328,7 +331,7 @@ func (c *Client) restore(ctx context.Context, spec agentprotocol.Backup, raw io.
 			if reason := writable(dir, target, m); reason != "" {
 				return finish(reason)
 			}
-			steps = append(steps, restoreStep{from: r.Snapshot + ":" + dir, target: target, host: dir, include: include})
+			steps = append(steps, restoreStep{from: r.Snapshot + ":" + dir, target: target, host: dir, include: include, path: p})
 		}
 		res.Target = strings.Join(r.Paths, ", ")
 	} else {
@@ -370,7 +373,26 @@ func (c *Client) restore(ctx context.Context, spec agentprotocol.Backup, raw io.
 		verb = "Planning to restore"
 	}
 	problems := []string{}
+	res.Sources = []agentprotocol.BackupRestoreSource{}
 	for _, s := range steps {
+		src := agentprotocol.BackupRestoreSource{Path: s.host, Status: "restored"}
+		if r.InPlace {
+			// Running containers using the path keep it: it is skipped.
+			src.Path = s.path
+			names, err := c.inUse(ctx, s.path)
+			switch {
+			case err != nil:
+				src.Status, src.Reason = "skipped", err.Error()
+			case len(names) > 0:
+				src.Status, src.Reason = "skipped", "In use by running containers: "+strings.Join(names, ", ")+". Stop them, restore, then start them again"
+			}
+			if src.Status == "skipped" {
+				fmt.Fprintf(out, "Skipping %s: %s.\n", s.path, src.Reason)
+				fmt.Fprintf(digest, "skipped %s %s\n", s.path, src.Reason)
+				res.Sources = append(res.Sources, src)
+				continue
+			}
+		}
 		fmt.Fprintf(out, "%s %s from %s into %s.\n", verb, s.from, d.Name, s.host)
 		args := []string{"restore", s.from, "--json", "-vv", "--target", s.target}
 		if r.Overwrite != "" {
@@ -385,20 +407,47 @@ func (c *Client) restore(ctx context.Context, spec agentprotocol.Backup, raw io.
 		files, bytes, summarized, stepProblems, err := runRestore(ctx, restic, env, args, s.target, s.host, plan, digest, out)
 		res.Files += files
 		res.Bytes += bytes
+		src.Files, src.Bytes = files, bytes
 		problems = append(problems, stepProblems...)
 		switch {
 		case ctx.Err() != nil:
 			return finish("The restore was canceled or timed out; " + s.host + " may hold part of the snapshot")
 		case err != nil && summarized && len(stepProblems) > 0:
 			// restic restored what it could and reported the rest.
-		case err != nil:
+			src.Status, src.Reason = "incomplete", fmt.Sprintf("%d items were not restored completely, such as %s", len(stepProblems), stepProblems[0])
+		case err != nil && !r.InPlace:
 			return finish(err.Error())
+		case err != nil:
+			// In place, the other paths still go back.
+			src.Status, src.Reason = "failed", err.Error()
+			fmt.Fprintf(out, "  %s not restored: %s\n", src.Path, err)
+		case r.DryRun:
+			src.Status = "planned"
+		}
+		res.Sources = append(res.Sources, src)
+	}
+	done, missed := 0, []agentprotocol.BackupRestoreSource{}
+	for _, src := range res.Sources {
+		if src.Status == "restored" || src.Status == "planned" {
+			done++
+		} else {
+			missed = append(missed, src)
 		}
 	}
 	switch {
 	case r.DryRun:
 		res.Status = "planned"
 		fmt.Fprintf(out, "Would restore %d, overwrite %d and leave %d unchanged, %s.\n", plan.Restored, plan.Updated, plan.Unchanged, size(plan.Bytes))
+		if len(missed) > 0 {
+			fmt.Fprintf(out, "%d of %d paths would be skipped.\n", len(missed), len(res.Sources))
+		}
+	case len(missed) > 0 && done == 0 && !slices.ContainsFunc(missed, func(s agentprotocol.BackupRestoreSource) bool { return s.Status == "incomplete" }):
+		res.Status = "failed"
+		return finish(fmt.Sprintf("Nothing was restored: %s: %s", missed[0].Path, missed[0].Reason))
+	case len(missed) > 0 && r.InPlace:
+		res.Status = "partial"
+		fmt.Fprintf(out, "Restored %d files, %s; %d of %d paths not completely.\n", res.Files, size(res.Bytes), len(missed), len(res.Sources))
+		return finish(fmt.Sprintf("%d of %d paths were not restored completely, such as %s: %s", len(missed), len(res.Sources), missed[0].Path, missed[0].Reason))
 	case len(problems) > 0:
 		res.Status = "incomplete"
 		fmt.Fprintf(out, "Restored %d files, %s, into %s, but %d items not completely.\n", res.Files, size(res.Bytes), res.Target, len(problems))

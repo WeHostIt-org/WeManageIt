@@ -41,6 +41,8 @@ type backupFixture struct {
 	admin  *http.Client
 	mu     sync.Mutex
 	vols   []map[string]string
+	// containers are the running containers Docker reports.
+	containers []any
 	// agent is the running agent's configuration and stop function.
 	agentConfig agent.Config
 	stopAgent   func()
@@ -90,7 +92,11 @@ func newBackupFixture(t *testing.T, configure ...func(*agent.Config)) *backupFix
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		if strings.Contains(r.URL.Path, "/containers/json") {
-			json.NewEncoder(w).Encode([]any{})
+			list := f.containers
+			if list == nil {
+				list = []any{}
+			}
+			json.NewEncoder(w).Encode(list)
 			return
 		}
 		json.NewEncoder(w).Encode(map[string]any{"Volumes": f.vols})

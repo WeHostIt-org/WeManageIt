@@ -173,8 +173,9 @@ type BackupVerifyResult struct {
 }
 
 // BackupRestoreResult ends a restore's output: restored, incomplete (some
-// items were not restored completely; Error names one), planned (a dry
-// run) or failed. Path is
+// items were not restored completely; Error names one), partial (some
+// paths restored in place were skipped or failed; Sources says which),
+// planned (a dry run) or failed. Path is
 // where the agent wrote Target.
 type BackupRestoreResult struct {
 	Status   string             `json:"status"`
@@ -186,6 +187,19 @@ type BackupRestoreResult struct {
 	Bytes    int64              `json:"bytes"`
 	Seconds  float64            `json:"seconds"`
 	Plan     *BackupRestorePlan `json:"plan,omitempty"`
+	// Sources is each restored path's result.
+	Sources []BackupRestoreSource `json:"sources,omitempty"`
+}
+
+// BackupRestoreSource is one path of a restore: restored, planned (a dry
+// run), incomplete, failed, or skipped (in place, in use by running
+// containers or not checkable), with why.
+type BackupRestoreSource struct {
+	Path   string `json:"path"`
+	Status string `json:"status"`
+	Reason string `json:"reason,omitempty"`
+	Files  int    `json:"files"`
+	Bytes  int64  `json:"bytes"`
 }
 
 // BackupSource is one thing to back up. Kinds:

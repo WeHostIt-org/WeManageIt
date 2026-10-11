@@ -72,7 +72,7 @@ export type BackupRepositoryInput = { config?: Record<string, unknown> | null; e
 export type BackupRepositorySaved = { id: string; reattached: number; version: number; };
 export type BackupRepositoryTest = { environmentId: string; id?: string; repository?: { config?: Record<string, unknown> | null; enabled?: boolean | null; env?: Record<string, string> | null; immutability?: string; kind?: string; name?: string; password?: string; passwordSecret?: string; sharedEnv?: Record<string, string> | null; url?: string; version?: number; } | null; };
 export type BackupRestore = { environmentId: string; include?: string[] | null; path?: string; snapshot?: string; target: string; };
-export type BackupRestorePlan = { confirm: string; createdBy: string; destination: string; digest: string; environmentId: string; expiresAt: string; id: string; jobId: string; origin: boolean; overwrite: string; paths: string[] | null; plan: { bytes: number; digest: string; items: ({ action: string; path: string; size: number; })[] | null; restored: number; truncated: boolean; unchanged: number; updated: number; }; repository: string; server: string; snapshot: string; snapshotId: string; status: string; target: string; };
+export type BackupRestorePlan = { confirm: string; createdBy: string; destination: string; digest: string; environmentId: string; expiresAt: string; id: string; jobId: string; origin: boolean; overwrite: string; paths: string[] | null; plan: { bytes: number; digest: string; items: ({ action: string; path: string; size: number; })[] | null; restored: number; truncated: boolean; unchanged: number; updated: number; }; repository: string; server: string; snapshot: string; snapshotId: string; sources: ({ bytes: number; files: number; path: string; reason: string; status: string; })[] | null; status: string; target: string; };
 export type BackupRestorePlanInput = { destination: string; environmentId?: string; overwrite?: string; paths?: string[] | null; snapshotId: string; target?: string; };
 export type BackupRunPlan = { confirm?: string; digest: string; };
 export type BackupSettings = { retention: number; version: number; };
@@ -2297,7 +2297,7 @@ export interface Operations {
   planBackupRestore(body: BackupRestorePlanInput): Promise<BackupRestorePlan>;
   /**
    * Read a backup restore plan.
-   * status is planned, queued, restored, incomplete, failed or changed (the destination changed after review, nothing written).
+   * status is planned, queued, restored, incomplete, partial (some paths skipped or failed), failed or changed (the destination changed after review, nothing written). sources lists each path: planned, restored, incomplete, failed or skipped, such as in use by running containers, with why.
    * `GET /api/backup-restores/{id}` · requires administrator.
    */
   readBackupRestorePlan(id: string, query?: Query): Promise<BackupRestorePlan>;

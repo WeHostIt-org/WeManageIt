@@ -6355,6 +6355,37 @@
           "snapshotId": {
             "type": "string"
           },
+          "sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bytes": {
+                      "type": "integer"
+                    },
+                    "files": {
+                      "type": "integer"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "status": {
             "type": "string"
           },
@@ -35530,7 +35561,7 @@
     },
     "/api/backup-restores/{id}": {
       "get": {
-        "description": "status is planned, queued, restored, incomplete, failed or changed (the destination changed after review, nothing written).",
+        "description": "status is planned, queued, restored, incomplete, partial (some paths skipped or failed), failed or changed (the destination changed after review, nothing written). sources lists each path: planned, restored, incomplete, failed or skipped, such as in use by running containers, with why.",
         "operationId": "get_api_backup_restores_id_",
         "parameters": [
           {

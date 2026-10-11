@@ -3261,7 +3261,7 @@ impl Client {
 
     /// Read a backup restore plan.
     ///
-    /// status is planned, queued, restored, incomplete, failed or changed (the destination changed after review, nothing written).
+    /// status is planned, queued, restored, incomplete, partial (some paths skipped or failed), failed or changed (the destination changed after review, nothing written). sources lists each path: planned, restored, incomplete, failed or skipped, such as in use by running containers, with why.
     ///
     /// `GET /api/backup-restores/{id}` · requires administrator.
     pub async fn read_backup_restore_plan(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {

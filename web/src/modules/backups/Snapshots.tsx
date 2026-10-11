@@ -759,6 +759,7 @@ type RestorePlan = {
   overwrite: string;
   digest: string;
   confirm: string;
+  sources: { path: string; status: string; reason?: string }[];
   plan: {
     restored: number;
     updated: number;
@@ -888,6 +889,37 @@ function ReviewedRestore({
             <span>Written</span>
           </div>
         </section>
+        {plan.sources.some((p) => p.status === "skipped") && (
+          <div className="table-wrap">
+            <p className="notice" role="note">
+              {plan.sources.filter((p) => p.status === "skipped").length} of{" "}
+              {plan.sources.length} paths will be skipped. Restoring them in
+              place while containers use them could corrupt their data: stop the
+              containers, plan the restore again, then start them.
+            </p>
+            <table aria-label="Planned paths">
+              <thead>
+                <tr>
+                  <th>PATH</th>
+                  <th>RESULT</th>
+                </tr>
+              </thead>
+              <tbody>
+                {plan.sources.map((p) => (
+                  <tr key={p.path}>
+                    <td className="mono">{p.path}</td>
+                    <td>
+                      <Badge tone={p.status === "skipped" ? "warn" : "good"}>
+                        {p.status === "skipped" ? "Skipped" : "Restored"}
+                      </Badge>
+                      {p.reason && <small>{p.reason}</small>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
         {plan.plan.items.length > 0 && (
           <div className="table-wrap">
             <table aria-label="Planned changes">
@@ -943,7 +975,12 @@ function ReviewedRestore({
           </button>
           <button
             className={plan.destination === "original" ? "danger" : "primary"}
-            disabled={busy || (!!plan.confirm && confirm !== plan.confirm)}
+            disabled={
+              busy ||
+              (!!plan.confirm && confirm !== plan.confirm) ||
+              (plan.sources.length > 0 &&
+                plan.sources.every((p) => p.status === "skipped"))
+            }
             onClick={() => void run()}
           >
             <RotateCcw size={16} />

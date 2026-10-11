@@ -126,7 +126,7 @@ func (m *Module) restore(ctx context.Context, raw json.RawMessage, out io.Writer
 	case "restored":
 		fmt.Fprintf(out, "Restored %d files (%s) into %s on %s.\n", res.Files, size(res.Bytes), res.Target, server)
 		return nil
-	case "incomplete":
+	case "incomplete", "partial":
 		return fmt.Errorf("Restored %d files (%s) into %s, but %s", res.Files, size(res.Bytes), res.Target, res.Error)
 	}
 	return errors.New("Not restored: " + res.Error)

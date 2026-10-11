@@ -913,6 +913,18 @@ try {
     paths: body.paths.length ? body.paths : ["/srv/app"],
     overwrite: body.overwrite,
     digest: "digest-" + (plans.length + 1),
+    sources:
+      body.destination === "original"
+        ? [
+            { path: "/srv/app", status: "planned" },
+            {
+              path: "/var/lib/docker/volumes/db/_data",
+              status: "skipped",
+              reason:
+                "In use by running containers: postgres. Stop them, restore, then start them again",
+            },
+          ]
+        : [{ path: "/srv/restore", status: "planned" }],
     confirm: body.destination === "original" ? "1a1b2c3d" : "",
     plan: {
       restored: 3,
@@ -961,6 +973,12 @@ try {
     dialog.getByRole("table", { name: "Planned changes" }),
   ).toContainText("/srv/app/config.yml");
   await expect(dialog).toContainText("That server made this snapshot.");
+  await expect(dialog.getByRole("note")).toContainText(
+    "1 of 2 paths will be skipped",
+  );
+  await expect(
+    dialog.getByRole("table", { name: "Planned paths" }),
+  ).toContainText("In use by running containers: postgres");
   const restoreButton = dialog.getByRole("button", {
     name: "Restore",
     exact: true,

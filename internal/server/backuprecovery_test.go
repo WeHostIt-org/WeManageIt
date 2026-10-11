@@ -1068,3 +1068,70 @@ func TestBackupReviewedRestore(t *testing.T) {
 		t.Fatalf("copied %q %v", b, err)
 	}
 }
+
+// TestBackupVolumeRestoreGuard keeps an in-place volume restore off a
+// volume running containers use, says which, and restores it once they
+// stop.
+func TestBackupVolumeRestoreGuard(t *testing.T) {
+	vol := filepath.VolumeName(os.TempDir())
+	f := newBackupFixture(t, func(c *agent.Config) {
+		if vol != "" {
+			c.BackupMounts = []agent.BackupMount{{Host: vol + `\`, Agent: vol + `\`}, {Host: "/" + strings.TrimSuffix(vol, ":"), Agent: vol + `\`}}
+		}
+	})
+	data := filepath.Join(f.dir, "volumes", "db", "_data")
+	os.MkdirAll(data, 0700)
+	os.WriteFile(filepath.Join(data, "table"), []byte("rows"), 0600)
+	f.mu.Lock()
+	f.vols = []map[string]string{{"Name": "db", "Driver": "local", "Mountpoint": data}}
+	f.mu.Unlock()
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "primary", "kind": "local", "config": map[string]any{"path": filepath.Join(f.dir, "primary")}, "password": "p"}, 200))
+	policy := idFrom(f.call("POST", "/api/backup-policies", map[string]any{"name": "database", "environmentId": f.server, "enabled": true,
+		"sources": []map[string]any{{"name": "db", "kind": "volume", "volume": "db"}}, "destinations": []map[string]string{{"repositoryId": repo}}}, 200))
+	if state, output := f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202)); state != "succeeded" {
+		t.Fatalf("%s:\n%s", state, output)
+	}
+	var page struct {
+		Items []struct{ ID, Snapshot, Volume string }
+	}
+	json.Unmarshal(f.call("GET", "/api/backup-snapshots", nil, 200), &page)
+	if len(page.Items) != 1 || page.Items[0].Volume != "db" {
+		t.Fatalf("snapshots %+v", page.Items)
+	}
+	os.WriteFile(filepath.Join(data, "table"), []byte("damaged"), 0600)
+	f.mu.Lock()
+	f.containers = []any{map[string]any{"Names": []string{"/postgres"}, "Mounts": []map[string]string{{"Type": "volume", "Name": "db", "Source": data, "Destination": "/var/lib/postgresql/data"}}}}
+	f.mu.Unlock()
+	type plan struct {
+		ID, Digest, Confirm string
+		Sources             []struct{ Path, Status, Reason string }
+	}
+	makePlan := func() plan {
+		var p plan
+		json.Unmarshal(f.call("POST", "/api/backup-restores/plan", map[string]any{"snapshotId": page.Items[0].ID, "destination": "original", "overwrite": "always"}, 200), &p)
+		return p
+	}
+	p := makePlan()
+	if len(p.Sources) != 1 || p.Sources[0].Status != "skipped" || !strings.Contains(p.Sources[0].Reason, "running containers: postgres") {
+		t.Fatalf("plan %+v", p)
+	}
+	state, output := f.wait(f.call("POST", "/api/backup-restores/"+p.ID+"/run", map[string]any{"digest": p.Digest, "confirm": p.Confirm}, 202))
+	b, _ := os.ReadFile(filepath.Join(data, "table"))
+	if state != "failed" || !strings.Contains(output, "Skipping") || !strings.Contains(output, "postgres") || string(b) != "damaged" {
+		t.Fatalf("guarded %s %q:\n%s", state, b, output)
+	}
+	// Stopped, the volume is restored.
+	f.mu.Lock()
+	f.containers = nil
+	f.mu.Unlock()
+	p = makePlan()
+	if p.Sources[0].Status != "planned" {
+		t.Fatalf("plan after stopping %+v", p)
+	}
+	if state, output := f.wait(f.call("POST", "/api/backup-restores/"+p.ID+"/run", map[string]any{"digest": p.Digest, "confirm": p.Confirm}, 202)); state != "succeeded" {
+		t.Fatalf("restore %s:\n%s", state, output)
+	}
+	if b, _ := os.ReadFile(filepath.Join(data, "table")); string(b) != "rows" {
+		t.Fatalf("restored %q", b)
+	}
+}

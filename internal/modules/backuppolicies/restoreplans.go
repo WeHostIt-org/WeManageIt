@@ -28,6 +28,11 @@ const schemaRestorePlans = `CREATE TABLE backup_restore_plans(id uuid PRIMARY KE
  created_at timestamptz NOT NULL DEFAULT now(),expires_at timestamptz NOT NULL);
 INSERT INTO module_migrations VALUES('backuppolicies',13);`
 
+// schemaRestoreSources (version 14) keeps each planned path's result,
+// such as paths skipped because running containers use them.
+const schemaRestoreSources = `ALTER TABLE backup_restore_plans ADD COLUMN sources jsonb NOT NULL DEFAULT '[]';
+INSERT INTO module_migrations VALUES('backuppolicies',14);`
+
 // planLifetime is how long a reviewed plan can be run.
 const planLifetime = time.Hour
 
@@ -63,12 +68,15 @@ type RestorePlan struct {
 	Paths         []string                        `json:"paths"`
 	Overwrite     string                          `json:"overwrite"`
 	Plan          agentprotocol.BackupRestorePlan `json:"plan"`
-	Digest        string                          `json:"digest"`
-	Confirm       string                          `json:"confirm"`
-	Status        string                          `json:"status"`
-	JobID         string                          `json:"jobId"`
-	CreatedBy     string                          `json:"createdBy"`
-	ExpiresAt     time.Time                       `json:"expiresAt"`
+	// Sources is each path's planned result: planned, or skipped (in use
+	// by running containers) with why.
+	Sources   []agentprotocol.BackupRestoreSource `json:"sources"`
+	Digest    string                              `json:"digest"`
+	Confirm   string                              `json:"confirm"`
+	Status    string                              `json:"status"`
+	JobID     string                              `json:"jobId"`
+	CreatedBy string                              `json:"createdBy"`
+	ExpiresAt time.Time                           `json:"expiresAt"`
 }
 
 // RunPlanInput runs a reviewed plan.
@@ -206,7 +214,10 @@ func (m *Module) planRestore(w http.ResponseWriter, r *http.Request) {
 	u := platform.CurrentUser(r)
 	p := RestorePlan{ID: platform.ID(), SnapshotID: in.SnapshotID, Snapshot: snapshot, Repository: repository, Server: server, EnvironmentID: env, Origin: server == host,
 		Destination: spec.Destination, Target: spec.Target, Paths: spec.Paths, Overwrite: spec.Overwrite, Plan: *res.Plan, Digest: planDigest(spec, *res.Plan),
-		Status: "planned", CreatedBy: u.Username, ExpiresAt: time.Now().Add(planLifetime).UTC()}
+		Sources: res.Sources, Status: "planned", CreatedBy: u.Username, ExpiresAt: time.Now().Add(planLifetime).UTC()}
+	if p.Sources == nil {
+		p.Sources = []agentprotocol.BackupRestoreSource{}
+	}
 	if spec.Destination == "original" {
 		p.Confirm = snapshot[:min(8, len(snapshot))]
 	}
@@ -215,8 +226,9 @@ func (m *Module) planRestore(w http.ResponseWriter, r *http.Request) {
 	}
 	specJSON, _ := json.Marshal(spec)
 	planJSON, _ := json.Marshal(p.Plan)
-	if _, err := m.DB.Exec(r.Context(), `INSERT INTO backup_restore_plans(id,snapshot_id,repository_id,environment_id,spec,plan,digest,created_by,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-		p.ID, in.SnapshotID, *repositoryID, env, specJSON, planJSON, p.Digest, u.Username, p.ExpiresAt); err != nil {
+	sourcesJSON, _ := json.Marshal(p.Sources)
+	if _, err := m.DB.Exec(r.Context(), `INSERT INTO backup_restore_plans(id,snapshot_id,repository_id,environment_id,spec,plan,digest,created_by,expires_at,sources) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+		p.ID, in.SnapshotID, *repositoryID, env, specJSON, planJSON, p.Digest, u.Username, p.ExpiresAt, sourcesJSON); err != nil {
 		platform.Error(w, 500, "Could not keep the plan")
 		return
 	}
@@ -238,17 +250,21 @@ func snapshotPath(p string) string {
 func (m *Module) loadPlan(ctx context.Context, id string) (RestorePlan, planSpec, string, error) {
 	var p RestorePlan
 	var spec planSpec
-	var specJSON, planJSON []byte
+	var specJSON, planJSON, sourcesJSON []byte
 	var repositoryID, host string
 	var job *string
-	err := m.DB.QueryRow(ctx, `SELECT p.id::text,p.snapshot_id::text,p.repository_id::text,r.name,p.environment_id::text,e.name,s.host,p.spec,p.plan,p.digest,p.status,p.job_id::text,p.created_by,p.expires_at
+	err := m.DB.QueryRow(ctx, `SELECT p.id::text,p.snapshot_id::text,p.repository_id::text,r.name,p.environment_id::text,e.name,s.host,p.spec,p.plan,p.digest,p.status,p.job_id::text,p.created_by,p.expires_at,p.sources
  FROM backup_restore_plans p JOIN backup_repositories r ON r.id=p.repository_id JOIN environments e ON e.id=p.environment_id JOIN backup_snapshots s ON s.id=p.snapshot_id
- WHERE p.id::text=$1`, id).Scan(&p.ID, &p.SnapshotID, &repositoryID, &p.Repository, &p.EnvironmentID, &p.Server, &host, &specJSON, &planJSON, &p.Digest, &p.Status, &job, &p.CreatedBy, &p.ExpiresAt)
+ WHERE p.id::text=$1`, id).Scan(&p.ID, &p.SnapshotID, &repositoryID, &p.Repository, &p.EnvironmentID, &p.Server, &host, &specJSON, &planJSON, &p.Digest, &p.Status, &job, &p.CreatedBy, &p.ExpiresAt, &sourcesJSON)
 	if err != nil {
 		return p, spec, "", err
 	}
 	_ = json.Unmarshal(specJSON, &spec)
 	_ = json.Unmarshal(planJSON, &p.Plan)
+	_ = json.Unmarshal(sourcesJSON, &p.Sources)
+	if p.Sources == nil {
+		p.Sources = []agentprotocol.BackupRestoreSource{}
+	}
 	p.Snapshot, p.Destination, p.Target, p.Paths, p.Overwrite = spec.Snapshot, spec.Destination, spec.Target, spec.Paths, spec.Overwrite
 	if p.Paths == nil {
 		p.Paths = []string{}
@@ -339,6 +355,24 @@ func (m *Module) runPlan(w http.ResponseWriter, r *http.Request) {
 	jobs.Accepted(w, j, err)
 }
 
+// reportSources lists each path of an in-place restore with its result.
+func reportSources(sources []agentprotocol.BackupRestoreSource, out io.Writer) {
+	if len(sources) < 2 && (len(sources) == 0 || sources[0].Status == "restored") {
+		return
+	}
+	fmt.Fprintln(out, "Paths:")
+	for _, s := range sources {
+		line := fmt.Sprintf("  %s: %s", s.Path, s.Status)
+		if s.Status == "restored" || s.Status == "incomplete" {
+			line += fmt.Sprintf(", %d files, %s", s.Files, size(s.Bytes))
+		}
+		if s.Reason != "" {
+			line += " — " + s.Reason
+		}
+		fmt.Fprintln(out, line)
+	}
+}
+
 // executePlan runs a reviewed plan: it plans again, stops if anything
 // changed since the review, and restores exactly that.
 func (m *Module) executePlan(ctx context.Context, in Restore, dest agentprotocol.BackupDestination, server string, out io.Writer) error {
@@ -373,11 +407,12 @@ func (m *Module) executePlan(ctx context.Context, in Restore, dest agentprotocol
 		return err
 	}
 	finish(res.Status)
+	reportSources(res.Sources, out)
 	switch res.Status {
 	case "restored":
 		fmt.Fprintf(out, "Restored %d files (%s) on %s.\n", res.Files, size(res.Bytes), server)
 		return nil
-	case "incomplete":
+	case "incomplete", "partial":
 		return fmt.Errorf("Restored %d files (%s), but %s", res.Files, size(res.Bytes), res.Error)
 	}
 	return errors.New("Not restored: " + res.Error)

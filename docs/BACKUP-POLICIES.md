@@ -347,6 +347,21 @@ Runs can take up to 24 hours, within the execution timeout under **Executions â†
 
 Into a directory, one selected directory restores its contents, one file restores the file, and several paths keep their full paths below the directory. In place, each path goes back where it was backed up, through the agent's [backup mounts](#backup-mounts), whose read-only mounts are refused. Restoring in place from a Windows snapshot needs backup mounts for its drive (restic names `C:\x` `/C/x`), or a directory instead. Files the snapshot does not hold are left alone.
 
+### Volumes and paths containers use
+
+Restoring in place under a running container corrupts what it holds: a database reading its files while restic replaces them, for example. Before each path of an in-place restore, the agent asks Docker which running containers mount it, or a directory above or below it, as a volume or a bind mount. Those paths are **skipped**, naming the containers, and the other paths are still restored. Read-only backup mounts and file systems are refused too, before anything is written.
+
+The review lists each path with its result, and the execution reports every path: restored, incomplete (with restic's first error), failed, or skipped (with why). A restore where some paths did not come back is **partial** and the execution fails, saying how many and why. When every path is skipped, nothing is restored.
+
+To restore a Docker volume in place:
+
+1. Stop the containers that use it: `docker stop <container>`, or for a Compose stack, *Stop* on the stack, which keeps its volumes. Leave them stopped, not removed, so their configuration stays.
+2. In *Snapshots*, find the volume's snapshot (its source shows the volume) and **Restore** it back to the original location. The review shows the volume's path as restored, not skipped.
+3. Run the restore, then start the containers again: `docker start <container>`, or *Start* on the stack.
+4. Check the application, such as its health check or a database query, before relying on it.
+
+A server without Docker has no containers to guard against. If Docker cannot be asked, paths are skipped rather than written blind.
+
 The execution reports the files and bytes restored. If restic could not restore some items completely, it says how many and names one. A disabled repository can still be restored from. Restoring over live data, in place, and restoring volumes are tracked separately.
 
 ## Restoring with restic
@@ -368,7 +383,7 @@ restic restore latest --tag wmi:volume:db --target /tmp/restore
 restic dump latest --tag wmi:source:database /database.sql > database.sql
 ```
 
-To restore a volume in place, stop the containers that use it first and restore into its data directory.
+To restore a volume in place with restic directly, stop the containers that use it first and restore into its data directory.
 
 ## Not covered yet
 
