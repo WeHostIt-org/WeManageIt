@@ -37,7 +37,19 @@ Only verified LDAPS is supported; cleartext LDAP, StartTLS and NTLM are not avai
 
 In Security, enroll an authenticator by entering the displayed secret into an authenticator app and confirming its six-digit code. TOTP uses 30-second steps and rejects reused codes. Passkeys require a compatible browser and authenticator with user verification (PIN/biometric/security key). They are a second step after password, directory or federated sign-in.
 
-Save the eight one-time recovery codes outside the workspace. Each replaces a second factor after successful primary authentication. Enrolling a factor or replacing codes invalidates the previous recovery-code set. A failed second-factor attempt consumes the challenge: restart sign-in. Password changes revoke all sessions; factor changes invalidate other sessions and pending sign-ins. There is no email password-reset service or administrator MFA-reset UI in this module.
+Save the eight one-time recovery codes outside the workspace. Each replaces a second factor after successful primary authentication. Enrolling a factor or replacing codes invalidates the previous recovery-code set. A failed second-factor attempt consumes the challenge: restart sign-in. Password changes revoke all sessions; factor changes invalidate other sessions and pending sign-ins. There is no administrator MFA-reset UI in this module yet.
+
+## Password reset by email
+
+People with a local account reset a forgotten password themselves (**Forgot your password?** on the sign-in page) once three things are set:
+
+1. **Settings → Mail server** (administrators): SMTP host, port, security (STARTTLS, TLS, or none for a local relay), optional username and password (write-only), and the sender. **Send test message** checks it.
+2. The **public address** under Authentication settings: reset links point there, never at the address a request came from.
+3. The person's **email address**: under **Account & security → Email** (with their current password, after signing in within five minutes), or set by an administrator in **Settings → People**. Each address belongs to one account.
+
+A request names a username or email address. The answer is always the same, so it does not reveal which accounts exist. When it matches an active account with a local password and an email address (not one managed by LDAP or Active Directory, nor one that signs in only through an identity provider), WeManageIt emails a link with a random single-use token, stored only as a hash. The link works **once, for 30 minutes**; asking again, using it, or changing the account's email voids earlier links. Requests are limited to five per 15 minutes from one address and three links per hour per account; confirmations to ten per 15 minutes from one address.
+
+Setting the new password signs out **every session** of the account and cancels pending sign-ins; second factors stay, so the next sign-in still asks for one. Requests and resets are recorded in Activity. Administrators can still set a password from the command line (`wmi admin reset-password <user>`, see [CLI](CLI.md)), for accounts without email or when mail is down.
 
 ## API keys
 

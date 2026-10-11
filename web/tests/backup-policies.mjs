@@ -2540,6 +2540,55 @@ try {
     "true",
   );
 
+  // Password resets: the mail server, a person's email, and the signed-out
+  // forms (a reset link that does not work is refused).
+  await page
+    .getByRole("navigation", { name: "Administration" })
+    .getByRole("button", { name: "Settings" })
+    .click();
+  const mailPanel = page.getByRole("region", { name: "Mail server" });
+  await mailPanel.getByLabel("SMTP host").fill("127.0.0.1");
+  await mailPanel.getByLabel("Port").fill("2525");
+  await mailPanel.getByLabel("Security").selectOption("none");
+  await mailPanel.getByLabel("Sender").fill("WeManageIt <noreply@example.com>");
+  await mailPanel.getByRole("button", { name: "Save mail server" }).click();
+  await expect(mailPanel.getByRole("status")).toHaveText("Mail server saved.");
+  await page.getByLabel("Email of backup-admin").fill("admin@example.com");
+  await page.getByLabel("Email of backup-admin").press("Enter");
+  const signedOut = await browser.newContext({
+    viewport: { width: 1280, height: 900 },
+  });
+  const anon = await signedOut.newPage();
+  await anon.goto(base + "/?reset=not-a-real-token");
+  const resetForm = anon.getByRole("form", { name: "Choose a new password" });
+  await resetForm
+    .getByLabel("New password", { exact: true })
+    .fill("brand-new-password-1");
+  await resetForm.getByLabel("New password again").fill("brand-new-password-1");
+  await resetForm.getByRole("button", { name: "Set password" }).click();
+  await expect(resetForm).toContainText(
+    "This reset link is invalid, used or expired",
+  );
+  await resetForm.getByRole("button", { name: "Back to sign in" }).click();
+  await anon.getByRole("button", { name: "Forgot your password?" }).click();
+  const forgotForm = anon.getByRole("form", { name: "Reset your password" });
+  await forgotForm.getByLabel("Username or email").fill("backup-admin");
+  await forgotForm.getByRole("button", { name: "Send reset link" }).click();
+  // The public address is not set, so resets by email are not available.
+  await expect(forgotForm).toContainText(
+    "Password reset by email is not set up",
+  );
+  await signedOut.close();
+  await page.getByRole("button", { name: /Workspace area:/ }).click();
+  await page
+    .getByRole("navigation", { name: "Workspace areas" })
+    .getByRole("button", { name: /^Backup & recovery/ })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("button", { name: "Backups", exact: true })
+    .click();
+
   // The Core database tab keeps its snapshots.
   await page.getByRole("tab", { name: "Core database" }).click();
   await expect(page.getByRole("button", { name: "Back up now" })).toBeVisible();
@@ -2554,7 +2603,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, health check pings, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, backup alert details, the notification inbox and alert deliveries, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, health check pings, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, backup alert details, the notification inbox and alert deliveries, password reset forms and mail settings, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

@@ -9,6 +9,7 @@ import {
 } from "../../components/ui";
 import { passkey } from "./passkeys";
 import Providers from "./Providers";
+import { AccountEmail } from "./AccountEmail";
 type Info = {
   localPassword: boolean;
   totp: boolean;
@@ -227,6 +228,7 @@ export default function Security({ user }: { user: User }) {
               Replace recovery codes
             </button>
           </section>
+          <AccountEmail />
           <section className="panel">
             <h3>Linked login methods</h3>
             <p>

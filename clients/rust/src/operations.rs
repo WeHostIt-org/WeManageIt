@@ -187,6 +187,48 @@ impl Client {
         self.call("GET", "/api/me", query, None).await
     }
 
+    /// Set a person's email address.
+    ///
+    /// Needs a sign-in within five minutes. Empty removes it.
+    ///
+    /// `PUT /api/users/{id}/email` · requires administrator.
+    ///
+    /// Body schema: `EmailInput` in the OpenAPI contract.
+    pub async fn set_person_s_email_address<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/users/{id}/email", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the mail server.
+    ///
+    /// The SMTP server account email is sent through; the password is never returned (hasPassword).
+    ///
+    /// `GET /api/authentication/mail` · requires administrator.
+    pub async fn read_mail_server(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/authentication/mail", query, None).await
+    }
+
+    /// Save the mail server.
+    ///
+    /// Current version required; needs a sign-in within five minutes. security starttls, tls or none; an empty password keeps the stored one, clearPassword removes it; an empty host turns mail off.
+    ///
+    /// `PUT /api/authentication/mail` · requires administrator.
+    ///
+    /// Body schema: `MailServerInput` in the OpenAPI contract.
+    pub async fn save_mail_server<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/authentication/mail", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Send a test message.
+    ///
+    /// 502 with the SMTP error when sending fails.
+    ///
+    /// `POST /api/authentication/mail/test` · requires administrator.
+    ///
+    /// Body schema: `MailTest` in the OpenAPI contract.
+    pub async fn send_test_message<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/authentication/mail/test", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List environments.
     ///
     /// Never returns TLS credentials.

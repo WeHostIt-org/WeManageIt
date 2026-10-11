@@ -19,16 +19,20 @@ func (m *Module) users(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), "SELECT id,username,role FROM users ORDER BY username")
+	rows, err := m.DB.Query(r.Context(), "SELECT id,username,role,email FROM users ORDER BY username")
 	if err != nil {
 		platform.Error(w, 500, "Could not load users")
 		return
 	}
 	defer rows.Close()
-	out := []platform.User{}
+	type listed struct {
+		platform.User
+		Email string `json:"email"`
+	}
+	out := []listed{}
 	for rows.Next() {
-		var u platform.User
-		if rows.Scan(&u.ID, &u.Username, &u.Role) != nil {
+		var u listed
+		if rows.Scan(&u.ID, &u.Username, &u.Role, &u.Email) != nil {
 			platform.Error(w, 500, "Could not read users")
 			return
 		}

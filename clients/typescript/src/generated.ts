@@ -3,6 +3,7 @@
 
 export type AIDraft = { content: string; createdAt: string; createdBy: string; error: string; evidence: unknown; id: string; kind: string; model: string; note: string; reviewedAt: string | null; reviewedBy: string; status: string; subject: string; title: string; };
 export type APIKey = { expiresAt: string; id: string; lastUsed: string; name: string; role: "viewer" | "operator" | "admin"; };
+export type Account = { email: string; local: boolean; role: string; username: string; };
 export type AccountStatus = { status: "active" | "disabled"; };
 export type Action = { arguments: Record<string, unknown> | null; codebase: string; description: string; draft: { arguments: Record<string, unknown> | null; baseVersion: number; codebase: string; description: string; name: string; runtime: string; schema: Record<string, unknown> | null; script: string; settings: { command: string; connection: string; debounceSeconds: number; dialect: string; env: Record<string, string> | null; environmentId: string; image: string; inventory: string; priority: number; ssh: string; tag: string; }; updatedAt: string; updatedBy: string; } | null; folderId: string | null; id: string; name: string; runtime: string; schema: Record<string, unknown> | null; script: string; settings: { command: string; connection: string; debounceSeconds: number; dialect: string; env: Record<string, string> | null; environmentId: string; image: string; inventory: string; priority: number; ssh: string; tag: string; }; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
 export type ActionCall = { arguments?: Record<string, unknown> | null; timeoutSeconds?: number; version?: number; };
@@ -131,6 +132,8 @@ export type DockerObject = Record<string, unknown>;
 export type DockerVolume = { anonymous: boolean; containers: ({ id: string; name: string; readOnly: boolean; state: string; target: string; })[] | null; created: string; driver: string; labels: Record<string, string> | null; mountpoint: string; name: string; options: Record<string, string> | null; scope: string; size: number; };
 export type DraftRequest = { kind: string; subject?: string; };
 export type DraftReview = { approve: boolean; note?: string; };
+export type Email = { email: string; };
+export type EmailInput = { current?: string; email?: string; };
 export type Environment = { connection: { asleep: boolean; checkinSeconds: number; lastSeen: string; mode: string; snapshotAt: string | null; } | null; endpoint: string; hasTLS: boolean; id: string; kind: string; name: string; tags: string[] | null; };
 export type EnvironmentInput = { endpoint?: string; kind?: string; name?: string; tags?: string[] | null; tls?: { ca?: string; certificate?: string; key?: string; token?: string; } | null; };
 export type Error = { error: string; };
@@ -224,6 +227,9 @@ export type KubernetesRestoreRequest = { sourceRun?: string; targetNamespace?: s
 export type LocalImage = { containers: number; created: string; dangling: boolean; digests: string[] | null; id: string; size: number; tags: string[] | null; };
 export type Logs = { limited: boolean; lines: number; logs: string; matched: number; };
 export type MCPMessage = Record<string, unknown>;
+export type MailServer = { configured: boolean; from: string; hasPassword: boolean; host: string; password: string; port: number; security: string; username: string; version: number; };
+export type MailServerInput = { clearPassword?: boolean; from?: string; host?: string; password?: string; port?: number; security?: string; username?: string; version: number; };
+export type MailTest = { to: string; };
 export type Message = { message?: string; };
 export type MetricHistory = { bucketSeconds: number; range: "1h" | "6h" | "24h" | "7d" | "30d"; series: ({ environmentId: string; points: ({ at: string; cpu: number; disk: number | null; memory: number; })[] | null; })[] | null; };
 export type MonitoredServer = { alerts: ({ environment: string; environmentId: string; id: number; level: string; resolvedAt: string | null; resource: string; startedAt: string; threshold: number; value: number; })[] | null; environmentId: string; lastAttempt: string | null; lastError: string; latest: { at: string; cpu: number; diskTotal: number; diskUsed: number; disks: ({ device: string; fsType: string; mount: string; total: number; used: number; })[] | null; memoryTotal: number; memoryUsed: number; } | null; name: string; supported: boolean; tags: string[] | null; thresholds: { cpuCritical: number; cpuWarning: number; diskCritical: number; diskWarning: number; memoryCritical: number; memoryWarning: number; }; };
@@ -247,6 +253,8 @@ export type PCIDevice = { address: string; class: string; className: string; dev
 export type PasskeyFinish = { clientExtensionResults?: Record<string, unknown>; id: string; rawId: string; response: Record<string, unknown>; type: "public-key"; };
 export type PasskeyOptions = { challenge: string; options: Record<string, unknown>; };
 export type Password = { current?: string; password: string; };
+export type PasswordResetConfirm = { password: string; token: string; };
+export type PasswordResetRequest = { account: string; };
 export type PlanApproval = { digest: string; };
 export type PlanRequest = { filter?: { artifact?: string; environment?: string; priority?: string[] | null; severity?: string[] | null; }; name: string; };
 export type PlanReview = { note?: string; };
@@ -487,6 +495,30 @@ export interface Operations {
    * `GET /api/me` · requires any role.
    */
   readCurrentIdentity(query?: Query): Promise<User>;
+  /**
+   * Set a person's email address.
+   * Needs a sign-in within five minutes. Empty removes it.
+   * `PUT /api/users/{id}/email` · requires administrator.
+   */
+  setPersonSEmailAddress(id: string, body: EmailInput): Promise<Email>;
+  /**
+   * Read the mail server.
+   * The SMTP server account email is sent through; the password is never returned (hasPassword).
+   * `GET /api/authentication/mail` · requires administrator.
+   */
+  readMailServer(query?: Query): Promise<MailServer>;
+  /**
+   * Save the mail server.
+   * Current version required; needs a sign-in within five minutes. security starttls, tls or none; an empty password keeps the stored one, clearPassword removes it; an empty host turns mail off.
+   * `PUT /api/authentication/mail` · requires administrator.
+   */
+  saveMailServer(body: MailServerInput): Promise<MailServer>;
+  /**
+   * Send a test message.
+   * 502 with the SMTP error when sending fails.
+   * `POST /api/authentication/mail/test` · requires administrator.
+   */
+  sendTestMessage(body: MailTest): Promise<OK>;
   /**
    * List environments.
    * Never returns TLS credentials.
@@ -3347,6 +3379,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readItemVersion: ["GET","/api/item-versions/{id}",["id"],false],
   readKubernetesClusterOverview: ["GET","/api/environments/{id}/kubernetes",["id"],false],
   readLastPackageUpdateCheck: ["GET","/api/environments/{id}/host/updates",["id"],false],
+  readMailServer: ["GET","/api/authentication/mail",[],false],
   readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
   readOpenFlowDocument: ["POST","/api/flows/openflow",[],true],
   readPackageUpdateSettings: ["GET","/api/host-updates/settings",[],false],
@@ -3442,6 +3475,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveGitOpsAutomation: ["PUT","/api/gitops/automations/{kind}/{id}",["kind","id"],true],
   saveGuestUpdateRules: ["PUT","/api/proxmox-updates/settings",[],true],
   saveImageUpdateSettings: ["PUT","/api/image-updates/settings",[],true],
+  saveMailServer: ["PUT","/api/authentication/mail",[],true],
   saveMonitoringSettings: ["PUT","/api/monitoring/settings",[],true],
   savePackageUpdateSettings: ["PUT","/api/host-updates/settings",[],true],
   saveServerAlertThresholds: ["PUT","/api/monitoring/{id}/thresholds",["id"],true],
@@ -3458,10 +3492,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   searchWorkspace: ["GET","/api/search",[],false],
   searchWorkspaceContent: ["GET","/api/workspaces/search",[],false],
   sendReportToAlerters: ["POST","/api/vulnerabilities/reports/{kind}/send",["kind"],false],
+  sendTestMessage: ["POST","/api/authentication/mail/test",[],true],
   sendTestNotification: ["POST","/api/alerters/{id}/test",["id"],false],
   sendTestPing: ["POST","/api/backup-policies/{id}/healthcheck/test",["id"],false],
   setBackupRepositorySCheckSchedule: ["PUT","/api/backup-repositories/{id}/verify-schedule",["id"],true],
   setBandwidthLimit: ["PUT","/api/backup-limits",[],true],
+  setPersonSEmailAddress: ["PUT","/api/users/{id}/email",["id"],true],
   setPolicySHealthCheck: ["PUT","/api/backup-policies/{id}/healthcheck",["id"],true],
   shareRunWithPublicLink: ["POST","/api/jobs/{id}/links",["id"],true],
   snapshotPlanSClaims: ["POST","/api/kubernetes-protection/{plan}/snapshot",["plan"],false],

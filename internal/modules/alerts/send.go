@@ -249,6 +249,12 @@ func (m *Module) send(ctx context.Context, a Alerter, n Notification) error {
 	return fmt.Errorf("unsupported destination %q", a.Kind)
 }
 
+// SendMail sends a plain-text message through an SMTP server described as
+// an email Alerter's destination, for other modules' account email.
+func (m *Module) SendMail(ctx context.Context, d Destination, subject, body string) error {
+	return m.email(ctx, d, subject, body)
+}
+
 // email sends a plain-text message over SMTP, with STARTTLS, implicit TLS,
 // or (for local relays) neither.
 func (m *Module) email(ctx context.Context, d Destination, subject, body string) error {

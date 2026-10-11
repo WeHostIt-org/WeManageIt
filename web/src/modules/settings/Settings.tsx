@@ -9,6 +9,7 @@ import {
   type Role,
 } from "../../lib/api";
 import { SectionTitle, Field, ErrorBox, Badge } from "../../components/ui";
+import { MailServer } from "./MailServer";
 export default function Settings({
   settings,
   onSaved,
@@ -234,6 +235,25 @@ export default function Settings({
                 <div key={u.id}>
                   <strong>{u.username}</strong>
                   <Badge>{u.role}</Badge>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const email = new FormData(e.currentTarget).get("email");
+                      void api(`/users/${u.id}/email`, "PUT", { email })
+                        .then(() =>
+                          setNotice("Email of " + u.username + " saved."),
+                        )
+                        .catch((err) => setError(message(err)));
+                    }}
+                  >
+                    <input
+                      name="email"
+                      type="email"
+                      aria-label={"Email of " + u.username}
+                      placeholder="Email for password resets"
+                      defaultValue={(u as { email?: string }).email ?? ""}
+                    />
+                  </form>
                 </div>
               ))}
             </div>
@@ -270,6 +290,7 @@ export default function Settings({
             </form>
           </section>
         )}
+        {admin && <MailServer />}
         <section className="panel">
           <h3>
             <KeyRound size={20} />

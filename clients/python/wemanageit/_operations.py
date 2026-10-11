@@ -179,6 +179,45 @@ class Operations:
         """
         return self.call("GET", "/api/me", query, None)
 
+    def set_person_s_email_address(self, id: str, body: Any) -> Any:
+        """Set a person's email address.
+
+        Needs a sign-in within five minutes. Empty removes it.
+
+        ``PUT /api/users/{id}/email`` · requires administrator.
+        Body schema: ``EmailInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/users/{id}/email", {"id": id}), None, body)
+
+    def read_mail_server(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the mail server.
+
+        The SMTP server account email is sent through; the password is never returned (hasPassword).
+
+        ``GET /api/authentication/mail`` · requires administrator.
+        """
+        return self.call("GET", "/api/authentication/mail", query, None)
+
+    def save_mail_server(self, body: Any) -> Any:
+        """Save the mail server.
+
+        Current version required; needs a sign-in within five minutes. security starttls, tls or none; an empty password keeps the stored one, clearPassword removes it; an empty host turns mail off.
+
+        ``PUT /api/authentication/mail`` · requires administrator.
+        Body schema: ``MailServerInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/authentication/mail", None, body)
+
+    def send_test_message(self, body: Any) -> Any:
+        """Send a test message.
+
+        502 with the SMTP error when sending fails.
+
+        ``POST /api/authentication/mail/test`` · requires administrator.
+        Body schema: ``MailTest`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/authentication/mail/test", None, body)
+
     def list_environments(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List environments.
 
