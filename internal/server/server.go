@@ -6,6 +6,7 @@ import (
 	"errors"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -375,6 +376,23 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	policyModule.Agent = agentModule.Backup
 	policyModule.Online = agentModule.Online
 	policyModule.RecentSignIn = a.Recent
+	policyModule.Notify = func(ctx context.Context, n backuppolicies.Notice) {
+		kind := map[string]string{"run": alerts.BackupRun, "maintenance": alerts.BackupMaintenance}[n.Kind]
+		e := alerts.Event{Key: n.Key, Type: kind, Level: n.Level, EnvironmentID: n.EnvironmentID, ResourceKind: "environment", ResourceID: n.EnvironmentID,
+			ResourceName: n.Server, Title: n.Title, Message: n.Message, Details: n.Details}
+		var err error
+		switch n.State {
+		case "raise":
+			err = alertModule.Raise(ctx, e)
+		case "resolve":
+			err = alertModule.Resolve(ctx, n.Key, n.Message)
+		default:
+			err = alertModule.Notify(ctx, e)
+		}
+		if err != nil {
+			log.Printf("Backup notification %s: %v", n.Key, err)
+		}
+	}
 	updateModule.BackupGate = func(ctx context.Context, environmentID, kind, target string) (bool, bool, string, error) {
 		res, err := policyModule.Gate(ctx, environmentID, kind, target)
 		return res.Passed, res.Blocked, res.Message, err

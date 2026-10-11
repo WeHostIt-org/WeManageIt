@@ -32,6 +32,9 @@ type Module struct {
 	Jobs      *jobs.Module
 	// Agent runs a backup task on a server (agents.Module.Backup).
 	Agent func(ctx context.Context, id, action string, spec agentprotocol.Backup, out io.Writer) error
+	// Notify sends backup and repository maintenance events to the shared
+	// notification channels.
+	Notify func(ctx context.Context, n Notice)
 	// RecentSignIn checks the caller signed in within minutes, for revealing
 	// repository passwords.
 	RecentSignIn func(w http.ResponseWriter, r *http.Request) bool

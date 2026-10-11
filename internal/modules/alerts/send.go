@@ -17,6 +17,7 @@ import (
 	"net/mail"
 	"net/smtp"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -49,6 +50,14 @@ func (n Notification) body() string {
 	}
 	if n.Alert.Environment != "" {
 		lines = append(lines, "Environment: "+n.Alert.Environment)
+	}
+	keys := make([]string, 0, len(n.Alert.Details))
+	for k := range n.Alert.Details {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
+		lines = append(lines, k+": "+n.Alert.Details[k])
 	}
 	at := n.Alert.StartedAt
 	if n.Event == "resolve" && n.Alert.ResolvedAt != nil {
@@ -96,8 +105,8 @@ func (m *Module) Deliver(ctx context.Context) error {
 		}
 		for _, d := range batch {
 			var a Alert
-			err = m.DB.QueryRow(ctx, `SELECT a.id,a.type,a.level,COALESCE(a.environment_id::text,''),COALESCE(e.name,''),a.resource_kind,a.resource_id,a.resource_name,a.title,a.message,a.started_at,a.resolved_at
- FROM alerts a LEFT JOIN environments e ON e.id=a.environment_id WHERE a.id=$1`, d.alert).Scan(&a.ID, &a.Type, &a.Level, &a.EnvironmentID, &a.Environment, &a.ResourceKind, &a.ResourceID, &a.ResourceName, &a.Title, &a.Message, &a.StartedAt, &a.ResolvedAt)
+			err = m.DB.QueryRow(ctx, `SELECT a.id,a.type,a.level,COALESCE(a.environment_id::text,''),COALESCE(e.name,''),a.resource_kind,a.resource_id,a.resource_name,a.title,a.message,a.started_at,a.resolved_at,a.details
+ FROM alerts a LEFT JOIN environments e ON e.id=a.environment_id WHERE a.id=$1`, d.alert).Scan(&a.ID, &a.Type, &a.Level, &a.EnvironmentID, &a.Environment, &a.ResourceKind, &a.ResourceID, &a.ResourceName, &a.Title, &a.Message, &a.StartedAt, &a.ResolvedAt, &a.Details)
 			alerter, ok := byID[d.alerter]
 			if err == nil && !ok {
 				err = errors.New("the Alerter was removed")

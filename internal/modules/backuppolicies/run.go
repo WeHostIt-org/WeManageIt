@@ -325,6 +325,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 			return err
 		}
 	}
+	m.notifyRun(ctx, p, outcome.id, status, message)
 	switch status {
 	case "succeeded":
 		fmt.Fprintln(out, "Backup complete.")

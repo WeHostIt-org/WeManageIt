@@ -483,11 +483,11 @@ restic dump latest --tag wmi:source:database /database.sql > database.sql
 
 To restore a volume in place with restic directly, stop the containers that use it first and restore into its data directory.
 
-## Not covered yet
+## Notifications
 
-These are tracked in the feature checklist:
+Failed and partly saved runs, damaged repositories and finished maintenance reach the [Alerters](ALERTS.md) that select the *Backup run* and *Repository maintenance* types, with the policy, execution, repository and error.
 
-- notifications
+## Live acceptance
 
 Live acceptance on real servers and storage backends is tracked as BACKUP-POLICY-LIVE.
 

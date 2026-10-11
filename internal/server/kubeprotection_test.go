@@ -153,7 +153,6 @@ func (k *fakeSnapshots) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-
 // TestKubernetesVolumeProtection snapshots a namespace's claims with
 // writers stopped, runs an isolated restore drill with an application
 // check, restores into another namespace, and keeps the newest sets.

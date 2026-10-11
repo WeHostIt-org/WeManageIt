@@ -123,6 +123,19 @@ func (m *Module) maintain(ctx context.Context, raw json.RawMessage, out io.Write
 	if json.Unmarshal(raw, &in) != nil {
 		return errors.New("Invalid repository maintenance")
 	}
+	err := m.maintainOnce(ctx, in, out)
+	var repository, server, verifyStatus string
+	_ = m.DB.QueryRow(ctx, `SELECT name,verify_status FROM backup_repositories WHERE id::text=$1`, in.RepositoryID).Scan(&repository, &verifyStatus)
+	server, _ = m.agentServer(ctx, in.EnvironmentID)
+	if in.Action != "verify" {
+		verifyStatus = ""
+	}
+	m.notifyMaintenance(ctx, in, repository, server, verifyStatus, err)
+	return err
+}
+
+// maintainOnce measures, syncs or checks a repository.
+func (m *Module) maintainOnce(ctx context.Context, in Maintenance, out io.Writer) error {
 	if err := m.holdRepositories(ctx, []string{in.RepositoryID}, time.Now(), out); err != nil {
 		return err
 	}

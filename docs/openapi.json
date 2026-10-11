@@ -1833,6 +1833,19 @@
               }
             ]
           },
+          "details": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "environment": {
             "type": "string"
           },
@@ -1887,7 +1900,9 @@
               "container_state",
               "stack_state",
               "image_update",
-              "vulnerability_report"
+              "vulnerability_report",
+              "backup_run",
+              "backup_maintenance"
             ],
             "type": "string"
           }

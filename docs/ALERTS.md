@@ -12,8 +12,12 @@
 | Stack unhealthy or down | warning when some services are not running; critical when none are | A saved stack that was healthy changes (ignored services do not count) | Every service runs again, or the stack is removed |
 | Image update found | info | The image update check finds a new digest | One-time event |
 | Vulnerability report | info | An administrator sends a vulnerability report, or the weekly report is due (see [Vulnerabilities](VULNERABILITIES.md#reports)) | One-time event |
+| Backup run | critical when a [backup policy](BACKUP-POLICIES.md)'s run fails; warning when it is only partly saved | The run finishes (after its reconnection attempts) | The policy's next run succeeds. Each successful run is also an info event |
+| Repository maintenance | critical when an integrity check finds a repository damaged; warning when maintenance fails | The check or maintenance finishes | An integrity check passes. Finished checks, measurements and catalog syncs are info events |
 
 Core checks every Docker environment once a minute, four at a time. Containers and stacks alert only on a change from a good state. A container that was already stopped when Core started is not reported; one that stops while Core watches is. Unreachable servers are always reported, but after Core restarts, agents first get a full check-in window to reconnect. Compose containers are covered by their stack, and the stopped backups that container redeploys keep (`wmi-backup-…`) are ignored.
+
+Backup alerts carry **details**: the policy, run and execution, each repository's result, and the error; for maintenance, the repository, server, action and check mode. Notifications list them after the message, the webhook's `alert.details` has them as fields, and the Alerts page shows them. To be told about every successful backup, set an Alerter's minimum level to info; otherwise only failures arrive.
 
 Each condition has at most one open alert. When the level rises (warning to critical), Alerters are notified again; when it falls, they are not. Operators and administrators can resolve an alert by hand. If the problem is still there at the next check, a new alert opens. Resolved alerts are kept for 90 days. Swarm alerts arrive with Swarm support.
 

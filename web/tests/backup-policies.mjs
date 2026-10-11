@@ -2355,6 +2355,36 @@ try {
   assert.deepEqual(k8sRestoreBody, { targetNamespace: "shop-restored" });
   assert.deepEqual(k8sActions, ["snapshot", "drill", "restore"]);
 
+  // Backup alerts show their details.
+  await page.route(/\/api\/alerts(\?.*)?$/, (route) =>
+    json(route, [
+      {
+        id: 7,
+        type: "backup_run",
+        level: "critical",
+        environmentId: storage.id,
+        environment: "storage-01",
+        resourceKind: "environment",
+        resourceId: storage.id,
+        resourceName: "storage-01",
+        title: "Backup failed: nightly",
+        message: "rest-vault: unreachable",
+        details: {
+          Policy: "nightly",
+          Execution: "job-1",
+          Error: "rest-vault: unreachable",
+        },
+        startedAt: new Date().toISOString(),
+        resolvedAt: null,
+        deliveries: [],
+      },
+    ]),
+  );
+  await page.getByRole("button", { name: /^Notifications:/ }).click();
+  await expect(page.getByLabel("Details of Backup failed: nightly")).toHaveText(
+    "Error: rest-vault: unreachable · Execution: job-1 · Policy: nightly",
+  );
+
   // The workspace status counts backups needing attention, and opens Backups.
   await page.route(/\/api\/summary$/, async (route) => {
     const response = await route.fetch();
@@ -2366,6 +2396,10 @@ try {
   await page
     .getByRole("navigation", { name: "Workspace areas" })
     .getByRole("button", { name: /^Overview/ })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("button", { name: "Overview", exact: true })
     .click();
   const backupsCard = page
     .getByRole("region", { name: "Workspace status" })
@@ -2392,7 +2426,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, backup alert details, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

@@ -9,11 +9,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -1623,5 +1626,109 @@ func TestBackupKeyRotation(t *testing.T) {
 	}
 	if listed := string(f.call("GET", "/api/backup-repositories/"+repo+"/keys", nil, 200)); strings.Contains(listed, revealed.Password) || strings.Contains(listed, "brought-my-own") {
 		t.Fatal("a password was listed")
+	}
+}
+
+// TestBackupNotifications sends backup runs and repository maintenance to
+// a webhook Alerter with the policy, execution, repository and error: a
+// failed run opens an alert that the next success resolves, and a damaged
+// repository opens one too.
+func TestBackupNotifications(t *testing.T) {
+	f := newBackupFixture(t)
+	var mu sync.Mutex
+	payloads := []map[string]any{}
+	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var p map[string]any
+		json.NewDecoder(r.Body).Decode(&p)
+		mu.Lock()
+		payloads = append(payloads, p)
+		mu.Unlock()
+	}))
+	defer receiver.Close()
+	f.call("POST", "/api/alerters", map[string]any{"name": "backups", "kind": "webhook", "enabled": true, "minLevel": "info", "sendResolved": true,
+		"types": []string{"backup_run", "backup_maintenance"}, "destination": map[string]any{"url": receiver.URL}}, 200)
+	deliver := func() []map[string]any {
+		t.Helper()
+		if err := f.app.Alerts.Deliver(f.ctx); err != nil {
+			t.Fatal(err)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		got := payloads
+		payloads = nil
+		return got
+	}
+	alertOf := func(p map[string]any) (string, map[string]any) {
+		a, _ := p["alert"].(map[string]any)
+		return fmt.Sprint(p["event"]), a
+	}
+	src := filepath.Join(f.dir, "notified")
+	repoPath := filepath.Join(f.dir, "notify-repo")
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "nightly", "kind": "local", "config": map[string]any{"path": repoPath}, "password": "p"}, 200))
+	policy := f.policy("notified", []string{src}, repo)
+
+	// The source is missing: the run fails, and the alert opens.
+	if state, output := f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202)); state != "failed" {
+		t.Fatalf("run without its source %s:\n%s", state, output)
+	}
+	got := deliver()
+	if len(got) != 1 {
+		t.Fatalf("failure payloads %v", got)
+	}
+	event, a := alertOf(got[0])
+	details, _ := a["details"].(map[string]any)
+	if event != "open" || a["type"] != "backup_run" || a["level"] != "critical" || a["title"] != "Backup failed: notified" || details["Policy"] != "notified" ||
+		details["Execution"] == "" || details["Error"] != "Nothing to back up: every source was skipped" || !strings.Contains(fmt.Sprint(got[0]["body"]), "Policy: notified") {
+		t.Fatalf("failure %v", got[0])
+	}
+
+	// The next run succeeds: the alert resolves, and the success is sent.
+	os.MkdirAll(src, 0700)
+	os.WriteFile(filepath.Join(src, "a.txt"), []byte("a"), 0600)
+	if state, output := f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202)); state != "succeeded" {
+		t.Fatalf("run %s:\n%s", state, output)
+	}
+	got = deliver()
+	events := []string{}
+	for _, p := range got {
+		event, a := alertOf(p)
+		events = append(events, event+" "+fmt.Sprint(a["title"]))
+		if d, _ := a["details"].(map[string]any); a["title"] == "Backup succeeded: notified" && !strings.HasPrefix(fmt.Sprint(d["Repositories"]), "nightly succeeded") {
+			t.Fatalf("success details %v", d)
+		}
+	}
+	slices.Sort(events)
+	if strings.Join(events, "|") != "open Backup succeeded: notified|resolve Backup failed: notified" {
+		t.Fatalf("success events %v", events)
+	}
+
+	// Integrity checks: a pass is an event; damage opens an alert.
+	if state, output := f.wait(f.call("POST", "/api/backup-repositories/"+repo+"/verify", map[string]any{"environmentId": f.server}, 202)); state != "succeeded" {
+		t.Fatalf("verify %s:\n%s", state, output)
+	}
+	got = deliver()
+	if len(got) != 1 {
+		t.Fatalf("verify payloads %v", got)
+	}
+	_, a = alertOf(got[0])
+	details, _ = a["details"].(map[string]any)
+	if a["type"] != "backup_maintenance" || a["title"] != "Integrity check done: nightly" || details["Mode"] != "metadata" || details["Repository"] != "nightly" {
+		t.Fatalf("verify %v", a)
+	}
+	packs, _ := filepath.Glob(filepath.Join(repoPath, "data", "*", "*"))
+	for _, p := range packs {
+		os.Remove(p)
+	}
+	if state, _ := f.wait(f.call("POST", "/api/backup-repositories/"+repo+"/verify", map[string]any{"environmentId": f.server}, 202)); state != "failed" {
+		t.Fatal("verify after damage did not fail")
+	}
+	got = deliver()
+	titles := []string{}
+	for _, p := range got {
+		_, a := alertOf(p)
+		titles = append(titles, fmt.Sprint(a["level"])+" "+fmt.Sprint(a["title"]))
+	}
+	if len(got) != 1 || titles[0] != "critical Repository damaged: nightly" {
+		t.Fatalf("damage %v", titles)
 	}
 }
