@@ -545,3 +545,67 @@ func TestBackupSnapshotRecordRemoval(t *testing.T) {
 		t.Fatalf("after sync %+v", l)
 	}
 }
+
+// TestBackupHistoryAfterDeletion keeps snapshot history when the policy
+// and the repository record are deleted, and reattaches it when the
+// repository is added again with its password, to restore from it.
+func TestBackupHistoryAfterDeletion(t *testing.T) {
+	f := newBackupFixture(t)
+	src := f.files(map[string]string{"app/config.yml": "setting: 1"})
+	path := filepath.Join(f.dir, "primary")
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "primary", "kind": "local", "config": map[string]any{"path": path}, "password": "p"}, 200))
+	policy := f.policy("nightly", []string{filepath.Join(src, "app")}, repo)
+	if state, output := f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202)); state != "succeeded" {
+		t.Fatalf("%s:\n%s", state, output)
+	}
+	type page struct {
+		Items []struct {
+			Snapshot, RepositoryID, RepositoryName, RepositoryURL, PolicyID, PolicyName, Host string
+			Paths                                                                             []string
+		}
+		Detached []struct {
+			Key, Name, URL string
+			Snapshots      int
+		}
+	}
+	list := func() page {
+		var p page
+		json.Unmarshal(f.call("GET", "/api/backup-snapshots", nil, 200), &p)
+		return p
+	}
+	f.call("DELETE", "/api/backup-policies/"+policy, nil, 200)
+	if p := list(); len(p.Items) != 1 || p.Items[0].PolicyID != "" || p.Items[0].PolicyName != "nightly" || p.Items[0].RepositoryID != repo {
+		t.Fatalf("after deleting the policy %+v", p)
+	}
+	var removed struct{ SnapshotsKept int }
+	json.Unmarshal(f.call("DELETE", "/api/backup-repositories/"+repo, nil, 200), &removed)
+	p := list()
+	if removed.SnapshotsKept != 1 || len(p.Items) != 1 || p.Items[0].RepositoryID != "" || p.Items[0].RepositoryName != "primary" || p.Items[0].RepositoryURL != path ||
+		len(p.Detached) != 1 || p.Detached[0].Name != "primary" || p.Detached[0].URL != path || p.Detached[0].Snapshots != 1 {
+		t.Fatalf("after deleting the repository %+v %+v", removed, p)
+	}
+	snapshot, tree := p.Items[0].Snapshot, p.Items[0].Paths[0]
+
+	// Added again at the same location, with its password: the history is
+	// its own again, and restores work.
+	var again struct {
+		ID         string
+		Reattached int
+	}
+	json.Unmarshal(f.call("POST", "/api/backup-repositories", map[string]any{"name": "primary-again", "kind": "restic", "url": path + "/", "password": "p"}, 200), &again)
+	p = list()
+	if again.Reattached != 1 || len(p.Detached) != 0 || p.Items[0].RepositoryID != again.ID || p.Items[0].RepositoryName != "primary-again" {
+		t.Fatalf("reattached %+v %+v", again, p)
+	}
+	if vol := filepath.VolumeName(tree); vol != "" {
+		tree = "/" + strings.TrimSuffix(vol, ":") + filepath.ToSlash(tree[len(vol):])
+	}
+	target := filepath.Join(f.dir, "restored")
+	state, output := f.wait(f.call("POST", "/api/backup-repositories/"+again.ID+"/restore", map[string]any{"environmentId": f.server, "snapshot": snapshot[:8], "path": tree, "target": target}, 202))
+	if state != "succeeded" {
+		t.Fatalf("restore %s:\n%s", state, output)
+	}
+	if b, err := os.ReadFile(filepath.Join(target, "config.yml")); err != nil || string(b) != "setting: 1" {
+		t.Fatalf("restored %q %v", b, err)
+	}
+}

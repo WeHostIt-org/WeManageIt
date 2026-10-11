@@ -1,15 +1,18 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Trash2 } from "lucide-react";
-import { api, message } from "../../lib/api";
+import { RotateCcw, Trash2 } from "lucide-react";
+import { api, message, type Environment } from "../../lib/api";
 import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { size } from "./format";
 import { JobDialog } from "../jobs/Executions";
+import Variables, { envOf, type Row } from "./Variables";
+import { RestoreDialog, agentServers } from "./Repositories";
 
 export type Snapshot = {
   id: string;
   snapshot: string;
   repositoryId: string;
   repositoryName: string;
+  repositoryUrl: string;
   time: string;
   host: string;
   paths: string[];
@@ -27,14 +30,25 @@ export type Snapshot = {
   recordedBy: string;
   recordedAt: string;
 };
-type Page = { items: Snapshot[]; nextCursor: string; hosts: string[] };
+type Detached = { key: string; name: string; url: string; snapshots: number };
+type Page = {
+  items: Snapshot[];
+  nextCursor: string;
+  hosts: string[];
+  detached: Detached[];
+};
 type Named = { id: string; name: string };
 
 // day turns a date input's value into the start of that day, local time.
 const day = (d: string) => (d ? new Date(d + "T00:00:00").toISOString() : "");
 
 // Snapshots lists the snapshot catalog of every repository, newest first.
-export default function Snapshots() {
+export default function Snapshots({
+  environments,
+}: {
+  environments: Environment[];
+}) {
+  const servers = agentServers(environments);
   const [policies, setPolicies] = useState<Named[]>([]),
     [repositories, setRepositories] = useState<Named[]>([]),
     [filter, setFilter] = useState({
@@ -48,6 +62,9 @@ export default function Snapshots() {
     [page, setPage] = useState<Page | null>(null),
     [job, setJob] = useState(""),
     [removing, setRemoving] = useState<Snapshot | null>(null),
+    [restoring, setRestoring] = useState<Snapshot | null>(null),
+    [readding, setReadding] = useState<Detached | null>(null),
+    [notice, setNotice] = useState(""),
     [error, setError] = useState("");
   useEffect(() => {
     void Promise.all([
@@ -167,6 +184,20 @@ export default function Snapshots() {
         </Field>
       </div>
       <ErrorBox error={error} />
+      {notice && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
+      {page?.detached.map((d) => (
+        <div className="notice" key={d.key} role="note">
+          <strong>{d.name}</strong> (<span className="mono">{d.url}</span>) was
+          removed from WeManageIt. Its {d.snapshots} snapshots are kept here,
+          and are still in the repository. To restore from them, add it again at
+          the same location with its password and credentials.{" "}
+          <button onClick={() => setReadding(d)}>Add {d.name} again</button>
+        </div>
+      ))}
       {page?.items.length === 0 && (
         <Empty title="No snapshots">
           Snapshots appear here after backups, and when a repository's catalog
@@ -252,6 +283,19 @@ export default function Snapshots() {
                   <td>
                     <button
                       className="icon-button"
+                      aria-label={"Restore " + s.snapshot.slice(0, 8)}
+                      title={
+                        s.repositoryId
+                          ? "Restore this snapshot"
+                          : "Add " + s.repositoryName + " again to restore"
+                      }
+                      disabled={!s.repositoryId || servers.length === 0}
+                      onClick={() => setRestoring(s)}
+                    >
+                      <RotateCcw size={16} />
+                    </button>
+                    <button
+                      className="icon-button"
                       aria-label={"Remove record of " + s.snapshot.slice(0, 8)}
                       title="Remove this record from the catalog"
                       onClick={() => setRemoving(s)}
@@ -269,6 +313,39 @@ export default function Snapshots() {
         <button onClick={() => void load(page.nextCursor)}>Load more</button>
       )}
       {job && <JobDialog id={job} onClose={() => setJob("")} />}
+      {restoring && (
+        <RestoreDialog
+          repository={{
+            id: restoring.repositoryId,
+            name: restoring.repositoryName,
+          }}
+          servers={servers}
+          snapshot={restoring.snapshot.slice(0, 8)}
+          host={restoring.host}
+          paths={restoring.paths}
+          onClose={() => setRestoring(null)}
+          onQueued={(id) => {
+            setRestoring(null);
+            setJob(id);
+          }}
+        />
+      )}
+      {readding && (
+        <AddAgain
+          detached={readding}
+          onClose={() => setReadding(null)}
+          onAdded={(n) => {
+            setReadding(null);
+            setNotice(
+              readding.name +
+                " is back: " +
+                n +
+                " snapshots are attached to it again.",
+            );
+            void load();
+          }}
+        />
+      )}
       {removing && (
         <RemoveRecord
           snapshot={removing}
@@ -347,6 +424,87 @@ function RemoveRecord({
           >
             <Trash2 size={16} />
             Remove record
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+// AddAgain adds a deleted repository again at its location, asking for its
+// password and credentials; its kept snapshots reattach to it.
+function AddAgain({
+  detached,
+  onClose,
+  onAdded,
+}: {
+  detached: Detached;
+  onClose: () => void;
+  onAdded: (reattached: number) => void;
+}) {
+  const [name, setName] = useState(detached.name),
+    [url, setUrl] = useState(detached.url),
+    [password, setPassword] = useState(""),
+    [rows, setRows] = useState<Row[]>([]),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const res = await api<{ reattached: number }>(
+        "/backup-repositories",
+        "POST",
+        { name, kind: "restic", url, password, env: envOf(rows) },
+      );
+      onAdded(res.reattached);
+    } catch (e) {
+      setError(message(e));
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={"Add " + detached.name + " again"} onClose={onClose}>
+      <form onSubmit={save}>
+        <ErrorBox error={error} />
+        <p className="muted">
+          The repository's password and backend credentials were deleted with
+          its record. Enter them again; the {detached.snapshots} kept snapshots
+          attach to it when the location matches. A repository of another kind
+          (S3, SFTP, rclone) can also be added under Repositories, with the same
+          location.
+        </p>
+        <Field label="Name">
+          <input value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field label="Location" hint="As restic names it.">
+          <input
+            className="mono"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+        </Field>
+        <Field label="Repository password">
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+        </Field>
+        <Variables
+          label="Backend credentials"
+          hint="Such as AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, or RESTIC_REST_USERNAME and RESTIC_REST_PASSWORD."
+          rows={rows}
+          onChange={setRows}
+        />
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" type="submit" disabled={busy}>
+            Add again
           </button>
         </div>
       </form>

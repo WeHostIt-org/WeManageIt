@@ -90,7 +90,8 @@ func (m *Module) recordSnapshots(ctx context.Context, repositoryID, repositoryNa
 		paths, _ := json.Marshal(s.Paths)
 		tags, _ := json.Marshal(s.Tags)
 		tag, err := m.DB.Exec(ctx, `INSERT INTO backup_snapshots(id,repository_key,repository_id,repository_name,snapshot,time,host,paths,tags,bytes,files,added,
- policy_id,policy_name,source,volume,run_id,job_id,provenance,recorded_by) VALUES($1,$2::text,($2::text)::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+ policy_id,policy_name,source,volume,run_id,job_id,provenance,recorded_by,repository_url) VALUES($1,$2::text,($2::text)::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,
+ COALESCE((SELECT url FROM backup_repositories WHERE id=($2::text)::uuid),''))
  ON CONFLICT(repository_key,snapshot) DO NOTHING`, platform.ID(), repositoryID, repositoryName, s.ID, at, s.Host, paths, tags, s.Bytes, s.Files, s.Added,
 			policyID, policyName, tagValue(s.Tags, "wmi:source:"), tagValue(s.Tags, "wmi:volume:"), run, job, provenance, actor)
 		if err != nil {

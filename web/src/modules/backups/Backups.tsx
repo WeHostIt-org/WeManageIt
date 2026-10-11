@@ -89,7 +89,7 @@ export default function Backups({
         />
       )}
       {tab === "repositories" && <Repositories environments={environments} />}
-      {tab === "snapshots" && <Snapshots />}
+      {tab === "snapshots" && <Snapshots environments={environments} />}
       {tab === "core" && <CoreDatabase />}
     </>
   );

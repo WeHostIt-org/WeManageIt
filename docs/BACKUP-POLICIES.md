@@ -132,6 +132,14 @@ Each repository shows when its catalog was last synchronized, or why the last sy
 
 **Snapshots** (a tab of Backups) lists the catalog of every repository, newest first, 50 at a time (*Load more*). Filter it by policy, repository, host (the server or machine that made the snapshot), origin (made by a policy, or imported) and day range. Each snapshot shows its time, restic ID and tags, repository, policy and source (and volume), host, paths, the size and file count the backup read and what it added, and its origin: the backup run's execution, or who imported it and when. The API (`GET /api/backup-snapshots`) takes the same filters, with times in RFC 3339, and a cursor for the next page.
 
+### History after deletions
+
+Snapshot history outlives what made it:
+
+- **Deleting a policy** keeps its snapshots in the catalog under the policy's name; only its run history goes. Deleting a server deletes its policies, with the same result.
+- **Deleting a repository record** keeps its snapshots in the catalog, with the repository's name and location, but deletes its password and credentials. Snapshots shows such repositories with how many snapshots are kept. **Add it again** asks for the location (prefilled), password and backend credentials, and adding a repository at the same location, here or under Repositories, attaches the kept snapshots to it again.
+- **Restore** (on a snapshot) restores it through any server with the agent that can reach its repository, defaulting to the server that made it. When that server is gone, the dialog says so; restore through another one.
+
 **Removing a record** (the bin on a snapshot) takes it out of the catalog only, after you type its short ID, and is audited (`backup.snapshot.record.remove`). It is not deleting the snapshot: the snapshot and its data stay in the repository and restic can still restore it, and while it is there the next synchronization records it again. Snapshots leave repositories through the policy's [retention](#retention) (forget and prune). Core's own database snapshots have their own deletion, under *Core database*. Remove records of snapshots that are already gone, such as those of a lost repository whose catalog cannot be synchronized.
 
 ### Append-only and object-locked storage

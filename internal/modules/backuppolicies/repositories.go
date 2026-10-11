@@ -272,7 +272,13 @@ func (m *Module) saveRepository(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.Audit(m.DB, r, "backup.repository.save", id, "success")
-	platform.JSON(w, 200, map[string]any{"id": id, "version": version})
+	// Snapshots of a deleted record at this location are this one's again.
+	reattached, err := m.reattach(r.Context(), id)
+	if err != nil {
+		platform.Error(w, 500, "Could not reattach the repository's snapshots")
+		return
+	}
+	platform.JSON(w, 200, map[string]any{"id": id, "version": version, "reattached": reattached})
 }
 
 func (m *Module) removeRepository(w http.ResponseWriter, r *http.Request) {
@@ -298,7 +304,10 @@ func (m *Module) removeRepository(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.Audit(m.DB, r, "backup.repository.delete", r.PathValue("id"), "success")
-	platform.JSON(w, 200, map[string]bool{"ok": true})
+	// The catalog keeps the repository's snapshots until it is added again.
+	var kept int
+	_ = m.DB.QueryRow(r.Context(), `SELECT count(*) FROM backup_snapshots WHERE repository_key=$1`, r.PathValue("id")).Scan(&kept)
+	platform.JSON(w, 200, map[string]any{"ok": true, "snapshotsKept": kept})
 }
 
 // draftDestination builds a repository being edited as the agent receives

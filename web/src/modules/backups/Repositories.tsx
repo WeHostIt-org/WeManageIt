@@ -1239,19 +1239,28 @@ function MeasureDialog({
 
 // RestoreDialog queues restoring a snapshot into an empty directory on a
 // server.
-function RestoreDialog({
+export function RestoreDialog({
   repository,
   servers,
+  snapshot: initial,
+  host,
+  paths,
   onClose,
   onQueued,
 }: {
-  repository: Repository;
+  repository: { id: string; name: string };
   servers: Environment[];
+  // snapshot, host and paths come from a catalog snapshot: its ID, the
+  // server that made it and its paths.
+  snapshot?: string;
+  host?: string;
+  paths?: string[];
   onClose: () => void;
   onQueued: (job: string) => void;
 }) {
-  const [server, setServer] = useState(servers[0]?.id ?? ""),
-    [snapshot, setSnapshot] = useState("latest"),
+  const origin = servers.find((s) => s.name === host);
+  const [server, setServer] = useState(origin?.id ?? servers[0]?.id ?? ""),
+    [snapshot, setSnapshot] = useState(initial ?? "latest"),
     [path, setPath] = useState(""),
     [target, setTarget] = useState(""),
     [error, setError] = useState(""),
@@ -1273,6 +1282,13 @@ function RestoreDialog({
   }
   return (
     <Modal title={"Restore from " + repository.name} onClose={onClose}>
+      {paths && paths.length > 0 && (
+        <datalist id="snapshot-paths">
+          {paths.map((p) => (
+            <option key={p} value={p} />
+          ))}
+        </datalist>
+      )}
       <form onSubmit={run}>
         <ErrorBox error={error} />
         <p className="muted">
@@ -1288,6 +1304,12 @@ function RestoreDialog({
             ))}
           </select>
         </Field>
+        {host && !origin && (
+          <p className="notice" role="note">
+            {host}, which made this snapshot, is not a server here any more.
+            Restore it through another server that can reach {repository.name}.
+          </p>
+        )}
         <Field label="Snapshot" hint="Its ID, or latest.">
           <input
             className="mono"
@@ -1303,6 +1325,7 @@ function RestoreDialog({
           <input
             className="mono"
             value={path}
+            list={paths?.length ? "snapshot-paths" : undefined}
             onChange={(e) => setPath(e.target.value)}
           />
         </Field>

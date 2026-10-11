@@ -753,11 +753,15 @@ try {
         ],
         nextCursor: "",
         hosts: ["laptop", "storage-01"],
+        detached: [],
       });
     return json(route, {
-      items: [snap(1, { jobId: recoveryJob }), snap(2)],
+      items: [snap(1, { jobId: recoveryJob }), snap(2, { host: "retired-01" })],
       nextCursor: "page-2",
       hosts: ["laptop", "storage-01"],
+      detached: [
+        { key: "k-old", name: "old-nas", url: "/mnt/old-nas", snapshots: 7 },
+      ],
     });
   });
   await page.getByRole("tab", { name: "Snapshots" }).click();
@@ -811,6 +815,44 @@ try {
     removedRecord.url.endsWith("/c0000000-0000-4000-8000-000000000002"),
   );
   assert.deepEqual(removedRecord.body, { confirm: "2a1b2c3d" });
+  // Restoring from the catalog: through the server that made it, or another.
+  await catalogTable.getByRole("button", { name: "Restore 1a1b2c3d" }).click();
+  dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Snapshot", { exact: true })).toHaveValue(
+    "1a1b2c3d",
+  );
+  await expect(dialog.getByLabel("Server", { exact: true })).toHaveValue(
+    storage.id,
+  );
+  await dialog.getByLabel("Restore into").fill("/srv/catalog-restore");
+  await dialog.getByRole("button", { name: "Restore", exact: true }).click();
+  await expect(page.getByLabel("Execution output")).toBeVisible();
+  assert.equal(restored.snapshot, "1a1b2c3d");
+  assert.equal(restored.target, "/srv/catalog-restore");
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await catalogTable.getByRole("button", { name: "Restore 2a1b2c3d" }).click();
+  dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(
+    "retired-01, which made this snapshot, is not a server here any more",
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  // A deleted repository record keeps its history: add it again with its credentials.
+  await expect(
+    page.getByRole("note").filter({ hasText: "old-nas" }),
+  ).toContainText("Its 7 snapshots are kept here");
+  await page.getByRole("button", { name: "Add old-nas again" }).click();
+  dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Location")).toHaveValue("/mnt/old-nas");
+  await dialog.getByLabel("Repository password").fill("old-nas-password");
+  await dialog.getByRole("button", { name: "Add again" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "old-nas is back" }),
+  ).toContainText("0 snapshots are attached to it again");
+  assert.ok(
+    (await request("/backup-repositories")).body.some(
+      (r) => r.name === "old-nas" && r.url === "/mnt/old-nas",
+    ),
+  );
 
   // The Core database tab keeps its snapshots.
   await page.getByRole("tab", { name: "Core database" }).click();

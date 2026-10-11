@@ -65,10 +65,11 @@ export type BackupRepository = { active: { id: string; label: string; reason: st
 export type BackupRepositoryCheck = { at: string; message: string; server: string; state: string; };
 export type BackupRepositoryImport = { environmentId: string; };
 export type BackupRepositoryInput = { config?: Record<string, unknown> | null; enabled?: boolean | null; env?: Record<string, string> | null; immutability?: string; kind?: string; name: string; password?: string; passwordSecret?: string; sharedEnv?: Record<string, string> | null; url?: string; version?: number; };
+export type BackupRepositorySaved = { id: string; reattached: number; version: number; };
 export type BackupRepositoryTest = { environmentId: string; id?: string; repository?: { config?: Record<string, unknown> | null; enabled?: boolean | null; env?: Record<string, string> | null; immutability?: string; kind?: string; name?: string; password?: string; passwordSecret?: string; sharedEnv?: Record<string, string> | null; url?: string; version?: number; } | null; };
 export type BackupRestore = { environmentId: string; include?: string[] | null; path?: string; snapshot?: string; target: string; };
 export type BackupSettings = { retention: number; version: number; };
-export type BackupSnapshotPage = { hosts: string[] | null; items: ({ added: number; bytes: number; files: number; host: string; id: string; jobId: string; paths: string[] | null; policyId: string; policyName: string; provenance: string; recordedAt: string; recordedBy: string; repositoryId: string; repositoryName: string; runId: string; snapshot: string; source: string; tags: string[] | null; time: string; volume: string; })[] | null; nextCursor: string; };
+export type BackupSnapshotPage = { detached: ({ key: string; name: string; snapshots: number; url: string; })[] | null; hosts: string[] | null; items: ({ added: number; bytes: number; files: number; host: string; id: string; jobId: string; paths: string[] | null; policyId: string; policyName: string; provenance: string; recordedAt: string; recordedBy: string; repositoryId: string; repositoryName: string; repositoryUrl: string; runId: string; snapshot: string; source: string; tags: string[] | null; time: string; volume: string; })[] | null; nextCursor: string; };
 export type BackupSyncResult = { queued: string[] | null; skipped: ({ name: string; reason: string; })[] | null; };
 export type CIRun = { action: string; actionId: string; createdAt: string; finishedAt: string | null; hash: string; jobId: string; kind: string; name: string; number: number; state: string; };
 export type CITest = { action?: string; actionId: string; kind: string; name: string; workspaceId: string; };
@@ -2177,13 +2178,13 @@ export interface Operations {
    * kind is local (config.path), s3 (config provider aws, minio, b2, r2 or other, endpoint, bucket, prefix and region, with AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in env), sftp (config host, port, user, path, hostKey as ssh-keyscan prints it, and auth key or password, with SFTP_PRIVATE_KEY or SFTP_PASSWORD in env), rest (config url, ca in PEM and appendOnly, with RESTIC_REST_USERNAME and RESTIC_REST_PASSWORD in env), rclone (config backend, path and options as key = value lines; secret options as lowercase variables in env) or restic (url as restic takes it: an absolute path on the policy's server, or s3:, sftp:, rest:, rclone:, b2:, azure:, gs: or swift: followed by its address). password encrypts the repository and is required; restic needs it to restore. env holds backend credentials such as AWS_ACCESS_KEY_ID, given only to restic. passwordSecret and sharedEnv (variable → name) take the password and variables from shared values instead. A repository that does not exist yet is created by the first backup. 409 when another repository is the same location.
    * `POST /api/backup-repositories` · requires administrator.
    */
-  addBackupRepository(body: BackupRepositoryInput): Promise<IDVersion>;
+  addBackupRepository(body: BackupRepositoryInput): Promise<BackupRepositorySaved>;
   /**
    * Update a backup repository.
    * Current version required. An empty password keeps the saved one; a variable sent with an empty value keeps its saved value, and variables left out are removed.
    * `PUT /api/backup-repositories/{id}` · requires administrator.
    */
-  updateBackupRepository(id: string, body: BackupRepositoryInput): Promise<IDVersion>;
+  updateBackupRepository(id: string, body: BackupRepositoryInput): Promise<BackupRepositorySaved>;
   /**
    * Get the backup repository queue settings.
    * deadlineSeconds bounds how long a backup, retention, check, measurement or restore waits for a repository other work holds. syncHours synchronizes every enabled repository's catalog that often (0: never); syncError says why it could not.
@@ -2240,7 +2241,7 @@ export interface Operations {
   restoreFromBackupRepository(id: string, body: BackupRestore): Promise<Job>;
   /**
    * Delete a backup repository.
-   * Removes the repository from WeManageIt, not its data. 409 while a policy saves to it.
+   * Removes the repository from WeManageIt, not its data. 409 while a policy saves to it. The catalog keeps its snapshots (snapshotsKept); adding a repository at the same location attaches them again.
    * `DELETE /api/backup-repositories/{id}` · requires administrator.
    */
   deleteBackupRepository(id: string): Promise<OK>;

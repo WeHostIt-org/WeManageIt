@@ -5705,6 +5705,21 @@
         ],
         "type": "object"
       },
+      "BackupRepositorySaved": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reattached": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "BackupRepositoryTest": {
         "additionalProperties": false,
         "properties": {
@@ -5855,6 +5870,34 @@
       "BackupSnapshotPage": {
         "additionalProperties": false,
         "properties": {
+          "detached": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "snapshots": {
+                      "type": "integer"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "hosts": {
             "anyOf": [
               {
@@ -5925,6 +5968,9 @@
                       "type": "string"
                     },
                     "repositoryName": {
+                      "type": "string"
+                    },
+                    "repositoryUrl": {
                       "type": "string"
                     },
                     "runId": {
@@ -32566,7 +32612,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IDVersion"
+                  "$ref": "#/components/schemas/BackupRepositorySaved"
                 }
               }
             },
@@ -33227,7 +33273,7 @@
     },
     "/api/backup-repositories/{id}": {
       "delete": {
-        "description": "Removes the repository from WeManageIt, not its data. 409 while a policy saves to it.",
+        "description": "Removes the repository from WeManageIt, not its data. 409 while a policy saves to it. The catalog keeps its snapshots (snapshotsKept); adding a repository at the same location attaches them again.",
         "operationId": "delete_api_backup_repositories_id_",
         "parameters": [
           {
@@ -33405,7 +33451,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IDVersion"
+                  "$ref": "#/components/schemas/BackupRepositorySaved"
                 }
               }
             },

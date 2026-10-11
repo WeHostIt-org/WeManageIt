@@ -3181,7 +3181,7 @@ impl Client {
 
     /// Delete a backup repository.
     ///
-    /// Removes the repository from WeManageIt, not its data. 409 while a policy saves to it.
+    /// Removes the repository from WeManageIt, not its data. 409 while a policy saves to it. The catalog keeps its snapshots (snapshotsKept); adding a repository at the same location attaches them again.
     ///
     /// `DELETE /api/backup-repositories/{id}` · requires administrator.
     pub async fn delete_backup_repository(&self, id: &str) -> Result<Value> {

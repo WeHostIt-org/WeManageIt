@@ -16,26 +16,29 @@ import (
 // the repository, recorded by RecordedBy). The repository, policy and
 // source names are kept when those are deleted.
 type Snapshot struct {
-	ID             string    `json:"id"`
-	Snapshot       string    `json:"snapshot"`
-	RepositoryID   string    `json:"repositoryId"`
-	RepositoryName string    `json:"repositoryName"`
-	Time           time.Time `json:"time"`
-	Host           string    `json:"host"`
-	Paths          []string  `json:"paths"`
-	Tags           []string  `json:"tags"`
-	Bytes          int64     `json:"bytes"`
-	Files          int64     `json:"files"`
-	Added          int64     `json:"added"`
-	PolicyID       string    `json:"policyId"`
-	PolicyName     string    `json:"policyName"`
-	Source         string    `json:"source"`
-	Volume         string    `json:"volume"`
-	RunID          string    `json:"runId"`
-	JobID          string    `json:"jobId"`
-	Provenance     string    `json:"provenance"`
-	RecordedBy     string    `json:"recordedBy"`
-	RecordedAt     time.Time `json:"recordedAt"`
+	ID             string `json:"id"`
+	Snapshot       string `json:"snapshot"`
+	RepositoryID   string `json:"repositoryId"`
+	RepositoryName string `json:"repositoryName"`
+	// RepositoryURL is the repository's location; RepositoryID is empty
+	// once its record is deleted.
+	RepositoryURL string    `json:"repositoryUrl"`
+	Time          time.Time `json:"time"`
+	Host          string    `json:"host"`
+	Paths         []string  `json:"paths"`
+	Tags          []string  `json:"tags"`
+	Bytes         int64     `json:"bytes"`
+	Files         int64     `json:"files"`
+	Added         int64     `json:"added"`
+	PolicyID      string    `json:"policyId"`
+	PolicyName    string    `json:"policyName"`
+	Source        string    `json:"source"`
+	Volume        string    `json:"volume"`
+	RunID         string    `json:"runId"`
+	JobID         string    `json:"jobId"`
+	Provenance    string    `json:"provenance"`
+	RecordedBy    string    `json:"recordedBy"`
+	RecordedAt    time.Time `json:"recordedAt"`
 }
 
 // SnapshotPage is a page of snapshots, newest first. NextCursor continues
@@ -44,6 +47,8 @@ type SnapshotPage struct {
 	Items      []Snapshot `json:"items"`
 	NextCursor string     `json:"nextCursor"`
 	Hosts      []string   `json:"hosts"`
+	// Detached lists deleted repository records whose snapshots are kept.
+	Detached []Detached `json:"detached"`
 }
 
 // snapshotPage lists catalog snapshots, newest first, filtered by policy,
@@ -101,7 +106,7 @@ func (m *Module) snapshotPage(w http.ResponseWriter, r *http.Request) {
 		}
 		afterTime, afterID = &t, id
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT id::text,snapshot,COALESCE(repository_id::text,''),repository_name,time,host,paths,tags,bytes,files,added,
+	rows, err := m.DB.Query(r.Context(), `SELECT id::text,snapshot,COALESCE(repository_id::text,''),repository_name,repository_url,time,host,paths,tags,bytes,files,added,
  COALESCE(policy_id::text,''),policy_name,source,volume,COALESCE(run_id::text,''),COALESCE(job_id::text,''),provenance,recorded_by,recorded_at
  FROM backup_snapshots WHERE ($1='' OR policy_id::text=$1) AND ($2='' OR repository_id::text=$2) AND ($3='' OR host=$3)
  AND ($4::timestamptz IS NULL OR time>=$4) AND ($5::timestamptz IS NULL OR time<$5) AND ($6='' OR provenance=$6)
@@ -116,7 +121,7 @@ func (m *Module) snapshotPage(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var s Snapshot
 		var paths, tags []byte
-		if err := rows.Scan(&s.ID, &s.Snapshot, &s.RepositoryID, &s.RepositoryName, &s.Time, &s.Host, &paths, &tags, &s.Bytes, &s.Files, &s.Added,
+		if err := rows.Scan(&s.ID, &s.Snapshot, &s.RepositoryID, &s.RepositoryName, &s.RepositoryURL, &s.Time, &s.Host, &paths, &tags, &s.Bytes, &s.Files, &s.Added,
 			&s.PolicyID, &s.PolicyName, &s.Source, &s.Volume, &s.RunID, &s.JobID, &s.Provenance, &s.RecordedBy, &s.RecordedAt); err != nil {
 			platform.Error(w, 500, "Could not load snapshots")
 			return
@@ -146,6 +151,10 @@ func (m *Module) snapshotPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		hosts.Close()
+	}
+	if page.Detached, err = m.detached(r.Context()); err != nil {
+		platform.Error(w, 500, "Could not load snapshots")
+		return
 	}
 	platform.JSON(w, 200, page)
 }
