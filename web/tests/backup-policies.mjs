@@ -622,6 +622,114 @@ try {
   assert.equal(synced.environmentId, storage.id);
   await page.getByRole("button", { name: "Close dialog" }).click();
 
+  // Keys: rotate to a brought password, revoke another key, reveal.
+  let rotateBody, revealBody, revokedKey;
+  const keyState = {
+    shared: false,
+    versions: [
+      {
+        version: 1,
+        resticKey: "aaaa1111",
+        state: "active",
+        createdBy: "",
+        createdAt: new Date().toISOString(),
+        retiredAt: null,
+        message: "The password the repository was added with",
+      },
+    ],
+    reveals: [],
+    keys: [
+      {
+        id: "aaaa1111" + "0".repeat(56),
+        user: "root",
+        host: "storage-01",
+        created: new Date().toISOString(),
+        current: true,
+      },
+      {
+        id: "bbbb2222" + "0".repeat(56),
+        user: "ops",
+        host: "laptop",
+        created: new Date().toISOString(),
+        current: false,
+      },
+    ],
+  };
+  await page.route(/\/api\/backup-repositories\/[^/]+\/keys(\?.*)?$/, (route) =>
+    json(route, keyState),
+  );
+  await page.route(
+    /\/api\/backup-repositories\/[^/]+\/keys\/rotate$/,
+    (route) => {
+      rotateBody = route.request().postDataJSON();
+      keyState.versions[0].state = "retired";
+      keyState.versions.unshift({
+        version: 2,
+        resticKey: "cccc3333",
+        state: "active",
+        createdBy: "admin",
+        createdAt: new Date().toISOString(),
+        retiredAt: null,
+        message: "",
+      });
+      return json(route, {
+        version: 2,
+        added: "cccc3333",
+        removed: "aaaa1111",
+        keys: [],
+      });
+    },
+  );
+  await page.route(
+    /\/api\/backup-repositories\/[^/]+\/keys\/[0-9a-f]+\/remove$/,
+    (route) => {
+      revokedKey = new URL(route.request().url()).pathname.split("/").at(-2);
+      keyState.keys = keyState.keys.filter((k) => !k.id.startsWith(revokedKey));
+      return json(route, { keys: keyState.keys });
+    },
+  );
+  await page.route(
+    /\/api\/backup-repositories\/[^/]+\/keys\/reveal$/,
+    (route) => {
+      revealBody = route.request().postDataJSON();
+      keyState.reveals.unshift({
+        version: 2,
+        revealedBy: "admin",
+        reason: revealBody.reason,
+        at: new Date().toISOString(),
+      });
+      return json(route, {
+        repository: "rest:https://vault",
+        password: "brought-my-own-key-1",
+        version: 2,
+      });
+    },
+  );
+  await page.getByRole("button", { name: "Keys of rest-vault" }).click();
+  dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("separate from Core's master.key");
+  await dialog.getByLabel("New password").fill("brought-my-own-key-1");
+  await dialog.getByRole("button", { name: "Rotate key" }).click();
+  await expect(dialog.getByRole("status")).toContainText("Rotated");
+  assert.equal(rotateBody.newPassword, "brought-my-own-key-1");
+  await expect(
+    dialog.getByRole("list", { name: "Key versions" }),
+  ).toContainText("Version 2 · key cccc3333 · by admin");
+  await dialog.getByRole("button", { name: "Revoke" }).click();
+  await expect(
+    dialog.getByRole("list", { name: "Repository keys" }),
+  ).not.toContainText("laptop");
+  assert.equal(revokedKey, "bbbb2222");
+  await dialog.getByLabel("Reason to reveal").fill("Offline recovery drill");
+  await dialog.getByRole("button", { name: "Reveal" }).click();
+  await expect(dialog.getByLabel("Revealed password")).toHaveText(
+    "brought-my-own-key-1",
+  );
+  await expect(dialog.getByRole("list", { name: "Reveals" })).toContainText(
+    "admin: Offline recovery drill",
+  );
+  await page.getByRole("button", { name: "Close dialog" }).click();
+
   // Bandwidth: a repository's limit applies to work with it.
   const bandwidth = page.getByRole("region", { name: "Bandwidth limits" });
   await bandwidth.getByLabel("Limit for").selectOption("repository");
@@ -2065,7 +2173,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, bandwidth limits, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery and guest updates with approval and recovery reports, floating image tags, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery and guest updates with approval and recovery reports, floating image tags, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

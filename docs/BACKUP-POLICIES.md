@@ -240,6 +240,27 @@ Backups, retention, integrity checks, measurements and restores that use the sam
 
 The **lowest** limit set applies in each direction. **Effective limits** shows, for a server and optionally a policy, the limit that applies to each repository and where it comes from; a backup's, restore's, restore test's and integrity check's output also states it. Limits are restic's own (`--limit-upload`, `--limit-download`), so they bound every backend, rclone and SFTP included, and apply per restic process: two repositories written at once each get their limit. Setting both directions to 0 removes a limit. Agents released before limits ignore them.
 
+### Repository keys
+
+Two kinds of key protect backups, and they are separate:
+
+| Key | Protects | Where it lives |
+|---|---|---|
+| The **repository password** (data key) | The backups: restic encrypts every snapshot with the repository's master key, which each of its restic keys unlocks with a password | In the repository (restic keys) and, encrypted, in Core |
+| Core's **master.key** | The secrets Core stores, including repository passwords | Core's data directory (see [BACKUPS.md](BACKUPS.md)) |
+
+Losing the repository password loses the backups; losing master.key loses only Core's copy of it. Keep the repository password (or a reveal of it) somewhere Core is not.
+
+**Keys** on a repository manages its data key through a server's agent:
+
+- **Rotate** to a password you bring (12 characters or more), or leave it empty to generate one (256 random bits). The agent adds a restic key for the new password, checks that it opens the repository, then removes the key the old password opened; backups and restores use the new password from then on. The new password is stored before anything changes, so a rotation that stops halfway never loses access: its version shows *failed* with whether both passwords open the repository. Each password is a **version**: *active* (in use), *retired* (removed from the repository), *failed* or *pending*. Passwords are never listed.
+- **Keys in the repository** lists the restic keys the repository holds, read through the agent. **Revoke** removes one that is not in use, such as a key added by hand outside WeManageIt or left by a rotation that did not finish. The key in use cannot be revoked; rotate it instead.
+- **Reveal for recovery** shows the password in use to an administrator who signed in within the last five minutes and gives a reason. Every reveal is recorded with the repository (who, when, why) and audited.
+
+Repositories whose password is a shared value are rotated outside WeManageIt: change the password with `restic key add` and `restic key remove`, then update the shared value. Append-only and object-locked storage may refuse removing the old key; the rotation then reports that both passwords open the repository.
+
+To recover without Core, reveal (or keep) the password, then follow [Restoring with restic](#restoring-with-restic).
+
 ### Integrity checks
 
 **Check integrity** (the shield on each repository) runs `restic check` from a server you choose, as repository maintenance with its output in Executions. Choose how deeply:

@@ -3270,6 +3270,45 @@ class Operations:
         """
         return self.call("GET", "/api/backup-dashboard", query, None)
 
+    def read_repository_s_keys(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a repository's keys.
+
+        Password versions (never the passwords) and the last 20 reveals. With environmentId, the restic keys the repository holds, read through that server's agent (error says why they could not be read). shared marks a password that is a shared value.
+
+        ``GET /api/backup-repositories/{id}/keys`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/backup-repositories/{id}/keys", {"id": id}), query, None)
+
+    def rotate_repository_s_key(self, id: str, body: Any) -> Any:
+        """Rotate a repository's key.
+
+        Through environmentId's agent: adds a restic key for newPassword (12–1024 characters; empty generates one), checks it opens the repository, removes the old key and makes the new password the one in use. 409 for shared-value passwords or a rotation in progress; 502 with why when the agent could not finish (the new password is kept as a failed version).
+
+        ``POST /api/backup-repositories/{id}/keys/rotate`` · requires administrator.
+        Body schema: ``BackupKeyRotation`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/backup-repositories/{id}/keys/rotate", {"id": id}), None, body)
+
+    def revoke_repository_key(self, id: str, key: str, body: Any) -> Any:
+        """Revoke a repository key.
+
+        Removes the restic key whose ID starts with key, through environmentId's agent. 409 for the key in use or one the repository does not hold.
+
+        ``POST /api/backup-repositories/{id}/keys/{key}/remove`` · requires administrator.
+        Body schema: ``BackupKeyServer`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/backup-repositories/{id}/keys/{key}/remove", {"id": id, "key": key}), None, body)
+
+    def reveal_repository_s_password(self, id: str, body: Any) -> Any:
+        """Reveal a repository's password.
+
+        For recovery without Core: the repository and the password in use. Needs a browser session signed in within five minutes and a reason (5–500 characters); each reveal is recorded and audited.
+
+        ``POST /api/backup-repositories/{id}/keys/reveal`` · requires administrator.
+        Body schema: ``BackupKeyReveal`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/backup-repositories/{id}/keys/reveal", {"id": id}), None, body)
+
     def read_bandwidth_limits(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read bandwidth limits.
 

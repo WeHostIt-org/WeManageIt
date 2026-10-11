@@ -1517,3 +1517,111 @@ func TestBackupBandwidthLimits(t *testing.T) {
 	}
 }
 
+// TestBackupKeyRotation rotates a repository's key to a brought and a
+// generated password through the agent with real restic, keeps versions,
+// reveals the password for recovery after a recent sign-in, and revokes a
+// key added outside WeManageIt.
+func TestBackupKeyRotation(t *testing.T) {
+	f := newBackupFixture(t)
+	src := f.files(map[string]string{"keyed/data.txt": "secret data"})
+	path := filepath.Join(f.dir, "keyed-repo")
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "keyed", "kind": "local", "config": map[string]any{"path": path}, "password": "first-password"}, 200))
+	policy := f.policy("keyed", []string{filepath.Join(src, "keyed")}, repo)
+	if state, output := f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202)); state != "succeeded" {
+		t.Fatalf("first backup %s:\n%s", state, output)
+	}
+	type keys struct {
+		Versions []struct {
+			Version          int
+			State, ResticKey string
+		}
+		Reveals []struct{ RevealedBy, Reason string }
+		Keys    []struct {
+			ID      string
+			Current bool
+		}
+		Error string
+	}
+	var k keys
+	json.Unmarshal(f.call("GET", "/api/backup-repositories/"+repo+"/keys?environmentId="+f.server, nil, 200), &k)
+	if len(k.Keys) != 1 || !k.Keys[0].Current || k.Error != "" {
+		t.Fatalf("keys %+v", k)
+	}
+	first := k.Keys[0].ID
+	rotate := "/api/backup-repositories/" + repo + "/keys/rotate"
+	f.call("POST", rotate, map[string]any{"environmentId": f.server, "newPassword": "short"}, 400)
+	f.call("POST", rotate, map[string]any{"environmentId": f.server, "newPassword": "first-password"}, 400)
+	var rotated struct {
+		Version        int
+		Added, Removed string
+	}
+	json.Unmarshal(f.call("POST", rotate, map[string]any{"environmentId": f.server, "newPassword": "brought-my-own-key-1"}, 200), &rotated)
+	if rotated.Version != 2 || rotated.Removed != first || rotated.Added == "" || rotated.Added == first {
+		t.Fatalf("rotated %+v", rotated)
+	}
+	repoEnv := func(password string) []string {
+		return []string{"RESTIC_REPOSITORY=" + path, "RESTIC_PASSWORD=" + password}
+	}
+	if _, err := f.resticCmd(repoEnv("first-password"), "snapshots", "--no-lock"); err == nil {
+		t.Fatal("the old password still opens the repository")
+	}
+	if out, err := f.resticCmd(repoEnv("brought-my-own-key-1"), "snapshots", "--no-lock"); err != nil {
+		t.Fatalf("the new password: %v %s", err, out)
+	}
+	// Backups use the new password.
+	if state, output := f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202)); state != "succeeded" {
+		t.Fatalf("backup after rotation %s:\n%s", state, output)
+	}
+	// A generated password, revealed for recovery.
+	json.Unmarshal(f.call("POST", rotate, map[string]any{"environmentId": f.server}, 200), &rotated)
+	if rotated.Version != 3 {
+		t.Fatalf("generated %+v", rotated)
+	}
+	reveal := "/api/backup-repositories/" + repo + "/keys/reveal"
+	f.call("POST", reveal, map[string]any{"reason": "no"}, 400)
+	var revealed struct {
+		Repository, Password string
+		Version              int
+	}
+	json.Unmarshal(f.call("POST", reveal, map[string]any{"reason": "Offline recovery drill"}, 200), &revealed)
+	if revealed.Version != 3 || len(revealed.Password) < 40 || revealed.Repository == "" {
+		t.Fatalf("revealed %+v", revealed)
+	}
+	if out, err := f.resticCmd(repoEnv(revealed.Password), "snapshots", "--no-lock"); err != nil {
+		t.Fatalf("the revealed password: %v %s", err, out)
+	}
+	// A key added outside WeManageIt is revoked; the key in use is not.
+	pwFile := filepath.Join(f.dir, "foreign")
+	os.WriteFile(pwFile, []byte("someone-elses-key"), 0600)
+	if out, err := f.resticCmd(repoEnv(revealed.Password), "key", "add", "--new-password-file", pwFile); err != nil {
+		t.Fatalf("key add: %v %s", err, out)
+	}
+	json.Unmarshal(f.call("GET", "/api/backup-repositories/"+repo+"/keys?environmentId="+f.server, nil, 200), &k)
+	if len(k.Keys) != 2 {
+		t.Fatalf("keys with a foreign one %+v", k)
+	}
+	var foreign, current string
+	for _, key := range k.Keys {
+		if key.Current {
+			current = key.ID
+		} else {
+			foreign = key.ID
+		}
+	}
+	f.call("POST", "/api/backup-repositories/"+repo+"/keys/"+current[:8]+"/remove", map[string]any{"environmentId": f.server}, 409)
+	f.call("POST", "/api/backup-repositories/"+repo+"/keys/"+foreign[:8]+"/remove", map[string]any{"environmentId": f.server}, 200)
+	if _, err := f.resticCmd(repoEnv("someone-elses-key"), "snapshots", "--no-lock"); err == nil {
+		t.Fatal("the revoked key still opens the repository")
+	}
+	json.Unmarshal(f.call("GET", "/api/backup-repositories/"+repo+"/keys?environmentId="+f.server, nil, 200), &k)
+	states := []string{}
+	for _, v := range k.Versions {
+		states = append(states, fmt.Sprintf("%d:%s", v.Version, v.State))
+	}
+	if strings.Join(states, ",") != "3:active,2:retired,1:retired" || len(k.Keys) != 1 || len(k.Reveals) != 1 || k.Reveals[0].Reason != "Offline recovery drill" || k.Reveals[0].RevealedBy != "backup-admin" {
+		t.Fatalf("versions %v keys %+v reveals %+v", states, k.Keys, k.Reveals)
+	}
+	if listed := string(f.call("GET", "/api/backup-repositories/"+repo+"/keys", nil, 200)); strings.Contains(listed, revealed.Password) || strings.Contains(listed, "brought-my-own") {
+		t.Fatal("a password was listed")
+	}
+}

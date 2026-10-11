@@ -369,6 +369,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	policyModule.Agent = agentModule.Backup
 	policyModule.Online = agentModule.Online
+	policyModule.RecentSignIn = a.Recent
 	updateModule.BackupGate = func(ctx context.Context, environmentID, kind, target string) (bool, bool, string, error) {
 		res, err := policyModule.Gate(ctx, environmentID, kind, target)
 		return res.Passed, res.Blocked, res.Message, err

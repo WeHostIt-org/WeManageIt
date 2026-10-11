@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   CalendarClock,
   History,
+  KeyRound,
   Pencil,
   PlugZap,
   Plus,
@@ -17,6 +18,7 @@ import Variables, { envOf, rowsOf, type Row } from "./Variables";
 import { size } from "./format";
 import { JobDialog } from "../jobs/Executions";
 import { Bandwidth } from "./Bandwidth";
+import { KeysDialog } from "./Keys";
 
 type CheckSchedule = {
   schedule: string;
@@ -673,6 +675,7 @@ export default function Repositories({
     [notice, setNotice] = useState(""),
     [restoring, setRestoring] = useState<Repository | null>(null),
     [scheduling, setScheduling] = useState<Repository | null>(null),
+    [keying, setKeying] = useState<Repository | null>(null),
     [job, setJob] = useState(""),
     [error, setError] = useState("");
   const servers = agentServers(environments);
@@ -901,6 +904,15 @@ export default function Repositories({
                       </button>
                       <button
                         className="icon-button"
+                        aria-label={"Keys of " + r.name}
+                        title="Rotate, revoke or reveal the repository's key"
+                        disabled={servers.length === 0}
+                        onClick={() => setKeying(r)}
+                      >
+                        <KeyRound size={16} />
+                      </button>
+                      <button
+                        className="icon-button"
                         aria-label={"Import history of " + r.name}
                         title="Import its snapshots into the catalog"
                         disabled={servers.length === 0}
@@ -963,6 +975,16 @@ export default function Repositories({
           onQueued={(id) => {
             setMeasuring(null);
             setJob(id);
+            void load();
+          }}
+        />
+      )}
+      {keying && (
+        <KeysDialog
+          repository={keying}
+          servers={servers}
+          onClose={() => {
+            setKeying(null);
             void load();
           }}
         />

@@ -48,6 +48,7 @@ type Backup struct {
 	Verify       *BackupVerify    `json:",omitempty"`
 	Browse       *BackupBrowse    `json:",omitempty"`
 	Download     *BackupDownload  `json:",omitempty"`
+	Keys         *BackupKeys      `json:",omitempty"`
 }
 
 // BackupRetention is what a run keeps of its policy's snapshots, for each
@@ -469,3 +470,33 @@ type BackupStats struct {
 // BackupResultMarker starts the result line of a backup run's output.
 const BackupResultMarker = "\x1eWMI-BACKUP-RESULT "
 
+// BackupKeys manages a repository's restic keys (each wraps the
+// repository's data key with a password). Op list lists them; rotate adds
+// a key for NewPassword, checks it opens the repository and removes the
+// key the destination's password opened; remove removes KeyID, which must
+// not be the key in use.
+type BackupKeys struct {
+	Op          string
+	NewPassword string `json:",omitempty"`
+	KeyID       string `json:",omitempty"`
+}
+
+// BackupKey is one of a repository's restic keys.
+type BackupKey struct {
+	ID      string `json:"id"`
+	User    string `json:"user"`
+	Host    string `json:"host"`
+	Created string `json:"created"`
+	Current bool   `json:"current"`
+}
+
+// BackupKeysResult answers a keys task: the keys afterwards, the key a
+// rotation added and the one it or a removal removed, and an error. A
+// rotation that added a key but could not remove the old one says so in
+// Added with Error set: both passwords then open the repository.
+type BackupKeysResult struct {
+	Keys    []BackupKey `json:"keys"`
+	Added   string      `json:"added,omitempty"`
+	Removed string      `json:"removed,omitempty"`
+	Error   string      `json:"error,omitempty"`
+}

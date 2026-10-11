@@ -3426,6 +3426,48 @@ impl Client {
         self.call("GET", "/api/backup-dashboard", query, None).await
     }
 
+    /// Read a repository's keys.
+    ///
+    /// Password versions (never the passwords) and the last 20 reveals. With environmentId, the restic keys the repository holds, read through that server's agent (error says why they could not be read). shared marks a password that is a shared value.
+    ///
+    /// `GET /api/backup-repositories/{id}/keys` · requires administrator.
+    pub async fn read_repository_s_keys(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/backup-repositories/{id}/keys", &[("id", id)]), query, None).await
+    }
+
+    /// Rotate a repository's key.
+    ///
+    /// Through environmentId's agent: adds a restic key for newPassword (12–1024 characters; empty generates one), checks it opens the repository, removes the old key and makes the new password the one in use. 409 for shared-value passwords or a rotation in progress; 502 with why when the agent could not finish (the new password is kept as a failed version).
+    ///
+    /// `POST /api/backup-repositories/{id}/keys/rotate` · requires administrator.
+    ///
+    /// Body schema: `BackupKeyRotation` in the OpenAPI contract.
+    pub async fn rotate_repository_s_key<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/backup-repositories/{id}/keys/rotate", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revoke a repository key.
+    ///
+    /// Removes the restic key whose ID starts with key, through environmentId's agent. 409 for the key in use or one the repository does not hold.
+    ///
+    /// `POST /api/backup-repositories/{id}/keys/{key}/remove` · requires administrator.
+    ///
+    /// Body schema: `BackupKeyServer` in the OpenAPI contract.
+    pub async fn revoke_repository_key<B: Serialize + ?Sized>(&self, id: &str, key: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/backup-repositories/{id}/keys/{key}/remove", &[("id", id), ("key", key)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Reveal a repository's password.
+    ///
+    /// For recovery without Core: the repository and the password in use. Needs a browser session signed in within five minutes and a reason (5–500 characters); each reveal is recorded and audited.
+    ///
+    /// `POST /api/backup-repositories/{id}/keys/reveal` · requires administrator.
+    ///
+    /// Body schema: `BackupKeyReveal` in the OpenAPI contract.
+    pub async fn reveal_repository_s_password<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/backup-repositories/{id}/keys/reveal", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read bandwidth limits.
     ///
     /// limits set for servers, policies and repositories (KiB/s; 0 is none). With environmentId, effective lists each repository's lowest upload and download limit for that server (and policyId's backups, limited to its repositories) with where each comes from.
