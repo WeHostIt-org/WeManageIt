@@ -11,7 +11,7 @@ import (
 // Repository kinds. "restic" is a restic repository string as restic takes
 // it; the others are described by their fields, and Core builds the
 // repository string and the variables restic needs from them.
-var repositoryKinds = []string{"restic", "local", "s3", "sftp", "rest"}
+var repositoryKinds = []string{"restic", "local", "s3", "sftp", "rest", "rclone"}
 
 // s3Providers are the S3-compatible services with known endpoints.
 var s3Providers = map[string]string{
@@ -129,6 +129,10 @@ func resolveDestination(kind string, config map[string]any, raw string) (destina
 		d.secrets = []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"}
 	case "sftp":
 		if err := sftpDestination(config, &d); err != nil {
+			return d, err
+		}
+	case "rclone":
+		if err := rcloneDestination(config, &d); err != nil {
 			return d, err
 		}
 	case "rest":

@@ -28,6 +28,7 @@ type KindField = {
   options?: [string, string][];
   multiline?: boolean;
   checkbox?: boolean;
+  suggestions?: string[];
 };
 type Kind = {
   label: string;
@@ -129,6 +130,44 @@ export const repositoryKinds: Record<string, Kind> = {
       c.auth === "password"
         ? [["SFTP_PASSWORD", "Password for the server"]]
         : [["SFTP_PRIVATE_KEY", "Private key", true]],
+  },
+  rclone: {
+    label: "rclone backend",
+    fields: [
+      {
+        key: "backend",
+        label: "Backend",
+        hint: "Any rclone backend by its name: drive (Google Drive), onedrive, azureblob, dropbox, webdav, b2…",
+        placeholder: "drive",
+        required: true,
+        suggestions: [
+          "drive",
+          "onedrive",
+          "azureblob",
+          "dropbox",
+          "webdav",
+          "b2",
+          "gcs",
+          "s3",
+          "swift",
+          "box",
+        ],
+      },
+      {
+        key: "path",
+        label: "Path",
+        hint: "The repository's folder on the backend.",
+        placeholder: "backups/storage-01",
+      },
+      {
+        key: "options",
+        label: "Options",
+        hint: "One per line as key = value, as in rclone.conf. Secret ones (token, client_secret, key) go under More variables, named in lowercase.",
+        placeholder: "account = mystorage",
+        multiline: true,
+      },
+    ],
+    credentials: () => [],
   },
   rest: {
     label: "REST server",
@@ -257,6 +296,15 @@ function Editor({
             />
           </Field>
         )}
+        {repositoryKinds[kind]?.fields
+          .filter((field) => field.suggestions)
+          .map((field) => (
+            <datalist key={field.key} id={"kind-" + field.key}>
+              {field.suggestions!.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+          ))}
         {kind !== "restic" && (
           <div className="form-grid">
             {repositoryKinds[kind].fields.map((field) =>
@@ -304,6 +352,7 @@ function Editor({
                       value={String(config[field.key] ?? "")}
                       placeholder={field.placeholder}
                       required={field.required}
+                      list={field.suggestions ? "kind-" + field.key : undefined}
                       onChange={(e) =>
                         setConfig({ ...config, [field.key]: e.target.value })
                       }
@@ -356,7 +405,11 @@ function Editor({
         </Field>
         <Variables
           label={kind === "restic" ? "Backend credentials" : "More variables"}
-          hint="Environment variables only restic receives, such as AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, B2_ACCOUNT_ID or RESTIC_REST_PASSWORD."
+          hint={
+            kind === "rclone"
+              ? "Secret rclone options, named in lowercase as in rclone.conf (such as token from rclone authorize, client_secret or key); write-only."
+              : "Environment variables only restic receives, such as AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, B2_ACCOUNT_ID or RESTIC_REST_PASSWORD."
+          }
           rows={rows}
           onChange={setRows}
         />

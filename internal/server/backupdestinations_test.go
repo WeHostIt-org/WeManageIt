@@ -254,3 +254,42 @@ func TestBackupRESTRepositories(t *testing.T) {
 		t.Fatalf("forget: %v\n%s", err, out)
 	}
 }
+
+// TestBackupRcloneRepositories backs up through an rclone backend chosen by
+// name with plain and secret options: rclone's S3 backend against rclone
+// serving S3, with the keys as write-only secret options.
+func TestBackupRcloneRepositories(t *testing.T) {
+	rclone := tool(t, "WMI_TEST_RCLONE", "rclone")
+	f := newBackupFixture(t, func(c *agent.Config) { c.Rclone = rclone })
+	data := filepath.Join(f.dir, "s3")
+	os.MkdirAll(filepath.Join(data, "rclone-bucket"), 0700)
+	addr := freePort(t)
+	background(t, rclone, "serve", "s3", "--addr", addr, "--auth-key", "RCLONEKEY,rclone-secret-key", "--force-path-style", data)
+	waitTCP(t, addr)
+	src := f.files(map[string]string{"app/config.yml": "setting: 1"})
+	for _, bad := range []map[string]any{
+		{"name": "x", "kind": "rclone", "password": "p", "config": map[string]any{"backend": "Google Drive", "path": "backups"}},
+		{"name": "x", "kind": "rclone", "password": "p", "config": map[string]any{"backend": "drive", "path": "backups", "options": "Not An Option"}},
+		{"name": "x", "kind": "rclone", "password": "p", "config": map[string]any{"backend": "drive", "path": "backups", "options": "type = s3"}},
+		{"name": "x", "kind": "rclone", "password": "p", "config": map[string]any{"backend": "drive", "path": "../up"}},
+	} {
+		f.call("POST", "/api/backup-repositories", bad, 400)
+	}
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "rclone", "kind": "rclone", "password": "repository-password",
+		"config": map[string]any{"backend": "s3", "path": "rclone-bucket/storage-01", "options": "provider = Other\nendpoint = http://" + addr + "\nforce_path_style = true\n# a comment\n"},
+		"env":    map[string]string{"access_key_id": "RCLONEKEY", "secret_access_key": "rclone-secret-key"}}, 200))
+	var repos []struct{ URL string }
+	json.Unmarshal(f.call("GET", "/api/backup-repositories", nil, 200), &repos)
+	if repos[0].URL != "rclone:wmiremote:rclone-bucket/storage-01" {
+		t.Fatalf("url %+v", repos)
+	}
+	policy := f.policy("to-rclone", []string{filepath.Join(src, "app")}, repo)
+	state, output := f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202))
+	if state != "succeeded" || strings.Contains(output, "rclone-secret-key") {
+		t.Fatalf("%s:\n%s", state, output)
+	}
+	out, err := f.resticCmd([]string{"RESTIC_REPOSITORY=" + filepath.Join(data, "rclone-bucket", "storage-01"), "RESTIC_PASSWORD=repository-password"}, "ls", "latest")
+	if err != nil || !strings.Contains(out, "config.yml") {
+		t.Fatalf("snapshot: %v\n%s", err, out)
+	}
+}

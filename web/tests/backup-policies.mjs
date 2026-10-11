@@ -337,6 +337,27 @@ try {
     "RESTIC_REST_USERNAME",
   ]);
 
+  // Google Drive through rclone, with its token as a secret option.
+  await page.getByRole("button", { name: "Add repository" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("rclone-drive");
+  await dialog.getByLabel("Kind").selectOption({ label: "rclone backend" });
+  await dialog.getByLabel("Backend").fill("drive");
+  await dialog.getByLabel("Path").fill("backups/storage-01");
+  await dialog.getByLabel("Options").fill("scope = drive.file");
+  await dialog.getByRole("button", { name: "Add variable" }).click();
+  await dialog.getByLabel("Variable 1 name").fill("token");
+  await dialog.getByLabel("Variable token value").fill('{"access_token":"x"}');
+  await dialog.getByLabel("Password", { exact: true }).fill("drive-repository");
+  await dialog.getByRole("button", { name: "Save repository" }).click();
+  await expect(repositories).toContainText(
+    "rclone:wmiremote:backups/storage-01",
+  );
+  const drive = (await request("/backup-repositories")).body.find(
+    (r) => r.name === "rclone-drive",
+  );
+  assert.deepEqual(drive.envKeys, ["token"]);
+
   // A policy with paths, every volume and a database dump.
   await page.getByRole("tab", { name: "Server backups" }).click();
   await page.getByRole("button", { name: "New policy" }).click();

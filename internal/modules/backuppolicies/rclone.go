@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"net"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -139,6 +140,66 @@ func checkPrivateKey(pem string) error {
 	}
 	if _, err := ssh.ParsePrivateKey([]byte(strings.TrimSpace(pem) + "\n")); err != nil {
 		return errors.New("Enter an unencrypted SSH private key in OpenSSH or PEM format")
+	}
+	return nil
+}
+
+var (
+	rcloneBackend = regexp.MustCompile(`^[a-z][a-z0-9]{1,30}$`)
+	rcloneOption  = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+)
+
+// rcloneOptions reads options written one per line as key = value.
+func rcloneOptions(text string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, line := range strings.Split(strings.ReplaceAll(text, "\r", ""), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
+		if !ok || !rcloneOption.MatchString(k) {
+			return nil, errors.New("Write rclone options one per line as key = value, with lowercase keys such as region = eu-west-1")
+		}
+		if k == "type" {
+			return nil, errors.New("Choose the backend in its own field, not as an option")
+		}
+		out[k] = v
+	}
+	return out, nil
+}
+
+// rcloneDestination describes a repository on any rclone backend (Google
+// Drive, OneDrive, Azure Blob and the rest), reached by restic's rclone
+// backend. Plain options are fields; secret options (tokens, keys) are
+// write-only variables named in lowercase, as rclone names them.
+func rcloneDestination(config map[string]any, d *destination) error {
+	backend := str(config, "backend")
+	if !rcloneBackend.MatchString(backend) {
+		return errors.New("Enter the rclone backend, such as drive, onedrive, azureblob or s3")
+	}
+	path := strings.TrimSpace(str(config, "path"))
+	if strings.ContainsAny(path, "\x00\r\n") || strings.Contains(path, "..") {
+		return errors.New("Enter the repository's path on the backend, such as backups/storage-01")
+	}
+	options, err := rcloneOptions(str(config, "options"))
+	if err != nil {
+		return err
+	}
+	const remote = "RCLONE_CONFIG_WMIREMOTE_"
+	d.url = "rclone:wmiremote:" + path
+	d.env[remote+"TYPE"] = backend
+	for k, v := range options {
+		d.env[remote+strings.ToUpper(k)] = v
+	}
+	d.build = func(env map[string]string) {
+		for k, v := range env {
+			if rcloneOption.MatchString(k) {
+				delete(env, k)
+				env[remote+strings.ToUpper(k)] = v
+			}
+		}
 	}
 	return nil
 }
