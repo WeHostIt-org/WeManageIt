@@ -88,6 +88,8 @@ func (c *Client) backup(ctx context.Context, task agentprotocol.Task, out io.Wri
 		return c.restore(ctx, spec, out)
 	case "download":
 		return c.dumpSnapshot(ctx, spec, out, header)
+	case "restore-test":
+		return c.restoreTest(ctx, spec, out)
 	}
 	if len(spec.Sources) == 0 {
 		return errors.New("Invalid backup")

@@ -3,6 +3,7 @@ package agent
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -265,5 +266,78 @@ func TestBackupRestoreInPlace(t *testing.T) {
 		if res := restore(agentprotocol.BackupRestore{Paths: []string{tree}, InPlace: true, Overwrite: "always"}); res.Status != "failed" || !strings.Contains(res.Error, "read-only") || read("a.txt") != "kept" {
 			t.Fatalf("read-only %+v", res)
 		}
+	}
+}
+
+// TestBackupRestoreTest restores into a temporary directory, verifies and
+// reads every file back, removes the directory, and fails when the data
+// does not come back intact.
+func TestBackupRestoreTest(t *testing.T) {
+	restic := resticForTests(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "app")
+	os.MkdirAll(filepath.Join(src, "sub"), 0700)
+	random := make([]byte, 200000)
+	rand.Read(random)
+	os.WriteFile(filepath.Join(src, "a.txt"), []byte("one"), 0600)
+	os.WriteFile(filepath.Join(src, "sub", "b.txt"), []byte("two"), 0600)
+	os.WriteFile(filepath.Join(src, "data.bin"), random, 0600)
+	c, err := New(Config{Core: "https://core.invalid", StateFile: filepath.Join(dir, "state", "identity.json"), Socket: filepath.Join(dir, "d.sock"), Backups: true, Restic: restic})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	repo := filepath.Join(dir, "repo")
+	dest := agentprotocol.BackupDestination{ID: "a", Name: "primary", Repository: repo, Password: "p"}
+	call := func(spec agentprotocol.Backup, action string) []byte {
+		t.Helper()
+		body, _ := json.Marshal(spec)
+		var out bytes.Buffer
+		if err := c.backup(ctx, agentprotocol.Task{Kind: "backup", Action: action, Body: body}, &out, http.Header{}); err != nil {
+			t.Fatal(err)
+		}
+		_, line, _ := strings.Cut(out.String(), agentprotocol.BackupResultMarker)
+		return []byte(line)
+	}
+	var run agentprotocol.BackupResult
+	json.Unmarshal(call(agentprotocol.Backup{Policy: "p", Name: "app", Host: "server-01", Sources: []agentprotocol.BackupSource{{Name: "files", Kind: "path", Paths: []string{src}}},
+		Destinations: []agentprotocol.BackupDestination{dest}}, "run"), &run)
+	snapshot := run.Destinations[0].Snapshots[0].ID
+	test := func(paths ...string) agentprotocol.BackupRestoreTestResult {
+		t.Helper()
+		var res agentprotocol.BackupRestoreTestResult
+		json.Unmarshal(call(agentprotocol.Backup{Name: "restore-test", Destinations: []agentprotocol.BackupDestination{dest},
+			Restore: &agentprotocol.BackupRestore{Snapshot: snapshot, Paths: paths}}, "restore-test"), &res)
+		return res
+	}
+	res := test()
+	if res.Status != "passed" || res.Verified != 3 || res.VerifiedBytes != 200006 || !res.CleanedUp || res.ProblemCount != 0 {
+		t.Fatalf("intact %+v", res)
+	}
+	if _, err := os.Stat(res.Target); !os.IsNotExist(err) {
+		t.Fatalf("%s kept: %v", res.Target, err)
+	}
+	if res := test(treePath(filepath.Join(src, "sub"))); res.Status != "passed" || res.Verified != 1 {
+		t.Fatalf("one directory %+v", res)
+	}
+	// A damaged data pack: the snapshot no longer restores intact.
+	packs, _ := filepath.Glob(filepath.Join(repo, "data", "*", "*"))
+	var largest string
+	var most int64
+	for _, p := range packs {
+		if info, _ := os.Stat(p); info.Size() > most {
+			largest, most = p, info.Size()
+		}
+	}
+	f, _ := os.OpenFile(largest, os.O_WRONLY, 0)
+	f.WriteAt([]byte("garbage-garbage-garbage"), most/3)
+	f.Close()
+	res = test()
+	if res.Status != "failed" || res.ProblemCount == 0 || len(res.Problems) == 0 || !res.CleanedUp {
+		t.Fatalf("damaged %+v", res)
+	}
+	if res := (func() agentprotocol.BackupRestoreTestResult { snapshot = "latest"; return test() })(); res.Status != "failed" {
+		t.Fatalf("latest %+v", res)
 	}
 }

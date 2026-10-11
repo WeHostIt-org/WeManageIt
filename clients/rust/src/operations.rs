@@ -3248,6 +3248,27 @@ impl Client {
         self.call("POST", &crate::path("/api/backup-snapshots/{id}/download", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Test restoring a backup snapshot.
+    ///
+    /// Queues backup.restoretest: restores the snapshot (or paths of it) into a temporary directory on the server (environmentId, or as browsing chooses), has restic verify it, reads every file back against the snapshot's listing, removes the directory, and records the outcome. Fails unless the data came back intact.
+    ///
+    /// `POST /api/backup-snapshots/{id}/restore-test` · requires administrator.
+    ///
+    /// Body schema: `BackupRestoreTestInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn test_restoring_backup_snapshot<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/backup-snapshots/{id}/restore-test", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List backup restore tests.
+    ///
+    /// Newest first, by snapshot or policy (IDs); limit 1–200 (default 50).
+    ///
+    /// `GET /api/backup-restore-tests` · requires administrator.
+    pub async fn list_backup_restore_tests(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/backup-restore-tests", query, None).await
+    }
+
     /// Plan a backup restore.
     ///
     /// Plans restoring a catalog snapshot, or paths of it, to the original location (destination original, overwrite never, if-changed, if-newer or always) or into an empty or new directory (destination directory, target) with a dry run on the server (environmentId, or as browsing chooses). Nothing is written. The plan lists what is new, overwritten and unchanged; it expires after an hour.

@@ -39,6 +39,14 @@ type Snapshot struct {
 	Provenance    string    `json:"provenance"`
 	RecordedBy    string    `json:"recordedBy"`
 	RecordedAt    time.Time `json:"recordedAt"`
+	// LastTest is the snapshot's latest finished restore test.
+	LastTest *LastTest `json:"lastTest"`
+}
+
+// LastTest is a snapshot's latest finished restore test.
+type LastTest struct {
+	Status string    `json:"status"`
+	At     time.Time `json:"at"`
 }
 
 // SnapshotPage is a page of snapshots, newest first. NextCursor continues
@@ -107,7 +115,9 @@ func (m *Module) snapshotPage(w http.ResponseWriter, r *http.Request) {
 		afterTime, afterID = &t, id
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT id::text,snapshot,COALESCE(repository_id::text,''),repository_name,repository_url,time,host,paths,tags,bytes,files,added,
- COALESCE(policy_id::text,''),policy_name,source,volume,COALESCE(run_id::text,''),COALESCE(job_id::text,''),provenance,recorded_by,recorded_at
+ COALESCE(policy_id::text,''),policy_name,source,volume,COALESCE(run_id::text,''),COALESCE(job_id::text,''),provenance,recorded_by,recorded_at,
+ (SELECT t.status FROM backup_restore_tests t WHERE t.snapshot_id=backup_snapshots.id AND t.finished_at IS NOT NULL ORDER BY t.started_at DESC LIMIT 1),
+ (SELECT t.finished_at FROM backup_restore_tests t WHERE t.snapshot_id=backup_snapshots.id AND t.finished_at IS NOT NULL ORDER BY t.started_at DESC LIMIT 1)
  FROM backup_snapshots WHERE ($1='' OR policy_id::text=$1) AND ($2='' OR repository_id::text=$2) AND ($3='' OR host=$3)
  AND ($4::timestamptz IS NULL OR time>=$4) AND ($5::timestamptz IS NULL OR time<$5) AND ($6='' OR provenance=$6)
  AND ($7::timestamptz IS NULL OR (time,id::text)<($7,$8)) ORDER BY time DESC,id::text DESC LIMIT $9`,
@@ -121,8 +131,10 @@ func (m *Module) snapshotPage(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var s Snapshot
 		var paths, tags []byte
+		var testStatus *string
+		var testAt *time.Time
 		if err := rows.Scan(&s.ID, &s.Snapshot, &s.RepositoryID, &s.RepositoryName, &s.RepositoryURL, &s.Time, &s.Host, &paths, &tags, &s.Bytes, &s.Files, &s.Added,
-			&s.PolicyID, &s.PolicyName, &s.Source, &s.Volume, &s.RunID, &s.JobID, &s.Provenance, &s.RecordedBy, &s.RecordedAt); err != nil {
+			&s.PolicyID, &s.PolicyName, &s.Source, &s.Volume, &s.RunID, &s.JobID, &s.Provenance, &s.RecordedBy, &s.RecordedAt, &testStatus, &testAt); err != nil {
 			platform.Error(w, 500, "Could not load snapshots")
 			return
 		}
@@ -133,6 +145,9 @@ func (m *Module) snapshotPage(w http.ResponseWriter, r *http.Request) {
 		}
 		if s.Tags == nil {
 			s.Tags = []string{}
+		}
+		if testStatus != nil && testAt != nil {
+			s.LastTest = &LastTest{Status: *testStatus, At: *testAt}
 		}
 		page.Items = append(page.Items, s)
 	}

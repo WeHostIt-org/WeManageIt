@@ -279,6 +279,8 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return policyModule.PrepareProcedure(ctx, id)
 		case action == "backup.verify":
 			return policyModule.PrepareVerify(ctx, id)
+		case action == "backup.restoretest":
+			return policyModule.PrepareProcedureRestoreTest(ctx, id)
 		case action == "vulnerability.scan":
 			return vulnModule.PrepareProcedure(ctx, id)
 		default:

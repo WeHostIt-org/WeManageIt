@@ -840,7 +840,13 @@ try {
         detached: [],
       });
     return json(route, {
-      items: [snap(1, { jobId: recoveryJob }), snap(2, { host: "retired-01" })],
+      items: [
+        snap(1, {
+          jobId: recoveryJob,
+          lastTest: { status: "passed", at: new Date().toISOString() },
+        }),
+        snap(2, { host: "retired-01" }),
+      ],
       nextCursor: "page-2",
       hosts: ["laptop", "storage-01"],
       detached: [
@@ -854,6 +860,25 @@ try {
   });
   await expect(catalogTable).toContainText("1a1b2c3d");
   await expect(catalogTable).toContainText("and 1 more");
+  await expect(catalogTable).toContainText("Restores");
+  await expect(catalogTable).toContainText("Not tested");
+  // A restore test runs as an execution.
+  let tested;
+  await page.route(
+    /\/api\/backup-snapshots\/[^/?]+\/restore-test$/,
+    (route) => {
+      tested = route.request().url();
+      return json(route, { id: recoveryJob, state: "pending" }, 202);
+    },
+  );
+  await catalogTable
+    .getByRole("button", { name: "Test restoring 2a1b2c3d" })
+    .click();
+  await expect(page.getByLabel("Execution output")).toBeVisible();
+  assert.ok(
+    tested.endsWith("/c0000000-0000-4000-8000-000000000002/restore-test"),
+  );
+  await page.getByRole("button", { name: "Close dialog" }).click();
   await page.getByRole("button", { name: "Load more" }).click();
   await expect(catalogTable).toContainText("Imported");
   await expect(catalogTable).toContainText("by backup-admin");
@@ -1193,7 +1218,27 @@ try {
       ],
     }),
   );
+  await page.route(/\/api\/backup-restore-tests\?limit=5$/, (route) =>
+    json(route, [
+      {
+        id: "t1",
+        snapshot: "1a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        repository: "primary",
+        policy: "nightly",
+        server: "storage-01",
+        jobId: recoveryJob,
+        status: "passed",
+        verified: 12,
+        verifiedBytes: 4096,
+        error: "",
+        startedAt: new Date().toISOString(),
+      },
+    ]),
+  );
   await page.getByRole("tab", { name: "Overview" }).click();
+  await expect(
+    page.getByRole("region", { name: "Restore tests" }),
+  ).toContainText("12 files (4.0 KiB) read back");
   const totals = page.getByRole("region", { name: "Backup totals" });
   await expect(totals).toContainText("2/3");
   await expect(totals).toContainText("5.0 GiB");

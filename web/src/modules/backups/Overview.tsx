@@ -41,6 +41,20 @@ type Dashboard = {
   }[];
 };
 
+type RestoreTest = {
+  id: string;
+  snapshot: string;
+  repository: string;
+  policy: string;
+  server: string;
+  jobId: string;
+  status: string;
+  verified: number;
+  verifiedBytes: number;
+  error: string;
+  startedAt: string;
+};
+
 const tones: Record<string, string> = {
   succeeded: "good",
   partial: "warn",
@@ -67,12 +81,16 @@ export default function Overview({
   onRepositories: () => void;
 }) {
   const [d, setD] = useState<Dashboard | null>(null),
+    [tests, setTests] = useState<RestoreTest[]>([]),
     [job, setJob] = useState(""),
     [error, setError] = useState("");
   useEffect(() => {
     void api<Dashboard>("/backup-dashboard")
       .then(setD)
       .catch((e) => setError(message(e)));
+    void api<RestoreTest[]>("/backup-restore-tests?limit=5")
+      .then(setTests)
+      .catch(() => {});
   }, []);
   if (!d) return <ErrorBox error={error} />;
   if (d.policies === 0 && d.snapshots === 0)
@@ -206,6 +224,51 @@ export default function Overview({
           <small>{d.trend[0]?.day}</small>
           <small>{d.trend[days - 1]?.day}</small>
         </div>
+      </section>
+
+      <section aria-label="Restore tests">
+        <h3>Restore tests</h3>
+        {tests.length === 0 ? (
+          <p className="muted">
+            No restore tests yet. Test a snapshot from Snapshots, or add the
+            step "Test restoring a backup policy's latest snapshot" to a
+            scheduled Procedure.
+          </p>
+        ) : (
+          <ul className="plain-list">
+            {tests.map((t) => (
+              <li key={t.id}>
+                <Badge
+                  tone={
+                    t.status === "passed"
+                      ? "good"
+                      : t.status === "failed"
+                        ? "bad"
+                        : "neutral"
+                  }
+                >
+                  {t.status}
+                </Badge>{" "}
+                <span className="mono">{t.snapshot.slice(0, 8)}</span>{" "}
+                {t.policy || t.repository} on {t.server} ·{" "}
+                {t.status === "passed"
+                  ? `${t.verified} files (${size(t.verifiedBytes)}) read back`
+                  : t.error}{" "}
+                <small className="muted">
+                  {new Date(t.startedAt).toLocaleString()}
+                </small>{" "}
+                {t.jobId && (
+                  <button
+                    className="text-button"
+                    onClick={() => setJob(t.jobId)}
+                  >
+                    Output
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section aria-label="Recent runs">

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
   Download,
+  FlaskConical,
   FileText,
   Folder,
   FolderOpen,
@@ -36,6 +37,7 @@ export type Snapshot = {
   provenance: string;
   recordedBy: string;
   recordedAt: string;
+  lastTest: { status: string; at: string } | null;
 };
 type Detached = { key: string; name: string; url: string; snapshots: number };
 type Page = {
@@ -231,6 +233,7 @@ export default function Snapshots({
                 <th>PATHS</th>
                 <th>SIZE</th>
                 <th>ORIGIN</th>
+                <th>TESTED</th>
                 <th>ACTIONS</th>
               </tr>
             </thead>
@@ -295,6 +298,44 @@ export default function Snapshots({
                     )}
                   </td>
                   <td>
+                    {s.lastTest ? (
+                      <>
+                        <Badge
+                          tone={s.lastTest.status === "passed" ? "good" : "bad"}
+                        >
+                          {s.lastTest.status === "passed"
+                            ? "Restores"
+                            : "Test failed"}
+                        </Badge>
+                        <small>
+                          {new Date(s.lastTest.at).toLocaleDateString()}
+                        </small>
+                      </>
+                    ) : (
+                      <small className="muted">Not tested</small>
+                    )}
+                  </td>
+                  <td>
+                    <button
+                      className="icon-button"
+                      aria-label={"Test restoring " + s.snapshot.slice(0, 8)}
+                      title="Restore into a temporary directory, read it back, and remove it"
+                      disabled={!s.repositoryId || servers.length === 0}
+                      onClick={async () => {
+                        try {
+                          const j = await api<{ id: string }>(
+                            `/backup-snapshots/${s.id}/restore-test`,
+                            "POST",
+                            {},
+                          );
+                          setJob(j.id);
+                        } catch (e) {
+                          setError(message(e));
+                        }
+                      }}
+                    >
+                      <FlaskConical size={16} />
+                    </button>
                     <button
                       className="icon-button"
                       aria-label={"Restore " + s.snapshot.slice(0, 8)}
@@ -339,7 +380,15 @@ export default function Snapshots({
       {page?.nextCursor && (
         <button onClick={() => void load(page.nextCursor)}>Load more</button>
       )}
-      {job && <JobDialog id={job} onClose={() => setJob("")} />}
+      {job && (
+        <JobDialog
+          id={job}
+          onClose={() => {
+            setJob("");
+            void load();
+          }}
+        />
+      )}
       {restoring && (
         <ReviewedRestore
           snapshot={restoring.snapshot}

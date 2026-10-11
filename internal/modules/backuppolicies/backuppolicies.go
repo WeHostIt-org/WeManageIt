@@ -296,7 +296,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	for _, step := range []struct {
 		version int
 		sql     string
-	}{{2, schemaKinds}, {3, schemaChecks}, {4, schemaShared}, {5, schemaCatalog}, {6, schemaMeasure}, {7, schemaImmutable}, {8, schemaQueue}, {9, schemaSync}, {10, schemaDetached}, {11, schemaVerify}, {12, schemaDownloads}, {13, schemaRestorePlans}, {14, schemaRestoreSources}} {
+	}{{2, schemaKinds}, {3, schemaChecks}, {4, schemaShared}, {5, schemaCatalog}, {6, schemaMeasure}, {7, schemaImmutable}, {8, schemaQueue}, {9, schemaSync}, {10, schemaDetached}, {11, schemaVerify}, {12, schemaDownloads}, {13, schemaRestorePlans}, {14, schemaRestoreSources}, {15, schemaRestoreTests}} {
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='backuppolicies' AND version=$1)`, step.version).Scan(&applied); err != nil {
 			return nil, err
 		}
@@ -320,6 +320,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.Jobs.Handle("backup.run", m.execute)
 	m.Jobs.Handle("backup.maintenance", m.maintain)
 	m.Jobs.Handle("backup.restore", m.restore)
+	m.Jobs.Handle("backup.restoretest", m.restoreTest)
 	mux.HandleFunc("GET /api/backup-repositories", m.listRepositories)
 	mux.HandleFunc("POST /api/backup-repositories", m.saveRepository)
 	mux.HandleFunc("PUT /api/backup-repositories/{id}", m.saveRepository)
@@ -340,6 +341,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/backup-snapshots/{id}/browse", m.browseSnapshot)
 	mux.HandleFunc("POST /api/backup-snapshots/{id}/download", m.downloadTicket)
 	mux.HandleFunc("GET /api/backup-downloads/{token}", m.download)
+	mux.HandleFunc("POST /api/backup-snapshots/{id}/restore-test", m.startRestoreTest)
+	mux.HandleFunc("GET /api/backup-restore-tests", m.listRestoreTests)
 	mux.HandleFunc("POST /api/backup-restores/plan", m.planRestore)
 	mux.HandleFunc("GET /api/backup-restores/{id}", m.getPlan)
 	mux.HandleFunc("POST /api/backup-restores/{id}/run", m.runPlan)

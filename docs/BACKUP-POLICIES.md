@@ -347,6 +347,19 @@ Runs can take up to 24 hours, within the execution timeout under **Executions â†
 
 Into a directory, one selected directory restores its contents, one file restores the file, and several paths keep their full paths below the directory. In place, each path goes back where it was backed up, through the agent's [backup mounts](#backup-mounts), whose read-only mounts are refused. Restoring in place from a Windows snapshot needs backup mounts for its drive (restic names `C:\x` `/C/x`), or a directory instead. Files the snapshot does not hold are left alone.
 
+### Restore tests
+
+A backup is only as good as its restore. A **restore test** (the flask on a snapshot) proves the data comes back readable, not just that restic exited cleanly:
+
+1. The server's agent restores the snapshot, each of its paths, into a private temporary directory beside its identity file, away from live data.
+2. restic verifies what it wrote against the repository (`restic restore --verify`).
+3. The agent reads every file back in full and compares the files and their sizes with the snapshot's own listing: a file missing, unreadable or of the wrong size is a problem.
+4. The temporary directory is removed, whatever happened.
+
+It **passes** only with no problems and at least one file read back; otherwise it **fails**, listing up to 20 problems. Each test is recorded: status, files read back and bytes, problems, server, how long, whether the directory was removed, and its execution. Snapshots shows each snapshot's last test, and the Overview the recent ones. `GET /api/backup-restore-tests` lists them by snapshot or policy.
+
+To test regularly, add the Procedure step **Test restoring a backup policy's latest snapshot** (`backup.restoretest`) and give the Procedure a Schedule. It tests the policy's newest snapshot in its first enabled repository, from the policy's server. Restore tests need room on the server for the data they restore.
+
 ### Volumes and paths containers use
 
 Restoring in place under a running container corrupts what it holds: a database reading its files while restic replaces them, for example. Before each path of an in-place restore, the agent asks Docker which running containers mount it, or a directory above or below it, as a volume or a bind mount. Those paths are **skipped**, naming the containers, and the other paths are still restored. Read-only backup mounts and file systems are refused too, before anything is written.

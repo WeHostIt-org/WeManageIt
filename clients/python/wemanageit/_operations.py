@@ -3100,6 +3100,26 @@ class Operations:
         """
         return self.call("POST", self._path("/api/backup-snapshots/{id}/download", {"id": id}), None, body)
 
+    def test_restoring_backup_snapshot(self, id: str, body: Any) -> Any:
+        """Test restoring a backup snapshot.
+
+        Queues backup.restoretest: restores the snapshot (or paths of it) into a temporary directory on the server (environmentId, or as browsing chooses), has restic verify it, reads every file back against the snapshot's listing, removes the directory, and records the outcome. Fails unless the data came back intact.
+
+        ``POST /api/backup-snapshots/{id}/restore-test`` · requires administrator.
+        Body schema: ``BackupRestoreTestInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/backup-snapshots/{id}/restore-test", {"id": id}), None, body)
+
+    def list_backup_restore_tests(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List backup restore tests.
+
+        Newest first, by snapshot or policy (IDs); limit 1–200 (default 50).
+
+        ``GET /api/backup-restore-tests`` · requires administrator.
+        """
+        return self.call("GET", "/api/backup-restore-tests", query, None)
+
     def plan_backup_restore(self, body: Any) -> Any:
         """Plan a backup restore.
 

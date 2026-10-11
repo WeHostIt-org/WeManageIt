@@ -19,7 +19,10 @@ package agentprotocol
 //   - browse: list a directory of Browse's snapshot in the first
 //     destination, as JSON (BackupListing), without locking it;
 //   - download: stream Download's file or directory (as ZIP) from the
-//     first destination, without staging it.
+//     first destination, without staging it;
+//   - restore-test: restore Restore's snapshot (or Paths) into a temporary
+//     directory, verify and read it back, remove it, and end the output
+//     with a BackupRestoreTestResult line.
 //
 // A run with Retention forgets the policy's snapshots it no longer keeps
 // in each destination every source was saved to, after the backup.
@@ -189,6 +192,26 @@ type BackupRestoreResult struct {
 	Plan     *BackupRestorePlan `json:"plan,omitempty"`
 	// Sources is each restored path's result.
 	Sources []BackupRestoreSource `json:"sources,omitempty"`
+}
+
+// BackupRestoreTestResult ends a restore test's output: passed only when
+// every file of the snapshot (or of Restore's Paths) came back, restic
+// verified it, and it was read back whole; failed otherwise, with the
+// problems (at most 20; ProblemCount counts all). Target is the temporary
+// directory used, removed afterwards (CleanedUp).
+type BackupRestoreTestResult struct {
+	Status        string   `json:"status"`
+	Error         string   `json:"error,omitempty"`
+	Snapshot      string   `json:"snapshot"`
+	Target        string   `json:"target"`
+	Files         int      `json:"files"`
+	Bytes         int64    `json:"bytes"`
+	Verified      int      `json:"verified"`
+	VerifiedBytes int64    `json:"verifiedBytes"`
+	Problems      []string `json:"problems"`
+	ProblemCount  int      `json:"problemCount"`
+	CleanedUp     bool     `json:"cleanedUp"`
+	Seconds       float64  `json:"seconds"`
 }
 
 // BackupRestoreSource is one path of a restore: restored, planned (a dry

@@ -55,6 +55,11 @@ const actions = [
   ["database.backup", "Back up the Core database", "database"],
   ["backup.run", "Run a backup policy", "backup-policy"],
   [
+    "backup.restoretest",
+    "Test restoring a backup policy's latest snapshot",
+    "backup-policy",
+  ],
+  [
     "backup.verify",
     "Check a backup repository's integrity",
     "backup-repository",

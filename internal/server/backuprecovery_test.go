@@ -1135,3 +1135,88 @@ func TestBackupVolumeRestoreGuard(t *testing.T) {
 		t.Fatalf("restored %q", b)
 	}
 }
+
+// TestBackupRestoreTests tests restoring snapshots on request and from
+// Procedures, records the outcomes, and fails when the data does not come
+// back intact.
+func TestBackupRestoreTests(t *testing.T) {
+	f := newBackupFixture(t)
+	random := make([]byte, 200000)
+	rand.Read(random)
+	src := f.files(map[string]string{"app/config.yml": "setting: 1", "app/data.bin": string(random)})
+	path := filepath.Join(f.dir, "primary")
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "primary", "kind": "local", "config": map[string]any{"path": path}, "password": "p"}, 200))
+	policy := f.policy("nightly", []string{filepath.Join(src, "app")}, repo)
+	if state, output := f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202)); state != "succeeded" {
+		t.Fatalf("%s:\n%s", state, output)
+	}
+	var page struct {
+		Items []struct {
+			ID       string
+			LastTest *struct{ Status string }
+		}
+	}
+	json.Unmarshal(f.call("GET", "/api/backup-snapshots", nil, 200), &page)
+	snapshot := page.Items[0].ID
+	if page.Items[0].LastTest != nil {
+		t.Fatal("tested before any test")
+	}
+	state, output := f.wait(f.call("POST", "/api/backup-snapshots/"+snapshot+"/restore-test", map[string]any{}, 202))
+	if state != "succeeded" || !strings.Contains(output, "Passed: 2 files") || !strings.Contains(output, "Removed ") {
+		t.Fatalf("test %s:\n%s", state, output)
+	}
+	type outcome struct {
+		Status, Trigger, Server, Policy, Repository string
+		Verified, ProblemCount                      int
+		VerifiedBytes                               int64
+		CleanedUp                                   bool
+		Problems                                    []string
+	}
+	tests := func(query string) []outcome {
+		var out []outcome
+		json.Unmarshal(f.call("GET", "/api/backup-restore-tests"+query, nil, 200), &out)
+		return out
+	}
+	if l := tests("?snapshot=" + snapshot); len(l) != 1 || l[0].Status != "passed" || l[0].Verified != 2 || l[0].VerifiedBytes != 200010 || !l[0].CleanedUp ||
+		l[0].Trigger != "manual" || l[0].Server != "storage-01" || l[0].Policy != "nightly" || l[0].Repository != "primary" {
+		t.Fatalf("outcomes %+v", l)
+	}
+	json.Unmarshal(f.call("GET", "/api/backup-snapshots", nil, 200), &page)
+	if page.Items[0].LastTest == nil || page.Items[0].LastTest.Status != "passed" {
+		t.Fatalf("last test %+v", page.Items[0].LastTest)
+	}
+
+	// From a Procedure: the policy's latest snapshot.
+	var proc struct {
+		ID      string
+		Version int
+	}
+	json.Unmarshal(f.call("POST", "/api/procedures", map[string]any{"name": "restore drill", "description": "",
+		"stages": []map[string]any{{"name": "Test", "steps": []map[string]any{{"action": "backup.restoretest", "targets": []string{policy}, "tags": []string{}}}}}}, 200), &proc)
+	if state, output := f.wait(f.call("POST", "/api/procedures/"+proc.ID+"/run", map[string]any{"version": proc.Version}, 202)); state != "succeeded" {
+		t.Fatalf("procedure %s:\n%s", state, output)
+	}
+	if l := tests("?policy=" + policy); len(l) != 2 || l[0].Trigger != "procedure" || l[0].Status != "passed" {
+		t.Fatalf("procedure outcomes %+v", l)
+	}
+
+	// Damaged data fails the test, and says what.
+	packs, _ := filepath.Glob(filepath.Join(path, "data", "*", "*"))
+	var largest string
+	var most int64
+	for _, p := range packs {
+		if info, _ := os.Stat(p); info.Size() > most {
+			largest, most = p, info.Size()
+		}
+	}
+	file, _ := os.OpenFile(largest, os.O_WRONLY, 0)
+	file.WriteAt([]byte("garbage-garbage-garbage"), most/3)
+	file.Close()
+	if state, output := f.wait(f.call("POST", "/api/backup-snapshots/"+snapshot+"/restore-test", map[string]any{}, 202)); state != "failed" || !strings.Contains(output, "The restore test failed") {
+		t.Fatalf("damaged %s:\n%s", state, output)
+	}
+	if l := tests("?snapshot=" + snapshot); l[0].Status != "failed" || l[0].ProblemCount == 0 || len(l[0].Problems) == 0 || !l[0].CleanedUp {
+		t.Fatalf("damaged outcome %+v", l[0])
+	}
+	f.call("POST", "/api/backup-snapshots/"+snapshot+"/restore-test", map[string]any{"paths": []string{"relative"}}, 400)
+}
