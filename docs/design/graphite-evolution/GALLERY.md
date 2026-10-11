@@ -69,3 +69,9 @@ Read [screen contracts](SCREENS.md) with each reference. [Open the prototype](in
 ## Identity — mobile
 
 ![Identity — mobile](screenshots/identity-mobile.png)
+
+## Retained workspace menu
+
+![Workspace menu](screenshots/15-workspace-menu.png)
+
+![Workspace menu on mobile](screenshots/workspace-menu-mobile.png)

@@ -11,7 +11,7 @@ Prepared 2026-10-10. The direction and ten interview decisions were approved in 
 
 ## Included
 
-- 12 desktop reference screens, 2 theme variants and 3 mobile examples.
+- 12 desktop reference screens, 2 theme variants, 4 mobile examples and a workspace-menu detail.
 - A connected server → stack → container journey, working infrastructure detail tabs, area navigation, theme and density selectors, annotations toggle, and sample table filtering.
 - A design/implementation boundary, source-backed feature inventory, proposed additions reconciled with the checklist, UI audit targets and WCAG 2.2 AA acceptance requirements.
 - Reproducible HTML/CSS/JS sources. All screenshot data is invented and all operations are simulated.

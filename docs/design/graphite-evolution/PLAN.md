@@ -156,3 +156,7 @@ Primary sources consulted for this design direction (2026-10-10); source product
 - [WCAG 2.2](https://www.w3.org/TR/WCAG22/): normative accessibility target.
 
 These sources inform proposed WeManageIt interactions; the document does not claim exact feature parity or a live authenticated visual audit of every source product.
+
+## Approved workspace switcher refinement
+
+Preserve the current WorkspaceSwitcher menu design from web/src/components/WorkspaceSwitcher.tsx and web/src/workspaces.css: icon-bearing trigger and chevron, raised dropdown with six icon/title/description rows, cyan selected background and selected checkmark. Keep the visible “Workspace area” text beside the trigger. Do not replace this with a native select or remove row descriptions. Retain disabled-role explanations, keyboard navigation, outside/Escape dismissal, focus restoration and mobile scrolling. On narrow screens allow the whole labeled group its own header row so the label and trigger remain together. The prototype and updated screenshots illustrate this decision; reuse the existing component in production.
