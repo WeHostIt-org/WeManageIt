@@ -231,7 +231,9 @@ try {
     .getByLabel("Kind")
     .selectOption({ label: "Other restic repository" });
   await dialog.getByLabel("Repository", { exact: true }).fill("/srv/backups");
-  await dialog.getByLabel("Password").fill("repository-password");
+  await dialog
+    .getByLabel("Password", { exact: true })
+    .fill("repository-password");
   await dialog.getByRole("button", { name: "Add variable" }).click();
   await dialog.getByLabel("Variable 1 name").fill("AWS_ACCESS_KEY_ID");
   await dialog.getByLabel("Variable AWS_ACCESS_KEY_ID value").fill("key-id");
@@ -242,7 +244,7 @@ try {
   // Editing keeps the write-only password and variable.
   await page.getByRole("button", { name: "Edit primary" }).click();
   dialog = page.getByRole("dialog");
-  await expect(dialog.getByLabel("Password")).toHaveAttribute(
+  await expect(dialog.getByLabel("Password", { exact: true })).toHaveAttribute(
     "placeholder",
     "Saved · leave empty to keep",
   );
@@ -267,9 +269,11 @@ try {
     .fill("https://acct.r2.cloudflarestorage.com");
   await dialog.getByLabel("Bucket").fill("company-backups");
   await dialog.getByLabel("Prefix").fill("storage-01");
-  await dialog.getByLabel("Access key ID").fill("r2-key-id");
-  await dialog.getByLabel("Secret access key").fill("r2-secret");
-  await dialog.getByLabel("Password").fill("archive-password");
+  await dialog.getByLabel("Access key ID", { exact: true }).fill("r2-key-id");
+  await dialog
+    .getByLabel("Secret access key", { exact: true })
+    .fill("r2-secret");
+  await dialog.getByLabel("Password", { exact: true }).fill("archive-password");
   await dialog.getByRole("button", { name: "Save repository" }).click();
   await expect(repositories).toContainText(
     "s3:https://acct.r2.cloudflarestorage.com/company-backups/storage-01",
@@ -286,10 +290,9 @@ try {
   await page.getByRole("button", { name: "Edit s3-archive" }).click();
   dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Bucket")).toHaveValue("company-backups");
-  await expect(dialog.getByLabel("Secret access key")).toHaveAttribute(
-    "placeholder",
-    "Saved · leave empty to keep",
-  );
+  await expect(
+    dialog.getByLabel("Secret access key", { exact: true }),
+  ).toHaveAttribute("placeholder", "Saved · leave empty to keep");
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
   // An SFTP server with its host key, signing in with a password.
@@ -300,14 +303,16 @@ try {
   await dialog.getByLabel("Host", { exact: true }).fill("nas.example.org");
   await dialog.getByLabel("User").fill("backup");
   await dialog.getByLabel("Directory").fill("/backups/storage-01");
-  await expect(dialog.getByLabel("Private key")).toBeVisible();
+  await expect(dialog.getByLabel("Private key", { exact: true })).toBeVisible();
   await dialog.getByLabel("Sign in with").selectOption({ label: "A password" });
   await dialog
     .getByLabel("Host key")
     .fill(
       "nas.example.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl",
     );
-  await dialog.getByLabel("Password for the server").fill("nas-login");
+  await dialog
+    .getByLabel("Password for the server", { exact: true })
+    .fill("nas-login");
   await dialog.getByLabel("Password", { exact: true }).fill("nas-repository");
   await dialog.getByRole("button", { name: "Save repository" }).click();
   await expect(repositories).toContainText(
@@ -328,7 +333,9 @@ try {
     .fill("https://vault.example.org:8000/storage-01");
   await dialog.getByLabel("Append-only server").check();
   await dialog.getByLabel("User", { exact: true }).fill("restic");
-  await dialog.getByLabel("Password for the server").fill("vault-login");
+  await dialog
+    .getByLabel("Password for the server", { exact: true })
+    .fill("vault-login");
   await dialog.getByLabel("Password", { exact: true }).fill("vault-repository");
   await dialog.getByRole("button", { name: "Save repository" }).click();
   await expect(repositories).toContainText(
@@ -363,6 +370,53 @@ try {
     (r) => r.name === "rclone-drive",
   );
   assert.deepEqual(drive.envKeys, ["token"]);
+
+  // Credentials from Shared configuration, and the same location refused.
+  await request("/stack-values/VAULT_PASSWORD", "PUT", {
+    value: "from-shared",
+    secret: true,
+  });
+  await request("/stack-values/B2_KEY", "PUT", { value: "b2", secret: true });
+  await page.getByRole("button", { name: "Add repository" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("shared-b2");
+  await dialog.getByLabel("Service").selectOption({ label: "Backblaze B2" });
+  await dialog
+    .getByLabel("Endpoint")
+    .fill("https://s3.us-west-004.backblazeb2.com");
+  await dialog.getByLabel("Bucket").fill("company-b2");
+  await dialog
+    .getByLabel("Access key ID from")
+    .selectOption({ label: "Shared value B2_KEY" });
+  await dialog
+    .getByLabel("Secret access key from")
+    .selectOption({ label: "Shared value B2_KEY" });
+  await dialog
+    .getByLabel("Password from")
+    .selectOption({ label: "Shared value VAULT_PASSWORD" });
+  await expect(dialog.getByLabel("Password", { exact: true })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Save repository" }).click();
+  await expect(repositories).toContainText("company-b2");
+  const b2 = (await request("/backup-repositories")).body.find(
+    (r) => r.name === "shared-b2",
+  );
+  assert.equal(b2.passwordSecret, "VAULT_PASSWORD");
+  assert.deepEqual(b2.sharedEnv, {
+    AWS_ACCESS_KEY_ID: "B2_KEY",
+    AWS_SECRET_ACCESS_KEY: "B2_KEY",
+  });
+  const again = await request("/backup-repositories", "POST", {
+    name: "twice",
+    kind: "s3",
+    config: {
+      provider: "b2",
+      endpoint: "https://s3.us-west-004.backblazeb2.com",
+      bucket: "company-b2",
+    },
+    passwordSecret: "VAULT_PASSWORD",
+    sharedEnv: { AWS_ACCESS_KEY_ID: "B2_KEY", AWS_SECRET_ACCESS_KEY: "B2_KEY" },
+  });
+  assert.equal(again.status, 409);
 
   // A connection test from the agent's server (the agent is a fixture), and
   // disabling a repository.

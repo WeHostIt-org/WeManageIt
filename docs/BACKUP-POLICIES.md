@@ -80,6 +80,10 @@ The password and credentials are encrypted in Core and never shown again:
 - a variable with an empty value keeps its saved value
 - removing a variable deletes it
 
+The password and each credential can instead come from a **shared value** in [Shared configuration](SHARED-CONFIGURATION.md) (*Password from* and *… from* in the editor): the repository names the value, and Core reads it only when a run or a test needs it. Rotating a shared credential then changes it everywhere it is used. A repository's password must still open the repository: changing a shared password changes the key restic tries, not the repository's own keys.
+
+**One record per repository.** Policies share a repository by choosing the same record. A second record for the same location (the same derived restic repository) is refused, and the existing one is named.
+
 A repository that does not exist yet is created by the first backup. An existing repository is used as it is; a wrong password fails that repository.
 
 ### Testing and disabling

@@ -18,12 +18,16 @@ func TestBackupRepositoryChecks(t *testing.T) {
 	if out, err := f.resticCmd([]string{"RESTIC_REPOSITORY=" + existing, "RESTIC_PASSWORD=right"}, "init"); err != nil {
 		t.Fatalf("init: %v\n%s", err, out)
 	}
+	other := filepath.Join(f.dir, "other")
+	if out, err := f.resticCmd([]string{"RESTIC_REPOSITORY=" + other, "RESTIC_PASSWORD=its-own"}, "init"); err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
 	repo := func(name, path, password string) string {
 		return idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": name, "kind": "local", "config": map[string]any{"path": path}, "password": password}, 200))
 	}
 	ready := repo("ready", existing, "right")
 	empty := repo("empty", filepath.Join(f.dir, "empty"), "new")
-	wrong := repo("wrong", existing, "not-it")
+	wrong := repo("wrong", other, "not-it")
 	type check struct{ State, Message, Server string }
 	test := func(body map[string]any) check {
 		var c check
@@ -88,4 +92,47 @@ func TestBackupRepositoryChecks(t *testing.T) {
 	if state != "failed" || !strings.Contains(output, "Every repository of this policy is disabled") {
 		t.Fatalf("%s:\n%s", state, output)
 	}
+}
+
+// TestBackupRepositorySecrets takes a repository's password and a variable
+// from shared values, never shows them, and refuses a second record of the
+// same repository.
+func TestBackupRepositorySecrets(t *testing.T) {
+	f := newBackupFixture(t)
+	src := f.files(map[string]string{"app/config.yml": "setting: 1"})
+	path := filepath.Join(f.dir, "shared-repo")
+	f.call("PUT", "/api/stack-values/BACKUP_PASSWORD", map[string]any{"value": "from-shared-config", "secret": true}, 200)
+	f.call("PUT", "/api/stack-values/HELPER_VALUE", map[string]any{"value": "shared-variable-value", "secret": true}, 200)
+	for _, bad := range []map[string]any{
+		{"name": "x", "kind": "local", "config": map[string]any{"path": path}, "passwordSecret": "MISSING"},
+		{"name": "x", "kind": "local", "config": map[string]any{"path": path}, "passwordSecret": "BACKUP_PASSWORD", "sharedEnv": map[string]string{"X": "HELPER_VALUE"}, "env": map[string]string{"X": "inline"}},
+		{"name": "x", "kind": "local", "config": map[string]any{"path": path}, "passwordSecret": "BACKUP_PASSWORD", "sharedEnv": map[string]string{"RESTIC_PASSWORD": "HELPER_VALUE"}},
+		{"name": "x", "kind": "local", "config": map[string]any{"path": path}},
+	} {
+		f.call("POST", "/api/backup-repositories", bad, 400)
+	}
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "shared", "kind": "local", "config": map[string]any{"path": path},
+		"passwordSecret": "BACKUP_PASSWORD", "sharedEnv": map[string]string{"HELPER_VALUE": "HELPER_VALUE"}}, 200))
+	// S3 keys can come from shared values too.
+	f.call("POST", "/api/backup-repositories", map[string]any{"name": "s3-shared", "kind": "s3", "config": map[string]any{"provider": "aws", "bucket": "company-backups"},
+		"passwordSecret": "BACKUP_PASSWORD", "sharedEnv": map[string]string{"AWS_ACCESS_KEY_ID": "HELPER_VALUE", "AWS_SECRET_ACCESS_KEY": "HELPER_VALUE"}}, 200)
+	// The same location twice is refused: policies share one record.
+	if msg := string(f.call("POST", "/api/backup-repositories", map[string]any{"name": "again", "kind": "restic", "url": path + "/", "password": "p"}, 409)); !strings.Contains(msg, "shared is already this location") {
+		t.Fatal(msg)
+	}
+	listed := string(f.call("GET", "/api/backup-repositories", nil, 200))
+	if strings.Contains(listed, "from-shared-config") || strings.Contains(listed, "shared-variable-value") || !strings.Contains(listed, `"passwordSecret":"BACKUP_PASSWORD"`) {
+		t.Fatalf("listed %s", listed)
+	}
+	policy := f.policy("with-shared", []string{filepath.Join(src, "app")}, repo)
+	state, output := f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202))
+	if state != "succeeded" || strings.Contains(output, "from-shared-config") {
+		t.Fatalf("%s:\n%s", state, output)
+	}
+	if out, err := f.resticCmd([]string{"RESTIC_REPOSITORY=" + path, "RESTIC_PASSWORD=from-shared-config"}, "ls", "latest"); err != nil || !strings.Contains(out, "config.yml") {
+		t.Fatalf("snapshot: %v\n%s", err, out)
+	}
+	// Switching to an inline password needs one.
+	f.call("PUT", "/api/backup-repositories/"+repo, map[string]any{"name": "shared", "kind": "local", "config": map[string]any{"path": path}, "version": 1}, 400)
+	f.call("PUT", "/api/backup-repositories/"+repo, map[string]any{"name": "shared", "kind": "local", "config": map[string]any{"path": path}, "password": "from-shared-config", "version": 1}, 200)
 }

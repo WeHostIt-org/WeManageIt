@@ -45,10 +45,14 @@ type Repository struct {
 	Check       *RepositoryCheck `json:"check"`
 	URL         string           `json:"url"`
 	HasPassword bool             `json:"hasPassword"`
-	EnvKeys     []string         `json:"envKeys"`
-	Policies    int              `json:"policies"`
-	Version     int              `json:"version"`
-	CreatedAt   time.Time        `json:"createdAt"`
+	// PasswordSecret names a shared secret (Shared configuration) that holds
+	// the password; SharedEnv sets variables from shared values.
+	PasswordSecret string            `json:"passwordSecret"`
+	SharedEnv      map[string]string `json:"sharedEnv"`
+	EnvKeys        []string          `json:"envKeys"`
+	Policies       int               `json:"policies"`
+	Version        int               `json:"version"`
+	CreatedAt      time.Time         `json:"createdAt"`
 }
 
 // RepositoryCheck is a repository's last connection test from a server:
@@ -79,6 +83,10 @@ type RepositoryInput struct {
 	URL      string            `json:"url"`
 	Password string            `json:"password"`
 	Env      map[string]string `json:"env"`
+	// PasswordSecret takes the password from a shared secret instead;
+	// SharedEnv sets variables from shared values, by name.
+	PasswordSecret string            `json:"passwordSecret"`
+	SharedEnv      map[string]string `json:"sharedEnv"`
 	// Enabled is true when left out.
 	Enabled *bool `json:"enabled"`
 	Version int   `json:"version"`
@@ -217,6 +225,10 @@ const schemaChecks = `ALTER TABLE backup_repositories ADD COLUMN enabled boolean
  ADD COLUMN check_message text NOT NULL DEFAULT '',ADD COLUMN check_server text NOT NULL DEFAULT '',ADD COLUMN checked_at timestamptz;
 INSERT INTO module_migrations VALUES('backuppolicies',3);`
 
+// schemaShared (version 4) takes passwords and variables from shared values.
+const schemaShared = `ALTER TABLE backup_repositories ADD COLUMN password_secret text NOT NULL DEFAULT '',ADD COLUMN shared_env jsonb NOT NULL DEFAULT '{}';
+INSERT INTO module_migrations VALUES('backuppolicies',4);`
+
 // New applies the module's schema. Procedures and schedules must exist first.
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module) (*Module, error) {
 	tx, err := db.Begin(ctx)
@@ -239,7 +251,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	for _, step := range []struct {
 		version int
 		sql     string
-	}{{2, schemaKinds}, {3, schemaChecks}} {
+	}{{2, schemaKinds}, {3, schemaChecks}, {4, schemaShared}} {
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='backuppolicies' AND version=$1)`, step.version).Scan(&applied); err != nil {
 			return nil, err
 		}

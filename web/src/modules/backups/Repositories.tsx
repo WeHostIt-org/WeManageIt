@@ -17,6 +17,8 @@ export type Repository = {
   createdAt: string;
   enabled: boolean;
   check: Check | null;
+  passwordSecret: string;
+  sharedEnv: Record<string, string>;
 };
 
 // Check is a repository's connection test from a server.
@@ -273,20 +275,58 @@ function Editor({
       ),
     ),
     [enabled, setEnabled] = useState(repository?.enabled ?? true),
+    [passwordSecret, setPasswordSecret] = useState(
+      repository?.passwordSecret ?? "",
+    ),
+    [shared, setShared] = useState<Record<string, string>>(
+      repository?.sharedEnv ?? {},
+    ),
+    [values, setValues] = useState<string[]>([]),
     [server, setServer] = useState(servers[0]?.id ?? ""),
     [tested, setTested] = useState<Check | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void api<{ name: string }[]>("/stack-values")
+      .then((v) => setValues(v.map((x) => x.name)))
+      .catch(() => {});
+  }, []);
   const body = () => ({
     name,
     kind,
     config: kind === "restic" ? {} : config,
     url: kind === "restic" ? url : "",
-    password,
-    env: { ...envOf(rows), ...secrets },
+    password: passwordSecret ? "" : password,
+    passwordSecret,
+    sharedEnv: shared,
+    env: Object.fromEntries(
+      Object.entries({ ...envOf(rows), ...secrets }).filter(
+        ([k]) => !shared[k],
+      ),
+    ),
     enabled,
     version: repository?.version ?? 0,
   });
+  // source picks where a credential comes from: typed here, or a shared value.
+  const source = (key: string, label: string) => (
+    <select
+      aria-label={label + " from"}
+      value={shared[key] ?? ""}
+      onChange={(e) => {
+        const next = { ...shared };
+        if (e.target.value) next[key] = e.target.value;
+        else delete next[key];
+        setShared(next);
+      }}
+    >
+      <option value="">Typed here</option>
+      {values.map((v) => (
+        <option key={v} value={v}>
+          Shared value {v}
+        </option>
+      ))}
+    </select>
+  );
   async function test() {
     setBusy(true);
     setTested(null);
@@ -427,6 +467,7 @@ function Editor({
               .map(([key, label, multiline]) => {
                 const saved = repository?.envKeys.includes(key);
                 const props = {
+                  id: "credential-" + key,
                   value: secrets[key] ?? "",
                   placeholder: saved ? "Saved · leave empty to keep" : "",
                   required: !saved,
@@ -438,32 +479,56 @@ function Editor({
                   ) => setSecrets({ ...secrets, [key]: e.target.value }),
                 };
                 return (
-                  <Field key={key} label={label}>
-                    {multiline ? (
-                      <textarea className="mono" rows={4} {...props} />
-                    ) : (
-                      <input type="password" {...props} />
-                    )}
-                  </Field>
+                  <div className="field" key={key}>
+                    <label htmlFor={"credential-" + key}>{label}</label>
+                    <div className="credential">
+                      {source(key, label)}
+                      {!shared[key] &&
+                        (multiline ? (
+                          <textarea className="mono" rows={4} {...props} />
+                        ) : (
+                          <input type="password" {...props} />
+                        ))}
+                    </div>
+                  </div>
                 );
               })}
           </div>
         )}
-        <Field
-          label="Password"
-          hint="restic encrypts the repository with it on the server. Keep a copy elsewhere: restoring needs it, also without WeManageIt."
-        >
-          <input
-            type="password"
-            autoComplete="new-password"
-            value={password}
-            placeholder={
-              repository?.hasPassword ? "Saved · leave empty to keep" : ""
-            }
-            onChange={(e) => setPassword(e.target.value)}
-            required={!repository}
-          />
-        </Field>
+        <div className="field">
+          <label htmlFor="repository-password">Password</label>
+          <div className="credential">
+            <select
+              aria-label="Password from"
+              value={passwordSecret}
+              onChange={(e) => setPasswordSecret(e.target.value)}
+            >
+              <option value="">Typed here</option>
+              {values.map((v) => (
+                <option key={v} value={v}>
+                  Shared value {v}
+                </option>
+              ))}
+            </select>
+            {!passwordSecret && (
+              <input
+                id="repository-password"
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                placeholder={
+                  repository?.hasPassword ? "Saved · leave empty to keep" : ""
+                }
+                onChange={(e) => setPassword(e.target.value)}
+                required={!repository?.hasPassword}
+              />
+            )}
+          </div>
+          <small>
+            restic encrypts the repository with it on the server. Keep a copy
+            elsewhere: restoring needs it, also without WeManageIt.
+          </small>
+        </div>
         <Variables
           label={kind === "restic" ? "Backend credentials" : "More variables"}
           hint={

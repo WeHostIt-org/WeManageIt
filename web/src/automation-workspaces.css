@@ -757,3 +757,17 @@ pre.code-view {
   margin: 0 auto;
   padding: 24px 16px;
 }
+
+/* A credential typed here or taken from a shared value. */
+.credential {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.credential select {
+  flex: 0 1 220px;
+}
+.credential input,
+.credential textarea {
+  flex: 1 1 240px;
+}

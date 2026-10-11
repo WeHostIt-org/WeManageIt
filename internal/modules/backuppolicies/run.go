@@ -31,20 +31,29 @@ func toAgent(sources []Source) []agentprotocol.BackupSource {
 // destination loads a repository as the agent receives it, with its
 // secrets, and whether it is enabled.
 func (m *Module) destination(ctx context.Context, id string) (agentprotocol.BackupDestination, bool, error) {
-	var name, url, password, sealed, kind string
+	var name, url, password, sealed, kind, passwordSecret string
 	var config map[string]any
+	var shared map[string]string
 	var enabled bool
-	if err := m.DB.QueryRow(ctx, `SELECT name,url,password,env,kind,config,enabled FROM backup_repositories WHERE id::text=$1`, id).
-		Scan(&name, &url, &password, &sealed, &kind, &config, &enabled); err != nil {
+	if err := m.DB.QueryRow(ctx, `SELECT name,url,password,env,kind,config,enabled,password_secret,shared_env FROM backup_repositories WHERE id::text=$1`, id).
+		Scan(&name, &url, &password, &sealed, &kind, &config, &enabled, &passwordSecret, &shared); err != nil {
 		return agentprotocol.BackupDestination{}, false, errors.New("Could not load the repository")
 	}
-	secret, err := m.Vault.Open(password)
-	if err != nil {
+	var secret string
+	var err error
+	if passwordSecret != "" {
+		if secret, err = m.sharedValue(ctx, passwordSecret); err != nil {
+			return agentprotocol.BackupDestination{}, false, fmt.Errorf("The password of %s: %v", name, err)
+		}
+	} else if secret, err = m.Vault.Open(password); err != nil {
 		return agentprotocol.BackupDestination{}, false, fmt.Errorf("Could not decrypt the password of %s", name)
 	}
 	values, err := m.openEnv(sealed)
 	if err != nil {
 		return agentprotocol.BackupDestination{}, false, err
+	}
+	if values, err = m.resolveShared(ctx, values, shared); err != nil {
+		return agentprotocol.BackupDestination{}, false, fmt.Errorf("The variables of %s: %v", name, err)
 	}
 	// Variables and files the kind derives from its fields.
 	dest, err := resolveDestination(kind, config, url)

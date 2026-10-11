@@ -16,6 +16,7 @@ import (
 
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 )
 
 // Restic repository types; a local repository is an absolute path on the
@@ -96,7 +97,7 @@ func (m *Module) listRepositories(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT b.id,b.name,b.kind,b.config,b.url,b.password<>'',b.env,b.version,b.created_at,b.enabled,b.check_state,b.check_message,b.check_server,b.checked_at,
+	rows, err := m.DB.Query(r.Context(), `SELECT b.id,b.name,b.kind,b.config,b.url,b.password<>'',b.env,b.version,b.created_at,b.enabled,b.check_state,b.check_message,b.check_server,b.checked_at,b.password_secret,b.shared_env,
  (SELECT count(*) FROM backup_policy_repositories p WHERE p.repository_id=b.id) FROM backup_repositories b ORDER BY b.name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load repositories")
@@ -110,7 +111,7 @@ func (m *Module) listRepositories(w http.ResponseWriter, r *http.Request) {
 		var check RepositoryCheck
 		var checked *time.Time
 		if err = rows.Scan(&repo.ID, &repo.Name, &repo.Kind, &repo.Config, &repo.URL, &repo.HasPassword, &env, &repo.Version, &repo.CreatedAt,
-			&repo.Enabled, &check.State, &check.Message, &check.Server, &checked, &repo.Policies); err != nil {
+			&repo.Enabled, &check.State, &check.Message, &check.Server, &checked, &repo.PasswordSecret, &repo.SharedEnv, &repo.Policies); err != nil {
 			platform.Error(w, 500, "Could not load repositories")
 			return
 		}
@@ -156,6 +157,20 @@ func (m *Module) saveRepository(w http.ResponseWriter, r *http.Request) {
 	in.URL = dest.url
 	config, _ := json.Marshal(in.Config)
 	enabled := in.Enabled == nil || *in.Enabled
+	if err := m.checkShared(r.Context(), in); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	if in.SharedEnv == nil {
+		in.SharedEnv = map[string]string{}
+	}
+	shared, _ := json.Marshal(in.SharedEnv)
+	// One record per repository: policies share it.
+	var other string
+	if m.DB.QueryRow(r.Context(), `SELECT name FROM backup_repositories WHERE rtrim(url,'/')=rtrim($1,'/') AND id::text<>$2`, in.URL, r.PathValue("id")).Scan(&other) == nil {
+		platform.Error(w, 409, "The repository "+other+" is already this location. Let the policies share it instead of adding it twice")
+		return
+	}
 	if len(in.Password) > 4096 || strings.ContainsRune(in.Password, 0) {
 		platform.Error(w, 400, "The password is limited to 4096 characters")
 		return
@@ -171,18 +186,22 @@ func (m *Module) saveRepository(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	version := 1
 	if id == "" {
-		if in.Password == "" {
-			platform.Error(w, 400, "Enter the repository password. restic encrypts the repository with it, and it is needed to restore")
+		if in.Password == "" && in.PasswordSecret == "" {
+			platform.Error(w, 400, "Enter the repository password, or choose the shared secret that holds it. restic encrypts the repository with it, and it is needed to restore")
 			return
 		}
 		env := mergeEnv(nil, in.Env)
-		if missing := dest.missing(env); len(missing) > 0 {
+		if missing := dest.missing(withShared(env, in.SharedEnv)); len(missing) > 0 {
 			platform.Error(w, 400, "Enter the credentials: "+strings.Join(missing, ", "))
 			return
 		}
 		id = platform.ID()
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO backup_repositories(id,name,kind,config,url,password,env,enabled) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
-			id, in.Name, in.Kind, config, in.URL, m.Vault.Seal(in.Password), m.sealEnv(env), enabled)
+		password := ""
+		if in.Password != "" {
+			password = m.Vault.Seal(in.Password)
+		}
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO backup_repositories(id,name,kind,config,url,password,env,enabled,password_secret,shared_env) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+			id, in.Name, in.Kind, config, in.URL, password, m.sealEnv(env), enabled, in.PasswordSecret, shared)
 	} else {
 		var password, env string
 		err = m.DB.QueryRow(r.Context(), `SELECT password,env FROM backup_repositories WHERE id::text=$1`, id).Scan(&password, &env)
@@ -203,14 +222,21 @@ func (m *Module) saveRepository(w http.ResponseWriter, r *http.Request) {
 			password = m.Vault.Seal(in.Password)
 		}
 		merged := mergeEnv(saved, in.Env)
-		if missing := dest.missing(merged); len(missing) > 0 {
+		if in.PasswordSecret != "" {
+			// The shared secret replaces a saved password.
+			password = ""
+		} else if password == "" {
+			platform.Error(w, 400, "Enter the repository password, or choose the shared secret that holds it")
+			return
+		}
+		if missing := dest.missing(withShared(merged, in.SharedEnv)); len(missing) > 0 {
 			platform.Error(w, 400, "Enter the credentials: "+strings.Join(missing, ", "))
 			return
 		}
 		// A changed location or password needs a new test.
-		err = m.DB.QueryRow(r.Context(), `UPDATE backup_repositories SET name=$3,url=$4,password=$5,env=$6,kind=$7,config=$8,enabled=$9,
- checked_at=CASE WHEN url=$4 AND password=$5 AND env=$6 THEN checked_at END,version=version+1 WHERE id::text=$1 AND version=$2 RETURNING version`,
-			id, in.Version, in.Name, in.URL, password, m.sealEnv(merged), in.Kind, config, enabled).Scan(&version)
+		err = m.DB.QueryRow(r.Context(), `UPDATE backup_repositories SET name=$3,url=$4,password=$5,env=$6,kind=$7,config=$8,enabled=$9,password_secret=$10,shared_env=$11,
+ checked_at=CASE WHEN url=$4 AND password=$5 AND env=$6 AND password_secret=$10 AND shared_env=$11::jsonb THEN checked_at END,version=version+1 WHERE id::text=$1 AND version=$2 RETURNING version`,
+			id, in.Version, in.Name, in.URL, password, m.sealEnv(merged), in.Kind, config, enabled, in.PasswordSecret, shared).Scan(&version)
 		if errors.Is(err, pgx.ErrNoRows) {
 			platform.Error(w, 409, "This repository changed or was deleted; reload it")
 			return
@@ -282,10 +308,19 @@ func (m *Module) draftDestination(ctx context.Context, id string, in RepositoryI
 			return agentprotocol.BackupDestination{}, err
 		}
 	}
+	if in.PasswordSecret != "" {
+		if password, err = m.sharedValue(ctx, in.PasswordSecret); err != nil {
+			return agentprotocol.BackupDestination{}, err
+		}
+	}
 	if password == "" {
 		return agentprotocol.BackupDestination{}, errors.New("Enter the repository password to test it")
 	}
-	env, files := dest.prepare(mergeEnv(saved, in.Env))
+	values, err := m.resolveShared(ctx, mergeEnv(saved, in.Env), in.SharedEnv)
+	if err != nil {
+		return agentprotocol.BackupDestination{}, err
+	}
+	env, files := dest.prepare(values)
 	return agentprotocol.BackupDestination{ID: id, Name: in.Name, Repository: dest.url, Password: password, Env: env, Files: files}, nil
 }
 
@@ -326,4 +361,75 @@ func (m *Module) testRepository(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.Audit(m.DB, r, "backup.repository.test", in.ID, check.State)
 	platform.JSON(w, 200, check)
+}
+
+// withShared adds the variables shared values will set, for checks.
+func withShared(env, shared map[string]string) map[string]string {
+	out := map[string]string{}
+	for k, v := range env {
+		out[k] = v
+	}
+	for k := range shared {
+		out[k] = "shared"
+	}
+	return out
+}
+
+// checkShared checks the shared values a repository uses: they exist, and
+// a variable comes from one place.
+func (m *Module) checkShared(ctx context.Context, in RepositoryInput) error {
+	names := map[string]string{}
+	if in.PasswordSecret != "" {
+		names["RESTIC_PASSWORD"] = in.PasswordSecret
+	}
+	for k, v := range in.SharedEnv {
+		if _, inline := in.Env[k]; inline {
+			return fmt.Errorf("Set %s from a shared value or here, not both", k)
+		}
+		if !envKey.MatchString(k) || slices.Contains(reservedRepositoryEnv, k) {
+			return fmt.Errorf("Variable %q needs a name of letters, digits and _ that WeManageIt does not set itself", k)
+		}
+		names[k] = v
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	if err := sharedvalues.Validate(names); err != nil {
+		return errors.New("Choose shared values by their names")
+	}
+	for _, name := range names {
+		var exists bool
+		if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM stack_values WHERE name=$1)`, name).Scan(&exists) != nil || !exists {
+			return fmt.Errorf("There is no shared value %s", name)
+		}
+	}
+	return nil
+}
+
+// sharedValue reads one shared value.
+func (m *Module) sharedValue(ctx context.Context, name string) (string, error) {
+	values, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, map[string]string{"V": name})
+	if err != nil {
+		return "", err
+	}
+	return values["V"], nil
+}
+
+// resolveShared adds the variables shared values set to the saved ones.
+func (m *Module) resolveShared(ctx context.Context, env, shared map[string]string) (map[string]string, error) {
+	if len(shared) == 0 {
+		return env, nil
+	}
+	values, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, shared)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for k, v := range env {
+		out[k] = v
+	}
+	for k, v := range values {
+		out[k] = v
+	}
+	return out, nil
 }
