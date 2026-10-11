@@ -61,6 +61,33 @@ type Step struct {
 	// ContinueOnError makes a failure the step's result ({"error": ...})
 	// instead of failing the flow.
 	ContinueOnError bool `json:"continue_on_error,omitempty"`
+	// Suspend waits for an approval after the step: the run ends its
+	// execution and resumes on another once someone responds.
+	Suspend *Suspend `json:"suspend,omitempty"`
+}
+
+// Suspend is an approval step's options, as in OpenFlow.
+type Suspend struct {
+	// RequiredEvents is the number of approvals needed; WeManageIt waits
+	// for one.
+	RequiredEvents int `json:"required_events,omitempty"`
+	// Timeout is how long to wait, in seconds: at most 30 days, 7 by default.
+	Timeout    int         `json:"timeout,omitempty"`
+	ResumeForm *ResumeForm `json:"resume_form,omitempty"`
+	// UserAuthRequired lets only signed-in workspace members respond.
+	UserAuthRequired bool `json:"user_auth_required,omitempty"`
+	// UserGroupsRequired is a list of workspace groups whose members may
+	// respond, static or from an expression.
+	UserGroupsRequired *InputTransform `json:"user_groups_required,omitempty"`
+	// SelfApprovalDisabled stops whoever started the run from approving.
+	SelfApprovalDisabled bool `json:"self_approval_disabled,omitempty"`
+	HideCancel           bool `json:"hide_cancel,omitempty"`
+	// Description is Markdown shown above the form.
+	Description string `json:"description,omitempty"`
+}
+
+type ResumeForm struct {
+	Schema *actions.Schema `json:"schema,omitempty"`
 }
 
 // ModuleValue is what a step does.
@@ -201,12 +228,13 @@ var (
 )
 
 const (
-	maxModules     = 500
-	maxDepth       = 8
-	maxSleep       = 6 * 3600
-	maxStepTimeout = 24 * 3600
-	maxCacheTTL    = 30 * 24 * 3600
-	maxParallelism = 16
+	maxModules      = 500
+	maxDepth        = 8
+	maxSleep        = 6 * 3600
+	maxStepTimeout  = 24 * 3600
+	maxCacheTTL     = 30 * 24 * 3600
+	maxParallelism  = 16
+	maxApprovalWait = 30 * 24 * 3600
 )
 
 type checker struct {
@@ -330,6 +358,26 @@ func (c *checker) module(m *Step, depth int) {
 		c.transform(where+" sleep", m.Sleep)
 		if n, ok := m.Sleep.Value.(float64); m.Sleep.Type == "static" && (!ok || n < 0 || n > maxSleep) {
 			c.problem("%s: sleep 0 to %d seconds", where, maxSleep)
+		}
+	}
+	if s := m.Suspend; s != nil {
+		if s.RequiredEvents > 1 {
+			c.problem("%s: an approval step waits for one approval", where)
+		}
+		if s.Timeout < 0 || s.Timeout > maxApprovalWait {
+			c.problem("%s: wait for an approval at most 30 days", where)
+		}
+		if s.ResumeForm != nil && s.ResumeForm.Schema != nil {
+			if s.ResumeForm.Schema.Type == "" {
+				s.ResumeForm.Schema.Type = "object"
+			}
+			if err := s.ResumeForm.Schema.Validate(); err != nil {
+				c.problem("%s approval form: %v", where, err)
+			}
+		}
+		c.transform(where+" approval groups", s.UserGroupsRequired)
+		if len(s.Description) > 10000 {
+			c.problem("%s: an approval description is at most 10000 characters", where)
 		}
 	}
 	if m.Timeout < 0 || m.Timeout > maxStepTimeout {

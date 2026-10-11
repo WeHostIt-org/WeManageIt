@@ -121,6 +121,22 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='workspaces' AND version=3)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaGroups); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='workspaces' AND version=4)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaScheduleActions); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -146,6 +162,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/workspaces/{id}/folders", m.saveFolder)
 	mux.HandleFunc("PUT /api/workspaces/{id}/folders/{folder}", m.saveFolder)
 	mux.HandleFunc("DELETE /api/workspaces/{id}/folders/{folder}", m.removeFolder)
+	mux.HandleFunc("GET /api/workspaces/{id}/groups", m.groups)
+	mux.HandleFunc("POST /api/workspaces/{id}/groups", m.saveGroup)
+	mux.HandleFunc("PUT /api/workspaces/{id}/groups/{group}", m.saveGroup)
+	mux.HandleFunc("DELETE /api/workspaces/{id}/groups/{group}", m.removeGroup)
 	mux.HandleFunc("GET /api/workspaces/{id}/items", m.items)
 	mux.HandleFunc("GET /api/workspaces/{id}/items/{kind}/{item}", m.item)
 	mux.HandleFunc("PUT /api/workspaces/{id}/items/{kind}/{item}/folder", m.assign)

@@ -34,6 +34,8 @@ export const pageAreas = {
   Flows: "Automation",
   Dependencies: "Automation",
   Schedules: "Automation",
+  Approvals: "Automation",
+  "HTTP routes": "Automation",
   "Workspace home": "Automation",
   Folders: "Automation",
   Trash: "Automation",

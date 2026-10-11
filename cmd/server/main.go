@@ -82,6 +82,9 @@ func main() {
 	// Durable workflows resume when their tasks finish or sleeps end.
 	workflowsDone := make(chan struct{})
 	go func() { defer close(workflowsDone); app.Actions.RunWorkflows(workerCtx) }()
+	// Flows waiting for approvals resume on new executions.
+	resumesDone := make(chan struct{})
+	go func() { defer close(resumesDone); app.Flows.RunResumes(workerCtx) }()
 	monitoringDone := make(chan struct{})
 	go func() { defer close(monitoringDone); app.Monitoring.Run(workerCtx) }()
 	automationDone := make(chan struct{})
@@ -131,5 +134,6 @@ func main() {
 	<-directoryDone
 	<-schedulesDone
 	<-workflowsDone
+	<-resumesDone
 	<-monitoringDone
 }

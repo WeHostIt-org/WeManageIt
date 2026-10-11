@@ -16,6 +16,7 @@ import (
 
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/platform"
 )
 
 // plan is a flow run as accepted: the definition, every script and Action
@@ -30,6 +31,9 @@ type plan struct {
 	Steps       map[string]actions.Snapshot `json:"steps"`
 	Subflows    map[string]OpenFlow         `json:"subflows"`
 	Input       map[string]any              `json:"input"`
+	// RunID is the run a resumed execution continues: its first
+	// execution's ID.
+	RunID string `json:"runId,omitempty"`
 }
 
 // StepRun records one step of a run, for the run view. Loop iterations
@@ -76,9 +80,17 @@ func (e *stepError) Unwrap() error { return e.Err }
 
 // run is one execution of a plan.
 type run struct {
-	m       *Module
-	p       plan
+	m *Module
+	p plan
+	// id is the run's ID (its first execution); parent is this execution.
+	id      string
 	parent  string
+	actor   platform.User
+	prior   map[string]StepRun
+	resume  any
+	suspend map[string]bool
+	// links builds an approval step's links from its path.
+	links   func(path string) map[string]any
 	out     io.Writer
 	mu      sync.Mutex
 	records []StepRun
@@ -140,6 +152,12 @@ func (r *run) record(path string, m *Step) {
 	if r.index == nil {
 		r.index = map[string]int{}
 	}
+	// A resumed run steps into a record it already has.
+	if i, ok := r.index[path]; ok {
+		r.records[i].State, r.records[i].FinishedAt, r.records[i].Error, r.records[i].Note = "running", nil, "", ""
+		r.dirty = true
+		return
+	}
 	if len(r.records) >= maxRecords {
 		return
 	}
@@ -186,7 +204,7 @@ func (r *run) save(ctx context.Context, force bool) {
 	r.mu.Unlock()
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	_, _ = r.m.DB.Exec(cleanup, `UPDATE flow_runs SET steps=$2,updated_at=now() WHERE job_id::text=$1`, r.parent, raw)
+	_, _ = r.m.DB.Exec(cleanup, `UPDATE flow_runs SET steps=$2,updated_at=now() WHERE job_id::text=$1`, r.id, raw)
 }
 
 func (r *run) logf(format string, args ...any) {
@@ -206,8 +224,15 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if parent == "" {
 		return errors.New("Flow execution identity unavailable")
 	}
-	r := &run{m: m, p: p, parent: parent, out: out}
-	m.begin(ctx, parent, p)
+	r := &run{m: m, p: p, id: parent, parent: parent, out: out}
+	if p.RunID != "" {
+		r.id = p.RunID
+		m.reload(ctx, r)
+	} else {
+		m.begin(ctx, parent, p)
+	}
+	_ = m.DB.QueryRow(ctx, `SELECT actor_id::text,actor FROM jobs WHERE id::text=$1`, r.id).Scan(&r.actor.ID, &r.actor.Username)
+	r.prepareApprovals(ctx)
 	defer func() {
 		if result != nil {
 			cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -236,13 +261,21 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		<-saved
 		r.save(ctx, true)
 	}()
-	if p.Test {
+	if p.RunID != "" {
+		fmt.Fprintf(out, "Resuming %s after an approval; finished steps keep their results.\n", p.Name)
+	} else if p.Test {
 		fmt.Fprintf(out, "Test run of %s: mocked steps return their pinned results.\n", p.Name)
 	} else {
 		fmt.Fprintf(out, "Running %s version %d.\n", p.Name, p.Version)
 	}
 	root := &scope{input: p.Input, results: map[string]any{}, mu: &sync.Mutex{}}
 	last, sig, err := r.modules(ctx, root, p.Root.Value.Modules, "", true)
+	if errors.Is(err, errSuspended) {
+		r.save(ctx, true)
+		m.suspendRun(ctx, r)
+		fmt.Fprintln(out, "Waiting for an approval; the run resumes on another execution once someone responds.")
+		return nil
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return errors.New("Flow stopped")
@@ -271,7 +304,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		last = r.stopped
 		if r.stopSkipped {
 			fmt.Fprintln(out, "Stopped early; the run is marked skipped.")
-			_, _ = m.DB.Exec(ctx, `UPDATE flow_runs SET skipped=true WHERE job_id::text=$1`, parent)
+			_, _ = m.DB.Exec(ctx, `UPDATE flow_runs SET skipped=true WHERE job_id::text=$1`, r.id)
 		} else {
 			fmt.Fprintln(out, "Stopped early.")
 		}
@@ -294,7 +327,7 @@ func (r *run) setResult(ctx context.Context, v any, early bool) {
 	}
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	_, _ = r.m.DB.Exec(cleanup, `UPDATE flow_runs SET `+column+`=$2::json,updated_at=now() WHERE job_id::text=$1`, r.parent, string(raw))
+	_, _ = r.m.DB.Exec(cleanup, `UPDATE flow_runs SET `+column+`=$2::json,updated_at=now() WHERE job_id::text=$1`, r.id, string(raw))
 }
 
 // modules runs steps in order. It returns the last result and the signal
@@ -358,8 +391,13 @@ var skipped = &struct{ skipped bool }{true}
 // retries, continue on error and sleep. extra adds variables (error, for
 // the failure handler).
 func (r *run) step(ctx context.Context, s *scope, m *Step, path string, extra map[string]any) (any, signal, error) {
+	// A resumed run reuses what finished before it waited.
+	if res, ok := r.reused(m, path); ok {
+		return res, next, nil
+	}
+	waiting, wasWaiting := r.waitingBefore(m, path)
 	r.record(path, m)
-	vars := s.vars()
+	vars := r.vars(s, path, m.ID)
 	for k, v := range extra {
 		vars[k] = v
 	}
@@ -380,7 +418,25 @@ func (r *run) step(ctx context.Context, s *scope, m *Step, path string, extra ma
 		r.logf("%s: mocked.", m.ID)
 		return m.Mock.ReturnValue, next, nil
 	}
-	res, sig, err := r.attempts(ctx, s, m, path, vars)
+	var res any
+	var sig signal
+	var err error
+	if wasWaiting {
+		res = waiting
+	} else {
+		res, sig, err = r.attempts(ctx, s, m, path, vars)
+	}
+	if err == nil && m.Suspend != nil {
+		res, err = r.approval(ctx, m, path, res, vars)
+	}
+	if errors.Is(err, errSuspended) {
+		r.update(path, func(st *StepRun) {
+			if st.State == "running" {
+				st.State = "waiting"
+			}
+		})
+		return nil, next, err
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			r.finish(path, "cancelled", nil, err)
@@ -444,7 +500,7 @@ func (r *run) attempts(ctx context.Context, s *scope, m *Step, path string, vars
 		var se *stepError
 		// Loops, branches and subflows are not retried as a whole; their
 		// own steps retry.
-		if ctx.Err() != nil || errors.As(err, &se) || attempt == tries {
+		if ctx.Err() != nil || errors.As(err, &se) || errors.Is(err, errSuspended) || attempt == tries {
 			break
 		}
 		wait := time.Duration(float64(delay)*math.Pow(multiplier, float64(attempt-1))) * time.Second
@@ -534,7 +590,7 @@ func (r *run) do(ctx context.Context, s *scope, m *Step, path string, vars map[s
 		res, err := r.each(ctx, len(items), v.Parallel, v.Parallelism, func(ctx context.Context, i int) (any, signal, error) {
 			body := s.child(map[string]any{"value": items[i], "index": i}, items[i])
 			out, sig, err := r.modules(ctx, body, v.Modules, fmt.Sprintf("%s[%d]/", path, i), false)
-			if err != nil && v.SkipFailures && ctx.Err() == nil {
+			if err != nil && v.SkipFailures && ctx.Err() == nil && !errors.Is(err, errSuspended) {
 				r.logf("%s iteration %d failed; skipping: %v", m.ID, i, err)
 				return map[string]any{"error": map[string]any{"message": err.Error()}}, next, nil
 			}
@@ -554,7 +610,7 @@ func (r *run) do(ctx context.Context, s *scope, m *Step, path string, vars map[s
 			body := s.child(map[string]any{"index": i}, s.previous)
 			out, sig, err := r.modules(ctx, body, v.Modules, fmt.Sprintf("%s[%d]/", path, i), false)
 			if err != nil {
-				if !v.SkipFailures || ctx.Err() != nil {
+				if !v.SkipFailures || ctx.Err() != nil || errors.Is(err, errSuspended) {
 					return nil, next, err
 				}
 				r.logf("%s iteration %d failed; skipping: %v", m.ID, i, err)
@@ -595,7 +651,7 @@ func (r *run) do(ctx context.Context, s *scope, m *Step, path string, vars map[s
 		res, err := r.each(ctx, len(v.Branches), v.Parallel, v.Parallelism, func(ctx context.Context, i int) (any, signal, error) {
 			b := v.Branches[i]
 			out, sig, err := r.modules(ctx, s.child(nil, s.previous), b.Modules, fmt.Sprintf("%s[%d]/", path, i), false)
-			if err != nil && b.SkipFailure && ctx.Err() == nil {
+			if err != nil && b.SkipFailure && ctx.Err() == nil && !errors.Is(err, errSuspended) {
 				r.logf("%s branch %d failed; continuing: %v", m.ID, i+1, err)
 				return map[string]any{"error": map[string]any{"message": err.Error()}}, next, nil
 			}
@@ -637,6 +693,8 @@ func (r *run) each(ctx context.Context, n int, parallel bool, parallelism int, b
 	var wg sync.WaitGroup
 	var first error
 	var once sync.Once
+	var suspended bool
+	var mu sync.Mutex
 	for i := 0; i < n; i++ {
 		wg.Add(1)
 		go func(i int) {
@@ -648,6 +706,13 @@ func (r *run) each(ctx context.Context, n int, parallel bool, parallelism int, b
 			}
 			defer func() { <-sem }()
 			out, _, err := body(ctx, i)
+			// Other branches run on while one waits for an approval.
+			if errors.Is(err, errSuspended) {
+				mu.Lock()
+				suspended = true
+				mu.Unlock()
+				return
+			}
 			if err != nil {
 				once.Do(func() { first = err; cancel() })
 				return
@@ -656,6 +721,9 @@ func (r *run) each(ctx context.Context, n int, parallel bool, parallelism int, b
 		}(i)
 	}
 	wg.Wait()
+	if first == nil && suspended {
+		return nil, errSuspended
+	}
 	return results, first
 }
 

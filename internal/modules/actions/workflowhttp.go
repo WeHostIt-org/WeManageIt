@@ -123,6 +123,9 @@ func (m *Module) cancelWorkflowRun(w http.ResponseWriter, r *http.Request) {
 	if replay != nil {
 		running = append(running, *replay)
 	}
+	if m.Approvals != nil {
+		m.Approvals.Close(r.Context(), "workflow", id)
+	}
 	u := platform.CurrentUser(r)
 	for _, j := range running {
 		_, _ = m.Jobs.Cancel(r.Context(), u, j)

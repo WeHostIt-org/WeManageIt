@@ -54,7 +54,29 @@ export type Step = {
   };
   mock?: { enabled: boolean; return_value: unknown };
   continue_on_error?: boolean;
+  // suspend waits for an approval after the step.
+  suspend?: Suspend;
 };
+// Suspend is an approval step's options, as in OpenFlow.
+export type Suspend = {
+  required_events?: number;
+  timeout?: number;
+  resume_form?: { schema?: InputSchema };
+  user_auth_required?: boolean;
+  user_groups_required?: Transform;
+  self_approval_disabled?: boolean;
+  hide_cancel?: boolean;
+  description?: string;
+};
+// newApproval is a pass-through step that waits for an approval.
+export function newApproval(id: string): Step {
+  return {
+    id,
+    summary: "Approval",
+    value: { type: "identity" },
+    suspend: { timeout: 7 * 24 * 3600, description: "" },
+  };
+}
 export type Note = {
   id: string;
   text: string;

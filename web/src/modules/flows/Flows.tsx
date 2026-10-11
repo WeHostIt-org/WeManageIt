@@ -30,6 +30,8 @@ import SchemaForm, {
   type Values,
 } from "../actions/SchemaForm";
 import SchemaEditor from "../actions/SchemaEditor";
+import { Prompt } from "../approvals/Approvals";
+import { ItemSchedules } from "../schedules/Schedules";
 import ResultView from "../actions/ResultView";
 import FlowGraph, { canonical, type ListKey } from "./FlowGraph";
 import StepEditor, { type Named } from "./StepEditor";
@@ -40,6 +42,7 @@ import {
   copyStep,
   locate,
   newStep,
+  newApproval,
   nextId,
   typeLabels,
   type OpenFlow,
@@ -75,6 +78,7 @@ type Run = RunInfo & {
   earlyResult: unknown;
   steps: StepRun[];
   definition: OpenFlow | null;
+  currentJob?: string;
 };
 type Editing = {
   id?: string;
@@ -89,7 +93,7 @@ const tone = (state?: string) =>
     ? "good"
     : state === "failed" || state === "cancelled"
       ? "bad"
-      : state === "running" || state === "pending"
+      : state === "running" || state === "pending" || state === "waiting"
         ? "warn"
         : "neutral";
 
@@ -205,12 +209,24 @@ export default function Flows({
       setError(message(e));
     }
   }
-  // A run being watched refreshes until it ends.
+  // A run being watched refreshes until it ends; one waiting for an
+  // approval, more slowly.
   useEffect(() => {
-    if (!run || (run.state !== "pending" && run.state !== "running")) return;
-    const timer = setTimeout(() => void showRun(run.jobId), 1000);
+    if (!run || !["pending", "running", "waiting"].includes(run.state)) return;
+    const timer = setTimeout(
+      () => void showRun(run.jobId),
+      run.state === "waiting" ? 3000 : 1000,
+    );
     return () => clearTimeout(timer);
   }, [run]);
+  // What a waiting run waits for.
+  const [waitingFor, setWaitingFor] = useState<string[]>([]);
+  useEffect(() => {
+    if (run?.state !== "waiting") return setWaitingFor([]);
+    api<{ id: string }[]>("/approvals?run=" + run.jobId)
+      .then((list) => setWaitingFor(list.map((a) => a.id)))
+      .catch(() => setWaitingFor([]));
+  }, [run?.jobId, run?.state]);
   // The list follows the watched run: a new run appears once its
   // coordinator starts, and its state as it changes.
   useEffect(() => {
@@ -305,11 +321,15 @@ export default function Flows({
           : [id],
     );
   }
-  function insert(type: StepType) {
+  function insert(type: StepType | "approval") {
     if (!insertAt || !def) return;
     const id = nextId(ids);
     update((d) =>
-      listOf(d, insertAt.list)?.splice(insertAt.index, 0, newStep(type, id)),
+      listOf(d, insertAt.list)?.splice(
+        insertAt.index,
+        0,
+        type === "approval" ? newApproval(id) : newStep(type, id),
+      ),
     );
     setInsertAt(null);
     setSelected([id]);
@@ -863,6 +883,12 @@ export default function Flows({
                 </Field>
               </div>
             )}
+            {tab === "runs" && editing?.id && (
+              <ItemSchedules
+                workspace={workspace}
+                target={"flow:" + editing.id}
+              />
+            )}
             {tab === "runs" && (
               <section aria-label="Runs">
                 {editing.id && (
@@ -936,7 +962,47 @@ export default function Flows({
                       >
                         View output
                       </button>
+                      {run.currentJob && run.currentJob !== run.jobId && (
+                        <>
+                          {" · "}
+                          <button
+                            type="button"
+                            className="link-button"
+                            onClick={() => setJob(run.currentJob!)}
+                          >
+                            Latest execution
+                          </button>
+                        </>
+                      )}
+                      {["pending", "running", "waiting"].includes(
+                        run.state,
+                      ) && (
+                        <>
+                          {" "}
+                          <button
+                            type="button"
+                            className="link-button danger"
+                            onClick={() =>
+                              void api<Run>(
+                                `/flow-runs/${run.jobId}/cancel`,
+                                "POST",
+                              )
+                                .then(setRun)
+                                .catch((e) => setError(message(e)))
+                            }
+                          >
+                            Cancel the run
+                          </button>
+                        </>
+                      )}
                     </p>
+                    {waitingFor.map((id) => (
+                      <Prompt
+                        key={id}
+                        id={id}
+                        onDone={() => void showRun(run.jobId)}
+                      />
+                    ))}
                     {run.definition && (
                       <div
                         className={
@@ -1083,6 +1149,9 @@ export default function Flows({
                 {typeLabels[t]}
               </button>
             ))}
+            <button type="button" onClick={() => insert("approval")}>
+              Approval
+            </button>
           </div>
         </Modal>
       )}

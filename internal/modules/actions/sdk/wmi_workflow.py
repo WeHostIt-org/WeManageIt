@@ -1,6 +1,6 @@
 """Durable workflows for WeManageIt Actions (Python).
 
-    from wmi_workflow import task, action, flow, sleep, step
+    from wmi_workflow import task, action, flow, sleep, step, approval
 
     @task
     async def fetch(url): ...
@@ -18,10 +18,13 @@ order on every run: put anything that varies in step().
 """
 
 import asyncio
+import hashlib
+import hmac
 import inspect
 import json
 import os
 import sys
+import urllib.parse
 
 _mode = os.environ.get("WMI_WORKFLOW", "")
 _tasks = {}
@@ -143,6 +146,34 @@ async def step(name, fn):
     result = await _resolve(fn())
     _steps.append({"seq": seq, "kind": "step", "name": name, "result": result})
     return result
+
+
+async def approval(name, title=None, description=None, form=None, timeout_seconds=None,
+                   require_auth=False, disallow_self_approval=False, groups=None):
+    """Wait until someone approves, and return the response:
+    {"approved": True, "payload": {...}, "approver": ..., "message": ...}.
+    A rejection, or no response before the timeout, raises TaskError.
+    form is an input schema for the response. Names are unique in a run."""
+    if _mode != "orchestrate":
+        raise RuntimeError("approval() runs only in a workflow run")
+    options = {"title": title, "description": description, "form": form, "timeoutSeconds": timeout_seconds,
+               "requireAuth": require_auth, "disallowSelfApproval": disallow_self_approval, "groups": groups}
+    return await _call("approval", name, approval={k: v for k, v in options.items() if v is not None})
+
+
+def approval_urls(name):
+    """An approval's links before the workflow waits for it: the approval
+    page, and the resume and cancel endpoints (POST a JSON body)."""
+    if _mode != "orchestrate":
+        raise RuntimeError("approval_urls() runs only in a workflow run")
+    token = hmac.new(os.environ["WMI_WORKFLOW_RESUME_SECRET"].encode(), name.encode(), hashlib.sha256).hexdigest()
+    path = "workflow/" + urllib.parse.quote(os.environ["WMI_WORKFLOW_RUN"], safe="") + "/" + urllib.parse.quote(name, safe="")
+    base = os.environ.get("WMI_WORKFLOW_RESUME_BASE", "")
+    return {
+        "page": f"{base}/approve/{path}?token={token}",
+        "resume": f"{base}/hooks/approvals/{path}/resume?token={token}",
+        "cancel": f"{base}/hooks/approvals/{path}/cancel?token={token}",
+    }
 
 
 def run_task(name, args):

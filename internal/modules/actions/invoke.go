@@ -271,7 +271,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		if err != nil {
 			return err
 		}
-		vars := append(containerEnv(p, m.publicURL(ctx), token), "WMI_RESULT=/work/result.json")
+		vars := append(containerEnv(p, m.PublicURL(ctx), token), "WMI_RESULT=/work/result.json")
 		for k, v := range env {
 			vars = append(vars, k+"="+v)
 		}
@@ -333,7 +333,7 @@ func (m *Module) runDeno(ctx context.Context, p payload, out io.Writer) error {
 	defer done()
 	result := filepath.Join(dir, "result.json")
 	args := append(append([]string{"run", "--quiet", "--no-prompt", "--no-config"}, lockFlags...),
-		"--allow-net", "--allow-run", "--allow-env=WMI_API_URL,WMI_TOKEN,WMI_ARGS,WMI_ORDER,WMI_MAIN,WMI_RESULT,WMI_WORKFLOW,WMI_WORKFLOW_STATE,WMI_WORKFLOW_OUT,WMI_TASK,WMI_TASK_ARGS",
+		"--allow-net", "--allow-run", "--allow-env=WMI_API_URL,WMI_TOKEN,WMI_ARGS,WMI_ORDER,WMI_MAIN,WMI_RESULT,WMI_WORKFLOW,WMI_WORKFLOW_STATE,WMI_WORKFLOW_OUT,WMI_TASK,WMI_TASK_ARGS,WMI_WORKFLOW_RUN,WMI_WORKFLOW_RESUME_SECRET,WMI_WORKFLOW_RESUME_BASE",
 		"--allow-read="+dir, "--allow-write="+dir, "main.ts")
 	cmd := exec.CommandContext(ctx, deno, args...)
 	cmd.Dir = dir

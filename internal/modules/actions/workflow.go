@@ -53,6 +53,9 @@ type WorkflowExec struct {
 	Task  string          `json:"task,omitempty"`
 	Args  []any           `json:"args,omitempty"`
 	State json.RawMessage `json:"state,omitempty"`
+	// Secret and Base let a replay build its approvals' links.
+	Secret string `json:"secret,omitempty"`
+	Base   string `json:"base,omitempty"`
 }
 
 const (
@@ -130,7 +133,8 @@ func workflowEnv(w *WorkflowExec, dir string) []string {
 		args, _ = json.Marshal(w.Args)
 	}
 	return []string{"WMI_WORKFLOW=" + w.Mode, "WMI_WORKFLOW_STATE=" + dir + "/workflow-state.json", "WMI_WORKFLOW_OUT=" + dir + "/workflow.json",
-		"WMI_TASK=" + w.Task, "WMI_TASK_ARGS=" + string(args)}
+		"WMI_TASK=" + w.Task, "WMI_TASK_ARGS=" + string(args), "WMI_WORKFLOW_RUN=" + w.RunID, "WMI_WORKFLOW_RESUME_SECRET=" + w.Secret,
+		"WMI_WORKFLOW_RESUME_BASE=" + w.Base}
 }
 
 // saveWorkflowOutput keeps what a replay asked for when it suspended.
@@ -166,17 +170,19 @@ type WorkflowRun struct {
 // step. Replay is the replay that asked for it; calls asked for together
 // ran in parallel.
 type WorkflowTask struct {
-	Seq        int             `json:"seq"`
-	Kind       string          `json:"kind"`
-	Name       string          `json:"name"`
-	State      string          `json:"state"`
-	JobID      *string         `json:"jobId"`
-	Replay     int             `json:"replay"`
-	Result     json.RawMessage `json:"result"`
-	Error      string          `json:"error,omitempty"`
-	WakeAt     *time.Time      `json:"wakeAt"`
-	StartedAt  time.Time       `json:"startedAt"`
-	FinishedAt *time.Time      `json:"finishedAt"`
+	Seq    int             `json:"seq"`
+	Kind   string          `json:"kind"`
+	Name   string          `json:"name"`
+	State  string          `json:"state"`
+	JobID  *string         `json:"jobId"`
+	Replay int             `json:"replay"`
+	Result json.RawMessage `json:"result"`
+	Error  string          `json:"error,omitempty"`
+	WakeAt *time.Time      `json:"wakeAt"`
+	// ApprovalID names an approval call's approval.
+	ApprovalID string     `json:"approvalId,omitempty"`
+	StartedAt  time.Time  `json:"startedAt"`
+	FinishedAt *time.Time `json:"finishedAt"`
 }
 
 const (
@@ -198,6 +204,18 @@ type workflowRequest struct {
 	Args    []any          `json:"args"`
 	Input   map[string]any `json:"input"`
 	Seconds float64        `json:"seconds"`
+	// Approval holds an approval call's options.
+	Approval *approvalOptions `json:"approval"`
+}
+
+type approvalOptions struct {
+	Title          string          `json:"title"`
+	Description    string          `json:"description"`
+	Form           json.RawMessage `json:"form"`
+	TimeoutSeconds float64         `json:"timeoutSeconds"`
+	RequireAuth    bool            `json:"requireAuth"`
+	DisallowSelf   bool            `json:"disallowSelfApproval"`
+	Groups         []string        `json:"groups"`
 }
 
 type workflowEntry struct {
@@ -213,18 +231,12 @@ func (m *Module) startWorkflow(ctx context.Context, u platform.User, workspaceID
 	if p.Schema == nil || !p.Schema.Main {
 		return WorkflowRun{}, jobs.Job{}, errors.New("A workflow needs a main function")
 	}
-	snapshot, _ := json.Marshal(p)
-	id := platform.ID()
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		return WorkflowRun{}, jobs.Job{}, err
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `INSERT INTO workflow_runs(id,action_id,workspace_id,name,version,test,state,snapshot,actor_id,actor) VALUES($1,$2,$3,$4,$5,$6,'replaying',$7,$8,$9)`,
-		id, p.ActionID, workspaceID, p.Name, p.Version, p.Test, m.Vault.Seal(string(snapshot)), u.ID, u.Username); err != nil {
-		return WorkflowRun{}, jobs.Job{}, err
-	}
-	j, err := m.enqueueReplay(ctx, tx, u, id, p, 1, nil)
+	id, j, err := m.startWorkflowTx(ctx, tx, u, workspaceID, p)
 	if err != nil {
 		return WorkflowRun{}, j, err
 	}
@@ -233,6 +245,21 @@ func (m *Module) startWorkflow(ctx context.Context, u platform.User, workspaceID
 	}
 	run, err := m.workflowRun(ctx, id, false)
 	return run, j, err
+}
+
+// startWorkflowTx records a run and queues its first replay in tx.
+func (m *Module) startWorkflowTx(ctx context.Context, tx pgx.Tx, u platform.User, workspaceID string, p payload) (string, jobs.Job, error) {
+	if p.Schema == nil || !p.Schema.Main {
+		return "", jobs.Job{}, errors.New("A workflow needs a main function")
+	}
+	snapshot, _ := json.Marshal(p)
+	id := platform.ID()
+	if _, err := tx.Exec(ctx, `INSERT INTO workflow_runs(id,action_id,workspace_id,name,version,test,state,snapshot,actor_id,actor) VALUES($1,$2,$3,$4,$5,$6,'replaying',$7,$8,$9)`,
+		id, p.ActionID, workspaceID, p.Name, p.Version, p.Test, m.Vault.Seal(string(snapshot)), u.ID, u.Username); err != nil {
+		return "", jobs.Job{}, err
+	}
+	j, err := m.enqueueReplay(ctx, tx, u, id, p, 1, nil)
+	return id, j, err
 }
 
 // enqueueReplay queues a replay with the calls finished so far. Replays use
@@ -244,6 +271,13 @@ func (m *Module) enqueueReplay(ctx context.Context, tx pgx.Tx, u platform.User, 
 	}
 	raw, _ := json.Marshal(state)
 	p.Workflow = &WorkflowExec{RunID: runID, Mode: "orchestrate", State: raw}
+	if m.Approvals != nil {
+		secret, err := m.Approvals.Secret(ctx, "workflow", runID)
+		if err != nil {
+			return jobs.Job{}, err
+		}
+		p.Workflow.Secret, p.Workflow.Base = secret, m.PublicURL(ctx)
+	}
 	label := fmt.Sprintf("Workflow %s: replay %d", p.Name, replay)
 	j, err := m.Jobs.EnqueueTx(ctx, tx, u, "action.run", "action:"+p.ActionID, label, p)
 	if err != nil {
@@ -375,20 +409,20 @@ func (m *Module) advance(ctx context.Context, id string) error {
 		}
 		return tx.Commit(ctx)
 	case "waiting":
-		rows, err := tx.Query(ctx, `SELECT seq,kind,state,job_id::text,wake_at FROM workflow_tasks WHERE run_id::text=$1 AND state IN ('running','sleeping')`, id)
+		rows, err := tx.Query(ctx, `SELECT seq,kind,name,state,job_id::text,wake_at FROM workflow_tasks WHERE run_id::text=$1 AND state IN ('running','sleeping','waiting')`, id)
 		if err != nil {
 			return err
 		}
 		type open struct {
-			seq      int
-			kind, st string
-			job      *string
-			wake     *time.Time
+			seq            int
+			kind, name, st string
+			job            *string
+			wake           *time.Time
 		}
 		var pending []open
 		for rows.Next() {
 			var o open
-			if rows.Scan(&o.seq, &o.kind, &o.st, &o.job, &o.wake) == nil {
+			if rows.Scan(&o.seq, &o.kind, &o.name, &o.st, &o.job, &o.wake) == nil {
 				pending = append(pending, o)
 			}
 		}
@@ -396,6 +430,25 @@ func (m *Module) advance(ctx context.Context, id string) error {
 		left := 0
 		for _, o := range pending {
 			switch {
+			case o.st == "waiting":
+				if m.Approvals == nil {
+					left++
+					continue
+				}
+				a, err := m.Approvals.Get(ctx, "workflow", id, o.name)
+				if err != nil || a.State == "waiting" {
+					left++
+					continue
+				}
+				if a.State == "approved" {
+					result, _ := json.Marshal(a.Result())
+					_, err = tx.Exec(ctx, `UPDATE workflow_tasks SET state='succeeded',result=$3::json,finished_at=now() WHERE run_id::text=$1 AND seq=$2`, id, o.seq, string(result))
+				} else {
+					_, err = tx.Exec(ctx, `UPDATE workflow_tasks SET state='failed',error=$3,finished_at=now() WHERE run_id::text=$1 AND seq=$2`, id, o.seq, a.Failure())
+				}
+				if err != nil {
+					return err
+				}
 			case o.st == "sleeping":
 				if o.wake != nil && !o.wake.After(time.Now()) {
 					if _, err = tx.Exec(ctx, `UPDATE workflow_tasks SET state='succeeded',finished_at=now() WHERE run_id::text=$1 AND seq=$2`, id, o.seq); err != nil {
@@ -409,6 +462,26 @@ func (m *Module) advance(ctx context.Context, id string) error {
 				if err != nil || j.State == "pending" || j.State == "running" {
 					left++
 					continue
+				}
+				if o.kind == "flow" {
+					// A Flow waiting for an approval ends its execution and
+					// resumes on another.
+					var fstate string
+					var current *string
+					_ = tx.QueryRow(ctx, `SELECT state,current_job::text FROM flow_runs WHERE job_id::text=$1`, j.ID).Scan(&fstate, &current)
+					if fstate == "waiting" {
+						left++
+						continue
+					}
+					if current != nil && *current != j.ID {
+						cj, err := m.Jobs.Get(ctx, *current)
+						if err != nil || cj.State == "pending" || cj.State == "running" {
+							left++
+							continue
+						}
+						cj.ID = j.ID
+						j = cj
+					}
 				}
 				var result []byte
 				if j.State == "succeeded" {
@@ -471,6 +544,8 @@ func (m *Module) request(ctx context.Context, tx pgx.Tx, u platform.User, runID 
 		}
 		wake := time.Now().Add(time.Duration(r.Seconds * float64(time.Second)))
 		return insert("sleeping", nil, &wake, "")
+	case "approval":
+		return m.openApproval(ctx, tx, u, runID, replay, p, r, insert)
 	case "task":
 		t := p
 		t.Workflow = &WorkflowExec{RunID: runID, Mode: "task", Task: r.Name, Args: r.Args}
@@ -609,5 +684,16 @@ func (m *Module) workflowRun(ctx context.Context, id string, withTasks bool) (Wo
 		}
 		r.Tasks = append(r.Tasks, t)
 	}
-	return r, rows.Err()
+	if err = rows.Err(); err != nil {
+		return r, err
+	}
+	rows.Close()
+	for i, t := range r.Tasks {
+		if t.Kind == "approval" && m.Approvals != nil {
+			if a, err := m.Approvals.Get(ctx, "workflow", id, t.Name); err == nil {
+				r.Tasks[i].ApprovalID = a.ID
+			}
+		}
+	}
+	return r, nil
 }

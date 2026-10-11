@@ -4,11 +4,12 @@ import { api, message } from "../../lib/api";
 import { Badge, ErrorBox, Modal } from "../../components/ui";
 import ResultView from "./ResultView";
 import FlowGraph from "../flows/FlowGraph";
+import { Prompt } from "../approvals/Approvals";
 import type { OpenFlow, Step, StepRun } from "../flows/model";
 
 export type WorkflowTask = {
   seq: number;
-  kind: "task" | "action" | "flow" | "sleep" | "step";
+  kind: "task" | "action" | "flow" | "sleep" | "step" | "approval";
   name: string;
   state: string;
   jobId: string | null;
@@ -16,6 +17,7 @@ export type WorkflowTask = {
   result: unknown;
   error?: string;
   wakeAt: string | null;
+  approvalId?: string;
   startedAt: string;
   finishedAt: string | null;
 };
@@ -177,6 +179,20 @@ export default function WorkflowRunView({
               </>
             )}
           </p>
+          {(run.tasks ?? [])
+            .filter((t) => t.kind === "approval" && t.state === "waiting")
+            .map((t) => (
+              <div key={t.seq} className="notice approval-waiting">
+                Waiting for approval <strong>{t.name}</strong>.{" "}
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => setSelected("c" + t.seq)}
+                >
+                  Respond
+                </button>
+              </div>
+            ))}
           {active && (
             <div className="form-actions">
               <button
@@ -215,7 +231,9 @@ export default function WorkflowRunView({
                     ? "Durable sleep, holds no worker"
                     : kind === "step"
                       ? "Recorded step, runs once"
-                      : undefined;
+                      : kind === "approval"
+                        ? "Waits for an approval, holds no worker"
+                        : undefined;
                 }}
               />
               {call && (
@@ -231,6 +249,9 @@ export default function WorkflowRunView({
                     · replay {call.replay}
                   </p>
                   {call.error && <p className="error">{call.error}</p>}
+                  {call.kind === "approval" && call.approvalId && (
+                    <Prompt key={call.approvalId} id={call.approvalId} />
+                  )}
                   {call.result !== null && call.result !== undefined && (
                     <ResultView result={call.result} />
                   )}

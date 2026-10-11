@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import SchemaEditor from "../actions/SchemaEditor";
 import { Plus, Trash2, X } from "lucide-react";
 import { api } from "../../lib/api";
 import { Field } from "../../components/ui";
@@ -127,6 +128,102 @@ function NumberField({
 
 // StepEditor edits the selected step: what it runs, its inputs and its
 // options.
+// ApprovalSettings edit an approval step: what approvers read, their
+// form, who may respond and how long the run waits. The run holds no
+// worker while it waits.
+function ApprovalSettings({
+  step,
+  set,
+}: {
+  step: Step;
+  set: (patch: Partial<Step>) => void;
+}) {
+  const s = step.suspend!;
+  const change = (patch: Partial<NonNullable<Step["suspend"]>>) =>
+    set({ suspend: { ...s, ...patch } });
+  const groups = s.user_groups_required;
+  return (
+    <section className="flow-approval" aria-label="Approval">
+      <h4>Approval</h4>
+      <p className="muted small">
+        After this step the run waits, without holding a worker, until someone
+        approves in the run view, Approvals or the approval page, or another
+        system calls its resume link (resume_urls.{step.id} in earlier steps).
+        Later steps read the response as resume or results.{step.id}.payload.
+      </p>
+      <Field label="Description" hint="Markdown shown to approvers.">
+        <textarea
+          rows={3}
+          value={s.description ?? ""}
+          onChange={(e) => change({ description: e.target.value })}
+        />
+      </Field>
+      <Field
+        label="Wait up to (hours)"
+        hint="At most 30 days; then the step fails."
+      >
+        <input
+          type="number"
+          min={1}
+          max={720}
+          value={Math.round((s.timeout || 7 * 24 * 3600) / 3600)}
+          onChange={(e) => change({ timeout: Number(e.target.value) * 3600 })}
+        />
+      </Field>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={!!s.user_auth_required}
+          onChange={(e) =>
+            change({ user_auth_required: e.target.checked || undefined })
+          }
+        />
+        Only signed-in workspace members may respond
+      </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={!!s.self_approval_disabled}
+          onChange={(e) =>
+            change({ self_approval_disabled: e.target.checked || undefined })
+          }
+        />
+        Whoever started the run may not approve it
+      </label>
+      <Field
+        label="Groups that may respond"
+        hint="Workspace group names, separated by commas; empty for anyone allowed above."
+      >
+        <input
+          value={
+            groups?.type === "static" && Array.isArray(groups.value)
+              ? (groups.value as string[]).join(", ")
+              : ""
+          }
+          onChange={(e) => {
+            const list = e.target.value
+              .split(",")
+              .map((x) => x.trim())
+              .filter(Boolean);
+            change({
+              user_groups_required: list.length
+                ? { type: "static", value: list }
+                : undefined,
+            });
+          }}
+        />
+      </Field>
+      <h5>Form</h5>
+      <SchemaEditor
+        schema={s.resume_form?.schema ?? null}
+        inferred={{ supported: false, main: false }}
+        context="flow"
+        onChange={(schema) => change({ resume_form: { schema } })}
+      />
+    </section>
+  );
+}
+
 export default function StepEditor({
   step,
   runtimes,
@@ -555,8 +652,23 @@ export default function StepEditor({
           )}
         </section>
       )}
+      {step.suspend ? <ApprovalSettings step={step} set={set} /> : null}
       <details className="flow-options">
         <summary>Options</summary>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={!!step.suspend}
+            onChange={(e) =>
+              set({
+                suspend: e.target.checked
+                  ? { timeout: 7 * 24 * 3600, description: "" }
+                  : undefined,
+              })
+            }
+          />
+          Wait for an approval after this step
+        </label>
         <div className="form-grid">
           <Field
             label="Retries"

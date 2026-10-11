@@ -1,9 +1,11 @@
-// Package schedules persists cron occurrences and submits ordinary Procedure
-// and Flow jobs.
+// Package schedules persists cron and one-time occurrences and submits
+// ordinary Procedure, Flow and Action jobs, with optional check scripts,
+// polling, and error and recovery handlers.
 package schedules
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -13,22 +15,43 @@ import (
 	_ "time/tzdata"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/workspaces"
+	"wemanageit/internal/platform"
 )
 
 type Schedule struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	// A Schedule runs a Procedure or a Flow; the other is empty.
-	ProcedureID  string    `json:"procedureId"`
-	FlowID       string    `json:"flowId"`
-	Expression   string    `json:"expression"`
-	Timezone     string    `json:"timezone"`
-	MissedPolicy string    `json:"missedPolicy"`
-	Enabled      bool      `json:"enabled"`
-	Version      int       `json:"version"`
-	NextRun      time.Time `json:"nextRun"`
-	Owner        string    `json:"owner"`
-	// WorkspaceID is always its Procedure's or Flow's workspace.
+	// A Schedule runs a Procedure, a Flow or an Action; the others are
+	// empty.
+	ProcedureID string `json:"procedureId"`
+	FlowID      string `json:"flowId"`
+	ActionID    string `json:"actionId"`
+	// Kind is cron (Expression in Timezone) or once (at RunAt).
+	Kind         string     `json:"kind"`
+	Expression   string     `json:"expression"`
+	Timezone     string     `json:"timezone"`
+	RunAt        *time.Time `json:"runAt"`
+	MissedPolicy string     `json:"missedPolicy"`
+	Enabled      bool       `json:"enabled"`
+	Version      int        `json:"version"`
+	NextRun      time.Time  `json:"nextRun"`
+	Owner        string     `json:"owner"`
+	// Args are the Flow's or Action's arguments for this Schedule.
+	Args map[string]any `json:"args"`
+	// Primary marks the main Schedule of its Flow or Action.
+	Primary bool `json:"primary"`
+	// CheckActionID runs before each occurrence: false skips it, a list
+	// starts one run per item (polling), anything else runs once.
+	CheckActionID string `json:"checkActionId"`
+	// PollState is what the check returned as its state last time.
+	PollState json.RawMessage `json:"pollState"`
+	// ErrorHandlerID runs after a failed occurrence, RecoveryHandlerID
+	// after the first success that follows failures.
+	ErrorHandlerID    string `json:"errorHandlerId"`
+	RecoveryHandlerID string `json:"recoveryHandlerId"`
+	// Failures counts failed occurrences in a row.
+	Failures int `json:"failures"`
+	// WorkspaceID is always its target's workspace.
 	WorkspaceID string  `json:"workspaceId"`
 	FolderID    *string `json:"folderId"`
 }
@@ -40,26 +63,89 @@ type Occurrence struct {
 	Detail     string    `json:"detail"`
 	JobID      string    `json:"jobId"`
 	JobState   string    `json:"jobState"`
+	// Jobs are every run the occurrence started (one per polled item).
+	Jobs []string `json:"jobs"`
+	// RunState is how its runs ended, once they did: succeeded or failed.
+	RunState     string `json:"runState"`
+	CheckJobID   string `json:"checkJobId"`
+	HandlerJobID string `json:"handlerJobId"`
 }
 type Prepare func(context.Context, string) (jobs.Prepared, int, error)
+
+// Starter starts a prepared run inside the occurrence's transaction. It
+// returns the run's first execution and a reference to follow it by;
+// unique gives the run its own resource, for runs that may overlap.
+type Starter func(ctx context.Context, tx pgx.Tx, u platform.User, unique bool) (job, ref string, err error)
+
+// PrepareRun prepares a run of a Flow or Action with arguments, and
+// returns its version; loose drops arguments the target does not take.
+type PrepareRun func(ctx context.Context, id string, args map[string]any, loose bool) (Starter, int, error)
+
 type Module struct {
 	DB      *pgxpool.Pool
 	Jobs    *jobs.Module
 	Prepare Prepare
-	// PrepareFlow prepares a Flow run; nil until the flows module starts.
-	PrepareFlow Prepare
+	// PrepareFlow and PrepareAction prepare Flow and Action runs; nil
+	// until those modules start.
+	PrepareFlow   PrepareRun
+	PrepareAction PrepareRun
+	// Follow reports how a run ended: "" while it runs, otherwise
+	// succeeded or failed with a message.
+	Follow func(ctx context.Context, ref string) (state, message string)
+	// Result reads an Action run's result, for checks.
+	Result func(ctx context.Context, job string) (json.RawMessage, error)
 	// Trash snapshots an item into its workspace's trash before it is
 	// deleted; nil deletes outright.
 	Trash func(ctx context.Context, tx pgx.Tx, kind, id, actor string) error
 }
 
-const columns = `s.id,s.name,COALESCE(s.procedure_id::text,''),COALESCE(s.flow_id::text,''),s.expression,s.timezone,s.missed_policy,s.enabled,s.version,s.next_run,u.username,s.workspace_id,s.folder_id`
+const columns = `s.id,s.name,COALESCE(s.procedure_id::text,''),COALESCE(s.flow_id::text,''),COALESCE(s.action_id::text,''),s.kind,s.expression,s.timezone,s.run_at,
+ s.missed_policy,s.enabled,s.version,s.next_run,u.username,s.args,s.is_primary,COALESCE(s.check_action_id::text,''),s.poll_state,
+ COALESCE(s.error_handler_id::text,''),COALESCE(s.recovery_handler_id::text,''),s.failures,s.workspace_id,s.folder_id`
 
 func scan(row pgx.Row) (Schedule, error) {
 	var s Schedule
-	err := row.Scan(&s.ID, &s.Name, &s.ProcedureID, &s.FlowID, &s.Expression, &s.Timezone, &s.MissedPolicy, &s.Enabled, &s.Version, &s.NextRun, &s.Owner, &s.WorkspaceID, &s.FolderID)
+	var args, state []byte
+	err := row.Scan(&s.ID, &s.Name, &s.ProcedureID, &s.FlowID, &s.ActionID, &s.Kind, &s.Expression, &s.Timezone, &s.RunAt, &s.MissedPolicy, &s.Enabled,
+		&s.Version, &s.NextRun, &s.Owner, &args, &s.Primary, &s.CheckActionID, &state, &s.ErrorHandlerID, &s.RecoveryHandlerID, &s.Failures, &s.WorkspaceID, &s.FolderID)
+	_ = json.Unmarshal(args, &s.Args)
+	if s.Args == nil {
+		s.Args = map[string]any{}
+	}
+	if len(state) > 0 {
+		s.PollState = state
+	}
 	return s, err
 }
+
+// target names what a Schedule runs: its kind, table and ID.
+func (s Schedule) target() (kind, table, id string) {
+	switch {
+	case s.FlowID != "":
+		return "flow", "flows", s.FlowID
+	case s.ActionID != "":
+		return "action", "actions", s.ActionID
+	}
+	return "procedure", "procedures", s.ProcedureID
+}
+
+// schemaRunnables (version 4) lets Schedules run Actions with arguments,
+// once at a time, behind a check, with handlers. The workspaces module
+// adds the Action foreign keys.
+const schemaRunnables = `ALTER TABLE schedules ADD COLUMN action_id uuid, ADD COLUMN args jsonb NOT NULL DEFAULT '{}',
+ ADD COLUMN kind text NOT NULL DEFAULT 'cron' CHECK(kind IN ('cron','once')), ADD COLUMN run_at timestamptz,
+ ADD COLUMN is_primary boolean NOT NULL DEFAULT false, ADD COLUMN check_action_id uuid, ADD COLUMN poll_state jsonb,
+ ADD COLUMN error_handler_id uuid, ADD COLUMN recovery_handler_id uuid, ADD COLUMN failures integer NOT NULL DEFAULT 0,
+ DROP CONSTRAINT schedules_target, ADD CONSTRAINT schedules_target CHECK (num_nonnulls(procedure_id,flow_id,action_id)=1);
+CREATE UNIQUE INDEX schedules_primary ON schedules(COALESCE(action_id,flow_id,procedure_id)) WHERE is_primary;
+CREATE INDEX schedules_action ON schedules(action_id) WHERE action_id IS NOT NULL;
+ALTER TABLE schedule_occurrences ADD COLUMN jobs uuid[] NOT NULL DEFAULT '{}', ADD COLUMN refs text[] NOT NULL DEFAULT '{}',
+ ADD COLUMN check_job uuid, ADD COLUMN followed boolean NOT NULL DEFAULT true, ADD COLUMN run_state text NOT NULL DEFAULT '',
+ ADD COLUMN handler_job uuid;
+CREATE INDEX schedule_occurrences_open ON schedule_occurrences(id) WHERE outcome='checking' OR NOT followed;
+CREATE INDEX schedule_occurrences_due ON schedule_occurrences(due);
+INSERT INTO module_migrations VALUES('schedules',4);`
+
 func New(ctx context.Context, db *pgxpool.Pool, queue *jobs.Module, prepare Prepare) (*Module, error) {
 	tx, err := db.Begin(ctx)
 	if err != nil {
@@ -111,6 +197,14 @@ func New(ctx context.Context, db *pgxpool.Pool, queue *jobs.Module, prepare Prep
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='schedules' AND version=4)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaRunnables); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -129,14 +223,20 @@ func parse(expression, timezone string) (cron.Schedule, error) {
 	return cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow).Parse("CRON_TZ=" + timezone + " " + expression)
 }
 func upcoming(expression, timezone string, now time.Time) ([]time.Time, error) {
+	return upcomingN(expression, timezone, now, 5)
+}
+func upcomingN(expression, timezone string, now time.Time, n int) ([]time.Time, error) {
 	c, err := parse(expression, timezone)
 	if err != nil {
 		return nil, err
 	}
 	out := []time.Time{}
-	for i := 0; i < 5; i++ {
+	for i := 0; i < n; i++ {
 		now = c.Next(now)
 		if now.IsZero() {
+			if i > 0 {
+				return out, nil
+			}
 			return nil, errors.New("This expression has no upcoming occurrence within five years")
 		}
 		out = append(out, now)

@@ -182,6 +182,28 @@ The run token and the shared-value bindings are resolved when the run starts.
 - **Driver** (`RunWorkflows`, started by `cmd/server`): every second it advances runs. It reads finished replays and calls, wakes sleeps that are due, and queues the next replay (resource `action:<id>`, retried when busy). Runs hold no worker between replays.
 - **Determinism:** the SDK refuses a replay whose calls differ from the recorded ones. Flow steps and Procedures refuse workflow Actions.
 
+## Approvals
+
+`internal/modules/approvals` stores approvals in `approvals` (one per run and key, unique), and each run's resume secret, sealed, in `approval_secrets`. Resume tokens are HMAC-SHA256 of the key with the run's secret, so workflows (`approvalUrls`) and Flows (`resume_urls`) build their links before they wait. Permissions use workspace roles and `workspace_groups`. Nothing is notified: waiting runs poll.
+
+- **Workflows:** an `approval` request opens an approval and a `waiting` call; the driver finishes the call once the approval is answered or expires.
+- **Flows:** a step with `suspend` opens an approval after it runs. Until it is answered, the engine unwinds with `errSuspended` (parallel branches finish first), saves the step records, marks the run `waiting` and stores its sealed plan in `flow_runs.plan`; the execution succeeds. `RunResumes` (started by `cmd/server`) queues a `flow.run` execution with `RunID` once nothing waits (resource `flow-resume:<run>`) and records it as `current_job`. The resumed engine reloads the records and reuses every finished step by path. Run state is `flow_runs.state` when set, else the current execution's.
+
+## Schedules of Actions
+
+Schedules (version 4) add `action_id`, `args`, `kind` (`cron` or `once`), `run_at`, `is_primary` (one per target), `check_action_id`, `poll_state`, handlers and `failures`; occurrences add `jobs`, `refs`, `check_job`, `followed`, `run_state` and `handler_job`. The workspaces module (version 4) adds the Action foreign keys.
+
+- Targets are prepared through `PrepareAction` and `PrepareFlow` hooks, which return a starter that enqueues in the occurrence's transaction. Durable workflow Actions start workflow runs there.
+- `Tick` then follows open occurrences (`followUp`). A finished check starts its runs, and finished runs (followed by reference: `job:`, `flow:` or `workflow:`, through the server's `followRun`) settle the occurrence and start the error or recovery handler.
+
+## HTTP routes
+
+`internal/modules/routes` stores routes (`http_routes`, unique per method and lower-cased path), static files (`http_route_files`) and webhook tokens (`webhook_tokens`, SHA-256 digests with scopes).
+
+- `/r/` on the public mux matches routes, authenticates (tokens, HMAC with the sealed secret, or `auth.Protect` for users), maps the request and starts runs with unique resources through the same starters as Schedules.
+- Sync routes and `/wait` endpoints poll `runOutcome`. Streams poll the execution's output, Flow step records and the outcome, and write server-sent events.
+- Static files are served with a sandbox CSP.
+
 ## Automation workspaces
 
 `internal/modules/workspaces` adds `workspaces`, `workspace_members`, `workspace_invitations`, `workspace_folders` and `workspace_trash`. The default workspace has a fixed ID (`DefaultID`).

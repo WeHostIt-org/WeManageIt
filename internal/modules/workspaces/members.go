@@ -136,6 +136,7 @@ func (m *Module) removeMember(w http.ResponseWriter, r *http.Request) {
 	}
 	// Folders they owned keep their other owners.
 	_, _ = m.DB.Exec(r.Context(), `UPDATE workspace_folders SET owners=array_remove(owners,$2::uuid) WHERE workspace_id::text=$1`, r.PathValue("id"), r.PathValue("user"))
+	_, _ = m.DB.Exec(r.Context(), `UPDATE workspace_groups SET members=array_remove(members,$2::uuid) WHERE workspace_id::text=$1`, r.PathValue("id"), r.PathValue("user"))
 	platform.Audit(m.DB, r, "workspace.member.remove", r.PathValue("id")+":"+r.PathValue("user"), "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }

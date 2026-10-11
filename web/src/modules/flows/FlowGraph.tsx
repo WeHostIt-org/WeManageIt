@@ -77,7 +77,7 @@ function detail(s: Step, runtimeLabel: (id: string) => string): string {
     case "branchall":
       return `${(v.branches ?? []).length} branches${v.parallel ? ", in parallel" : ""}`;
   }
-  return "the previous result";
+  return s.suspend ? "Waits for an approval" : "the previous result";
 }
 
 function badges(s: Step): string[] {
@@ -90,6 +90,7 @@ function badges(s: Step): string[] {
   if (s.skip_if) out.push("skip if");
   if (s.stop_after_if) out.push("stop if");
   if (s.continue_on_error) out.push("continues on error");
+  if (s.suspend) out.push("approval");
   if (s.mock?.enabled) out.push("mocked in tests");
   if (s.value.type === "forloopflow" && s.value.parallel) out.push("parallel");
   return out;

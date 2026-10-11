@@ -241,3 +241,273 @@ pre.code-view {
 .workspace-settings > .panel + .panel {
   margin-top: 17px;
 }
+
+/* Approvals: the inbox, prompts in run views and the public page. */
+.approval-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+.approval-card {
+  padding: 0;
+}
+.approval-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 14px 16px;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+.approval-head > div {
+  display: grid;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.approval-head small,
+.approval-respond .muted {
+  color: var(--muted);
+}
+.approval-card .approval-prompt {
+  padding: 0 16px 16px;
+}
+.approval-prompt {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.approval-prompt h4 {
+  margin: 0;
+}
+.approval-respond {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.approval-links summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.copy-row {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 0.875rem;
+}
+.copy-row code {
+  overflow-x: auto;
+  white-space: nowrap;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.approval-waiting {
+  margin-bottom: 10px;
+}
+.approval-page {
+  display: grid;
+  gap: 16px;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 32px 16px;
+}
+.approval-page .panel {
+  padding: 20px;
+}
+.flow-approval {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.flow-approval h4,
+.flow-approval h5 {
+  margin: 0;
+}
+
+/* Schedules: the frequency builder, arguments, handlers and timeline. */
+.schedule-editor {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.schedule-builder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.schedule-builder .field {
+  flex: 1 1 150px;
+}
+.weekday-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.weekday-picker button[aria-pressed="true"],
+.segmented button[aria-pressed="true"] {
+  border-color: var(--cyan);
+}
+.schedule-args,
+.schedule-advanced {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.schedule-args h3 {
+  margin: 0;
+}
+.schedule-advanced summary {
+  cursor: pointer;
+}
+.primary-mark {
+  margin-left: 6px;
+  color: var(--ws-amber);
+}
+.schedule-timeline {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+.timeline-day h3 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+.timeline-day ol {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.timeline-day li {
+  display: grid;
+  grid-template-columns: 5em minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.timeline-day li.upcoming {
+  border-style: dashed;
+}
+.timeline-day li strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.timeline-day li small {
+  color: var(--muted);
+}
+.timeline-now {
+  grid-column: 1 / -1;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--cyan);
+  text-transform: uppercase;
+}
+.item-schedules .panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.item-schedule-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.item-schedule-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* HTTP routes and webhook tokens. */
+.route-editor {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.route-path {
+  display: grid;
+  grid-template-columns: minmax(0, 9em) minmax(0, 1fr);
+  gap: 12px;
+}
+.route-path:has(> .field:only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.route-card .copy-row {
+  margin: 10px 0;
+}
+.route-files,
+.token-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.route-files li,
+.token-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.route-files small,
+.token-list small {
+  color: var(--muted);
+}
+.route-tokens {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 16px;
+}
+.route-tokens .panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.scope-list {
+  display: grid;
+  gap: 4px;
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+@media (max-width: 600px) {
+  .route-path {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .copy-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .copy-row > span {
+    grid-column: 1 / -1;
+  }
+  .timeline-day li {
+    grid-template-columns: 4em minmax(0, 1fr) auto;
+  }
+  .timeline-day li small {
+    display: none;
+  }
+}

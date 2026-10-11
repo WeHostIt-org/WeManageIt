@@ -149,6 +149,8 @@ The helpers:
 | `flow(name, input)` | Runs a [Flow](FLOWS.md) of the workspace and returns its result. |
 | `sleep(seconds)` | Waits durably, at most 30 days. The workflow suspends and holds no worker until the time passes. |
 | `step(name, fn)` | Runs `fn` inside the workflow once and records its result. |
+| `approval(name, options)` | Waits, holding no worker, until someone approves, and returns the response. See [Approvals](APPROVALS.md). |
+| `approvalUrls(name)` (Python: `approval_urls`) | An approval's links, before the workflow waits for it. |
 
 Calls made together (`Promise.all`, `asyncio.gather`) run in parallel. A task, Action or Flow that fails throws `TaskError` in the workflow, which can catch it; an uncaught error fails the run.
 
@@ -165,6 +167,7 @@ The API: `GET /api/actions/{id}/workflow-runs`, `GET /api/workflow-runs/{id}` (t
 ## Calling Actions
 
 - **From Procedures:** the **Run an Action** step runs the deployed version, with **Action inputs** given as JSON and checked against the schema when the Procedure runs. See [PROCEDURES.md](PROCEDURES.md).
+- **From Schedules and HTTP routes:** [Schedules](SCHEDULES.md) run the deployed version with their own arguments, and [HTTP routes](HTTP-ROUTES.md) and the webhook endpoint `POST /hooks/actions/{id}` run it from requests.
 - **From app backends and other API clients:** `POST /api/actions/{id}/call` runs the deployed version and waits for it, up to `timeoutSeconds` (default 60, at most 300). It returns 200 with `state`, `result` and `output`, or 202 with the `jobId` when the run is still going. Pass `version` to get 409 instead of running a newer version than the one you expect.
 
 ## Dependencies
@@ -420,13 +423,12 @@ Actions also take `codebase` (a hash), `message` (the version's deploy message) 
 
 ## Not included
 
-- Running Actions directly from schedules (WMI-0171) or Git webhooks (WMI-0145); a [Flow](FLOWS.md) with an Action step can be scheduled or started by a webhook.
+- Running Actions from Git webhooks (WMI-0145); [Schedules](SCHEDULES.md) and [HTTP routes](HTTP-ROUTES.md) run Actions.
 - Dependencies for Java, Bash, Nushell, DuckDB and container-image Actions.
 - Build tools in the images: packages that compile native code need an image with a compiler.
 - Apps that call Actions from a UI. App backends can use the call endpoint.
 - Reading the inputs of Go, Rust, C#, Java and R programs. Their inputs are defined by hand.
 - Workflows in other languages than TypeScript and Python, and workflow Actions as Flow or Procedure steps (start them from Actions or the API).
-- Approval steps and waiting for events in workflows (WMI-0755 onwards).
 
 ## Verification
 

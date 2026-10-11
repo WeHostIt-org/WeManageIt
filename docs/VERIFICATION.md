@@ -819,3 +819,74 @@ Not verified here: real Docker engines and agents (logs, exec and run options on
   - runs with hundreds of parallel tasks
 
   These are tracked as WFC-LIVE.
+
+## Approvals, schedules and HTTP routes — 2026-10-11
+
+- Complete Go suite (real Deno, Node.js, Python, Trivy, restic, PostgreSQL and the interpreters), `go vet`, gofmt, and Linux amd64 and arm64 builds.
+- `internal/server` `TestApprovals`, with real Deno:
+  - workspace groups (members only, unique names)
+  - a workflow approval with a form, a group and no self-approval:
+    - its starter is refused
+    - anonymous resume links are refused
+    - a bad form response is rejected
+    - a group member approves, and the response reaches the workflow
+  - links built inside the workflow match the server's
+  - resume and cancel links answering approvals open to anyone, with a caught rejection
+  - an approval that expires and fails its run
+  - a Flow that waits inside a parallel branch:
+    - it holds no execution while it waits
+    - it resumes on a new execution after approval
+    - finished steps (including the other branch) do not run again
+    - the response reaches a later step through `resume`
+  - cancelling a waiting Flow closes its approval
+- `internal/server` `TestScheduleRunnables`, with real Deno:
+  - a one-time Action Schedule with its own arguments, disabled after it ran
+  - primary Schedules, one per Action
+  - an error handler after a failed run, and a recovery handler after the next success
+  - a polling check starting one run per item, then skipping on its kept state
+  - a durable workflow followed to its end
+  - the timeline of past and upcoming runs
+  - the existing schedules tests still pass
+- `internal/server` `TestHTTPRoutes`, with real Deno:
+  - path checks and conflicts
+  - a sync route behind a route-scoped token, with path parameters, query and body as arguments, and input checks
+  - a preprocessor, the whole request as one argument, and a raw response
+  - an async route with HMAC signatures, and a route for signed-in users
+  - a streaming route with output, `WMI_EVENT` events and the result
+  - static files in a sandbox
+  - Action and Flow webhook endpoints with scopes and input checks
+  - job and Flow run event streams
+  - token use and revocation
+- Browser:
+  - `approvals.mjs`:
+    - a group made in workspace settings
+    - a workflow approval its starter cannot give, answered by the group member from the inbox
+    - a Flow approval step built in the editor and answered in the run view
+    - the public approval page on a phone
+  - `http-routes.mjs`:
+    - a token-protected route and a scoped token created and used
+    - a streaming route
+    - a static route with uploaded files
+    - a signing secret
+    - the phone layout
+  - `schedule-runnables.mjs`:
+    - the frequency builder
+    - an Action with arguments from its inputs
+    - the primary Schedule and a failure handler
+    - a one-time run, the timeline, the Action's Schedules
+    - the phone layout
+  - `schedules`, `workflows`, `flows`, `actions`, `action-authoring`, `action-dependencies`, `action-runtimes`, `automation-workspaces`, `procedures`, `openapi` (358 operations), `workspaces.cjs` and `reading.cjs`
+  - The `webhooks` suite needs its own harness and was not run.
+  - Screenshots reviewed. They led to:
+    - prompts that work inside the Flow editor (no nested forms)
+    - a confirmation after answering in the inbox
+    - one "Now" marker on the timeline
+    - spacing between run links
+- The OpenAPI document now describes raw JSON fields (results, forms, payloads) as any JSON value; the clients were regenerated and their tests pass. Prettier passes.
+- Not verified here, because Docker Desktop is unresponsive:
+  - container runtimes on real Docker servers and agents
+  - public URLs behind a reverse proxy
+  - waits of days across restarts
+  - real external providers
+
+  These are tracked as TRG-LIVE.

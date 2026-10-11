@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"reflect"
 	"regexp"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/alerts"
+	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/automation"
 	"wemanageit/internal/modules/backuppolicies"
@@ -30,6 +32,7 @@ import (
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/registries"
 	"wemanageit/internal/modules/resources"
+	"wemanageit/internal/modules/routes"
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
@@ -72,6 +75,10 @@ func typed(v any) schema                        { return typeSchema(reflect.Type
 func typeSchema(t reflect.Type) schema {
 	if t == reflect.TypeOf(time.Time{}) {
 		return schema{"type": "string", "format": "date-time"}
+	}
+	// Raw JSON (results, forms, payloads) is any JSON value.
+	if t == reflect.TypeOf(json.RawMessage{}) {
+		return schema{}
 	}
 	// An Action's inputs are themselves a JSON Schema, which nests.
 	// Flow steps nest too.
@@ -296,6 +303,29 @@ var catalog = []route{
 	{"GET", "/api/actions/{id}/versions", "List deployed versions", "", "ActionVersion[]", "admin", 200, "Newest first, with messages; scripts are omitted."},
 	{"GET", "/api/actions/{id}/versions/{version}", "Read a deployed version", "", "ActionVersion", "admin", 200, "With its script, arguments and inputs, for comparison."},
 	{"POST", "/api/actions/{id}/call", "Run an Action and wait for its result", "ActionCall", "ActionCallResult", "admin", 200, "Runs the deployed version and waits up to timeoutSeconds (default 60, at most 300). 200 with the result and output when it finished; 202 with the job while it still runs. For a durable workflow it waits for the whole run and returns workflowRunId."},
+	{"GET", "/api/approvals", "List approvals", "", "Approval[]", "user", 200, "Approvals in your workspaces that durable workflows and Flows wait for, newest first: waiting ones, or all recent ones with state=all. workspace and run (a workflow run, or a Flow run's first execution) filter. canRespond and why say whether you may answer."},
+	{"GET", "/api/approvals/{id}", "Read an approval", "", "Approval", "user", 200, "With its links: the approval page, and the resume and cancel endpoints (POST /hooks/approvals/{kind}/{run}/{key}/resume or /cancel with the token, a JSON body as the response)."},
+	{"POST", "/api/approvals/{id}/approve", "Approve", "ApproveInput", "Approval", "user", 200, "payload is checked against the approval's form and passed to the run. 403 when you may not respond (not a member, the run's starter when self-approval is off, or outside its groups); 409 when already answered or expired."},
+	{"POST", "/api/approvals/{id}/reject", "Reject", "RejectInput", "Approval", "user", 200, "The waiting call or step fails with the message; a workflow can catch it."},
+	{"GET", "/api/workspaces/{id}/groups", "List groups", "", "WorkspaceGroup[]", "user", 200, "Members and administrators."},
+	{"POST", "/api/workspaces/{id}/groups", "Create a group", "WorkspaceGroupInput", "WorkspaceGroup", "user", 200, "Workspace administrators and administrators. members are member user IDs. Approvals can be limited to a group's members."},
+	{"PUT", "/api/workspaces/{id}/groups/{group}", "Update a group", "WorkspaceGroupInput", "WorkspaceGroup", "user", 200, "Current version required."},
+	{"DELETE", "/api/workspaces/{id}/groups/{group}", "Delete a group", "Version", "OK", "user", 200, "Current version required."},
+	{"POST", "/api/flow-runs/{job}/cancel", "Cancel a flow run", "", "FlowRun", "admin", 200, "A run waiting for an approval stops waiting; a running one's current execution is cancelled. 409 when it already ended."},
+	{"GET", "/api/flow-runs/{job}/events", "Stream a flow run", "", "EventStream", "admin", 200, "Server-sent events until the run ends: output (the coordinator's new output), event (WMI_EVENT lines), step (a step record whenever it changes) and result ({state, result, error})."},
+	{"GET", "/api/jobs/{id}/events", "Stream an execution", "", "EventStream", "admin", 200, "Server-sent events until it ends: output ({text}), event (structured events a script prints as WMI_EVENT {json}, such as tokens or tool calls) and result ({state, result, error})."},
+	{"GET", "/api/schedules/timeline", "Read the schedule timeline", "", "TimelineEntry[]", "admin", 200, "Past occurrences and upcoming ones together, in time order, for hours before and after now (24 by default, at most 168). workspace filters."},
+	{"GET", "/api/http-routes", "List HTTP routes", "", "HTTPRoute[]", "admin", 200, "Routes answer under /r on Core's address. workspace filters."},
+	{"POST", "/api/http-routes", "Create an HTTP route", "HTTPRouteInput", "HTTPRoute", "admin", 200, "kind run (an Action or Flow, mode async, sync or stream) or static (files). auth none, token (a webhook token scoped to the route or *), signature (HMAC-SHA256 of the body in X-WMI-Signature or X-Hub-Signature-256) or user. Paths take :parameters; a method and path belong to one route. Runs go as the route's owner."},
+	{"GET", "/api/http-routes/{id}", "Read an HTTP route", "", "HTTPRoute", "admin", 200, ""},
+	{"PUT", "/api/http-routes/{id}", "Update an HTTP route", "HTTPRouteInput", "HTTPRoute", "admin", 200, "Current version required; saving makes you its owner."},
+	{"DELETE", "/api/http-routes/{id}", "Delete an HTTP route", "Version", "OK", "admin", 200, "Current version required."},
+	{"POST", "/api/http-routes/{id}/secret", "Rotate a route's signing secret", "", "RouteSecret", "admin", 200, "Returned once."},
+	{"GET", "/api/http-routes/{id}/files", "List a static route's files", "", "RouteFile[]", "admin", 200, ""},
+	{"PUT", "/api/http-routes/{id}/files", "Replace a static route's files", "RouteFileUpload", "RouteFile[]", "admin", 200, "Up to 500 files and 10 MiB, base64 encoded. A folder serves its index.html; files are served sandboxed."},
+	{"GET", "/api/webhook-tokens", "List webhook tokens", "", "WebhookToken[]", "admin", 200, "workspace filters. Token values are never returned."},
+	{"POST", "/api/webhook-tokens", "Create a webhook token", "WebhookTokenInput", "WebhookToken", "admin", 201, "scopes are route:<id>, action:<id>, flow:<id> or * (every route and endpoint of the workspace). The token is returned once. Send it as Authorization: Bearer or ?token=. Action and Flow endpoints (POST /hooks/actions/{id}, /hooks/flows/{id}, and /wait for the result) run as the token's creator."},
+	{"DELETE", "/api/webhook-tokens/{id}", "Revoke a webhook token", "", "OK", "admin", 200, ""},
 	{"GET", "/api/actions/{id}/workflow-runs", "List workflow runs", "", "WorkflowRun[]", "admin", 200, "Runs of a durable workflow Action (one whose script imports ./workflow.ts or wmi_workflow), newest first. Starting one (run, test or call) answers with its first replay's job and the run's ID in the X-WMI-Workflow-Run header."},
 	{"GET", "/api/workflow-runs/{id}", "Read a workflow run", "", "WorkflowRun", "admin", 200, "Its state (replaying, waiting, succeeded, failed or cancelled), result or error, and every call in order: tasks, Actions, Flows, sleeps and steps, with their execution, result or error. Calls with the same replay ran in parallel."},
 	{"POST", "/api/workflow-runs/{id}/cancel", "Cancel a workflow run", "", "WorkflowRun", "admin", 200, "Cancels its replay and running calls; it does not resume. 409 when it already ended."},
@@ -348,8 +378,8 @@ var catalog = []route{
 	{"POST", "/api/flows/{id}/call", "Run a Flow and wait for its result", "FlowCall", "FlowCallResult", "admin", 200, "Waits up to timeoutSeconds (default 60, at most 300): 200 with the result when the run finished, or with the early result (early true) when its early-return step finished; 202 with the job otherwise."},
 	{"GET", "/api/flows/{id}/runs", "List Flow runs", "", "FlowRunInfo[]", "admin", 200, "Latest 50 runs and test runs."},
 	{"GET", "/api/flow-runs/{job}", "Read a Flow run", "", "FlowRun", "admin", 200, "Its steps (loop iterations as id[n]/step, subflow steps as sub>step) with states, attempts, child executions and results, the result and early result, and the definition it ran."},
-	{"GET", "/api/schedules", "List schedules", "", "Schedule[]", "admin", 200, "workspace filters by workspace ID."},
-	{"POST", "/api/schedules", "Create a schedule", "ScheduleInput", "IDVersion", "admin", 200, "Five-field cron; IANA timezone; missedPolicy skip or once. Give procedureId or flowId. A schedule lives in its Procedure's or Flow's workspace; names are unique per workspace."},
+	{"GET", "/api/schedules", "List schedules", "", "Schedule[]", "admin", 200, "workspace filters by workspace ID; target=action:<id>, flow:<id> or procedure:<id> lists one item's Schedules, the primary one first."},
+	{"POST", "/api/schedules", "Create a schedule", "ScheduleInput", "IDVersion", "admin", 200, "kind cron (five-field expression in an IANA timezone) or once (at runAt); missedPolicy skip or once. Give procedureId, flowId or actionId; Flows and Actions take args. primary makes it the item's primary Schedule. checkActionId runs first: false skips, a list (or {items, state}) starts one run per item with the item's fields as arguments, and its state comes back next time. errorHandlerId runs after a failed occurrence, recoveryHandlerId after the next success. A schedule lives in its target's workspace; names are unique per workspace."},
 	{"PUT", "/api/schedules/{id}", "Update a schedule", "ScheduleInput", "IDVersion", "admin", 200, "Current version required. Saving resets the next-run cursor."},
 	{"DELETE", "/api/schedules/{id}", "Delete a schedule", "Version", "OK", "admin", 200, "Current version required. Moves it to its workspace's trash."},
 	{"GET", "/api/workspaces", "List workspaces", "", "Workspace[]", "user", 200, "Administrators see every workspace (role owner); others see the workspaces they are members of, with their role."},
@@ -596,6 +626,9 @@ func Specification() schema {
 				out = array(ref(strings.TrimSuffix(r.output, "[]")))
 			}
 			success := schema{"description": "Success", "content": schema{"application/json": schema{"schema": out}}}
+			if r.output == "EventStream" {
+				success["content"] = schema{"text/event-stream": schema{"schema": schema{"type": "string"}}}
+			}
 			if r.output == "File" {
 				success["content"] = schema{"application/gzip": schema{"schema": schema{"type": "string", "contentMediaType": "application/gzip"}}}
 			}
@@ -670,8 +703,14 @@ func schemas() schema {
 		"DockerVolume": typed(containers.Volume{}), "VolumeInput": required(typed(containers.VolumeInput{}), "name"), "VolumePruneInput": fields("all:bool"), "VolumePrune": fields("removed:strings spaceReclaimed:int"), "VolumeAttachment": required(typed(containers.VolumeAttachment{}), "container", "target"),
 		"ImageBuild": typed(builds.Build{}), "ImageBuildInput": required(fields("name environmentId source repositoryId branch commit context dockerfile dockerfileContent builder args:object secrets:object labels:object flags:strings preBuild image tags:strings push:bool version:int"), "name", "environmentId", "source", "image"),
 		"Checkout": typed(checkouts.Checkout{}), "CheckoutInput": required(fields("name repositoryId environmentId onClone onPull command env:object version:int"), "name", "repositoryId", "environmentId"), "CheckoutRun": fields("command"),
-		"Procedure": typed(procedures.Procedure{}), "ProcedureTarget": typed(procedures.Target{}), "Schedule": typed(schedules.Schedule{}), "ScheduleInput": required(fields("name procedureId flowId expression timezone missedPolicy enabled:bool version:int"), "name", "expression", "timezone", "missedPolicy"),
-		"Flow": typed(flows.Flow{}), "FlowInput": required(typed(flows.Input{}), "name", "definition"), "OpenFlow": typed(flows.OpenFlow{}), "FlowLanguage": typed(flows.Language{}),
+		"Procedure": typed(procedures.Procedure{}), "ProcedureTarget": typed(procedures.Target{}), "Schedule": typed(schedules.Schedule{}), "ScheduleInput": required(fields("name procedureId flowId actionId kind expression timezone runAt missedPolicy enabled:bool args:object primary:bool checkActionId errorHandlerId recoveryHandlerId version:int"), "name", "missedPolicy"),
+		"Approval": typed(approvals.Approval{}), "ApproveInput": typed(approvals.ApproveInput{}), "RejectInput": typed(approvals.RejectInput{}),
+		"WorkspaceGroup": typed(workspaces.Group{}), "WorkspaceGroupInput": required(typed(workspaces.GroupInput{}), "name"), "TimelineEntry": typed(schedules.TimelineEntry{}),
+		"HTTPRoute": typed(routes.Route{}), "HTTPRouteInput": required(typed(routes.RouteInput{}), "name", "method", "path"), "RouteSecret": required(fields("secret"), "secret"),
+		"RouteFile": typed(routes.File{}), "RouteFileUpload": required(schema{"type": "object", "properties": schema{"files": array(typed(routes.File{}))}, "additionalProperties": false}, "files"),
+		"WebhookToken": typed(routes.Token{}), "WebhookTokenInput": required(typed(routes.TokenInput{}), "name", "scopes"),
+		"EventStream": schema{"type": "string", "contentMediaType": "text/event-stream"},
+		"Flow":        typed(flows.Flow{}), "FlowInput": required(typed(flows.Input{}), "name", "definition"), "OpenFlow": typed(flows.OpenFlow{}), "FlowLanguage": typed(flows.Language{}),
 		"FlowCheck": required(typed(flows.CheckInput{}), "definition"), "FlowProblems": typed(flows.CheckResult{}), "FlowTest": required(typed(flows.TestInput{}), "definition"),
 		"FlowText": required(fields("text"), "text"), "FlowParsed": typed(flows.Parsed{}), "FlowRunInput": required(typed(flows.RunInput{}), "version"),
 		"FlowCall": typed(flows.CallInput{}), "FlowCallResult": typed(flows.CallResult{}), "FlowRunInfo": typed(flows.RunInfo{}), "FlowRun": typed(flows.Run{}), "SchedulePreview": required(fields("expression timezone"), "expression", "timezone"), "Occurrence": typed(schedules.Occurrence{}),
@@ -774,6 +813,8 @@ func schemas() schema {
 		return entry
 	}())
 	set("ScheduleInput", "missedPolicy", schema{"type": "string", "enum": []string{"skip", "once"}})
+	set("ScheduleInput", "kind", schema{"type": "string", "enum": []string{"cron", "once"}})
+	set("ScheduleInput", "runAt", schema{"type": "string", "format": "date-time"})
 	set("WebSocketMessage", "type", schema{"type": "string", "enum": []string{"request", "subscribe", "unsubscribe"}})
 	set("WebSocketMessage", "body", schema{})
 	set("WebSocketReply", "body", schema{})

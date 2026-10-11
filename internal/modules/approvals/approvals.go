@@ -1,0 +1,393 @@
+// Package approvals holds the approvals and resume events that durable
+// workflows and Flows wait for. Runs poll it: nothing waits on a worker.
+package approvals
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/modules/workspaces"
+	"wemanageit/internal/platform"
+)
+
+const schema = `
+CREATE TABLE approvals(id uuid PRIMARY KEY,workspace_id uuid NOT NULL,kind text NOT NULL CHECK(kind IN ('workflow','flow')),run_id text NOT NULL,
+ key text NOT NULL,source_id text NOT NULL DEFAULT '',source_name text NOT NULL DEFAULT '',title text NOT NULL,description text NOT NULL DEFAULT '',
+ form jsonb,require_auth boolean NOT NULL DEFAULT false,disallow_self boolean NOT NULL DEFAULT false,groups text[] NOT NULL DEFAULT '{}',
+ started_by uuid,started_by_name text NOT NULL DEFAULT '',state text NOT NULL DEFAULT 'waiting' CHECK(state IN ('waiting','approved','rejected','cancelled')),
+ response jsonb,message text NOT NULL DEFAULT '',responder text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now(),
+ expires_at timestamptz NOT NULL,resolved_at timestamptz,UNIQUE(kind,run_id,key));
+CREATE INDEX approvals_waiting ON approvals(workspace_id,created_at DESC) WHERE state='waiting';
+CREATE TABLE approval_secrets(kind text NOT NULL,run_id text NOT NULL,secret text NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(kind,run_id));
+INSERT INTO module_migrations VALUES('approvals',1);`
+
+// MaxTimeout is the longest an approval waits.
+const MaxTimeout = 30 * 24 * time.Hour
+
+// Approval is one wait of a run for an approval or a resume event.
+type Approval struct {
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspaceId"`
+	// Kind is workflow or flow; RunID is the workflow run or the Flow
+	// run's first execution, and Key the approval's name in a workflow or
+	// its step path in a Flow.
+	Kind        string          `json:"kind"`
+	RunID       string          `json:"runId"`
+	Key         string          `json:"key"`
+	SourceID    string          `json:"sourceId"`
+	SourceName  string          `json:"sourceName"`
+	Title       string          `json:"title"`
+	Description string          `json:"description"`
+	Form        json.RawMessage `json:"form,omitempty"`
+	RequireAuth bool            `json:"requireAuth"`
+	// DisallowSelf stops whoever started the run from approving it.
+	DisallowSelf bool           `json:"disallowSelf"`
+	Groups       []string       `json:"groups"`
+	StartedBy    string         `json:"startedBy"`
+	State        string         `json:"state"`
+	Response     map[string]any `json:"response,omitempty"`
+	Message      string         `json:"message,omitempty"`
+	Responder    string         `json:"responder,omitempty"`
+	CreatedAt    time.Time      `json:"createdAt"`
+	ExpiresAt    time.Time      `json:"expiresAt"`
+	ResolvedAt   *time.Time     `json:"resolvedAt,omitempty"`
+	// CanRespond reports whether the caller may approve or reject it.
+	CanRespond bool `json:"canRespond"`
+	// Why says why the caller may not respond.
+	Why string `json:"why,omitempty"`
+	// URLs are its links, for those who can see it.
+	URLs      *URLs `json:"urls,omitempty"`
+	startedID string
+}
+
+// Result is what a run receives once an approval is resolved.
+func (a Approval) Result() map[string]any {
+	resp := a.Response
+	if resp == nil {
+		resp = map[string]any{}
+	}
+	return map[string]any{"approved": a.State == "approved", "payload": resp, "approver": a.Responder, "message": a.Message}
+}
+
+// Failure is the error a run receives for an approval that was not given,
+// or "" while waiting or once approved.
+func (a Approval) Failure() string {
+	who := a.Responder
+	if who == "" {
+		who = "someone"
+	}
+	switch a.State {
+	case "rejected":
+		if a.Message != "" {
+			return "Rejected by " + who + ": " + a.Message
+		}
+		return "Rejected by " + who
+	case "expired":
+		return "No one responded before the approval expired"
+	case "cancelled":
+		return "The approval was cancelled"
+	}
+	return ""
+}
+
+// Request opens an approval.
+type Request struct {
+	WorkspaceID, Kind, RunID, Key string
+	SourceID, SourceName          string
+	Title, Description            string
+	Form                          json.RawMessage
+	RequireAuth, DisallowSelf     bool
+	Groups                        []string
+	Timeout                       time.Duration
+	StartedBy                     platform.User
+}
+
+type Module struct {
+	DB    *pgxpool.Pool
+	Vault *platform.Vault
+	// Base is the address people open approval pages at.
+	Base func(ctx context.Context) string
+	// Apply checks a response against a form (an Action input schema).
+	Apply func(form json.RawMessage, values map[string]any) (map[string]any, error)
+}
+
+func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.approvals.schema'))`); err != nil {
+		return nil, err
+	}
+	var exists bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='approvals' AND version=1)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schema); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &Module{DB: db, Vault: vault}, nil
+}
+
+// columns reads an approval; a waiting approval past its expiry reads as
+// expired.
+const columns = `id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,
+ COALESCE(started_by::text,''),started_by_name,CASE WHEN state='waiting' AND expires_at<now() THEN 'expired' ELSE state END,
+ response,message,responder,created_at,expires_at,resolved_at`
+
+func scan(row pgx.Row) (Approval, error) {
+	var a Approval
+	var form, resp []byte
+	err := row.Scan(&a.ID, &a.WorkspaceID, &a.Kind, &a.RunID, &a.Key, &a.SourceID, &a.SourceName, &a.Title, &a.Description, &form, &a.RequireAuth,
+		&a.DisallowSelf, &a.Groups, &a.startedID, &a.StartedBy, &a.State, &resp, &a.Message, &a.Responder, &a.CreatedAt, &a.ExpiresAt, &a.ResolvedAt)
+	if len(form) > 0 && string(form) != "null" {
+		a.Form = form
+	}
+	if len(resp) > 0 {
+		_ = json.Unmarshal(resp, &a.Response)
+	}
+	if a.Groups == nil {
+		a.Groups = []string{}
+	}
+	return a, err
+}
+
+// Check validates the options of an approval before a run waits on it.
+func (m *Module) Check(ctx context.Context, workspaceID string, groups []string, timeout time.Duration) error {
+	if timeout < 0 || timeout > MaxTimeout {
+		return errors.New("an approval waits at most 30 days")
+	}
+	if missing := workspaces.GroupsExist(ctx, m.DB, workspaceID, groups); len(missing) > 0 {
+		return errors.New("no group named " + strings.Join(missing, ", ") + " in this workspace")
+	}
+	return nil
+}
+
+// Open starts waiting for an approval, or returns the one already open
+// under the same key.
+func (m *Module) Open(ctx context.Context, q Request) (Approval, error) {
+	if q.Key == "" || len(q.Key) > 300 {
+		return Approval{}, errors.New("an approval needs a name of up to 300 characters")
+	}
+	if q.Title == "" {
+		q.Title = q.Key
+	}
+	if len(q.Title) > 200 || len(q.Description) > 10000 {
+		return Approval{}, errors.New("use a title of up to 200 characters and a description of up to 10000")
+	}
+	if q.Timeout == 0 {
+		q.Timeout = 7 * 24 * time.Hour
+	}
+	if err := m.Check(ctx, q.WorkspaceID, q.Groups, q.Timeout); err != nil {
+		return Approval{}, err
+	}
+	if q.Groups == nil {
+		q.Groups = []string{}
+	}
+	var form any
+	if len(q.Form) > 0 && string(q.Form) != "null" {
+		form = string(q.Form)
+	}
+	var started any
+	if q.StartedBy.ID != "" {
+		started = q.StartedBy.ID
+	}
+	_, err := m.DB.Exec(ctx, `INSERT INTO approvals(id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,started_by,started_by_name,expires_at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$14,$15,now()+make_interval(secs => $16)) ON CONFLICT (kind,run_id,key) DO NOTHING`,
+		platform.ID(), q.WorkspaceID, q.Kind, q.RunID, q.Key, q.SourceID, q.SourceName, q.Title, q.Description, form, q.RequireAuth, q.DisallowSelf,
+		q.Groups, started, q.StartedBy.Username, q.Timeout.Seconds())
+	if err != nil {
+		return Approval{}, err
+	}
+	return m.Get(ctx, q.Kind, q.RunID, q.Key)
+}
+
+// Get reads an approval by its run and key.
+func (m *Module) Get(ctx context.Context, kind, run, key string) (Approval, error) {
+	return scan(m.DB.QueryRow(ctx, `SELECT `+columns+` FROM approvals WHERE kind=$1 AND run_id=$2 AND key=$3`, kind, run, key))
+}
+
+// ByID reads an approval.
+func (m *Module) ByID(ctx context.Context, id string) (Approval, error) {
+	return scan(m.DB.QueryRow(ctx, `SELECT `+columns+` FROM approvals WHERE id::text=$1`, id))
+}
+
+// Run lists a run's approvals in the order they opened.
+func (m *Module) Run(ctx context.Context, kind, run string) ([]Approval, error) {
+	rows, err := m.DB.Query(ctx, `SELECT `+columns+` FROM approvals WHERE kind=$1 AND run_id=$2 ORDER BY created_at`, kind, run)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Approval{}
+	for rows.Next() {
+		a, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// Waiting counts a run's approvals still waiting (not expired).
+func (m *Module) Waiting(ctx context.Context, kind, run string) (int, error) {
+	var n int
+	err := m.DB.QueryRow(ctx, `SELECT count(*) FROM approvals WHERE kind=$1 AND run_id=$2 AND state='waiting' AND expires_at>=now()`, kind, run).Scan(&n)
+	return n, err
+}
+
+// Close cancels a run's waiting approvals, when the run is cancelled.
+func (m *Module) Close(ctx context.Context, kind, run string) {
+	_, _ = m.DB.Exec(ctx, `UPDATE approvals SET state='cancelled',resolved_at=now() WHERE kind=$1 AND run_id=$2 AND state='waiting'`, kind, run)
+}
+
+// Secret is a run's resume secret, created on first use. Approval tokens
+// are derived from it, so a run can hand out links before it waits.
+func (m *Module) Secret(ctx context.Context, kind, run string) (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	if _, err := m.DB.Exec(ctx, `INSERT INTO approval_secrets(kind,run_id,secret) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, kind, run, m.Vault.Seal(hex.EncodeToString(b))); err != nil {
+		return "", err
+	}
+	var sealed string
+	if err := m.DB.QueryRow(ctx, `SELECT secret FROM approval_secrets WHERE kind=$1 AND run_id=$2`, kind, run).Scan(&sealed); err != nil {
+		return "", err
+	}
+	return m.Vault.Open(sealed)
+}
+
+// Token is the resume token for one key of a run.
+func Token(secret, key string) string {
+	h := hmac.New(sha256.New, []byte(secret))
+	h.Write([]byte(key))
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// URLs are an approval's links: the page people open, and the resume and
+// cancel endpoints for other systems.
+type URLs struct {
+	Page   string `json:"page"`
+	Resume string `json:"resume"`
+	Cancel string `json:"cancel"`
+}
+
+// Links builds an approval's links from a run's secret.
+func Links(base, kind, run, key, secret string) URLs {
+	path := url.PathEscape(kind) + "/" + url.PathEscape(run) + "/" + url.PathEscape(key)
+	q := "?token=" + Token(secret, key)
+	return URLs{
+		Page:   base + "/approve/" + path + q,
+		Resume: base + "/hooks/approvals/" + path + "/resume" + q,
+		Cancel: base + "/hooks/approvals/" + path + "/cancel" + q,
+	}
+}
+
+// URLs returns an approval's links.
+func (m *Module) URLs(ctx context.Context, kind, run, key string) (URLs, error) {
+	secret, err := m.Secret(ctx, kind, run)
+	if err != nil {
+		return URLs{}, err
+	}
+	base := ""
+	if m.Base != nil {
+		base = strings.TrimRight(m.Base(ctx), "/")
+	}
+	return Links(base, kind, run, key, secret), nil
+}
+
+// tokenValid checks a resume token in constant time.
+func (m *Module) tokenValid(ctx context.Context, a Approval, token string) bool {
+	var sealed string
+	if token == "" || m.DB.QueryRow(ctx, `SELECT secret FROM approval_secrets WHERE kind=$1 AND run_id=$2`, a.Kind, a.RunID).Scan(&sealed) != nil {
+		return false
+	}
+	secret, err := m.Vault.Open(sealed)
+	return err == nil && hmac.Equal([]byte(Token(secret, a.Key)), []byte(token))
+}
+
+// permit decides whether u may respond; u is empty for a token.
+func (m *Module) permit(ctx context.Context, a Approval, u platform.User) (bool, string) {
+	if a.State != "waiting" {
+		return false, "This approval is " + a.State
+	}
+	if u.ID == "" {
+		if a.RequireAuth || a.DisallowSelf || len(a.Groups) > 0 {
+			return false, "Sign in to respond to this approval"
+		}
+		return true, ""
+	}
+	if workspaces.Role(ctx, m.DB, a.WorkspaceID, u) == "" {
+		return false, "You are not a member of this workspace"
+	}
+	if a.DisallowSelf && u.ID == a.startedID {
+		return false, "You started this run; someone else must approve it"
+	}
+	if len(a.Groups) > 0 && !workspaces.InGroups(ctx, m.DB, a.WorkspaceID, u.ID, a.Groups) {
+		return false, "Only members of " + strings.Join(a.Groups, ", ") + " may respond"
+	}
+	return true, ""
+}
+
+var (
+	errForbidden = errors.New("forbidden")
+	errChanged   = errors.New("This approval was already answered or has expired")
+)
+
+// respond resolves an approval: approved with a response, or rejected
+// with a message. Responder is a user name, or "" for a token.
+func (m *Module) respond(ctx context.Context, a Approval, approve bool, payload map[string]any, message, responder string) (Approval, error) {
+	state := "rejected"
+	var resp any
+	if approve {
+		state = "approved"
+		if payload == nil {
+			payload = map[string]any{}
+		}
+		if a.Form != nil && m.Apply != nil {
+			checked, err := m.Apply(a.Form, payload)
+			if err != nil {
+				return a, err
+			}
+			payload = checked
+		}
+		raw, err := json.Marshal(payload)
+		if err != nil || len(raw) > 1<<20 {
+			return a, errors.New("Send a JSON object of up to 1 MiB")
+		}
+		resp = string(raw)
+	}
+	if len(message) > 2000 {
+		return a, errors.New("Use a message of up to 2000 characters")
+	}
+	if responder == "" {
+		responder = "resume link"
+	}
+	tag, err := m.DB.Exec(ctx, `UPDATE approvals SET state=$2,response=$3::jsonb,message=$4,responder=$5,resolved_at=now() WHERE id=$1 AND state='waiting' AND expires_at>=now()`,
+		a.ID, state, resp, message, responder)
+	if err != nil {
+		return a, err
+	}
+	if tag.RowsAffected() == 0 {
+		return a, errChanged
+	}
+	return m.ByID(ctx, a.ID)
+}

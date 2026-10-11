@@ -1,6 +1,6 @@
 // Durable workflows for WeManageIt Actions (Deno, Bun and Node.js).
 //
-// import { task, action, flow, sleep, step } from "./workflow.ts";
+// import { task, action, flow, sleep, step, approval } from "./workflow.ts";
 //
 // A workflow's main runs again from the start every time it resumes.
 // Calls that finished in an earlier run return their recorded results at
@@ -23,6 +23,33 @@ type Request = {
   args?: unknown[];
   input?: Record<string, unknown>;
   seconds?: number;
+  approval?: ApprovalOptions;
+};
+
+// ApprovalOptions describe what people see and who may respond.
+export type ApprovalOptions = {
+  title?: string;
+  // description is Markdown shown above the form.
+  description?: string;
+  // form is an input schema ({ type: "object", properties, required })
+  // for the response; without one, any JSON object is accepted.
+  form?: Record<string, unknown>;
+  // timeoutSeconds is how long to wait: at most 30 days, 7 by default.
+  timeoutSeconds?: number;
+  // requireAuth lets only signed-in workspace members respond.
+  requireAuth?: boolean;
+  // disallowSelfApproval stops whoever started the run from approving.
+  disallowSelfApproval?: boolean;
+  // groups limits responses to members of these workspace groups.
+  groups?: string[];
+};
+
+// ApprovalResult is what approval() returns once approved.
+export type ApprovalResult<T = Record<string, unknown>> = {
+  approved: true;
+  payload: T;
+  approver: string;
+  message: string;
 };
 
 const g = globalThis as any;
@@ -159,6 +186,40 @@ export async function step<T>(name: string, fn: () => T | Promise<T>): Promise<T
   const result = await fn();
   steps.push({ seq, kind: "step", name, result });
   return result;
+}
+
+// approval waits until someone approves, through the run view, the
+// approvals inbox, the approval page or a resume link, and returns the
+// response. A rejection, or no response before the timeout, throws
+// TaskError. Names are unique in a run.
+export function approval<T = Record<string, unknown>>(
+  name: string,
+  options: ApprovalOptions = {},
+): Promise<ApprovalResult<T>> {
+  if (mode !== "orchestrate")
+    return Promise.reject(new Error("approval() runs only in a workflow run"));
+  return call<ApprovalResult<T>>("approval", name, { approval: options });
+}
+
+// approvalUrls returns an approval's links before the workflow waits for
+// it, to send to people or other systems: the approval page, and the
+// resume and cancel endpoints (POST a JSON body as the response).
+export async function approvalUrls(
+  name: string,
+): Promise<{ page: string; resume: string; cancel: string }> {
+  if (mode !== "orchestrate")
+    throw new Error("approvalUrls() runs only in a workflow run");
+  const key = new TextEncoder().encode(env("WMI_WORKFLOW_RESUME_SECRET")!);
+  const k = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(name)));
+  const token = Array.from(sig, (b) => b.toString(16).padStart(2, "0")).join("");
+  const path = `workflow/${encodeURIComponent(env("WMI_WORKFLOW_RUN")!)}/${encodeURIComponent(name)}`;
+  const base = env("WMI_WORKFLOW_RESUME_BASE") ?? "";
+  return {
+    page: `${base}/approve/${path}?token=${token}`,
+    resume: `${base}/hooks/approvals/${path}/resume?token=${token}`,
+    cancel: `${base}/hooks/approvals/${path}/cancel?token=${token}`,
+  };
 }
 
 // runTask runs one task in a task execution (used by the wrapper).

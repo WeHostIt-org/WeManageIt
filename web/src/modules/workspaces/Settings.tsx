@@ -3,6 +3,7 @@ import { Plus, Save, Trash2, UserPlus } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { WorkspaceTitle } from "./WorkspaceHome";
+import Groups from "./Groups";
 import {
   canManage,
   colors,
@@ -312,6 +313,7 @@ export default function Settings({
             </>
           )}
         </section>
+        <Groups workspaceId={workspace.id} manage={manage} members={members} />
         {owner && (
           <section className="panel" aria-label="Workspaces">
             <h3>Workspaces</h3>

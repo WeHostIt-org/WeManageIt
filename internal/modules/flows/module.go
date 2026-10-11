@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/modules/actions"
+	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
@@ -32,6 +33,9 @@ type Module struct {
 	// Trash snapshots an item into its workspace's trash before it is
 	// deleted; nil deletes outright.
 	Trash func(ctx context.Context, tx pgx.Tx, kind, id, actor string) error
+	// Approvals holds the approvals runs wait for; nil disables approval
+	// steps.
+	Approvals *approvals.Module
 }
 
 // Flow is a saved flow. Definitions are encrypted at rest: inline scripts
@@ -89,7 +93,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.flows.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema); err != nil {
+	if _, err = tx.Exec(ctx, schema+schemaResume); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -236,6 +240,47 @@ func (m *Module) PrepareSchedule(ctx context.Context, id string) (jobs.Prepared,
 	}
 	prepared, err := jobs.Prepare("flow.run", "flow:"+f.ID, "Flow: "+f.Name, p)
 	return prepared, f.Version, err
+}
+
+// PrepareScheduled prepares a run of a saved flow with inputs, for
+// Schedules and HTTP routes; loose drops inputs the flow does not take.
+// Runs follow by flow:<execution>.
+func (m *Module) PrepareScheduled(ctx context.Context, id string, args map[string]any, loose bool) (actions.Starter, int, error) {
+	f, err := m.load(ctx, "", id)
+	if err != nil {
+		return nil, 0, errors.New("Flow not found")
+	}
+	if args == nil || loose {
+		kept := map[string]any{}
+		if loose && f.Definition.Schema != nil {
+			for _, n := range f.Definition.Schema.Names() {
+				if v, ok := args[n]; ok {
+					kept[n] = v
+				}
+			}
+		} else {
+			for k, v := range args {
+				kept[k] = v
+			}
+		}
+		args = kept
+	}
+	p, err := m.plan(ctx, f.WorkspaceID, f.ID, f.Name, f.Version, *f.Definition, args, false)
+	if err != nil {
+		return nil, 0, fmt.Errorf("Flow %s: %w", f.Name, err)
+	}
+	prepared, err := jobs.Prepare("flow.run", "flow:"+f.ID, "Flow: "+f.Name, p)
+	if err != nil {
+		return nil, 0, err
+	}
+	return func(ctx context.Context, tx pgx.Tx, u platform.User, unique bool) (string, string, error) {
+		resource := prepared.Resource
+		if unique {
+			resource = "flow-step:" + platform.ID()
+		}
+		j, err := m.Jobs.EnqueueTx(ctx, tx, u, prepared.Kind, resource, prepared.Label, prepared.Payload)
+		return j.ID, "flow:" + j.ID, err
+	}, f.Version, nil
 }
 
 // begin records a run when its coordinator starts, whoever queued it.

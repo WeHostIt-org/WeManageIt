@@ -33,6 +33,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/flows/{id}/call", m.call)
 	mux.HandleFunc("GET /api/flows/{id}/runs", m.runs)
 	mux.HandleFunc("GET /api/flow-runs/{job}", m.runDetail)
+	mux.HandleFunc("POST /api/flow-runs/{job}/cancel", m.cancelRun)
 }
 
 // Input saves a flow.
@@ -92,8 +93,11 @@ type Run struct {
 	FlowID      string          `json:"flowId"`
 	Result      json.RawMessage `json:"result"`
 	EarlyResult json.RawMessage `json:"earlyResult"`
-	Steps       []StepRun       `json:"steps"`
-	Definition  *OpenFlow       `json:"definition"`
+	// CurrentJob is the run's latest execution: a run resumed after an
+	// approval continues on another.
+	CurrentJob string    `json:"currentJob"`
+	Steps      []StepRun `json:"steps"`
+	Definition *OpenFlow `json:"definition"`
 }
 
 type Parsed struct {
@@ -111,9 +115,9 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT f.id,f.workspace_id,f.folder_id,f.name,f.description,f.version,f.updated_at,f.updated_by,
- j.id,j.state,j.actor,j.created_at,j.finished_at,COALESCE(fr.test,false),COALESCE(fr.version,0),COALESCE(fr.skipped,false)
+ j.id,CASE WHEN j.id IS NULL THEN NULL ELSE CASE WHEN fr.state<>'' THEN fr.state ELSE COALESCE(cj.state,j.state) END END,j.actor,j.created_at,CASE WHEN fr.state='waiting' THEN NULL WHEN fr.state='cancelled' THEN fr.updated_at ELSE COALESCE(cj.finished_at,j.finished_at) END,COALESCE(fr.test,false),COALESCE(fr.version,0),COALESCE(fr.skipped,false)
 FROM flows f LEFT JOIN LATERAL (SELECT id,state,actor,created_at,finished_at FROM jobs WHERE kind='flow.run' AND resource='flow:'||f.id ORDER BY sequence DESC LIMIT 1) j ON true
-LEFT JOIN flow_runs fr ON fr.job_id=j.id
+LEFT JOIN flow_runs fr ON fr.job_id=j.id LEFT JOIN jobs cj ON cj.id=fr.current_job
 WHERE $1='' OR f.workspace_id::text=$1 ORDER BY f.name`, r.URL.Query().Get("workspace"))
 	if err != nil {
 		platform.Error(w, 500, "Could not load flows")
@@ -418,12 +422,11 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	out := CallResult{JobID: j.ID, State: j.State}
 	for {
-		current, err := m.Jobs.Get(ctx, j.ID)
+		current, err := m.Run(ctx, j.ID)
 		if err == nil {
 			out.State = current.State
-			var result, early []byte
-			_ = m.DB.QueryRow(r.Context(), `SELECT result,early_result FROM flow_runs WHERE job_id::text=$1`, j.ID).Scan(&result, &early)
-			if current.State != "pending" && current.State != "running" {
+			result, early := current.Result, current.EarlyResult
+			if current.State != "pending" && current.State != "running" && current.State != "waiting" {
 				if result != nil {
 					out.Result = result
 				}
@@ -449,8 +452,8 @@ func (m *Module) runs(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT j.id,j.state,j.actor,fr.test,fr.version,fr.skipped,j.created_at,j.finished_at
-FROM flow_runs fr JOIN jobs j ON j.id=fr.job_id WHERE fr.flow_id::text=$1 ORDER BY j.sequence DESC LIMIT 50`, r.PathValue("id"))
+	rows, err := m.DB.Query(r.Context(), `SELECT j.id,CASE WHEN fr.state<>'' THEN fr.state ELSE COALESCE(cj.state,j.state) END,j.actor,fr.test,fr.version,fr.skipped,j.created_at,CASE WHEN fr.state='waiting' THEN NULL WHEN fr.state='cancelled' THEN fr.updated_at ELSE COALESCE(cj.finished_at,j.finished_at) END
+FROM flow_runs fr JOIN jobs j ON j.id=fr.job_id LEFT JOIN jobs cj ON cj.id=fr.current_job WHERE fr.flow_id::text=$1 ORDER BY j.sequence DESC LIMIT 50`, r.PathValue("id"))
 	if err != nil {
 		platform.Error(w, 500, "Could not load runs")
 		return
@@ -491,9 +494,10 @@ func (m *Module) Run(ctx context.Context, job string) (Run, error) {
 	var sealed string
 	var steps []byte
 	var result, early []byte
-	err := m.DB.QueryRow(ctx, `SELECT j.id,j.state,j.actor,fr.test,fr.version,fr.skipped,j.created_at,j.finished_at,fr.flow_id,fr.result,fr.early_result,fr.steps,fr.definition
-FROM flow_runs fr JOIN jobs j ON j.id=fr.job_id WHERE fr.job_id::text=$1`, job).
-		Scan(&out.JobID, &out.State, &out.Actor, &out.Test, &out.Version, &out.Skipped, &out.CreatedAt, &out.FinishedAt, &out.FlowID, &result, &early, &steps, &sealed)
+	err := m.DB.QueryRow(ctx, `SELECT j.id,CASE WHEN fr.state<>'' THEN fr.state ELSE COALESCE(cj.state,j.state) END,j.actor,fr.test,fr.version,fr.skipped,j.created_at,CASE WHEN fr.state='waiting' THEN NULL WHEN fr.state='cancelled' THEN fr.updated_at ELSE COALESCE(cj.finished_at,j.finished_at) END,fr.flow_id,fr.result,fr.early_result,fr.steps,fr.definition,
+ COALESCE(fr.current_job,fr.job_id)::text
+FROM flow_runs fr JOIN jobs j ON j.id=fr.job_id LEFT JOIN jobs cj ON cj.id=fr.current_job WHERE fr.job_id::text=$1`, job).
+		Scan(&out.JobID, &out.State, &out.Actor, &out.Test, &out.Version, &out.Skipped, &out.CreatedAt, &out.FinishedAt, &out.FlowID, &result, &early, &steps, &sealed, &out.CurrentJob)
 	if err != nil {
 		return out, err
 	}

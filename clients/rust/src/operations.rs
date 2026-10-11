@@ -1296,6 +1296,209 @@ impl Client {
         self.call("POST", &crate::path("/api/actions/{id}/call", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List approvals.
+    ///
+    /// Approvals in your workspaces that durable workflows and Flows wait for, newest first: waiting ones, or all recent ones with state=all. workspace and run (a workflow run, or a Flow run's first execution) filter. canRespond and why say whether you may answer.
+    ///
+    /// `GET /api/approvals` · requires any role.
+    pub async fn list_approvals(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/approvals", query, None).await
+    }
+
+    /// Read an approval.
+    ///
+    /// With its links: the approval page, and the resume and cancel endpoints (POST /hooks/approvals/{kind}/{run}/{key}/resume or /cancel with the token, a JSON body as the response).
+    ///
+    /// `GET /api/approvals/{id}` · requires any role.
+    pub async fn read_approval(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/approvals/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Approve.
+    ///
+    /// payload is checked against the approval's form and passed to the run. 403 when you may not respond (not a member, the run's starter when self-approval is off, or outside its groups); 409 when already answered or expired.
+    ///
+    /// `POST /api/approvals/{id}/approve` · requires any role.
+    ///
+    /// Body schema: `ApproveInput` in the OpenAPI contract.
+    pub async fn approve<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/approvals/{id}/approve", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Reject.
+    ///
+    /// The waiting call or step fails with the message; a workflow can catch it.
+    ///
+    /// `POST /api/approvals/{id}/reject` · requires any role.
+    ///
+    /// Body schema: `RejectInput` in the OpenAPI contract.
+    pub async fn reject<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/approvals/{id}/reject", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List groups.
+    ///
+    /// Members and administrators.
+    ///
+    /// `GET /api/workspaces/{id}/groups` · requires any role.
+    pub async fn list_groups(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/groups", &[("id", id)]), query, None).await
+    }
+
+    /// Create a group.
+    ///
+    /// Workspace administrators and administrators. members are member user IDs. Approvals can be limited to a group's members.
+    ///
+    /// `POST /api/workspaces/{id}/groups` · requires any role.
+    ///
+    /// Body schema: `WorkspaceGroupInput` in the OpenAPI contract.
+    pub async fn create_group<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/groups", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a group.
+    ///
+    /// Current version required.
+    ///
+    /// `PUT /api/workspaces/{id}/groups/{group}` · requires any role.
+    ///
+    /// Body schema: `WorkspaceGroupInput` in the OpenAPI contract.
+    pub async fn update_group<B: Serialize + ?Sized>(&self, id: &str, group: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/workspaces/{id}/groups/{group}", &[("id", id), ("group", group)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a group.
+    ///
+    /// Current version required.
+    ///
+    /// `DELETE /api/workspaces/{id}/groups/{group}` · requires any role.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    pub async fn delete_group<B: Serialize + ?Sized>(&self, id: &str, group: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/workspaces/{id}/groups/{group}", &[("id", id), ("group", group)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Cancel a flow run.
+    ///
+    /// A run waiting for an approval stops waiting; a running one's current execution is cancelled. 409 when it already ended.
+    ///
+    /// `POST /api/flow-runs/{job}/cancel` · requires administrator.
+    pub async fn cancel_flow_run(&self, job: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/flow-runs/{job}/cancel", &[("job", job)]), &[], None).await
+    }
+
+    /// Read the schedule timeline.
+    ///
+    /// Past occurrences and upcoming ones together, in time order, for hours before and after now (24 by default, at most 168). workspace filters.
+    ///
+    /// `GET /api/schedules/timeline` · requires administrator.
+    pub async fn read_schedule_timeline(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/schedules/timeline", query, None).await
+    }
+
+    /// List HTTP routes.
+    ///
+    /// Routes answer under /r on Core's address. workspace filters.
+    ///
+    /// `GET /api/http-routes` · requires administrator.
+    pub async fn list_h_t_t_p_routes(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/http-routes", query, None).await
+    }
+
+    /// Create an HTTP route.
+    ///
+    /// kind run (an Action or Flow, mode async, sync or stream) or static (files). auth none, token (a webhook token scoped to the route or *), signature (HMAC-SHA256 of the body in X-WMI-Signature or X-Hub-Signature-256) or user. Paths take :parameters; a method and path belong to one route. Runs go as the route's owner.
+    ///
+    /// `POST /api/http-routes` · requires administrator.
+    ///
+    /// Body schema: `HTTPRouteInput` in the OpenAPI contract.
+    pub async fn create_h_t_t_p_route<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/http-routes", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an HTTP route.
+    ///
+    /// `GET /api/http-routes/{id}` · requires administrator.
+    pub async fn read_h_t_t_p_route(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/http-routes/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update an HTTP route.
+    ///
+    /// Current version required; saving makes you its owner.
+    ///
+    /// `PUT /api/http-routes/{id}` · requires administrator.
+    ///
+    /// Body schema: `HTTPRouteInput` in the OpenAPI contract.
+    pub async fn update_h_t_t_p_route<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/http-routes/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an HTTP route.
+    ///
+    /// Current version required.
+    ///
+    /// `DELETE /api/http-routes/{id}` · requires administrator.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    pub async fn delete_h_t_t_p_route<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/http-routes/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Rotate a route's signing secret.
+    ///
+    /// Returned once.
+    ///
+    /// `POST /api/http-routes/{id}/secret` · requires administrator.
+    pub async fn rotate_route_s_signing_secret(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/http-routes/{id}/secret", &[("id", id)]), &[], None).await
+    }
+
+    /// List a static route's files.
+    ///
+    /// `GET /api/http-routes/{id}/files` · requires administrator.
+    pub async fn list_static_route_s_files(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/http-routes/{id}/files", &[("id", id)]), query, None).await
+    }
+
+    /// Replace a static route's files.
+    ///
+    /// Up to 500 files and 10 MiB, base64 encoded. A folder serves its index.html; files are served sandboxed.
+    ///
+    /// `PUT /api/http-routes/{id}/files` · requires administrator.
+    ///
+    /// Body schema: `RouteFileUpload` in the OpenAPI contract.
+    pub async fn replace_static_route_s_files<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/http-routes/{id}/files", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List webhook tokens.
+    ///
+    /// workspace filters. Token values are never returned.
+    ///
+    /// `GET /api/webhook-tokens` · requires administrator.
+    pub async fn list_webhook_tokens(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/webhook-tokens", query, None).await
+    }
+
+    /// Create a webhook token.
+    ///
+    /// scopes are route:<id>, action:<id>, flow:<id> or * (every route and endpoint of the workspace). The token is returned once. Send it as Authorization: Bearer or ?token=. Action and Flow endpoints (POST /hooks/actions/{id}, /hooks/flows/{id}, and /wait for the result) run as the token's creator.
+    ///
+    /// `POST /api/webhook-tokens` · requires administrator.
+    ///
+    /// Body schema: `WebhookTokenInput` in the OpenAPI contract.
+    pub async fn create_webhook_token<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/webhook-tokens", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revoke a webhook token.
+    ///
+    /// `DELETE /api/webhook-tokens/{id}` · requires administrator.
+    pub async fn revoke_webhook_token(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/webhook-tokens/{id}", &[("id", id)]), &[], None).await
+    }
+
     /// List workflow runs.
     ///
     /// Runs of a durable workflow Action (one whose script imports ./workflow.ts or wmi_workflow), newest first. Starting one (run, test or call) answers with its first replay's job and the run's ID in the X-WMI-Workflow-Run header.
@@ -1796,7 +1999,7 @@ impl Client {
 
     /// List schedules.
     ///
-    /// workspace filters by workspace ID.
+    /// workspace filters by workspace ID; target=action:<id>, flow:<id> or procedure:<id> lists one item's Schedules, the primary one first.
     ///
     /// `GET /api/schedules` · requires administrator.
     pub async fn list_schedules(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -1805,7 +2008,7 @@ impl Client {
 
     /// Create a schedule.
     ///
-    /// Five-field cron; IANA timezone; missedPolicy skip or once. Give procedureId or flowId. A schedule lives in its Procedure's or Flow's workspace; names are unique per workspace.
+    /// kind cron (five-field expression in an IANA timezone) or once (at runAt); missedPolicy skip or once. Give procedureId, flowId or actionId; Flows and Actions take args. primary makes it the item's primary Schedule. checkActionId runs first: false skips, a list (or {items, state}) starts one run per item with the item's fields as arguments, and its state comes back next time. errorHandlerId runs after a failed occurrence, recoveryHandlerId after the next success. A schedule lives in its target's workspace; names are unique per workspace.
     ///
     /// `POST /api/schedules` · requires administrator.
     ///

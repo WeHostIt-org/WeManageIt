@@ -17,6 +17,7 @@ import (
 	"wemanageit/internal/modules/agents"
 	"wemanageit/internal/modules/alerts"
 	apimodule "wemanageit/internal/modules/api"
+	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/automation"
 	"wemanageit/internal/modules/backuppolicies"
@@ -37,6 +38,7 @@ import (
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/registries"
 	"wemanageit/internal/modules/resources"
+	"wemanageit/internal/modules/routes"
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
@@ -403,7 +405,18 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	flowModule.Register(private)
-	scheduleModule.PrepareFlow = flowModule.PrepareSchedule
+	scheduleModule.PrepareFlow = func(ctx context.Context, id string, args map[string]any, loose bool) (schedules.Starter, int, error) {
+		start, v, err := flowModule.PrepareScheduled(ctx, id, args, loose)
+		return start, v, err
+	}
+	scheduleModule.PrepareAction = func(ctx context.Context, id string, args map[string]any, loose bool) (schedules.Starter, int, error) {
+		start, v, err := actionModule.PrepareScheduled(ctx, id, args, loose)
+		return start, v, err
+	}
+	scheduleModule.Result = actionModule.Result
+	scheduleModule.Follow = func(ctx context.Context, ref string) (string, string) {
+		return followRun(ctx, queue, actionModule, flowModule, ref)
+	}
 	actionModule.PrepareFlow = flowModule.PrepareCall
 	a.RunTokens = actionModule.VerifyToken
 	resourceModule, err := resources.New(migrationCtx, db)
@@ -427,6 +440,41 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	procedureModule.PrepareAction = actionModule.PrepareRun
 	actionModule.Deleted = workspaceModule.Deleted
 	actionModule.Trash, procedureModule.Trash, scheduleModule.Trash, flowModule.Trash = workspaces.Trash, workspaces.Trash, workspaces.Trash, workspaces.Trash
+	// Approvals pause durable workflows and Flows; their groups are
+	// workspace groups.
+	approvalModule, err := approvals.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	approvalModule.Base = actionModule.PublicURL
+	approvalModule.Apply = func(form json.RawMessage, values map[string]any) (map[string]any, error) {
+		var s actions.Schema
+		if err := json.Unmarshal(form, &s); err != nil {
+			return nil, err
+		}
+		return s.Apply(values)
+	}
+	approvalModule.Register(private, public)
+	actionModule.Approvals, flowModule.Approvals = approvalModule, approvalModule
+	// HTTP routes, webhook endpoints and run streams.
+	routeModule, err := routes.New(migrationCtx, db, vault, queue)
+	if err != nil {
+		return nil, err
+	}
+	routeModule.PrepareAction = actionModule.PrepareScheduled
+	routeModule.PrepareFlow = flowModule.PrepareScheduled
+	routeModule.Outcome = func(ctx context.Context, ref string) (string, string, json.RawMessage) {
+		return runOutcome(ctx, queue, actionModule, flowModule, ref)
+	}
+	routeModule.Steps = func(ctx context.Context, job string) (json.RawMessage, error) {
+		run, err := flowModule.Run(ctx, job)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(run.Steps)
+	}
+	routeModule.Protect = a.Protect
+	routeModule.Register(private, public)
 	importModule, err := imports.New(migrationCtx, db, vault, queue)
 	if err != nil {
 		return nil, err

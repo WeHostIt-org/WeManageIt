@@ -18,6 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/workspaces"
@@ -53,6 +54,8 @@ type Module struct {
 	// with matching registry credentials, for container runtimes.
 	Engine func(ctx context.Context, environmentID string) (*containers.Engine, error)
 	// PrepareFlow prepares a run of a Flow for a durable workflow's call.
+	// Approvals holds the approvals workflows wait for; nil disables them.
+	Approvals   *approvals.Module
 	PrepareFlow func(ctx context.Context, workspaceID, ref string, input map[string]any) (jobs.Prepared, error)
 	Pull        func(ctx context.Context, environmentID, image string, out io.Writer) error
 
@@ -294,9 +297,9 @@ func (m *Module) credentials(ctx context.Context, p payload) (string, func(), er
 	}, nil
 }
 
-// publicURL is the address containers call the API at: the public URL from
+// PublicURL is the address containers call the API at: the public URL from
 // the authentication settings, or Core's own address.
-func (m *Module) publicURL(ctx context.Context) string {
+func (m *Module) PublicURL(ctx context.Context) string {
 	var public string
 	_ = m.DB.QueryRow(ctx, `SELECT public_url FROM auth_settings`).Scan(&public)
 	if public = strings.TrimRight(strings.TrimSpace(public), "/"); public != "" {

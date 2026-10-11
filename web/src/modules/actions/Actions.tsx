@@ -42,6 +42,7 @@ import SchemaForm, {
 import SchemaEditor from "./SchemaEditor";
 import ResultView from "./ResultView";
 import DependenciesTab, { type Ecosystem } from "./DependenciesTab";
+import { ItemSchedules } from "../schedules/Schedules";
 import WorkflowRunView, {
   workflowTone,
   type WorkflowRunInfo,
@@ -962,6 +963,12 @@ export default function Actions({
                   </table>
                 </div>
               </section>
+            )}
+            {draft.id && (
+              <ItemSchedules
+                workspace={workspace}
+                target={"action:" + draft.id}
+              />
             )}
             {draft.id && (
               <section className="actions-runs" aria-label="Recent runs">

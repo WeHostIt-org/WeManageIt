@@ -3,6 +3,8 @@ import {
   GitBranch,
   Workflow,
   CalendarClock,
+  BadgeCheck,
+  Globe,
   LayoutDashboard,
   LayoutGrid,
   FolderTree,
@@ -98,6 +100,8 @@ import Actions from "./modules/actions/Actions";
 import DependencySettings from "./modules/actions/DependencySettings";
 import Flows from "./modules/flows/Flows";
 import Schedules from "./modules/schedules/Schedules";
+import Approvals from "./modules/approvals/Approvals";
+import HTTPRoutes from "./modules/routes/Routes";
 import APIExplorer from "./modules/api/APIExplorer";
 import Webhooks from "./modules/webhooks/Webhooks";
 import Terminals from "./modules/terminals/Terminals";
@@ -195,6 +199,7 @@ export default function App() {
         "Dependencies",
         "Terminals",
         "Schedules",
+        "HTTP routes",
         "Git webhooks",
       ].includes(page)
     )
@@ -460,6 +465,7 @@ export default function App() {
           ["Dependencies", PackageOpen] as [Page, typeof Server],
           ["Terminals", SquareTerminal] as [Page, typeof Server],
           ["Schedules", CalendarClock] as [Page, typeof Server],
+          ["HTTP routes", Globe] as [Page, typeof Server],
           ["Git webhooks", GitBranch] as [Page, typeof Server],
         ]
       : []),
@@ -469,6 +475,7 @@ export default function App() {
       : []),
     ...(admin || automation.length > 0
       ? ([
+          ["Approvals", BadgeCheck],
           ["Folders", FolderTree],
           ["Trash", Trash2],
           ["Workspace settings", SlidersHorizontal],
@@ -917,6 +924,12 @@ export default function App() {
           )}
           {page === "Schedules" && admin && (
             <Schedules workspace={workspaceId || undefined} />
+          )}
+          {page === "HTTP routes" && admin && (
+            <HTTPRoutes workspace={workspaceId || undefined} />
+          )}
+          {page === "Approvals" && (admin || automation.length > 0) && (
+            <Approvals workspace={workspaceId || undefined} />
           )}
           {page === "Git webhooks" && admin && <Webhooks />}
           {page === "Security" && <Security user={user} />}

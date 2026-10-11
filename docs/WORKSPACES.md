@@ -41,6 +41,10 @@ Selecting an item shows its details:
 - for workspace admins, its folder
 - for administrators, **Open in Actions/Flows/Procedures/Schedules**, **Edit tags**, **Move** and **Delete**
 
+## Groups
+
+Workspace admins and administrators name groups of the workspace's members in **Workspace settings → Groups**. [Approvals](APPROVALS.md) can be limited to a group's members. Removing a member takes them out of its groups.
+
 ## Folders
 
 Folders group a workspace's items. Each folder has owners: members who manage it (name, description and owners) together with the workspace admins. Workspace admins file items in folders from the item's details. A folder can only be deleted when it is empty.

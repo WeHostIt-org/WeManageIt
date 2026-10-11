@@ -40,7 +40,10 @@
     "test:action-authoring": "node tests/action-authoring.mjs",
     "test:action-dependencies": "node tests/action-dependencies.mjs",
     "test:flows": "node tests/flows.mjs",
-    "test:workflows": "node tests/workflows.mjs"
+    "test:workflows": "node tests/workflows.mjs",
+    "test:approvals": "node tests/approvals.mjs",
+    "test:http-routes": "node tests/http-routes.mjs",
+    "test:schedule-runnables": "node tests/schedule-runnables.mjs"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",
