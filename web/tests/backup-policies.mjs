@@ -459,6 +459,23 @@ try {
   );
   await page.getByRole("button", { name: "Close dialog" }).click();
 
+  // How long work waits for a busy repository.
+  const queueForm = page.getByRole("form", { name: "Repository queue" });
+  const deadline = queueForm.getByLabel(/Wait for a busy repository/);
+  await expect(deadline).toHaveValue("60");
+  await deadline.fill("30");
+  await queueForm.getByRole("button", { name: "Save" }).click();
+  await expect(queueForm.getByRole("status")).toContainText("Saved");
+  assert.equal(
+    (await request("/backup-repositories/settings")).body.deadlineSeconds,
+    1800,
+  );
+  assert.ok(
+    (await request("/backup-repositories")).body.every((r) =>
+      Array.isArray(r.queue),
+    ),
+  );
+
   // Checking integrity and restoring queue executions on the repository.
   let verified, restored;
   const recoveryJob = "66666666-7777-4888-8999-aaaaaaaaaaaa";

@@ -38,11 +38,13 @@ type Measurement struct {
 	Server       string    `json:"server"`
 }
 
-// ActiveJob is maintenance running or waiting on a repository.
+// ActiveJob is an execution using a repository, waiting for it (Reason
+// says for what) or queued for it.
 type ActiveJob struct {
-	ID    string `json:"id"`
-	Label string `json:"label"`
-	State string `json:"state"`
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	State  string `json:"state"`
+	Reason string `json:"reason,omitempty"`
 }
 
 // MaintenanceInput starts maintenance from a server.
@@ -72,7 +74,9 @@ func (m *Module) PrepareMaintenance(ctx context.Context, repositoryID, environme
 	if _, err := m.agentServer(ctx, environmentID); err != nil {
 		return jobs.Prepared{}, err
 	}
-	return jobs.Prepare("backup.maintenance", repositoryResource(repositoryID), label+" "+name, Maintenance{RepositoryID: repositoryID, EnvironmentID: environmentID, Action: action})
+	// One of each kind of maintenance per repository is queued at a time;
+	// the execution holds the repository while it runs.
+	return jobs.Prepare("backup.maintenance", "backup-maintenance:"+repositoryID+":"+action, label+" "+name, Maintenance{RepositoryID: repositoryID, EnvironmentID: environmentID, Action: action})
 }
 
 // startMaintenance queues maintenance from an API request.
@@ -100,6 +104,9 @@ func (m *Module) maintain(ctx context.Context, raw json.RawMessage, out io.Write
 	var in Maintenance
 	if json.Unmarshal(raw, &in) != nil {
 		return errors.New("Invalid repository maintenance")
+	}
+	if err := m.holdRepositories(ctx, []string{in.RepositoryID}, time.Now(), out); err != nil {
+		return err
 	}
 	dest, _, err := m.destination(ctx, in.RepositoryID)
 	if err != nil {
@@ -155,14 +162,4 @@ func (m *Module) maintain(ctx context.Context, raw json.RawMessage, out io.Write
 		return errors.New("Could not check the repository: " + res.Error)
 	}
 	return errors.New("Unknown repository maintenance")
-}
-
-// activeJob finds maintenance running or waiting on a repository.
-func (m *Module) activeJob(ctx context.Context, id string) *ActiveJob {
-	var j ActiveJob
-	if m.DB.QueryRow(ctx, `SELECT id::text,label,state FROM jobs WHERE resource=$1 AND state IN ('pending','running') ORDER BY sequence LIMIT 1`, repositoryResource(id)).
-		Scan(&j.ID, &j.Label, &j.State) != nil {
-		return nil
-	}
-	return &j
 }

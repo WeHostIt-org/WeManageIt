@@ -63,6 +63,7 @@ type Repository struct {
 	// waiting on the repository.
 	Size      *Measurement `json:"size"`
 	Active    *ActiveJob   `json:"active"`
+	Queue     []ActiveJob  `json:"queue"`
 	EnvKeys   []string     `json:"envKeys"`
 	Policies  int          `json:"policies"`
 	Version   int          `json:"version"`
@@ -212,6 +213,8 @@ type PreviewInput struct {
 type Execution struct {
 	ID      string `json:"id"`
 	Trigger string `json:"trigger"`
+	// Version is the policy's version when the run was queued.
+	Version int `json:"version,omitempty"`
 }
 
 var (
@@ -270,7 +273,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	for _, step := range []struct {
 		version int
 		sql     string
-	}{{2, schemaKinds}, {3, schemaChecks}, {4, schemaShared}, {5, schemaCatalog}, {6, schemaMeasure}, {7, schemaImmutable}} {
+	}{{2, schemaKinds}, {3, schemaChecks}, {4, schemaShared}, {5, schemaCatalog}, {6, schemaMeasure}, {7, schemaImmutable}, {8, schemaQueue}} {
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='backuppolicies' AND version=$1)`, step.version).Scan(&applied); err != nil {
 			return nil, err
 		}
@@ -299,6 +302,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/backup-repositories/{id}", m.saveRepository)
 	mux.HandleFunc("DELETE /api/backup-repositories/{id}", m.removeRepository)
 	mux.HandleFunc("POST /api/backup-repositories/test", m.testRepository)
+	mux.HandleFunc("GET /api/backup-repositories/settings", m.getQueueSettings)
+	mux.HandleFunc("PUT /api/backup-repositories/settings", m.saveQueueSettings)
 	mux.HandleFunc("POST /api/backup-repositories/{id}/import", m.importRepository)
 	mux.HandleFunc("POST /api/backup-repositories/{id}/measure", m.startMaintenance("measure"))
 	mux.HandleFunc("POST /api/backup-repositories/{id}/verify", m.startMaintenance("verify"))

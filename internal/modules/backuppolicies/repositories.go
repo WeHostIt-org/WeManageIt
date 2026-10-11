@@ -141,7 +141,7 @@ func (m *Module) listRepositories(w http.ResponseWriter, r *http.Request) {
 				repo.Size.Snapshots = *measuredSnapshots
 			}
 		}
-		repo.Active = m.activeJob(r.Context(), repo.ID)
+		repo.Active, repo.Queue = m.queue(r.Context(), repo.ID)
 		out = append(out, repo)
 	}
 	platform.JSON(w, 200, out)

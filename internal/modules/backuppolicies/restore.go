@@ -10,6 +10,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"time"
 
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/modules/jobs"
@@ -69,7 +70,7 @@ func (m *Module) PrepareRestore(ctx context.Context, repositoryID string, in Res
 		return jobs.Prepared{}, err
 	}
 	label := fmt.Sprintf("Restore %s from %s to %s:%s", in.Snapshot, name, server, in.Target)
-	return jobs.Prepare("backup.restore", repositoryResource(repositoryID), label, Restore{RepositoryID: repositoryID, RestoreInput: in})
+	return jobs.Prepare("backup.restore", "backup-restore:"+repositoryID+":"+platform.ID(), label, Restore{RepositoryID: repositoryID, RestoreInput: in})
 }
 
 func (m *Module) startRestore(w http.ResponseWriter, r *http.Request) {
@@ -98,6 +99,9 @@ func (m *Module) restore(ctx context.Context, raw json.RawMessage, out io.Writer
 	var in Restore
 	if json.Unmarshal(raw, &in) != nil {
 		return errors.New("Invalid restore")
+	}
+	if err := m.holdRepositories(ctx, []string{in.RepositoryID}, time.Now(), out); err != nil {
+		return err
 	}
 	dest, _, err := m.destination(ctx, in.RepositoryID)
 	if err != nil {

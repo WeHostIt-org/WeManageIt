@@ -235,21 +235,54 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if err != nil {
 		return errors.New("The backup policy was deleted")
 	}
+	if m.Agent == nil {
+		return errors.New("Server agents are unavailable")
+	}
+	var job any
+	if id := jobs.Current(ctx); id != "" {
+		job = id
+	}
+	// Hold the policy's repositories, waiting for other work on them, then
+	// check the policy again: it may have changed or gone meanwhile.
+	start, held := time.Now(), []string{}
+	for attempt := 0; ; attempt++ {
+		missing := []string{}
+		for _, d := range p.Destinations {
+			if !slices.Contains(held, d.RepositoryID) {
+				missing = append(missing, d.RepositoryID)
+			}
+		}
+		if len(missing) == 0 {
+			break
+		}
+		if attempt > 0 {
+			fmt.Fprintln(out, "The policy's repositories changed while this run waited; holding the new ones too.")
+		}
+		if attempt == 3 {
+			return errors.New("The policy's repositories kept changing while this run waited; run it again")
+		}
+		if err := m.holdRepositories(ctx, missing, start, out); err != nil {
+			// The policy's history shows why this run did not happen.
+			_, _ = m.DB.Exec(context.WithoutCancel(ctx), `INSERT INTO backup_runs(id,policy_id,job_id,trigger,status,error,finished_at) VALUES($1,$2,$3,$4,'failed',$5,now())`,
+				platform.ID(), p.ID, job, in.Trigger, err.Error())
+			return err
+		}
+		held = append(held, missing...)
+		if p, env, err = m.Get(ctx, in.ID); err != nil {
+			return errors.New("The backup policy was deleted while this run waited")
+		}
+	}
 	if !p.Enabled && in.Trigger != "manual" {
 		return errors.New("The backup policy is disabled. Enable it to run it from Procedures and its schedule")
 	}
-	if m.Agent == nil {
-		return errors.New("Server agents are unavailable")
+	if in.Version != 0 && p.Version != in.Version {
+		fmt.Fprintf(out, "The policy changed since this run was queued (version %d, now %d); this run uses the current version.\n", in.Version, p.Version)
 	}
 	spec, skipped, err := m.spec(ctx, p, env)
 	if err != nil {
 		return err
 	}
 	runID := platform.ID()
-	var job any
-	if id := jobs.Current(ctx); id != "" {
-		job = id
-	}
 	if _, err = m.DB.Exec(ctx, `INSERT INTO backup_runs(id,policy_id,job_id,trigger,status) VALUES($1,$2,$3,$4,'running')`, runID, p.ID, job, in.Trigger); err != nil {
 		return err
 	}

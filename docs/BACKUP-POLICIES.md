@@ -138,6 +138,15 @@ The setting describes the storage; it does not configure it. Turn on object lock
 
 Measuring runs as **repository maintenance**, a `backup.maintenance` execution in Executions that holds the repository, so maintenance of one repository runs one at a time. Maintenance running or waiting shows on the repository, and opens its output.
 
+### One at a time per repository
+
+Backups, retention, integrity checks, measurements and restores that use the same repository run **one at a time**. Each execution holds its repositories while it runs, taking them in a fixed order so two executions never wait for each other. Policies that share a repository, and maintenance on it, take turns, and policies on different repositories run side by side.
+
+- An execution that finds a repository busy **waits**. Its output says which execution it is waiting for, and the repository list shows the execution holding it and those waiting. A waiting execution uses one of the execution slots set in Executions.
+- **Wait for a busy repository** (under the repository list, 60 minutes by default) bounds the wait. An execution still waiting then fails with the repository and what held it, and a backup's policy history shows the failed run.
+- After waiting, a backup **checks its policy again**: a deleted policy stops, a disabled one stops unless it was run manually, and repositories added meanwhile are held too. The output notes when the policy changed after the run was queued; the run uses the current version.
+- One of each kind of maintenance is queued per repository at a time; another request answers that one is already queued. Restores queue freely.
+
 ### Integrity checks
 
 **Check integrity** (the shield on each repository) runs `restic check` from a server you choose: it checks the repository's structure, index and snapshots, without reading every file's data. It runs as repository maintenance, so its output is in Executions. When restic finds errors the execution fails with what to do: `restic check --read-data` to find the affected data, then `restic repair index` and `restic repair snapshots`, and a new backup.

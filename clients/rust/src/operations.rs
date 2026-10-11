@@ -3079,6 +3079,26 @@ impl Client {
         self.call("PUT", &crate::path("/api/backup-repositories/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Get the backup repository queue settings.
+    ///
+    /// deadlineSeconds bounds how long a backup, retention, check, measurement or restore waits for a repository other work holds.
+    ///
+    /// `GET /api/backup-repositories/settings` · requires administrator.
+    pub async fn get_backup_repository_queue_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/backup-repositories/settings", query, None).await
+    }
+
+    /// Update the backup repository queue settings.
+    ///
+    /// deadlineSeconds between 5 seconds and 7 days. Current version required.
+    ///
+    /// `PUT /api/backup-repositories/settings` · requires administrator.
+    ///
+    /// Body schema: `BackupQueueSettings` in the OpenAPI contract.
+    pub async fn update_backup_repository_queue_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/backup-repositories/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Test a backup repository.
     ///
     /// Opens a repository from a server's agent without changing it: ready, uninitialized (the first backup creates it), wrong-password or unreachable (after at most 30 seconds). id tests a saved repository and keeps the result; repository tests one being edited, with the saved secrets of id where it leaves them empty.

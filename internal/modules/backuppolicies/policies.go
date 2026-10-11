@@ -589,10 +589,11 @@ func (m *Module) removePolicy(w http.ResponseWriter, r *http.Request) {
 // Prepare builds a backup.run execution.
 func (m *Module) Prepare(ctx context.Context, id, trigger string) (jobs.Prepared, error) {
 	var name string
-	if m.DB.QueryRow(ctx, `SELECT name FROM backup_policies WHERE id::text=$1`, id).Scan(&name) != nil {
+	var version int
+	if m.DB.QueryRow(ctx, `SELECT name,version FROM backup_policies WHERE id::text=$1`, id).Scan(&name, &version) != nil {
 		return jobs.Prepared{}, errors.New("Backup policy not found")
 	}
-	return jobs.Prepare("backup.run", "backup-policy:"+id, "Back up "+name, Execution{ID: id, Trigger: trigger})
+	return jobs.Prepare("backup.run", "backup-policy:"+id, "Back up "+name, Execution{ID: id, Trigger: trigger, Version: version})
 }
 
 // PrepareProcedure prepares a policy's backup for a Procedure step.

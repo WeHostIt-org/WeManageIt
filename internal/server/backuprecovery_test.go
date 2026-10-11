@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestBackupRecoveryHandlers applies a policy's retention after its runs,
@@ -83,4 +84,104 @@ func TestBackupRecoveryHandlers(t *testing.T) {
 	if state != "failed" || !strings.Contains(output, "restic repair index") {
 		t.Fatalf("verify after damage %s:\n%s", state, output)
 	}
+}
+
+// TestBackupRepositoryQueue runs work on one repository one at a time:
+// executions wait for the one holding it, say so, give up at the queue
+// deadline, and check their policy again after waiting.
+func TestBackupRepositoryQueue(t *testing.T) {
+	f := newBackupFixture(t)
+	src := f.files(map[string]string{"app/config.yml": "setting: 1"})
+	paths := []string{filepath.Join(src, "app")}
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "shared", "kind": "local", "config": map[string]any{"path": filepath.Join(f.dir, "shared")}, "password": "p"}, 200))
+	second := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "second", "kind": "local", "config": map[string]any{"path": filepath.Join(f.dir, "second")}, "password": "p"}, 200))
+	var jobSettings map[string]any
+	json.Unmarshal(f.call("GET", "/api/jobs/settings", nil, 200), &jobSettings)
+	jobSettings["concurrency"] = 4
+	f.call("PUT", "/api/jobs/settings", jobSettings, 200)
+
+	var queue struct{ DeadlineSeconds, Version int }
+	json.Unmarshal(f.call("GET", "/api/backup-repositories/settings", nil, 200), &queue)
+	if queue.DeadlineSeconds != 3600 {
+		t.Fatalf("default deadline %+v", queue)
+	}
+	f.call("PUT", "/api/backup-repositories/settings", map[string]any{"deadlineSeconds": 2, "version": queue.Version}, 400)
+
+	// A pre hook keeps the slow policy on the repository for a while.
+	slowBody := func(sleep string, version int) map[string]any {
+		return map[string]any{"name": "slow", "environmentId": f.server, "enabled": true, "version": version,
+			"sources":      []map[string]any{{"name": "files", "kind": "path", "paths": paths}},
+			"destinations": []map[string]string{{"repositoryId": repo}},
+			"hooks":        []map[string]any{{"name": "hold", "phase": "pre", "command": os.Args[0], "args": []string{"-test.run=^TestBackupPolicyHelperProcess$"}, "timeout": 120, "onFailure": "fail"}},
+			"env":          map[string]string{"BACKUP_HELPER": "1", "HELPER_SLEEP": sleep}}
+	}
+	slow := idFrom(f.call("POST", "/api/backup-policies", slowBody("5s", 0), 200))
+	quick := f.policy("quick", paths, repo)
+	type job struct{ ID, Label, State, Reason string }
+	type repoView struct {
+		Name   string
+		Active *job
+		Queue  []job
+	}
+	shared := func() repoView {
+		var repos []repoView
+		json.Unmarshal(f.call("GET", "/api/backup-repositories", nil, 200), &repos)
+		for _, r := range repos {
+			if r.Name == "shared" {
+				return r
+			}
+		}
+		return repoView{}
+	}
+	until := func(what string, ok func(repoView) bool) {
+		t.Helper()
+		for start := time.Now(); time.Since(start) < 30*time.Second; time.Sleep(100 * time.Millisecond) {
+			if ok(shared()) {
+				return
+			}
+		}
+		t.Fatalf("%s: %+v", what, shared())
+	}
+
+	slowJob := f.call("POST", "/api/backup-policies/"+slow+"/run", nil, 202)
+	until("slow holds the repository", func(r repoView) bool { return r.Active != nil && r.Active.Label == "Back up slow" })
+	measureJob := f.call("POST", "/api/backup-repositories/"+repo+"/measure", map[string]any{"environmentId": f.server}, 202)
+	quickJob := f.call("POST", "/api/backup-policies/"+quick+"/run", nil, 202)
+	until("both wait for slow", func(r repoView) bool {
+		return len(r.Queue) == 2 && r.Queue[0].Reason == "Waiting for Back up slow" && r.Queue[1].Reason == "Waiting for Back up slow"
+	})
+	// While quick waits, it gains a second repository.
+	f.call("PUT", "/api/backup-policies/"+quick, map[string]any{"name": "quick", "environmentId": f.server, "enabled": true, "version": 1,
+		"sources":      []map[string]any{{"name": "files", "kind": "path", "paths": paths}},
+		"destinations": []map[string]string{{"repositoryId": repo}, {"repositoryId": second}}}, 200)
+	if state, output := f.wait(slowJob); state != "succeeded" {
+		t.Fatalf("slow %s:\n%s", state, output)
+	}
+	state, output := f.wait(measureJob)
+	if state != "succeeded" || !strings.Contains(output, "Waiting for Back up slow to finish with the repository shared") {
+		t.Fatalf("measure %s:\n%s", state, output)
+	}
+	state, output = f.wait(quickJob)
+	if state != "succeeded" || !strings.Contains(output, "Waiting for Back up slow") || !strings.Contains(output, "holding the new ones too") ||
+		!strings.Contains(output, "(version 1, now 2)") || !strings.Contains(output, "to shared, second") {
+		t.Fatalf("quick %s:\n%s", state, output)
+	}
+	until("the queue is empty", func(r repoView) bool { return r.Active == nil && len(r.Queue) == 0 })
+
+	// At the deadline a waiting run gives up, and its policy says why.
+	json.Unmarshal(f.call("GET", "/api/backup-repositories/settings", nil, 200), &queue)
+	f.call("PUT", "/api/backup-repositories/settings", map[string]any{"deadlineSeconds": 5, "version": queue.Version}, 200)
+	f.call("PUT", "/api/backup-policies/"+slow, slowBody("12s", 1), 200)
+	slowJob = f.call("POST", "/api/backup-policies/"+slow+"/run", nil, 202)
+	until("slow holds the repository again", func(r repoView) bool { return r.Active != nil && r.Active.Label == "Back up slow" })
+	state, output = f.wait(f.call("POST", "/api/backup-policies/"+quick+"/run", nil, 202))
+	if state != "failed" || !strings.Contains(output, "Waited 5s for the repository shared, which Back up slow is still using") {
+		t.Fatalf("deadline %s:\n%s", state, output)
+	}
+	var detail struct{ Runs []struct{ Status, Error string } }
+	json.Unmarshal(f.call("GET", "/api/backup-policies/"+quick, nil, 200), &detail)
+	if len(detail.Runs) == 0 || detail.Runs[0].Status != "failed" || !strings.Contains(detail.Runs[0].Error, "Waited 5s") {
+		t.Fatalf("history %+v", detail.Runs)
+	}
+	f.wait(slowJob)
 }

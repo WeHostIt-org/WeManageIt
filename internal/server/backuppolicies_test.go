@@ -30,6 +30,9 @@ func TestBackupPolicyHelperProcess(t *testing.T) {
 	if os.Getenv("BACKUP_HELPER") != "1" {
 		return
 	}
+	if d, err := time.ParseDuration(os.Getenv("HELPER_SLEEP")); err == nil {
+		time.Sleep(d)
+	}
 	fmt.Print("dump-contents\n")
 	fmt.Fprintf(os.Stderr, "dumping with %q\n", os.Getenv("DB_PASSWORD"))
 	os.Exit(0)

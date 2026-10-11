@@ -15,6 +15,7 @@ import Variables, { envOf, rowsOf, type Row } from "./Variables";
 import { size } from "./format";
 import { JobDialog } from "../jobs/Executions";
 
+type QueuedJob = { id: string; label: string; state: string; reason?: string };
 export type Repository = {
   id: string;
   name: string;
@@ -41,7 +42,8 @@ export type Repository = {
     at: string;
     server: string;
   } | null;
-  active: { id: string; label: string; state: string } | null;
+  active: QueuedJob | null;
+  queue: QueuedJob[];
 };
 
 // Check is a repository's connection test from a server.
@@ -745,6 +747,23 @@ export default function Repositories({
                         </Badge>
                       </button>
                     )}
+                    {r.queue.length > 0 && (
+                      <small>
+                        Waiting:{" "}
+                        {r.queue.map((q, i) => (
+                          <span key={q.id}>
+                            {i > 0 && ", "}
+                            <button
+                              className="text-button"
+                              title={q.reason ?? q.state}
+                              onClick={() => setJob(q.id)}
+                            >
+                              {q.label}
+                            </button>
+                          </span>
+                        ))}
+                      </small>
+                    )}
                     {!r.enabled && <Badge tone="neutral">Disabled</Badge>}
                     {r.immutability && (
                       <Badge tone="info">
@@ -834,6 +853,7 @@ export default function Repositories({
           </table>
         </div>
       )}
+      <QueueSettings />
       {editing !== undefined && (
         <Editor
           repository={editing}
@@ -1238,5 +1258,66 @@ function RestoreDialog({
         </div>
       </form>
     </Modal>
+  );
+}
+
+// QueueSettings sets how long work waits for a busy repository.
+function QueueSettings() {
+  const [settings, setSettings] = useState<{
+      deadlineSeconds: number;
+      version: number;
+    } | null>(null),
+    [minutes, setMinutes] = useState(""),
+    [notice, setNotice] = useState(""),
+    [error, setError] = useState("");
+  useEffect(() => {
+    void api<{ deadlineSeconds: number; version: number }>(
+      "/backup-repositories/settings",
+    )
+      .then((s) => {
+        setSettings(s);
+        setMinutes(String(Math.round(s.deadlineSeconds / 60)));
+      })
+      .catch((e) => setError(message(e)));
+  }, []);
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!settings) return;
+    try {
+      const saved = await api<{ deadlineSeconds: number; version: number }>(
+        "/backup-repositories/settings",
+        "PUT",
+        {
+          deadlineSeconds: Math.round(Number(minutes) * 60),
+          version: settings.version,
+        },
+      );
+      setSettings(saved);
+      setError("");
+      setNotice("Saved. Work already waiting keeps its deadline.");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  if (!settings) return <ErrorBox error={error} />;
+  return (
+    <form className="inline-form" aria-label="Repository queue" onSubmit={save}>
+      <ErrorBox error={error} />
+      <Field
+        label="Wait for a busy repository (minutes)"
+        hint="Backups, retention, checks, measurements and restores of one repository run one at a time. Work waiting longer than this fails, and says what held the repository."
+      >
+        <input
+          type="number"
+          min={1}
+          max={10080}
+          value={minutes}
+          onChange={(e) => setMinutes(e.target.value)}
+          required
+        />
+      </Field>
+      <button type="submit">Save</button>
+      {notice && <small role="status">{notice}</small>}
+    </form>
   );
 }

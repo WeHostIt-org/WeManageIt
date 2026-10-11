@@ -2941,6 +2941,25 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/backup-repositories/{id}", {"id": id}), None, body)
 
+    def get_backup_repository_queue_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Get the backup repository queue settings.
+
+        deadlineSeconds bounds how long a backup, retention, check, measurement or restore waits for a repository other work holds.
+
+        ``GET /api/backup-repositories/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/backup-repositories/settings", query, None)
+
+    def update_backup_repository_queue_settings(self, body: Any) -> Any:
+        """Update the backup repository queue settings.
+
+        deadlineSeconds between 5 seconds and 7 days. Current version required.
+
+        ``PUT /api/backup-repositories/settings`` · requires administrator.
+        Body schema: ``BackupQueueSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/backup-repositories/settings", None, body)
+
     def test_backup_repository(self, body: Any) -> Any:
         """Test a backup repository.
 
