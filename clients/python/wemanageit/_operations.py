@@ -3421,6 +3421,25 @@ class Operations:
         """
         return self.call("POST", self._path("/api/backup-repositories/{id}/keys/reveal", {"id": id}), None, body)
 
+    def set_policy_s_health_check(self, id: str, body: Any) -> Any:
+        """Set a policy's health check.
+
+        url is a Healthchecks.io-compatible ping URL (http or https, without /start, /fail, /log or a query); empty removes it. Stored encrypted, never returned. Runs ping /start, /log for interruptions tried again, then success or /fail (failed, partial, cancelled), with rid set to the execution ID and a summary body.
+
+        ``PUT /api/backup-policies/{id}/healthcheck`` · requires administrator.
+        Body schema: ``BackupHealthcheckInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/backup-policies/{id}/healthcheck", {"id": id}), None, body)
+
+    def send_test_ping(self, id: str) -> Any:
+        """Send a test ping.
+
+        Sends a /log ping, which does not change the check's state; 502 with the host when it fails.
+
+        ``POST /api/backup-policies/{id}/healthcheck/test`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/backup-policies/{id}/healthcheck/test", {"id": id}), None, None)
+
     def read_bandwidth_limits(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read bandwidth limits.
 

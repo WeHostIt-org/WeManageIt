@@ -225,6 +225,11 @@ func TestBackupInterruptedRecovery(t *testing.T) {
 	}
 	resilient := idFrom(f.call("POST", "/api/backup-policies", body("resilient", "60s", map[string]any{"attempts": 1, "waitMinutes": 5}, 0), 200))
 	plain := idFrom(f.call("POST", "/api/backup-policies", body("plain", "60s", nil, 0), 200))
+	// Both report to a health check: an interruption that recovers must not
+	// fail it, nor succeed it early.
+	hc, pings := fakeHealthchecks(t)
+	f.call("PUT", "/api/backup-policies/"+resilient+"/healthcheck", map[string]string{"url": hc.URL + "/resilient"}, 200)
+	f.call("PUT", "/api/backup-policies/"+plain+"/healthcheck", map[string]string{"url": hc.URL + "/plain"}, 200)
 	output := func(accepted []byte) string {
 		var j struct{ Output string }
 		json.Unmarshal(f.call("GET", "/api/jobs/"+idFrom(accepted), nil, 200), &j)
@@ -265,6 +270,9 @@ func TestBackupInterruptedRecovery(t *testing.T) {
 	if len(detail.Runs) != 2 || detail.Runs[0].Status != "succeeded" || detail.Runs[1].Status != "interrupted" {
 		t.Fatalf("history %+v", detail.Runs)
 	}
+	if got := pings("/resilient"); strings.Join(got, ",") != "start,log,success" {
+		t.Fatalf("resilient pings %v", got)
+	}
 
 	// Without recovery an interrupted backup fails, and is not tried again.
 	job = f.call("POST", "/api/backup-policies/"+plain+"/run", nil, 202)
@@ -277,6 +285,9 @@ func TestBackupInterruptedRecovery(t *testing.T) {
 	json.Unmarshal(f.call("GET", "/api/backup-policies/"+plain, nil, 200), &detail)
 	if len(detail.Runs) != 1 || detail.Runs[0].Status != "interrupted" {
 		t.Fatalf("plain history %+v", detail.Runs)
+	}
+	if got := pings("/plain"); strings.Join(got, ",") != "start,fail" {
+		t.Fatalf("plain pings %v", got)
 	}
 	f.startAgent()
 }
@@ -1730,5 +1741,95 @@ func TestBackupNotifications(t *testing.T) {
 	}
 	if len(got) != 1 || titles[0] != "critical Repository damaged: nightly" {
 		t.Fatalf("damage %v", titles)
+	}
+}
+
+// fakeHealthchecks is a Healthchecks.io-compatible ping endpoint. pings
+// lists the events one check received (start, log, fail or success), each
+// required to carry the same run ID.
+func fakeHealthchecks(t *testing.T) (*httptest.Server, func(check string) []string) {
+	var mu sync.Mutex
+	got := map[string][]string{}
+	rids := map[string]map[string]bool{}
+	bodies := map[string][]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		check, event := r.URL.Path, "success"
+		for _, e := range []string{"/start", "/fail", "/log"} {
+			if strings.HasSuffix(check, e) {
+				check, event = strings.TrimSuffix(check, e), e[1:]
+			}
+		}
+		mu.Lock()
+		got[check] = append(got[check], event)
+		bodies[check] = append(bodies[check], string(b))
+		if rids[check] == nil {
+			rids[check] = map[string]bool{}
+		}
+		rids[check][r.URL.Query().Get("rid")] = true
+		mu.Unlock()
+	}))
+	t.Cleanup(srv.Close)
+	return srv, func(check string) []string {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(rids[check]) > 1 {
+			t.Fatalf("%s pings had several run IDs: %v (bodies %q)", check, rids[check], bodies[check])
+		}
+		out := got[check]
+		got[check], rids[check] = nil, nil
+		return out
+	}
+}
+
+// TestBackupHealthchecks sets a policy's ping URL (never listed), tests it
+// with a log ping, and reports runs: start, then success or failure with a
+// summary, under the execution's run ID.
+func TestBackupHealthchecks(t *testing.T) {
+	f := newBackupFixture(t)
+	hc, pings := fakeHealthchecks(t)
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "pinged", "kind": "local", "config": map[string]any{"path": filepath.Join(f.dir, "pinged")}, "password": "p"}, 200))
+	src := filepath.Join(f.dir, "pinged-src")
+	policy := f.policy("pinged", []string{src}, repo)
+	for _, bad := range []string{"ftp://hc/x", hc.URL + "/x/start", hc.URL + "/x?rid=1", "https://user:pw@hc-ping.com/x"} {
+		f.call("PUT", "/api/backup-policies/"+policy+"/healthcheck", map[string]string{"url": bad}, 400)
+	}
+	f.call("PUT", "/api/backup-policies/"+policy+"/healthcheck", map[string]string{"url": hc.URL + "/ping/0f6a"}, 200)
+	if listed := string(f.call("GET", "/api/backup-policies/"+policy, nil, 200)); strings.Contains(listed, "/ping/0f6a") || !strings.Contains(listed, `"configured":true`) {
+		t.Fatalf("policy %s", listed)
+	}
+	f.call("POST", "/api/backup-policies/"+policy+"/healthcheck/test", nil, 200)
+	if got := pings("/ping/0f6a"); strings.Join(got, ",") != "log" {
+		t.Fatalf("test pings %v", got)
+	}
+	// The source is missing: the run fails the check.
+	f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202))
+	if got := pings("/ping/0f6a"); strings.Join(got, ",") != "start,fail" {
+		t.Fatalf("failing run pings %v", got)
+	}
+	os.MkdirAll(src, 0700)
+	os.WriteFile(filepath.Join(src, "a.txt"), []byte("a"), 0600)
+	if state, _ := f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202)); state != "succeeded" {
+		t.Fatal("run failed")
+	}
+	if got := pings("/ping/0f6a"); strings.Join(got, ",") != "start,success" {
+		t.Fatalf("run pings %v", got)
+	}
+	var detail struct {
+		Healthcheck struct {
+			Configured      bool
+			Host, LastEvent string
+			LastError       string
+		}
+	}
+	json.Unmarshal(f.call("GET", "/api/backup-policies/"+policy, nil, 200), &detail)
+	if !detail.Healthcheck.Configured || detail.Healthcheck.LastEvent != "success" || detail.Healthcheck.LastError != "" || detail.Healthcheck.Host == "" {
+		t.Fatalf("health check %+v", detail.Healthcheck)
+	}
+	// Removing it stops the pings.
+	f.call("PUT", "/api/backup-policies/"+policy+"/healthcheck", map[string]string{"url": ""}, 200)
+	f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202))
+	if got := pings("/ping/0f6a"); len(got) != 0 {
+		t.Fatalf("pings after removal %v", got)
 	}
 }

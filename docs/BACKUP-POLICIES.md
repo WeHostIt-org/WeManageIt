@@ -485,6 +485,19 @@ To restore a volume in place with restic directly, stop the containers that use 
 
 ## Notifications
 
+### Health check pings
+
+A policy can ping a **Healthchecks.io** check, hosted or self-hosted (**Health check** on the policy). Set the check's ping URL, such as `https://hc-ping.com/<uuid>` or `https://hc-ping.com/<ping key>/<slug>`; it is stored encrypted and never shown again. Each run sends:
+
+| When | Ping | Body |
+|---|---|---|
+| The run starts (its repositories are free) | `/start` | Policy, server and trigger |
+| The connection was lost and the run will be tried again | `/log` | What happened and the next attempt; the check's state does not change |
+| The run succeeded | success (the URL itself) | Policy, server, outcome and duration |
+| The run failed, was only partly saved, ran out of attempts, could not start, or was cancelled | `/fail` | The same, with why |
+
+Every ping of a run carries the execution's ID as `rid`, so Healthchecks measures each run's duration even when runs overlap. A backup interrupted and recovered pings start, log, then success: it never reports success before the backup is saved, nor failure while it can still recover. **Send test ping** sends a `/log` ping, which the check records without changing its state. Pings are tried three times and never fail a backup; the policy shows the last ping and its error, which names only the host.
+
 Failed and partly saved runs, damaged repositories and finished maintenance reach the [Alerters](ALERTS.md) that select the *Backup run* and *Repository maintenance* types, with the policy, execution, repository and error.
 
 ## Live acceptance

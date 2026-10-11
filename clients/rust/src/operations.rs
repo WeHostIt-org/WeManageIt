@@ -3587,6 +3587,26 @@ impl Client {
         self.call("POST", &crate::path("/api/backup-repositories/{id}/keys/reveal", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Set a policy's health check.
+    ///
+    /// url is a Healthchecks.io-compatible ping URL (http or https, without /start, /fail, /log or a query); empty removes it. Stored encrypted, never returned. Runs ping /start, /log for interruptions tried again, then success or /fail (failed, partial, cancelled), with rid set to the execution ID and a summary body.
+    ///
+    /// `PUT /api/backup-policies/{id}/healthcheck` · requires administrator.
+    ///
+    /// Body schema: `BackupHealthcheckInput` in the OpenAPI contract.
+    pub async fn set_policy_s_health_check<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/backup-policies/{id}/healthcheck", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Send a test ping.
+    ///
+    /// Sends a /log ping, which does not change the check's state; 502 with the host when it fails.
+    ///
+    /// `POST /api/backup-policies/{id}/healthcheck/test` · requires administrator.
+    pub async fn send_test_ping(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/backup-policies/{id}/healthcheck/test", &[("id", id)]), &[], None).await
+    }
+
     /// Read bandwidth limits.
     ///
     /// limits set for servers, policies and repositories (KiB/s; 0 is none). With environmentId, effective lists each repository's lowest upload and download limit for that server (and policyId's backups, limited to its repositories) with where each comes from.

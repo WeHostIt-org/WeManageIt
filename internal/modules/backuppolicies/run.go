@@ -226,7 +226,7 @@ func difference(a, b []string) []string {
 	return out
 }
 
-func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer) error {
+func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer) (err error) {
 	var in Execution
 	if json.Unmarshal(raw, &in) != nil {
 		return errors.New("Invalid backup execution")
@@ -235,6 +235,26 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if err != nil {
 		return errors.New("The backup policy was deleted")
 	}
+	// The policy's health check hears of the start and the final outcome,
+	// with the execution as the run ID; only a success reports success.
+	rid := jobs.Current(ctx)
+	if rid == "" {
+		rid = platform.ID()
+	}
+	started, reported := time.Now(), false
+	defer func() {
+		if reported {
+			return
+		}
+		status, message := "failed", ""
+		if err != nil {
+			message = err.Error()
+		}
+		if ctx.Err() != nil {
+			status, message = "cancelled", "The execution was cancelled"
+		}
+		m.pingOutcome(ctx, p, rid, status, message, started, out)
+	}()
 	if m.Agent == nil {
 		return errors.New("Server agents are unavailable")
 	}
@@ -287,6 +307,9 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if p.Recovery != nil {
 		attempts += p.Recovery.Attempts
 	}
+	if perr := m.ping(ctx, p.ID, "start", rid, fmt.Sprintf("Backing up %s on %s (%s).", p.Name, p.Server, in.Trigger)); perr != nil {
+		fmt.Fprintln(out, perr)
+	}
 	for attempt := 1; ; attempt++ {
 		if outcome, err = m.runOnce(ctx, p, spec, skipped, in.Trigger, job, out); err != nil {
 			return err
@@ -301,6 +324,10 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		}
 		wait := time.Duration(p.Recovery.WaitMinutes) * time.Minute
 		fmt.Fprintf(out, "%s. Waiting up to %s for %s to reconnect, then trying again (attempt %d of %d).\n", outcome.message, wait, p.Server, attempt+1, attempts)
+		// Not a failure yet, and not a success: only logged.
+		if perr := m.ping(ctx, p.ID, "log", rid, fmt.Sprintf("%s. Trying again when %s reconnects (attempt %d of %d).", outcome.message, p.Server, attempt+1, attempts)); perr != nil {
+			fmt.Fprintln(out, perr)
+		}
 		if !m.awaitOnline(ctx, p.EnvironmentID, wait) {
 			if ctx.Err() != nil {
 				return errors.New("Canceled while waiting for " + p.Server + " to reconnect")
@@ -325,6 +352,8 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 			return err
 		}
 	}
+	reported = true
+	m.pingOutcome(ctx, p, rid, status, message, started, out)
 	m.notifyRun(ctx, p, outcome.id, status, message)
 	switch status {
 	case "succeeded":

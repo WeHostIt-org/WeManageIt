@@ -32,6 +32,8 @@ type Module struct {
 	Jobs      *jobs.Module
 	// Agent runs a backup task on a server (agents.Module.Backup).
 	Agent func(ctx context.Context, id, action string, spec agentprotocol.Backup, out io.Writer) error
+	// PingClient sends health check pings; tests replace it.
+	PingClient *http.Client
 	// Notify sends backup and repository maintenance events to the shared
 	// notification channels.
 	Notify func(ctx context.Context, n Notice)
@@ -198,6 +200,8 @@ type Policy struct {
 	ProcedureID  string        `json:"procedureId"`
 	ScheduleID   string        `json:"scheduleId"`
 	Version      int           `json:"version"`
+	// Healthcheck is the policy's Healthchecks.io-compatible ping URL.
+	Healthcheck *Healthcheck `json:"healthcheck"`
 }
 
 // Recovery tries a backup interrupted by a lost connection to its server
@@ -305,7 +309,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	for _, step := range []struct {
 		version int
 		sql     string
-	}{{2, schemaKinds}, {3, schemaChecks}, {4, schemaShared}, {5, schemaCatalog}, {6, schemaMeasure}, {7, schemaImmutable}, {8, schemaQueue}, {9, schemaSync}, {10, schemaDetached}, {11, schemaVerify}, {12, schemaDownloads}, {13, schemaRestorePlans}, {14, schemaRestoreSources}, {15, schemaRestoreTests}, {16, schemaRestoreEvidence}, {17, schemaGate}, {18, schemaLimits}, {19, schemaKeys}} {
+	}{{2, schemaKinds}, {3, schemaChecks}, {4, schemaShared}, {5, schemaCatalog}, {6, schemaMeasure}, {7, schemaImmutable}, {8, schemaQueue}, {9, schemaSync}, {10, schemaDetached}, {11, schemaVerify}, {12, schemaDownloads}, {13, schemaRestorePlans}, {14, schemaRestoreSources}, {15, schemaRestoreTests}, {16, schemaRestoreEvidence}, {17, schemaGate}, {18, schemaLimits}, {19, schemaKeys}, {20, schemaHealthchecks}} {
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='backuppolicies' AND version=$1)`, step.version).Scan(&applied); err != nil {
 			return nil, err
 		}
@@ -350,6 +354,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/backup-repositories/{id}/keys/rotate", m.rotateKey)
 	mux.HandleFunc("POST /api/backup-repositories/{id}/keys/reveal", m.revealKey)
 	mux.HandleFunc("POST /api/backup-repositories/{id}/keys/{key}/remove", m.removeKey)
+	mux.HandleFunc("PUT /api/backup-policies/{id}/healthcheck", m.saveHealthcheck)
+	mux.HandleFunc("POST /api/backup-policies/{id}/healthcheck/test", m.testHealthcheck)
 	mux.HandleFunc("GET /api/backup-limits", m.listLimits)
 	mux.HandleFunc("PUT /api/backup-limits", m.saveLimit)
 	mux.HandleFunc("GET /api/backup-gate", m.getGate)

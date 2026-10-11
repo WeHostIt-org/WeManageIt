@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  HeartPulse,
   History,
   Pencil,
   Play,
@@ -16,6 +17,7 @@ import { JobDialog, type Job } from "../jobs/Executions";
 import type { Repository } from "./Repositories";
 import Variables, { envOf, rowsOf, type Row } from "./Variables";
 import { size } from "./format";
+import { HealthcheckDialog, type HealthcheckStatus } from "./Healthcheck";
 
 type Source = {
   name: string;
@@ -82,6 +84,7 @@ const keeps = [
 ] as const;
 export type Policy = {
   id: string;
+  healthcheck?: HealthcheckStatus | null;
   name: string;
   environmentId: string;
   server: string;
@@ -923,6 +926,7 @@ export default function Policies({
     [repositories, setRepositories] = useState<Repository[]>([]),
     [editing, setEditing] = useState<Policy | null | undefined>(undefined),
     [history, setHistory] = useState<Policy | null>(null),
+    [pinging, setPinging] = useState<Policy | null>(null),
     [remove, setRemove] = useState<Policy | null>(null),
     [job, setJob] = useState(""),
     [warnings, setWarnings] = useState<string[]>([]),
@@ -1079,6 +1083,14 @@ export default function Policies({
                       </button>
                       <button
                         className="icon-button"
+                        aria-label={"Health check of " + p.name}
+                        title="Health check pings"
+                        onClick={() => setPinging(p)}
+                      >
+                        <HeartPulse size={16} />
+                      </button>
+                      <button
+                        className="icon-button"
                         aria-label={"Edit " + p.name}
                         title="Edit"
                         onClick={() => setEditing(p)}
@@ -1110,6 +1122,15 @@ export default function Policies({
           onSaved={(w) => {
             setEditing(undefined);
             setWarnings(w);
+            void load();
+          }}
+        />
+      )}
+      {pinging && (
+        <HealthcheckDialog
+          policy={pinging}
+          onClose={() => {
+            setPinging(null);
             void load();
           }}
         />

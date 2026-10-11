@@ -922,6 +922,39 @@ try {
     .getByRole("button", { name: "Close dialog" })
     .click();
 
+  // Health check pings: the URL is write-only; a test ping is logged.
+  let pingBody = null,
+    pingTested = false;
+  await page.route(
+    /\/api\/backup-policies\/[^/]+\/healthcheck(\/test)?$/,
+    (route) => {
+      if (route.request().url().endsWith("/test")) pingTested = true;
+      else pingBody = route.request().postDataJSON();
+      return json(route, {
+        configured: true,
+        host: "hc-ping.com",
+        lastEvent: pingTested ? "log" : "",
+        lastPingAt: pingTested ? new Date().toISOString() : null,
+        lastError: "",
+      });
+    },
+  );
+  await page.getByRole("button", { name: "Health check of nightly" }).click();
+  let hcDialog = page.getByRole("dialog");
+  await expect(hcDialog).toContainText(
+    "only logged, so the check never reports success early",
+  );
+  await hcDialog.getByLabel("Ping URL").fill("https://hc-ping.com/0f6a7b8c");
+  await hcDialog.getByRole("button", { name: "Save" }).click();
+  assert.deepEqual(pingBody, { url: "https://hc-ping.com/0f6a7b8c" });
+  await expect(hcDialog.getByLabel("Ping URL")).toHaveValue("");
+  await hcDialog.getByRole("button", { name: "Send test ping" }).click();
+  await expect(hcDialog.getByLabel("Health check status")).toContainText(
+    "Pinging hc-ping.com · last log",
+  );
+  assert.ok(pingTested);
+  await hcDialog.getByRole("button", { name: "Close dialog" }).click();
+
   // The snapshot catalog, filtered and a page at a time.
   const snapshotQueries = [];
   const snap = (n, extra) => ({
@@ -2521,7 +2554,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, backup alert details, the notification inbox and alert deliveries, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, health check pings, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, backup alert details, the notification inbox and alert deliveries, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

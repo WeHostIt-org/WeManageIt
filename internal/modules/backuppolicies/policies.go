@@ -242,6 +242,7 @@ func (m *Module) scanPolicy(row pgx.Row) (Policy, map[string]string, error) {
 // fill adds destinations and the last run.
 func (m *Module) fill(ctx context.Context, p *Policy) error {
 	p.Destinations = []Destination{}
+	p.Healthcheck = m.healthcheck(ctx, p.ID)
 	rows, err := m.DB.Query(ctx, `SELECT r.id,r.name FROM backup_policy_repositories l JOIN backup_repositories r ON r.id=l.repository_id WHERE l.policy_id=$1 ORDER BY l.priority`, p.ID)
 	if err != nil {
 		return err
