@@ -20,7 +20,7 @@ import (
 var schemes = []string{"s3:", "sftp:", "rest:", "rclone:", "b2:", "azure:", "gs:", "swift:"}
 
 // reservedRepositoryEnv are set by the agent for each run.
-var reservedRepositoryEnv = []string{"RESTIC_REPOSITORY", "RESTIC_REPOSITORY_FILE", "RESTIC_PASSWORD", "RESTIC_PASSWORD_FILE", "RESTIC_PASSWORD_COMMAND", "RESTIC_CACHE_DIR", "RESTIC_PROGRESS_FPS", "PATH"}
+var reservedRepositoryEnv = []string{"RESTIC_REPOSITORY", "RESTIC_REPOSITORY_FILE", "RESTIC_PASSWORD", "RESTIC_PASSWORD_FILE", "RESTIC_PASSWORD_COMMAND", "RESTIC_CACHE_DIR", "RESTIC_PROGRESS_FPS", "RESTIC_CACERT", "PATH"}
 
 func validURL(u string) bool {
 	if u == "" || len(u) > 2048 || strings.ContainsAny(u, "\x00\r\n") || strings.HasPrefix(u, "-") {

@@ -11,7 +11,7 @@ import (
 // Repository kinds. "restic" is a restic repository string as restic takes
 // it; the others are described by their fields, and Core builds the
 // repository string and the variables restic needs from them.
-var repositoryKinds = []string{"restic", "local", "s3", "sftp"}
+var repositoryKinds = []string{"restic", "local", "s3", "sftp", "rest"}
 
 // s3Providers are the S3-compatible services with known endpoints.
 var s3Providers = map[string]string{
@@ -130,6 +130,30 @@ func resolveDestination(kind string, config map[string]any, raw string) (destina
 	case "sftp":
 		if err := sftpDestination(config, &d); err != nil {
 			return d, err
+		}
+	case "rest":
+		u, err := url.Parse(str(config, "url"))
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+			return d, errors.New("Enter the REST server's address, such as https://backups.example.org:8000/storage-01, without a user or password")
+		}
+		d.url = "rest:" + strings.TrimRight(u.String(), "/") + "/"
+		if ca := str(config, "ca"); ca != "" {
+			if !strings.Contains(ca, "BEGIN CERTIFICATE") {
+				return d, errors.New("Enter the server's CA certificate in PEM format")
+			}
+			d.files["ca.pem"] = ca + "\n"
+			d.env["RESTIC_CACERT"] = "${file:ca.pem}"
+		}
+		// Append-only servers (rest-server --append-only) refuse deletions;
+		// WeManageIt then never forgets or prunes there.
+		if v, ok := config["appendOnly"]; ok {
+			if _, isBool := v.(bool); !isBool {
+				return d, errors.New("appendOnly is true or false")
+			}
+		}
+		d.secrets = []string{"RESTIC_REST_USERNAME", "RESTIC_REST_PASSWORD"}
+		if b, _ := config["anonymous"].(bool); b {
+			d.secrets = nil
 		}
 	default:
 		return d, fmt.Errorf("Choose a kind of repository: %s", strings.Join(repositoryKinds, ", "))

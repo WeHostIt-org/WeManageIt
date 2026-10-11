@@ -8,7 +8,7 @@ export type Repository = {
   id: string;
   name: string;
   kind: string;
-  config: Record<string, string>;
+  config: Config;
   url: string;
   hasPassword: boolean;
   envKeys: string[];
@@ -17,6 +17,7 @@ export type Repository = {
   createdAt: string;
 };
 
+export type Config = Record<string, string | boolean>;
 // A repository kind's fields; credentials are write-only variables.
 type KindField = {
   key: string;
@@ -26,12 +27,13 @@ type KindField = {
   required?: boolean;
   options?: [string, string][];
   multiline?: boolean;
+  checkbox?: boolean;
 };
 type Kind = {
   label: string;
   fields: KindField[];
   // credentials are [variable, label, multiline], depending on the fields.
-  credentials: (config: Record<string, string>) => [string, string, boolean?][];
+  credentials: (config: Config) => [string, string, boolean?][];
 };
 export const repositoryKinds: Record<string, Kind> = {
   local: {
@@ -128,6 +130,34 @@ export const repositoryKinds: Record<string, Kind> = {
         ? [["SFTP_PASSWORD", "Password for the server"]]
         : [["SFTP_PRIVATE_KEY", "Private key", true]],
   },
+  rest: {
+    label: "REST server",
+    fields: [
+      {
+        key: "url",
+        label: "Address",
+        hint: "The REST server and the repository's path on it.",
+        placeholder: "https://backups.example.org:8000/storage-01",
+        required: true,
+      },
+      {
+        key: "ca",
+        label: "CA certificate",
+        hint: "For a server with a private CA, in PEM format.",
+        multiline: true,
+      },
+      {
+        key: "appendOnly",
+        label: "Append-only server",
+        hint: "rest-server --append-only: snapshots are never forgotten or pruned there.",
+        checkbox: true,
+      },
+    ],
+    credentials: () => [
+      ["RESTIC_REST_USERNAME", "User"],
+      ["RESTIC_REST_PASSWORD", "Password for the server"],
+    ],
+  },
   restic: {
     label: "Other restic repository",
     fields: [],
@@ -146,7 +176,7 @@ function Editor({
 }) {
   const [name, setName] = useState(repository?.name ?? ""),
     [kind, setKind] = useState(repository?.kind ?? "s3"),
-    [config, setConfig] = useState<Record<string, string>>(
+    [config, setConfig] = useState<Config>(
       repository?.config ?? { provider: "aws" },
     ),
     [url, setUrl] = useState(repository?.url ?? ""),
@@ -229,34 +259,59 @@ function Editor({
         )}
         {kind !== "restic" && (
           <div className="form-grid">
-            {repositoryKinds[kind].fields.map((field) => (
-              <Field key={field.key} label={field.label} hint={field.hint}>
-                {field.options ? (
-                  <select
-                    value={config[field.key] ?? ""}
-                    onChange={(e) =>
-                      setConfig({ ...config, [field.key]: e.target.value })
-                    }
-                  >
-                    {field.options.map(([v, label]) => (
-                      <option key={v} value={v}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
+            {repositoryKinds[kind].fields.map((field) =>
+              field.checkbox ? (
+                <label className="check" key={field.key}>
                   <input
-                    className="mono"
-                    value={config[field.key] ?? ""}
-                    placeholder={field.placeholder}
-                    required={field.required}
+                    type="checkbox"
+                    checked={config[field.key] === true}
                     onChange={(e) =>
-                      setConfig({ ...config, [field.key]: e.target.value })
+                      setConfig({ ...config, [field.key]: e.target.checked })
                     }
                   />
-                )}
-              </Field>
-            ))}
+                  {field.label}
+                  {field.hint && <small className="muted"> {field.hint}</small>}
+                </label>
+              ) : (
+                <Field key={field.key} label={field.label} hint={field.hint}>
+                  {field.options ? (
+                    <select
+                      value={String(config[field.key] ?? "")}
+                      onChange={(e) =>
+                        setConfig({ ...config, [field.key]: e.target.value })
+                      }
+                    >
+                      {field.options.map(([v, label]) => (
+                        <option key={v} value={v}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : field.multiline ? (
+                    <textarea
+                      className="mono"
+                      rows={3}
+                      value={String(config[field.key] ?? "")}
+                      placeholder={field.placeholder}
+                      required={field.required}
+                      onChange={(e) =>
+                        setConfig({ ...config, [field.key]: e.target.value })
+                      }
+                    />
+                  ) : (
+                    <input
+                      className="mono"
+                      value={String(config[field.key] ?? "")}
+                      placeholder={field.placeholder}
+                      required={field.required}
+                      onChange={(e) =>
+                        setConfig({ ...config, [field.key]: e.target.value })
+                      }
+                    />
+                  )}
+                </Field>
+              ),
+            )}
             {repositoryKinds[kind]
               .credentials(config)
               .map(([key, label, multiline]) => {

@@ -1,14 +1,21 @@
 package server
 
 import (
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"math/big"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 
@@ -163,5 +170,87 @@ func TestBackupSFTPRepositories(t *testing.T) {
 	state, output = f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202))
 	if state != "failed" || !strings.Contains(output, "sftp-key: failed") || !strings.Contains(output, "sftp-password: succeeded") {
 		t.Fatalf("%s:\n%s", state, output)
+	}
+}
+
+// selfSigned writes a certificate and key for 127.0.0.1 and returns their
+// paths and the certificate's PEM.
+func selfSigned(t *testing.T, dir string) (cert, key, certPEM string) {
+	priv, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "127.0.0.1"}, IPAddresses: []net.IP{net.ParseIP("127.0.0.1")},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, IsCA: true, BasicConstraintsValid: true}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &priv.PublicKey, priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, _ := x509.MarshalECPrivateKey(priv)
+	certPEM = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+	cert, key = filepath.Join(dir, "rest.crt"), filepath.Join(dir, "rest.key")
+	os.WriteFile(cert, []byte(certPEM), 0600)
+	os.WriteFile(key, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0600)
+	return cert, key, certPEM
+}
+
+// TestBackupRESTRepositories backs up to authenticated REST servers (rclone
+// serving restic's REST protocol) over HTTPS with a private CA, one of them
+// append-only, which keeps its snapshots from being deleted.
+func TestBackupRESTRepositories(t *testing.T) {
+	rclone := tool(t, "WMI_TEST_RCLONE", "rclone")
+	f := newBackupFixture(t)
+	cert, key, ca := selfSigned(t, f.dir)
+	plain, locked := freePort(t), freePort(t)
+	os.MkdirAll(filepath.Join(f.dir, "rest-plain"), 0700)
+	os.MkdirAll(filepath.Join(f.dir, "rest-locked"), 0700)
+	background(t, rclone, "serve", "restic", "--addr", plain, "--user", "restic", "--pass", "rest-login-secret", "--cert", cert, "--key", key, filepath.Join(f.dir, "rest-plain"))
+	background(t, rclone, "serve", "restic", "--addr", locked, "--user", "restic", "--pass", "rest-login-secret", "--cert", cert, "--key", key, "--append-only", filepath.Join(f.dir, "rest-locked"))
+	waitTCP(t, plain)
+	waitTCP(t, locked)
+	src := f.files(map[string]string{"app/config.yml": "setting: 1"})
+
+	for _, bad := range []map[string]any{
+		{"name": "x", "kind": "rest", "password": "p", "config": map[string]any{"url": "https://user:pass@" + plain}, "env": map[string]string{"RESTIC_REST_USERNAME": "a", "RESTIC_REST_PASSWORD": "b"}},
+		{"name": "x", "kind": "rest", "password": "p", "config": map[string]any{"url": "ftp://" + plain}, "env": map[string]string{"RESTIC_REST_USERNAME": "a", "RESTIC_REST_PASSWORD": "b"}},
+		{"name": "x", "kind": "rest", "password": "p", "config": map[string]any{"url": "https://" + plain}},
+		{"name": "x", "kind": "rest", "password": "p", "config": map[string]any{"url": "https://" + plain, "ca": "not a certificate"}, "env": map[string]string{"RESTIC_REST_USERNAME": "a", "RESTIC_REST_PASSWORD": "b"}},
+	} {
+		f.call("POST", "/api/backup-repositories", bad, 400)
+	}
+	login := map[string]string{"RESTIC_REST_USERNAME": "restic", "RESTIC_REST_PASSWORD": "rest-login-secret"}
+	open := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "rest", "kind": "rest", "password": "repository-password",
+		"config": map[string]any{"url": "https://" + plain + "/storage-01", "ca": ca}, "env": login}, 200))
+	appendOnly := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "rest-append-only", "kind": "rest", "password": "repository-password",
+		"config": map[string]any{"url": "https://" + locked + "/storage-01", "ca": ca, "appendOnly": true}, "env": login}, 200))
+	var repos []struct {
+		Name, URL string
+		Config    map[string]any
+	}
+	json.Unmarshal(f.call("GET", "/api/backup-repositories", nil, 200), &repos)
+	if repos[0].URL != "rest:https://"+plain+"/storage-01/" || repos[1].Config["appendOnly"] != true {
+		t.Fatalf("repositories %+v", repos)
+	}
+	policy := f.policy("to-rest", []string{filepath.Join(src, "app")}, open, appendOnly)
+	for range 2 {
+		state, output := f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202))
+		if state != "succeeded" || strings.Contains(output, "rest-login-secret") {
+			t.Fatalf("%s:\n%s", state, output)
+		}
+	}
+	os.WriteFile(filepath.Join(f.dir, "ca.crt"), []byte(ca), 0600)
+	check := func(addr string) []string {
+		return []string{"RESTIC_REPOSITORY=rest:https://" + addr + "/storage-01/", "RESTIC_PASSWORD=repository-password", "RESTIC_CACERT=" + filepath.Join(f.dir, "ca.crt"),
+			"RESTIC_REST_USERNAME=restic", "RESTIC_REST_PASSWORD=rest-login-secret"}
+	}
+	for _, addr := range []string{plain, locked} {
+		if out, err := f.resticCmd(check(addr), "snapshots", "--json"); err != nil || strings.Count(out, `"short_id"`) != 2 {
+			t.Fatalf("%s: %v\n%s", addr, err, out)
+		}
+	}
+	// The append-only server refuses to delete a snapshot; the other does not.
+	if out, err := f.resticCmd(check(locked), "forget", "--keep-last", "1", "--prune"); err == nil {
+		t.Fatalf("the append-only server deleted snapshots:\n%s", out)
+	}
+	if out, err := f.resticCmd(check(plain), "forget", "--keep-last", "1"); err != nil {
+		t.Fatalf("forget: %v\n%s", err, out)
 	}
 }

@@ -57,9 +57,12 @@ Choose its **kind** and fill in its fields; WeManageIt builds the restic reposit
 | Directory on the server | An absolute directory on the policy's server | — |
 | S3-compatible storage | Service (Amazon S3, MinIO, Backblaze B2, Cloudflare R2 or another), endpoint (not needed for Amazon S3), bucket, prefix (a folder in the bucket, so several repositories can share it) and region (R2 uses `auto`) | Access key ID and secret access key |
 | SFTP server | Host, port (22), user, directory, the server's **host key**, and whether to sign in with a private key or a password | The private key (unencrypted, OpenSSH or PEM) or the password |
+| REST server | The address of a [rest-server](https://github.com/restic/rest-server) (or another server of restic's REST protocol) with the repository's path, its CA certificate when it has a private CA, and whether it is **append-only** | The server's user and password |
 | Other restic repository | A restic repository string: an absolute path, or `s3:`, `sftp:`, `rest:`, `rclone:`, `b2:`, `azure:`, `gs:` or `swift:` followed by its address. See [restic's documentation](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html). | Environment variables, as below |
 
 SFTP repositories use rclone's SFTP client, through restic's rclone backend, so they work with a password as well as a key and need no `ssh` program on the server. WeManageIt **verifies the server's host key**: enter it as `ssh-keyscan -t ed25519 host` prints it. A server that presents another key fails that repository. The key or password is written to a private file only while a run needs it, and the password is given to rclone obscured.
+
+An **append-only** REST server (\`rest-server --append-only\`) keeps snapshots from being deleted or changed, even by someone holding the repository's password, so a compromised server cannot destroy its backups. Backups work as usual; WeManageIt never forgets or prunes snapshots there, and the server refuses it anyway.
 
 For example, MinIO at `https://minio.example.org:9000`, bucket `backups` and prefix `storage-01` becomes `s3:https://minio.example.org:9000/backups/storage-01`, and Amazon S3's bucket `company-backups` becomes `s3:s3.amazonaws.com/company-backups`. The region is given to restic as `AWS_DEFAULT_REGION`.
 

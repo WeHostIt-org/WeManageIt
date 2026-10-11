@@ -312,6 +312,31 @@ try {
   );
   assert.deepEqual(nas.envKeys, ["SFTP_PASSWORD"]);
 
+  // An append-only REST server with its own login.
+  await page.getByRole("button", { name: "Add repository" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("rest-vault");
+  await dialog.getByLabel("Kind").selectOption({ label: "REST server" });
+  await dialog
+    .getByLabel("Address")
+    .fill("https://vault.example.org:8000/storage-01");
+  await dialog.getByLabel("Append-only server").check();
+  await dialog.getByLabel("User", { exact: true }).fill("restic");
+  await dialog.getByLabel("Password for the server").fill("vault-login");
+  await dialog.getByLabel("Password", { exact: true }).fill("vault-repository");
+  await dialog.getByRole("button", { name: "Save repository" }).click();
+  await expect(repositories).toContainText(
+    "rest:https://vault.example.org:8000/storage-01/",
+  );
+  const vault = (await request("/backup-repositories")).body.find(
+    (r) => r.name === "rest-vault",
+  );
+  assert.equal(vault.config.appendOnly, true);
+  assert.deepEqual(vault.envKeys, [
+    "RESTIC_REST_PASSWORD",
+    "RESTIC_REST_USERNAME",
+  ]);
+
   // A policy with paths, every volume and a database dump.
   await page.getByRole("tab", { name: "Server backups" }).click();
   await page.getByRole("button", { name: "New policy" }).click();
