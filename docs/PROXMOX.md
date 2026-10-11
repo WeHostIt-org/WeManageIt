@@ -32,6 +32,23 @@ In **Infrastructure → Proxmox**, **Add cluster**:
 
 When discovery fails, the cluster shows why: a refused token, a role missing on a path, an unreachable address, or a certificate that does not match the pinned fingerprint. The last inventory is kept.
 
+## Backups and restores
+
+**Backups** on the Proxmox page use Proxmox's own **vzdump**, to any storage that holds backups (directory, NFS, CIFS or Proxmox Backup Server):
+
+- **Back up now** a guest in one of vzdump's modes, and the run says how consistent the copy is, from the mode and vzdump's log:
+  - *snapshot* keeps the guest running. A virtual machine is **application-consistent** when the QEMU guest agent froze its file systems (the agent installed and enabled in the VM's options); otherwise it is crash-consistent, like a sudden power loss. A container's snapshot is crash-consistent.
+  - *suspend* pauses the guest briefly (crash-consistent);
+  - *stop* shuts it down for the backup and starts it again (**consistent**).
+  For databases, prefer stop mode, the guest agent with the database's own freeze hooks, or a [backup policy](BACKUP-POLICIES.md) that streams a database dump.
+- The list shows every backup on the cluster's backup storages, newest first, with its size, notes, Proxmox Backup Server's own verification when there is one, and WeManageIt's.
+- **Verify** restores a backup to a **temporary guest** (the next free ID, unique MAC addresses, not started) on the storage you choose, checks it has its configuration and disks, and removes it with its disks. The backup then shows when it was verified and by whom. A temporary guest that could not be removed is named in the output.
+- **Restore** creates a **new guest** (the next free ID) from a backup, or, with *Restore over the original guest*, replaces the original, which must be **stopped**; a running guest is never overwritten.
+
+Each backup, restore and verification is an execution with Proxmox's task log, and is listed under **Backup activity**. To schedule backups, use Proxmox's backup jobs (Datacenter → Backup); WeManageIt lists what they write.
+
+For backups, restores and verification, the token also needs **VM.Backup** and **Datastore.AllocateSpace** on the backup storage, **VM.Allocate** and **VM.Config.*** (for restores), **Datastore.AllocateSpace** on the storage restored to, and **VM.PowerMgmt** for stop mode and starting restored guests.
+
 ## Guest updates
 
 **Guest updates** on the Proxmox page update a virtual machine's or container's packages with a recovery point and checks around it.
@@ -63,12 +80,13 @@ The token needs more than PVEAuditor for updates: **VM.Snapshot** and **VM.Snaps
 - `POST /api/proxmox/{id}/discover`: discover now; `GET /api/proxmox/{id}/inventory`: the last inventory.
 - `GET|POST /api/proxmox/{id}/update-plans`: plans with their runs, or plan one (`vmid`, `method` guest-agent or agent with `environmentId`, `reboot`, `healthUrl`, `rollback`).
 - `POST /api/proxmox-update-plans/{id}/decision` (`approve`, `note`); `POST /api/proxmox-update-plans/{id}/run` (`digest`, `override`).
+- `GET /api/proxmox/{id}/backups`: backups on the cluster's backup storages and WeManageIt's backup, restore and verification records; `POST /api/proxmox/{id}/backups` (`vmid`, `storage`, `mode`), `POST /api/proxmox/{id}/backups/verify` (`volid`, `node`, `storage`) and `POST /api/proxmox/{id}/backups/restore` (`volid`, `node`, `storage`, `targetVmid`, `overwrite`, `start`).
 - `GET|PUT /api/proxmox-updates/settings`: `secondApprover`, windows, `requireWindow`, `healthSeconds`, `rebootMinutes`.
 
 All need an administrator.
 
 ## Verification
 
-Discovery is tested against a fake of the Proxmox VE API over TLS that checks the token header, with a pinned self-signed certificate, a guest the token may not read, local and shared storage, a wrong pin and a refused token. Guest updates are tested against the same fake extended with snapshots, tasks, guest-agent commands, restarts and rollbacks: validation of what each method can update, the second approver, digests and required windows, a run that restarts and passes its health checks, a run rolled back after its health address fails, and a failed upgrade rolled back. Runs through a WeManageIt agent in a guest are covered by planning checks and the package update tests, not end to end.
+Discovery is tested against a fake of the Proxmox VE API over TLS that checks the token header, with a pinned self-signed certificate, a guest the token may not read, local and shared storage, a wrong pin and a refused token. Backups are tested against the same fake: a vzdump backup whose log shows the guest agent froze the file systems, the listing of two storages' backups, a verification that restores to a temporary guest, checks its disks and removes it, a restore as a new guest, and refusing to overwrite a running guest. Guest updates are tested against the same fake extended with snapshots, tasks, guest-agent commands, restarts and rollbacks: validation of what each method can update, the second approver, digests and required windows, a run that restarts and passes its health checks, a run rolled back after its health address fails, and a failed upgrade rolled back. Runs through a WeManageIt agent in a guest are covered by planning checks and the package update tests, not end to end.
 
-Live acceptance against a real cluster is tracked as PROXMOX-LIVE: discovery, and guest updates through the guest agent (form-encoded command arrays, VM.GuestAgent permissions on Proxmox VE 9) and through an agent in an LXC container, snapshots on LVM-thin, ZFS and Ceph, rollbacks of running guests, and restarts.
+Live acceptance against a real cluster is tracked as PROXMOX-LIVE: discovery, and guest updates through the guest agent (form-encoded command arrays, VM.GuestAgent permissions on Proxmox VE 9) and through an agent in an LXC container, snapshots on LVM-thin, ZFS and Ceph, rollbacks of running guests, and restarts; vzdump to directory and Proxmox Backup Server storage in each mode, guest-agent freezing, verification and restores of virtual machines and containers.

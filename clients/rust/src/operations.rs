@@ -703,6 +703,51 @@ impl Client {
         self.call("GET", &crate::path("/api/proxmox/{id}/inventory", &[("id", id)]), query, None).await
     }
 
+    /// List Proxmox backups.
+    ///
+    /// Backups on the cluster's backup storages, newest first, with Proxmox Backup Server's verification and WeManageIt's last successful verification, and WeManageIt's 50 latest backup, restore and verification records. errors lists storages that could not be read.
+    ///
+    /// `GET /api/proxmox/{id}/backups` · requires administrator.
+    pub async fn list_proxmox_backups(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/backups", &[("id", id)]), query, None).await
+    }
+
+    /// Back up a Proxmox guest.
+    ///
+    /// vzdump of a discovered guest to a storage that holds backups. mode snapshot (default), suspend or stop. The record's consistency says whether the QEMU guest agent froze the file systems, the guest was stopped, or the copy is crash-consistent.
+    ///
+    /// `POST /api/proxmox/{id}/backups` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxBackupInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn back_up_proxmox_guest<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/backups", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Verify a Proxmox backup.
+    ///
+    /// Restores the backup to a temporary guest (next free ID, unique MACs, not started) on storage, checks its configuration and disks, then removes it with its disks.
+    ///
+    /// `POST /api/proxmox/{id}/backups/verify` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxVerifyInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn verify_proxmox_backup<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/backups/verify", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Restore a Proxmox backup.
+    ///
+    /// As a new guest (targetVmid, or 0 for the next free ID) on storage, or with overwrite over the original guest, which must be stopped. start starts it afterwards.
+    ///
+    /// `POST /api/proxmox/{id}/backups/restore` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxRestoreInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn restore_proxmox_backup<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/backups/restore", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List guest update plans.
     ///
     /// The cluster's 50 latest plans with their runs and recovery reports.

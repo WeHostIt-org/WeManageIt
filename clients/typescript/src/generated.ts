@@ -251,14 +251,18 @@ export type PromotionReview = { approve?: boolean; comment?: string; };
 export type Provider = { clientId: string; directory: { baseDN: string; bindDN: string; filter: string; idAttribute: string; provision: boolean; syncMinutes: number; userAttribute: string; }; enabled: boolean; hasCA: boolean; hasSecret: boolean; id: string; issuer: string; kind: string; lastSync: string; name: string; syncError: string; version: number; };
 export type ProviderInput = { bindPassword?: string; ca?: string; clearCA?: boolean; clientId?: string; clientSecret?: string; directory?: { baseDN?: string; bindDN?: string; filter?: string; idAttribute?: string; provision?: boolean; syncMinutes?: number; userAttribute?: string; }; enabled?: boolean; hasCA?: boolean; hasSecret?: boolean; id?: string; issuer?: string; kind?: string; lastSync?: string; name?: string; syncError?: string; version?: number; };
 export type ProxmoxApproval = { approval: string; };
+export type ProxmoxBackupInput = { mode?: string; storage: string; vmid: number; };
+export type ProxmoxBackups = { archives: ({ createdAt: string; format: string; node: string; notes: string; protected: boolean; size: number; storage: string; verification: string; verifiedAt: string | null; verifiedBy: string; vmid: number; volid: string; })[] | null; errors: string[] | null; records: ({ consistency: string; createdAt: string; evidence: string; finishedAt: string | null; id: string; jobId: string; kind: string; mode: string; node: string; requestedBy: string; status: string; storage: string; targetVmid: number; type: string; vmid: number; volid: string; })[] | null; };
 export type ProxmoxInput = { fingerprint?: string; name: string; tokenId: string; tokenSecret?: string; url: string; version?: number; };
 export type ProxmoxIntegration = { discoveredAt: string | null; error: string; fingerprint: string; guests: number; id: string; name: string; nodes: number; tokenId: string; url: string; version: number; };
 export type ProxmoxInventory = { discoveredAt: string; guests: ({ configOk: boolean; cpu: number; disk: number; maxCpu: number; maxDisk: number; maxMem: number; mem: number; name: string; node: string; status: string; tags: string[] | null; template: boolean; type: string; uptime: number; vmid: number; volumes: ({ key: string; size: string; storage: string; volume: string; })[] | null; })[] | null; nodes: ({ cpu: number; maxCpu: number; maxMem: number; mem: number; name: string; status: string; uptime: number; })[] | null; storage: ({ content: string; guests: number[] | null; name: string; node: string; shared: boolean; status: string; total: number; type: string; used: number; })[] | null; };
+export type ProxmoxRestoreInput = { node: string; overwrite?: boolean; start?: boolean; storage: string; targetVmid?: number; volid: string; };
 export type ProxmoxUpdateDecision = { approve: boolean; note?: string; };
 export type ProxmoxUpdatePlan = { approval: string; approvedAt: string | null; approvedBy: string; commands: string[] | null; createdAt: string; createdBy: string; digest: string; environmentId: string; family: string; guest: string; healthUrl: string; id: string; integrationId: string; method: string; node: string; note: string; reboot: string; rollback: boolean; runs: ({ createdAt: string; finishedAt: string | null; id: string; jobId: string; override: string; planId: string; report: { approval: string; gate: string; health: string[] | null; healthy: boolean; message: string; output: string; rebooted: boolean; recovered: boolean; rolledBack: boolean; seconds: number; snapshot: string; upgraded: boolean; }; requestedBy: string; startedAt: string | null; status: string; })[] | null; type: string; vmid: number; };
 export type ProxmoxUpdatePlanInput = { environmentId?: string; healthUrl?: string; method: string; reboot?: string; rollback?: boolean | null; vmid: number; };
 export type ProxmoxUpdateRunInput = { digest: string; override?: string; };
 export type ProxmoxUpdateSettings = { healthSeconds: number; nextWindow?: string | null; open?: boolean; rebootMinutes: number; requireWindow?: boolean; secondApprover?: boolean; version: number; windows?: ({ days?: number[] | null; end?: string; name?: string; start?: string; timezone?: string; })[] | null; };
+export type ProxmoxVerifyInput = { node: string; storage: string; volid: string; };
 export type RecoveryCodes = { recoveryCodes: string[]; };
 export type Registration = { message: string; pending: boolean; };
 export type RegistryMessage = { message: string; };
@@ -784,6 +788,30 @@ export interface Operations {
    * `GET /api/proxmox/{id}/inventory` · requires administrator.
    */
   readProxmoxClusterSInventory(id: string, query?: Query): Promise<ProxmoxInventory>;
+  /**
+   * List Proxmox backups.
+   * Backups on the cluster's backup storages, newest first, with Proxmox Backup Server's verification and WeManageIt's last successful verification, and WeManageIt's 50 latest backup, restore and verification records. errors lists storages that could not be read.
+   * `GET /api/proxmox/{id}/backups` · requires administrator.
+   */
+  listProxmoxBackups(id: string, query?: Query): Promise<ProxmoxBackups>;
+  /**
+   * Back up a Proxmox guest.
+   * vzdump of a discovered guest to a storage that holds backups. mode snapshot (default), suspend or stop. The record's consistency says whether the QEMU guest agent froze the file systems, the guest was stopped, or the copy is crash-consistent.
+   * `POST /api/proxmox/{id}/backups` · requires administrator.
+   */
+  backUpProxmoxGuest(id: string, body: ProxmoxBackupInput): Promise<Job>;
+  /**
+   * Verify a Proxmox backup.
+   * Restores the backup to a temporary guest (next free ID, unique MACs, not started) on storage, checks its configuration and disks, then removes it with its disks.
+   * `POST /api/proxmox/{id}/backups/verify` · requires administrator.
+   */
+  verifyProxmoxBackup(id: string, body: ProxmoxVerifyInput): Promise<Job>;
+  /**
+   * Restore a Proxmox backup.
+   * As a new guest (targetVmid, or 0 for the next free ID) on storage, or with overwrite over the original guest, which must be stopped. start starts it afterwards.
+   * `POST /api/proxmox/{id}/backups/restore` · requires administrator.
+   */
+  restoreProxmoxBackup(id: string, body: ProxmoxRestoreInput): Promise<Job>;
   /**
    * List guest update plans.
    * The cluster's 50 latest plans with their runs and recovery reports.
@@ -2943,6 +2971,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   attachVolumeToContainer: ["POST","/api/environments/{id}/volumes/{volume}/attach",["id","volume"],true],
   backUpDatabaseNow: ["POST","/api/backups",[],false],
   backUpNow: ["POST","/api/backup-policies/{id}/run",["id"],false],
+  backUpProxmoxGuest: ["POST","/api/proxmox/{id}/backups",["id"],true],
   browseBackupSnapshot: ["GET","/api/backup-snapshots/{id}/browse",["id"],false],
   browseHostDirectory: ["GET","/api/environments/{id}/host/files",["id"],false],
   cancelExecution: ["POST","/api/jobs/{id}/cancel",["id"],false],
@@ -3106,6 +3135,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listProcedureTargets: ["GET","/api/procedures/targets",[],false],
   listProcedures: ["GET","/api/procedures",[],false],
   listPromotions: ["GET","/api/promotions",[],false],
+  listProxmoxBackups: ["GET","/api/proxmox/{id}/backups",["id"],false],
   listProxmoxClusters: ["GET","/api/proxmox",[],false],
   listRegistryRepositories: ["GET","/api/registries/{id}/repositories",["id"],false],
   listRemediationPlans: ["GET","/api/vulnerabilities/plans",[],false],
@@ -3260,6 +3290,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   restartFlowRunFromStep: ["POST","/api/flow-runs/{job}/restart",["job"],true],
   restoreDeletedItem: ["POST","/api/workspaces/{id}/trash/{entry}/restore",["id","entry"],false],
   restoreFromBackupRepository: ["POST","/api/backup-repositories/{id}/restore",["id"],true],
+  restoreProxmoxBackup: ["POST","/api/proxmox/{id}/backups/restore",["id"],true],
   revealRepositorySPassword: ["POST","/api/backup-repositories/{id}/keys/reveal",["id"],true],
   reviewAIDraft: ["PUT","/api/vulnerabilities/drafts/{id}/review",["id"],true],
   reviewPackageUpdatePlan: ["POST","/api/environments/{id}/host/update-plans",["id"],true],
@@ -3359,6 +3390,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateWorkerGroup: ["PUT","/api/worker-groups/{name}",["name"],true],
   updateWorkspace: ["PUT","/api/workspaces/{id}",["id"],true],
   uploadCodebase: ["POST","/api/action-codebases",[],true],
+  verifyProxmoxBackup: ["POST","/api/proxmox/{id}/backups/verify",["id"],true],
   vulnerabilityOverview: ["GET","/api/vulnerabilities",[],false],
   wakeAsynchronousServer: ["POST","/api/agents/{id}/wake",["id"],false],
 };

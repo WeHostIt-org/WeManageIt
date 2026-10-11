@@ -153,7 +153,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.proxmox.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+updateSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Vault: vault}, tx.Commit(ctx)
@@ -172,8 +172,15 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/proxmox-update-plans/{id}/run", m.runPlan)
 	mux.HandleFunc("GET /api/proxmox-updates/settings", m.getUpdateSettings)
 	mux.HandleFunc("PUT /api/proxmox-updates/settings", m.saveUpdateSettings)
+	mux.HandleFunc("GET /api/proxmox/{id}/backups", m.archives)
+	mux.HandleFunc("POST /api/proxmox/{id}/backups", m.backupGuest)
+	mux.HandleFunc("POST /api/proxmox/{id}/backups/restore", m.restoreArchive)
+	mux.HandleFunc("POST /api/proxmox/{id}/backups/verify", m.verifyArchive)
 	if m.Jobs != nil {
 		m.Jobs.Handle("proxmox.update", m.runUpdate)
+		for _, kind := range []string{"proxmox.backup", "proxmox.restore", "proxmox.verify"} {
+			m.Jobs.Handle(kind, m.runBackupOp)
+		}
 	}
 }
 

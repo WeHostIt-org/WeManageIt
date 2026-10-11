@@ -1818,6 +1818,17 @@ try {
     ],
     storage: [
       {
+        name: "pbs",
+        node: "pve1",
+        type: "pbs",
+        content: "backup",
+        status: "available",
+        shared: true,
+        used: 0,
+        total: 0,
+        guests: [],
+      },
+      {
         name: "local-lvm",
         node: "pve1",
         type: "lvmthin",
@@ -1856,6 +1867,61 @@ try {
     if (p.endsWith("/discover")) return json(route, pveInventory);
     return route.fallback();
   });
+  // Guest backups: vzdump, verification and restores.
+  const pveArchives = [
+    {
+      volid: "pbs:backup/vm/100/2026-10-11T02:00:00Z",
+      storage: "pbs",
+      node: "pve1",
+      vmid: 100,
+      format: "pbs-vm",
+      size: 3 * 1024 ** 3,
+      createdAt: new Date().toISOString(),
+      notes: "web by WeManageIt",
+      protected: false,
+      verification: "",
+      verifiedAt: null,
+      verifiedBy: "",
+    },
+  ];
+  const pveRecords = [];
+  let backupBody, verifyBody, pveRestoreBody;
+  await page.route(
+    /\/api\/proxmox\/pve-1\/backups(\/(verify|restore))?$/,
+    (route) => {
+      const req = route.request();
+      const p = new URL(req.url()).pathname;
+      if (req.method() === "GET")
+        return json(route, {
+          archives: pveArchives,
+          records: pveRecords,
+          errors: [],
+        });
+      if (p.endsWith("/verify")) {
+        verifyBody = req.postDataJSON();
+        pveArchives[0].verifiedAt = new Date().toISOString();
+        pveArchives[0].verifiedBy = "admin";
+      } else if (p.endsWith("/restore")) pveRestoreBody = req.postDataJSON();
+      else {
+        backupBody = req.postDataJSON();
+        pveRecords.unshift({
+          id: "pb-1",
+          kind: "backup",
+          vmid: 100,
+          volid: pveArchives[0].volid,
+          targetVmid: 0,
+          status: "succeeded",
+          consistency:
+            "application-consistent: the QEMU guest agent froze the file systems",
+          jobId: "",
+          requestedBy: "admin",
+          createdAt: new Date().toISOString(),
+        });
+      }
+      return json(route, { id: "", state: "queued" }, 202);
+    },
+  );
+
   // Guest updates: planned, approved, run with a recovery report.
   const guestPlans = [];
   let guestPlanBody, guestDecision, guestRunBody;
@@ -1965,6 +2031,30 @@ try {
   await expect(
     page.getByRole("table", { name: "Proxmox nodes" }),
   ).toContainText("12% of 16");
+  const guestBackups = page.getByRole("region", { name: "Guest backups" });
+  await guestBackups.getByLabel("Mode").selectOption("stop");
+  await guestBackups.getByRole("button", { name: "Back up now" }).click();
+  assert.deepEqual(backupBody, { vmid: 100, storage: "pbs", mode: "stop" });
+  const pveBackups = guestBackups.getByRole("table", {
+    name: "Proxmox backups",
+  });
+  await expect(pveBackups).toContainText("not verified");
+  await pveBackups.getByRole("button", { name: "Verify" }).click();
+  assert.deepEqual(verifyBody, {
+    volid: pveArchives[0].volid,
+    node: "pve1",
+    storage: "local-lvm",
+  });
+  await pveBackups.getByRole("button", { name: "Restore" }).click();
+  assert.deepEqual(pveRestoreBody, {
+    volid: pveArchives[0].volid,
+    node: "pve1",
+    storage: "local-lvm",
+    overwrite: false,
+  });
+  await expect(
+    guestBackups.getByRole("list", { name: "Backup activity" }),
+  ).toContainText("application-consistent");
   const guestUpdates = page.getByRole("region", { name: "Guest updates" });
   await guestUpdates
     .getByLabel("Health address")
@@ -2173,7 +2263,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery and guest updates with approval and recovery reports, floating image tags, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

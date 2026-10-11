@@ -10,6 +10,7 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import { GuestUpdates } from "./GuestUpdates";
+import { GuestBackups } from "./GuestBackups";
 
 type Integration = {
   id: string;
@@ -288,6 +289,11 @@ export default function Proxmox() {
             </div>
           </section>
           <GuestUpdates cluster={selected} guests={inventory.guests} />
+          <GuestBackups
+            cluster={selected}
+            guests={inventory.guests}
+            storage={inventory.storage}
+          />
           <section aria-label="Storage">
             <h3>Storage</h3>
             <div className="table-wrap">

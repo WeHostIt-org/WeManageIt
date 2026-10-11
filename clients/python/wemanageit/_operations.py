@@ -672,6 +672,48 @@ class Operations:
         """
         return self.call("GET", self._path("/api/proxmox/{id}/inventory", {"id": id}), query, None)
 
+    def list_proxmox_backups(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Proxmox backups.
+
+        Backups on the cluster's backup storages, newest first, with Proxmox Backup Server's verification and WeManageIt's last successful verification, and WeManageIt's 50 latest backup, restore and verification records. errors lists storages that could not be read.
+
+        ``GET /api/proxmox/{id}/backups`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/backups", {"id": id}), query, None)
+
+    def back_up_proxmox_guest(self, id: str, body: Any) -> Any:
+        """Back up a Proxmox guest.
+
+        vzdump of a discovered guest to a storage that holds backups. mode snapshot (default), suspend or stop. The record's consistency says whether the QEMU guest agent froze the file systems, the guest was stopped, or the copy is crash-consistent.
+
+        ``POST /api/proxmox/{id}/backups`` · requires administrator.
+        Body schema: ``ProxmoxBackupInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/backups", {"id": id}), None, body)
+
+    def verify_proxmox_backup(self, id: str, body: Any) -> Any:
+        """Verify a Proxmox backup.
+
+        Restores the backup to a temporary guest (next free ID, unique MACs, not started) on storage, checks its configuration and disks, then removes it with its disks.
+
+        ``POST /api/proxmox/{id}/backups/verify`` · requires administrator.
+        Body schema: ``ProxmoxVerifyInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/backups/verify", {"id": id}), None, body)
+
+    def restore_proxmox_backup(self, id: str, body: Any) -> Any:
+        """Restore a Proxmox backup.
+
+        As a new guest (targetVmid, or 0 for the next free ID) on storage, or with overwrite over the original guest, which must be stopped. start starts it afterwards.
+
+        ``POST /api/proxmox/{id}/backups/restore`` · requires administrator.
+        Body schema: ``ProxmoxRestoreInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/backups/restore", {"id": id}), None, body)
+
     def list_guest_update_plans(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List guest update plans.
 
