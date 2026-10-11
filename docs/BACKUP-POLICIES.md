@@ -26,6 +26,7 @@ Policies run on Linux servers with the WeManageIt agent. Backups are off until t
 | `-backup-commands` | Also hooks and command sources. They run commands on the server as the agent's user |
 | `-restic PATH` | Use this restic executable (default: `restic` on PATH, version 0.17 or later) |
 | `-rclone PATH` | Use this rclone executable for SFTP and rclone repositories (default: `rclone` on PATH) |
+| `-backup-mount HOST=AGENT[:ro]` | A host directory backups may reach, and where the agent sees it (repeatable; see below) |
 
 The agent image includes restic and rclone. When the agent runs in a container, it reads paths as the container sees them. Mount what policies back up **at the same paths**, so the snapshots carry the host's paths:
 
@@ -41,6 +42,33 @@ The agent image includes restic and rclone. When the agent runs in a container, 
       - /srv:/srv:ro                                        # files
       - /srv/backups:/srv/backups                           # a local repository
 ```
+
+### Backup mounts
+
+Mounting at the same paths is not always possible: a Windows drive, a NAS share mounted elsewhere, or a host directory you would rather not expose under its own name. Give the agent **backup mounts** instead, one `-backup-mount` per host directory, as *host directory*=*where the agent sees it*:
+
+```yaml
+    command:
+      - -backups
+      - -backup-mount=/srv=/host/srv:ro
+      - -backup-mount=/srv/backups=/host/backups
+      - -backup-mount=/var/lib/docker/volumes=/host/volumes:ro
+      - -backup-mount=C:\=/host/c:ro          # a Windows drive, as Docker Desktop or WSL mounts it
+    volumes:
+      - /srv:/host/srv:ro
+      - /srv/backups:/host/backups
+      - /var/lib/docker/volumes:/host/volumes:ro
+      - /mnt/c:/host/c:ro
+```
+
+With backup mounts:
+
+- policies, and local repositories, name **host** paths (`/srv/app`, `C:\Users\Kim\Documents`); the agent translates them through the most specific mount. Windows paths match without regard to case, with either slash.
+- only what is under a mount is reached. Any other path is skipped, with the reason, and a local repository elsewhere fails.
+- Docker volumes are found through a mount that covers their data directory.
+- `:ro` marks a mount the agent never writes to. Before a backup writes to a local repository, the agent refuses a read-only mount, a read-only file system, a directory it may not write to, or a mount that is missing in the container (*not available to the agent*). restic never starts for that repository, and the other repositories still run.
+
+The source check shows each host path with where the agent reads it. Snapshots record the agent's paths.
 
 For a systemd install, use [deploy/wemanageit-agent-backups.conf](../deploy/wemanageit-agent-backups.conf) and install restic from your distribution or [its releases](https://github.com/restic/restic/releases).
 
@@ -151,6 +179,7 @@ A policy names:
 **Check sources** in the editor asks the server what it can back up now: each path, volume and command, protected or skipped, with the reason. For example:
 
 - a path that does not exist, or is not mounted into the agent's container
+- with backup mounts, a path under none of them
 - a volume whose data is not visible to the agent
 - a command that is not installed, or needs `-backup-commands`
 

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -33,7 +32,13 @@ func absolute(p string) bool {
 	if strings.HasPrefix(p, "/") {
 		return path.Clean(p) == p
 	}
-	return filepath.IsAbs(p) && filepath.Clean(p) == p
+	// A Windows drive path, such as C:\data, whatever Core runs on; the
+	// agent reaches it through its backup mounts.
+	if len(p) >= 3 && p[0]|0x20 >= 'a' && p[0]|0x20 <= 'z' && p[1] == ':' && (p[2] == '\\' || p[2] == '/') {
+		s := strings.ReplaceAll(p, `\`, "/")
+		return len(s) == 3 || path.Clean(s) == s
+	}
+	return false
 }
 
 // validateSources checks and normalizes sources and exclusions.

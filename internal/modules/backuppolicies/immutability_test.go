@@ -36,3 +36,14 @@ func TestImmutability(t *testing.T) {
 		}
 	}
 }
+
+func TestAbsolute(t *testing.T) {
+	for p, want := range map[string]bool{
+		"/srv/app": true, `C:\Users\Kim`: true, "d:/Data": true, `C:\`: true,
+		"srv": false, "/srv/../etc": false, `C:\Users\..\Windows`: false, "C:": false, "1:/x": false,
+	} {
+		if absolute(p) != want {
+			t.Errorf("%s: %v", p, !want)
+		}
+	}
+}

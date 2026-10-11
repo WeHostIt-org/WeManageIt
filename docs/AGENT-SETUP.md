@@ -102,7 +102,7 @@ Remediation runs upgrade a server's packages only when the agent also runs with 
 
 ## Backups
 
-Backup policies are off unless the agent runs with `-backups`, and their hooks and command sources also need `-backup-commands`, because they run commands on the server. The agent image includes restic and rclone; other installs need restic 0.17 or later on PATH (or `-restic`), and rclone (or `-rclone`) for SFTP and rclone repositories. In a container, mount what policies back up at the same paths, including `/var/lib/docker/volumes` for volumes. With systemd, install [deploy/wemanageit-agent-backups.conf](../deploy/wemanageit-agent-backups.conf) as a drop-in. See [BACKUP-POLICIES.md](BACKUP-POLICIES.md).
+Backup policies are off unless the agent runs with `-backups`, and their hooks and command sources also need `-backup-commands`, because they run commands on the server. The agent image includes restic and rclone; other installs need restic 0.17 or later on PATH (or `-restic`), and rclone (or `-rclone`) for SFTP and rclone repositories. In a container, mount what policies back up at the same paths, including `/var/lib/docker/volumes` for volumes, or give the agent `-backup-mount host=agent[:ro]` mounts, which also cover Windows drives, and policies then name host paths. With systemd, install [deploy/wemanageit-agent-backups.conf](../deploy/wemanageit-agent-backups.conf) as a drop-in. See [BACKUP-POLICIES.md](BACKUP-POLICIES.md).
 
 ## Asynchronous agents and Kubernetes
 

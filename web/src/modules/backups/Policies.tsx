@@ -330,7 +330,10 @@ function Editor({
               </Field>
             </div>
             {s.kind === "path" && (
-              <Field label="Paths" hint="Absolute paths, one per line.">
+              <Field
+                label="Paths"
+                hint="Absolute paths on the server, one per line. With backup mounts on the agent, host paths such as C:/Data too."
+              >
                 <textarea
                   className="mono"
                   rows={3}

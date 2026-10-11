@@ -32,6 +32,11 @@ func main() {
 	flag.BoolVar(&config.Backups, "backups", false, "Allow restic backups of paths and Docker volumes this agent can read, to repositories set in Core")
 	flag.BoolVar(&config.BackupCommands, "backup-commands", false, "Also allow backup hooks and command sources (such as database dumps), which run as this agent's user")
 	flag.StringVar(&config.Restic, "restic", "restic", "restic executable for backups")
+	flag.Func("backup-mount", "A host directory backups may reach, as host=agent (add :ro to never write there), such as /srv=/host/srv or C:\\=/host/c; repeatable. When set, policies name host paths and nothing outside these is reached", func(s string) error {
+		m, err := agent.ParseBackupMount(s)
+		config.BackupMounts = append(config.BackupMounts, m)
+		return err
+	})
 	flag.StringVar(&config.Rclone, "rclone", "", "rclone executable for rclone and SFTP repositories (default: rclone on PATH)")
 	flag.BoolVar(&config.OSUpdates, "os-updates", false, "Allow upgrading the host's packages from reviewed remediation plans (needs -host-root; runs apt, apk, dnf or zypper, through chroot when the host root is not /)")
 	showVersion := flag.Bool("version", false, "Print the version and exit")

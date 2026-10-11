@@ -55,6 +55,11 @@ type Config struct {
 	// Restic is the restic executable, found on PATH by default.
 	Backups, BackupCommands bool
 	Restic                  string
+	// BackupMounts are the host directories backups may reach and where
+	// the agent sees them; when set, policy paths, volume data and local
+	// repositories are host paths translated through them, and nothing
+	// outside them is reached.
+	BackupMounts []BackupMount
 	// Rclone is the rclone executable for rclone and SFTP repositories,
 	// found on PATH by default.
 	Rclone string

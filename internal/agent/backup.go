@@ -123,7 +123,14 @@ func (c *Client) resolveBackup(ctx context.Context, spec agentprotocol.Backup) (
 		case all[i].Mountpoint == "":
 			item.Reason = fmt.Sprintf("Docker reports no data directory for this volume (driver %s)", all[i].Driver)
 		default:
+			// Docker reports the host's directory; a backup mount covering
+			// it says where the agent sees it.
 			item.Path = all[i].Mountpoint
+			if len(c.config.BackupMounts) > 0 {
+				if seen, _, err := c.translate(item.Path); err == nil {
+					item.Path = seen
+				}
+			}
 			item.Reason = readable(item.Path)
 			if errors.Is(statErr(item.Path), fs.ErrNotExist) {
 				item.Reason = "Its data at " + item.Path + " is not visible to the agent. When the agent runs in a container, mount /var/lib/docker/volumes into it at the same path"
@@ -141,14 +148,16 @@ func (c *Client) resolveBackup(ctx context.Context, spec agentprotocol.Backup) (
 			u := backupUnit{source: s, target: strings.Join(s.Paths, ", ")}
 			for _, p := range s.Paths {
 				item := agentprotocol.BackupItem{Source: s.Name, Kind: "path", Target: p, Path: p}
-				if !filepath.IsAbs(p) && !strings.HasPrefix(p, "/") {
+				if !filepath.IsAbs(p) && !hostAbsolute(p) {
 					item.Reason = "Use an absolute path"
+				} else if seen, _, err := c.translate(p); err != nil {
+					item.Reason = err.Error()
 				} else {
-					item.Reason = readable(p)
+					item.Path, item.Reason = seen, readable(seen)
 				}
 				item.Protected = item.Reason == ""
 				if item.Protected {
-					u.paths = append(u.paths, p)
+					u.paths = append(u.paths, item.Path)
 				}
 				items = append(items, item)
 			}
@@ -396,6 +405,13 @@ func (c *Client) backupAll(ctx context.Context, restic string, spec agentprotoco
 		defer cleanup()
 		fmt.Fprintf(out, "Opening repository %s.\n", d.Name)
 		initialized := false
+		// A local repository is written to: refuse read-only and missing
+		// directories before restic tries.
+		if p, m, local, _ := c.localRepository(d); err == nil && local {
+			if reason := writable(d.Repository, p, m); reason != "" {
+				err = errors.New(reason)
+			}
+		}
 		if err == nil {
 			initialized, err = ensureRepository(ctx, restic, env)
 		}
@@ -604,7 +620,11 @@ func (c *Client) resticEnv(d agentprotocol.BackupDestination) (env []string, cle
 			}
 		}
 	}
-	env = append(env, "RESTIC_REPOSITORY="+d.Repository, "RESTIC_PASSWORD="+d.Password,
+	repository, _, _, err := c.localRepository(d)
+	if err != nil {
+		return nil, cleanup, err
+	}
+	env = append(env, "RESTIC_REPOSITORY="+repository, "RESTIC_PASSWORD="+d.Password,
 		"RESTIC_CACHE_DIR="+filepath.Join(filepath.Dir(c.config.StateFile), "restic-cache"), "RESTIC_PROGRESS_FPS=0.1")
 	paths := map[string]string{}
 	if len(d.Files) > 0 {
