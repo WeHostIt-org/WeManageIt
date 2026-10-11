@@ -2,7 +2,8 @@
 # WeManageIt agent. One image for Docker hosts (mount the Docker socket) and
 # Kubernetes clusters (deploy/kubernetes-agent.yaml, with -kubernetes). It
 # includes the docker CLI with Compose and Buildx for stacks and builds,
-# restic for backup policies, and a shell for checkout scripts. See
+# restic and rclone (for rclone and SFTP repositories) for backup policies,
+# and a shell for checkout scripts. See
 # docs/AGENT-SETUP.md.
 ARG ALPINE_VERSION=3.24
 ARG DOCKER_CLI_VERSION=28
@@ -21,7 +22,7 @@ FROM docker:${DOCKER_CLI_VERSION}-cli AS docker
 
 FROM alpine:${ALPINE_VERSION}
 ARG VERSION=dev
-RUN apk add --no-cache ca-certificates restic tini tzdata
+RUN apk add --no-cache ca-certificates rclone restic tini tzdata
 COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx

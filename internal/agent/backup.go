@@ -243,6 +243,9 @@ func (c *Client) runBackup(ctx context.Context, spec agentprotocol.Backup, units
 		for _, v := range d.Env {
 			secrets = append(secrets, v)
 		}
+		for _, v := range d.Files {
+			secrets = append(secrets, v)
+		}
 	}
 	out := newRedactor(raw, secrets)
 	result := agentprotocol.BackupResult{Items: items, Destinations: []agentprotocol.BackupDestinationResult{}, Hooks: []agentprotocol.BackupHookResult{}}
@@ -359,9 +362,13 @@ func (c *Client) backupAll(ctx context.Context, restic string, spec agentprotoco
 	ready := []readyDestination{}
 	for i, d := range spec.Destinations {
 		r := agentprotocol.BackupDestinationResult{ID: d.ID, Name: d.Name, Snapshots: []agentprotocol.BackupSnapshot{}}
-		env := c.resticEnv(d)
+		env, cleanup, err := c.resticEnv(d)
+		defer cleanup()
 		fmt.Fprintf(out, "Opening repository %s.\n", d.Name)
-		initialized, err := ensureRepository(ctx, restic, env)
+		initialized := false
+		if err == nil {
+			initialized, err = ensureRepository(ctx, restic, env)
+		}
 		if err != nil {
 			r.Status, r.Error = "failed", err.Error()
 			fmt.Fprintf(out, "  %s: %v\n", d.Name, err)
@@ -552,19 +559,61 @@ func baseEnv() []string {
 }
 
 // resticEnv carries the repository, its password and backend credentials;
-// only restic receives it.
-func (c *Client) resticEnv(d agentprotocol.BackupDestination) []string {
-	env := append(baseEnv(), "RESTIC_REPOSITORY="+d.Repository, "RESTIC_PASSWORD="+d.Password,
+// only restic receives it. A destination's files are written to a private
+// directory, which cleanup removes.
+func (c *Client) resticEnv(d agentprotocol.BackupDestination) (env []string, cleanup func(), err error) {
+	cleanup = func() {}
+	env = baseEnv()
+	if c.config.Rclone != "" {
+		// restic starts rclone from PATH.
+		if p, err := exec.LookPath(c.config.Rclone); err == nil {
+			for i, kv := range env {
+				if strings.HasPrefix(kv, "PATH=") {
+					env[i] = "PATH=" + filepath.Dir(p) + string(os.PathListSeparator) + strings.TrimPrefix(kv, "PATH=")
+				}
+			}
+		}
+	}
+	env = append(env, "RESTIC_REPOSITORY="+d.Repository, "RESTIC_PASSWORD="+d.Password,
 		"RESTIC_CACHE_DIR="+filepath.Join(filepath.Dir(c.config.StateFile), "restic-cache"), "RESTIC_PROGRESS_FPS=0.1")
+	paths := map[string]string{}
+	if len(d.Files) > 0 {
+		dir, err := os.MkdirTemp(filepath.Dir(c.config.StateFile), "repository-")
+		if err != nil {
+			return nil, cleanup, fmt.Errorf("Could not write the repository's credentials: %w", err)
+		}
+		cleanup = func() { os.RemoveAll(dir) }
+		for name, content := range d.Files {
+			if name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
+				cleanup()
+				return nil, func() {}, errors.New("Invalid repository file name")
+			}
+			p := filepath.Join(dir, name)
+			if err := os.WriteFile(p, []byte(content), 0600); err != nil {
+				cleanup()
+				return nil, func() {}, fmt.Errorf("Could not write the repository's credentials: %w", err)
+			}
+			paths[name] = p
+		}
+	}
 	keys := make([]string, 0, len(d.Env))
 	for k := range d.Env {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		env = append(env, k+"="+d.Env[k])
+		v := d.Env[k]
+		if name, ok := strings.CutPrefix(v, "${file:"); ok && strings.HasSuffix(name, "}") {
+			p, found := paths[strings.TrimSuffix(name, "}")]
+			if !found {
+				cleanup()
+				return nil, func() {}, fmt.Errorf("The repository's %s file is missing", strings.TrimSuffix(name, "}"))
+			}
+			v = p
+		}
+		env = append(env, k+"="+v)
 	}
-	return env
+	return env, cleanup, nil
 }
 
 // commandEnv is for hooks and command sources: the policy's variables and

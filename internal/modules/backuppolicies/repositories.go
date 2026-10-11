@@ -153,6 +153,10 @@ func (m *Module) saveRepository(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	if err := checkPrivateKey(in.Env["SFTP_PRIVATE_KEY"]); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	id := r.PathValue("id")
 	version := 1
 	if id == "" {

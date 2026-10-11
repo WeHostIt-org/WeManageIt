@@ -55,6 +55,9 @@ type Config struct {
 	// Restic is the restic executable, found on PATH by default.
 	Backups, BackupCommands bool
 	Restic                  string
+	// Rclone is the rclone executable for rclone and SFTP repositories,
+	// found on PATH by default.
+	Rclone string
 	// OSUpdates allows upgrading the host's packages from remediation
 	// plans; it needs HostRoot.
 	OSUpdates bool

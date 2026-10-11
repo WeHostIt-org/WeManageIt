@@ -51,10 +51,13 @@ type BackupHook struct {
 }
 
 // BackupDestination is a restic repository. Password and Env (backend
-// credentials) are given to restic only.
+// credentials) are given to restic only. Files (such as an SSH key or
+// known_hosts) are written privately for each run and removed after it;
+// an Env value of ${file:name} becomes the path of the file name.
 type BackupDestination struct {
 	ID, Name, Repository, Password string
 	Env                            map[string]string
+	Files                          map[string]string `json:",omitempty"`
 }
 
 // BackupItem is a resolved source: a path, a volume or a command, with

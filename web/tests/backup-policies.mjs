@@ -286,6 +286,32 @@ try {
   );
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
+  // An SFTP server with its host key, signing in with a password.
+  await page.getByRole("button", { name: "Add repository" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("sftp-nas");
+  await dialog.getByLabel("Kind").selectOption({ label: "SFTP server" });
+  await dialog.getByLabel("Host", { exact: true }).fill("nas.example.org");
+  await dialog.getByLabel("User").fill("backup");
+  await dialog.getByLabel("Directory").fill("/backups/storage-01");
+  await expect(dialog.getByLabel("Private key")).toBeVisible();
+  await dialog.getByLabel("Sign in with").selectOption({ label: "A password" });
+  await dialog
+    .getByLabel("Host key")
+    .fill(
+      "nas.example.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl",
+    );
+  await dialog.getByLabel("Password for the server").fill("nas-login");
+  await dialog.getByLabel("Password", { exact: true }).fill("nas-repository");
+  await dialog.getByRole("button", { name: "Save repository" }).click();
+  await expect(repositories).toContainText(
+    "rclone:wmisftp:/backups/storage-01",
+  );
+  const nas = (await request("/backup-repositories")).body.find(
+    (r) => r.name === "sftp-nas",
+  );
+  assert.deepEqual(nas.envKeys, ["SFTP_PASSWORD"]);
+
   // A policy with paths, every volume and a database dump.
   await page.getByRole("tab", { name: "Server backups" }).click();
   await page.getByRole("button", { name: "New policy" }).click();

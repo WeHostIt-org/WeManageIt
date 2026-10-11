@@ -25,11 +25,13 @@ type KindField = {
   placeholder?: string;
   required?: boolean;
   options?: [string, string][];
+  multiline?: boolean;
 };
 type Kind = {
   label: string;
   fields: KindField[];
-  credentials: [string, string][];
+  // credentials are [variable, label, multiline], depending on the fields.
+  credentials: (config: Record<string, string>) => [string, string, boolean?][];
 };
 export const repositoryKinds: Record<string, Kind> = {
   local: {
@@ -43,7 +45,7 @@ export const repositoryKinds: Record<string, Kind> = {
         required: true,
       },
     ],
-    credentials: [],
+    credentials: () => [],
   },
   s3: {
     label: "S3-compatible storage",
@@ -80,15 +82,56 @@ export const repositoryKinds: Record<string, Kind> = {
         placeholder: "us-east-1",
       },
     ],
-    credentials: [
+    credentials: () => [
       ["AWS_ACCESS_KEY_ID", "Access key ID"],
       ["AWS_SECRET_ACCESS_KEY", "Secret access key"],
     ],
   },
+  sftp: {
+    label: "SFTP server",
+    fields: [
+      {
+        key: "host",
+        label: "Host",
+        required: true,
+        placeholder: "nas.example.org",
+      },
+      { key: "port", label: "Port", placeholder: "22" },
+      { key: "user", label: "User", required: true },
+      {
+        key: "path",
+        label: "Directory",
+        hint: "The repository's directory on the server.",
+        placeholder: "/backups/storage-01",
+        required: true,
+      },
+      {
+        key: "auth",
+        label: "Sign in with",
+        required: true,
+        options: [
+          ["key", "A private key"],
+          ["password", "A password"],
+        ],
+      },
+      {
+        key: "hostKey",
+        label: "Host key",
+        hint: "The server's SSH host key, as ssh-keyscan -t ed25519 host prints it. Connections to a server with another key fail.",
+        placeholder: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA…",
+        required: true,
+        multiline: true,
+      },
+    ],
+    credentials: (c) =>
+      c.auth === "password"
+        ? [["SFTP_PASSWORD", "Password for the server"]]
+        : [["SFTP_PRIVATE_KEY", "Private key", true]],
+  },
   restic: {
     label: "Other restic repository",
     fields: [],
-    credentials: [],
+    credentials: () => [],
   },
 };
 
@@ -113,9 +156,11 @@ function Editor({
       rowsOf(
         (repository?.envKeys ?? []).filter(
           (k) =>
-            !(repositoryKinds[repository?.kind ?? ""]?.credentials ?? []).some(
-              ([c]) => c === k,
-            ),
+            !(
+              repositoryKinds[repository?.kind ?? ""]?.credentials(
+                repository?.config ?? {},
+              ) ?? []
+            ).some(([c]) => c === k),
         ),
       ),
     ),
@@ -212,24 +257,31 @@ function Editor({
                 )}
               </Field>
             ))}
-            {repositoryKinds[kind].credentials.map(([key, label]) => (
-              <Field key={key} label={label}>
-                <input
-                  type="password"
-                  autoComplete="off"
-                  value={secrets[key] ?? ""}
-                  placeholder={
-                    repository?.envKeys.includes(key)
-                      ? "Saved · leave empty to keep"
-                      : ""
-                  }
-                  required={!repository?.envKeys.includes(key)}
-                  onChange={(e) =>
-                    setSecrets({ ...secrets, [key]: e.target.value })
-                  }
-                />
-              </Field>
-            ))}
+            {repositoryKinds[kind]
+              .credentials(config)
+              .map(([key, label, multiline]) => {
+                const saved = repository?.envKeys.includes(key);
+                const props = {
+                  value: secrets[key] ?? "",
+                  placeholder: saved ? "Saved · leave empty to keep" : "",
+                  required: !saved,
+                  autoComplete: "off",
+                  onChange: (
+                    e: React.ChangeEvent<
+                      HTMLInputElement | HTMLTextAreaElement
+                    >,
+                  ) => setSecrets({ ...secrets, [key]: e.target.value }),
+                };
+                return (
+                  <Field key={key} label={label}>
+                    {multiline ? (
+                      <textarea className="mono" rows={4} {...props} />
+                    ) : (
+                      <input type="password" {...props} />
+                    )}
+                  </Field>
+                );
+              })}
           </div>
         )}
         <Field

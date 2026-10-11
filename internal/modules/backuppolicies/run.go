@@ -48,13 +48,13 @@ func (m *Module) spec(ctx context.Context, p Policy, env map[string]string) (age
 		if err != nil {
 			return spec, err
 		}
-		// Variables the kind derives from its fields, such as the region.
-		if dest, err := resolveDestination(kind, config, url); err == nil {
-			for k, v := range dest.env {
-				values[k] = v
-			}
+		// Variables and files the kind derives from its fields.
+		dest, err := resolveDestination(kind, config, url)
+		if err != nil {
+			return spec, fmt.Errorf("The repository %s: %v", d.Name, err)
 		}
-		spec.Destinations = append(spec.Destinations, agentprotocol.BackupDestination{ID: d.RepositoryID, Name: d.Name, Repository: url, Password: secret, Env: values})
+		env, files := dest.prepare(values)
+		spec.Destinations = append(spec.Destinations, agentprotocol.BackupDestination{ID: d.RepositoryID, Name: d.Name, Repository: url, Password: secret, Env: env, Files: files})
 	}
 	return spec, nil
 }

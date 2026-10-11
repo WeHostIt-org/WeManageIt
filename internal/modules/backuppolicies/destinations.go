@@ -11,7 +11,7 @@ import (
 // Repository kinds. "restic" is a restic repository string as restic takes
 // it; the others are described by their fields, and Core builds the
 // repository string and the variables restic needs from them.
-var repositoryKinds = []string{"restic", "local", "s3"}
+var repositoryKinds = []string{"restic", "local", "s3", "sftp"}
 
 // s3Providers are the S3-compatible services with known endpoints.
 var s3Providers = map[string]string{
@@ -41,12 +41,32 @@ type destination struct {
 	env map[string]string
 	// secrets are the variables the kind needs in the write-only ones.
 	secrets []string
+	// files are written privately on the server for each run.
+	files map[string]string
+	// build turns the write-only variables into what restic needs.
+	build func(env map[string]string)
+}
+
+// prepare merges a destination's derived variables into the saved ones,
+// and returns them with the files to write.
+func (d destination) prepare(saved map[string]string) (map[string]string, map[string]string) {
+	env := map[string]string{}
+	for k, v := range saved {
+		env[k] = v
+	}
+	if d.build != nil {
+		d.build(env)
+	}
+	for k, v := range d.env {
+		env[k] = v
+	}
+	return env, d.files
 }
 
 // resolveDestination checks a repository's fields and derives its restic
 // repository.
 func resolveDestination(kind string, config map[string]any, raw string) (destination, error) {
-	d := destination{env: map[string]string{}}
+	d := destination{env: map[string]string{}, files: map[string]string{}}
 	switch kind {
 	case "", "restic":
 		if !validURL(raw) {
@@ -107,6 +127,10 @@ func resolveDestination(kind string, config map[string]any, raw string) (destina
 			d.env["AWS_DEFAULT_REGION"] = region
 		}
 		d.secrets = []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"}
+	case "sftp":
+		if err := sftpDestination(config, &d); err != nil {
+			return d, err
+		}
 	default:
 		return d, fmt.Errorf("Choose a kind of repository: %s", strings.Join(repositoryKinds, ", "))
 	}
