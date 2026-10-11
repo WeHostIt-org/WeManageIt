@@ -31,6 +31,7 @@ export const pageAreas = {
   "GitOps automation": "Automation",
   Procedures: "Automation",
   Actions: "Automation",
+  Dependencies: "Automation",
   Schedules: "Automation",
   "Workspace home": "Automation",
   Folders: "Automation",

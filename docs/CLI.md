@@ -40,6 +40,8 @@ wmi actions list
 wmi actions run cleanup --arg target=staging --args '{"dryRun": false}'
 wmi procedures run "Nightly release"
 wmi actions run "Platform Operations/cleanup"  # workspace/name when a name is in several workspaces
+wmi actions metadata report.py --server web1   # writes report.py.schema.json and report.py.lock
+wmi actions push report.py --server web1 --codebase ./lib --message "Add totals"
 wmi jobs list --state running
 wmi jobs show <id>
 wmi jobs wait <id>
@@ -57,6 +59,7 @@ wmi report send summary                     # to the Alerters (administrators)
 ```
 
 - Resources are named by ID or by name (exact, or case-insensitive when unambiguous).
+- `actions metadata` and `actions push` are for developing Actions locally. `metadata` writes a script's inputs (`<file>.schema.json`) and its dependency lock (`<file>.lock`), resolved on the server, next to it. `push` creates or updates the Action named after the file (or `--name`) in `--workspace` and deploys it with them, with `--codebase DIR` packed as its codebase (`.git`, `node_modules`, `__pycache__`, `.venv`, `venv` and `target` are left out) and `--message` as the version's message. The runtime follows the file extension (`.ts` is Deno) unless `--runtime` says otherwise; container runtimes need `--server`. See [Actions](ACTIONS.md#local-development).
 - Commands that queue an execution print its ID, stream its output until it finishes, and exit with 0 only if it succeeded. A failure or cancellation exits with 1. Add `--detach` to return straight after queuing.
 - Interrupting with Ctrl+C stops waiting, not the execution. Cancel it with `wmi jobs cancel <id>`.
 - Every run uses the resource's current version, so the server rejects it (HTTP 409) if someone changed the resource in the meantime. Run the command again.

@@ -362,6 +362,9 @@ func (c *CLI) stacks(ctx context.Context, args []string) error {
 }
 
 func (c *CLI) actions(ctx context.Context, args []string) error {
+	if len(args) > 0 && (args[0] == "metadata" || args[0] == "push") {
+		return c.develop(ctx, args)
+	}
 	fs := flag.NewFlagSet("actions", flag.ContinueOnError)
 	asJSON := fs.Bool("json", false, "print JSON")
 	detach := fs.Bool("detach", false, "do not wait")
@@ -373,7 +376,7 @@ func (c *CLI) actions(ctx context.Context, args []string) error {
 		return err
 	}
 	if len(rest) == 0 {
-		return usageError("usage: wmi actions list | wmi actions run <action> [--arg key=value]... [--args JSON]")
+		return usageError("usage: wmi actions list | wmi actions run <action> [--arg key=value]... [--args JSON] | wmi actions metadata <file> | wmi actions push <file>")
 	}
 	type run struct {
 		State     string    `json:"state"`

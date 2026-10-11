@@ -389,6 +389,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return containers.NewEngine(ctx, e, credentials, env.AgentTransport)
 	}
 	actionModule.Pull = containerModule.Pull
+	actionModule.CodebaseDir = filepath.Join(dataDir, "actions", "codebases")
 	actionModule.Register(private)
 	a.RunTokens = actionModule.VerifyToken
 	resourceModule, err := resources.New(migrationCtx, db)

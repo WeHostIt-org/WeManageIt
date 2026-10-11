@@ -3690,3 +3690,66 @@ pre.draft {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* Action dependencies: the editor tab and the settings page. */
+.dependencies-tab {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.dependencies-tab table code,
+.dependency-lock code,
+.codebase code {
+  overflow-wrap: anywhere;
+}
+.dependency-syntax,
+.lockfile {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dependency-lock,
+.codebase {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.dependency-lock details summary {
+  cursor: pointer;
+}
+.dependency-lock .pinned,
+.codebase-files {
+  margin: 6px 0 0;
+  padding-left: 1.2em;
+  columns: 2 220px;
+}
+.codebase h4 {
+  margin: 0;
+}
+.codebase p svg {
+  vertical-align: -3px;
+}
+.dependency-settings > .panel + .panel {
+  margin-top: 17px;
+}
+.dependency-settings h3 + p {
+  margin-top: 0;
+}
+.dependency-settings table input:not([type="checkbox"]),
+.dependency-settings table select {
+  min-width: 160px;
+  width: 100%;
+}
+.dependency-sets {
+  margin: 0 0 12px;
+  padding-left: 1.2em;
+  display: grid;
+  gap: 4px;
+}

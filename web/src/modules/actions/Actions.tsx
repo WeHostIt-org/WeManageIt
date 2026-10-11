@@ -41,6 +41,7 @@ import SchemaForm, {
 } from "./SchemaForm";
 import SchemaEditor from "./SchemaEditor";
 import ResultView from "./ResultView";
+import DependenciesTab, { type Ecosystem } from "./DependenciesTab";
 
 const CodeEditor = lazy(() => import("./CodeEditor"));
 const DiffView = lazy(() => import("./DiffView"));
@@ -75,11 +76,14 @@ type DraftInfo = {
   script: string;
   arguments: Record<string, unknown> | null;
   schema: InputSchema | null;
+  codebase?: string;
   baseVersion: number;
   updatedBy: string;
   updatedAt: string;
 };
 type Action = Omit<Summary, "lastRun"> & {
+  workspaceId: string;
+  codebase: string;
   settings: RuntimeSettings;
   script: string;
   arguments: Record<string, unknown>;
@@ -105,6 +109,8 @@ type Editing = {
   script: string;
   arguments: string;
   schema: InputSchema | null;
+  // codebase is the hash of the codebase unpacked next to the script.
+  codebase: string;
 };
 const template = `// The wmi client is already authenticated for this run.
 const environments = await wmi.listEnvironments();
@@ -126,6 +132,7 @@ const blank: Editing = {
   script: template,
   arguments: "{}",
   schema: null,
+  codebase: "",
 };
 const tone = (state?: string) =>
   state === "succeeded"
@@ -170,6 +177,7 @@ const snapshot = (e: Editing) =>
     e.script,
     e.arguments,
     normalized(e.schema),
+    e.codebase,
   ]);
 const editing = (a: Action): Editing => {
   const d = a.draft;
@@ -183,6 +191,7 @@ const editing = (a: Action): Editing => {
     runtime: (d?.runtime ?? a.runtime) || "deno",
     settings: (d ? d.settings : a.settings) ?? {},
     schema: d ? d.schema : a.schema,
+    codebase: (d ? d.codebase : a.codebase) ?? "",
   };
 };
 
@@ -210,6 +219,7 @@ export default function Actions({
       denoVersion: string;
       runtimes: RuntimeOption[];
       dialects: string[];
+      ecosystems: Ecosystem[];
     } | null>(null),
     [secrets, setSecrets] = useState<string[]>([]),
     [error, setError] = useState(""),
@@ -223,7 +233,9 @@ export default function Actions({
     [job, setJob] = useState(""),
     [peers, setPeers] = useState<Peer[]>([]),
     [live, setLive] = useState<CollabStatus | "">(""),
-    [tab, setTab] = useState<"script" | "inputs" | "compare">("script"),
+    [tab, setTab] = useState<"script" | "inputs" | "dependencies" | "compare">(
+      "script",
+    ),
     [inferred, setInferred] = useState({ supported: false, main: false }),
     [versions, setVersions] = useState<Version[]>([]),
     [compareTo, setCompareTo] = useState<number | "deployed">("deployed"),
@@ -343,6 +355,7 @@ export default function Actions({
     schema: normalized(d.schema),
     runtime: d.runtime,
     settings: d.settings,
+    codebase: d.codebase,
   });
   // create saves a new Action as version 1.
   async function create() {
@@ -611,6 +624,7 @@ export default function Actions({
                 [
                   ["script", "Script"],
                   ["inputs", "Inputs"],
+                  ["dependencies", "Dependencies"],
                   ...(draft.id ? [["compare", "Compare"]] : []),
                 ] as [typeof tab, string][]
               ).map(([id, label]) => (
@@ -723,6 +737,24 @@ export default function Actions({
                   />
                 </Field>
               </>
+            )}
+            {tab === "dependencies" && (
+              <DependenciesTab
+                actionId={draft.id}
+                workspaceId={loaded?.workspaceId ?? workspace}
+                runtime={draft.runtime}
+                settings={draft.settings}
+                script={draft.script}
+                codebase={draft.codebase}
+                ecosystems={runtime?.ecosystems ?? []}
+                container={
+                  runtime?.runtimes.find((r) => r.id === draft.runtime)
+                    ?.kind === "container"
+                }
+                onCodebase={(codebase) =>
+                  setDraft((d) => (d ? { ...d, codebase } : d))
+                }
+              />
             )}
             {tab === "compare" && draft.id && (
               <section aria-label="Compare">

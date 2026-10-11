@@ -291,6 +291,18 @@ var catalog = []route{
 	{"GET", "/api/actions/{id}/versions", "List deployed versions", "", "ActionVersion[]", "admin", 200, "Newest first, with messages; scripts are omitted."},
 	{"GET", "/api/actions/{id}/versions/{version}", "Read a deployed version", "", "ActionVersion", "admin", 200, "With its script, arguments and inputs, for comparison."},
 	{"POST", "/api/actions/{id}/call", "Run an Action and wait for its result", "ActionCall", "ActionCallResult", "admin", 200, "Runs the deployed version and waits up to timeoutSeconds (default 60, at most 300). 200 with the result and output when it finished; 202 with the job while it still runs."},
+	{"POST", "/api/action-dependencies", "Read an Action's dependencies", "ActionDependencyInput", "ActionDependencies", "admin", 200, "What a script needs installed: its requirements block, or the workspace's default set plus the packages its imports name; the shared modules it imports; and the lock, when resolved. resolve queues resolving (jobId) when there is no lock; refresh replaces the lock to pick up newer versions. Container runtimes resolve on settings.environmentId, Deno on Core."},
+	{"GET", "/api/action-dependencies/locks/{key}", "Read a dependency lock", "", "ActionLock", "admin", 200, "The lockfiles and pinned packages for a manifest key. 404 until resolved."},
+	{"GET", "/api/action-dependencies/settings", "Read dependency settings", "", "ActionDependencySettings", "admin", 200, "Private registries by ecosystem, the cache retention and the S3 cache bucket. Credentials are Shared configuration secret names."},
+	{"PUT", "/api/action-dependencies/settings", "Update dependency settings", "ActionDependencySettingsInput", "ActionDependencySettings", "admin", 200, "Registry URLs carry no credentials; credential names a shared secret holding user:password or a token. npm registries need a scope unless exclusive; Cargo and RubyGems registries replace the public one."},
+	{"GET", "/api/action-dependency-sets", "List dependency sets", "", "ActionDependencySet[]", "admin", 200, "A workspace's shared requirement lists (?workspace=, the default workspace otherwise)."},
+	{"POST", "/api/action-dependency-sets", "Create a dependency set", "ActionDependencySetInput", "ActionDependencySet", "admin", 200, "content holds one requirement per line in the ecosystem's syntax. A default set applies to every Action of its ecosystem in the workspace without a requirements block; others are named with @name lines. 409 for a duplicate name or a second default."},
+	{"PUT", "/api/action-dependency-sets/{id}", "Update a dependency set", "ActionDependencySetInput", "ActionDependencySet", "admin", 200, ""},
+	{"DELETE", "/api/action-dependency-sets/{id}", "Delete a dependency set", "", "OK", "admin", 200, ""},
+	{"GET", "/api/action-dependencies/caches", "List dependency caches", "", "ActionDependencyCache[]", "admin", 200, "Cache volumes with installed packages, by server; fromS3 marks ones copied from the S3 cache."},
+	{"DELETE", "/api/action-dependencies/caches/{environment}/{key}", "Remove a dependency cache", "", "OK", "admin", 200, "Removes the volume from the server; the next run installs again. 409 while a container uses it."},
+	{"POST", "/api/action-codebases", "Upload a codebase", "CodebaseArchive", "ActionCodebase", "admin", 200, "The request body is a .tar.gz of files and directories (no links), up to 50 MiB, unpacking to at most 200 MiB and 10,000 files. Set codebase on an Action or draft to the returned hash; runs unpack it next to the script. Unused uploads are removed after a day."},
+	{"GET", "/api/action-codebases/{hash}", "Read a codebase", "", "ActionCodebase", "admin", 200, "Its size, top-level names and first 500 files."},
 	{"GET", "/api/terminals", "List terminals", "", "TerminalSession[]", "admin", 200, "Open and recently ended sessions from every administrator. Sessions live in Core's memory: they survive browser disconnects but end when Core restarts."},
 	{"POST", "/api/terminals", "Open a terminal", "TerminalInput", "TerminalSession", "admin", 201, "target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. At most 32 open terminals, 8 per environment."},
 	{"GET", "/api/terminals/settings", "Read terminal settings", "", "TerminalSettings", "admin", 200, ""},
@@ -546,7 +558,7 @@ func Specification() schema {
 		op["parameters"] = params
 		if r.input != "" {
 			op["requestBody"] = schema{"required": !(r.input == "StackRun" || r.input == "CheckoutRun" || r.input == "ImageUpdateCheck"), "content": schema{"application/json": schema{"schema": ref(r.input)}}}
-			if r.input == "DatabaseArchive" {
+			if r.input == "DatabaseArchive" || r.input == "CodebaseArchive" {
 				op["requestBody"] = schema{"required": true, "content": schema{"application/gzip": schema{"schema": ref(r.input)}}}
 			}
 			if r.input == "IntelFile" {
@@ -647,6 +659,10 @@ func schemas() schema {
 		"WorkspaceTrashEntry": typed(workspaces.TrashEntry{}), "WorkspaceSearchResult": typed(workspaces.SearchResult{}),
 		"ActionRunResult": typed(actions.RunResult{}), "ActionInfer": required(typed(actions.InferInput{}), "runtime", "script"), "ActionInferred": typed(actions.Inferred{}),
 		"ActionDeploy": required(typed(actions.DeployInput{}), "version"), "ActionVersion": typed(actions.Version{}), "ActionCall": typed(actions.CallInput{}), "ActionCallResult": typed(actions.CallResult{}),
+		"ActionDependencyInput": required(typed(actions.DependencyInput{}), "runtime", "script"), "ActionDependencies": typed(actions.DependencyView{}), "ActionLock": typed(actions.Lock{}),
+		"ActionDependencySettings": typed(actions.DependencySettingsView{}), "ActionDependencySettingsInput": typed(actions.DependencySettings{}),
+		"ActionDependencySet": typed(actions.DependencySet{}), "ActionDependencySetInput": required(fields("workspaceId name ecosystem content default:bool"), "name", "ecosystem", "content"),
+		"ActionDependencyCache": typed(actions.DependencyCache{}), "ActionCodebase": typed(actions.Codebase{}), "CodebaseArchive": schema{"type": "string", "contentMediaType": "application/gzip", "description": "A gzipped tar of the codebase's files."},
 		"Job": typed(jobs.Job{}), "JobPage": fields("items:object nextCursor:int"), "JobSettings": typed(jobs.Settings{}), "Settings": typed(settings.General{}), "AuditEvent": fields("id:int actor action resource outcome at"), "ContainerPage": fields("items:object total:int offset:int limit:int states:object"), "ResourcePage": typed(resources.Page{}), "ResourceDetails": typed(resources.Details{}), "SearchResults": typed(resources.Results{}), "Summary": typed(resources.Summary{}), "OpenAPI": schema{"type": "object", "additionalProperties": true, "description": "An OpenAPI 3.1 document."},
 		"WebSocketMessage": required(fields("id type method path body:object"), "id", "type"), "WebSocketReply": required(fields("id type status:int body:object location"), "id", "type", "status", "body"),
 	}

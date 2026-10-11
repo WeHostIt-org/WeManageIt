@@ -1,6 +1,7 @@
 package actions
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -35,6 +36,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/actions/{id}/versions", m.versions)
 	mux.HandleFunc("GET /api/actions/{id}/versions/{version}", m.versionDetail)
 	mux.HandleFunc("POST /api/actions/{id}/call", m.call)
+	m.registerDependencies(mux)
 }
 
 const runColumns = `id,state,actor,cancel_requested,created_at,started_at,finished_at`
@@ -86,7 +88,7 @@ func (m *Module) load(r *http.Request, id string) (Action, error) {
 	var a Action
 	var script string
 	var arguments, draft []byte
-	err := m.DB.QueryRow(r.Context(), `SELECT id,workspace_id,folder_id,runtime,settings,name,description,version,updated_at,updated_by,script,arguments,schema,draft FROM actions WHERE id::text=$1`, id).Scan(&a.ID, &a.WorkspaceID, &a.FolderID, &a.Runtime, &a.Settings, &a.Name, &a.Description, &a.Version, &a.UpdatedAt, &a.UpdatedBy, &script, &arguments, &a.Schema, &draft)
+	err := m.DB.QueryRow(r.Context(), `SELECT id,workspace_id,folder_id,runtime,settings,name,description,version,updated_at,updated_by,script,arguments,schema,draft,codebase FROM actions WHERE id::text=$1`, id).Scan(&a.ID, &a.WorkspaceID, &a.FolderID, &a.Runtime, &a.Settings, &a.Name, &a.Description, &a.Version, &a.UpdatedAt, &a.UpdatedBy, &script, &arguments, &a.Schema, &draft, &a.Codebase)
 	if err != nil {
 		return a, err
 	}
@@ -118,7 +120,7 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 var imageRef = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._/:@-]{0,511}$`)
 
 // validateRuntime checks a runtime's settings and drops those it ignores.
-func (m *Module) validateRuntime(r *http.Request, in *Input) error {
+func (m *Module) validateRuntime(ctx context.Context, in *Input) error {
 	if in.Runtime == "" {
 		in.Runtime = "deno"
 	}
@@ -138,7 +140,7 @@ func (m *Module) validateRuntime(r *http.Request, in *Input) error {
 			return errors.New("Choose the SQL database: " + strings.Join(Dialects, ", "))
 		}
 		var exists bool
-		if err := sharedvalues.Validate(map[string]string{"CONNECTION": s.Connection}); err != nil || m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM stack_values WHERE name=$1)`, s.Connection).Scan(&exists) != nil || !exists {
+		if err := sharedvalues.Validate(map[string]string{"CONNECTION": s.Connection}); err != nil || m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM stack_values WHERE name=$1)`, s.Connection).Scan(&exists) != nil || !exists {
 			return errors.New("Choose an existing shared secret with the connection")
 		}
 		return nil
@@ -151,7 +153,7 @@ func (m *Module) validateRuntime(r *http.Request, in *Input) error {
 		in.Settings.Inventory = s.Inventory
 	}
 	var docker bool
-	if m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM environments WHERE id::text=$1 AND kind<>'kubernetes')`, s.EnvironmentID).Scan(&docker) != nil || !docker {
+	if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM environments WHERE id::text=$1 AND kind<>'kubernetes')`, s.EnvironmentID).Scan(&docker) != nil || !docker {
 		return errors.New("Choose the Docker server this Action runs on")
 	}
 	switch {
@@ -194,11 +196,17 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	arguments, err := validate(&in)
+	if err == nil && len(in.Message) > 500 {
+		err = errors.New("Keep the deploy message to 500 characters")
+	}
 	if err == nil {
-		err = m.validateRuntime(r, &in)
+		err = m.validateRuntime(r.Context(), &in)
 	}
 	if err == nil {
 		err = in.Schema.Validate()
+	}
+	if err == nil {
+		err = m.validCodebase(r, in.Codebase, in.Runtime)
 	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
@@ -221,10 +229,10 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		id = platform.ID()
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO actions(id,workspace_id,runtime,settings,name,description,script,arguments,updated_by,schema) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, id, in.WorkspaceID, in.Runtime, settings, in.Name, in.Description, script, arguments, user, schema)
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO actions(id,workspace_id,runtime,settings,name,description,script,arguments,updated_by,schema,codebase) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, id, in.WorkspaceID, in.Runtime, settings, in.Name, in.Description, script, arguments, user, schema, in.Codebase)
 	} else {
 		var tag interface{ RowsAffected() int64 }
-		tag, err = m.DB.Exec(r.Context(), `UPDATE actions SET name=$2,description=$3,script=$4,arguments=$5,runtime=$8,settings=$9,schema=$10,version=version+1,updated_at=now(),updated_by=$6 WHERE id::text=$1 AND version=$7`, id, in.Name, in.Description, script, arguments, user, in.Version, in.Runtime, settings, schema)
+		tag, err = m.DB.Exec(r.Context(), `UPDATE actions SET name=$2,description=$3,script=$4,arguments=$5,runtime=$8,settings=$9,schema=$10,codebase=$11,version=version+1,updated_at=now(),updated_by=$6 WHERE id::text=$1 AND version=$7`, id, in.Name, in.Description, script, arguments, user, in.Version, in.Runtime, settings, schema, in.Codebase)
 		if err == nil && tag.RowsAffected() == 0 {
 			if _, missing := m.load(r, id); missing != nil {
 				platform.Error(w, 404, "Action not found")
@@ -243,12 +251,14 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		action = "action.update"
 	}
 	platform.Audit(m.DB, r, action, id, "success")
-	m.recordVersion(r, id, "", user)
+	m.recordVersion(r, id, strings.TrimSpace(in.Message), user)
 	a, err := m.load(r, id)
 	if err != nil {
 		platform.Error(w, 500, "Could not load the saved Action")
 		return
 	}
+	m.adoptLock(r.Context(), a, in.Lock)
+	_, _ = m.queueLock(r.Context(), platform.CurrentUser(r), a)
 	if m.Saved != nil {
 		m.Saved(a.ID, a.Version, user, false)
 	}
@@ -319,6 +329,10 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := runPayload(a.ID, a.Name, a.Runtime, a.Settings, a.Script, a.Arguments, a.Schema, in.Arguments)
+	if err == nil {
+		p.Codebase = a.Codebase
+		err = m.prepare(r.Context(), &p, a.WorkspaceID)
+	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
@@ -356,5 +370,5 @@ func (m *Module) runtime(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	declarations, _ := m.Client()
-	platform.JSON(w, 200, RuntimeInfo{Declarations: declarations, DenoVersion: m.DenoVersion(), Runtimes: Runtimes, Dialects: Dialects})
+	platform.JSON(w, 200, RuntimeInfo{Declarations: declarations, DenoVersion: m.DenoVersion(), Runtimes: Runtimes, Dialects: Dialects, Ecosystems: Ecosystems})
 }

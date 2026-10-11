@@ -38,8 +38,10 @@ type Module struct {
 	// Deno is the Deno executable; APIBase is the Core URL Actions call back to.
 	Deno    string
 	APIBase string
-	// DenoDir caches remote modules between runs.
-	DenoDir string
+	// DenoDir caches remote modules between runs; CodebaseDir keeps
+	// uploaded codebases.
+	DenoDir     string
+	CodebaseDir string
 	// Saved and Deleted tell people co-editing an Action about a new
 	// version or its deletion.
 	Saved   func(id string, version int, by string, draft bool)
@@ -96,6 +98,8 @@ type Action struct {
 	Script      string         `json:"script"`
 	Arguments   map[string]any `json:"arguments"`
 	Schema      *Schema        `json:"schema"`
+	// Codebase is the hash of the codebase deployed with the script.
+	Codebase string `json:"codebase"`
 	// Draft is the unsaved work everyone editing the Action shares.
 	Draft *Draft `json:"draft"`
 }
@@ -112,6 +116,13 @@ type Input struct {
 	Arguments   map[string]any `json:"arguments"`
 	Schema      *Schema        `json:"schema"`
 	Version     int            `json:"version"`
+	// Codebase is an uploaded codebase's hash; empty for none.
+	Codebase string `json:"codebase"`
+	// Message is the version's deploy message.
+	Message string `json:"message,omitempty"`
+	// Lock is a lock generated during local development (wmi actions
+	// metadata). It is kept when it matches the Action's dependencies.
+	Lock *Lock `json:"lock,omitempty"`
 }
 type RunInput struct {
 	Version   int            `json:"version"`
@@ -125,6 +136,8 @@ type RuntimeInfo struct {
 	DenoVersion  string    `json:"denoVersion"`
 	Runtimes     []Runtime `json:"runtimes"`
 	Dialects     []string  `json:"dialects"`
+	// Ecosystems are the package ecosystems Actions can depend on.
+	Ecosystems []Ecosystem `json:"ecosystems"`
 }
 type payload struct {
 	ActionID  string         `json:"actionId"`
@@ -139,6 +152,13 @@ type payload struct {
 	// Test runs the draft; Version is the deployed version run.
 	Test    bool `json:"test,omitempty"`
 	Version int  `json:"version,omitempty"`
+	// Shared are the workspace Actions the script imports, by file name;
+	// Manifest is what it needs installed and LockKey the lock known when
+	// the run was accepted; Codebase is the codebase unpacked next to it.
+	Shared   map[string]string `json:"shared,omitempty"`
+	Manifest *Manifest         `json:"manifest,omitempty"`
+	LockKey  string            `json:"lockKey,omitempty"`
+	Codebase string            `json:"codebase,omitempty"`
 	// Job is set when the run starts.
 	Job string `json:"-"`
 }
@@ -165,6 +185,29 @@ CREATE TABLE IF NOT EXISTS action_results (
  job_id uuid PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE, action_id uuid NOT NULL,
  test boolean NOT NULL DEFAULT false, version integer NOT NULL DEFAULT 0, result json
 );
+ALTER TABLE actions ADD COLUMN IF NOT EXISTS codebase text NOT NULL DEFAULT '';
+ALTER TABLE action_versions ADD COLUMN IF NOT EXISTS codebase text NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS action_locks (
+ key text PRIMARY KEY, ecosystem text NOT NULL, installer text NOT NULL, lock jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS action_dependency_sets (
+ id uuid PRIMARY KEY, workspace_id uuid NOT NULL, name text NOT NULL, ecosystem text NOT NULL, content text NOT NULL,
+ is_default boolean NOT NULL DEFAULT false, updated_at timestamptz NOT NULL DEFAULT now(), updated_by text NOT NULL DEFAULT '',
+ UNIQUE(workspace_id, name)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS action_dependency_sets_default ON action_dependency_sets(workspace_id, ecosystem) WHERE is_default;
+CREATE TABLE IF NOT EXISTS action_dependency_settings (
+ id boolean PRIMARY KEY DEFAULT true CHECK (id), settings jsonb NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS action_dep_caches (
+ environment_id uuid NOT NULL, key text NOT NULL, volume text NOT NULL, installer text NOT NULL, image text NOT NULL,
+ packages integer NOT NULL DEFAULT 0, from_s3 boolean NOT NULL DEFAULT false, ready boolean NOT NULL DEFAULT false,
+ created_at timestamptz NOT NULL DEFAULT now(), used_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(environment_id, key)
+);
+CREATE TABLE IF NOT EXISTS action_codebases (
+ hash text PRIMARY KEY, size bigint NOT NULL, unpacked bigint NOT NULL, files integer NOT NULL, top text[] NOT NULL DEFAULT '{}',
+ uploaded_by text NOT NULL, uploaded_at timestamptz NOT NULL DEFAULT now()
+);
 CREATE TABLE IF NOT EXISTS action_tokens (
  job_id uuid PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE, digest text NOT NULL UNIQUE,
  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at timestamptz NOT NULL
@@ -186,8 +229,10 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	m := &Module{DB: db, Vault: vault, Jobs: queue, Client: client, Deno: "deno", DenoDir: filepath.Join(os.TempDir(), "wemanageit-deno")}
+	m := &Module{DB: db, Vault: vault, Jobs: queue, Client: client, Deno: "deno", DenoDir: filepath.Join(os.TempDir(), "wemanageit-deno"),
+		CodebaseDir: filepath.Join(os.TempDir(), "wemanageit-codebases")}
 	queue.Handle("action.run", m.execute)
+	queue.Handle("action.lock", m.executeLock)
 	return m, nil
 }
 

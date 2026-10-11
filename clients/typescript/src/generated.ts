@@ -4,19 +4,28 @@
 export type AIDraft = { content: string; createdAt: string; createdBy: string; error: string; evidence: unknown[] | null; id: string; kind: string; model: string; note: string; reviewedAt: string | null; reviewedBy: string; status: string; subject: string; title: string; };
 export type APIKey = { expiresAt: string; id: string; lastUsed: string; name: string; role: "viewer" | "operator" | "admin"; };
 export type AccountStatus = { status: "active" | "disabled"; };
-export type Action = { arguments: Record<string, unknown> | null; description: string; draft: { arguments: Record<string, unknown> | null; baseVersion: number; description: string; name: string; runtime: string; schema: Record<string, unknown> | null; script: string; settings: { command: string; connection: string; dialect: string; env: Record<string, string> | null; environmentId: string; image: string; inventory: string; }; updatedAt: string; updatedBy: string; } | null; folderId: string | null; id: string; name: string; runtime: string; schema: Record<string, unknown> | null; script: string; settings: { command: string; connection: string; dialect: string; env: Record<string, string> | null; environmentId: string; image: string; inventory: string; }; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
+export type Action = { arguments: Record<string, unknown> | null; codebase: string; description: string; draft: { arguments: Record<string, unknown> | null; baseVersion: number; codebase: string; description: string; name: string; runtime: string; schema: Record<string, unknown> | null; script: string; settings: { command: string; connection: string; dialect: string; env: Record<string, string> | null; environmentId: string; image: string; inventory: string; }; updatedAt: string; updatedBy: string; } | null; folderId: string | null; id: string; name: string; runtime: string; schema: Record<string, unknown> | null; script: string; settings: { command: string; connection: string; dialect: string; env: Record<string, string> | null; environmentId: string; image: string; inventory: string; }; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
 export type ActionCall = { arguments?: Record<string, unknown> | null; timeoutSeconds?: number; version?: number; };
 export type ActionCallResult = { jobId: string; output: string; result: unknown[] | null; state: string; };
+export type ActionCodebase = { files: number; hash: string; list: string[] | null; size: number; top: string[] | null; unpacked: number; uploadedAt: string; uploadedBy: string; };
+export type ActionDependencies = { ecosystem: string; jobId: string; lock: { ecosystem: string; files: Record<string, string> | null; installer: string; key: string; packages: ({ from: string; name: string; version: string; })[] | null; resolvedAt: string; } | null; manifest: { deps: ({ from: string; name: string; version: string; })[] | null; ecosystem: string; image: string; installer: string; key: string; registry: string; } | null; registry: string; shared: string[] | null; };
+export type ActionDependencyCache = { createdAt: string; environment: string; environmentId: string; fromS3: boolean; image: string; installer: string; key: string; packages: number; ready: boolean; usedAt: string; volume: string; };
+export type ActionDependencyInput = { actionId?: string; codebase?: string; refresh?: boolean; resolve?: boolean; runtime: string; script: string; settings?: { command?: string; connection?: string; dialect?: string; env?: Record<string, string> | null; environmentId?: string; image?: string; inventory?: string; }; workspaceId?: string; };
+export type ActionDependencySet = { content: string; default: boolean; ecosystem: string; id: string; name: string; updatedAt: string; updatedBy: string; workspaceId: string; };
+export type ActionDependencySetInput = { content: string; default?: boolean; ecosystem: string; name: string; workspaceId?: string; };
+export type ActionDependencySettings = { cache: { retentionDays: number; s3: { accessKey: string; bucket: string; endpoint: string; pathStyle: boolean; prefix: string; region: string; secretKey: string; } | null; }; ecosystems: ({ id: string; infers: boolean; label: string; runtimes: string[] | null; syntax: string; })[] | null; registries: Record<string, { credential: string; exclusive: boolean; scope: string; url: string; }> | null; };
+export type ActionDependencySettingsInput = { cache?: { retentionDays?: number; s3?: { accessKey?: string; bucket?: string; endpoint?: string; pathStyle?: boolean; prefix?: string; region?: string; secretKey?: string; } | null; }; registries?: Record<string, { credential?: string; exclusive?: boolean; scope?: string; url?: string; }> | null; };
 export type ActionDeploy = { message?: string; version: number; };
 export type ActionInfer = { runtime: string; schema?: Record<string, unknown> | null; script: string; };
 export type ActionInferred = { main: boolean; schema: Record<string, unknown> | null; supported: boolean; };
-export type ActionInput = { arguments?: Record<string, unknown> | null; description?: string; name: string; runtime?: string; schema?: Record<string, unknown> | null; script: string; settings?: { command?: string; connection?: string; dialect?: string; env?: Record<string, string> | null; environmentId?: string; image?: string; inventory?: string; }; version?: number; workspaceId?: string; };
+export type ActionInput = { arguments?: Record<string, unknown> | null; codebase?: string; description?: string; lock?: { ecosystem?: string; files?: Record<string, string> | null; installer?: string; key?: string; packages?: ({ from?: string; name?: string; version?: string; })[] | null; resolvedAt?: string; } | null; message?: string; name: string; runtime?: string; schema?: Record<string, unknown> | null; script: string; settings?: { command?: string; connection?: string; dialect?: string; env?: Record<string, string> | null; environmentId?: string; image?: string; inventory?: string; }; version?: number; workspaceId?: string; };
+export type ActionLock = { ecosystem: string; files: Record<string, string> | null; installer: string; key: string; packages: ({ from: string; name: string; version: string; })[] | null; resolvedAt: string; };
 export type ActionRun = { arguments?: Record<string, unknown> | null; version: number; };
 export type ActionRunResult = { result: unknown[] | null; test: boolean; version: number; };
 export type ActionRunSummary = { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; hasResult: boolean; id: string; startedAt: string | null; state: "pending" | "running" | "succeeded" | "failed" | "cancelled"; test: boolean; version: number; };
-export type ActionRuntime = { declarations: string; denoVersion: string; dialects: string[] | null; runtimes: ({ command: string[] | null; file: string; id: string; image: string; kind: string; label: string; language: string; template: string; })[] | null; };
+export type ActionRuntime = { declarations: string; denoVersion: string; dialects: string[] | null; ecosystems: ({ id: string; infers: boolean; label: string; runtimes: string[] | null; syntax: string; })[] | null; runtimes: ({ command: string[] | null; file: string; id: string; image: string; kind: string; label: string; language: string; template: string; })[] | null; };
 export type ActionSummary = { description: string; folderId: string | null; id: string; lastRun: { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; hasResult: boolean; id: string; startedAt: string | null; state: string; test: boolean; version: number; } | null; name: string; runtime: string; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
-export type ActionVersion = { arguments: Record<string, unknown> | null; deployedAt: string; deployedBy: string; description: string; message: string; name: string; runtime: string; schema: Record<string, unknown> | null; script: string; settings: { command: string; connection: string; dialect: string; env: Record<string, string> | null; environmentId: string; image: string; inventory: string; }; version: number; };
+export type ActionVersion = { arguments: Record<string, unknown> | null; codebase: string; deployedAt: string; deployedBy: string; description: string; message: string; name: string; runtime: string; schema: Record<string, unknown> | null; script: string; settings: { command: string; connection: string; dialect: string; env: Record<string, string> | null; environmentId: string; image: string; inventory: string; }; version: number; };
 export type Agent = { asleep: boolean; certificateExpires: string; checkinSeconds: number; id: string; kind: string; lastSeen: string; mode: "standard" | "async"; name: string; online: boolean; revoked: boolean; snapshotAt: string; tags: string[]; };
 export type AgentInput = { name: string; tags?: string[]; };
 export type AgentKey = { expiresAt: string; id: string; maxUses: number; name: string; revoked: boolean; tags: string[]; uses: number; };
@@ -44,6 +53,7 @@ export type Checkout = { command: string; env: Record<string, string> | null; en
 export type CheckoutInput = { command?: string; env?: Record<string, unknown>; environmentId: string; name: string; onClone?: string; onPull?: string; repositoryId: string; version?: number; };
 export type CheckoutRun = { command?: string; };
 export type Code = { code: string; };
+export type CodebaseArchive = string;
 export type ComposeProject = { containers: number; name: string; services: number; };
 export type ComposeService = { containers: ({ Id: string; Image: string; Labels: Record<string, string> | null; Names: string[] | null; State: string; Status: string; })[] | null; ignored: boolean; name: string; state: string; };
 export type ContainerDefinition = { input: ContainerInput; revision: string; };
@@ -1009,6 +1019,76 @@ export interface Operations {
    */
   runActionAndWaitForItsResult(id: string, body: ActionCall): Promise<ActionCallResult>;
   /**
+   * Read an Action's dependencies.
+   * What a script needs installed: its requirements block, or the workspace's default set plus the packages its imports name; the shared modules it imports; and the lock, when resolved. resolve queues resolving (jobId) when there is no lock; refresh replaces the lock to pick up newer versions. Container runtimes resolve on settings.environmentId, Deno on Core.
+   * `POST /api/action-dependencies` · requires administrator.
+   */
+  readActionSDependencies(body: ActionDependencyInput): Promise<ActionDependencies>;
+  /**
+   * Read a dependency lock.
+   * The lockfiles and pinned packages for a manifest key. 404 until resolved.
+   * `GET /api/action-dependencies/locks/{key}` · requires administrator.
+   */
+  readDependencyLock(key: string, query?: Query): Promise<ActionLock>;
+  /**
+   * Read dependency settings.
+   * Private registries by ecosystem, the cache retention and the S3 cache bucket. Credentials are Shared configuration secret names.
+   * `GET /api/action-dependencies/settings` · requires administrator.
+   */
+  readDependencySettings(query?: Query): Promise<ActionDependencySettings>;
+  /**
+   * Update dependency settings.
+   * Registry URLs carry no credentials; credential names a shared secret holding user:password or a token. npm registries need a scope unless exclusive; Cargo and RubyGems registries replace the public one.
+   * `PUT /api/action-dependencies/settings` · requires administrator.
+   */
+  updateDependencySettings(body: ActionDependencySettingsInput): Promise<ActionDependencySettings>;
+  /**
+   * List dependency sets.
+   * A workspace's shared requirement lists (?workspace=, the default workspace otherwise).
+   * `GET /api/action-dependency-sets` · requires administrator.
+   */
+  listDependencySets(query?: Query): Promise<ActionDependencySet[]>;
+  /**
+   * Create a dependency set.
+   * content holds one requirement per line in the ecosystem's syntax. A default set applies to every Action of its ecosystem in the workspace without a requirements block; others are named with @name lines. 409 for a duplicate name or a second default.
+   * `POST /api/action-dependency-sets` · requires administrator.
+   */
+  createDependencySet(body: ActionDependencySetInput): Promise<ActionDependencySet>;
+  /**
+   * Update a dependency set.
+   * `PUT /api/action-dependency-sets/{id}` · requires administrator.
+   */
+  updateDependencySet(id: string, body: ActionDependencySetInput): Promise<ActionDependencySet>;
+  /**
+   * Delete a dependency set.
+   * `DELETE /api/action-dependency-sets/{id}` · requires administrator.
+   */
+  deleteDependencySet(id: string): Promise<OK>;
+  /**
+   * List dependency caches.
+   * Cache volumes with installed packages, by server; fromS3 marks ones copied from the S3 cache.
+   * `GET /api/action-dependencies/caches` · requires administrator.
+   */
+  listDependencyCaches(query?: Query): Promise<ActionDependencyCache[]>;
+  /**
+   * Remove a dependency cache.
+   * Removes the volume from the server; the next run installs again. 409 while a container uses it.
+   * `DELETE /api/action-dependencies/caches/{environment}/{key}` · requires administrator.
+   */
+  removeDependencyCache(environment: string, key: string): Promise<OK>;
+  /**
+   * Upload a codebase.
+   * The request body is a .tar.gz of files and directories (no links), up to 50 MiB, unpacking to at most 200 MiB and 10,000 files. Set codebase on an Action or draft to the returned hash; runs unpack it next to the script. Unused uploads are removed after a day.
+   * `POST /api/action-codebases` · requires administrator.
+   */
+  uploadCodebase(body: CodebaseArchive): Promise<ActionCodebase>;
+  /**
+   * Read a codebase.
+   * Its size, top-level names and first 500 files.
+   * `GET /api/action-codebases/{hash}` · requires administrator.
+   */
+  readCodebase(hash: string, query?: Query): Promise<ActionCodebase>;
+  /**
    * List terminals.
    * Open and recently ended sessions from every administrator. Sessions live in Core's memory: they survive browser disconnects but end when Core restarts.
    * `GET /api/terminals` · requires administrator.
@@ -1816,6 +1896,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createBackupPolicy: ["POST","/api/backup-policies",[],true],
   createCheckout: ["POST","/api/checkouts",[],true],
   createContainerRegistry: ["POST","/api/registries",[],true],
+  createDependencySet: ["POST","/api/action-dependency-sets",[],true],
   createDockerNetwork: ["POST","/api/environments/{id}/networks",["id"],true],
   createDockerVolume: ["POST","/api/environments/{id}/volumes",["id"],true],
   createEnvironment: ["POST","/api/environments",[],true],
@@ -1839,6 +1920,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteCheckout: ["DELETE","/api/checkouts/{id}",["id"],false],
   deleteContainerRegistry: ["DELETE","/api/registries/{id}",["id"],true],
   deleteDatabaseBackup: ["DELETE","/api/backups/{name}",["name"],false],
+  deleteDependencySet: ["DELETE","/api/action-dependency-sets/{id}",["id"],false],
   deleteFolder: ["DELETE","/api/workspaces/{id}/folders/{folder}",["id","folder"],true],
   deleteGitAccount: ["DELETE","/api/git/accounts/{id}",["id"],false],
   deleteGitOpsAutomation: ["DELETE","/api/gitops/automations/{kind}/{id}",["kind","id"],true],
@@ -1884,6 +1966,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listCheckouts: ["GET","/api/checkouts",[],false],
   listContainerRegistries: ["GET","/api/registries",[],false],
   listDatabaseBackups: ["GET","/api/backups",[],false],
+  listDependencyCaches: ["GET","/api/action-dependencies/caches",[],false],
+  listDependencySets: ["GET","/api/action-dependency-sets",[],false],
   listDeployedVersions: ["GET","/api/actions/{id}/versions",["id"],false],
   listDockerContainers: ["GET","/api/environments/{id}/containers",["id"],false],
   listDockerNetworks: ["GET","/api/environments/{id}/networks",["id"],false],
@@ -1948,14 +2032,18 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   queueResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/refresh",["id"],false],
   readAction: ["GET","/api/actions/{id}",["id"],false],
   readActionRunSResult: ["GET","/api/actions/{id}/runs/{job}/result",["id","job"],false],
+  readActionSDependencies: ["POST","/api/action-dependencies",[],true],
   readActionSInputsFromItsScript: ["POST","/api/actions/infer",[],true],
   readActionsRuntime: ["GET","/api/actions/runtime",[],false],
   readActivityHistory: ["GET","/api/audit",[],false],
   readBackupPolicy: ["GET","/api/backup-policies/{id}",["id"],false],
   readBoundedContainerLogs: ["GET","/api/environments/{id}/containers/{container}/logs",["id","container"],false],
+  readCodebase: ["GET","/api/action-codebases/{hash}",["hash"],false],
   readComposeServiceLogs: ["GET","/api/stacks/{id}/logs",["id"],false],
   readCurrentIdentity: ["GET","/api/me",[],false],
   readDashboardSummary: ["GET","/api/summary",[],false],
+  readDependencyLock: ["GET","/api/action-dependencies/locks/{key}",["key"],false],
+  readDependencySettings: ["GET","/api/action-dependencies/settings",[],false],
   readDeployedVersion: ["GET","/api/actions/{id}/versions/{version}",["id","version"],false],
   readDockerEngineHealth: ["GET","/api/environments/{id}/health",["id"],false],
   readEditableContainerDefinition: ["GET","/api/environments/{id}/containers/{container}/definition",["id","container"],false],
@@ -1989,6 +2077,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWorkspaceSettings: ["GET","/api/settings",[],false],
   refreshAdvisoryDatabase: ["POST","/api/vulnerabilities/refresh",[],false],
   refreshExploitationData: ["POST","/api/vulnerabilities/intel/refresh",[],false],
+  removeDependencyCache: ["DELETE","/api/action-dependencies/caches/{environment}/{key}",["environment","key"],false],
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
   removeDockerVolume: ["DELETE","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
   removeImage: ["DELETE","/api/environments/{id}/images/{image}",["id","image"],true],
@@ -2043,6 +2132,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateCheckout: ["PUT","/api/checkouts/{id}",["id"],true],
   updateComposeStack: ["PUT","/api/stacks/{id}",["id"],true],
   updateContainerRegistry: ["PUT","/api/registries/{id}",["id"],true],
+  updateDependencySet: ["PUT","/api/action-dependency-sets/{id}",["id"],true],
+  updateDependencySettings: ["PUT","/api/action-dependencies/settings",[],true],
   updateEnvironment: ["PUT","/api/environments/{id}",["id"],true],
   updateFindingSWorkflow: ["PUT","/api/vulnerabilities/findings/{id}/workflow",["id"],true],
   updateFolder: ["PUT","/api/workspaces/{id}/folders/{folder}",["id","folder"],true],
@@ -2057,6 +2148,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateServerNameAndTags: ["PUT","/api/agents/{id}",["id"],true],
   updateWithFreshImagesNow: ["POST","/api/image-updates/apply",[],true],
   updateWorkspace: ["PUT","/api/workspaces/{id}",["id"],true],
+  uploadCodebase: ["POST","/api/action-codebases",[],true],
   vulnerabilityOverview: ["GET","/api/vulnerabilities",[],false],
   wakeAsynchronousServer: ["POST","/api/agents/{id}/wake",["id"],false],
 };

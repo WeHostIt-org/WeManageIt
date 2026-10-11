@@ -26,6 +26,7 @@ import {
   Cpu,
   Gauge,
   Zap,
+  PackageOpen,
   SquareTerminal,
   Package,
   Disc3,
@@ -93,6 +94,7 @@ import Monitoring from "./modules/monitoring/Monitoring";
 import Executions from "./modules/jobs/Executions";
 import Procedures from "./modules/procedures/Procedures";
 import Actions from "./modules/actions/Actions";
+import DependencySettings from "./modules/actions/DependencySettings";
 import Schedules from "./modules/schedules/Schedules";
 import APIExplorer from "./modules/api/APIExplorer";
 import Webhooks from "./modules/webhooks/Webhooks";
@@ -187,6 +189,7 @@ export default function App() {
         "GitOps automation",
         "Procedures",
         "Actions",
+        "Dependencies",
         "Terminals",
         "Schedules",
         "Git webhooks",
@@ -449,6 +452,7 @@ export default function App() {
           ["GitOps automation", Repeat] as [Page, typeof Server],
           ["Procedures", Workflow] as [Page, typeof Server],
           ["Actions", Zap] as [Page, typeof Server],
+          ["Dependencies", PackageOpen] as [Page, typeof Server],
           ["Terminals", SquareTerminal] as [Page, typeof Server],
           ["Schedules", CalendarClock] as [Page, typeof Server],
           ["Git webhooks", GitBranch] as [Page, typeof Server],
@@ -889,6 +893,9 @@ export default function App() {
               initial={openAction}
               servers={docker}
             />
+          )}
+          {page === "Dependencies" && admin && (
+            <DependencySettings workspace={workspaceId || undefined} />
           )}
           {page === "Registries" && admin && (
             <Registries environments={docker} />

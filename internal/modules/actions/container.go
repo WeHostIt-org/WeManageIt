@@ -42,18 +42,67 @@ func streamLogs(r io.Reader, out io.Writer) error {
 	}
 }
 
-// workArchive is the tar of /work: the script, its arguments and extras.
-func workArchive(files map[string]string) ([]byte, error) {
+// workArchive is the tar of /work: a codebase, then the script, its
+// arguments and extras (which win over codebase files of the same name),
+// and symbolic links.
+func workArchive(files map[string]string, links map[string]string, codebase []codebaseEntry) ([]byte, error) {
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
-	if err := tw.WriteHeader(&tar.Header{Name: "work/", Typeflag: tar.TypeDir, Mode: 0o777, ModTime: time.Now()}); err != nil {
+	now := time.Now()
+	dirs := map[string]bool{}
+	dir := func(name string) error {
+		parts := strings.Split(name, "/")
+		for i := 1; i < len(parts); i++ {
+			d := strings.Join(parts[:i], "/")
+			if !dirs[d] {
+				dirs[d] = true
+				if err := tw.WriteHeader(&tar.Header{Name: "work/" + d + "/", Typeflag: tar.TypeDir, Mode: 0o777, ModTime: now}); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	if err := tw.WriteHeader(&tar.Header{Name: "work/", Typeflag: tar.TypeDir, Mode: 0o777, ModTime: now}); err != nil {
 		return nil, err
 	}
-	for name, content := range files {
-		if err := tw.WriteHeader(&tar.Header{Name: "work/" + name, Mode: 0o644, Size: int64(len(content)), ModTime: time.Now()}); err != nil {
+	for _, e := range codebase {
+		if _, generated := files[e.Name]; generated || links[e.Name] != "" {
+			continue
+		}
+		if err := dir(e.Name); err != nil {
+			return nil, err
+		}
+		if e.Dir {
+			if !dirs[e.Name] {
+				dirs[e.Name] = true
+				if err := tw.WriteHeader(&tar.Header{Name: "work/" + e.Name + "/", Typeflag: tar.TypeDir, Mode: 0o777, ModTime: now}); err != nil {
+					return nil, err
+				}
+			}
+			continue
+		}
+		if err := tw.WriteHeader(&tar.Header{Name: "work/" + e.Name, Mode: e.Mode, Size: int64(len(e.Body)), ModTime: now}); err != nil {
+			return nil, err
+		}
+		if _, err := tw.Write(e.Body); err != nil {
+			return nil, err
+		}
+	}
+	for _, name := range sortedKeys(files) {
+		content := files[name]
+		if err := dir(name); err != nil {
+			return nil, err
+		}
+		if err := tw.WriteHeader(&tar.Header{Name: "work/" + name, Mode: 0o644, Size: int64(len(content)), ModTime: now}); err != nil {
 			return nil, err
 		}
 		if _, err := tw.Write([]byte(content)); err != nil {
+			return nil, err
+		}
+	}
+	for _, name := range sortedKeys(links) {
+		if err := tw.WriteHeader(&tar.Header{Name: "work/" + name, Typeflag: tar.TypeSymlink, Linkname: links[name], Mode: 0o777, ModTime: now}); err != nil {
 			return nil, err
 		}
 	}
@@ -107,28 +156,32 @@ func (m *Module) runContainer(ctx context.Context, rt Runtime, p payload, env []
 	defer e.Close()
 	stream := *e.HTTP
 	stream.Timeout = 0
-	image := p.Settings.Image
-	if image == "" {
-		image = rt.Image
+	image := actionImage(rt, p.Settings)
+	if err = m.ensureImage(ctx, e, p.Settings.EnvironmentID, image, out); err != nil {
+		return nil, err
 	}
-	if _, err = e.Call(ctx, "GET", "/images/"+url.PathEscape(image)+"/json", nil); err != nil {
-		var engineErr *containers.EngineError
-		if !errors.As(err, &engineErr) || engineErr.Status != 404 || m.Pull == nil {
+	var codebase []codebaseEntry
+	if p.Codebase != "" {
+		if codebase, err = m.openCodebase(p.Codebase); err != nil {
 			return nil, err
-		}
-		fmt.Fprintf(out, "Pulling %s…\n", image)
-		if err = m.Pull(ctx, p.Settings.EnvironmentID, image, out); err != nil {
-			return nil, fmt.Errorf("Could not pull %s: %w", image, err)
 		}
 	}
 	files, command := entry(rt, p)
+	links := map[string]string{}
+	depEnv, mounts, err := m.containerDeps(ctx, e, rt, image, p, files, links, out)
+	if err != nil {
+		return nil, err
+	}
 	config := map[string]any{
-		"Image": image, "WorkingDir": "/work", "Env": append(append([]string{"HOME=/tmp"}, rt.env...), env...),
+		"Image": image, "WorkingDir": "/work", "Env": append(append(append([]string{"HOME=/tmp"}, rt.env...), env...), depEnv...),
 		"Labels":     map[string]string{"wemanageit.action": p.ActionID, "wemanageit.job": p.Job},
-		"HostConfig": map[string]any{"Init": true},
+		"HostConfig": map[string]any{"Init": true, "Mounts": mountsConfig(mounts)},
 	}
 	if rt.ID == "container" && p.Settings.Command != "" {
 		command = []string{"sh", "-c", p.Settings.Command}
+	}
+	if p.Manifest != nil && p.Manifest.Installer == "cargo" {
+		command = []string{"sh", "-c", "cd /work && exec cargo run --release --locked --offline -q --bin wmi_" + shortID(p.Job)}
 	}
 	if len(command) > 0 {
 		config["Entrypoint"], config["Cmd"] = command[:1], command[1:]
@@ -155,7 +208,7 @@ func (m *Module) runContainer(ctx context.Context, rt Runtime, p payload, env []
 		}
 		files["inventory"] = inventory
 	}
-	archive, err := workArchive(files)
+	archive, err := workArchive(files, links, codebase)
 	if err != nil {
 		return nil, err
 	}

@@ -1296,6 +1296,120 @@ impl Client {
         self.call("POST", &crate::path("/api/actions/{id}/call", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read an Action's dependencies.
+    ///
+    /// What a script needs installed: its requirements block, or the workspace's default set plus the packages its imports name; the shared modules it imports; and the lock, when resolved. resolve queues resolving (jobId) when there is no lock; refresh replaces the lock to pick up newer versions. Container runtimes resolve on settings.environmentId, Deno on Core.
+    ///
+    /// `POST /api/action-dependencies` · requires administrator.
+    ///
+    /// Body schema: `ActionDependencyInput` in the OpenAPI contract.
+    pub async fn read_action_s_dependencies<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/action-dependencies", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a dependency lock.
+    ///
+    /// The lockfiles and pinned packages for a manifest key. 404 until resolved.
+    ///
+    /// `GET /api/action-dependencies/locks/{key}` · requires administrator.
+    pub async fn read_dependency_lock(&self, key: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/action-dependencies/locks/{key}", &[("key", key)]), query, None).await
+    }
+
+    /// Read dependency settings.
+    ///
+    /// Private registries by ecosystem, the cache retention and the S3 cache bucket. Credentials are Shared configuration secret names.
+    ///
+    /// `GET /api/action-dependencies/settings` · requires administrator.
+    pub async fn read_dependency_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/action-dependencies/settings", query, None).await
+    }
+
+    /// Update dependency settings.
+    ///
+    /// Registry URLs carry no credentials; credential names a shared secret holding user:password or a token. npm registries need a scope unless exclusive; Cargo and RubyGems registries replace the public one.
+    ///
+    /// `PUT /api/action-dependencies/settings` · requires administrator.
+    ///
+    /// Body schema: `ActionDependencySettingsInput` in the OpenAPI contract.
+    pub async fn update_dependency_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/action-dependencies/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List dependency sets.
+    ///
+    /// A workspace's shared requirement lists (?workspace=, the default workspace otherwise).
+    ///
+    /// `GET /api/action-dependency-sets` · requires administrator.
+    pub async fn list_dependency_sets(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/action-dependency-sets", query, None).await
+    }
+
+    /// Create a dependency set.
+    ///
+    /// content holds one requirement per line in the ecosystem's syntax. A default set applies to every Action of its ecosystem in the workspace without a requirements block; others are named with @name lines. 409 for a duplicate name or a second default.
+    ///
+    /// `POST /api/action-dependency-sets` · requires administrator.
+    ///
+    /// Body schema: `ActionDependencySetInput` in the OpenAPI contract.
+    pub async fn create_dependency_set<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/action-dependency-sets", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a dependency set.
+    ///
+    /// `PUT /api/action-dependency-sets/{id}` · requires administrator.
+    ///
+    /// Body schema: `ActionDependencySetInput` in the OpenAPI contract.
+    pub async fn update_dependency_set<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/action-dependency-sets/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a dependency set.
+    ///
+    /// `DELETE /api/action-dependency-sets/{id}` · requires administrator.
+    pub async fn delete_dependency_set(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/action-dependency-sets/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List dependency caches.
+    ///
+    /// Cache volumes with installed packages, by server; fromS3 marks ones copied from the S3 cache.
+    ///
+    /// `GET /api/action-dependencies/caches` · requires administrator.
+    pub async fn list_dependency_caches(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/action-dependencies/caches", query, None).await
+    }
+
+    /// Remove a dependency cache.
+    ///
+    /// Removes the volume from the server; the next run installs again. 409 while a container uses it.
+    ///
+    /// `DELETE /api/action-dependencies/caches/{environment}/{key}` · requires administrator.
+    pub async fn remove_dependency_cache(&self, environment: &str, key: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/action-dependencies/caches/{environment}/{key}", &[("environment", environment), ("key", key)]), &[], None).await
+    }
+
+    /// Upload a codebase.
+    ///
+    /// The request body is a .tar.gz of files and directories (no links), up to 50 MiB, unpacking to at most 200 MiB and 10,000 files. Set codebase on an Action or draft to the returned hash; runs unpack it next to the script. Unused uploads are removed after a day.
+    ///
+    /// `POST /api/action-codebases` · requires administrator.
+    ///
+    /// Body schema: `CodebaseArchive` in the OpenAPI contract.
+    pub async fn upload_codebase<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/action-codebases", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a codebase.
+    ///
+    /// Its size, top-level names and first 500 files.
+    ///
+    /// `GET /api/action-codebases/{hash}` · requires administrator.
+    pub async fn read_codebase(&self, hash: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/action-codebases/{hash}", &[("hash", hash)]), query, None).await
+    }
+
     /// List terminals.
     ///
     /// Open and recently ended sessions from every administrator. Sessions live in Core's memory: they survive browser disconnects but end when Core restarts.

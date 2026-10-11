@@ -709,3 +709,42 @@ Not verified here: real Docker engines and agents (logs, exec and run options on
   - results from agent-managed servers
 
   These join RT-LIVE.
+
+## Action dependencies and shared code — 2026-10-10
+
+- Complete Go suite (real Deno, Trivy, restic, PostgreSQL and the interpreters below), `go vet` and gofmt.
+- `internal/modules/actions`:
+  - unit tests for import inference in every ecosystem, requirements blocks, dependency sets and manifest keys, registry configuration files, lockfile parsing, codebase checks and the `/work` archive, and shared-module references
+  - `TestInstallers` ran each installer's real resolve and install scripts, then imported the installed packages from a separate run directory, as a run container does:
+    - pip 26.2.1 on Python 3.13.16 (python.org's NuGet package, SHA-512 checked)
+    - npm on Node.js 24
+    - Bun 1.4.3
+    - Go 1.26
+    - Composer 2.10.3 on PHP 8.4.26
+    - Bundler on Ruby 3.4.11
+    - PSResourceGet on PowerShell 7.6.6
+    - All downloads were checksum-verified, and the packages came from the public registries.
+- `internal/s3` `TestClient`: put, head, get and delete on rclone 1.75.2's S3 server (checksum-verified), which checks Signature Version 4. A key with spaces and `+` is stored under its decoded name, and a wrong secret is refused with `SignatureDoesNotMatch`. This test found the client encoding keys twice. MinIO no longer publishes binaries (HTTP 410), so rclone stood in for it.
+- `internal/server` `TestActionDependencies`, through a Docker engine that runs containers as local processes with the real tools:
+  - a workspace default set, inference and a shared module
+  - a codebase whose top-level module is not taken for a package
+  - a private pip index that requires credentials (pip sent them)
+  - the lock resolved on save, then the first run installing into a volume and copying it to S3
+  - the second run reusing the volume
+  - a second server restoring from S3 without installing
+  - a lock adopted from `push` without resolving again
+  - pruning an unused cache, removing a cache, refreshing a lock
+  - Deno resolving bare imports through an import map, locked with `--frozen`, with a shared module
+  - `wmi actions metadata` and `wmi actions push` with a codebase and deploy messages
+- Browser:
+  - `action-dependencies.mjs` (real Deno and npm): set validation, a default set, a private registry credential, the lock and lockfile in the editor, updating the lock, uploading a codebase, then deploying and running with it, and the phone layout
+  - `actions`, `action-authoring`, `action-runtimes`, `automation-workspaces`, `procedures` and `schedules`
+  - Screenshots of the settings page and the editor tab reviewed.
+- OpenAPI and the clients regenerated; the contract, client freshness and Deno declaration tests pass.
+- Not verified here:
+  - installs inside the default images on real Docker engines and agents (Docker Desktop is still unavailable on this machine)
+  - Cargo, NuGet, CRAN and Ansible Galaxy, which have no local toolchain here
+  - private registries other than pip
+  - S3 on AWS or other providers
+
+  These are tracked as DEP-LIVE.

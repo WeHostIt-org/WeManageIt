@@ -76,6 +76,10 @@ Resources:
   stacks deploy|start|stop|down|validate <stack> [--services a,b] [--detach]
   actions list
   actions run <action> [--arg key=value]... [--args JSON|@file] [--detach]
+  actions metadata <file> [--runtime R] [--workspace W] [--server S]
+      write <file>.schema.json (inputs) and <file>.lock (pinned dependencies)
+  actions push <file> [--name N] [--codebase DIR] [--message M] [--runtime R] [--workspace W] [--server S] [--image I]
+      deploy a script with its metadata, lock and codebase
   procedures list
   procedures run <procedure> [--detach]
   jobs list [--state STATE]

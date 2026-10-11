@@ -110,6 +110,129 @@ Plain values are shown as JSON. An array of objects is shown as a table. These s
 - **From Procedures:** the **Run an Action** step runs the deployed version, with **Action inputs** given as JSON and checked against the schema when the Procedure runs. See [PROCEDURES.md](PROCEDURES.md).
 - **From app backends and other API clients:** `POST /api/actions/{id}/call` runs the deployed version and waits for it, up to `timeoutSeconds` (default 60, at most 300). It returns 200 with `state`, `result` and `output`, or 202 with the `jobId` when the run is still going. Pass `version` to get 409 instead of running a newer version than the one you expect.
 
+## Dependencies
+
+Actions install the packages their scripts import. The **Dependencies** tab lists them, where each came from and the lock.
+
+| Runtime | Ecosystem | Packages come from |
+|---|---|---|
+| TypeScript (Deno) | npm | Bare imports (`import ms from "ms"`) become `npm:` packages through an import map; `npm:`, `jsr:` and URL imports are locked as they are |
+| TypeScript (Bun, Node.js) | npm | `import`, `require()` and `import()` of packages; Node.js built-ins are skipped |
+| Python, browser automation | pip | `import` and `from … import`; the standard library is skipped and common import names map to their packages (`yaml` → PyYAML, `PIL` → Pillow) |
+| PHP | Composer | A requirements block only |
+| Ruby | Bundler | `require`; the standard library and default gems are skipped |
+| Go | Go modules | Imports of module paths (`github.com/google/uuid`); `go mod tidy` finds the modules |
+| Rust | Cargo | `use crate::…` and `extern crate`; crates named with `-` need a requirements block |
+| C# | NuGet | `#:package Name@Version` directives |
+| PowerShell | PowerShell Gallery | `#Requires -Modules` and `Import-Module` |
+| R | CRAN | `library()`, `require()` and `pkg::`; versions come from the image's CRAN snapshot |
+| Ansible | Galaxy collections | Modules named by collection (`community.general.timezone`) |
+
+Java, Bash, Nushell, DuckDB, SQL and container-image Actions install nothing; use an image with what they need.
+
+A **requirements block** replaces what the imports say. It is a comment block in the script's own comment style:
+
+```python
+# requirements:
+# requests==2.32.3
+# @data-science
+import requests
+```
+
+Lines are pip requirements for Python and `name@version` elsewhere (`lodash@^4.17.21`, `github.com/google/uuid@v1.6.0`, `faraday@~> 2.12`). `@name` lines include a dependency set.
+
+### Dependency sets
+
+**Dependencies** (in the Automation area) keeps a workspace's shared requirement lists, one per ecosystem and name. A **default** set applies to every Action of its ecosystem in the workspace that has no requirements block: its packages are installed, and its versions pin the packages scripts import. Other sets are included from a requirements block with `@name`.
+
+### Locks
+
+Every set of requirements resolves to a **lock**: the installer's own lockfile, with every package, including indirect ones, pinned to an exact version.
+
+| Installer | Lockfiles |
+|---|---|
+| pip | `requirements.lock` (from `pip install --dry-run --report`) |
+| npm, Bun | `package-lock.json`, `bun.lock` |
+| Composer | `composer.lock` |
+| Bundler | `Gemfile.lock` |
+| Go | `go.mod` and `go.sum` |
+| Cargo | `Cargo.lock` |
+| NuGet | `packages.lock.json` |
+| PowerShell, CRAN, Galaxy | `modules.lock`, `packages.lock`, `requirements.lock.yml` |
+| Deno | `deno.lock`, checked with `--frozen` |
+
+- **When locks resolve:** deploying (and saving through the API) queues resolving the lock as a "Dependencies" execution. Container runtimes resolve on the Action's server with its image (Composer uses `composer:2`); Deno resolves on Core. A run that finds no lock resolves one first.
+- **Reuse:** the same requirements, image and registry always use the same lock, so runs are reproducible until you change them.
+- **Updating:** **Update lock** resolves again to pick up newer versions; every Action with the same requirements then uses the new lock.
+
+### Installing and caching
+
+Container runtimes install the locked packages into a **cache volume** on the server, one per lock and image, and mount it at `/deps`:
+
+- **Read-only mount:** used for pip (`PYTHONPATH`), npm and Bun (`/work/node_modules` links to it), Composer (the PHP wrapper loads `vendor/autoload.php`), Bundler (`BUNDLE_PATH`, `RUBYOPT=-rbundler/setup`), PowerShell (`PSModulePath`), R (`R_LIBS`) and Ansible (`ANSIBLE_COLLECTIONS_PATH`).
+- **Writable mount:** used for Go, Cargo and NuGet, which keep build state there. Rust Actions with crates build with `cargo run --offline`; C# directives are pinned to the locked versions.
+- **Reuse:** later runs with the same lock reuse the volume. Package downloads are shared in a `wmi-deps-cache` volume.
+- **One install per lock:** a server installs a given lock once, even when several runs need it at the same time.
+- **Pruning:** volumes unused for the retention period (30 days by default) are removed when the server next installs. **Caches on servers** lists them and removes one on request.
+- **S3 cache:** with an S3 bucket configured, a server uploads a new cache volume as a `.tar.gz`, and other servers copy it instead of installing. Uploads go under `prefix/wmi-deps/<installer>/<key>.tar.gz`; use a bucket lifecycle rule to expire old copies.
+
+Deno keeps its packages in Core's Deno cache (`DATA_DIR/deno`).
+
+### Private registries
+
+**Dependencies → Private registries** sets one registry per ecosystem for every workspace. It takes:
+
+- **URL:** a pip index, an npm or Composer registry, a RubyGems source, a GOPROXY, a Cargo sparse index, a NuGet v3 feed, a PowerShell repository, a CRAN-like repository or a Galaxy server.
+- **Credential:** a Shared configuration secret holding `user:password` or a token.
+
+The credential reaches only the containers that resolve and install packages. Runs never get it, and lockfiles and run files hold no credentials.
+
+| Ecosystem | How the registry is used |
+|---|---|
+| Python | An extra index, or the only index when it replaces the public one |
+| npm | Serves a scope (`@acme`), or replaces the public registry |
+| Go | `GOPROXY`, falling back to the public proxy unless it replaces it; **Scope** sets `GOPRIVATE` and `GONOSUMDB` |
+| Cargo, RubyGems | Replaces the public registry; point it at a registry that also mirrors the public one |
+| Composer, NuGet, PowerShell, CRAN | Added before the public one, or replaces it |
+
+Resolving never runs package scripts. Installing runs npm and Bun install scripts and builds Python source packages, with the registry credential in the environment, so treat a registry's packages as code you run. Composer never runs package scripts.
+
+## Shared modules
+
+A script can import another Action of the same language in its workspace by file name. Runs get that Action's deployed script as a file next to their own, along with the modules it imports, up to 32 modules and 2 MiB.
+
+| Language | Import |
+|---|---|
+| Python | `from helpers import slugify` or `import helpers` |
+| TypeScript | `import { slugify } from "./helpers.ts"` |
+| PHP | `require_once __DIR__ . "/helpers.php"` |
+| Ruby | `require_relative "helpers"` |
+| Bash | `source ./helpers.sh` |
+| PowerShell | `. ./helpers.ps1` |
+| R | `source("helpers.R")` |
+
+Imports that name no Action are left alone: they may be packages or codebase files. The packages shared modules import are installed too. Runs snapshot the shared modules when they are accepted.
+
+## Codebases
+
+A **codebase** is a `.tar.gz` of files deployed with an Action: a project directory, or a bundle built locally. Runs unpack it next to the script, which imports from it or reads its files. Script and wrapper files of the same name win.
+
+- **Limits:** up to 50 MiB compressed, 200 MiB unpacked and 10,000 files. Only files and directories are allowed, with relative paths.
+- **Upload:** **Dependencies → Upload codebase** in the editor, `wmi actions push --codebase DIR`, or `POST /api/action-codebases`.
+- **Storage:** codebases are stored once per content, encrypted, under `DATA_DIR/actions/codebases`. They are versioned with drafts and deploys.
+- **Cleanup:** uploads that no Action, draft or version uses are removed after a day.
+
+## Local development
+
+```sh
+wmi actions metadata report.py --server web1        # writes report.py.schema.json and report.py.lock
+wmi actions push report.py --server web1 --codebase ./lib --message "Add totals"
+```
+
+- **metadata:** reads the script's inputs and resolves its dependencies on the server, the same way deploying does. It writes them next to the file.
+- **push:** creates or updates the Action named after the file, or `--name`, and deploys it with the schema, the lock and a codebase. A pushed lock is kept when it matches the Action's requirements, so the server does not resolve again.
+- **Runtime:** follows the file extension (`.ts` is Deno) or `--runtime`.
+
 ## Workspaces and co-editing
 
 Actions belong to an [automation workspace](WORKSPACES.md): **Actions** lists the selected workspace's Actions and creates new ones in it. Names are unique per workspace. Deleting an Action moves it to the workspace's trash, where an administrator can restore it.
@@ -177,7 +300,7 @@ Cancelling a run stops and removes its container.
 - **Browser automation:** Chromium with Python Playwright. The template opens a page and prints its title.
 - **Environment from shared configuration:** binds environment variables to Shared configuration values. Secrets are decrypted only for the run.
 - **Variables for every run:** `WMI_API_URL`, `WMI_TOKEN` (a bearer token valid only while the run lasts, revoked afterwards), `WMI_ARGS` (the arguments as JSON, also in `/work/args.json`) and `WMI_RESULT` (where to write a JSON result). Scripts call the API over HTTP; the generated `wmi.` client is Deno-only. The API address is the public URL from the authentication settings, or Core's own address (`ACTIONS_API_URL`) when none is set, so containers on other servers need a public URL they can reach.
-- **Dependencies:** only what the image includes (standard libraries, and Playwright in the browser image). Installing packages per Action is separate work. Use **Image** for an image with your dependencies.
+- **Dependencies:** the packages the script imports are installed into a cache volume mounted at `/deps`. See [Dependencies](#dependencies).
 
 ### SQL
 
@@ -227,10 +350,22 @@ Authoring:
 - `GET /api/actions/{id}/versions` and `GET /api/actions/{id}/versions/{version}`.
 - `POST /api/actions/{id}/call`: runs the deployed version and waits for its result.
 
+Dependencies:
+
+- `POST /api/action-dependencies`: what a script needs, its shared modules and its lock; `resolve` or `refresh` queue resolving.
+- `GET /api/action-dependencies/locks/{key}`: a lock.
+- `GET/PUT /api/action-dependencies/settings`: private registries and the cache.
+- `GET/POST /api/action-dependency-sets` and `PUT/DELETE /api/action-dependency-sets/{id}`: dependency sets.
+- `GET /api/action-dependencies/caches` and `DELETE /api/action-dependencies/caches/{environment}/{key}`: cache volumes.
+- `POST /api/action-codebases` (a `.tar.gz` body) and `GET /api/action-codebases/{hash}`: codebases.
+
+Actions also take `codebase` (a hash), `message` (the version's deploy message) and `lock` (a lock from `wmi actions metadata`).
+
 ## Not included
 
 - Running Actions from schedules (WMI-0171) or Git webhooks (WMI-0145).
-- Installing dependencies per Action.
+- Dependencies for Java, Bash, Nushell, DuckDB and container-image Actions.
+- Build tools in the images: packages that compile native code need an image with a compiler.
 - Apps that call Actions from a UI. App backends can use the call endpoint.
 - Reading the inputs of Go, Rust, C#, Java and R programs. Their inputs are defined by hand.
 
@@ -248,6 +383,11 @@ Authoring:
   - SQL on real PostgreSQL: several statements, parameters and errors
   - BigQuery and Snowflake through local fakes of their APIs that check the service-account and key-pair sign-in
   - MySQL, SQL Server and Oracle against real servers when `WMI_TEST_MYSQL_DSN`, `WMI_TEST_MSSQL_DSN` and `WMI_TEST_ORACLE_DSN` are set
+- Dependencies:
+  - `internal/modules/actions` `TestInstallers` runs each installer's real resolve and install scripts, then imports the installed packages: pip, npm, Bun, Go, Composer, Bundler and PowerShell (variables listed in the test).
+  - `internal/s3` `TestClient` checks the S3 client against rclone's S3 server.
+  - `internal/server` `TestActionDependencies` runs the whole flow through a Docker engine that executes containers as local processes with the real tools. It covers a default set, a private pip index that requires credentials, shared modules, a codebase, locks resolved on deploy, installs, reuse, the S3 copy to a second server, pruning, Deno locks and `wmi actions metadata` and `push`.
+  - `web/tests/action-dependencies.mjs` covers the settings page and the editor tab.
 - `internal/modules/actions` tests cover:
   - reading parameters in every supported language
   - schema validation and merging customisations

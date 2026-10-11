@@ -25,6 +25,7 @@ type Draft struct {
 	Script      string         `json:"script"`
 	Arguments   map[string]any `json:"arguments"`
 	Schema      *Schema        `json:"schema"`
+	Codebase    string         `json:"codebase,omitempty"`
 	// BaseVersion is the deployed version the draft started from.
 	BaseVersion int       `json:"baseVersion"`
 	UpdatedBy   string    `json:"updatedBy"`
@@ -41,6 +42,7 @@ type Version struct {
 	Script      string         `json:"script,omitempty"`
 	Arguments   map[string]any `json:"arguments,omitempty"`
 	Schema      *Schema        `json:"schema,omitempty"`
+	Codebase    string         `json:"codebase,omitempty"`
 	Message     string         `json:"message"`
 	DeployedBy  string         `json:"deployedBy"`
 	DeployedAt  time.Time      `json:"deployedAt"`
@@ -123,8 +125,8 @@ func runPayload(id, name, runtime string, settings Settings, script string, defa
 
 // recordVersion keeps the deployed version in the history.
 func (m *Module) recordVersion(r *http.Request, id, message, user string) {
-	_, _ = m.DB.Exec(r.Context(), `INSERT INTO action_versions(action_id,version,name,description,runtime,settings,script,arguments,schema,message,deployed_by)
- SELECT id,version,name,description,runtime,settings,script,arguments,schema,$2,$3 FROM actions WHERE id::text=$1 ON CONFLICT DO NOTHING`, id, message, user)
+	_, _ = m.DB.Exec(r.Context(), `INSERT INTO action_versions(action_id,version,name,description,runtime,settings,script,arguments,schema,codebase,message,deployed_by)
+ SELECT id,version,name,description,runtime,settings,script,arguments,schema,codebase,$2,$3 FROM actions WHERE id::text=$1 ON CONFLICT DO NOTHING`, id, message, user)
 }
 
 func (m *Module) saveDraft(w http.ResponseWriter, r *http.Request) {
@@ -137,10 +139,13 @@ func (m *Module) saveDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	_, err := validate(&in)
 	if err == nil {
-		err = m.validateRuntime(r, &in)
+		err = m.validateRuntime(r.Context(), &in)
 	}
 	if err == nil {
 		err = in.Schema.Validate()
+	}
+	if err == nil {
+		err = m.validCodebase(r, in.Codebase, in.Runtime)
 	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
@@ -149,7 +154,7 @@ func (m *Module) saveDraft(w http.ResponseWriter, r *http.Request) {
 	in.Schema = InferSchema(in.Runtime, in.Script, in.Schema)
 	id, user := r.PathValue("id"), platform.CurrentUser(r).Username
 	d := Draft{Name: in.Name, Description: in.Description, Runtime: in.Runtime, Settings: in.Settings, Script: m.Vault.Seal(in.Script),
-		Arguments: in.Arguments, Schema: in.Schema, BaseVersion: in.Version, UpdatedBy: user, UpdatedAt: time.Now().UTC()}
+		Arguments: in.Arguments, Schema: in.Schema, Codebase: in.Codebase, BaseVersion: in.Version, UpdatedBy: user, UpdatedAt: time.Now().UTC()}
 	raw, _ := json.Marshal(d)
 	tag, err := m.DB.Exec(r.Context(), `UPDATE actions SET draft=$2 WHERE id::text=$1`, id, raw)
 	if err != nil || tag.RowsAffected() == 0 {
@@ -232,7 +237,7 @@ func (m *Module) deploy(w http.ResponseWriter, r *http.Request) {
 		schema, _ = json.Marshal(d.Schema)
 	}
 	_, err = tx.Exec(r.Context(), `UPDATE actions SET name=$2,description=$3,runtime=$4,settings=$5,script=$6,arguments=$7,schema=$8,
- version=version+1,updated_at=now(),updated_by=$9,draft=NULL WHERE id::text=$1`, id, d.Name, d.Description, d.Runtime, settings, m.Vault.Seal(d.Script), arguments, schema, user)
+ version=version+1,updated_at=now(),updated_by=$9,codebase=$10,draft=NULL WHERE id::text=$1`, id, d.Name, d.Description, d.Runtime, settings, m.Vault.Seal(d.Script), arguments, schema, user, d.Codebase)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		platform.Error(w, 409, "Another Action in this workspace has the name "+d.Name)
@@ -249,6 +254,8 @@ func (m *Module) deploy(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load the Action")
 		return
 	}
+	// Resolve the dependencies ahead of the runs.
+	_, _ = m.queueLock(r.Context(), platform.CurrentUser(r), a)
 	if m.Saved != nil {
 		m.Saved(a.ID, a.Version, user, false)
 	}
@@ -270,11 +277,15 @@ func (m *Module) test(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Action not found")
 		return
 	}
-	name, runtime, settings, script, defaults, schema := a.Name, a.Runtime, a.Settings, a.Script, a.Arguments, a.Schema
+	name, runtime, settings, script, defaults, schema, codebase := a.Name, a.Runtime, a.Settings, a.Script, a.Arguments, a.Schema, a.Codebase
 	if d := a.Draft; d != nil {
-		name, runtime, settings, script, defaults, schema = d.Name, d.Runtime, d.Settings, d.Script, d.Arguments, d.Schema
+		name, runtime, settings, script, defaults, schema, codebase = d.Name, d.Runtime, d.Settings, d.Script, d.Arguments, d.Schema, d.Codebase
 	}
 	p, err := runPayload(a.ID, name, runtime, settings, script, defaults, schema, in.Arguments)
+	if err == nil {
+		p.Codebase = codebase
+		err = m.prepare(r.Context(), &p, a.WorkspaceID)
+	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
@@ -314,8 +325,8 @@ func (m *Module) versionDetail(w http.ResponseWriter, r *http.Request) {
 	var v Version
 	var script string
 	var arguments []byte
-	err := m.DB.QueryRow(r.Context(), `SELECT version,name,description,runtime,settings,script,arguments,schema,message,deployed_by,deployed_at FROM action_versions WHERE action_id::text=$1 AND version::text=$2`,
-		r.PathValue("id"), r.PathValue("version")).Scan(&v.Version, &v.Name, &v.Description, &v.Runtime, &v.Settings, &script, &arguments, &v.Schema, &v.Message, &v.DeployedBy, &v.DeployedAt)
+	err := m.DB.QueryRow(r.Context(), `SELECT version,name,description,runtime,settings,script,arguments,schema,codebase,message,deployed_by,deployed_at FROM action_versions WHERE action_id::text=$1 AND version::text=$2`,
+		r.PathValue("id"), r.PathValue("version")).Scan(&v.Version, &v.Name, &v.Description, &v.Runtime, &v.Settings, &script, &arguments, &v.Schema, &v.Codebase, &v.Message, &v.DeployedBy, &v.DeployedAt)
 	if err != nil {
 		platform.Error(w, 404, "Version not found")
 		return
@@ -401,6 +412,10 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := runPayload(a.ID, a.Name, a.Runtime, a.Settings, a.Script, a.Arguments, a.Schema, in.Arguments)
+	if err == nil {
+		p.Codebase = a.Codebase
+		err = m.prepare(r.Context(), &p, a.WorkspaceID)
+	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
@@ -440,12 +455,12 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 // PrepareRun prepares a run of the deployed version as a Procedure step;
 // it runs as the Procedure's actor.
 func (m *Module) PrepareRun(ctx context.Context, id string, arguments map[string]any) (jobs.Prepared, error) {
-	var name, runtime, script string
+	var name, runtime, script, workspaceID, codebase string
 	var version int
 	var settings Settings
 	var defaults []byte
 	var schema *Schema
-	err := m.DB.QueryRow(ctx, `SELECT name,runtime,settings,script,arguments,schema,version FROM actions WHERE id::text=$1`, id).Scan(&name, &runtime, &settings, &script, &defaults, &schema, &version)
+	err := m.DB.QueryRow(ctx, `SELECT name,runtime,settings,script,arguments,schema,version,workspace_id,codebase FROM actions WHERE id::text=$1`, id).Scan(&name, &runtime, &settings, &script, &defaults, &schema, &version, &workspaceID, &codebase)
 	if err != nil {
 		return jobs.Prepared{}, errors.New("Action not found")
 	}
@@ -455,6 +470,10 @@ func (m *Module) PrepareRun(ctx context.Context, id string, arguments map[string
 	var d map[string]any
 	_ = json.Unmarshal(defaults, &d)
 	p, err := runPayload(id, name, runtime, settings, script, d, schema, arguments)
+	if err == nil {
+		p.Codebase = codebase
+		err = m.prepare(ctx, &p, workspaceID)
+	}
 	if err != nil {
 		return jobs.Prepared{}, errors.New("Action " + name + ": " + err.Error())
 	}

@@ -62,6 +62,7 @@ else:
     runpy.run_path("/work/action.py", run_name="__main__")
 `
 	phpWrapper = `<?php
+if (is_file("/deps/vendor/autoload.php")) require "/deps/vendor/autoload.php";
 require "/work/action.php";
 if (getenv("WMI_MAIN") === "1") {
     $inputs = json_decode(getenv("WMI_ARGS") ?: "{}", true);
@@ -135,6 +136,9 @@ func entry(rt Runtime, p payload) (map[string]string, []string) {
 		command = append(command, positional(order, p.Arguments)...)
 	default:
 		files[rt.File] = p.Script
+	}
+	for name, body := range p.Shared {
+		files[name] = body
 	}
 	return files, command
 }
@@ -270,32 +274,46 @@ func (m *Module) runDeno(ctx context.Context, p payload, out io.Writer) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
+	if p.Codebase != "" {
+		entries, err := m.openCodebase(p.Codebase)
+		if err != nil {
+			return err
+		}
+		if err = writeCodebase(dir, entries); err != nil {
+			return err
+		}
+	}
 	_, runtime := m.Client()
 	files := map[string]string{"wmi.js": runtime, "action.ts": p.Script, "main.ts": denoWrapper}
+	for name, body := range p.Shared {
+		files[name] = body
+	}
 	for name, content := range files {
 		if err = os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
 			return err
 		}
+	}
+	if err = os.MkdirAll(m.DenoDir, 0700); err != nil {
+		return err
+	}
+	lockFlags, err := m.denoDeps(ctx, deno, dir, p, out)
+	if err != nil {
+		return err
 	}
 	secret, done, err := m.credentials(ctx, p)
 	if err != nil {
 		return err
 	}
 	defer done()
-	if err = os.MkdirAll(m.DenoDir, 0700); err != nil {
-		return err
-	}
 	result := filepath.Join(dir, "result.json")
-	cmd := exec.CommandContext(ctx, deno, "run", "--quiet", "--no-prompt", "--no-config", "--no-lock",
+	args := append(append([]string{"run", "--quiet", "--no-prompt", "--no-config"}, lockFlags...),
 		"--allow-net", "--allow-run", "--allow-env=WMI_API_URL,WMI_TOKEN,WMI_ARGS,WMI_ORDER,WMI_MAIN,WMI_RESULT",
 		"--allow-read="+dir, "--allow-write="+dir, "main.ts")
+	cmd := exec.CommandContext(ctx, deno, args...)
 	cmd.Dir = dir
-	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "DENO_DIR=" + m.DenoDir, "NO_COLOR=1", "DENO_NO_UPDATE_CHECK=1", "WMI_RESULT=" + result},
-		runEnv(p, strings.TrimRight(m.APIBase, "/"), secret)...)
-	for _, name := range []string{"SystemRoot", "PATHEXT", "ComSpec", "windir", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA"} {
-		if v := os.Getenv(name); v != "" { // Required by Deno on Windows development hosts.
-			cmd.Env = append(cmd.Env, name+"="+v)
-		}
+	cmd.Env = append(append(denoEnv(dir, m.DenoDir), "WMI_RESULT="+result), runEnv(p, strings.TrimRight(m.APIBase, "/"), secret)...)
+	if reg, _ := m.registryFor(ctx, "npm"); reg != nil && p.Manifest != nil {
+		cmd.Env = append(cmd.Env, "NPM_CONFIG_REGISTRY="+reg.URL)
 	}
 	cmd.Stdout = out
 	cmd.Stderr = out

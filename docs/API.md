@@ -33,6 +33,10 @@ JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Re
 | GET, POST /actions; GET, PUT, DELETE /actions/{id} | Admin | TypeScript Actions (versioned; scripts encrypted) |
 | POST /actions/{id}/run; GET /actions/{id}/runs; GET /actions/{id}/runs/{job}/result; GET /actions/runtime | Admin | Queue a run of the deployed version (202 Job, 400 for invalid inputs), list runs, read a run's result, read editor declarations, runtimes and the Deno version |
 | POST /actions/infer; PUT, DELETE /actions/{id}/draft; POST /actions/{id}/test; POST /actions/{id}/deploy; GET /actions/{id}/versions[/{version}] | Admin | Read a script's inputs, save or discard the shared draft, test it (202 Job), deploy it with a message (409 when stale), version history |
+| POST /action-dependencies; GET /action-dependencies/locks/{key} | Admin | An Action's dependencies, shared modules and lock; resolve or refresh queue resolving (Job) |
+| GET, PUT /action-dependencies/settings; GET, POST /action-dependency-sets; PUT, DELETE /action-dependency-sets/{id} | Admin | Private registries, the dependency cache and S3 copies, and workspace dependency sets |
+| GET /action-dependencies/caches; DELETE /action-dependencies/caches/{environment}/{key} | Admin | Cache volumes with installed packages on servers |
+| POST /action-codebases; GET /action-codebases/{hash} | Admin | Upload a codebase (.tar.gz body, up to 50 MiB) and read its files |
 | POST /actions/{id}/call | Admin | Run the deployed version and wait up to 300 seconds: 200 with the result, or 202 with the job while it runs |
 | GET /environments/{id}/images; GET .../images/{image}/inspect, .../history | Viewer (list); Admin (inspect, layers) | Local images with usage counts; raw inspection; layer history |
 | DELETE /environments/{id}/images/{image}; POST .../images/prune; POST .../images/updates | Admin (remove, prune); Operator (updates) | Remove or untag; prune dangling or unused images (202 Job); compare local digests with registries |
