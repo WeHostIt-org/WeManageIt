@@ -1,5 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { History, Pencil, PlugZap, Plus, Ruler, Trash2 } from "lucide-react";
+import {
+  History,
+  Pencil,
+  PlugZap,
+  Plus,
+  RotateCcw,
+  Ruler,
+  ShieldCheck,
+  Trash2,
+} from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
 import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import Variables, { envOf, rowsOf, type Row } from "./Variables";
@@ -632,7 +641,11 @@ export default function Repositories({
     [remove, setRemove] = useState<Repository | null>(null),
     [testing, setTesting] = useState<Repository | null>(null),
     [importing, setImporting] = useState<Repository | null>(null),
-    [measuring, setMeasuring] = useState<Repository | null>(null),
+    [measuring, setMeasuring] = useState<{
+      repository: Repository;
+      action: "measure" | "verify";
+    } | null>(null),
+    [restoring, setRestoring] = useState<Repository | null>(null),
     [job, setJob] = useState(""),
     [error, setError] = useState("");
   const servers = agentServers(environments);
@@ -753,9 +766,31 @@ export default function Repositories({
                         aria-label={"Measure " + r.name}
                         title="Measure the stored size"
                         disabled={servers.length === 0 || !!r.active}
-                        onClick={() => setMeasuring(r)}
+                        onClick={() =>
+                          setMeasuring({ repository: r, action: "measure" })
+                        }
                       >
                         <Ruler size={16} />
+                      </button>
+                      <button
+                        className="icon-button"
+                        aria-label={"Check integrity of " + r.name}
+                        title="Check the repository's integrity"
+                        disabled={servers.length === 0 || !!r.active}
+                        onClick={() =>
+                          setMeasuring({ repository: r, action: "verify" })
+                        }
+                      >
+                        <ShieldCheck size={16} />
+                      </button>
+                      <button
+                        className="icon-button"
+                        aria-label={"Restore from " + r.name}
+                        title="Restore a snapshot"
+                        disabled={servers.length === 0 || !!r.active}
+                        onClick={() => setRestoring(r)}
+                      >
+                        <RotateCcw size={16} />
                       </button>
                       <button
                         className="icon-button"
@@ -812,11 +847,24 @@ export default function Repositories({
       )}
       {measuring && (
         <MeasureDialog
-          repository={measuring}
+          repository={measuring.repository}
+          action={measuring.action}
           servers={servers}
           onClose={() => setMeasuring(null)}
           onQueued={(id) => {
             setMeasuring(null);
+            setJob(id);
+            void load();
+          }}
+        />
+      )}
+      {restoring && (
+        <RestoreDialog
+          repository={restoring}
+          servers={servers}
+          onClose={() => setRestoring(null)}
+          onQueued={(id) => {
+            setRestoring(null);
             setJob(id);
             void load();
           }}
@@ -1019,14 +1067,17 @@ function ImportDialog({
   );
 }
 
-// MeasureDialog queues measuring a repository from a server.
+// MeasureDialog queues measuring a repository, or checking its
+// integrity, from a server.
 function MeasureDialog({
   repository,
+  action,
   servers,
   onClose,
   onQueued,
 }: {
   repository: Repository;
+  action: "measure" | "verify";
   servers: Environment[];
   onClose: () => void;
   onQueued: (job: string) => void;
@@ -1038,7 +1089,7 @@ function MeasureDialog({
     setBusy(true);
     try {
       const j = await api<{ id: string }>(
-        `/backup-repositories/${repository.id}/measure`,
+        `/backup-repositories/${repository.id}/${action}`,
         "POST",
         { environmentId: server },
       );
@@ -1049,12 +1100,19 @@ function MeasureDialog({
     }
   }
   return (
-    <Modal title={"Measure " + repository.name} onClose={onClose}>
+    <Modal
+      title={
+        (action === "measure" ? "Measure " : "Check integrity of ") +
+        repository.name
+      }
+      onClose={onClose}
+    >
       <ErrorBox error={error} />
       <p className="muted">
-        Reads what the repository stores, after deduplication and compression,
-        from a server that can reach it. It runs as maintenance of the
-        repository, one at a time.
+        {action === "measure"
+          ? "Reads what the repository stores, after deduplication and compression, from a server that can reach it."
+          : "Checks the repository's structure and metadata (restic check) from a server that can reach it, without reading every file's data."}{" "}
+        It runs as maintenance of the repository, one at a time.
       </p>
       <Field label="From">
         <select value={server} onChange={(e) => setServer(e.target.value)}>
@@ -1068,10 +1126,117 @@ function MeasureDialog({
       <div className="form-actions">
         <button onClick={onClose}>Cancel</button>
         <button className="primary" disabled={busy || !server} onClick={run}>
-          <Ruler size={16} />
-          Measure
+          {action === "measure" ? (
+            <>
+              <Ruler size={16} />
+              Measure
+            </>
+          ) : (
+            <>
+              <ShieldCheck size={16} />
+              Check
+            </>
+          )}
         </button>
       </div>
+    </Modal>
+  );
+}
+
+// RestoreDialog queues restoring a snapshot into an empty directory on a
+// server.
+function RestoreDialog({
+  repository,
+  servers,
+  onClose,
+  onQueued,
+}: {
+  repository: Repository;
+  servers: Environment[];
+  onClose: () => void;
+  onQueued: (job: string) => void;
+}) {
+  const [server, setServer] = useState(servers[0]?.id ?? ""),
+    [snapshot, setSnapshot] = useState("latest"),
+    [path, setPath] = useState(""),
+    [target, setTarget] = useState(""),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function run(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const j = await api<{ id: string }>(
+        `/backup-repositories/${repository.id}/restore`,
+        "POST",
+        { environmentId: server, snapshot, path, target },
+      );
+      onQueued(j.id);
+    } catch (e) {
+      setError(message(e));
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={"Restore from " + repository.name} onClose={onClose}>
+      <form onSubmit={run}>
+        <ErrorBox error={error} />
+        <p className="muted">
+          Restores into an empty or new directory on the server, never over
+          existing files. The server's agent must be allowed to write there.
+        </p>
+        <Field label="Server">
+          <select value={server} onChange={(e) => setServer(e.target.value)}>
+            {servers.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Snapshot" hint="Its ID, or latest.">
+          <input
+            className="mono"
+            value={snapshot}
+            onChange={(e) => setSnapshot(e.target.value)}
+            required
+          />
+        </Field>
+        <Field
+          label="Directory in the snapshot"
+          hint="Restore only this directory's contents, such as /srv/app. Empty: the whole snapshot, under its full paths."
+        >
+          <input
+            className="mono"
+            value={path}
+            onChange={(e) => setPath(e.target.value)}
+          />
+        </Field>
+        <Field
+          label="Restore into"
+          hint="An absolute directory on the server, empty or new, such as /srv/restore."
+        >
+          <input
+            className="mono"
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+            required
+          />
+        </Field>
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            className="primary"
+            disabled={busy || !server || !target}
+            type="submit"
+          >
+            <RotateCcw size={16} />
+            Restore
+          </button>
+        </div>
+      </form>
     </Modal>
   );
 }

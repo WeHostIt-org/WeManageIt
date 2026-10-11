@@ -21,9 +21,29 @@ import (
 
 // definition is the stored part of a policy without secrets.
 type definition struct {
-	Sources  []Source `json:"sources"`
-	Excludes []string `json:"excludes"`
-	Hooks    []Hook   `json:"hooks"`
+	Sources   []Source                       `json:"sources"`
+	Excludes  []string                       `json:"excludes"`
+	Hooks     []Hook                         `json:"hooks"`
+	Retention *agentprotocol.BackupRetention `json:"retention,omitempty"`
+}
+
+// validateRetention checks a policy's retention; keeping nothing in
+// particular means no retention.
+func validateRetention(r *agentprotocol.BackupRetention) (*agentprotocol.BackupRetention, error) {
+	if r == nil {
+		return nil, nil
+	}
+	total := 0
+	for _, n := range []int{r.Last, r.Hourly, r.Daily, r.Weekly, r.Monthly, r.Yearly} {
+		if n < 0 || n > 10000 {
+			return nil, errors.New("Keep 0–10000 snapshots of each kind")
+		}
+		total += n
+	}
+	if total == 0 {
+		return nil, nil
+	}
+	return r, nil
 }
 
 func clean(s string) bool { return !strings.ContainsAny(s, "\x00\r\n") }
@@ -189,7 +209,7 @@ func (m *Module) scanPolicy(row pgx.Row) (Policy, map[string]string, error) {
 	if err := json.Unmarshal(raw, &d); err != nil {
 		return p, nil, err
 	}
-	p.Sources, p.Excludes, p.Hooks = d.Sources, d.Excludes, d.Hooks
+	p.Sources, p.Excludes, p.Hooks, p.Retention = d.Sources, d.Excludes, d.Hooks, d.Retention
 	if p.Excludes == nil {
 		p.Excludes = []string{}
 	}
@@ -337,6 +357,9 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 		err = validateHooks(in.Hooks)
 	}
 	if err == nil {
+		in.Retention, err = validateRetention(in.Retention)
+	}
+	if err == nil {
 		err = checkEnv(in.Env, func(k string) bool {
 			return !strings.HasPrefix(k, "WMI_") && !strings.HasPrefix(k, "RESTIC_") && k != "PATH"
 		})
@@ -384,7 +407,7 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	raw, _ := json.Marshal(definition{Sources: in.Sources, Excludes: in.Excludes, Hooks: in.Hooks})
+	raw, _ := json.Marshal(definition{Sources: in.Sources, Excludes: in.Excludes, Hooks: in.Hooks, Retention: in.Retention})
 	ctx := r.Context()
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {

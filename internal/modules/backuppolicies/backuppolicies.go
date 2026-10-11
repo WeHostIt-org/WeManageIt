@@ -155,23 +155,26 @@ type Run struct {
 
 // Policy is a backup policy. Variables are write-only: EnvKeys lists them.
 type Policy struct {
-	ID            string        `json:"id"`
-	Name          string        `json:"name"`
-	EnvironmentID string        `json:"environmentId"`
-	Server        string        `json:"server"`
-	Enabled       bool          `json:"enabled"`
-	Sources       []Source      `json:"sources"`
-	Excludes      []string      `json:"excludes"`
-	Hooks         []Hook        `json:"hooks"`
-	EnvKeys       []string      `json:"envKeys"`
-	Destinations  []Destination `json:"destinations"`
-	Schedule      string        `json:"schedule"`
-	Timezone      string        `json:"timezone"`
-	NextRun       *time.Time    `json:"nextRun"`
-	LastRun       *Run          `json:"lastRun"`
-	ProcedureID   string        `json:"procedureId"`
-	ScheduleID    string        `json:"scheduleId"`
-	Version       int           `json:"version"`
+	ID            string   `json:"id"`
+	Name          string   `json:"name"`
+	EnvironmentID string   `json:"environmentId"`
+	Server        string   `json:"server"`
+	Enabled       bool     `json:"enabled"`
+	Sources       []Source `json:"sources"`
+	Excludes      []string `json:"excludes"`
+	Hooks         []Hook   `json:"hooks"`
+	// Retention is what each run keeps of the policy's snapshots in each
+	// repository; nil keeps everything.
+	Retention    *agentprotocol.BackupRetention `json:"retention"`
+	EnvKeys      []string                       `json:"envKeys"`
+	Destinations []Destination                  `json:"destinations"`
+	Schedule     string                         `json:"schedule"`
+	Timezone     string                         `json:"timezone"`
+	NextRun      *time.Time                     `json:"nextRun"`
+	LastRun      *Run                           `json:"lastRun"`
+	ProcedureID  string                         `json:"procedureId"`
+	ScheduleID   string                         `json:"scheduleId"`
+	Version      int                            `json:"version"`
 }
 
 // PolicyDetail is a policy with its recent runs, newest first.
@@ -184,17 +187,18 @@ type PolicyDetail struct {
 // rules as a repository's variables. An empty schedule runs the policy
 // only manually and from Procedures.
 type PolicyInput struct {
-	Name          string            `json:"name"`
-	EnvironmentID string            `json:"environmentId"`
-	Enabled       bool              `json:"enabled"`
-	Sources       []Source          `json:"sources"`
-	Excludes      []string          `json:"excludes"`
-	Hooks         []Hook            `json:"hooks"`
-	Env           map[string]string `json:"env"`
-	Destinations  []Destination     `json:"destinations"`
-	Schedule      string            `json:"schedule"`
-	Timezone      string            `json:"timezone"`
-	Version       int               `json:"version"`
+	Name          string                         `json:"name"`
+	EnvironmentID string                         `json:"environmentId"`
+	Enabled       bool                           `json:"enabled"`
+	Sources       []Source                       `json:"sources"`
+	Excludes      []string                       `json:"excludes"`
+	Hooks         []Hook                         `json:"hooks"`
+	Retention     *agentprotocol.BackupRetention `json:"retention"`
+	Env           map[string]string              `json:"env"`
+	Destinations  []Destination                  `json:"destinations"`
+	Schedule      string                         `json:"schedule"`
+	Timezone      string                         `json:"timezone"`
+	Version       int                            `json:"version"`
 }
 
 // PreviewInput asks a server which of these sources it can back up now.
@@ -289,6 +293,7 @@ func (m *Module) now() time.Time {
 func (m *Module) Register(mux *http.ServeMux) {
 	m.Jobs.Handle("backup.run", m.execute)
 	m.Jobs.Handle("backup.maintenance", m.maintain)
+	m.Jobs.Handle("backup.restore", m.restore)
 	mux.HandleFunc("GET /api/backup-repositories", m.listRepositories)
 	mux.HandleFunc("POST /api/backup-repositories", m.saveRepository)
 	mux.HandleFunc("PUT /api/backup-repositories/{id}", m.saveRepository)
@@ -296,6 +301,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/backup-repositories/test", m.testRepository)
 	mux.HandleFunc("POST /api/backup-repositories/{id}/import", m.importRepository)
 	mux.HandleFunc("POST /api/backup-repositories/{id}/measure", m.startMaintenance("measure"))
+	mux.HandleFunc("POST /api/backup-repositories/{id}/verify", m.startMaintenance("verify"))
+	mux.HandleFunc("POST /api/backup-repositories/{id}/restore", m.startRestore)
 	mux.HandleFunc("GET /api/backup-policies", m.listPolicies)
 	mux.HandleFunc("POST /api/backup-policies", m.savePolicy)
 	mux.HandleFunc("POST /api/backup-policies/preview", m.preview)

@@ -69,7 +69,7 @@ func (m *Module) destination(ctx context.Context, id string) (agentprotocol.Back
 // spec builds the agent's backup task with the repositories' secrets.
 // Disabled repositories are left out and listed in skipped.
 func (m *Module) spec(ctx context.Context, p Policy, env map[string]string) (spec agentprotocol.Backup, skipped []string, err error) {
-	spec = agentprotocol.Backup{Policy: p.ID, Name: p.Name, Host: p.Server, Sources: toAgent(p.Sources), Excludes: p.Excludes, Env: env}
+	spec = agentprotocol.Backup{Policy: p.ID, Name: p.Name, Host: p.Server, Sources: toAgent(p.Sources), Excludes: p.Excludes, Env: env, Retention: p.Retention}
 	for _, h := range p.Hooks {
 		spec.Hooks = append(spec.Hooks, agentprotocol.BackupHook{Name: h.Name, Phase: h.Phase, Command: h.Command, Args: h.Args, Timeout: h.Timeout, OnFailure: h.OnFailure})
 	}
@@ -154,6 +154,8 @@ type resultCatcher struct {
 	w      io.Writer
 	buf    []byte
 	result *agentprotocol.BackupResult
+	// raw is the result line as the agent wrote it.
+	raw []byte
 }
 
 func (c *resultCatcher) Write(p []byte) (int, error) {
@@ -180,6 +182,7 @@ func (c *resultCatcher) Write(p []byte) (int, error) {
 
 func (c *resultCatcher) line(b []byte) error {
 	if rest, ok := bytes.CutPrefix(b, []byte(agentprotocol.BackupResultMarker)); ok {
+		c.raw = bytes.Clone(rest)
 		var r agentprotocol.BackupResult
 		if json.Unmarshal(rest, &r) == nil {
 			c.result = &r
@@ -311,6 +314,26 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 				line += " (" + d.Error + ")"
 			}
 			fmt.Fprintln(out, line)
+			if r := d.Retention; r != nil {
+				switch r.Status {
+				case "applied":
+					fmt.Fprintf(out, "%s: retention kept %d snapshots and forgot %d%s.\n", d.Name, r.Kept, len(r.Forgotten), map[bool]string{true: ", pruned", false: ""}[r.Pruned])
+				case "skipped":
+					fmt.Fprintf(out, "%s: retention skipped: %s.\n", d.Name, r.Reason)
+				default:
+					fmt.Fprintf(out, "%s: retention failed: %s\n", d.Name, r.Error)
+					if status == "succeeded" {
+						status = "partial"
+					}
+					message = strings.TrimPrefix(message+"; ", "; ") + d.Name + " retention: " + r.Error
+				}
+				// Forgotten snapshots leave the catalog.
+				if len(r.Forgotten) > 0 {
+					if _, err := m.DB.Exec(context.WithoutCancel(ctx), `DELETE FROM backup_snapshots WHERE repository_id::text=$1 AND snapshot=ANY($2)`, d.ID, r.Forgotten); err != nil {
+						return err
+					}
+				}
+			}
 		}
 	}
 	resultJSON, _ := json.Marshal(result)

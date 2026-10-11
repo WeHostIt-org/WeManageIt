@@ -138,6 +138,10 @@ The setting describes the storage; it does not configure it. Turn on object lock
 
 Measuring runs as **repository maintenance**, a `backup.maintenance` execution in Executions that holds the repository, so maintenance of one repository runs one at a time. Maintenance running or waiting shows on the repository, and opens its output.
 
+### Integrity checks
+
+**Check integrity** (the shield on each repository) runs `restic check` from a server you choose: it checks the repository's structure, index and snapshots, without reading every file's data. It runs as repository maintenance, so its output is in Executions. When restic finds errors the execution fails with what to do: `restic check --read-data` to find the affected data, then `restic repair index` and `restic repair snapshots`, and a new backup.
+
 ### Testing and disabling
 
 **Test connection** (in the editor, before saving, and on each repository) opens the repository from a server you choose, with its password, without creating or changing anything. The result is one of:
@@ -201,6 +205,15 @@ A run is:
   - a source was not saved
 - **failed:** nothing was saved, a pre hook stopped the backup, or a post hook failed
 
+### Retention
+
+**Retention** in the policy editor says how many of the policy's snapshots each run keeps: the last *n*, and the newest of each hour, day, week, month and year (restic's `--keep-last`, `--keep-hourly` and so on). It applies to each source separately (`restic forget --tag wmi:policy:<id> --group-by host,paths`), in each repository, right after the backup, in the same execution. Leaving every field empty keeps everything.
+
+- A repository is only cleaned up after every source was saved to it. When a source failed there, nothing is forgotten, so a failing backup never thins out the copies you have.
+- [Append-only and object-locked](#append-only-and-object-locked-storage) repositories are skipped, and the run says so.
+- **Prune** also removes the data only forgotten snapshots used (`restic prune`). It takes longer and locks the repository meanwhile. Without it, forgotten snapshots' data stays until a later prune.
+- The run's output and history show, for each repository, how many snapshots were kept and forgotten. Forgotten snapshots leave WeManageIt's snapshot catalog. A retention failure makes the run partial, with the reason.
+
 ### Hooks
 
 Hooks run commands on the server with arguments (no shell) and a deadline (default 300 seconds), for example to pause an application or flush a database:
@@ -242,9 +255,19 @@ Each run is a `backup.run` execution, with live output and cancellation. One run
 
 Runs can take up to 24 hours, within the execution timeout under **Executions → Settings**.
 
+## Restoring
+
+**Restore** (on each repository) restores a snapshot through a server's agent, any server that can reach the repository, as a `backup.restore` execution with live output; canceling it stops restic. Choose:
+
+- the **snapshot**, by its ID or `latest`;
+- optionally a **directory in the snapshot**, such as `/srv/app`, to restore only its contents. restic names a Windows path `C:\Data` as `/C/Data`. Without one, the whole snapshot is restored under its full paths;
+- the directory to **restore into**, absolute on the server. It must be empty or new: a restore never writes over existing files. With [backup mounts](#backup-mounts) it is a host path, and the agent refuses read-only mounts and file systems, missing mounts and directories it may not write before restic starts.
+
+The execution reports the files and bytes restored. If restic could not restore some items completely, it says how many and names one. A disabled repository can still be restored from. Restoring over live data, in place, and restoring volumes are tracked separately.
+
 ## Restoring with restic
 
-Restoring from WeManageIt is not available yet. restic restores everything directly. Snapshots carry:
+restic also restores everything directly, without WeManageIt. Snapshots carry:
 
 | Field | Value |
 |---|---|
@@ -267,8 +290,7 @@ To restore a volume in place, stop the containers that use it first and restore 
 
 These are tracked in the feature checklist:
 
-- snapshot browsing and restores from WeManageIt
-- retention (`forget`/`prune`) and integrity checks
+- snapshot browsing, reviewed in-place restores and volume restores
 - serializing jobs that share a repository
 - notifications
 - bandwidth limits

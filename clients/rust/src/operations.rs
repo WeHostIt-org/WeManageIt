@@ -3113,6 +3113,30 @@ impl Client {
         self.call("POST", &crate::path("/api/backup-repositories/{id}/measure", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Check a backup repository's integrity.
+    ///
+    /// Queues backup.maintenance running restic check from a server's agent. It fails when the repository is damaged, with how to repair it.
+    ///
+    /// `POST /api/backup-repositories/{id}/verify` · requires administrator.
+    ///
+    /// Body schema: `BackupMaintenance` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn check_backup_repository_s_integrity<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/backup-repositories/{id}/verify", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Restore from a backup repository.
+    ///
+    /// Queues backup.restore: restores a snapshot (an ID or latest), or only a directory of it (path), into target, an empty or new absolute directory on the server, through its agent and backup mounts. Read-only, missing and non-empty targets fail before restic writes. Audited.
+    ///
+    /// `POST /api/backup-repositories/{id}/restore` · requires administrator.
+    ///
+    /// Body schema: `BackupRestore` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn restore_from_backup_repository<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/backup-repositories/{id}/restore", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Delete a backup repository.
     ///
     /// Removes the repository from WeManageIt, not its data. 409 while a policy saves to it.

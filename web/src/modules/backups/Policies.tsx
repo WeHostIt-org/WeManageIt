@@ -52,9 +52,34 @@ type Run = {
       status: string;
       error?: string;
       snapshots: { status: string; bytesAdded: number }[];
+      retention?: {
+        status: string;
+        reason?: string;
+        error?: string;
+        kept: number;
+        forgotten: string[];
+        pruned?: boolean;
+      };
     }[];
   };
 };
+export type Retention = {
+  last?: number;
+  hourly?: number;
+  daily?: number;
+  weekly?: number;
+  monthly?: number;
+  yearly?: number;
+  prune?: boolean;
+};
+const keeps = [
+  ["last", "Last"],
+  ["hourly", "Hourly"],
+  ["daily", "Daily"],
+  ["weekly", "Weekly"],
+  ["monthly", "Monthly"],
+  ["yearly", "Yearly"],
+] as const;
 export type Policy = {
   id: string;
   name: string;
@@ -64,6 +89,7 @@ export type Policy = {
   sources: Source[];
   excludes: string[];
   hooks: Hook[];
+  retention: Retention | null;
   envKeys: string[];
   destinations: { repositoryId: string; name: string }[];
   schedule: string;
@@ -190,6 +216,7 @@ function Editor({
       policy?.destinations.map((d) => d.repositoryId) ??
         (repositories[0] ? [repositories[0].id] : []),
     ),
+    [retention, setRetention] = useState<Retention>(policy?.retention ?? {}),
     [schedule, setSchedule] = useState(policy?.schedule ?? "0 2 * * *"),
     [timezone, setTimezone] = useState(
       policy?.timezone ??
@@ -239,6 +266,9 @@ function Editor({
         hooks: hooks.map((h) => ({ ...h, args: lines(h.args) })),
         env: envOf(rows),
         destinations: destinations.map((repositoryId) => ({ repositoryId })),
+        retention: keeps.some(([k]) => (retention[k] ?? 0) > 0)
+          ? retention
+          : null,
         schedule,
         timezone,
         version: policy?.version ?? 0,
@@ -557,6 +587,43 @@ function Editor({
           </Field>
         )}
 
+        <h3>Retention</h3>
+        <p className="muted">
+          After each run, keep this many of the policy's snapshots of each
+          source in each repository, and forget the rest. Nothing is forgotten
+          in a repository a source was not saved to, or in append-only and
+          object-locked storage. Leave every field empty to keep everything.
+        </p>
+        <div className="form-grid">
+          {keeps.map(([k, label]) => (
+            <Field key={k} label={"Keep " + label.toLowerCase()}>
+              <input
+                type="number"
+                min={0}
+                max={10000}
+                value={retention[k] ?? ""}
+                onChange={(e) =>
+                  setRetention({
+                    ...retention,
+                    [k]: e.target.value === "" ? 0 : Number(e.target.value),
+                  })
+                }
+              />
+            </Field>
+          ))}
+        </div>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={!!retention.prune}
+            onChange={(e) =>
+              setRetention({ ...retention, prune: e.target.checked })
+            }
+          />
+          Prune: remove the data only forgotten snapshots used (takes longer,
+          and locks the repository meanwhile)
+        </label>
+
         <h3>Schedule</h3>
         <div className="form-grid">
           <Field
@@ -763,6 +830,15 @@ function Runs({
                           d.snapshots.reduce((n, s) => n + s.bytesAdded, 0),
                         )}{" "}
                         added
+                        {d.retention?.status === "applied" &&
+                          ", kept " +
+                            d.retention.kept +
+                            ", forgot " +
+                            d.retention.forgotten.length}
+                        {d.retention?.status === "skipped" &&
+                          ", retention skipped"}
+                        {d.retention?.status === "failed" &&
+                          ", retention failed: " + d.retention.error}
                       </small>
                     ))}
                   </td>

@@ -459,6 +459,58 @@ try {
   );
   await page.getByRole("button", { name: "Close dialog" }).click();
 
+  // Checking integrity and restoring queue executions on the repository.
+  let verified, restored;
+  const recoveryJob = "66666666-7777-4888-8999-aaaaaaaaaaaa";
+  await page.route(
+    /\/api\/backup-repositories\/[^/]+\/(verify|restore)$/,
+    (route) => {
+      const body = route.request().postDataJSON();
+      if (route.request().url().endsWith("/verify")) verified = body;
+      else restored = body;
+      return json(route, { id: recoveryJob, state: "pending" }, 202);
+    },
+  );
+  await page.route(new RegExp("/api/jobs/" + recoveryJob + "$"), (route) =>
+    json(route, {
+      id: recoveryJob,
+      kind: "backup.restore",
+      label: "Restore latest from rest-vault",
+      actor: "backup-admin",
+      state: "succeeded",
+      createdAt: new Date().toISOString(),
+      startedAt: new Date().toISOString(),
+      finishedAt: new Date().toISOString(),
+      output: "Restored 12 files (4.0 KiB) into /srv/restore on storage-01.\n",
+    }),
+  );
+  await page
+    .getByRole("button", { name: "Check integrity of rest-vault" })
+    .click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Check", exact: true }).click();
+  await expect(page.getByLabel("Execution output")).toBeVisible();
+  assert.equal(verified.environmentId, storage.id);
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("button", { name: "Restore from rest-vault" }).click();
+  dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Snapshot", { exact: true })).toHaveValue(
+    "latest",
+  );
+  await dialog.getByLabel("Directory in the snapshot").fill("/srv/app");
+  await dialog.getByLabel("Restore into").fill("/srv/restore");
+  await dialog.getByRole("button", { name: "Restore", exact: true }).click();
+  await expect(page.getByLabel("Execution output")).toContainText(
+    "Restored 12 files",
+  );
+  assert.deepEqual(restored, {
+    environmentId: storage.id,
+    snapshot: "latest",
+    path: "/srv/app",
+    target: "/srv/restore",
+  });
+  await page.getByRole("button", { name: "Close dialog" }).click();
+
   // Importing a repository's existing history (the agent is a fixture).
   await page.route(/\/api\/backup-repositories\/[^/]+\/import$/, (route) =>
     json(route, {
@@ -535,6 +587,10 @@ try {
   await expect(
     dialog.getByRole("list", { name: "Repositories" }),
   ).toContainText("1. primary");
+  await dialog.getByLabel("Keep last").fill("3");
+  await dialog.getByLabel("Keep daily").fill("14");
+  await dialog.getByLabel("Keep monthly").fill("6");
+  await dialog.getByLabel(/^Prune/).check();
   await dialog.getByLabel("Cron schedule").fill("0 3 * * *");
   await dialog.getByLabel("Timezone").fill("UTC");
   await dialog.getByRole("button", { name: "Add hook" }).click();
@@ -562,6 +618,12 @@ try {
     },
   ]);
   assert.deepEqual(saved.excludes, ["*.tmp"]);
+  assert.deepEqual(saved.retention, {
+    last: 3,
+    daily: 14,
+    monthly: 6,
+    prune: true,
+  });
   assert.deepEqual(saved.destinations, [{ repositoryId: repo.id }]);
   assert.deepEqual(saved.env, { PGPASSWORD: "db-secret" });
   assert.equal(saved.schedule, "0 3 * * *");

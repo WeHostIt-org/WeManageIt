@@ -2972,6 +2972,28 @@ class Operations:
         """
         return self.call("POST", self._path("/api/backup-repositories/{id}/measure", {"id": id}), None, body)
 
+    def check_backup_repository_s_integrity(self, id: str, body: Any) -> Any:
+        """Check a backup repository's integrity.
+
+        Queues backup.maintenance running restic check from a server's agent. It fails when the repository is damaged, with how to repair it.
+
+        ``POST /api/backup-repositories/{id}/verify`` · requires administrator.
+        Body schema: ``BackupMaintenance`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/backup-repositories/{id}/verify", {"id": id}), None, body)
+
+    def restore_from_backup_repository(self, id: str, body: Any) -> Any:
+        """Restore from a backup repository.
+
+        Queues backup.restore: restores a snapshot (an ID or latest), or only a directory of it (path), into target, an empty or new absolute directory on the server, through its agent and backup mounts. Read-only, missing and non-empty targets fail before restic writes. Audited.
+
+        ``POST /api/backup-repositories/{id}/restore`` · requires administrator.
+        Body schema: ``BackupRestore`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/backup-repositories/{id}/restore", {"id": id}), None, body)
+
     def delete_backup_repository(self, id: str) -> Any:
         """Delete a backup repository.
 

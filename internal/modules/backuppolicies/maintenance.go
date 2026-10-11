@@ -52,7 +52,7 @@ type MaintenanceInput struct {
 
 func repositoryResource(id string) string { return "backup-repository:" + id }
 
-var maintenanceLabels = map[string]string{"measure": "Measure"}
+var maintenanceLabels = map[string]string{"measure": "Measure", "verify": "Check integrity of"}
 
 // PrepareMaintenance prepares maintenance of a repository.
 func (m *Module) PrepareMaintenance(ctx context.Context, repositoryID, environmentID, action string) (jobs.Prepared, error) {
@@ -133,6 +133,26 @@ func (m *Module) maintain(ctx context.Context, raw json.RawMessage, out io.Write
 		}
 		fmt.Fprintf(out, "%s stores %s (%s before compression) in %d snapshots.\n", dest.Name, size(s.Bytes), size(s.Uncompressed), s.Snapshots)
 		return nil
+	case "verify":
+		fmt.Fprintf(out, "Checking the integrity of %s from %s.\n", dest.Name, server)
+		catcher := &resultCatcher{w: out}
+		agentErr := m.Agent(ctx, in.EnvironmentID, "verify", agentprotocol.Backup{Name: "verify", Destinations: []agentprotocol.BackupDestination{dest}}, catcher)
+		catcher.Flush()
+		var res agentprotocol.BackupVerifyResult
+		if catcher.raw == nil || json.Unmarshal(catcher.raw, &res) != nil {
+			if agentErr != nil {
+				return agentErr
+			}
+			return errors.New("The server's agent cannot check repositories; upgrade it")
+		}
+		switch res.Status {
+		case "ok":
+			fmt.Fprintf(out, "%s has no errors (%.0fs).\n", dest.Name, res.Seconds)
+			return nil
+		case "damaged":
+			return errors.New(res.Error + ". Run restic check --read-data on the repository to find the affected data, then restic repair index and restic repair snapshots, and back up again")
+		}
+		return errors.New("Could not check the repository: " + res.Error)
 	}
 	return errors.New("Unknown repository maintenance")
 }

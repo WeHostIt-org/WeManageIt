@@ -79,6 +79,12 @@ func (c *Client) backup(ctx context.Context, task agentprotocol.Task, out io.Wri
 		_, err = out.Write(body)
 		return err
 	}
+	switch task.Action {
+	case "verify":
+		return c.verify(ctx, spec, out)
+	case "restore":
+		return c.restore(ctx, spec, out)
+	}
 	if len(spec.Sources) == 0 {
 		return errors.New("Invalid backup")
 	}
@@ -374,6 +380,9 @@ func (c *Client) runBackup(ctx context.Context, spec agentprotocol.Backup, units
 	for i := range result.Destinations {
 		d := &result.Destinations[i]
 		d.Error = out.redact(d.Error)
+		if d.Retention != nil {
+			d.Retention.Error = out.redact(d.Retention.Error)
+		}
 		for j := range d.Snapshots {
 			d.Snapshots[j].Error = out.redact(d.Snapshots[j].Error)
 		}
@@ -473,6 +482,12 @@ func (c *Client) backupAll(ctx context.Context, restic string, spec agentprotoco
 			d.Status = "succeeded"
 		default:
 			d.Status, d.Error = "partial", fmt.Sprintf("%d of %d sources were not saved completely", len(units)-complete, len(units))
+		}
+	}
+	if spec.Retention != nil {
+		for _, r := range ready {
+			d := &result.Destinations[r.index]
+			d.Retention = retain(ctx, restic, spec, r, d.Status, out)
 		}
 	}
 }

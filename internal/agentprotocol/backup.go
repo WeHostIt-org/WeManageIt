@@ -11,7 +11,14 @@ package agentprotocol
 //   - snapshots: list each destination's snapshots, as JSON
 //     ([]BackupSnapshotList), without locking or changing anything;
 //   - stats: measure each destination's stored size, as JSON
-//     ([]BackupStats).
+//     ([]BackupStats);
+//   - verify: check the first destination's integrity (restic check),
+//     ending the output with a BackupVerifyResult line;
+//   - restore: restore Restore's snapshot from the first destination,
+//     ending the output with a BackupRestoreResult line.
+//
+// A run with Retention forgets the policy's snapshots it no longer keeps
+// in each destination every source was saved to, after the backup.
 type Backup struct {
 	// Policy is the policy's ID, recorded as a snapshot tag; Name is shown
 	// in the output; Host is the snapshot's host name.
@@ -24,6 +31,65 @@ type Backup struct {
 	// are redacted from the output.
 	Env          map[string]string
 	Destinations []BackupDestination
+	Retention    *BackupRetention `json:",omitempty"`
+	Restore      *BackupRestore   `json:",omitempty"`
+}
+
+// BackupRetention is what a run keeps of its policy's snapshots, for each
+// source (restic forget --group-by host,paths with these --keep options).
+// Prune then removes the data only forgotten snapshots used.
+type BackupRetention struct {
+	Last    int  `json:"last,omitempty"`
+	Hourly  int  `json:"hourly,omitempty"`
+	Daily   int  `json:"daily,omitempty"`
+	Weekly  int  `json:"weekly,omitempty"`
+	Monthly int  `json:"monthly,omitempty"`
+	Yearly  int  `json:"yearly,omitempty"`
+	Prune   bool `json:"prune,omitempty"`
+}
+
+// BackupRetentionResult is retention in one destination: applied, skipped
+// (with Reason) or failed. Forgotten are the snapshot IDs removed.
+type BackupRetentionResult struct {
+	Status    string   `json:"status"`
+	Reason    string   `json:"reason,omitempty"`
+	Error     string   `json:"error,omitempty"`
+	Kept      int      `json:"kept"`
+	Forgotten []string `json:"forgotten"`
+	Pruned    bool     `json:"pruned,omitempty"`
+}
+
+// BackupRestore restores Snapshot (an ID or latest) into Target, a host
+// directory that must be empty or missing. Path restores only the contents
+// of that directory in the snapshot (as restic names it, such as /srv/app
+// or /C/Users for C:\Users); Include limits it to these paths.
+type BackupRestore struct {
+	Snapshot string
+	Target   string
+	Path     string   `json:",omitempty"`
+	Include  []string `json:",omitempty"`
+}
+
+// BackupVerifyResult ends a verify's output: ok, damaged (restic found
+// errors) or failed (the check could not run).
+type BackupVerifyResult struct {
+	Status  string  `json:"status"`
+	Error   string  `json:"error,omitempty"`
+	Seconds float64 `json:"seconds"`
+}
+
+// BackupRestoreResult ends a restore's output: restored, incomplete (some
+// items were not restored completely; Error names one) or failed. Path is
+// where the agent wrote Target.
+type BackupRestoreResult struct {
+	Status   string  `json:"status"`
+	Error    string  `json:"error,omitempty"`
+	Snapshot string  `json:"snapshot"`
+	Target   string  `json:"target"`
+	Path     string  `json:"path,omitempty"`
+	Files    int     `json:"files"`
+	Bytes    int64   `json:"bytes"`
+	Seconds  float64 `json:"seconds"`
 }
 
 // BackupSource is one thing to back up. Kinds:
@@ -103,12 +169,13 @@ type BackupSnapshot struct {
 // BackupDestinationResult is a destination's outcome: succeeded, partial or
 // failed.
 type BackupDestinationResult struct {
-	ID          string           `json:"id"`
-	Name        string           `json:"name"`
-	Status      string           `json:"status"`
-	Error       string           `json:"error,omitempty"`
-	Initialized bool             `json:"initialized,omitempty"`
-	Snapshots   []BackupSnapshot `json:"snapshots"`
+	ID          string                 `json:"id"`
+	Name        string                 `json:"name"`
+	Status      string                 `json:"status"`
+	Error       string                 `json:"error,omitempty"`
+	Initialized bool                   `json:"initialized,omitempty"`
+	Snapshots   []BackupSnapshot       `json:"snapshots"`
+	Retention   *BackupRetentionResult `json:"retention,omitempty"`
 }
 
 // BackupHookResult is a hook's outcome: succeeded, failed or skipped.
