@@ -3188,6 +3188,15 @@ impl Client {
         self.call("DELETE", &crate::path("/api/backup-repositories/{id}", &[("id", id)]), &[], None).await
     }
 
+    /// List backup snapshots.
+    ///
+    /// The snapshot catalog of every repository, newest first. Filters: policy, repository (IDs), host, from and to (RFC 3339; from inclusive), provenance (backup or imported). limit 1–200 (default 50); nextCursor continues the list as cursor, empty at the end. hosts lists every host in the catalog.
+    ///
+    /// `GET /api/backup-snapshots` · requires administrator.
+    pub async fn list_backup_snapshots(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/backup-snapshots", query, None).await
+    }
+
     /// List backup policies.
     ///
     /// Policies with their server, sources, hooks, repositories in priority order, schedule, next run (from its Schedule) and last run. Variable values are never returned.

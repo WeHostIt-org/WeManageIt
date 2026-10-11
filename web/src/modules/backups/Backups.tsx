@@ -12,6 +12,7 @@ import {
 import { JobDialog, type Job } from "../jobs/Executions";
 import Policies from "./Policies";
 import Repositories from "./Repositories";
+import Snapshots from "./Snapshots";
 import { size } from "./format";
 
 type Snapshot = {
@@ -45,10 +46,11 @@ const triggers: Record<string, string> = {
   cli: "CLI",
 };
 
-type Tab = "policies" | "repositories" | "core";
+type Tab = "policies" | "repositories" | "snapshots" | "core";
 const tabs: [Tab, string][] = [
   ["policies", "Server backups"],
   ["repositories", "Repositories"],
+  ["snapshots", "Snapshots"],
   ["core", "Core database"],
 ];
 
@@ -87,6 +89,7 @@ export default function Backups({
         />
       )}
       {tab === "repositories" && <Repositories environments={environments} />}
+      {tab === "snapshots" && <Snapshots />}
       {tab === "core" && <CoreDatabase />}
     </>
   );

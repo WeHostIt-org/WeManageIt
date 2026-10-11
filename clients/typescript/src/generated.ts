@@ -67,6 +67,7 @@ export type BackupRepositoryInput = { config?: Record<string, unknown> | null; e
 export type BackupRepositoryTest = { environmentId: string; id?: string; repository?: { config?: Record<string, unknown> | null; enabled?: boolean | null; env?: Record<string, string> | null; immutability?: string; kind?: string; name?: string; password?: string; passwordSecret?: string; sharedEnv?: Record<string, string> | null; url?: string; version?: number; } | null; };
 export type BackupRestore = { environmentId: string; include?: string[] | null; path?: string; snapshot?: string; target: string; };
 export type BackupSettings = { retention: number; version: number; };
+export type BackupSnapshotPage = { hosts: string[] | null; items: ({ added: number; bytes: number; files: number; host: string; id: string; jobId: string; paths: string[] | null; policyId: string; policyName: string; provenance: string; recordedAt: string; recordedBy: string; repositoryId: string; repositoryName: string; runId: string; snapshot: string; source: string; tags: string[] | null; time: string; volume: string; })[] | null; nextCursor: string; };
 export type BackupSyncResult = { queued: string[] | null; skipped: ({ name: string; reason: string; })[] | null; };
 export type CIRun = { action: string; actionId: string; createdAt: string; finishedAt: string | null; hash: string; jobId: string; kind: string; name: string; number: number; state: string; };
 export type CITest = { action?: string; actionId: string; kind: string; name: string; workspaceId: string; };
@@ -2243,6 +2244,12 @@ export interface Operations {
    */
   deleteBackupRepository(id: string): Promise<OK>;
   /**
+   * List backup snapshots.
+   * The snapshot catalog of every repository, newest first. Filters: policy, repository (IDs), host, from and to (RFC 3339; from inclusive), provenance (backup or imported). limit 1–200 (default 50); nextCursor continues the list as cursor, empty at the end. hosts lists every host in the catalog.
+   * `GET /api/backup-snapshots` · requires administrator.
+   */
+  listBackupSnapshots(query?: Query): Promise<BackupSnapshotPage>;
+  /**
    * List backup policies.
    * Policies with their server, sources, hooks, repositories in priority order, schedule, next run (from its Schedule) and last run. Variable values are never returned.
    * `GET /api/backup-policies` · requires administrator.
@@ -2747,6 +2754,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listApps: ["GET","/api/apps",[],false],
   listBackupPolicies: ["GET","/api/backup-policies",[],false],
   listBackupRepositories: ["GET","/api/backup-repositories",[],false],
+  listBackupSnapshots: ["GET","/api/backup-snapshots",[],false],
   listCITests: ["GET","/api/ci-tests",[],false],
   listCheckouts: ["GET","/api/checkouts",[],false],
   listContainerRegistries: ["GET","/api/registries",[],false],

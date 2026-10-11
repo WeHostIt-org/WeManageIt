@@ -712,6 +712,79 @@ try {
     .getByRole("button", { name: "Close dialog" })
     .click();
 
+  // The snapshot catalog, filtered and a page at a time.
+  const snapshotQueries = [];
+  const snap = (n, extra) => ({
+    id: "c0000000-0000-4000-8000-00000000000" + n,
+    snapshot: n + "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+    repositoryId: repo.id,
+    repositoryName: "primary",
+    time: new Date(Date.UTC(2026, 9, 10 - n)).toISOString(),
+    host: "storage-01",
+    paths: ["/srv/app", "/etc/nginx"],
+    tags: ["wmi:source:files"],
+    bytes: 4096,
+    files: 12,
+    added: 1024,
+    policyId: "",
+    policyName: "nightly",
+    source: "files",
+    volume: "",
+    runId: "",
+    jobId: "",
+    provenance: "backup",
+    recordedBy: "",
+    recordedAt: new Date().toISOString(),
+    ...extra,
+  });
+  await page.route(/\/api\/backup-snapshots(\?.*)?$/, (route) => {
+    const url = new URL(route.request().url());
+    snapshotQueries.push(url.search);
+    if (url.searchParams.get("cursor") === "page-2")
+      return json(route, {
+        items: [
+          snap(3, {
+            host: "laptop",
+            provenance: "imported",
+            recordedBy: "backup-admin",
+            policyName: "",
+            source: "",
+          }),
+        ],
+        nextCursor: "",
+        hosts: ["laptop", "storage-01"],
+      });
+    return json(route, {
+      items: [snap(1, { jobId: recoveryJob }), snap(2)],
+      nextCursor: "page-2",
+      hosts: ["laptop", "storage-01"],
+    });
+  });
+  await page.getByRole("tab", { name: "Snapshots" }).click();
+  const catalogTable = page.getByRole("table", {
+    name: "Repository snapshots",
+  });
+  await expect(catalogTable).toContainText("1a1b2c3d");
+  await expect(catalogTable).toContainText("and 1 more");
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(catalogTable).toContainText("Imported");
+  await expect(catalogTable).toContainText("by backup-admin");
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+  const filters = page.getByRole("search", { name: "Filter snapshots" });
+  await filters.getByLabel("Host").selectOption("laptop");
+  await filters.getByLabel("Origin").selectOption("imported");
+  await filters.getByLabel("From").fill("2026-10-01");
+  await expect.poll(() => snapshotQueries.at(-1)).toContain("from=");
+  const last = new URLSearchParams(snapshotQueries.at(-1));
+  assert.equal(last.get("host"), "laptop");
+  assert.equal(last.get("provenance"), "imported");
+  assert.ok(last.get("from").startsWith("2026-"));
+  await filters.getByLabel("Origin").selectOption("");
+  await filters.getByLabel("Host").selectOption("");
+  await catalogTable.getByRole("button", { name: "Backup run" }).click();
+  await expect(page.getByLabel("Execution output")).toBeVisible();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+
   // The Core database tab keeps its snapshots.
   await page.getByRole("tab", { name: "Core database" }).click();
   await expect(page.getByRole("button", { name: "Back up now" })).toBeVisible();
@@ -726,7 +799,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, snapshot catalog, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

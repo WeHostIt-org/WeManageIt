@@ -3043,6 +3043,15 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/backup-repositories/{id}", {"id": id}), None, None)
 
+    def list_backup_snapshots(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List backup snapshots.
+
+        The snapshot catalog of every repository, newest first. Filters: policy, repository (IDs), host, from and to (RFC 3339; from inclusive), provenance (backup or imported). limit 1–200 (default 50); nextCursor continues the list as cursor, empty at the end. hosts lists every host in the catalog.
+
+        ``GET /api/backup-snapshots`` · requires administrator.
+        """
+        return self.call("GET", "/api/backup-snapshots", query, None)
+
     def list_backup_policies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List backup policies.
 

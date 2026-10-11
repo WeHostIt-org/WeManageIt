@@ -130,6 +130,8 @@ The catalog is synchronized:
 
 Each repository shows when its catalog was last synchronized, or why the last synchronization failed.
 
+**Snapshots** (a tab of Backups) lists the catalog of every repository, newest first, 50 at a time (*Load more*). Filter it by policy, repository, host (the server or machine that made the snapshot), origin (made by a policy, or imported) and day range. Each snapshot shows its time, restic ID and tags, repository, policy and source (and volume), host, paths, the size and file count the backup read and what it added, and its origin: the backup run's execution, or who imported it and when. The API (`GET /api/backup-snapshots`) takes the same filters, with times in RFC 3339, and a cursor for the next page.
+
 ### Append-only and object-locked storage
 
 **Deletions** in the repository editor says whether the storage accepts deletions:

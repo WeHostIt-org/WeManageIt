@@ -401,3 +401,102 @@ func TestBackupCatalogSync(t *testing.T) {
 		}
 	}
 }
+
+// TestBackupSnapshotList lists catalog snapshots newest first, filtered
+// by policy, repository, host, time and provenance, a page at a time.
+func TestBackupSnapshotList(t *testing.T) {
+	f := newBackupFixture(t)
+	src := f.files(map[string]string{"app/config.yml": "setting: 1", "db/dump.sql": "rows", "laptop/notes.txt": "elsewhere"})
+	path := filepath.Join(f.dir, "primary")
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "primary", "kind": "local", "config": map[string]any{"path": path}, "password": "p"}, 200))
+	offsite := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "offsite", "kind": "local", "config": map[string]any{"path": filepath.Join(f.dir, "offsite")}, "password": "p"}, 200))
+	app := f.policy("app", []string{filepath.Join(src, "app")}, repo, offsite)
+	db := f.policy("db", []string{filepath.Join(src, "db")}, repo)
+	for _, p := range []string{app, db, app} {
+		if state, output := f.wait(f.call("POST", "/api/backup-policies/"+p+"/run", nil, 202)); state != "succeeded" {
+			t.Fatalf("%s:\n%s", state, output)
+		}
+	}
+	if out, err := f.resticCmd([]string{"RESTIC_REPOSITORY=" + path, "RESTIC_PASSWORD=p"}, "backup", "--host", "laptop", filepath.Join(src, "laptop")); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if state, output := f.wait(f.call("POST", "/api/backup-repositories/"+repo+"/sync", map[string]any{"environmentId": f.server}, 202)); state != "succeeded" {
+		t.Fatalf("%s:\n%s", state, output)
+	}
+	type snap struct {
+		Snapshot, RepositoryName, Host, PolicyID, PolicyName, Source, RunID, JobID, Provenance, RecordedBy string
+		Time                                                                                               time.Time
+		Paths, Tags                                                                                        []string
+		Bytes, Files                                                                                       int64
+	}
+	type page struct {
+		Items      []snap
+		NextCursor string
+		Hosts      []string
+	}
+	list := func(query string) page {
+		t.Helper()
+		var p page
+		json.Unmarshal(f.call("GET", "/api/backup-snapshots"+query, nil, 200), &p)
+		return p
+	}
+	all := list("")
+	// app twice to two repositories, db once, and the laptop's.
+	if len(all.Items) != 6 || strings.Join(all.Hosts, ",") != "laptop,storage-01" {
+		t.Fatalf("all %+v", all)
+	}
+	for i := 1; i < len(all.Items); i++ {
+		if all.Items[i].Time.After(all.Items[i-1].Time) {
+			t.Fatal("not newest first")
+		}
+	}
+	for _, s := range all.Items {
+		if s.Host == "storage-01" && (s.Provenance != "backup" || s.RunID == "" || s.JobID == "" || s.Source != "files" || len(s.Paths) != 1 || s.Bytes == 0 || s.Files == 0 ||
+			!strings.Contains(strings.Join(s.Tags, ","), "wmi:policy:"+s.PolicyID)) {
+			t.Fatalf("backup snapshot %+v", s)
+		}
+		if s.Host == "laptop" && (s.Provenance != "imported" || s.RecordedBy != "backup-admin" || s.RunID != "" || s.PolicyID != "") {
+			t.Fatalf("imported snapshot %+v", s)
+		}
+	}
+	for query, want := range map[string]int{
+		"?policy=" + app: 4, "?policy=" + db: 1, "?repository=" + offsite: 2, "?repository=" + repo: 4,
+		"?host=laptop": 1, "?provenance=imported": 1, "?provenance=backup": 5, "?policy=" + app + "&repository=" + repo: 2,
+		"?from=" + all.Items[2].Time.UTC().Format(time.RFC3339): 0, "?to=2000-01-01T00:00:00Z": 0,
+	} {
+		got := list(query)
+		if strings.HasPrefix(query, "?from=") {
+			// Whole seconds: at least the newest ones, at most all.
+			if len(got.Items) < 1 || len(got.Items) > 6 {
+				t.Errorf("%s: %d", query, len(got.Items))
+			}
+			continue
+		}
+		if len(got.Items) != want {
+			t.Errorf("%s: %d, want %d", query, len(got.Items), want)
+		}
+	}
+	// One at a time, the pages hold every snapshot once, in order.
+	seen := []string{}
+	cursor := ""
+	for range 10 {
+		p := list("?limit=2&cursor=" + cursor)
+		for _, s := range p.Items {
+			seen = append(seen, s.Snapshot+s.RepositoryName)
+		}
+		if p.NextCursor == "" {
+			break
+		}
+		cursor = p.NextCursor
+	}
+	want := []string{}
+	for _, s := range all.Items {
+		want = append(want, s.Snapshot+s.RepositoryName)
+	}
+	if strings.Join(seen, ",") != strings.Join(want, ",") {
+		t.Fatalf("pages %v, want %v", seen, want)
+	}
+	for _, bad := range []string{"?limit=0", "?limit=500", "?from=yesterday", "?provenance=other", "?cursor=@@"} {
+		f.call("GET", "/api/backup-snapshots"+bad, nil, 400)
+	}
+}
