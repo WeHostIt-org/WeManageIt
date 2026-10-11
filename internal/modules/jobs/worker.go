@@ -10,6 +10,7 @@ import (
 	"io"
 	"log"
 	"sync"
+	"sync/atomic"
 	"time"
 	"wemanageit/internal/platform"
 )
@@ -26,6 +27,18 @@ type Module struct {
 	// Finished, when set, is called after an execution ends with its kind
 	// and final state (succeeded, failed or cancelled).
 	Finished func(kind, state string)
+	// beat is when the dispatcher last looked for work (Unix nanoseconds),
+	// for readiness probes.
+	beat atomic.Int64
+}
+
+// Heartbeat is when the dispatcher last looked for work; zero when it is
+// not running.
+func (m *Module) Heartbeat() time.Time {
+	if n := m.beat.Load(); n != 0 {
+		return time.Unix(0, n)
+	}
+	return time.Time{}
 }
 
 func (m *Module) Handle(kind string, h Handler) { m.handlers[kind] = h }
@@ -61,10 +74,12 @@ func (m *Module) Run(ctx context.Context) error {
 	workerID := platform.ID()
 	ticker := time.NewTicker(m.PollInterval)
 	defer ticker.Stop()
+	defer m.beat.Store(0)
 	for {
 		if ctx.Err() != nil {
 			return nil
 		}
+		m.beat.Store(time.Now().UnixNano())
 		// If the lock-owning connection fails, cancel local work and stop dispatching.
 		pingCtx, pingCancel := context.WithTimeout(runCtx, 3*time.Second)
 		err = conn.Ping(pingCtx)

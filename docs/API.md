@@ -71,7 +71,7 @@ JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Re
 
 Container creation/replacement, Compose and image-pull responses are asynchronous: HTTP 202 means accepted, not completed. Poll the returned job at `/api/jobs/{id}`. Its state is pending, running, succeeded, failed, or cancelled. A failed job with interrupted=true requires review before retrying. Duplicate active jobs for the same resource return 409. Clients must not blindly retry a submission after a network failure; inspect execution history first.
 
-Errors are `{ "error": "message" }`. Typical statuses: 400 invalid input, 401 unauthenticated, 403 forbidden, 404 unknown resource, 409 conflict, 429 login rate limit, 502 engine/Compose failure. The health probe is `/healthz` and checks database availability.
+Errors are `{ "error": "message" }`. Typical statuses: 400 invalid input, 401 unauthenticated, 403 forbidden, 404 unknown resource, 409 conflict, 429 login rate limit, 502 engine/Compose failure. See [Health probes](#health-probes).
 
 The complete management contract is [openapi.json](openapi.json), also served at authenticated `GET /api/openapi.json`. Open **API** in the app for interactive documentation and requests. `GET /api/ws` supports the `wmi.v1` resource RPC and job snapshot protocol. See [API integration](API-INTEGRATION.md) for bearer keys, examples, limits, proxy setup, contract maintenance and verification. The existing `/api` prefix is retained. Execution history, activity, the resource catalog (`GET /api/resources`) and containers (`GET /api/environments/{id}/containers/page`) are paged on the server; `GET /api/search` and `GET /api/summary` serve global search and the dashboard. See [RESOURCES.md](RESOURCES.md). Dedicated official SDKs are separate work.
 
@@ -186,3 +186,40 @@ Administrator routes under `/api/gitops`: GET/POST `syncs`; PUT/DELETE `syncs/{i
 ## Git webhook triggers and Resource Sync
 
 The management catalog includes `/api/webhooks` and `/api/gitops` for administrators, including WebSocket requests. Webhook secrets are returned once on rotation; delivery history uses `before`/`nextCursor` pagination. Provider callbacks use `/hooks/automation/{id}` with provider authentication instead of session/API-key authentication. See [Git webhooks](WEBHOOKS.md).
+
+## Health probes
+
+Three unauthenticated endpoints report Core's health:
+
+| Path | Answers 200 when | Use it for |
+|---|---|---|
+| `/livez` | The process serves HTTP (`{"status":"alive","version":…}`) | Liveness: restart Core only when this fails |
+| `/readyz` | The database answers within 2 seconds, the jobs dispatcher looked for work recently (within three poll intervals, at least 15 seconds), and schedules were polled within a minute | Readiness and startup: send traffic only when this passes |
+| `/healthz` | The database answers | Earlier deployments; prefer `/readyz` |
+
+`/readyz` answers 503 with `"status":"not ready"` while Core starts or when something is wrong, and lists each check with `ok`, a `detail` (such as how long ago the dispatcher looked for work) and, when it fails, an `action`:
+
+```json
+{"status":"not ready","version":"1.4.0","checks":{
+  "database":{"ok":true,"detail":"answered in 2ms"},
+  "jobs":{"ok":true,"detail":"looked for work 640ms ago"},
+  "schedules":{"ok":false,"detail":"schedules have not been polled yet","action":"Wait a few seconds after Core starts; if it persists, check Core's log for schedule polling errors"}}}
+```
+
+The Docker image's `HEALTHCHECK` uses `/readyz`. In Kubernetes:
+
+```yaml
+livenessProbe:
+  httpGet: { path: /livez, port: 8080 }
+  periodSeconds: 10
+  failureThreshold: 6
+readinessProbe:
+  httpGet: { path: /readyz, port: 8080 }
+  periodSeconds: 10
+startupProbe:
+  httpGet: { path: /readyz, port: 8080 }
+  periodSeconds: 5
+  failureThreshold: 60
+```
+
+A database outage makes Core not ready rather than dead, so it is not restarted for something a restart cannot fix.

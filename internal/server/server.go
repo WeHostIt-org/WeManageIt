@@ -707,6 +707,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	(&settings.Module{DB: db}).Register(private)
 	(&apimodule.Module{Handler: Security(a.Protect(guarded)), Secure: secure}).Register(private)
 	public.Handle("/api/", a.Protect(guarded))
+	probes(public, db, queue, scheduleModule)
 	public.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := db.Ping(r.Context()); err != nil {
 			platform.Error(w, 503, "Database unavailable")

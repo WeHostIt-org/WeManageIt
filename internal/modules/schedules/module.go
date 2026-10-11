@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/robfig/cron/v3"
 	"strings"
+	"sync/atomic"
 	"time"
 	_ "time/tzdata"
 	"wemanageit/internal/modules/jobs"
@@ -82,6 +83,9 @@ type Starter func(ctx context.Context, tx pgx.Tx, u platform.User, unique bool) 
 type PrepareRun func(ctx context.Context, id string, args map[string]any, loose bool) (Starter, int, error)
 
 type Module struct {
+	// ticked is when schedules were last polled successfully (Unix
+	// nanoseconds), for readiness probes.
+	ticked  atomic.Int64
 	DB      *pgxpool.Pool
 	Jobs    *jobs.Module
 	Prepare Prepare
@@ -252,4 +256,13 @@ func Next(expression, timezone string, now time.Time) (time.Time, error) {
 		return time.Time{}, err
 	}
 	return times[0], nil
+}
+
+// Polled is when schedules were last polled successfully; zero before the
+// first time.
+func (m *Module) Polled() time.Time {
+	if n := m.ticked.Load(); n != 0 {
+		return time.Unix(0, n)
+	}
+	return time.Time{}
 }
