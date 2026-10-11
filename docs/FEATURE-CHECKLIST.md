@@ -4,6 +4,126 @@ Completed module checklists appear first. The remaining-features sections contai
 
 Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), [Host management](HOSTS.md), and [Monitoring](MONITORING.md). Git history retains the original comprehensive checklist.
 
+## Event and message triggers — implementation complete
+
+Implemented on 2026-10-11. See [Triggers](TRIGGERS.md). Triggers are workspace items that start an Action or Flow for each event, with the event as one argument or as the arguments. Email arrives through Core's own SMTP receiver (addresses with the trigger's token) or IMAP polling; WebSocket messages, PostgreSQL logical replication (pgoutput, with the trigger's own slot), MQTT, Kafka consumer groups, NATS, AMQP 0-9-1, SQS (signed with Signature Version 4), Google Pub/Sub, Nextcloud activity and Google Drive and Calendar changes are consumed by supervised listeners that restart with backoff, and Azure Event Grid pushes to an endpoint with its validation handshake. Acknowledging sources acknowledge only once a run is queued. Status, last error and event counts show in the UI, `wmi triggers list` and the API. Live acceptance is tracked by OPS-LIVE.
+
+- [x] WMI-0785 — Trigger execution from incoming email.
+- [x] WMI-0786 — Trigger execution from WebSocket messages.
+- [x] WMI-0787 — React to PostgreSQL inserts, updates and deletes through logical replication.
+- [x] WMI-0788 — Self-hosted: consume MQTT messages.
+- [x] WMI-0789 — EE: consume Kafka messages.
+- [x] WMI-0790 — EE: consume NATS messages.
+- [x] WMI-0791 — EE: consume AWS SQS messages.
+- [x] WMI-0792 — EE: consume Google Cloud Pub/Sub messages.
+- [x] WMI-0793 — EE: react to Azure Event Grid events.
+- [x] WMI-0794 — Self-hosted: consume AMQP 0-9-1 / RabbitMQ messages.
+- [x] WMI-0795 — Use native Nextcloud event integrations.
+- [x] WMI-0796 — Use native Google Drive and Google Calendar event integrations.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/triggers); [Edition comparison](https://www.windmill.dev/pricing); [Windmill documentation 3](https://www.windmill.dev/docs/triggers/amqp_triggers).
+
+## Versioning, Git sync and environment promotion — implementation complete
+
+Implemented on 2026-10-11. See [Delivery](DELIVERY.md). Every deployment of an Action, Flow, App, route, Schedule or Trigger, and every change of a shared variable, keeps a version with its message, compared as YAML and redeployable. Workspace definitions have one file format (items referenced by name, secrets by name only), committed to Git on deployment through Git plumbing and deployed from Git by polling or webhook, with prune. Forks copy a workspace with activations off and show three-way changes with conflicts. Promotions between workspaces or to other instances snapshot items with their dependencies, compare with the target, need approvals and tests, refuse drift and apply as a chosen administrator. Git accounts can be GitHub App installations or managed GitLab project access tokens. Live acceptance is tracked by OPS-LIVE.
+
+- [x] WMI-0942 — Retain deployment versions and messages.
+- [x] WMI-0943 — Inspect differences between versions.
+- [x] WMI-0944 — Redeploy an earlier version.
+- [x] WMI-0945 — Track resource value changes with version history.
+- [x] WMI-0946 — Extend Git synchronization to scripts, flows, apps and other workspace definitions beyond implemented repositories/Compose/container Resource Syncs.
+- [x] WMI-0947 — Commit deployed changes back to Git.
+- [x] WMI-0948 — Extend polling and webhook deployment to those additional workspace definitions; Docker/Compose GitOps is implemented.
+- [x] WMI-0949 — Self-hosted: fork workspaces for isolated development.
+- [x] WMI-0950 — Review and merge changes from workspace forks.
+- [x] WMI-0951 — EE: promote selected items through staging and production in the UI.
+- [x] WMI-0952 — EE: promote across Windmill instances.
+- [x] WMI-0953 — EE: select the execution identity when promoting across workspaces.
+- [x] WMI-0954 — EE: integrate through a GitHub App.
+- [x] WMI-0955 — EE: use managed GitLab project access tokens.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/git_sync); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/versioning); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/workspace_forks); [Windmill documentation 4](https://www.windmill.dev/docs/core_concepts/staging_prod).
+
+## Deployment governance and CI — implementation complete
+
+Implemented on 2026-10-11. See [Delivery](DELIVERY.md#protection-and-rules). Test Actions associated with items (by a `wmi:test` comment or the API) run after each deployment, and their results gate promotions by content hash. A development workspace pairs with its production one; protected workspaces refuse direct changes, which arrive only by promotion or Git, and rulesets require approvals and passing tests, and forbid forks, apps open to anyone and public run links. Bypass users and workspace groups may skip them, audited.
+
+- [x] WMI-0956 — Associate CI test scripts with deployed items.
+- [x] WMI-0957 — Automatically trigger CI checks on deployment.
+- [x] WMI-0958 — Inspect CI results before promotion.
+- [x] WMI-0959 — Self-hosted: pair a development workspace with production.
+- [x] WMI-0960 — Protect app/script/flow production deployments from direct changes; Docker/Compose Git-only protection is implemented.
+- [x] WMI-0961 — EE: apply deployment protection rulesets.
+- [x] WMI-0962 — Review deployment changes before approving promotion.
+- [x] WMI-0963 — EE: restrict workspace forking.
+- [x] WMI-0964 — EE: restrict anonymous and guest app publication.
+- [x] WMI-0965 — EE: restrict public sharing of run links.
+- [x] WMI-0966 — EE: allow designated users or groups to bypass protection rules.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/protection_rulesets); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/ci_tests); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/dev_workspaces).
+
+## CLI, local development, API and MCP — implementation complete
+
+Implemented on 2026-10-11. See [CLI](CLI.md), [Delivery](DELIVERY.md#local-development), [Client libraries](CLIENTS.md) and [MCP](MCP.md). `wmi` gained flows, schedules, routes and triggers commands, `sync pull|push|diff` of definitions with environment-specific variable files, `lint` (offline with file and line, or against Core), `init` (editor schemas and Deno types), `versions` and `promote`. A Python client is generated from the API catalog with the TypeScript and Rust ones, a VS Code extension validates, pulls, deploys and runs Actions, and `/api/mcp` serves Actions and Flows as MCP tools with tools to develop and manage items.
+
+- [x] WMI-0967 — Extend wmi item-management commands to future scripts/flows/apps rather than introducing another CLI.
+- [x] WMI-0968 — Pull and push workspace definitions.
+- [x] WMI-0971 — Validate Windmill YAML with CLI linting.
+- [x] WMI-0972 — Manage environment-specific resource and variable definitions.
+- [x] WMI-0973 — Develop scripts locally with editor tooling.
+- [x] WMI-0974 — Use the Windmill VS Code extension.
+- [x] WMI-0976 — Add an official Python client; TypeScript and Rust clients already exist at WMI-0281–0282.
+- [x] WMI-0977 — Expose scripts and flows to external AI clients through MCP.
+- [x] WMI-0978 — Use MCP to develop and manage workspace items from compatible AI tools.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/cli); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/local_development); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/mcp).
+
+## Job execution and runtime controls — implementation complete
+
+Implemented on 2026-10-11. See [Jobs & Executions](JOBS.md#run-history) and [Workers](WORKERS.md#queue-controls). Action runs keep inspectable inputs (secrets hidden) and structured results; scripts report progress with WMI_PROGRESS lines. Actions and Flow steps route to tagged worker groups and carry priorities; Actions debounce waiting runs. Flow runs restart from a chosen top-level step with the run's or the latest version, and steps can delete their arguments, output and result once used.
+
+- [x] WMI-0980 — Persist structured script/flow results and expose safe input inspection beyond existing encrypted job snapshots, state and logs.
+- [x] WMI-0982 — Route scripts, flows and steps to tagged worker queues.
+- [x] WMI-0984 — Expose structured application-defined progress events beyond existing streamed execution logs.
+- [x] WMI-0986 — EE: debounce redundant pending jobs.
+- [x] WMI-0987 — Self-hosted EE: prioritize workflow steps.
+- [x] WMI-0988 — EE: restart deployed flows from selected nodes and versions.
+- [x] WMI-0989 — EE: delete selected step arguments, logs and results after use.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/jobs); [Windmill documentation 2](https://www.windmill.dev/docs/flows/flow_editor); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/worker_groups).
+
+## Workers, scaling and remote execution — implementation complete
+
+Implemented on 2026-10-11. See [Workers](WORKERS.md). Worker groups of `wmi-worker` processes connect out to Core over HTTPS with a group token, claim work by tag (or for one dedicated Action), run Deno and container-runtime Actions natively on Linux, macOS and Windows, stream output, honour cancellation and report peak memory. Groups have initialization and periodic scripts, events, and autoscaling through an Action; lost workers fail their runs as interrupted. The SSH runtime runs scripts on configured hosts with pinned host keys. Live acceptance is tracked by OPS-LIVE.
+
+- [x] WMI-0990 — Scale execution horizontally with additional workers.
+- [x] WMI-0991 — Separate worker pools by workload and available hardware.
+- [x] WMI-0992 — Route jobs to GPU or high-memory machines.
+- [x] WMI-0993 — Customize worker images with required binaries.
+- [x] WMI-0994 — EE: manage worker groups and tags through the UI.
+- [x] WMI-0995 — EE: configure worker initialization and periodic scripts.
+- [x] WMI-0996 — EE: dedicate workers to specific scripts for higher throughput.
+- [x] WMI-0997 — Self-hosted EE: automatically scale workers.
+- [x] WMI-0998 — EE: use agent workers for remote execution.
+- [x] WMI-0999 — Self-hosted EE: run native Windows workers.
+- [x] WMI-1000 — EE: execute scripts through configured SSH hosts.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/worker_groups); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/scaling); [Windmill documentation 3](https://www.windmill.dev/docs/misc/windows_workers); [Windmill documentation 4](https://www.windmill.dev/docs/advanced/ssh_execution).
+
+## Run history and operational visibility — implementation complete
+
+Implemented on 2026-10-11. See [Jobs & Executions](JOBS.md#run-history) and [Workers](WORKERS.md#service-logs). Run history filters by kind, resource, tag, person, resolution and time range and searches runs' output; executions show duration, peak memory, inputs and results, can be marked resolved and shared by expiring public links. Core's and workers' service logs are searchable in the UI with their own retention, and run history has a configurable retention.
+
+- [x] WMI-1003 — Add runnable and date-range history filters beyond the existing status/type filters.
+- [x] WMI-1004 — Inspect structured inputs/results for future workflow runtimes; existing executions already show output and failures.
+- [x] WMI-1007 — Measure per-run peak memory usage alongside existing job duration.
+- [x] WMI-1008 — Mark failed runs as resolved.
+- [x] WMI-1009 — Inspect server and worker service logs in the UI.
+- [x] WMI-1010 — EE: search job and service-log content.
+- [x] WMI-1011 — Configure run-history retention without upstream edition limits; severity-based log retention is WMI-1102.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/monitor_past_and_future_runs); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/service_logs); [Windmill documentation 3](https://www.windmill.dev/docs/misc/full_text_search).
+
 ## Full-code internal applications — implementation complete
 
 Implemented on 2026-10-11. See [Apps](APPS.md). Apps are workspace items with React, Svelte or plain TypeScript frontends, scaffolded from templates in the browser or with wmi apps new, edited in the browser with Monaco, or developed locally with wmi apps dev (hot reload, local backends run on Core, generated wmi.d.ts). Core builds them with esbuild (npm packages installed by Deno, Svelte compiled with the app's own compiler) and serves deployed single-page apps at custom paths under /apps. Backends in backend/ run as Actions on the workers, called through generated typed functions of the wmi module, with an execution policy (publisher or viewer); permitted tables allow chosen operations and columns over PostgreSQL and MySQL connections. Apps run in a sandboxed frame with an opaque origin, so their code never holds the viewer's session; anonymous publishing needs an administrator's setting. Live acceptance is tracked by APP-LIVE.
@@ -744,6 +864,7 @@ Removing a completed implementation from the backlog does not mark live deployme
 - [ ] WFC-LIVE — Run durable workflows in container runtimes on real local-socket, TLS and agent-managed Docker servers, and with Bun; sleeps of hours and days across Core restarts; and runs with hundreds of parallel tasks under the worker limit.
 - [ ] TRG-LIVE — Answer approval links behind a real public URL and reverse proxy, with waits of days across Core restarts; poll real external systems from Schedule checks and run their handlers; call routes and webhook endpoints from real providers (GitHub signatures, partner tokens) and stream through proxies that buffer; serve a full static site; and run all of these with container runtimes on real Docker servers and agents.
 - [ ] APP-LIVE — Build and serve apps on Linux Core with real npm packages (including private registries) behind a reverse proxy and custom TLS; Python backends on real Docker servers and agents; MySQL tables; anonymous apps on a public URL; wmi apps dev on macOS and Linux with npm-installed node_modules; and large apps near the 5 MiB source limit.
+- [ ] OPS-LIVE — Run event triggers against real services: mail through a real MX relay and IMAP providers, RabbitMQ, Kafka, MQTT and NATS clusters, AWS SQS, Google Pub/Sub, Drive and Calendar, Azure Event Grid subscriptions and a Nextcloud server; workers on real Linux, macOS and Windows machines (GPU hosts, autoscaling through a cloud API, loss and reconnection); SSH hosts; Git sync with a real GitHub App and GitLab project access token rotation; promotion between instances over public TLS; the VS Code extension in VS Code; and MCP from Claude and other AI clients.
 - [ ] WH-LIVE — Verify live provider signatures/delivery retries through HTTPS, private repository access, agent-managed stack refresh and real Docker deployment.
 - [ ] API-LIVE — Verify HTTPS/WebSocket proxy upgrades, heartbeat/reconnect, a real external API-key client and live workload completion/cancellation.
 - [ ] RS-LIVE — Apply Resource Sync stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
@@ -1064,23 +1185,6 @@ Researched on 2026-10-08 from [Windmill](https://www.windmill.dev/), its [docume
 
 **Edition and maturity key:** `EE` identifies features documented for Enterprise (cloud availability can differ); `Self-hosted` identifies deployment-specific capabilities. Unmarked entries are not a promise of availability in every plan. Community quotas and commercial entitlements vary; consult the linked edition comparison. Alpha, beta and legacy labels reflect the current documentation. Categories cover documented product capabilities rather than every third-party integration, API method or configuration field.
 
-### Event and message triggers
-
-- [ ] WMI-0785 — Trigger execution from incoming email.
-- [ ] WMI-0786 — Trigger execution from WebSocket messages.
-- [ ] WMI-0787 — React to PostgreSQL inserts, updates and deletes through logical replication.
-- [ ] WMI-0788 — Self-hosted: consume MQTT messages.
-- [ ] WMI-0789 — EE: consume Kafka messages.
-- [ ] WMI-0790 — EE: consume NATS messages.
-- [ ] WMI-0791 — EE: consume AWS SQS messages.
-- [ ] WMI-0792 — EE: consume Google Cloud Pub/Sub messages.
-- [ ] WMI-0793 — EE: react to Azure Event Grid events.
-- [ ] WMI-0794 — Self-hosted: consume AMQP 0-9-1 / RabbitMQ messages.
-- [ ] WMI-0795 — Use native Nextcloud event integrations.
-- [ ] WMI-0796 — Use native Google Drive and Google Calendar event integrations.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/triggers); [Edition comparison](https://www.windmill.dev/pricing); [Windmill documentation 3](https://www.windmill.dev/docs/triggers/amqp_triggers).
-
 ### Low-code applications — legacy, still supported
 
 - [ ] WMI-0811 — Build internal interfaces with drag-and-drop components.
@@ -1257,95 +1361,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/
 - [ ] WMI-0941 — Support short-lived OIDC workload federation for CI/CD with exact issuer/audience/subject restrictions and provider-specific repository, branch and environment conditions; prevent untrusted fork workflows from receiving privileged access and reuse WMI-0938 service-account scopes.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/roles_and_permissions); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/setup_oauth); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/saml_and_scim); [Windmill documentation 4](https://www.windmill.dev/docs/core_concepts/user_tokens); [Windmill documentation 5](https://www.windmill.dev/docs/advanced/external_auth_with_jwt); [Windmill documentation 6](https://www.windmill.dev/docs/core_concepts/oidc).
-
-### Versioning, Git sync and environment promotion
-
-- [ ] WMI-0942 — Retain deployment versions and messages.
-- [ ] WMI-0943 — Inspect differences between versions.
-- [ ] WMI-0944 — Redeploy an earlier version.
-- [ ] WMI-0945 — Track resource value changes with version history.
-- [ ] WMI-0946 — Extend Git synchronization to scripts, flows, apps and other workspace definitions beyond implemented repositories/Compose/container Resource Syncs.
-- [ ] WMI-0947 — Commit deployed changes back to Git.
-- [ ] WMI-0948 — Extend polling and webhook deployment to those additional workspace definitions; Docker/Compose GitOps is implemented.
-- [ ] WMI-0949 — Self-hosted: fork workspaces for isolated development.
-- [ ] WMI-0950 — Review and merge changes from workspace forks.
-- [ ] WMI-0951 — EE: promote selected items through staging and production in the UI.
-- [ ] WMI-0952 — EE: promote across Windmill instances.
-- [ ] WMI-0953 — EE: select the execution identity when promoting across workspaces.
-- [ ] WMI-0954 — EE: integrate through a GitHub App.
-- [ ] WMI-0955 — EE: use managed GitLab project access tokens.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/git_sync); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/versioning); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/workspace_forks); [Windmill documentation 4](https://www.windmill.dev/docs/core_concepts/staging_prod).
-
-### Deployment governance and CI
-
-- [ ] WMI-0956 — Associate CI test scripts with deployed items.
-- [ ] WMI-0957 — Automatically trigger CI checks on deployment.
-- [ ] WMI-0958 — Inspect CI results before promotion.
-- [ ] WMI-0959 — Self-hosted: pair a development workspace with production.
-- [ ] WMI-0960 — Protect app/script/flow production deployments from direct changes; Docker/Compose Git-only protection is implemented.
-- [ ] WMI-0961 — EE: apply deployment protection rulesets.
-- [ ] WMI-0962 — Review deployment changes before approving promotion.
-- [ ] WMI-0963 — EE: restrict workspace forking.
-- [ ] WMI-0964 — EE: restrict anonymous and guest app publication.
-- [ ] WMI-0965 — EE: restrict public sharing of run links.
-- [ ] WMI-0966 — EE: allow designated users or groups to bypass protection rules.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/protection_rulesets); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/ci_tests); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/dev_workspaces).
-
-### CLI, local development, API and MCP
-
-- [ ] WMI-0967 — Extend wmi item-management commands to future scripts/flows/apps rather than introducing another CLI.
-- [ ] WMI-0968 — Pull and push workspace definitions.
-- [ ] WMI-0971 — Validate Windmill YAML with CLI linting.
-- [ ] WMI-0972 — Manage environment-specific resource and variable definitions.
-- [ ] WMI-0973 — Develop scripts locally with editor tooling.
-- [ ] WMI-0974 — Use the Windmill VS Code extension.
-- [ ] WMI-0976 — Add an official Python client; TypeScript and Rust clients already exist at WMI-0281–0282.
-- [ ] WMI-0977 — Expose scripts and flows to external AI clients through MCP.
-- [ ] WMI-0978 — Use MCP to develop and manage workspace items from compatible AI tools.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/cli); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/local_development); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/mcp).
-
-### Job execution and runtime controls
-
-- [ ] WMI-0980 — Persist structured script/flow results and expose safe input inspection beyond existing encrypted job snapshots, state and logs.
-- [ ] WMI-0982 — Route scripts, flows and steps to tagged worker queues.
-- [ ] WMI-0984 — Expose structured application-defined progress events beyond existing streamed execution logs.
-- [ ] WMI-0986 — EE: debounce redundant pending jobs.
-- [ ] WMI-0987 — Self-hosted EE: prioritize workflow steps.
-- [ ] WMI-0988 — EE: restart deployed flows from selected nodes and versions.
-- [ ] WMI-0989 — EE: delete selected step arguments, logs and results after use.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/jobs); [Windmill documentation 2](https://www.windmill.dev/docs/flows/flow_editor); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/worker_groups).
-
-### Workers, scaling and remote execution
-
-- [ ] WMI-0990 — Scale execution horizontally with additional workers.
-- [ ] WMI-0991 — Separate worker pools by workload and available hardware.
-- [ ] WMI-0992 — Route jobs to GPU or high-memory machines.
-- [ ] WMI-0993 — Customize worker images with required binaries.
-- [ ] WMI-0994 — EE: manage worker groups and tags through the UI.
-- [ ] WMI-0995 — EE: configure worker initialization and periodic scripts.
-- [ ] WMI-0996 — EE: dedicate workers to specific scripts for higher throughput.
-- [ ] WMI-0997 — Self-hosted EE: automatically scale workers.
-- [ ] WMI-0998 — EE: use agent workers for remote execution.
-- [ ] WMI-0999 — Self-hosted EE: run native Windows workers.
-- [ ] WMI-1000 — EE: execute scripts through configured SSH hosts.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/worker_groups); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/scaling); [Windmill documentation 3](https://www.windmill.dev/docs/misc/windows_workers); [Windmill documentation 4](https://www.windmill.dev/docs/advanced/ssh_execution).
-
-### Run history and operational visibility
-
-- [ ] WMI-1003 — Add runnable and date-range history filters beyond the existing status/type filters.
-- [ ] WMI-1004 — Inspect structured inputs/results for future workflow runtimes; existing executions already show output and failures.
-- [ ] WMI-1007 — Measure per-run peak memory usage alongside existing job duration.
-- [ ] WMI-1008 — Mark failed runs as resolved.
-- [ ] WMI-1009 — Inspect server and worker service logs in the UI.
-- [ ] WMI-1010 — EE: search job and service-log content.
-- [ ] WMI-1011 — Configure run-history retention without upstream edition limits; severity-based log retention is WMI-1102.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/monitor_past_and_future_runs); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/service_logs); [Windmill documentation 3](https://www.windmill.dev/docs/misc/full_text_search).
 
 ### Metrics, tracing, error handling and alerts
 
