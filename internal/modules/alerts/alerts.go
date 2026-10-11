@@ -227,6 +227,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='alerts' AND version=4)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, deliverySchema); err != nil {
+			return nil, err
+		}
+	}
 	return &Module{DB: db, Vault: vault, wake: make(chan struct{}, 1), seen: map[string]string{}, fails: map[string]int{}, started: time.Now()}, tx.Commit(ctx)
 }
 
@@ -239,6 +247,8 @@ func (m *Module) now() time.Time {
 
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/alerts", m.list)
+	mux.HandleFunc("GET /api/alert-deliveries", m.listDeliveries)
+	mux.HandleFunc("POST /api/alert-deliveries/{id}/retry", m.retryDelivery)
 	mux.HandleFunc("GET /api/notifications", m.listInbox)
 	mux.HandleFunc("POST /api/notifications/{id}/read", m.readOne)
 	mux.HandleFunc("POST /api/notifications/read", m.readAll)

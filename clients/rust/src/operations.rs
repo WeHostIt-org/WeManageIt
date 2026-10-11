@@ -4244,6 +4244,24 @@ impl Client {
         self.call("PUT", &crate::path("/api/vulnerabilities/drafts/{id}/review", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List alert deliveries.
+    ///
+    /// state unsent (default: pending, failed and exhausted), pending, failed (retrying with exponential backoff from 30 seconds, doubling up to an hour), exhausted (all 8 attempts failed) or sent; newest 200, with the count of each unsent state.
+    ///
+    /// `GET /api/alert-deliveries` · requires administrator.
+    pub async fn list_alert_deliveries(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/alert-deliveries", query, None).await
+    }
+
+    /// Retry an alert delivery.
+    ///
+    /// A failed or exhausted delivery is sent again now with a fresh set of attempts; 409 otherwise.
+    ///
+    /// `POST /api/alert-deliveries/{id}/retry` · requires administrator.
+    pub async fn retry_alert_delivery(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/alert-deliveries/{id}/retry", &[("id", id)]), &[], None).await
+    }
+
     /// Read your notification inbox.
     ///
     /// Your notifications of alerts opened or resolved, newest first, with the unread count. unread=true lists only unread ones; limit 0–200 (default 30).

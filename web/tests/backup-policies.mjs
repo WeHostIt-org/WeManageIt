@@ -2436,6 +2436,49 @@ try {
   await expect(page.getByLabel("Details of Backup failed: nightly")).toHaveText(
     "Error: rest-vault: unreachable · Execution: job-1 · Policy: nightly",
   );
+  // Administrators see deliveries retrying and given up, and retry them.
+  const deliveryRows = [
+    {
+      id: 41,
+      alertId: 7,
+      alertTitle: "Backup failed: nightly",
+      level: "critical",
+      alerter: "pager",
+      event: "open",
+      state: "exhausted",
+      attempts: 8,
+      maxAttempts: 8,
+      nextAttempt: null,
+      lastError: "HTTP 503",
+      createdAt: new Date().toISOString(),
+      sentAt: null,
+    },
+  ];
+  let retried = null;
+  await page.route(/\/api\/alert-deliveries(\?.*)?$/, (route) =>
+    json(route, {
+      pending: 0,
+      failed: 0,
+      exhausted: deliveryRows.filter((d) => d.state === "exhausted").length,
+      deliveries: deliveryRows,
+    }),
+  );
+  await page.route(/\/api\/alert-deliveries\/41\/retry$/, (route) => {
+    retried = 41;
+    deliveryRows[0].state = "pending";
+    deliveryRows[0].attempts = 0;
+    return json(route, { ok: true });
+  });
+  await page.getByRole("tab", { name: "Deliveries" }).click();
+  await expect(page.getByLabel("Delivery counts")).toHaveText(
+    "0 waiting · 0 retrying · 1 given up",
+  );
+  const deliveriesTable = page.getByRole("table", { name: "Alert deliveries" });
+  await expect(deliveriesTable).toContainText("HTTP 503");
+  await expect(deliveriesTable).toContainText("8 of 8");
+  await deliveriesTable.getByRole("button", { name: "Retry now" }).click();
+  await expect(deliveriesTable).toContainText("pending");
+  assert.equal(retried, 41);
 
   // The workspace status counts backups needing attention, and opens Backups.
   await page.route(/\/api\/summary$/, async (route) => {
@@ -2478,7 +2521,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, backup alert details and the notification inbox, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, backup alert details, the notification inbox and alert deliveries, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

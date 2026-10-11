@@ -15,6 +15,7 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import { Deliveries } from "./Deliveries";
 
 type Delivery = {
   alerter: string;
@@ -133,7 +134,9 @@ export default function Alerts({
 }) {
   const admin = user.role === "admin",
     operator = user.role !== "viewer";
-  const [tab, setTab] = useState<"alerts" | "alerters">("alerts"),
+  const [tab, setTab] = useState<"alerts" | "alerters" | "deliveries">(
+      "alerts",
+    ),
     [state, setState] = useState<"open" | "all">("open"),
     [alerts, setAlerts] = useState<Alert[]>([]),
     [alerters, setAlerters] = useState<Alerter[]>([]),
@@ -238,9 +241,19 @@ export default function Alerts({
           >
             Alerters ({alerters.length})
           </button>
+          <button
+            role="tab"
+            aria-selected={tab === "deliveries"}
+            className={tab === "deliveries" ? "active" : ""}
+            onClick={() => setTab("deliveries")}
+          >
+            Deliveries
+          </button>
         </div>
       )}
-      {tab === "alerts" ? (
+      {tab === "deliveries" ? (
+        <Deliveries />
+      ) : tab === "alerts" ? (
         <>
           <div className="toolbar">
             <select

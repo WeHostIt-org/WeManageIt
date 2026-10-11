@@ -6,7 +6,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/cookiejar"
+	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"wemanageit/internal/modules/alerts"
 )
@@ -109,4 +112,61 @@ func TestNotificationInbox(t *testing.T) {
 		t.Fatalf("settings %+v", settings)
 	}
 	as(viewer, "GET", "/api/notifications?limit=500", nil, 400)
+}
+
+// TestAlertDeliveries shows administrators deliveries that are pending,
+// retrying or exhausted, and retries an exhausted one.
+func TestAlertDeliveries(t *testing.T) {
+	f := newBackupFixture(t)
+	failing := true
+	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if failing {
+			http.Error(w, "down", 503)
+		}
+	}))
+	defer receiver.Close()
+	f.call("POST", "/api/alerters", map[string]any{"name": "pager", "kind": "webhook", "enabled": true, "minLevel": "warning",
+		"destination": map[string]any{"url": receiver.URL}}, 200)
+	if err := f.app.Alerts.Raise(f.ctx, alerts.Event{Key: "usage:x", Type: alerts.ServerUsage, Level: "critical", EnvironmentID: f.server, Title: "Disk full on storage-01"}); err != nil {
+		t.Fatal(err)
+	}
+	type list struct {
+		Pending, Failed, Exhausted int
+		Deliveries                 []struct {
+			ID                    int64
+			AlertTitle, Alerter   string
+			State, LastError      string
+			Attempts, MaxAttempts int
+			NextAttempt           *time.Time
+		}
+	}
+	var l list
+	json.Unmarshal(f.call("GET", "/api/alert-deliveries", nil, 200), &l)
+	if l.Pending != 1 || len(l.Deliveries) != 1 || l.Deliveries[0].State != "pending" {
+		t.Fatalf("before delivery %+v", l)
+	}
+	f.app.Alerts.Deliver(f.ctx)
+	json.Unmarshal(f.call("GET", "/api/alert-deliveries?state=failed", nil, 200), &l)
+	d := l.Deliveries[0]
+	if l.Failed != 1 || d.Attempts != 1 || d.MaxAttempts != alerts.MaxAttempts || !strings.Contains(d.LastError, "503") || d.NextAttempt == nil || d.Alerter != "pager" || d.AlertTitle != "Disk full on storage-01" {
+		t.Fatalf("after a failure %+v", l)
+	}
+	f.call("POST", "/api/alert-deliveries/"+itoa(int(d.ID))+"/retry", nil, 200)
+	// The last attempt fails: the delivery is exhausted.
+	f.db.Exec(f.ctx, `UPDATE alert_deliveries SET attempts=$1,state='failed',next_attempt=now()`, alerts.MaxAttempts-1)
+	f.app.Alerts.Deliver(f.ctx)
+	json.Unmarshal(f.call("GET", "/api/alert-deliveries?state=exhausted", nil, 200), &l)
+	if l.Exhausted != 1 || l.Failed != 0 || l.Deliveries[0].Attempts != alerts.MaxAttempts || l.Deliveries[0].NextAttempt != nil {
+		t.Fatalf("exhausted %+v", l)
+	}
+	f.call("GET", "/api/alert-deliveries?state=lost", nil, 400)
+	// Retried once the destination is back, it is sent.
+	failing = false
+	f.call("POST", "/api/alert-deliveries/"+itoa(int(d.ID))+"/retry", nil, 200)
+	f.app.Alerts.Deliver(f.ctx)
+	json.Unmarshal(f.call("GET", "/api/alert-deliveries?state=sent", nil, 200), &l)
+	if l.Exhausted != 0 || len(l.Deliveries) != 1 || l.Deliveries[0].Attempts != 1 {
+		t.Fatalf("sent %+v", l)
+	}
+	f.call("POST", "/api/alert-deliveries/"+itoa(int(d.ID))+"/retry", nil, 409)
 }

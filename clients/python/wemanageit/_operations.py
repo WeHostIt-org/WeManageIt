@@ -4049,6 +4049,24 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/vulnerabilities/drafts/{id}/review", {"id": id}), None, body)
 
+    def list_alert_deliveries(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List alert deliveries.
+
+        state unsent (default: pending, failed and exhausted), pending, failed (retrying with exponential backoff from 30 seconds, doubling up to an hour), exhausted (all 8 attempts failed) or sent; newest 200, with the count of each unsent state.
+
+        ``GET /api/alert-deliveries`` · requires administrator.
+        """
+        return self.call("GET", "/api/alert-deliveries", query, None)
+
+    def retry_alert_delivery(self, id: str) -> Any:
+        """Retry an alert delivery.
+
+        A failed or exhausted delivery is sent again now with a fresh set of attempts; 409 otherwise.
+
+        ``POST /api/alert-deliveries/{id}/retry`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/alert-deliveries/{id}/retry", {"id": id}), None, None)
+
     def read_your_notification_inbox(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read your notification inbox.
 

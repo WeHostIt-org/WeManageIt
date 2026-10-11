@@ -53,7 +53,14 @@ Each Alerter chooses:
 
 ## Delivery
 
-Notifications are stored with the alert and sent by Core's worker within a few seconds. A failed delivery is retried after 30 seconds, 2 minutes, 10 minutes and 1 hour; after the fifth failure it is marked failed. Each alert lists its deliveries and their state, and each Alerter shows its last delivery and last error. Error messages never include the destination address, which can hold a token.
+Notifications are queued with the alert and sent by Core's worker within a few seconds. A failed delivery is retried with **exponential backoff**: 30 seconds after the first failure, then twice as long each time (1, 2, 4, 8, 16, 32 minutes), never more than an hour apart, for at most **8 attempts**. A delivery is:
+
+- **pending**: queued, not tried yet;
+- **failed**: an attempt failed and it will be retried at its next attempt time;
+- **exhausted**: all 8 attempts failed; it stays until an administrator retries it;
+- **sent**.
+
+**Alerts → Deliveries** (administrators) lists deliveries by state with their counts, attempts, next attempt and last error; **Retry now** sends a failed or exhausted delivery again with a fresh set of attempts. Each alert also lists its deliveries, and each Alerter shows its last delivery and last error. Error messages never include the destination address, which can hold a token.
 
 ## Notification inbox
 
@@ -69,6 +76,8 @@ Everyone can see alerts. Operators and administrators can resolve them. Only adm
 |---|---|---|
 | GET | `/api/alerts?state=open\|all&limit=` | any role |
 | GET | `/api/notifications?unread=true&limit=` (0–200, default 30): your inbox and unread count | any role |
+| GET | `/api/alert-deliveries?state=unsent\|pending\|failed\|exhausted\|sent` | admin |
+| POST | `/api/alert-deliveries/{id}/retry` | admin |
 | POST | `/api/notifications/{id}/read`, `/api/notifications/read` (all) | any role |
 | GET, PUT | `/api/notifications/settings` (`minLevel`, `types`) | any role |
 | POST | `/api/alerts/{id}/resolve` | operator |

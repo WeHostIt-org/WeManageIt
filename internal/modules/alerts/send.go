@@ -67,12 +67,13 @@ func (n Notification) body() string {
 	return strings.Join(lines, "\n")
 }
 
-// Deliver sends due deliveries. Failures are retried after 30 seconds, 2,
-// 10 and 60 minutes; the fifth failure is final.
+// Deliver sends due deliveries. A failed attempt is retried with
+// exponential backoff (see backoff) up to MaxAttempts; then the delivery
+// is exhausted.
 func (m *Module) Deliver(ctx context.Context) error {
 	for {
 		rows, err := m.DB.Query(ctx, `UPDATE alert_deliveries SET next_attempt=now()+interval '5 minutes' WHERE id IN (
- SELECT id FROM alert_deliveries WHERE state='pending' AND next_attempt<=now() ORDER BY next_attempt,id LIMIT 20 FOR UPDATE SKIP LOCKED)
+ SELECT id FROM alert_deliveries WHERE state IN ('pending','failed') AND next_attempt<=now() ORDER BY next_attempt,id LIMIT 20 FOR UPDATE SKIP LOCKED)
  RETURNING id,alert_id,alerter_id,event,attempts`)
 		if err != nil {
 			return err
@@ -122,12 +123,9 @@ func (m *Module) Deliver(ctx context.Context) error {
 			if err == nil {
 				_, err = m.DB.Exec(ctx, `UPDATE alert_deliveries SET state='sent',attempts=attempts+1,sent_at=now(),last_error='' WHERE id=$1`, d.id)
 			} else {
-				delays := []time.Duration{30 * time.Second, 2 * time.Minute, 10 * time.Minute, time.Hour}
-				state, next := "pending", time.Duration(0)
-				if d.attempts < len(delays) {
-					next = delays[d.attempts]
-				} else {
-					state = "failed"
+				state, next := "failed", backoff(d.attempts+1)
+				if d.attempts+1 >= MaxAttempts {
+					state, next = "exhausted", 0
 				}
 				message := err.Error()
 				if len(message) > 500 {
