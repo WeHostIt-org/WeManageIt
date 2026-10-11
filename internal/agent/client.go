@@ -99,6 +99,7 @@ func New(config Config) (*Client, error) {
 		return nil, errors.New("Socket, identity file, host root and checkouts directory must be absolute paths")
 	}
 	config.Core = strings.TrimRight(config.Core, "/")
+	useBundled(&config)
 	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
 	if config.CAFile != "" {
 		pem, err := os.ReadFile(config.CAFile)
