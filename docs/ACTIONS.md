@@ -105,6 +105,63 @@ Plain values are shown as JSON. An array of objects is shown as a table. These s
 | `{"error": {"message": "..."}}` | An error |
 | `{"render_all": [...]}` | Several of the above, in order |
 
+## Durable workflows
+
+An Action becomes a durable workflow when its script imports the workflow helpers: `./workflow.ts` in TypeScript (Deno, Bun and Node.js) or `wmi_workflow` in Python. The Actions page then marks it **durable workflow**, and the editor type-checks the import.
+
+```ts
+import { action, flow, sleep, step, task } from "./workflow.ts";
+
+const resize = task("resize", async (url: string) => {
+  // Runs as its own execution, with its own logs.
+  return { url, ok: true };
+});
+
+export async function main(urls: string[]) {
+  const started = await step("started", () => new Date().toISOString());
+  const results = await Promise.all(urls.map((u) => resize(u)));
+  await sleep(3600); // Holds no worker for the hour.
+  const report = await action("send report", { results });
+  return { started, report, total: await flow("tally", { results }) };
+}
+```
+
+```python
+import asyncio
+from wmi_workflow import action, sleep, step, task
+
+@task
+async def resize(url):
+    return {"url": url, "ok": True}
+
+async def main(urls: list):
+    results = await asyncio.gather(*(resize(u) for u in urls))
+    await sleep(3600)
+    return await action("send report", {"results": results})
+```
+
+The helpers:
+
+| Helper | What it does |
+| --- | --- |
+| `task(name, fn)` (Python: `@task` or `@task(name=...)`) | Makes a function of the script a task. In a workflow, each call runs as its own execution with the arguments given, and its result is recorded. Called outside a workflow, it runs the function directly. |
+| `action(name, input)` | Runs the deployed version of another Action of the workspace. Workflow Actions cannot be called this way. |
+| `flow(name, input)` | Runs a [Flow](FLOWS.md) of the workspace and returns its result. |
+| `sleep(seconds)` | Waits durably, at most 30 days. The workflow suspends and holds no worker until the time passes. |
+| `step(name, fn)` | Runs `fn` inside the workflow once and records its result. |
+
+Calls made together (`Promise.all`, `asyncio.gather`) run in parallel. A task, Action or Flow that fails throws `TaskError` in the workflow, which can catch it; an uncaught error fails the run.
+
+**How it runs.** Each time a workflow resumes, its `main` runs again from the start: a *replay*. Calls that finished earlier return their recorded results at once. The first calls that have not run yet are queued, and the replay ends. Core starts the next replay once they finish or the sleep ends. Replays and tasks are ordinary executions, in the Action's runtime and execution target. Between them, the run is only a database row, so waiting runs survive restarts and hold no workers. Only one replay of an Action runs at a time.
+
+**Determinism.** A replay must make the same calls in the same order as the runs before it. A replay that finds a different call fails the run with "The workflow changed". Put anything that varies between runs (the time, random numbers, reads from other systems) in `step()` or a task.
+
+**Limits:** 1000 calls and 1000 replays per run.
+
+**Runs.** Running, testing or calling a workflow Action starts a workflow run. The Actions page opens the run, and lists past runs under **Workflow runs**. The run view shows its state, its replays, and a live diagram of its calls in order, with calls made together side by side. Selecting a call shows its state, its result or error, and its execution. **Cancel the run** cancels its replay and running calls.
+
+The API: `GET /api/actions/{id}/workflow-runs`, `GET /api/workflow-runs/{id}` (the run with every call) and `POST /api/workflow-runs/{id}/cancel`. Starting a run answers with its first replay's job and the run's ID in the `X-WMI-Workflow-Run` header. `POST /api/actions/{id}/call` waits for the whole run and returns `workflowRunId`.
+
 ## Calling Actions
 
 - **From Procedures:** the **Run an Action** step runs the deployed version, with **Action inputs** given as JSON and checked against the schema when the Procedure runs. See [PROCEDURES.md](PROCEDURES.md).
@@ -368,6 +425,8 @@ Actions also take `codebase` (a hash), `message` (the version's deploy message) 
 - Build tools in the images: packages that compile native code need an image with a compiler.
 - Apps that call Actions from a UI. App backends can use the call endpoint.
 - Reading the inputs of Go, Rust, C#, Java and R programs. Their inputs are defined by hand.
+- Workflows in other languages than TypeScript and Python, and workflow Actions as Flow or Procedure steps (start them from Actions or the API).
+- Approval steps and waiting for events in workflows (WMI-0755 onwards).
 
 ## Verification
 

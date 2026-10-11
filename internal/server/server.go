@@ -404,6 +404,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	flowModule.Register(private)
 	scheduleModule.PrepareFlow = flowModule.PrepareSchedule
+	actionModule.PrepareFlow = flowModule.PrepareCall
 	a.RunTokens = actionModule.VerifyToken
 	resourceModule, err := resources.New(migrationCtx, db)
 	if err != nil {

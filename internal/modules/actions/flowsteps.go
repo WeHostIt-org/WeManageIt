@@ -47,6 +47,9 @@ func (m *Module) SnapshotAction(ctx context.Context, workspaceID, ref string) (S
 	if s.Script, err = m.Vault.Open(sealed); err != nil {
 		return s, err
 	}
+	if IsWorkflow(s.Runtime, s.Script) {
+		return s, fmt.Errorf("Action %s is a durable workflow; start it from Actions or the API", s.Name)
+	}
 	_ = json.Unmarshal(defaults, &s.Defaults)
 	if s.Schema != nil && s.Schema.Type == "" && len(s.Schema.Properties) == 0 {
 		s.Schema = nil

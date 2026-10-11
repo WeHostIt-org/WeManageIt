@@ -47,7 +47,7 @@ var sharedRules = []sharedRule{
 }
 
 // reservedModules are file names runs write themselves.
-var reservedModules = []string{"main", "action", "wrapper", "wmi", "args", "result", "script", "playbook", "inventory"}
+var reservedModules = []string{"main", "action", "wrapper", "wmi", "args", "result", "script", "playbook", "inventory", "workflow", "wmi_workflow"}
 
 func sharedRuleFor(runtime string) *sharedRule {
 	for i := range sharedRules {

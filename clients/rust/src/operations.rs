@@ -1287,13 +1287,40 @@ impl Client {
 
     /// Run an Action and wait for its result.
     ///
-    /// Runs the deployed version and waits up to timeoutSeconds (default 60, at most 300). 200 with the result and output when it finished; 202 with the job while it still runs.
+    /// Runs the deployed version and waits up to timeoutSeconds (default 60, at most 300). 200 with the result and output when it finished; 202 with the job while it still runs. For a durable workflow it waits for the whole run and returns workflowRunId.
     ///
     /// `POST /api/actions/{id}/call` · requires administrator.
     ///
     /// Body schema: `ActionCall` in the OpenAPI contract.
     pub async fn run_action_and_wait_for_its_result<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/actions/{id}/call", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List workflow runs.
+    ///
+    /// Runs of a durable workflow Action (one whose script imports ./workflow.ts or wmi_workflow), newest first. Starting one (run, test or call) answers with its first replay's job and the run's ID in the X-WMI-Workflow-Run header.
+    ///
+    /// `GET /api/actions/{id}/workflow-runs` · requires administrator.
+    pub async fn list_workflow_runs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/actions/{id}/workflow-runs", &[("id", id)]), query, None).await
+    }
+
+    /// Read a workflow run.
+    ///
+    /// Its state (replaying, waiting, succeeded, failed or cancelled), result or error, and every call in order: tasks, Actions, Flows, sleeps and steps, with their execution, result or error. Calls with the same replay ran in parallel.
+    ///
+    /// `GET /api/workflow-runs/{id}` · requires administrator.
+    pub async fn read_workflow_run(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workflow-runs/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Cancel a workflow run.
+    ///
+    /// Cancels its replay and running calls; it does not resume. 409 when it already ended.
+    ///
+    /// `POST /api/workflow-runs/{id}/cancel` · requires administrator.
+    pub async fn cancel_workflow_run(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workflow-runs/{id}/cancel", &[("id", id)]), &[], None).await
     }
 
     /// Read an Action's dependencies.

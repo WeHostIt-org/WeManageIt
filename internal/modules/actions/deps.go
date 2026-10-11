@@ -243,7 +243,7 @@ zipimport zlib zoneinfo`)
 		"psycopg2": "psycopg2-binary", "OpenSSL": "pyOpenSSL", "Crypto": "pycryptodome", "google": "", "attr": "attrs", "docx": "python-docx",
 		"pptx": "python-pptx", "serial": "pyserial", "usb": "pyusb", "git": "GitPython", "ldap": "python-ldap", "kafka": "kafka-python",
 		"slugify": "python-slugify", "fitz": "PyMuPDF", "skimage": "scikit-image", "zmq": "pyzmq", "telegram": "python-telegram-bot",
-		"hvac": "hvac", "nacl": "PyNaCl", "jose": "python-jose", "multipart": "python-multipart", "wmi": "",
+		"hvac": "hvac", "nacl": "PyNaCl", "jose": "python-jose", "multipart": "python-multipart", "wmi": "", "wmi_workflow": "",
 	}
 	nodeBuiltins = strings.Fields(`assert async_hooks buffer child_process cluster console constants crypto dgram diagnostics_channel dns domain events fs http http2 https inspector
 module net os path perf_hooks process punycode querystring readline repl stream string_decoder sys timers tls trace_events tty url util v8 vm wasi

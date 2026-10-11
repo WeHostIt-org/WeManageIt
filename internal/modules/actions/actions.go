@@ -52,7 +52,9 @@ type Module struct {
 	// Engine connects to a Docker server and Pull pulls an image onto it
 	// with matching registry credentials, for container runtimes.
 	Engine func(ctx context.Context, environmentID string) (*containers.Engine, error)
-	Pull   func(ctx context.Context, environmentID, image string, out io.Writer) error
+	// PrepareFlow prepares a run of a Flow for a durable workflow's call.
+	PrepareFlow func(ctx context.Context, workspaceID, ref string, input map[string]any) (jobs.Prepared, error)
+	Pull        func(ctx context.Context, environmentID, image string, out io.Writer) error
 
 	versionOnce sync.Once
 	version     string
@@ -138,6 +140,8 @@ type RuntimeInfo struct {
 	Dialects     []string  `json:"dialects"`
 	// Ecosystems are the package ecosystems Actions can depend on.
 	Ecosystems []Ecosystem `json:"ecosystems"`
+	// Workflow is the TypeScript workflow helpers, for the editor.
+	Workflow string `json:"workflow"`
 }
 type payload struct {
 	ActionID  string         `json:"actionId"`
@@ -162,6 +166,8 @@ type payload struct {
 	// TimeoutSeconds stops the run sooner than the execution timeout (Flow
 	// steps).
 	TimeoutSeconds int `json:"timeoutSeconds,omitempty"`
+	// Workflow makes the run a durable workflow's replay or task.
+	Workflow *WorkflowExec `json:"workflow,omitempty"`
 	// Job is set when the run starts.
 	Job string `json:"-"`
 }
@@ -210,6 +216,22 @@ CREATE TABLE IF NOT EXISTS action_dep_caches (
 CREATE TABLE IF NOT EXISTS action_codebases (
  hash text PRIMARY KEY, size bigint NOT NULL, unpacked bigint NOT NULL, files integer NOT NULL, top text[] NOT NULL DEFAULT '{}',
  uploaded_by text NOT NULL, uploaded_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS workflow_runs (
+ id uuid PRIMARY KEY, action_id uuid NOT NULL, workspace_id uuid NOT NULL, name text NOT NULL, version integer NOT NULL DEFAULT 0,
+ test boolean NOT NULL DEFAULT false, state text NOT NULL, snapshot text NOT NULL, result json, error text,
+ replays integer NOT NULL DEFAULT 0, replay_job uuid, actor_id uuid NOT NULL, actor text NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS workflow_runs_action ON workflow_runs(action_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS workflow_runs_active ON workflow_runs(updated_at) WHERE state IN ('replaying','waiting');
+CREATE TABLE IF NOT EXISTS workflow_tasks (
+ run_id uuid NOT NULL REFERENCES workflow_runs(id) ON DELETE CASCADE, seq integer NOT NULL, kind text NOT NULL, name text NOT NULL,
+ state text NOT NULL, replay integer NOT NULL, job_id uuid, result json, error text, wake_at timestamptz,
+ started_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz, PRIMARY KEY(run_id, seq)
+);
+CREATE TABLE IF NOT EXISTS workflow_outputs (
+ job_id uuid PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE, output json NOT NULL
 );
 CREATE TABLE IF NOT EXISTS action_tokens (
  job_id uuid PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE, digest text NOT NULL UNIQUE,

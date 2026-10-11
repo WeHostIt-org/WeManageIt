@@ -36,6 +36,8 @@ ts.typescriptDefaults.setCompilerOptions({
   strict: true,
   noEmit: true,
   allowNonTsExtensions: true,
+  // Scripts import local modules with their .ts extension.
+  allowImportingTsExtensions: true,
   // Scripts run as ES modules, so top-level await is allowed.
   moduleDetection: 3,
 } as monaco.languages.typescript.CompilerOptions);
@@ -45,6 +47,7 @@ ts.typescriptDefaults.addExtraLib(
   "file:///deno-globals.d.ts",
 );
 let declarationsLib: monaco.IDisposable | null = null;
+let workflowLib: monaco.IDisposable | null = null;
 
 export default function CodeEditor({
   value,
@@ -53,6 +56,7 @@ export default function CodeEditor({
   label,
   collaboration,
   language = "typescript",
+  workflow,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -62,6 +66,8 @@ export default function CodeEditor({
   language?: string;
   // Co-edits a saved Action with everyone else who has it open.
   collaboration?: { actionId: string } & CollabEvents;
+  // workflow is the workflow helpers' source, importable as ./workflow.ts.
+  workflow?: string;
 }) {
   const host = useRef<HTMLDivElement>(null),
     editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null),
@@ -77,6 +83,14 @@ export default function CodeEditor({
       "file:///wmi.d.ts",
     );
   }, [declarations]);
+  useEffect(() => {
+    if (!workflow) return;
+    workflowLib?.dispose();
+    workflowLib = ts.typescriptDefaults.addExtraLib(
+      workflow,
+      "file:///workflow.ts",
+    );
+  }, [workflow]);
   useEffect(() => {
     if (!host.current) return;
     const model = monaco.editor.createModel(

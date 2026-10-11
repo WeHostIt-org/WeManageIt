@@ -12,7 +12,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
-	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/sharedvalues"
@@ -37,6 +36,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/actions/{id}/versions/{version}", m.versionDetail)
 	mux.HandleFunc("POST /api/actions/{id}/call", m.call)
 	m.registerDependencies(mux)
+	m.registerWorkflows(mux)
 }
 
 const runColumns = `id,state,actor,cancel_requested,created_at,started_at,finished_at`
@@ -337,10 +337,8 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	u := platform.CurrentUser(r)
-	p.UserID, p.Version = u.ID, a.Version
-	j, err := m.Jobs.Enqueue(r.Context(), u, "action.run", "action:"+a.ID, "Action: "+a.Name, p)
-	jobs.Accepted(w, j, err)
+	p.UserID, p.Version = platform.CurrentUser(r).ID, a.Version
+	m.startOrQueue(w, r, a.WorkspaceID, p, "Action: "+a.Name)
 }
 
 func (m *Module) runs(w http.ResponseWriter, r *http.Request) {
@@ -370,5 +368,5 @@ func (m *Module) runtime(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	declarations, _ := m.Client()
-	platform.JSON(w, 200, RuntimeInfo{Declarations: declarations, DenoVersion: m.DenoVersion(), Runtimes: Runtimes, Dialects: Dialects, Ecosystems: Ecosystems})
+	platform.JSON(w, 200, RuntimeInfo{Declarations: declarations, DenoVersion: m.DenoVersion(), Runtimes: Runtimes, Dialects: Dialects, Ecosystems: Ecosystems, Workflow: workflowTS})
 }

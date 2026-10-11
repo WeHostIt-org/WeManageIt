@@ -172,6 +172,16 @@ The run token and the shared-value bindings are resolved when the run starts.
 - **Coordinators:** `jobs.Coordinators` lists `procedure.run` and `flow.run`. Each kind claims up to four slots outside the worker limit, and only coordinators may own children.
 - **Workspaces and Schedules:** the workspaces module treats `flow` as an item kind, so it appears in the catalog, search, folders, trash and moves, and adds the Flow constraints in its second migration. Schedules have `procedure_id` or `flow_id` (version 3 of their migration), and webhooks have a `flow.run` action. Both prepare runs through `PrepareSchedule`.
 
+## Durable workflows
+
+`internal/modules/actions/workflow.go` runs Actions whose scripts import the workflow helpers (`sdk/workflow.ts` and `sdk/wmi_workflow.py`, embedded and written beside the script).
+
+- **Starting** (`startWorkflow`): the Action is snapshotted and sealed into `workflow_runs`, and the first replay is queued.
+- **Replays:** each replay is an `action.run` execution in orchestrate mode, with the recorded calls in `workflow-state.json`. The SDK returns recorded results and registers the first new calls. It then writes `workflow.json` (requests, `step()` results, or the final result) and exits. The output is stored in `workflow_outputs`.
+- **Calls:** tasks are `action.run` executions in task mode with resource `workflow-task:<run>:<seq>`. Action calls are prepared with `PrepareStep`, and Flow calls through the flows module's `PrepareCall`. Each call is a row in `workflow_tasks`.
+- **Driver** (`RunWorkflows`, started by `cmd/server`): every second it advances runs. It reads finished replays and calls, wakes sleeps that are due, and queues the next replay (resource `action:<id>`, retried when busy). Runs hold no worker between replays.
+- **Determinism:** the SDK refuses a replay whose calls differ from the recorded ones. Flow steps and Procedures refuse workflow Actions.
+
 ## Automation workspaces
 
 `internal/modules/workspaces` adds `workspaces`, `workspace_members`, `workspace_invitations`, `workspace_folders` and `workspace_trash`. The default workspace has a fixed ID (`DefaultID`).

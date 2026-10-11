@@ -75,10 +75,13 @@ type CallInput struct {
 }
 
 type CallResult struct {
-	JobID  string          `json:"jobId"`
-	State  string          `json:"state"`
-	Result json.RawMessage `json:"result"`
-	Output string          `json:"output"`
+	JobID string `json:"jobId"`
+	// WorkflowRunID is the run of a durable workflow; JobID is then its
+	// first replay.
+	WorkflowRunID string          `json:"workflowRunId,omitempty"`
+	State         string          `json:"state"`
+	Result        json.RawMessage `json:"result"`
+	Output        string          `json:"output"`
 }
 
 type RunResult struct {
@@ -292,8 +295,7 @@ func (m *Module) test(w http.ResponseWriter, r *http.Request) {
 	}
 	u := platform.CurrentUser(r)
 	p.UserID, p.Test, p.Version = u.ID, true, a.Version
-	j, err := m.Jobs.Enqueue(r.Context(), u, "action.run", "action:"+a.ID, "Test: "+name, p)
-	jobs.Accepted(w, j, err)
+	m.startOrQueue(w, r, a.WorkspaceID, p, "Test: "+name)
 }
 
 func (m *Module) versions(w http.ResponseWriter, r *http.Request) {
@@ -422,13 +424,35 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 	}
 	u := platform.CurrentUser(r)
 	p.UserID, p.Version = u.ID, a.Version
+	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(in.TimeoutSeconds)*time.Second)
+	defer cancel()
+	// A durable workflow answers when its run ends, however many replays
+	// that takes.
+	if IsWorkflow(a.Runtime, a.Script) {
+		run, j, err := m.startWorkflow(r.Context(), u, a.WorkspaceID, p)
+		if err != nil {
+			if errors.Is(err, jobs.ErrBusy) {
+				jobs.Accepted(w, j, err)
+			} else {
+				platform.Error(w, 400, err.Error())
+			}
+			return
+		}
+		out := CallResult{JobID: j.ID, State: run.State, WorkflowRunID: run.ID}
+		run, ended := m.waitWorkflow(ctx, run.ID)
+		out.State, out.Result = run.State, run.Result
+		if !ended {
+			platform.JSON(w, 202, out)
+			return
+		}
+		platform.JSON(w, 200, out)
+		return
+	}
 	j, err := m.Jobs.Enqueue(r.Context(), u, "action.run", "action:"+a.ID, "Action: "+a.Name, p)
 	if err != nil {
 		jobs.Accepted(w, j, err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(in.TimeoutSeconds)*time.Second)
-	defer cancel()
 	out := CallResult{JobID: j.ID, State: j.State}
 	for {
 		current, err := m.Jobs.Get(ctx, j.ID)
@@ -466,6 +490,9 @@ func (m *Module) PrepareRun(ctx context.Context, id string, arguments map[string
 	}
 	if script, err = m.Vault.Open(script); err != nil {
 		return jobs.Prepared{}, err
+	}
+	if IsWorkflow(runtime, script) {
+		return jobs.Prepared{}, errors.New("Action " + name + " is a durable workflow; start it from Actions or the API")
 	}
 	var d map[string]any
 	_ = json.Unmarshal(defaults, &d)

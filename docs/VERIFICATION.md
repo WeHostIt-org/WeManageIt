@@ -788,3 +788,34 @@ Not verified here: real Docker engines and agents (logs, exec and run options on
   - documents exported from Windmill itself
 
   These are tracked as FLOW-LIVE.
+
+## Durable workflows as code — 2026-10-10
+
+- Complete Go suite (real Deno, Node.js, Python, Trivy, restic, PostgreSQL and the interpreters), `go vet`, gofmt, and Linux amd64 and arm64 builds.
+  - The suite caught a stale OpenAPI document and clients after the runtime info gained the workflow helpers; they were regenerated.
+  - `TestRealGitHTTPSFetch` timed out reaching GitHub once and passed when rerun.
+- `internal/modules/actions` `TestWorkflowReplay`, with real Node.js and Python running the SDKs replay by replay:
+  - a recorded step, two tasks registered together, a sleep, and an Action call that fails and is caught
+  - recorded results returned on replay, and a changed call order refused
+- `internal/server` `TestWorkflows`, through the full server:
+  - a Deno workflow with a step, parallel tasks, an Action call, a Flow call, a two-second sleep and a caught failing Action, finishing in six replays
+  - no active executions while the run sleeps
+  - the call endpoint waiting for the whole run, cancelling a sleeping run (then 409), and a failing workflow's error
+  - Flow steps refusing a workflow Action
+  - a Python workflow in containers through the local engine fixture
+- Browser:
+  - `workflows.mjs` (real Deno):
+    - the editor resolving the `./workflow.ts` import with no type errors, and the durable workflow marker
+    - a run's live diagram with a step, two parallel tasks, an Action call and a sleep
+    - a call's result and execution, the run's result, and the workflow runs table
+    - cancelling a sleeping run, and the phone layout
+  - `flows`, `actions`, `action-authoring`, `action-dependencies`, `action-runtimes`, `automation-workspaces`, `schedules`, `procedures`, `openapi` (335 operations), `workspaces.cjs` and `reading.cjs`
+  - Screenshots of a run reviewed on desktop and phone. This led to node text for steps and sleeps instead of the Flow wording.
+- TypeScript client tests and Prettier.
+- Not verified here, because Docker Desktop is unresponsive:
+  - container runtimes on real Docker servers and agents
+  - Bun workflows
+  - sleeps of hours across Core restarts
+  - runs with hundreds of parallel tasks
+
+  These are tracked as WFC-LIVE.

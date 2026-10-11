@@ -105,6 +105,8 @@ export type GraphProps = {
   // runs are a run's step records by canonical path.
   runs?: Record<string, StepRun[]>;
   runtimeLabel: (id: string) => string;
+  // describe replaces a step's detail line, for graphs that are not flows.
+  describe?: (step: Step) => string | undefined;
   onGroups?: (groups: Group[]) => void;
   onNotes?: (notes: Note[]) => void;
   // subflows are expanded subflow definitions by step ID.
@@ -342,7 +344,9 @@ function StepNode(props: GraphProps & { step: Step; path: string }) {
             <code>{s.id}</code>
             <strong>{s.summary || typeLabels[s.value.type]}</strong>
           </span>
-          <small className="flow-node-detail">{detail(s, runtimeLabel)}</small>
+          <small className="flow-node-detail">
+            {props.describe?.(s) ?? detail(s, runtimeLabel)}
+          </small>
           {badges(s).length > 0 && (
             <span className="flow-badges">
               {badges(s).map((b) => (

@@ -42,6 +42,20 @@ import SchemaForm, {
 import SchemaEditor from "./SchemaEditor";
 import ResultView from "./ResultView";
 import DependenciesTab, { type Ecosystem } from "./DependenciesTab";
+import WorkflowRunView, {
+  workflowTone,
+  type WorkflowRunInfo,
+} from "./WorkflowRun";
+
+// isWorkflow mirrors the server: a script that imports the workflow
+// helpers is a durable workflow.
+const isWorkflow = (runtime: string, script: string) =>
+  ["deno", "bun", "node"].includes(runtime)
+    ? /\bfrom\s*["']\.\/workflow\.ts["']/.test(script)
+    : runtime === "python" &&
+      /^\s*(from\s+wmi_workflow\s+import|import\s+wmi_workflow\b)/m.test(
+        script,
+      );
 
 const CodeEditor = lazy(() => import("./CodeEditor"));
 const DiffView = lazy(() => import("./DiffView"));
@@ -220,6 +234,7 @@ export default function Actions({
       runtimes: RuntimeOption[];
       dialects: string[];
       ecosystems: Ecosystem[];
+      workflow: string;
     } | null>(null),
     [secrets, setSecrets] = useState<string[]>([]),
     [error, setError] = useState(""),
@@ -240,7 +255,9 @@ export default function Actions({
     [versions, setVersions] = useState<Version[]>([]),
     [compareTo, setCompareTo] = useState<number | "deployed">("deployed"),
     [compareScript, setCompareScript] = useState(""),
-    [result, setResult] = useState<{ run: Run; value: unknown } | null>(null);
+    [result, setResult] = useState<{ run: Run; value: unknown } | null>(null),
+    [workflowRuns, setWorkflowRuns] = useState<WorkflowRunInfo[]>([]),
+    [openRun, setOpenRun] = useState("");
   const latest = useRef<Editing | null>(null);
   latest.current = draft;
   async function load() {
@@ -266,7 +283,13 @@ export default function Actions({
   }
   async function loadRuns(id: string) {
     try {
-      setRuns(await api<Run[]>("/actions/" + id + "/runs"));
+      const [r, w] = await Promise.all([
+        api<Run[]>("/actions/" + id + "/runs"),
+        api<WorkflowRunInfo[]>("/actions/" + id + "/workflow-runs"),
+      ]);
+      setRuns(r);
+      setWorkflowRuns(w);
+      return w;
     } catch (e) {
       setError(message(e));
     }
@@ -417,8 +440,11 @@ export default function Actions({
         arguments: values,
       });
       setDialog(null);
-      setJob(started.id);
-      await loadRuns(draft.id!);
+      const w = await loadRuns(draft.id!);
+      // A workflow's run outlives its first replay: follow the run.
+      if (isWorkflow(draft.runtime, draft.script) && w?.length)
+        setOpenRun(w[0].id);
+      else setJob(started.id);
     });
   }
   async function deploy() {
@@ -460,11 +486,24 @@ export default function Actions({
               : "")
           : "no draft",
         dirty ? "unsaved changes" : "",
+        draft && isWorkflow(draft.runtime, draft.script)
+          ? "durable workflow"
+          : "",
       ]
         .filter(Boolean)
         .join(" · ");
   return (
     <>
+      {openRun && (
+        <WorkflowRunView
+          id={openRun}
+          onClose={() => {
+            setOpenRun("");
+            if (draft?.id) void loadRuns(draft.id);
+          }}
+          onJob={setJob}
+        />
+      )}
       {job && (
         <JobDialog
           id={job}
@@ -672,6 +711,7 @@ export default function Actions({
                     label="Action script"
                     value={draft.script}
                     declarations={runtime.declarations}
+                    workflow={runtime.workflow}
                     language={language}
                     onChange={(script) =>
                       setDraft((d) => (d ? { ...d, script } : d))
@@ -881,6 +921,48 @@ export default function Actions({
                 {draft.id ? "Run deployed" : "Save and run"}
               </button>
             </div>
+            {draft.id && workflowRuns.length > 0 && (
+              <section className="actions-runs" aria-label="Workflow runs">
+                <h3>Workflow runs</h3>
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>STARTED</th>
+                        <th>STATE</th>
+                        <th>REPLAYS</th>
+                        <th>BY</th>
+                        <th aria-label="Open" />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {workflowRuns.map((w) => (
+                        <tr key={w.id}>
+                          <td>{new Date(w.createdAt).toLocaleString()}</td>
+                          <td>
+                            <Badge tone={workflowTone(w.state)}>
+                              {w.state}
+                            </Badge>{" "}
+                            {w.test && <Badge tone="warn">test</Badge>}
+                          </td>
+                          <td>{w.replays}</td>
+                          <td>{w.actor}</td>
+                          <td>
+                            <button
+                              type="button"
+                              className="text-button"
+                              onClick={() => setOpenRun(w.id)}
+                            >
+                              Open run
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
             {draft.id && (
               <section className="actions-runs" aria-label="Recent runs">
                 <h3>Recent runs</h3>

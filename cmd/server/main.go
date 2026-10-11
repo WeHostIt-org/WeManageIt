@@ -79,6 +79,9 @@ func main() {
 	go func() { defer close(directoryDone); app.Auth.RunDirectorySync(workerCtx) }()
 	schedulesDone := make(chan struct{})
 	go func() { defer close(schedulesDone); app.Schedules.Run(workerCtx) }()
+	// Durable workflows resume when their tasks finish or sleeps end.
+	workflowsDone := make(chan struct{})
+	go func() { defer close(workflowsDone); app.Actions.RunWorkflows(workerCtx) }()
 	monitoringDone := make(chan struct{})
 	go func() { defer close(monitoringDone); app.Monitoring.Run(workerCtx) }()
 	automationDone := make(chan struct{})
@@ -127,5 +130,6 @@ func main() {
 	<-workerDone
 	<-directoryDone
 	<-schedulesDone
+	<-workflowsDone
 	<-monitoringDone
 }

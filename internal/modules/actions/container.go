@@ -241,6 +241,11 @@ func (m *Module) runContainer(ctx context.Context, rt Runtime, p payload, env []
 	err = json.NewDecoder(res.Body).Decode(&waited)
 	res.Body.Close()
 	result := readResult(ctx, e, &stream, created.ID)
+	if p.Workflow != nil && p.Workflow.Mode == "orchestrate" {
+		if b, ok := readFile(ctx, e, &stream, created.ID, "/work/workflow.json", 1<<20); ok {
+			m.saveWorkflowOutput(ctx, p.Job, b)
+		}
+	}
 	switch {
 	case err != nil:
 		return result, errors.New("Could not read the exit status")

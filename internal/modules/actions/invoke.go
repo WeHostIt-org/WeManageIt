@@ -140,6 +140,11 @@ func entry(rt Runtime, p payload) (map[string]string, []string) {
 	for name, body := range p.Shared {
 		files[name] = body
 	}
+	if p.Workflow != nil {
+		for name, body := range workflowFiles(rt.ID, p.Workflow) {
+			files[name] = body
+		}
+	}
 	return files, command
 }
 
@@ -155,6 +160,15 @@ func runEnv(p payload, apiURL, token string) []string {
 	}
 	o, _ := json.Marshal(order)
 	return []string{"WMI_API_URL=" + apiURL, "WMI_TOKEN=" + token, "WMI_ARGS=" + string(args), "WMI_ORDER=" + string(o), "WMI_MAIN=" + main}
+}
+
+// containerEnv is runEnv plus a workflow's variables, for containers.
+func containerEnv(p payload, apiURL, token string) []string {
+	env := runEnv(p, apiURL, token)
+	if p.Workflow != nil {
+		env = append(env, workflowEnv(p.Workflow, "/work")...)
+	}
+	return env
 }
 
 // inputs resolves secret inputs to their values for this run only; the
@@ -257,7 +271,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		if err != nil {
 			return err
 		}
-		vars := append(runEnv(p, m.publicURL(ctx), token), "WMI_RESULT=/work/result.json")
+		vars := append(containerEnv(p, m.publicURL(ctx), token), "WMI_RESULT=/work/result.json")
 		for k, v := range env {
 			vars = append(vars, k+"="+v)
 		}
@@ -294,6 +308,12 @@ func (m *Module) runDeno(ctx context.Context, p payload, out io.Writer) error {
 	for name, body := range p.Shared {
 		files[name] = body
 	}
+	if p.Workflow != nil {
+		for name, body := range workflowFiles("deno", p.Workflow) {
+			files[name] = body
+		}
+		files["main.ts"] = denoWorkflowWrapper
+	}
 	for name, content := range files {
 		if err = os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
 			return err
@@ -313,11 +333,14 @@ func (m *Module) runDeno(ctx context.Context, p payload, out io.Writer) error {
 	defer done()
 	result := filepath.Join(dir, "result.json")
 	args := append(append([]string{"run", "--quiet", "--no-prompt", "--no-config"}, lockFlags...),
-		"--allow-net", "--allow-run", "--allow-env=WMI_API_URL,WMI_TOKEN,WMI_ARGS,WMI_ORDER,WMI_MAIN,WMI_RESULT",
+		"--allow-net", "--allow-run", "--allow-env=WMI_API_URL,WMI_TOKEN,WMI_ARGS,WMI_ORDER,WMI_MAIN,WMI_RESULT,WMI_WORKFLOW,WMI_WORKFLOW_STATE,WMI_WORKFLOW_OUT,WMI_TASK,WMI_TASK_ARGS",
 		"--allow-read="+dir, "--allow-write="+dir, "main.ts")
 	cmd := exec.CommandContext(ctx, deno, args...)
 	cmd.Dir = dir
 	cmd.Env = append(append(denoEnv(dir, m.DenoDir), "WMI_RESULT="+result), runEnv(p, strings.TrimRight(m.APIBase, "/"), secret)...)
+	if p.Workflow != nil {
+		cmd.Env = append(cmd.Env, workflowEnv(p.Workflow, filepath.ToSlash(dir))...)
+	}
 	if reg, _ := m.registryFor(ctx, "npm"); reg != nil && p.Manifest != nil {
 		cmd.Env = append(cmd.Env, "NPM_CONFIG_REGISTRY="+reg.URL)
 	}
@@ -329,6 +352,11 @@ func (m *Module) runDeno(ctx context.Context, p payload, out io.Writer) error {
 	err = cmd.Run()
 	if b, readErr := os.ReadFile(result); readErr == nil {
 		m.saveResult(ctx, p, b, out)
+	}
+	if p.Workflow != nil && p.Workflow.Mode == "orchestrate" {
+		if b, readErr := os.ReadFile(filepath.Join(dir, "workflow.json")); readErr == nil {
+			m.saveWorkflowOutput(ctx, p.Job, b)
+		}
 	}
 	if ctx.Err() != nil {
 		return errors.New("Action stopped")

@@ -245,3 +245,21 @@ func (m *Module) begin(ctx context.Context, job string, p plan) {
 }
 
 func trimName(s string) string { return strings.TrimSpace(s) }
+
+// PrepareCall prepares a run of a saved flow, named by name or ID in a
+// workspace, for a durable workflow's call. Each call has its own
+// resource, so calls of one flow never block each other.
+func (m *Module) PrepareCall(ctx context.Context, workspaceID, ref string, input map[string]any) (jobs.Prepared, error) {
+	f, err := m.load(ctx, workspaceID, ref)
+	if err != nil || f.WorkspaceID != workspaceID {
+		return jobs.Prepared{}, fmt.Errorf("No Flow %s in this workspace", ref)
+	}
+	if input == nil {
+		input = map[string]any{}
+	}
+	p, err := m.plan(ctx, f.WorkspaceID, f.ID, f.Name, f.Version, *f.Definition, input, false)
+	if err != nil {
+		return jobs.Prepared{}, fmt.Errorf("Flow %s: %w", f.Name, err)
+	}
+	return jobs.Prepare("flow.run", "flow-step:"+platform.ID(), "Flow: "+f.Name, p)
+}
