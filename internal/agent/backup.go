@@ -52,6 +52,15 @@ func (c *Client) backup(ctx context.Context, task agentprotocol.Task, out io.Wri
 	if json.Unmarshal(task.Body, &spec) != nil {
 		return errors.New("Invalid backup")
 	}
+	// Storage that refuses deletions is never forgotten or pruned, whatever
+	// Core asks.
+	if agentprotocol.Deletes(task.Action) {
+		for _, d := range spec.Destinations {
+			if d.Immutability != "" {
+				return fmt.Errorf("%s is %s: the agent does not delete snapshots there", d.Name, d.Immutability)
+			}
+		}
+	}
 	if task.Action == "check" || task.Action == "snapshots" || task.Action == "stats" {
 		var answer any
 		switch task.Action {

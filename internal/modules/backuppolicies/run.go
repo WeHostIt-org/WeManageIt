@@ -35,8 +35,9 @@ func (m *Module) destination(ctx context.Context, id string) (agentprotocol.Back
 	var config map[string]any
 	var shared map[string]string
 	var enabled bool
-	if err := m.DB.QueryRow(ctx, `SELECT name,url,password,env,kind,config,enabled,password_secret,shared_env FROM backup_repositories WHERE id::text=$1`, id).
-		Scan(&name, &url, &password, &sealed, &kind, &config, &enabled, &passwordSecret, &shared); err != nil {
+	var immutability string
+	if err := m.DB.QueryRow(ctx, `SELECT name,url,password,env,kind,config,enabled,password_secret,shared_env,immutability FROM backup_repositories WHERE id::text=$1`, id).
+		Scan(&name, &url, &password, &sealed, &kind, &config, &enabled, &passwordSecret, &shared, &immutability); err != nil {
 		return agentprotocol.BackupDestination{}, false, errors.New("Could not load the repository")
 	}
 	var secret string
@@ -61,7 +62,8 @@ func (m *Module) destination(ctx context.Context, id string) (agentprotocol.Back
 		return agentprotocol.BackupDestination{}, false, fmt.Errorf("The repository %s: %v", name, err)
 	}
 	env, files := dest.prepare(values)
-	return agentprotocol.BackupDestination{ID: id, Name: name, Repository: url, Password: secret, Env: env, Files: files}, enabled, nil
+	return agentprotocol.BackupDestination{ID: id, Name: name, Repository: url, Password: secret, Env: env, Files: files,
+		Immutability: effectiveImmutability(immutability, dest)}, enabled, nil
 }
 
 // spec builds the agent's backup task with the repositories' secrets.

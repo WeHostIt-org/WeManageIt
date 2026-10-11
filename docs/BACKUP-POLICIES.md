@@ -90,6 +90,20 @@ A restic repository made elsewhere (by hand, another tool, or a WeManageIt insta
 
 A repository that does not exist yet is created by the first backup. An existing repository is used as it is; a wrong password fails that repository.
 
+### Append-only and object-locked storage
+
+**Deletions** in the repository editor says whether the storage accepts deletions:
+
+| Choice | For |
+|---|---|
+| Allowed | Ordinary storage: retention forgets and prunes snapshots there |
+| Append-only | A REST server started with `--append-only`, or other storage that takes new data but refuses deletions |
+| Object lock (WORM) | S3 Object Lock or other write-once storage that keeps objects for a retention period |
+
+WeManageIt never forgets or prunes snapshots in append-only or object-locked repositories. Core refuses that maintenance, and the agent refuses it again when asked. On write-once storage a prune would rewrite the index while the packs it drops stay locked, so retention there is the bucket's own retention. A REST repository marked *Append-only server* is append-only whatever is chosen. The list shows *Append-only* or *Object lock* on such repositories.
+
+The setting describes the storage; it does not configure it. Turn on object lock and its retention on the bucket, or start rest-server with `--append-only`, with the storage provider.
+
 ### Size and maintenance
 
 **Measure** (the ruler on each repository) reads, from a server you choose, what the repository stores after deduplication and compression, what that is before compression, and how many snapshots it holds, without locking it. The list shows the last measurement, when and from which server it was taken, under *Stored*; a repository never measured shows *Not measured*.

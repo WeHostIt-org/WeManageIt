@@ -41,6 +41,11 @@ type Repository struct {
 	Config map[string]any `json:"config"`
 	// Enabled repositories are saved to; policies leave disabled ones out.
 	Enabled bool `json:"enabled"`
+	// Immutability is append-only or object-lock when the storage refuses
+	// deletions (see Immutabilities); WeManageIt then never forgets or
+	// prunes there. An append-only REST server is append-only whatever
+	// was chosen.
+	Immutability string `json:"immutability"`
 	// Check is the last connection test.
 	Check       *RepositoryCheck `json:"check"`
 	URL         string           `json:"url"`
@@ -97,8 +102,9 @@ type RepositoryInput struct {
 	PasswordSecret string            `json:"passwordSecret"`
 	SharedEnv      map[string]string `json:"sharedEnv"`
 	// Enabled is true when left out.
-	Enabled *bool `json:"enabled"`
-	Version int   `json:"version"`
+	Enabled      *bool  `json:"enabled"`
+	Immutability string `json:"immutability"`
+	Version      int    `json:"version"`
 }
 
 // Source is something a policy backs up: path (paths), volume (volume),
@@ -260,7 +266,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	for _, step := range []struct {
 		version int
 		sql     string
-	}{{2, schemaKinds}, {3, schemaChecks}, {4, schemaShared}, {5, schemaCatalog}, {6, schemaMeasure}} {
+	}{{2, schemaKinds}, {3, schemaChecks}, {4, schemaShared}, {5, schemaCatalog}, {6, schemaMeasure}, {7, schemaImmutable}} {
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='backuppolicies' AND version=$1)`, step.version).Scan(&applied); err != nil {
 			return nil, err
 		}

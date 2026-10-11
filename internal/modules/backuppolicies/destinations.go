@@ -45,6 +45,8 @@ type destination struct {
 	files map[string]string
 	// build turns the write-only variables into what restic needs.
 	build func(env map[string]string)
+	// appendOnly destinations refuse deletions by themselves.
+	appendOnly bool
 }
 
 // prepare merges a destination's derived variables into the saved ones,
@@ -151,9 +153,11 @@ func resolveDestination(kind string, config map[string]any, raw string) (destina
 		// Append-only servers (rest-server --append-only) refuse deletions;
 		// WeManageIt then never forgets or prunes there.
 		if v, ok := config["appendOnly"]; ok {
-			if _, isBool := v.(bool); !isBool {
+			b, isBool := v.(bool)
+			if !isBool {
 				return d, errors.New("appendOnly is true or false")
 			}
+			d.appendOnly = b
 		}
 		d.secrets = []string{"RESTIC_REST_USERNAME", "RESTIC_REST_PASSWORD"}
 		if b, _ := config["anonymous"].(bool); b {

@@ -64,7 +64,14 @@ type BackupDestination struct {
 	ID, Name, Repository, Password string
 	Env                            map[string]string
 	Files                          map[string]string `json:",omitempty"`
+	// Immutability is append-only or object-lock when the storage refuses
+	// deletions; actions that delete (Deletes) are refused there.
+	Immutability string `json:",omitempty"`
 }
+
+// Deletes reports whether a backup action deletes data from a repository
+// (restic forget or prune).
+func Deletes(action string) bool { return action == "forget" || action == "prune" }
 
 // BackupItem is a resolved source: a path, a volume or a command, with
 // whether it is protected and, when not, why.

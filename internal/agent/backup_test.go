@@ -273,3 +273,21 @@ func TestBackupRun(t *testing.T) {
 		t.Fatalf("backups not refused: %v", err)
 	}
 }
+
+// TestBackupRefusesDeletingImmutable checks that the agent never forgets
+// or prunes in storage that refuses deletions, whatever Core asks.
+func TestBackupRefusesDeletingImmutable(t *testing.T) {
+	dir := t.TempDir()
+	c, err := New(Config{Core: "https://core.invalid", StateFile: filepath.Join(dir, "state", "identity.json"), Socket: filepath.Join(dir, "d.sock"), Backups: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(agentprotocol.Backup{Name: "retention", Destinations: []agentprotocol.BackupDestination{
+		{ID: "a", Name: "vault", Repository: "rest:https://vault.example.org/", Immutability: "append-only"}}})
+	for _, action := range []string{"forget", "prune"} {
+		err := c.backup(context.Background(), agentprotocol.Task{Kind: "backup", Action: action, Body: body}, &bytes.Buffer{}, http.Header{})
+		if err == nil || !strings.Contains(err.Error(), "vault is append-only") {
+			t.Fatalf("%s: %v", action, err)
+		}
+	}
+}

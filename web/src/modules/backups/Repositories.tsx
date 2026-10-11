@@ -18,6 +18,7 @@ export type Repository = {
   version: number;
   createdAt: string;
   enabled: boolean;
+  immutability: string;
   check: Check | null;
   passwordSecret: string;
   sharedEnv: Record<string, string>;
@@ -288,6 +289,7 @@ function Editor({
       ),
     ),
     [enabled, setEnabled] = useState(repository?.enabled ?? true),
+    [immutability, setImmutability] = useState(repository?.immutability ?? ""),
     [passwordSecret, setPasswordSecret] = useState(
       repository?.passwordSecret ?? "",
     ),
@@ -304,6 +306,8 @@ function Editor({
       .then((v) => setValues(v.map((x) => x.name)))
       .catch(() => {});
   }, []);
+  // An append-only REST server refuses deletions whatever is chosen.
+  const appendOnlyServer = kind === "rest" && config.appendOnly === true;
   const body = () => ({
     name,
     kind,
@@ -318,6 +322,7 @@ function Editor({
       ),
     ),
     enabled,
+    immutability: appendOnlyServer ? "" : immutability,
     version: repository?.version ?? 0,
   });
   // source picks where a credential comes from: typed here, or a shared value.
@@ -552,6 +557,24 @@ function Editor({
           rows={rows}
           onChange={setRows}
         />
+        <Field
+          label="Deletions"
+          hint="Describes the storage; it does not configure it. WeManageIt never forgets or prunes snapshots in storage that refuses deletions."
+        >
+          <select
+            value={appendOnlyServer ? "append-only" : immutability}
+            disabled={appendOnlyServer}
+            onChange={(e) => setImmutability(e.target.value)}
+          >
+            <option value="">Allowed: retention forgets and prunes</option>
+            <option value="append-only">
+              Append-only: the storage refuses deletions
+            </option>
+            <option value="object-lock">
+              Object lock (WORM): objects are kept for the bucket's retention
+            </option>
+          </select>
+        </Field>
         <label className="check">
           <input
             type="checkbox"
@@ -710,6 +733,13 @@ export default function Repositories({
                       </button>
                     )}
                     {!r.enabled && <Badge tone="neutral">Disabled</Badge>}
+                    {r.immutability && (
+                      <Badge tone="info">
+                        {r.immutability === "object-lock"
+                          ? "Object lock"
+                          : "Append-only"}
+                      </Badge>
+                    )}
                     {r.check ? (
                       <CheckBadge check={r.check} />
                     ) : (

@@ -274,6 +274,7 @@ try {
     .getByLabel("Secret access key", { exact: true })
     .fill("r2-secret");
   await dialog.getByLabel("Password", { exact: true }).fill("archive-password");
+  await dialog.getByLabel("Deletions").selectOption("object-lock");
   await dialog.getByRole("button", { name: "Save repository" }).click();
   await expect(repositories).toContainText(
     "s3:https://acct.r2.cloudflarestorage.com/company-backups/storage-01",
@@ -283,6 +284,10 @@ try {
     (r) => r.name === "s3-archive",
   );
   assert.equal(archive.kind, "s3");
+  assert.equal(archive.immutability, "object-lock");
+  await expect(
+    repositories.getByRole("row", { name: /s3-archive/ }),
+  ).toContainText("Object lock");
   assert.deepEqual(archive.envKeys, [
     "AWS_ACCESS_KEY_ID",
     "AWS_SECRET_ACCESS_KEY",
@@ -332,6 +337,8 @@ try {
     .getByLabel("Address")
     .fill("https://vault.example.org:8000/storage-01");
   await dialog.getByLabel("Append-only server").check();
+  await expect(dialog.getByLabel("Deletions")).toBeDisabled();
+  await expect(dialog.getByLabel("Deletions")).toHaveValue("append-only");
   await dialog.getByLabel("User", { exact: true }).fill("restic");
   await dialog
     .getByLabel("Password for the server", { exact: true })
@@ -345,6 +352,10 @@ try {
     (r) => r.name === "rest-vault",
   );
   assert.equal(vault.config.appendOnly, true);
+  assert.equal(vault.immutability, "append-only");
+  await expect(
+    repositories.getByRole("row", { name: /rest-vault/ }),
+  ).toContainText("Append-only");
   assert.deepEqual(vault.envKeys, [
     "RESTIC_REST_PASSWORD",
     "RESTIC_REST_USERNAME",

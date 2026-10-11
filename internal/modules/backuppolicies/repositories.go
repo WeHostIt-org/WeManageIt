@@ -97,7 +97,7 @@ func (m *Module) listRepositories(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT b.id,b.name,b.kind,b.config,b.url,b.password<>'',b.env,b.version,b.created_at,b.enabled,b.check_state,b.check_message,b.check_server,b.checked_at,b.password_secret,b.shared_env,b.imported_at,b.imported_by,b.size_bytes,b.uncompressed_bytes,b.measured_snapshots,b.measured_at,b.measured_from,(SELECT count(*) FROM backup_snapshots s WHERE s.repository_id=b.id),
+	rows, err := m.DB.Query(r.Context(), `SELECT b.id,b.name,b.kind,b.config,b.url,b.password<>'',b.env,b.version,b.created_at,b.enabled,b.check_state,b.check_message,b.check_server,b.checked_at,b.password_secret,b.shared_env,b.imported_at,b.imported_by,b.size_bytes,b.uncompressed_bytes,b.measured_snapshots,b.measured_at,b.measured_from,b.immutability,(SELECT count(*) FROM backup_snapshots s WHERE s.repository_id=b.id),
  (SELECT count(*) FROM backup_policy_repositories p WHERE p.repository_id=b.id) FROM backup_repositories b ORDER BY b.name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load repositories")
@@ -115,7 +115,7 @@ func (m *Module) listRepositories(w http.ResponseWriter, r *http.Request) {
 		var measuredAt *time.Time
 		var measuredFrom string
 		if err = rows.Scan(&repo.ID, &repo.Name, &repo.Kind, &repo.Config, &repo.URL, &repo.HasPassword, &env, &repo.Version, &repo.CreatedAt,
-			&repo.Enabled, &check.State, &check.Message, &check.Server, &checked, &repo.PasswordSecret, &repo.SharedEnv, &repo.ImportedAt, &repo.ImportedBy, &sizeBytes, &uncompressed, &measuredSnapshots, &measuredAt, &measuredFrom, &repo.Snapshots, &repo.Policies); err != nil {
+			&repo.Enabled, &check.State, &check.Message, &check.Server, &checked, &repo.PasswordSecret, &repo.SharedEnv, &repo.ImportedAt, &repo.ImportedBy, &sizeBytes, &uncompressed, &measuredSnapshots, &measuredAt, &measuredFrom, &repo.Immutability, &repo.Snapshots, &repo.Policies); err != nil {
 			platform.Error(w, 500, "Could not load repositories")
 			return
 		}
@@ -125,6 +125,9 @@ func (m *Module) listRepositories(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		repo.EnvKeys = keys(values)
+		if d, err := resolveDestination(repo.Kind, repo.Config, repo.URL); err == nil {
+			repo.Immutability = effectiveImmutability(repo.Immutability, d)
+		}
 		if checked != nil {
 			check.At = *checked
 			repo.Check = &check
@@ -169,6 +172,10 @@ func (m *Module) saveRepository(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.URL = dest.url
+	if !slices.Contains(Immutabilities, in.Immutability) {
+		platform.Error(w, 400, "Immutability is append-only, object-lock or empty")
+		return
+	}
 	config, _ := json.Marshal(in.Config)
 	enabled := in.Enabled == nil || *in.Enabled
 	if err := m.checkShared(r.Context(), in); err != nil {
@@ -214,8 +221,8 @@ func (m *Module) saveRepository(w http.ResponseWriter, r *http.Request) {
 		if in.Password != "" {
 			password = m.Vault.Seal(in.Password)
 		}
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO backup_repositories(id,name,kind,config,url,password,env,enabled,password_secret,shared_env) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-			id, in.Name, in.Kind, config, in.URL, password, m.sealEnv(env), enabled, in.PasswordSecret, shared)
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO backup_repositories(id,name,kind,config,url,password,env,enabled,password_secret,shared_env,immutability) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+			id, in.Name, in.Kind, config, in.URL, password, m.sealEnv(env), enabled, in.PasswordSecret, shared, in.Immutability)
 	} else {
 		var password, env string
 		err = m.DB.QueryRow(r.Context(), `SELECT password,env FROM backup_repositories WHERE id::text=$1`, id).Scan(&password, &env)
@@ -248,9 +255,9 @@ func (m *Module) saveRepository(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// A changed location or password needs a new test.
-		err = m.DB.QueryRow(r.Context(), `UPDATE backup_repositories SET name=$3,url=$4,password=$5,env=$6,kind=$7,config=$8,enabled=$9,password_secret=$10,shared_env=$11,
+		err = m.DB.QueryRow(r.Context(), `UPDATE backup_repositories SET name=$3,url=$4,password=$5,env=$6,kind=$7,config=$8,enabled=$9,password_secret=$10,shared_env=$11,immutability=$12,
  checked_at=CASE WHEN url=$4 AND password=$5 AND env=$6 AND password_secret=$10 AND shared_env=$11::jsonb THEN checked_at END,version=version+1 WHERE id::text=$1 AND version=$2 RETURNING version`,
-			id, in.Version, in.Name, in.URL, password, m.sealEnv(merged), in.Kind, config, enabled, in.PasswordSecret, shared).Scan(&version)
+			id, in.Version, in.Name, in.URL, password, m.sealEnv(merged), in.Kind, config, enabled, in.PasswordSecret, shared, in.Immutability).Scan(&version)
 		if errors.Is(err, pgx.ErrNoRows) {
 			platform.Error(w, 409, "This repository changed or was deleted; reload it")
 			return

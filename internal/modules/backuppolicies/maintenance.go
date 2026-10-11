@@ -56,13 +56,18 @@ var maintenanceLabels = map[string]string{"measure": "Measure"}
 
 // PrepareMaintenance prepares maintenance of a repository.
 func (m *Module) PrepareMaintenance(ctx context.Context, repositoryID, environmentID, action string) (jobs.Prepared, error) {
-	label, ok := maintenanceLabels[action]
-	if !ok {
-		return jobs.Prepared{}, errors.New("Unknown repository maintenance")
-	}
 	var name string
 	if m.DB.QueryRow(ctx, `SELECT name FROM backup_repositories WHERE id::text=$1`, repositoryID).Scan(&name) != nil {
 		return jobs.Prepared{}, errors.New("Repository not found")
+	}
+	if agentprotocol.Deletes(action) {
+		if err := m.deletable(ctx, repositoryID); err != nil {
+			return jobs.Prepared{}, err
+		}
+	}
+	label, ok := maintenanceLabels[action]
+	if !ok {
+		return jobs.Prepared{}, errors.New("Unknown repository maintenance")
 	}
 	if _, err := m.agentServer(ctx, environmentID); err != nil {
 		return jobs.Prepared{}, err

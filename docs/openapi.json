@@ -5153,6 +5153,9 @@
           "id": {
             "type": "string"
           },
+          "immutability": {
+            "type": "string"
+          },
           "importedAt": {
             "anyOf": [
               {
@@ -5301,6 +5304,9 @@
               }
             ]
           },
+          "immutability": {
+            "type": "string"
+          },
           "kind": {
             "type": "string"
           },
@@ -5385,6 +5391,9 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "immutability": {
+                    "type": "string"
                   },
                   "kind": {
                     "type": "string"

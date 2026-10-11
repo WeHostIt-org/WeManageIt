@@ -238,3 +238,33 @@ func TestBackupRepositoryMeasure(t *testing.T) {
 		t.Fatalf("measured %+v", r)
 	}
 }
+
+func TestBackupRepositoryImmutability(t *testing.T) {
+	f := newBackupFixture(t)
+	f.call("POST", "/api/backup-repositories", map[string]any{"name": "x", "kind": "local", "config": map[string]any{"path": filepath.Join(f.dir, "x")}, "password": "p", "immutability": "forever"}, 400)
+	locked := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "locked", "kind": "s3",
+		"config": map[string]any{"provider": "aws", "bucket": "worm-backups"}, "password": "p", "immutability": "object-lock",
+		"env": map[string]string{"AWS_ACCESS_KEY_ID": "id", "AWS_SECRET_ACCESS_KEY": "key"}}, 200))
+	f.call("POST", "/api/backup-repositories", map[string]any{"name": "vault", "kind": "rest",
+		"config": map[string]any{"url": "https://vault.example.org/", "appendOnly": true}, "password": "p",
+		"env": map[string]string{"RESTIC_REST_USERNAME": "u", "RESTIC_REST_PASSWORD": "pw"}}, 200)
+	plain := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "plain", "kind": "local", "config": map[string]any{"path": filepath.Join(f.dir, "plain")}, "password": "p"}, 200))
+	list := func() map[string]string {
+		var repos []struct{ Name, Immutability string }
+		json.Unmarshal(f.call("GET", "/api/backup-repositories", nil, 200), &repos)
+		out := map[string]string{}
+		for _, r := range repos {
+			out[r.Name] = r.Immutability
+		}
+		return out
+	}
+	if got := list(); got["locked"] != "object-lock" || got["vault"] != "append-only" || got["plain"] != "" {
+		t.Fatalf("immutability %v", got)
+	}
+	// Changing it takes effect; maintenance that does not delete still runs.
+	f.call("PUT", "/api/backup-repositories/"+plain, map[string]any{"name": "plain", "kind": "local", "config": map[string]any{"path": filepath.Join(f.dir, "plain")}, "immutability": "append-only", "version": 1}, 200)
+	if got := list(); got["plain"] != "append-only" {
+		t.Fatalf("after update %v", got)
+	}
+	f.call("POST", "/api/backup-repositories/"+locked+"/measure", map[string]any{"environmentId": f.server}, 202)
+}
