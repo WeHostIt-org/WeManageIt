@@ -17,6 +17,7 @@ export const pageAreas = {
   Kubernetes: "Infrastructure",
   Servers: "Infrastructure",
   Hosts: "Infrastructure",
+  Proxmox: "Infrastructure",
   Monitoring: "Infrastructure",
   Containers: "Infrastructure",
   Images: "Infrastructure",

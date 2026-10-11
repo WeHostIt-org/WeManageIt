@@ -230,6 +230,9 @@ export type PromotionInput = { items?: ({ kind?: string; name?: string; })[] | n
 export type PromotionReview = { approve?: boolean; comment?: string; };
 export type Provider = { clientId: string; directory: { baseDN: string; bindDN: string; filter: string; idAttribute: string; provision: boolean; syncMinutes: number; userAttribute: string; }; enabled: boolean; hasCA: boolean; hasSecret: boolean; id: string; issuer: string; kind: string; lastSync: string; name: string; syncError: string; version: number; };
 export type ProviderInput = { bindPassword?: string; ca?: string; clearCA?: boolean; clientId?: string; clientSecret?: string; directory?: { baseDN?: string; bindDN?: string; filter?: string; idAttribute?: string; provision?: boolean; syncMinutes?: number; userAttribute?: string; }; enabled?: boolean; hasCA?: boolean; hasSecret?: boolean; id?: string; issuer?: string; kind?: string; lastSync?: string; name?: string; syncError?: string; version?: number; };
+export type ProxmoxInput = { fingerprint?: string; name: string; tokenId: string; tokenSecret?: string; url: string; version?: number; };
+export type ProxmoxIntegration = { discoveredAt: string | null; error: string; fingerprint: string; guests: number; id: string; name: string; nodes: number; tokenId: string; url: string; version: number; };
+export type ProxmoxInventory = { discoveredAt: string; guests: ({ configOk: boolean; cpu: number; disk: number; maxCpu: number; maxDisk: number; maxMem: number; mem: number; name: string; node: string; status: string; tags: string[] | null; template: boolean; type: string; uptime: number; vmid: number; volumes: ({ key: string; size: string; storage: string; volume: string; })[] | null; })[] | null; nodes: ({ cpu: number; maxCpu: number; maxMem: number; mem: number; name: string; status: string; uptime: number; })[] | null; storage: ({ content: string; guests: number[] | null; name: string; node: string; shared: boolean; status: string; total: number; type: string; used: number; })[] | null; };
 export type RecoveryCodes = { recoveryCodes: string[]; };
 export type Registration = { message: string; pending: boolean; };
 export type RegistryMessage = { message: string; };
@@ -713,6 +716,42 @@ export interface Operations {
    * `GET /api/environments/{id}/host/devices` · requires administrator.
    */
   listHostPCIDevices(id: string, query?: Query): Promise<PCIDevice[]>;
+  /**
+   * List Proxmox clusters.
+   * Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.
+   * `GET /api/proxmox` · requires administrator.
+   */
+  listProxmoxClusters(query?: Query): Promise<ProxmoxIntegration[]>;
+  /**
+   * Add a Proxmox cluster.
+   * url is the cluster's HTTPS address; tokenId is user@realm!name and tokenSecret its write-only secret (a read-only PVEAuditor role is enough); fingerprint pins a self-signed certificate (SHA-256).
+   * `POST /api/proxmox` · requires administrator.
+   */
+  addProxmoxCluster(body: ProxmoxInput): Promise<IDVersion>;
+  /**
+   * Update a Proxmox cluster.
+   * Current version required. An empty tokenSecret keeps the saved one.
+   * `PUT /api/proxmox/{id}` · requires administrator.
+   */
+  updateProxmoxCluster(id: string, body: ProxmoxInput): Promise<IDVersion>;
+  /**
+   * Remove a Proxmox cluster.
+   * Removes it from WeManageIt; nothing changes on the cluster.
+   * `DELETE /api/proxmox/{id}` · requires administrator.
+   */
+  removeProxmoxCluster(id: string): Promise<OK>;
+  /**
+   * Discover a Proxmox cluster.
+   * Reads nodes, virtual machines, LXC containers and storage now, with each guest's storage volumes and each storage's guests, and keeps it. 502 with why when the cluster cannot be read.
+   * `POST /api/proxmox/{id}/discover` · requires administrator.
+   */
+  discoverProxmoxCluster(id: string): Promise<ProxmoxInventory>;
+  /**
+   * Read a Proxmox cluster's inventory.
+   * The last discovered inventory; 404 before the first discovery.
+   * `GET /api/proxmox/{id}/inventory` · requires administrator.
+   */
+  readProxmoxClusterSInventory(id: string, query?: Query): Promise<ProxmoxInventory>;
   /**
    * Read host uptime and restart needs.
    * Uptime, boot time, running kernel and whether a restart is needed (the distribution's flag with the packages that asked, or a kernel installed after the running one). Needs host management on and the agent's -host-root.
@@ -2722,6 +2761,7 @@ export interface Operations {
 export const routes: Record<keyof Operations, [string, string, string[], boolean]> = {
   acceptWorkspaceInvitation: ["POST","/api/invitations/{invitation}/accept",["invitation"],false],
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
+  addProxmoxCluster: ["POST","/api/proxmox",[],true],
   addRemoteInstance: ["POST","/api/remote-instances",[],true],
   applyImport: ["POST","/api/imports/{id}/apply",["id"],true],
   applyPromotion: ["POST","/api/promotions/{id}/apply",["id"],false],
@@ -2813,6 +2853,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deployWorkspaceFromGitNow: ["POST","/api/workspaces/{id}/git/pull",["id"],false],
   discardDraft: ["DELETE","/api/actions/{id}/draft",["id"],false],
   discoverComposeProjects: ["GET","/api/environments/{id}/compose-projects",["id"],false],
+  discoverProxmoxCluster: ["POST","/api/proxmox/{id}/discover",["id"],false],
   disputeFinding: ["PUT","/api/vulnerabilities/findings/{id}/dispute",["id"],true],
   downloadHostFile: ["GET","/api/environments/{id}/host/files/content",["id"],false],
   downloadOpenAPISpecification: ["GET","/api/openapi.json",[],false],
@@ -2889,6 +2930,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listProcedureTargets: ["GET","/api/procedures/targets",[],false],
   listProcedures: ["GET","/api/procedures",[],false],
   listPromotions: ["GET","/api/promotions",[],false],
+  listProxmoxClusters: ["GET","/api/proxmox",[],false],
   listRegistryRepositories: ["GET","/api/registries/{id}/repositories",["id"],false],
   listRemediationPlans: ["GET","/api/vulnerabilities/plans",[],false],
   listRemediationRuns: ["GET","/api/vulnerabilities/runs",[],false],
@@ -2989,6 +3031,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readOpenFlowDocument: ["POST","/api/flows/openflow",[],true],
   readProcedureChildExecutions: ["GET","/api/procedures/runs/{id}/children",["id"],false],
   readPromotion: ["GET","/api/promotions/{id}",["id"],false],
+  readProxmoxClusterSInventory: ["GET","/api/proxmox/{id}/inventory",["id"],false],
   readRemediationPlan: ["GET","/api/vulnerabilities/plans/{id}",["id"],false],
   readRemediationRun: ["GET","/api/vulnerabilities/runs/{id}",["id"],false],
   readReport: ["GET","/api/vulnerabilities/reports/{kind}",["kind"],false],
@@ -3021,6 +3064,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
   removeDockerVolume: ["DELETE","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
   removeImage: ["DELETE","/api/environments/{id}/images/{image}",["id","image"],true],
+  removeProxmoxCluster: ["DELETE","/api/proxmox/{id}",["id"],false],
   removeRemoteInstance: ["DELETE","/api/remote-instances/{id}",["id"],false],
   removeSnapshotSCatalogRecord: ["DELETE","/api/backup-snapshots/{id}",["id"],true],
   removeUnusedDockerNetworks: ["POST","/api/environments/{id}/networks/prune",["id"],false],
@@ -3113,6 +3157,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateHTTPRoute: ["PUT","/api/http-routes/{id}",["id"],true],
   updateImageBuild: ["PUT","/api/builds/{id}",["id"],true],
   updateProcedure: ["PUT","/api/procedures/{id}",["id"],true],
+  updateProxmoxCluster: ["PUT","/api/proxmox/{id}",["id"],true],
   updateResourceDetails: ["PUT","/api/resources/{kind}/{id}",["kind","id"],true],
   updateResourceSync: ["PUT","/api/gitops/syncs/{id}",["id"],true],
   updateSchedule: ["PUT","/api/schedules/{id}",["id"],true],

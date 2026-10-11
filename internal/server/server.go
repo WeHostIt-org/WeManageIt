@@ -39,6 +39,7 @@ import (
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
 	"wemanageit/internal/modules/procedures"
+	"wemanageit/internal/modules/proxmox"
 	"wemanageit/internal/modules/registries"
 	"wemanageit/internal/modules/resources"
 	"wemanageit/internal/modules/routes"
@@ -124,6 +125,11 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	registryModule.Register(private)
+	proxmoxModule, err := proxmox.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	proxmoxModule.Register(private)
 	containerModule := &containers.Module{DB: db, Environments: env, Jobs: queue, RegistryAuth: registryModule.EngineAuth, RemoteDigest: registryModule.RemoteDigest}
 	containerModule.Register(private)
 	hostModule, err := hosts.New(migrationCtx, db, env)

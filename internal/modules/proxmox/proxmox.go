@@ -1,0 +1,511 @@
+// Package proxmox discovers Proxmox VE clusters' nodes, virtual machines,
+// LXC containers and storage through scoped API tokens.
+package proxmox
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"wemanageit/internal/platform"
+)
+
+const schema = `CREATE TABLE IF NOT EXISTS proxmox_integrations(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,url text NOT NULL,token_id text NOT NULL,
+ token_secret text NOT NULL,fingerprint text NOT NULL DEFAULT '',version integer NOT NULL DEFAULT 1,created_at timestamptz NOT NULL DEFAULT now(),
+ discovered_at timestamptz,inventory jsonb,last_error text NOT NULL DEFAULT '');`
+
+// Module integrates Proxmox VE clusters.
+type Module struct {
+	DB    *pgxpool.Pool
+	Vault *platform.Vault
+}
+
+// Integration is a Proxmox VE cluster WeManageIt reads with an API token.
+// The token's secret is write-only.
+type Integration struct {
+	ID           string     `json:"id"`
+	Name         string     `json:"name"`
+	URL          string     `json:"url"`
+	TokenID      string     `json:"tokenId"`
+	Fingerprint  string     `json:"fingerprint"`
+	Version      int        `json:"version"`
+	DiscoveredAt *time.Time `json:"discoveredAt"`
+	Error        string     `json:"error"`
+	Nodes        int        `json:"nodes"`
+	Guests       int        `json:"guests"`
+}
+
+// IntegrationInput adds or changes an integration. TokenID is
+// user@realm!name; an empty TokenSecret keeps the saved one. Fingerprint
+// pins the cluster's TLS certificate (SHA-256) when it is self-signed.
+type IntegrationInput struct {
+	Name        string `json:"name"`
+	URL         string `json:"url"`
+	TokenID     string `json:"tokenId"`
+	TokenSecret string `json:"tokenSecret"`
+	Fingerprint string `json:"fingerprint"`
+	Version     int    `json:"version"`
+}
+
+// Inventory is what discovery found.
+type Inventory struct {
+	Nodes        []Node    `json:"nodes"`
+	Guests       []Guest   `json:"guests"`
+	Storage      []Storage `json:"storage"`
+	DiscoveredAt time.Time `json:"discoveredAt"`
+}
+
+// Node is a cluster node and its use.
+type Node struct {
+	Name   string  `json:"name"`
+	Status string  `json:"status"`
+	CPU    float64 `json:"cpu"`
+	MaxCPU int     `json:"maxCpu"`
+	Mem    int64   `json:"mem"`
+	MaxMem int64   `json:"maxMem"`
+	Uptime int64   `json:"uptime"`
+}
+
+// Guest is a virtual machine (qemu) or LXC container (lxc), its status and
+// use, and the storage volumes it lives on.
+type Guest struct {
+	VMID     int      `json:"vmid"`
+	Name     string   `json:"name"`
+	Type     string   `json:"type"`
+	Node     string   `json:"node"`
+	Status   string   `json:"status"`
+	Template bool     `json:"template"`
+	CPU      float64  `json:"cpu"`
+	MaxCPU   int      `json:"maxCpu"`
+	Mem      int64    `json:"mem"`
+	MaxMem   int64    `json:"maxMem"`
+	Disk     int64    `json:"disk"`
+	MaxDisk  int64    `json:"maxDisk"`
+	Uptime   int64    `json:"uptime"`
+	Tags     []string `json:"tags"`
+	Volumes  []Volume `json:"volumes"`
+	ConfigOK bool     `json:"configOk"`
+}
+
+// Volume is a guest's disk or mount point on a storage.
+type Volume struct {
+	Key     string `json:"key"`
+	Storage string `json:"storage"`
+	Volume  string `json:"volume"`
+	Size    string `json:"size"`
+}
+
+// Storage is a storage on a node, its use, and the guests with volumes on
+// it.
+type Storage struct {
+	Name    string `json:"name"`
+	Node    string `json:"node"`
+	Type    string `json:"type"`
+	Content string `json:"content"`
+	Status  string `json:"status"`
+	Shared  bool   `json:"shared"`
+	Used    int64  `json:"used"`
+	Total   int64  `json:"total"`
+	Guests  []int  `json:"guests"`
+}
+
+var (
+	tokenPattern       = regexp.MustCompile(`^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+![A-Za-z0-9._-]+$`)
+	fingerprintPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	diskKey            = regexp.MustCompile(`^(ide|sata|scsi|virtio|unused|mp)\d+$|^(efidisk0|tpmstate0|rootfs)$`)
+)
+
+func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.proxmox.schema'))`); err != nil {
+		return nil, err
+	}
+	if _, err = tx.Exec(ctx, schema); err != nil {
+		return nil, err
+	}
+	return &Module{DB: db, Vault: vault}, tx.Commit(ctx)
+}
+
+func (m *Module) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/proxmox", m.list)
+	mux.HandleFunc("POST /api/proxmox", m.save)
+	mux.HandleFunc("PUT /api/proxmox/{id}", m.save)
+	mux.HandleFunc("DELETE /api/proxmox/{id}", m.remove)
+	mux.HandleFunc("POST /api/proxmox/{id}/discover", m.discover)
+	mux.HandleFunc("GET /api/proxmox/{id}/inventory", m.inventory)
+}
+
+// normalizeFingerprint accepts a SHA-256 fingerprint with or without
+// colons, in either case.
+func normalizeFingerprint(f string) string {
+	return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(f), ":", ""))
+}
+
+func (m *Module) list(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	rows, err := m.DB.Query(r.Context(), `SELECT id::text,name,url,token_id,fingerprint,version,discovered_at,last_error,
+ COALESCE(jsonb_array_length(inventory->'nodes'),0),COALESCE(jsonb_array_length(inventory->'guests'),0) FROM proxmox_integrations ORDER BY name`)
+	if err != nil {
+		platform.Error(w, 500, "Could not load Proxmox integrations")
+		return
+	}
+	defer rows.Close()
+	out := []Integration{}
+	for rows.Next() {
+		var i Integration
+		if err := rows.Scan(&i.ID, &i.Name, &i.URL, &i.TokenID, &i.Fingerprint, &i.Version, &i.DiscoveredAt, &i.Error, &i.Nodes, &i.Guests); err != nil {
+			platform.Error(w, 500, "Could not load Proxmox integrations")
+			return
+		}
+		out = append(out, i)
+	}
+	platform.JSON(w, 200, out)
+}
+
+func (m *Module) save(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in IntegrationInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	in.Name, in.TokenID = strings.TrimSpace(in.Name), strings.TrimSpace(in.TokenID)
+	in.Fingerprint = normalizeFingerprint(in.Fingerprint)
+	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(in.URL), "/"))
+	switch {
+	case in.Name == "" || len(in.Name) > 80:
+		platform.Error(w, 400, "Use a name up to 80 characters")
+		return
+	case err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/"):
+		platform.Error(w, 400, "Enter the cluster's address, such as https://pve.example.org:8006")
+		return
+	case !tokenPattern.MatchString(in.TokenID):
+		platform.Error(w, 400, "Enter the API token ID as user@realm!name, such as wemanageit@pve!discovery")
+		return
+	case in.Fingerprint != "" && !fingerprintPattern.MatchString(in.Fingerprint):
+		platform.Error(w, 400, "Enter the certificate's SHA-256 fingerprint, 64 hexadecimal digits (colons allowed)")
+		return
+	case len(in.TokenSecret) > 512 || strings.ContainsAny(in.TokenSecret, "\x00\r\n"):
+		platform.Error(w, 400, "Enter the token's secret as Proxmox shows it")
+		return
+	}
+	address := u.Scheme + "://" + u.Host
+	id := r.PathValue("id")
+	version := 1
+	if id == "" {
+		if in.TokenSecret == "" {
+			platform.Error(w, 400, "Enter the token's secret")
+			return
+		}
+		id = platform.ID()
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO proxmox_integrations(id,name,url,token_id,token_secret,fingerprint) VALUES($1,$2,$3,$4,$5,$6)`,
+			id, in.Name, address, in.TokenID, m.Vault.Seal(in.TokenSecret), in.Fingerprint)
+	} else {
+		secret := ""
+		if in.TokenSecret != "" {
+			secret = m.Vault.Seal(in.TokenSecret)
+		}
+		err = m.DB.QueryRow(r.Context(), `UPDATE proxmox_integrations SET name=$3,url=$4,token_id=$5,token_secret=CASE WHEN $6='' THEN token_secret ELSE $6 END,fingerprint=$7,
+ version=version+1 WHERE id::text=$1 AND version=$2 RETURNING version`, id, in.Version, in.Name, address, in.TokenID, secret, in.Fingerprint).Scan(&version)
+		if errors.Is(err, pgx.ErrNoRows) {
+			platform.Error(w, 409, "This integration changed or was deleted; reload it")
+			return
+		}
+	}
+	if err != nil {
+		if strings.Contains(err.Error(), "proxmox_integrations_name_key") {
+			platform.Error(w, 409, "Another integration already uses this name")
+			return
+		}
+		platform.Error(w, 500, "Could not save the integration")
+		return
+	}
+	platform.Audit(m.DB, r, "proxmox.save", id, "success")
+	platform.JSON(w, 200, map[string]any{"id": id, "version": version})
+}
+
+func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	tag, err := m.DB.Exec(r.Context(), `DELETE FROM proxmox_integrations WHERE id::text=$1`, r.PathValue("id"))
+	if err != nil || tag.RowsAffected() == 0 {
+		platform.Error(w, 404, "Integration not found")
+		return
+	}
+	platform.Audit(m.DB, r, "proxmox.delete", r.PathValue("id"), "success")
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// Client reads a cluster's API with its token.
+type Client struct {
+	base, token string
+	http        *http.Client
+}
+
+// Connect makes a client for an integration.
+func (m *Module) Connect(ctx context.Context, id string) (*Client, string, error) {
+	var name, address, tokenID, sealed, fingerprint string
+	if m.DB.QueryRow(ctx, `SELECT name,url,token_id,token_secret,fingerprint FROM proxmox_integrations WHERE id::text=$1`, id).
+		Scan(&name, &address, &tokenID, &sealed, &fingerprint) != nil {
+		return nil, "", errors.New("Integration not found")
+	}
+	secret, err := m.Vault.Open(sealed)
+	if err != nil {
+		return nil, "", errors.New("Could not decrypt the token's secret")
+	}
+	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
+	if fingerprint != "" {
+		// A self-signed cluster is trusted by its pinned certificate alone.
+		tlsConfig.InsecureSkipVerify = true
+		tlsConfig.VerifyPeerCertificate = func(raw [][]byte, _ [][]*x509.Certificate) error {
+			if len(raw) == 0 {
+				return errors.New("no certificate")
+			}
+			sum := sha256.Sum256(raw[0])
+			if hex.EncodeToString(sum[:]) != fingerprint {
+				return errors.New("The cluster's certificate does not match the pinned fingerprint")
+			}
+			return nil
+		}
+	}
+	return &Client{base: address, token: "PVEAPIToken=" + tokenID + "=" + secret,
+		http: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: tlsConfig}}}, name, nil
+}
+
+// Get reads an API path (below /api2/json) into out's data.
+func (c *Client) Get(ctx context.Context, p string, out any) error {
+	req, err := http.NewRequestWithContext(ctx, "GET", c.base+"/api2/json"+p, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", c.token)
+	res, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(res.Body, 32<<20))
+	switch {
+	case res.StatusCode == 401:
+		return errors.New("Proxmox refused the token; check its ID and secret")
+	case res.StatusCode == 403:
+		return fmt.Errorf("The token may not read %s; give it the PVEAuditor role on /", p)
+	case res.StatusCode != 200:
+		return fmt.Errorf("Proxmox answered %s for %s", res.Status, p)
+	}
+	var envelope struct{ Data json.RawMessage }
+	if json.Unmarshal(body, &envelope) != nil {
+		return errors.New("Proxmox answered in a form WeManageIt does not read")
+	}
+	return json.Unmarshal(envelope.Data, out)
+}
+
+// number reads Proxmox's numbers, which are sometimes strings.
+type number float64
+
+func (n *number) UnmarshalJSON(b []byte) error {
+	s := strings.Trim(string(b), `"`)
+	if s == "" || s == "null" {
+		*n = 0
+		return nil
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	*n = number(f)
+	return err
+}
+
+// Discover reads a cluster's inventory.
+func (c *Client) Discover(ctx context.Context) (Inventory, error) {
+	inv := Inventory{Nodes: []Node{}, Guests: []Guest{}, Storage: []Storage{}, DiscoveredAt: time.Now().UTC()}
+	var resources []struct {
+		Type     string `json:"type"`
+		Node     string `json:"node"`
+		Name     string `json:"name"`
+		Status   string `json:"status"`
+		Storage  string `json:"storage"`
+		Plugin   string `json:"plugintype"`
+		Content  string `json:"content"`
+		Tags     string `json:"tags"`
+		VMID     number `json:"vmid"`
+		Template number `json:"template"`
+		Shared   number `json:"shared"`
+		CPU      number `json:"cpu"`
+		MaxCPU   number `json:"maxcpu"`
+		Mem      number `json:"mem"`
+		MaxMem   number `json:"maxmem"`
+		Disk     number `json:"disk"`
+		MaxDisk  number `json:"maxdisk"`
+		Uptime   number `json:"uptime"`
+	}
+	if err := c.Get(ctx, "/cluster/resources", &resources); err != nil {
+		return inv, err
+	}
+	for _, r := range resources {
+		switch r.Type {
+		case "node":
+			inv.Nodes = append(inv.Nodes, Node{Name: r.Node, Status: r.Status, CPU: float64(r.CPU), MaxCPU: int(r.MaxCPU), Mem: int64(r.Mem), MaxMem: int64(r.MaxMem), Uptime: int64(r.Uptime)})
+		case "qemu", "lxc":
+			g := Guest{VMID: int(r.VMID), Name: r.Name, Type: r.Type, Node: r.Node, Status: r.Status, Template: r.Template == 1, CPU: float64(r.CPU), MaxCPU: int(r.MaxCPU),
+				Mem: int64(r.Mem), MaxMem: int64(r.MaxMem), Disk: int64(r.Disk), MaxDisk: int64(r.MaxDisk), Uptime: int64(r.Uptime), Tags: []string{}, Volumes: []Volume{}}
+			for _, t := range strings.FieldsFunc(r.Tags, func(c rune) bool { return c == ';' || c == ',' || c == ' ' }) {
+				g.Tags = append(g.Tags, t)
+			}
+			inv.Guests = append(inv.Guests, g)
+		case "storage":
+			inv.Storage = append(inv.Storage, Storage{Name: r.Storage, Node: r.Node, Type: r.Plugin, Content: r.Content, Status: r.Status, Shared: r.Shared == 1,
+				Used: int64(r.Disk), Total: int64(r.MaxDisk), Guests: []int{}})
+		}
+	}
+	// Each guest's disks and mount points tie it to storage.
+	for i := range inv.Guests {
+		g := &inv.Guests[i]
+		var config map[string]any
+		if err := c.Get(ctx, fmt.Sprintf("/nodes/%s/%s/%d/config", url.PathEscape(g.Node), g.Type, g.VMID), &config); err != nil {
+			continue
+		}
+		g.ConfigOK = true
+		keys := []string{}
+		for k := range config {
+			if diskKey.MatchString(k) {
+				keys = append(keys, k)
+			}
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			value, _ := config[k].(string)
+			if v, ok := parseVolume(k, value); ok {
+				g.Volumes = append(g.Volumes, v)
+			}
+		}
+	}
+	for i := range inv.Storage {
+		s := &inv.Storage[i]
+		for _, g := range inv.Guests {
+			for _, v := range g.Volumes {
+				// Shared storage serves every node; local storage its own.
+				if v.Storage == s.Name && (s.Shared || g.Node == s.Node) && !contains(s.Guests, g.VMID) {
+					s.Guests = append(s.Guests, g.VMID)
+				}
+			}
+		}
+	}
+	sort.Slice(inv.Guests, func(i, j int) bool { return inv.Guests[i].VMID < inv.Guests[j].VMID })
+	sort.Slice(inv.Nodes, func(i, j int) bool { return inv.Nodes[i].Name < inv.Nodes[j].Name })
+	sort.Slice(inv.Storage, func(i, j int) bool {
+		return inv.Storage[i].Node+"/"+inv.Storage[i].Name < inv.Storage[j].Node+"/"+inv.Storage[j].Name
+	})
+	return inv, nil
+}
+
+func contains(list []int, n int) bool {
+	for _, v := range list {
+		if v == n {
+			return true
+		}
+	}
+	return false
+}
+
+// parseVolume reads a disk or mount point setting such as
+// "local-lvm:vm-100-disk-0,size=32G": CD-ROMs and passthrough disks are not
+// storage volumes.
+func parseVolume(key, value string) (Volume, bool) {
+	parts := strings.Split(value, ",")
+	first := parts[0]
+	if strings.HasPrefix(first, "volume=") {
+		first = strings.TrimPrefix(first, "volume=")
+	}
+	storage, volume, ok := strings.Cut(first, ":")
+	if !ok || storage == "" || strings.HasPrefix(storage, "/") || first == "none" {
+		return Volume{}, false
+	}
+	v := Volume{Key: key, Storage: storage, Volume: volume}
+	for _, p := range parts[1:] {
+		if name, val, ok := strings.Cut(p, "="); ok {
+			switch name {
+			case "size":
+				v.Size = val
+			case "media":
+				if val == "cdrom" {
+					return Volume{}, false
+				}
+			}
+		}
+	}
+	return v, true
+}
+
+// discover reads the cluster's inventory now and keeps it.
+func (m *Module) discover(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	client, _, err := m.Connect(r.Context(), r.PathValue("id"))
+	if err != nil {
+		platform.Error(w, 404, err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	defer cancel()
+	inv, err := client.Discover(ctx)
+	if err != nil {
+		_, _ = m.DB.Exec(context.WithoutCancel(r.Context()), `UPDATE proxmox_integrations SET last_error=$2 WHERE id::text=$1`, r.PathValue("id"), err.Error())
+		platform.Error(w, 502, "Could not read the cluster: "+err.Error())
+		return
+	}
+	b, _ := json.Marshal(inv)
+	if _, err := m.DB.Exec(r.Context(), `UPDATE proxmox_integrations SET inventory=$2,discovered_at=$3,last_error='' WHERE id::text=$1`, r.PathValue("id"), b, inv.DiscoveredAt); err != nil {
+		platform.Error(w, 500, "Could not keep the inventory")
+		return
+	}
+	platform.JSON(w, 200, inv)
+}
+
+// Inventory is the last discovered inventory of an integration.
+func (m *Module) Inventory(ctx context.Context, id string) (Inventory, error) {
+	var raw []byte
+	if err := m.DB.QueryRow(ctx, `SELECT inventory FROM proxmox_integrations WHERE id::text=$1`, id).Scan(&raw); err != nil {
+		return Inventory{}, errors.New("Integration not found")
+	}
+	var inv Inventory
+	if raw == nil || json.Unmarshal(raw, &inv) != nil {
+		return Inventory{}, errors.New("Discover the cluster first")
+	}
+	return inv, nil
+}
+
+func (m *Module) inventory(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	inv, err := m.Inventory(r.Context(), r.PathValue("id"))
+	if err != nil {
+		platform.Error(w, 404, err.Error())
+		return
+	}
+	platform.JSON(w, 200, inv)
+}

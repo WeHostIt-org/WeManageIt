@@ -1423,6 +1423,141 @@ try {
     page.getByRole("note", { name: "Restart needed" }),
   ).toContainText("Waiting on: linux-image-6.8.0-47-generic");
 
+  // Proxmox clusters: added with a scoped token, then discovered.
+  const clusters = [];
+  let addedCluster;
+  const pveInventory = {
+    discoveredAt: new Date().toISOString(),
+    nodes: [
+      {
+        name: "pve1",
+        status: "online",
+        cpu: 0.12,
+        maxCpu: 16,
+        mem: 8 * 1024 ** 3,
+        maxMem: 64 * 1024 ** 3,
+        uptime: 86400,
+      },
+    ],
+    guests: [
+      {
+        vmid: 100,
+        name: "web",
+        type: "qemu",
+        node: "pve1",
+        status: "running",
+        template: false,
+        cpu: 0.3,
+        maxCpu: 4,
+        mem: 2 * 1024 ** 3,
+        maxMem: 4 * 1024 ** 3,
+        disk: 0,
+        maxDisk: 32 * 1024 ** 3,
+        uptime: 7200,
+        tags: ["prod"],
+        configOk: true,
+        volumes: [
+          {
+            key: "scsi0",
+            storage: "local-lvm",
+            volume: "vm-100-disk-0",
+            size: "32G",
+          },
+        ],
+      },
+      {
+        vmid: 101,
+        name: "db",
+        type: "lxc",
+        node: "pve1",
+        status: "stopped",
+        template: false,
+        cpu: 0,
+        maxCpu: 2,
+        mem: 0,
+        maxMem: 1024 ** 3,
+        disk: 0,
+        maxDisk: 8 * 1024 ** 3,
+        uptime: 0,
+        tags: [],
+        configOk: false,
+        volumes: [],
+      },
+    ],
+    storage: [
+      {
+        name: "local-lvm",
+        node: "pve1",
+        type: "lvmthin",
+        content: "images,rootdir",
+        status: "available",
+        shared: false,
+        used: 40 * 1024 ** 3,
+        total: 400 * 1024 ** 3,
+        guests: [100],
+      },
+    ],
+  };
+  await page.route(/\/api\/proxmox(\/.*)?$/, (route) => {
+    const req = route.request();
+    const p = new URL(req.url()).pathname;
+    if (p === "/api/proxmox" && req.method() === "GET")
+      return json(route, clusters);
+    if (p === "/api/proxmox" && req.method() === "POST") {
+      addedCluster = req.postDataJSON();
+      clusters.push({
+        id: "pve-1",
+        name: addedCluster.name,
+        url: addedCluster.url,
+        tokenId: addedCluster.tokenId,
+        fingerprint: addedCluster.fingerprint,
+        version: 1,
+        discoveredAt: null,
+        error: "",
+        nodes: 0,
+        guests: 0,
+      });
+      return json(route, { id: "pve-1", version: 1 });
+    }
+    if (p.endsWith("/inventory"))
+      return json(route, { error: "Discover the cluster first" }, 404);
+    if (p.endsWith("/discover")) return json(route, pveInventory);
+    return route.fallback();
+  });
+  await page.getByRole("button", { name: /Workspace area:/ }).click();
+  await page
+    .getByRole("navigation", { name: "Workspace areas" })
+    .getByRole("button", { name: /^Infrastructure/ })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("button", { name: "Proxmox", exact: true })
+    .click();
+  await expect(page.getByText("No Proxmox clusters yet")).toBeVisible();
+  await page.getByRole("button", { name: "Add cluster" }).click();
+  dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("PVEAuditor");
+  await dialog.getByLabel("Name").fill("lab");
+  await dialog.getByLabel("Address").fill("https://pve.example.org:8006");
+  await dialog.getByLabel("Token ID").fill("wemanageit@pve!discovery");
+  await dialog.getByLabel("Token secret").fill("token-secret-value");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toHaveCount(0);
+  assert.equal(addedCluster.tokenId, "wemanageit@pve!discovery");
+  assert.equal(addedCluster.tokenSecret, "token-secret-value");
+  await expect(page.getByText("Not discovered yet")).toBeVisible();
+  await page.getByRole("button", { name: "Discover" }).click();
+  const guests = page.getByRole("table", { name: "Proxmox guests" });
+  await expect(guests).toContainText("100 web");
+  await expect(guests).toContainText("scsi0: local-lvm · 32G");
+  await expect(guests).toContainText("Not readable with this token");
+  await expect(
+    page.getByRole("table", { name: "Proxmox storage" }),
+  ).toContainText("40 GiB of 400 GiB (10%)");
+  await expect(
+    page.getByRole("table", { name: "Proxmox nodes" }),
+  ).toContainText("12% of 16");
+
   // The workspace status counts backups needing attention, and opens Backups.
   await page.route(/\/api\/summary$/, async (route) => {
     const response = await route.fetch();
@@ -1460,7 +1595,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, snapshot catalog, overview with drill-downs, workspace status card, host uptime and restart, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, snapshot catalog, overview with drill-downs, workspace status card, host uptime and restart, Proxmox discovery, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

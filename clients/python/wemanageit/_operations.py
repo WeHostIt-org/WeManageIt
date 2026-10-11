@@ -606,6 +606,62 @@ class Operations:
         """
         return self.call("GET", self._path("/api/environments/{id}/host/devices", {"id": id}), query, None)
 
+    def list_proxmox_clusters(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Proxmox clusters.
+
+        Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.
+
+        ``GET /api/proxmox`` · requires administrator.
+        """
+        return self.call("GET", "/api/proxmox", query, None)
+
+    def add_proxmox_cluster(self, body: Any) -> Any:
+        """Add a Proxmox cluster.
+
+        url is the cluster's HTTPS address; tokenId is user@realm!name and tokenSecret its write-only secret (a read-only PVEAuditor role is enough); fingerprint pins a self-signed certificate (SHA-256).
+
+        ``POST /api/proxmox`` · requires administrator.
+        Body schema: ``ProxmoxInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/proxmox", None, body)
+
+    def update_proxmox_cluster(self, id: str, body: Any) -> Any:
+        """Update a Proxmox cluster.
+
+        Current version required. An empty tokenSecret keeps the saved one.
+
+        ``PUT /api/proxmox/{id}`` · requires administrator.
+        Body schema: ``ProxmoxInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox/{id}", {"id": id}), None, body)
+
+    def remove_proxmox_cluster(self, id: str) -> Any:
+        """Remove a Proxmox cluster.
+
+        Removes it from WeManageIt; nothing changes on the cluster.
+
+        ``DELETE /api/proxmox/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}", {"id": id}), None, None)
+
+    def discover_proxmox_cluster(self, id: str) -> Any:
+        """Discover a Proxmox cluster.
+
+        Reads nodes, virtual machines, LXC containers and storage now, with each guest's storage volumes and each storage's guests, and keeps it. 502 with why when the cluster cannot be read.
+
+        ``POST /api/proxmox/{id}/discover`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/discover", {"id": id}), None, None)
+
+    def read_proxmox_cluster_s_inventory(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox cluster's inventory.
+
+        The last discovered inventory; 404 before the first discovery.
+
+        ``GET /api/proxmox/{id}/inventory`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/inventory", {"id": id}), query, None)
+
     def read_host_uptime_and_restart_needs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read host uptime and restart needs.
 

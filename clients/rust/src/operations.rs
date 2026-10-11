@@ -634,6 +634,64 @@ impl Client {
         self.call("GET", &crate::path("/api/environments/{id}/host/devices", &[("id", id)]), query, None).await
     }
 
+    /// List Proxmox clusters.
+    ///
+    /// Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.
+    ///
+    /// `GET /api/proxmox` · requires administrator.
+    pub async fn list_proxmox_clusters(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/proxmox", query, None).await
+    }
+
+    /// Add a Proxmox cluster.
+    ///
+    /// url is the cluster's HTTPS address; tokenId is user@realm!name and tokenSecret its write-only secret (a read-only PVEAuditor role is enough); fingerprint pins a self-signed certificate (SHA-256).
+    ///
+    /// `POST /api/proxmox` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxInput` in the OpenAPI contract.
+    pub async fn add_proxmox_cluster<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/proxmox", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a Proxmox cluster.
+    ///
+    /// Current version required. An empty tokenSecret keeps the saved one.
+    ///
+    /// `PUT /api/proxmox/{id}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxInput` in the OpenAPI contract.
+    pub async fn update_proxmox_cluster<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/proxmox/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Proxmox cluster.
+    ///
+    /// Removes it from WeManageIt; nothing changes on the cluster.
+    ///
+    /// `DELETE /api/proxmox/{id}` · requires administrator.
+    pub async fn remove_proxmox_cluster(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Discover a Proxmox cluster.
+    ///
+    /// Reads nodes, virtual machines, LXC containers and storage now, with each guest's storage volumes and each storage's guests, and keeps it. 502 with why when the cluster cannot be read.
+    ///
+    /// `POST /api/proxmox/{id}/discover` · requires administrator.
+    pub async fn discover_proxmox_cluster(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/discover", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a Proxmox cluster's inventory.
+    ///
+    /// The last discovered inventory; 404 before the first discovery.
+    ///
+    /// `GET /api/proxmox/{id}/inventory` · requires administrator.
+    pub async fn read_proxmox_cluster_s_inventory(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/inventory", &[("id", id)]), query, None).await
+    }
+
     /// Read host uptime and restart needs.
     ///
     /// Uptime, boot time, running kernel and whether a restart is needed (the distribution's flag with the packages that asked, or a kernel installed after the running one). Needs host management on and the agent's -host-root.
