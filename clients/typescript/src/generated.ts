@@ -54,6 +54,7 @@ export type AuthUser = { id: string; role: "viewer" | "operator" | "admin"; stat
 export type BackupDashboard = { attention: ({ lastRun: string | null; policyId: string; policyName: string; reason: string; server: string; })[] | null; enabledPolicies: number; measured: number; policies: number; recent: ({ bytesAdded: number; error: string; finishedAt: string | null; id: string; jobId: string; policyId: string; policyName: string; server: string; startedAt: string; status: string; trigger: string; })[] | null; repositories: number; servers: number; snapshots: number; storedBytes: number; trend: ({ bytesAdded: number; day: string; failed: number; partial: number; succeeded: number; })[] | null; };
 export type BackupImportResult = { added: number; hosts: string[] | null; policies: string[] | null; snapshots: number; };
 export type BackupItem = { kind: string; path: string; protected: boolean; reason: string; source: string; target: string; };
+export type BackupListing = { BackupListing: { entries: ({ gid: number; group: string; link: string; modTime: string; mode: string; name: string; path: string; size: number; type: string; uid: number; user: string; })[] | null; error: string; host: string; id: string; missing: boolean; paths: string[] | null; time: string; truncated: boolean; }; environmentId: string; origin: boolean; path: string; server: string; };
 export type BackupMaintenance = { environmentId: string; mode?: string; sample?: number; };
 export type BackupOverview = { directory: string; schedules: ({ enabled: boolean; expression: string; id: string; name: string; nextRun: string; timezone: string; })[] | null; settings: { retention: number; version: number; }; snapshots: ({ actor: string; created: string; name: string; rows: number; size: number; tables: number; trigger: string; version: string; })[] | null; };
 export type BackupPolicy = { destinations: ({ name: string; repositoryId: string; })[] | null; enabled: boolean; envKeys: string[] | null; environmentId: string; excludes: string[] | null; hooks: ({ args: string[] | null; command: string; name: string; onFailure: string; phase: string; timeout: number; })[] | null; id: string; lastRun: { added: string[] | null; error: string; finishedAt: string | null; id: string; jobId: string; removed: string[] | null; result: { destinations: ({ error: string; id: string; initialized: boolean; name: string; retention: { error: string; forgotten: string[] | null; kept: number; pruned: boolean; reason: string; status: string; } | null; snapshots: ({ bytes: number; bytesAdded: number; error: string; files: number; filesChanged: number; filesNew: number; id: string; seconds: number; source: string; status: string; target: string; })[] | null; status: string; })[] | null; error: string; hooks: ({ error: string; exitCode: number; name: string; phase: string; seconds: number; status: string; })[] | null; items: ({ kind: string; path: string; protected: boolean; reason: string; source: string; target: string; })[] | null; status: string; } | null; startedAt: string; status: string; trigger: string; } | null; name: string; nextRun: string | null; procedureId: string; recovery: { attempts: number; waitMinutes: number; } | null; retention: { daily: number; hourly: number; last: number; monthly: number; prune: boolean; weekly: number; yearly: number; } | null; schedule: string; scheduleId: string; server: string; sources: ({ args: string[] | null; command: string; filename: string; kind: string; name: string; paths: string[] | null; skip: string[] | null; timeout: number; volume: string; })[] | null; timezone: string; version: number; };
@@ -2272,6 +2273,12 @@ export interface Operations {
    */
   removeSnapshotSCatalogRecord(id: string, body: BackupRemoveRecord): Promise<OK>;
   /**
+   * Browse a backup snapshot.
+   * Lists the directory path (default /, as restic names snapshot paths) of a catalog snapshot through environmentId's agent, or by default the server that made it while online, else another online agent server (origin false). Entries carry type, size, mode, modification time, owner and link target; at most 5000 (truncated). 404 when the snapshot has no such directory; 409 when its repository was removed or no agent is online. The repository is not locked or changed.
+   * `GET /api/backup-snapshots/{id}/browse` · requires administrator.
+   */
+  browseBackupSnapshot(id: string, query?: Query): Promise<BackupListing>;
+  /**
    * List backup policies.
    * Policies with their server, sources, hooks, repositories in priority order, schedule, next run (from its Schedule) and last run. Variable values are never returned.
    * `GET /api/backup-policies` · requires administrator.
@@ -2663,6 +2670,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   attachVolumeToContainer: ["POST","/api/environments/{id}/volumes/{volume}/attach",["id","volume"],true],
   backUpDatabaseNow: ["POST","/api/backups",[],false],
   backUpNow: ["POST","/api/backup-policies/{id}/run",["id"],false],
+  browseBackupSnapshot: ["GET","/api/backup-snapshots/{id}/browse",["id"],false],
   browseHostDirectory: ["GET","/api/environments/{id}/host/files",["id"],false],
   cancelExecution: ["POST","/api/jobs/{id}/cancel",["id"],false],
   cancelFlowRun: ["POST","/api/flow-runs/{job}/cancel",["job"],false],

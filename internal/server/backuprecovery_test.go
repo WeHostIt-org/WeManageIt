@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -791,4 +793,71 @@ func TestBackupRepositoryVerifyModes(t *testing.T) {
 			t.Fatal("procedure kept")
 		}
 	}
+}
+
+// TestBackupSnapshotBrowse lists snapshot directories with their metadata
+// through an online agent, another one when the snapshot's host is lost.
+func TestBackupSnapshotBrowse(t *testing.T) {
+	f := newBackupFixture(t)
+	src := f.files(map[string]string{"app/config.yml": "setting: 1", "app/sub/nested.txt": "nested"})
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "primary", "kind": "local", "config": map[string]any{"path": filepath.Join(f.dir, "primary")}, "password": "p"}, 200))
+	policy := f.policy("nightly", []string{filepath.Join(src, "app")}, repo)
+	if state, output := f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202)); state != "succeeded" {
+		t.Fatalf("%s:\n%s", state, output)
+	}
+	var p struct {
+		Items []struct{ ID, Snapshot string }
+	}
+	json.Unmarshal(f.call("GET", "/api/backup-snapshots", nil, 200), &p)
+	id := p.Items[0].ID
+	type listing struct {
+		ID, Path, Server, EnvironmentID string
+		Origin, Truncated               bool
+		Entries                         []struct {
+			Name, Type, Path, Mode, ModTime string
+			Size                            int64
+		}
+	}
+	browse := func(query string) listing {
+		t.Helper()
+		var l listing
+		json.Unmarshal(f.call("GET", "/api/backup-snapshots/"+id+"/browse"+query, nil, 200), &l)
+		return l
+	}
+	tree := filepath.ToSlash(filepath.Join(src, "app"))
+	if vol := filepath.VolumeName(src); vol != "" {
+		tree = "/" + strings.TrimSuffix(vol, ":") + tree[len(vol):]
+	}
+	root := browse("")
+	if root.Path != "/" || root.Server != "storage-01" || !root.Origin || root.EnvironmentID != f.server || root.ID != p.Items[0].Snapshot || len(root.Entries) != 1 || root.Entries[0].Type != "dir" {
+		t.Fatalf("root %+v", root)
+	}
+	app := browse("?path=" + url.QueryEscape(tree))
+	byName := map[string]string{}
+	for _, e := range app.Entries {
+		byName[e.Name] = fmt.Sprintf("%s %d %t %t", e.Type, e.Size, e.Mode != "", e.ModTime != "")
+	}
+	if len(app.Entries) != 2 || byName["config.yml"] != "file 10 true true" || !strings.HasPrefix(byName["sub"], "dir ") {
+		t.Fatalf("app %+v", app)
+	}
+	if sub := browse("?path=" + url.QueryEscape(tree+"/sub")); len(sub.Entries) != 1 || sub.Entries[0].Name != "nested.txt" {
+		t.Fatalf("sub %+v", sub)
+	}
+	// The snapshot's host is gone: another agent reads it.
+	f.db.Exec(f.ctx, `UPDATE backup_snapshots SET host='lost-host'`)
+	if l := browse("?path=" + url.QueryEscape(tree)); l.Origin || l.Server != "storage-01" || len(l.Entries) != 2 {
+		t.Fatalf("alternate %+v", l)
+	}
+	for _, bad := range []string{"?path=relative", "?path=" + url.QueryEscape("/a/../b"), "?environmentId=nope"} {
+		f.call("GET", "/api/backup-snapshots/"+id+"/browse"+bad, nil, 400)
+	}
+	f.call("GET", "/api/backup-snapshots/"+id+"/browse?path="+url.QueryEscape(tree+"/missing"), nil, 404)
+	f.call("GET", "/api/backup-snapshots/"+id+"/browse?path="+url.QueryEscape(tree+"/config.yml"), nil, 404)
+	// No server online: nothing can read it.
+	f.stopAgent()
+	f.db.Exec(f.ctx, `UPDATE agents SET last_seen=now()-interval '5 minutes'`)
+	if msg := string(f.call("GET", "/api/backup-snapshots/"+id+"/browse", nil, 409)); !strings.Contains(msg, "No server with the agent is online") {
+		t.Fatal(msg)
+	}
+	f.startAgent()
 }

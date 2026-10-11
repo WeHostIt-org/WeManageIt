@@ -143,6 +143,12 @@ Each repository shows when its catalog was last synchronized, or why the last sy
 
 **Snapshots** (a tab of Backups) lists the catalog of every repository, newest first, 50 at a time (*Load more*). Filter it by policy, repository, host (the server or machine that made the snapshot), origin (made by a policy, or imported) and day range. Each snapshot shows its time, restic ID and tags, repository, policy and source (and volume), host, paths, the size and file count the backup read and what it added, and its origin: the backup run's execution, or who imported it and when. The API (`GET /api/backup-snapshots`) takes the same filters, with times in RFC 3339, and a cursor for the next page.
 
+### Browsing snapshots
+
+**Browse** (the folder on a snapshot) lists the snapshot's directories one at a time, with each entry's type, size, modification time, mode, owner and, for links, target. Snapshot paths are as restic names them: `/srv/app`, and `/C/Users` for a Windows `C:\Users`. *Restore this directory* opens a restore of the directory you are in.
+
+Listings are read through a server's agent without locking or changing the repository. By default that is the server that made the snapshot while it is online, else another online server with the agent that can reach the repository, as when the original host is lost; the dialog says which. *Read through* picks one. Listings stop at 5000 entries per directory. Snapshots of a repository removed from WeManageIt cannot be browsed until it is added again.
+
 ### History after deletions
 
 Snapshot history outlives what made it:

@@ -815,3 +815,13 @@ pre.code-view {
   justify-content: space-between;
   color: var(--muted);
 }
+.breadcrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 12px;
+}
+.breadcrumbs > button:last-child {
+  margin-left: auto;
+}

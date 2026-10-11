@@ -1298,6 +1298,7 @@ export function RestoreDialog({
   snapshot: initial,
   host,
   paths,
+  path: initialPath,
   onClose,
   onQueued,
 }: {
@@ -1308,13 +1309,15 @@ export function RestoreDialog({
   snapshot?: string;
   host?: string;
   paths?: string[];
+  // path is the directory in the snapshot to restore, to start with.
+  path?: string;
   onClose: () => void;
   onQueued: (job: string) => void;
 }) {
   const origin = servers.find((s) => s.name === host);
   const [server, setServer] = useState(origin?.id ?? servers[0]?.id ?? ""),
     [snapshot, setSnapshot] = useState(initial ?? "latest"),
-    [path, setPath] = useState(""),
+    [path, setPath] = useState(initialPath ?? ""),
     [target, setTarget] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);

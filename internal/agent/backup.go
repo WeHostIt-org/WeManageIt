@@ -61,13 +61,15 @@ func (c *Client) backup(ctx context.Context, task agentprotocol.Task, out io.Wri
 			}
 		}
 	}
-	if task.Action == "check" || task.Action == "snapshots" || task.Action == "stats" {
+	if task.Action == "check" || task.Action == "snapshots" || task.Action == "stats" || task.Action == "browse" {
 		var answer any
 		switch task.Action {
 		case "check":
 			answer = c.checkDestinations(ctx, spec)
 		case "snapshots":
 			answer = c.listSnapshots(ctx, spec)
+		case "browse":
+			answer = c.browse(ctx, spec)
 		default:
 			answer = c.measure(ctx, spec)
 		}

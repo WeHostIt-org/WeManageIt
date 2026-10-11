@@ -3228,6 +3228,15 @@ impl Client {
         self.call("DELETE", &crate::path("/api/backup-snapshots/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Browse a backup snapshot.
+    ///
+    /// Lists the directory path (default /, as restic names snapshot paths) of a catalog snapshot through environmentId's agent, or by default the server that made it while online, else another online agent server (origin false). Entries carry type, size, mode, modification time, owner and link target; at most 5000 (truncated). 404 when the snapshot has no such directory; 409 when its repository was removed or no agent is online. The repository is not locked or changed.
+    ///
+    /// `GET /api/backup-snapshots/{id}/browse` · requires administrator.
+    pub async fn browse_backup_snapshot(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/backup-snapshots/{id}/browse", &[("id", id)]), query, None).await
+    }
+
     /// List backup policies.
     ///
     /// Policies with their server, sources, hooks, repositories in priority order, schedule, next run (from its Schedule) and last run. Variable values are never returned.

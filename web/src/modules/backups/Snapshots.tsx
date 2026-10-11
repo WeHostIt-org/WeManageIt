@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { RotateCcw, Trash2 } from "lucide-react";
+import { FileText, Folder, FolderOpen, RotateCcw, Trash2 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
 import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { size } from "./format";
@@ -65,7 +65,11 @@ export default function Snapshots({
     [page, setPage] = useState<Page | null>(null),
     [job, setJob] = useState(""),
     [removing, setRemoving] = useState<Snapshot | null>(null),
-    [restoring, setRestoring] = useState<Snapshot | null>(null),
+    [restoring, setRestoring] = useState<{
+      snapshot: Snapshot;
+      path?: string;
+    } | null>(null),
+    [browsing, setBrowsing] = useState<Snapshot | null>(null),
     [readding, setReadding] = useState<Detached | null>(null),
     [notice, setNotice] = useState(""),
     [error, setError] = useState("");
@@ -293,9 +297,22 @@ export default function Snapshots({
                           : "Add " + s.repositoryName + " again to restore"
                       }
                       disabled={!s.repositoryId || servers.length === 0}
-                      onClick={() => setRestoring(s)}
+                      onClick={() => setRestoring({ snapshot: s })}
                     >
                       <RotateCcw size={16} />
+                    </button>
+                    <button
+                      className="icon-button"
+                      aria-label={"Browse " + s.snapshot.slice(0, 8)}
+                      title={
+                        s.repositoryId
+                          ? "Browse this snapshot's files"
+                          : "Add " + s.repositoryName + " again to browse"
+                      }
+                      disabled={!s.repositoryId || servers.length === 0}
+                      onClick={() => setBrowsing(s)}
+                    >
+                      <FolderOpen size={16} />
                     </button>
                     <button
                       className="icon-button"
@@ -319,17 +336,29 @@ export default function Snapshots({
       {restoring && (
         <RestoreDialog
           repository={{
-            id: restoring.repositoryId,
-            name: restoring.repositoryName,
+            id: restoring.snapshot.repositoryId,
+            name: restoring.snapshot.repositoryName,
           }}
           servers={servers}
-          snapshot={restoring.snapshot.slice(0, 8)}
-          host={restoring.host}
-          paths={restoring.paths}
+          snapshot={restoring.snapshot.snapshot.slice(0, 8)}
+          host={restoring.snapshot.host}
+          paths={restoring.snapshot.paths}
+          path={restoring.path}
           onClose={() => setRestoring(null)}
           onQueued={(id) => {
             setRestoring(null);
             setJob(id);
+          }}
+        />
+      )}
+      {browsing && (
+        <BrowseDialog
+          snapshot={browsing}
+          servers={servers}
+          onClose={() => setBrowsing(null)}
+          onRestore={(path) => {
+            setRestoring({ snapshot: browsing, path });
+            setBrowsing(null);
           }}
         />
       )}
@@ -511,6 +540,167 @@ function AddAgain({
           </button>
         </div>
       </form>
+    </Modal>
+  );
+}
+
+type Listing = {
+  id: string;
+  path: string;
+  server: string;
+  environmentId: string;
+  origin: boolean;
+  host: string;
+  truncated: boolean;
+  entries: {
+    name: string;
+    type: string;
+    path: string;
+    size: number;
+    mode: string;
+    modTime: string;
+    uid: number;
+    gid: number;
+    user?: string;
+    group?: string;
+    link?: string;
+  }[];
+};
+
+// BrowseDialog lists a snapshot's directories through an online agent:
+// the server that made it, or another one that can reach the repository.
+function BrowseDialog({
+  snapshot,
+  servers,
+  onClose,
+  onRestore,
+}: {
+  snapshot: Snapshot;
+  servers: Environment[];
+  onClose: () => void;
+  onRestore: (path: string) => void;
+}) {
+  const [dir, setDir] = useState("/"),
+    [server, setServer] = useState(""),
+    [listing, setListing] = useState<Listing | null>(null),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setBusy(true);
+    const q = new URLSearchParams({ path: dir });
+    if (server) q.set("environmentId", server);
+    void api<Listing>(`/backup-snapshots/${snapshot.id}/browse?${q}`)
+      .then((l) => {
+        setListing(l);
+        setError("");
+      })
+      .catch((e) => setError(message(e)))
+      .finally(() => setBusy(false));
+  }, [dir, server, snapshot.id]);
+  const parts = dir.split("/").filter(Boolean);
+  return (
+    <Modal
+      title={"Browse " + snapshot.snapshot.slice(0, 8)}
+      onClose={onClose}
+      wide
+    >
+      <div className="inline-form">
+        <Field label="Read through">
+          <select value={server} onChange={(e) => setServer(e.target.value)}>
+            <option value="">Automatic</option>
+            {servers.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      {listing && (
+        <p className="muted" role="note">
+          {listing.origin
+            ? `Read through ${listing.server}, which made this snapshot.`
+            : `${snapshot.host} made this snapshot; read through ${listing.server} instead.`}
+        </p>
+      )}
+      <nav className="breadcrumbs" aria-label="Snapshot path">
+        <button className="text-button" onClick={() => setDir("/")}>
+          /
+        </button>
+        {parts.map((p, i) => (
+          <span key={i}>
+            {i > 0 && " / "}
+            <button
+              className="text-button"
+              onClick={() => setDir("/" + parts.slice(0, i + 1).join("/"))}
+            >
+              {p}
+            </button>
+          </span>
+        ))}
+        {dir !== "/" && (
+          <button onClick={() => onRestore(dir)}>
+            <RotateCcw size={16} />
+            Restore this directory
+          </button>
+        )}
+      </nav>
+      <ErrorBox error={error} />
+      {busy && <p className="muted">Reading the snapshot…</p>}
+      {listing && !busy && (
+        <div className="table-wrap">
+          <table aria-label="Snapshot contents">
+            <thead>
+              <tr>
+                <th>NAME</th>
+                <th>SIZE</th>
+                <th>MODIFIED</th>
+                <th>MODE</th>
+                <th>OWNER</th>
+              </tr>
+            </thead>
+            <tbody>
+              {listing.entries.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="muted">
+                    Empty directory
+                  </td>
+                </tr>
+              )}
+              {listing.entries.map((e) => (
+                <tr key={e.path}>
+                  <td>
+                    {e.type === "dir" ? (
+                      <button
+                        className="text-button"
+                        onClick={() => setDir(e.path)}
+                      >
+                        <Folder size={15} /> {e.name}
+                      </button>
+                    ) : (
+                      <span>
+                        <FileText size={15} /> {e.name}
+                        {e.link && <small className="mono">→ {e.link}</small>}
+                      </span>
+                    )}
+                  </td>
+                  <td>{e.type === "file" ? size(e.size) : "—"}</td>
+                  <td>{e.modTime && new Date(e.modTime).toLocaleString()}</td>
+                  <td className="mono">{e.mode}</td>
+                  <td>
+                    {e.user || e.uid}:{e.group || e.gid}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {listing.truncated && (
+            <p className="muted">
+              Showing the first {listing.entries.length} entries.
+            </p>
+          )}
+        </div>
+      )}
     </Modal>
   );
 }

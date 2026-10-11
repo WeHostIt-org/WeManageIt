@@ -920,6 +920,85 @@ try {
     "retired-01, which made this snapshot, is not a server here any more",
   );
   await dialog.getByRole("button", { name: "Cancel" }).click();
+  // Browsing a snapshot's directories, then restoring one of them.
+  const browsed = [];
+  const listings = {
+    "/": [{ name: "srv", type: "dir", path: "/srv" }],
+    "/srv": [{ name: "app", type: "dir", path: "/srv/app" }],
+    "/srv/app": [
+      {
+        name: "config.yml",
+        type: "file",
+        path: "/srv/app/config.yml",
+        size: 2048,
+        mode: "-rw-r--r--",
+        modTime: new Date().toISOString(),
+        uid: 0,
+        gid: 0,
+        user: "root",
+        group: "root",
+      },
+      {
+        name: "current",
+        type: "symlink",
+        path: "/srv/app/current",
+        size: 0,
+        mode: "Lrwxrwxrwx",
+        modTime: new Date().toISOString(),
+        uid: 0,
+        gid: 0,
+        link: "releases/42",
+      },
+    ],
+  };
+  await page.route(/\/api\/backup-snapshots\/[^/?]+\/browse\?/, (route) => {
+    const url = new URL(route.request().url());
+    browsed.push(url.search);
+    const dir = url.searchParams.get("path");
+    const viaOther = url.searchParams.get("environmentId") === "other";
+    return json(route, {
+      id: "1a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      path: dir,
+      server: "storage-01",
+      environmentId: storage.id,
+      origin: !viaOther,
+      host: "storage-01",
+      truncated: false,
+      paths: ["/srv/app"],
+      time: new Date().toISOString(),
+      entries: (listings[dir] || []).map((e) => ({
+        size: 0,
+        mode: "drwxr-xr-x",
+        modTime: new Date().toISOString(),
+        uid: 0,
+        gid: 0,
+        ...e,
+      })),
+    });
+  });
+  await catalogTable.getByRole("button", { name: "Browse 1a1b2c3d" }).click();
+  dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("note")).toContainText(
+    "Read through storage-01, which made this snapshot.",
+  );
+  const contents = dialog.getByRole("table", { name: "Snapshot contents" });
+  await contents.getByRole("button", { name: "srv" }).click();
+  await contents.getByRole("button", { name: "app" }).click();
+  await expect(contents).toContainText("config.yml");
+  await expect(contents).toContainText("2.0 KiB");
+  await expect(contents).toContainText("root:root");
+  await expect(contents).toContainText("→ releases/42");
+  await expect(
+    dialog.getByRole("navigation", { name: "Snapshot path" }),
+  ).toContainText("srv");
+  assert.equal(new URLSearchParams(browsed.at(-1)).get("path"), "/srv/app");
+  await dialog.getByRole("button", { name: "Restore this directory" }).click();
+  dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Directory in the snapshot")).toHaveValue(
+    "/srv/app",
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
   // A deleted repository record keeps its history: add it again with its credentials.
   await expect(
     page.getByRole("note").filter({ hasText: "old-nas" }),

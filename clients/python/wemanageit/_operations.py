@@ -3081,6 +3081,15 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/backup-snapshots/{id}", {"id": id}), None, body)
 
+    def browse_backup_snapshot(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Browse a backup snapshot.
+
+        Lists the directory path (default /, as restic names snapshot paths) of a catalog snapshot through environmentId's agent, or by default the server that made it while online, else another online agent server (origin false). Entries carry type, size, mode, modification time, owner and link target; at most 5000 (truncated). 404 when the snapshot has no such directory; 409 when its repository was removed or no agent is online. The repository is not locked or changed.
+
+        ``GET /api/backup-snapshots/{id}/browse`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/backup-snapshots/{id}/browse", {"id": id}), query, None)
+
     def list_backup_policies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List backup policies.
 

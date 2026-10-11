@@ -15,7 +15,9 @@ package agentprotocol
 //   - verify: check the first destination's integrity (restic check),
 //     ending the output with a BackupVerifyResult line;
 //   - restore: restore Restore's snapshot from the first destination,
-//     ending the output with a BackupRestoreResult line.
+//     ending the output with a BackupRestoreResult line;
+//   - browse: list a directory of Browse's snapshot in the first
+//     destination, as JSON (BackupListing), without locking it.
 //
 // A run with Retention forgets the policy's snapshots it no longer keeps
 // in each destination every source was saved to, after the backup.
@@ -34,6 +36,7 @@ type Backup struct {
 	Retention    *BackupRetention `json:",omitempty"`
 	Restore      *BackupRestore   `json:",omitempty"`
 	Verify       *BackupVerify    `json:",omitempty"`
+	Browse       *BackupBrowse    `json:",omitempty"`
 }
 
 // BackupRetention is what a run keeps of its policy's snapshots, for each
@@ -69,6 +72,43 @@ type BackupRestore struct {
 	Target   string
 	Path     string   `json:",omitempty"`
 	Include  []string `json:",omitempty"`
+}
+
+// BackupBrowse lists the directory Path of Snapshot (by ID), as restic
+// names snapshot paths (/C/Users for C:\Users).
+type BackupBrowse struct {
+	Snapshot string
+	Path     string
+}
+
+// BackupListing answers browse: the snapshot, and the entries of the
+// directory (at most 5000; Truncated says there were more).
+type BackupListing struct {
+	ID        string        `json:"id"`
+	Time      string        `json:"time"`
+	Host      string        `json:"host"`
+	Paths     []string      `json:"paths"`
+	Entries   []BackupEntry `json:"entries"`
+	Truncated bool          `json:"truncated"`
+	// Missing says the snapshot has no directory at the path.
+	Missing bool   `json:"missing,omitempty"`
+	Error   string `json:"error,omitempty"`
+}
+
+// BackupEntry is a file, directory, symbolic link or other node in a
+// snapshot, with its metadata.
+type BackupEntry struct {
+	Name    string `json:"name"`
+	Type    string `json:"type"`
+	Path    string `json:"path"`
+	Size    int64  `json:"size"`
+	Mode    string `json:"mode"`
+	ModTime string `json:"modTime"`
+	UID     int    `json:"uid"`
+	GID     int    `json:"gid"`
+	User    string `json:"user,omitempty"`
+	Group   string `json:"group,omitempty"`
+	Link    string `json:"link,omitempty"`
 }
 
 // BackupVerify says how deeply verify checks: metadata (structure, index
