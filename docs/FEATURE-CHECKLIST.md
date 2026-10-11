@@ -4,6 +4,27 @@ Completed module checklists appear first. The remaining-features sections contai
 
 Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), [Host management](HOSTS.md), and [Monitoring](MONITORING.md). Git history retains the original comprehensive checklist.
 
+## Full-code internal applications — implementation complete
+
+Implemented on 2026-10-11. See [Apps](APPS.md). Apps are workspace items with React, Svelte or plain TypeScript frontends, scaffolded from templates in the browser or with wmi apps new, edited in the browser with Monaco, or developed locally with wmi apps dev (hot reload, local backends run on Core, generated wmi.d.ts). Core builds them with esbuild (npm packages installed by Deno, Svelte compiled with the app's own compiler) and serves deployed single-page apps at custom paths under /apps. Backends in backend/ run as Actions on the workers, called through generated typed functions of the wmi module, with an execution policy (publisher or viewer); permitted tables allow chosen operations and columns over PostgreSQL and MySQL connections. Apps run in a sandboxed frame with an opaque origin, so their code never holds the viewer's session; anonymous publishing needs an administrator's setting. Live acceptance is tracked by APP-LIVE.
+
+- [x] WMI-0797 — Build custom React frontends.
+- [x] WMI-0798 — Build custom Svelte frontends.
+- [x] WMI-0799 — Scaffold apps in the browser or CLI.
+- [x] WMI-0800 — Edit app source in the browser.
+- [x] WMI-0801 — Develop locally with hot reload.
+- [x] WMI-0802 — Run app backend scripts on Windmill workers.
+- [x] WMI-0803 — Call backends through generated typed frontend functions.
+- [x] WMI-0804 — Bundle and serve deployed single-page applications.
+- [x] WMI-0805 — Configure application execution policies.
+- [x] WMI-0806 — Query permitted data tables from applications.
+- [x] WMI-0807 — Configure custom application paths.
+- [x] WMI-0808 — Publish applications with anonymous access when enabled.
+- [x] WMI-0809 — Isolate browser-side app code from the viewer's Windmill session.
+- [x] WMI-0810 — Style applications with custom CSS and frontend libraries.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/full_code_apps); [Windmill documentation 2](https://www.windmill.dev/docs/getting_started/full_code_apps_quickstart).
+
 ## Approvals and human interaction — implementation complete
 
 Implemented on 2026-10-11. See [Approvals](APPROVALS.md). Durable workflows wait with approval() and Flows with approval steps (OpenFlow suspend), holding no worker: a waiting Flow ends its execution and resumes on a new one, reusing finished steps. Approvals have Markdown descriptions and forms checked on response, wait up to 30 days, and can require sign-in, forbid self-approval and limit responses to workspace groups (new in workspace settings). People answer in the Approvals inbox, inline in run views or on the approval page; other systems use HMAC resume and cancel links known before the run waits. Responses pass into later steps and calls. Live acceptance is tracked by TRG-LIVE.
@@ -722,6 +743,7 @@ Removing a completed implementation from the backlog does not mark live deployme
 - [ ] FLOW-LIVE — Run Flows whose steps use container runtimes on real local-socket, TLS and agent-managed Docker servers; long runs near the execution timeout and across a Core restart; large parallel loops under the worker limit; and OpenFlow documents exported from Windmill.
 - [ ] WFC-LIVE — Run durable workflows in container runtimes on real local-socket, TLS and agent-managed Docker servers, and with Bun; sleeps of hours and days across Core restarts; and runs with hundreds of parallel tasks under the worker limit.
 - [ ] TRG-LIVE — Answer approval links behind a real public URL and reverse proxy, with waits of days across Core restarts; poll real external systems from Schedule checks and run their handlers; call routes and webhook endpoints from real providers (GitHub signatures, partner tokens) and stream through proxies that buffer; serve a full static site; and run all of these with container runtimes on real Docker servers and agents.
+- [ ] APP-LIVE — Build and serve apps on Linux Core with real npm packages (including private registries) behind a reverse proxy and custom TLS; Python backends on real Docker servers and agents; MySQL tables; anonymous apps on a public URL; wmi apps dev on macOS and Linux with npm-installed node_modules; and large apps near the 5 MiB source limit.
 - [ ] WH-LIVE — Verify live provider signatures/delivery retries through HTTPS, private repository access, agent-managed stack refresh and real Docker deployment.
 - [ ] API-LIVE — Verify HTTPS/WebSocket proxy upgrades, heartbeat/reconnect, a real external API-key client and live workload completion/cancellation.
 - [ ] RS-LIVE — Apply Resource Sync stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
@@ -1058,25 +1080,6 @@ Researched on 2026-10-08 from [Windmill](https://www.windmill.dev/), its [docume
 - [ ] WMI-0796 — Use native Google Drive and Google Calendar event integrations.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/triggers); [Edition comparison](https://www.windmill.dev/pricing); [Windmill documentation 3](https://www.windmill.dev/docs/triggers/amqp_triggers).
-
-### Full-code internal applications
-
-- [ ] WMI-0797 — Build custom React frontends.
-- [ ] WMI-0798 — Build custom Svelte frontends.
-- [ ] WMI-0799 — Scaffold apps in the browser or CLI.
-- [ ] WMI-0800 — Edit app source in the browser.
-- [ ] WMI-0801 — Develop locally with hot reload.
-- [ ] WMI-0802 — Run app backend scripts on Windmill workers.
-- [ ] WMI-0803 — Call backends through generated typed frontend functions.
-- [ ] WMI-0804 — Bundle and serve deployed single-page applications.
-- [ ] WMI-0805 — Configure application execution policies.
-- [ ] WMI-0806 — Query permitted data tables from applications.
-- [ ] WMI-0807 — Configure custom application paths.
-- [ ] WMI-0808 — Publish applications with anonymous access when enabled.
-- [ ] WMI-0809 — Isolate browser-side app code from the viewer's Windmill session.
-- [ ] WMI-0810 — Style applications with custom CSS and frontend libraries.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/full_code_apps); [Windmill documentation 2](https://www.windmill.dev/docs/getting_started/full_code_apps_quickstart).
 
 ### Low-code applications — legacy, still supported
 
