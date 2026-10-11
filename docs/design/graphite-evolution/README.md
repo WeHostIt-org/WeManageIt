@@ -26,7 +26,7 @@ Prototype limits: search, account, mutation buttons, non-infrastructure tabs, ed
 - Main now includes the six-area navigation, design library, pixel wordmark, backup policies/repositories and CVE surfaces. Earlier handoff prerequisites referring to these as unmerged are obsolete at this inspected main baseline.
 - Recheck these statuses before implementation; a design artifact is not an instruction to reset or merge branches.
 
-The package does not modify application code or mark roadmap features complete. This package is submitted independently on codex/graphite-evolution-design against main; it contains no application runtime changes.
+The package does not mark roadmap features complete. Its only application edit is the subsequently requested loading/sign-in gate wordmark CSS fix. This package is submitted independently on codex/graphite-evolution-design against main; it initially contained no application runtime changes. A subsequent user-requested CSS fix aligns the loading/sign-in gate wordmark with the main app.
 
 ## Using this alongside the pending Automation buildout
 

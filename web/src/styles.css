@@ -1380,9 +1380,6 @@ td.mono {
   justify-content: center;
   gap: 25px;
 }
-.boot .brand-it {
-  color: var(--green);
-}
 .mobile-menu,
 .mobile-close {
   display: none !important;

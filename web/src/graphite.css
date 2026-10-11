@@ -130,6 +130,15 @@ button:disabled {
   /* Ten glyphs: retain the full wordmark at enlarged reading sizes. */
   font-size: min(1.125rem, 10cqi);
 }
+.boot .brand {
+  font-family: "Press Start 2P", monospace;
+  font-size: min(1.125rem, 8vw);
+  font-weight: 400;
+  font-synthesis: none;
+  line-height: 1.6;
+  letter-spacing: 0;
+  color: var(--foreground);
+}
 .brand-manage {
   color: var(--cyan);
 }
