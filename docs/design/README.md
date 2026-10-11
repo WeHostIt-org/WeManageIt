@@ -2,6 +2,10 @@
 
 Versioned design references for WeManageIt. Start with [DESIGN.md](../../DESIGN.md) for the shared visual system and the [Automation design plan](../AUTOMATION-DESIGN-PLAN.md) for future workspace implementation.
 
+## Approved Graphite evolution
+
+Start with the [Graphite evolution package](graphite-evolution/README.md) for the expanded six-area design, [Claude implementation prompt](graphite-evolution/CLAUDE-PROMPT.md), [interactive prototype](graphite-evolution/index.html), and [annotated screenshot gallery](graphite-evolution/GALLERY.md). This newer package records the approved direction and distinguishes current, pending and proposed functionality.
+
 ## Interactive concepts
 
 Download or clone the repository and open these HTML files directly in a browser. They are self-contained previews; no installation, backend, credentials or build is required. GitLab may display source instead of running HTML. Never enter real credentials or secrets into a preview.

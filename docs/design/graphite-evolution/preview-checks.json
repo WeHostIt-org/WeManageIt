@@ -1,0 +1,13 @@
+{
+  "desktop": "1600x1100",
+  "mobile": "390x844",
+  "screens": 12,
+  "errors": [],
+  "checks": [
+    "screens render",
+    "font ready",
+    "server-stack-container journey",
+    "terminal preview feedback",
+    "mobile page overflow"
+  ]
+}
