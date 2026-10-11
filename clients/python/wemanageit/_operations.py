@@ -3052,6 +3052,16 @@ class Operations:
         """
         return self.call("GET", "/api/backup-snapshots", query, None)
 
+    def remove_snapshot_s_catalog_record(self, id: str, body: Any) -> Any:
+        """Remove a snapshot's catalog record.
+
+        Removes the record from WeManageIt's catalog when confirm is the snapshot's short ID (first 8 characters); audited. The snapshot stays in its repository, and synchronizing the catalog records it again while it is there. Snapshots leave repositories through retention.
+
+        ``DELETE /api/backup-snapshots/{id}`` · requires administrator.
+        Body schema: ``BackupRemoveRecord`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/backup-snapshots/{id}", {"id": id}), None, body)
+
     def list_backup_policies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List backup policies.
 

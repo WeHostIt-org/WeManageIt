@@ -149,3 +149,39 @@ func (m *Module) snapshotPage(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.JSON(w, 200, page)
 }
+
+// RemoveRecord confirms removing a catalog record: Confirm is the
+// snapshot's short ID (its first 8 characters).
+type RemoveRecord struct {
+	Confirm string `json:"confirm"`
+}
+
+// removeSnapshot removes a snapshot's record from the catalog. The snapshot
+// itself stays in its repository: deleting snapshots and their data is
+// retention's job (forget and prune), and while the snapshot is there, the
+// next synchronization records it again.
+func (m *Module) removeSnapshot(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in RemoveRecord
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	var snapshot, repository string
+	if m.DB.QueryRow(r.Context(), `SELECT snapshot,repository_name FROM backup_snapshots WHERE id::text=$1`, r.PathValue("id")).Scan(&snapshot, &repository) != nil {
+		platform.Error(w, 404, "Snapshot not found")
+		return
+	}
+	short := snapshot[:min(8, len(snapshot))]
+	if in.Confirm != short {
+		platform.Error(w, 400, "Confirm with the snapshot's short ID, "+short+". Only the catalog record is removed; the snapshot stays in "+repository)
+		return
+	}
+	if _, err := m.DB.Exec(r.Context(), `DELETE FROM backup_snapshots WHERE id::text=$1`, r.PathValue("id")); err != nil {
+		platform.Error(w, 500, "Could not remove the record")
+		return
+	}
+	platform.Audit(m.DB, r, "backup.snapshot.record.remove", repository+"/"+short, "success")
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}

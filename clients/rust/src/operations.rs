@@ -3197,6 +3197,17 @@ impl Client {
         self.call("GET", "/api/backup-snapshots", query, None).await
     }
 
+    /// Remove a snapshot's catalog record.
+    ///
+    /// Removes the record from WeManageIt's catalog when confirm is the snapshot's short ID (first 8 characters); audited. The snapshot stays in its repository, and synchronizing the catalog records it again while it is there. Snapshots leave repositories through retention.
+    ///
+    /// `DELETE /api/backup-snapshots/{id}` · requires administrator.
+    ///
+    /// Body schema: `BackupRemoveRecord` in the OpenAPI contract.
+    pub async fn remove_snapshot_s_catalog_record<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/backup-snapshots/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List backup policies.
     ///
     /// Policies with their server, sources, hooks, repositories in priority order, schedule, next run (from its Schedule) and last run. Variable values are never returned.

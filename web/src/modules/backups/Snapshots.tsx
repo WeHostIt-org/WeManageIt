@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { Badge, Empty, ErrorBox, Field } from "../../components/ui";
+import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { size } from "./format";
 import { JobDialog } from "../jobs/Executions";
 
@@ -46,6 +47,7 @@ export default function Snapshots() {
     }),
     [page, setPage] = useState<Page | null>(null),
     [job, setJob] = useState(""),
+    [removing, setRemoving] = useState<Snapshot | null>(null),
     [error, setError] = useState("");
   useEffect(() => {
     void Promise.all([
@@ -184,6 +186,7 @@ export default function Snapshots() {
                 <th>PATHS</th>
                 <th>SIZE</th>
                 <th>ORIGIN</th>
+                <th>ACTIONS</th>
               </tr>
             </thead>
             <tbody>
@@ -246,6 +249,16 @@ export default function Snapshots() {
                       </>
                     )}
                   </td>
+                  <td>
+                    <button
+                      className="icon-button"
+                      aria-label={"Remove record of " + s.snapshot.slice(0, 8)}
+                      title="Remove this record from the catalog"
+                      onClick={() => setRemoving(s)}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -256,6 +269,87 @@ export default function Snapshots() {
         <button onClick={() => void load(page.nextCursor)}>Load more</button>
       )}
       {job && <JobDialog id={job} onClose={() => setJob("")} />}
+      {removing && (
+        <RemoveRecord
+          snapshot={removing}
+          onClose={() => setRemoving(null)}
+          onRemoved={() => {
+            setRemoving(null);
+            void load();
+          }}
+        />
+      )}
     </>
+  );
+}
+
+// RemoveRecord removes a snapshot's record from the catalog once its short
+// ID is typed. The snapshot itself stays in the repository.
+function RemoveRecord({
+  snapshot,
+  onClose,
+  onRemoved,
+}: {
+  snapshot: Snapshot;
+  onClose: () => void;
+  onRemoved: () => void;
+}) {
+  const short = snapshot.snapshot.slice(0, 8);
+  const [confirm, setConfirm] = useState(""),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function remove(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api("/backup-snapshots/" + snapshot.id, "DELETE", { confirm });
+      onRemoved();
+    } catch (e) {
+      setError(message(e));
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={"Remove the record of " + short} onClose={onClose}>
+      <form onSubmit={remove}>
+        <ErrorBox error={error} />
+        <p>
+          This removes snapshot <span className="mono">{short}</span> from
+          WeManageIt's catalog only.{" "}
+          <strong>
+            The snapshot and its data stay in
+            {" " + snapshot.repositoryName}
+          </strong>
+          , and can still be restored with restic. If it is still there, the
+          next synchronization of the catalog records it again.
+        </p>
+        <p className="muted">
+          To delete snapshots from the repository, use the policy's retention,
+          which forgets and prunes them. Removing records suits snapshots that
+          are already gone, such as those of a lost repository.
+        </p>
+        <Field label={"Type " + short + " to confirm"}>
+          <input
+            className="mono"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            autoComplete="off"
+          />
+        </Field>
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            className="danger"
+            type="submit"
+            disabled={busy || confirm !== short}
+          >
+            <Trash2 size={16} />
+            Remove record
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }

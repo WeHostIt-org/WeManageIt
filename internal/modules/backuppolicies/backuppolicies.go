@@ -330,6 +330,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/backup-repositories/sync", m.syncAll)
 	mux.HandleFunc("POST /api/backup-repositories/{id}/restore", m.startRestore)
 	mux.HandleFunc("GET /api/backup-snapshots", m.snapshotPage)
+	mux.HandleFunc("DELETE /api/backup-snapshots/{id}", m.removeSnapshot)
 	mux.HandleFunc("GET /api/backup-policies", m.listPolicies)
 	mux.HandleFunc("POST /api/backup-policies", m.savePolicy)
 	mux.HandleFunc("POST /api/backup-policies/preview", m.preview)

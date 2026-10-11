@@ -500,3 +500,48 @@ func TestBackupSnapshotList(t *testing.T) {
 		f.call("GET", "/api/backup-snapshots"+bad, nil, 400)
 	}
 }
+
+// TestBackupSnapshotRecordRemoval removes a catalog record only when
+// confirmed, audits it, and leaves the snapshot in its repository.
+func TestBackupSnapshotRecordRemoval(t *testing.T) {
+	f := newBackupFixture(t)
+	src := f.files(map[string]string{"app/config.yml": "setting: 1"})
+	path := filepath.Join(f.dir, "primary")
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "primary", "kind": "local", "config": map[string]any{"path": path}, "password": "p"}, 200))
+	policy := f.policy("nightly", []string{filepath.Join(src, "app")}, repo)
+	if state, output := f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202)); state != "succeeded" {
+		t.Fatalf("%s:\n%s", state, output)
+	}
+	type snap struct{ ID, Snapshot, Provenance string }
+	list := func() []snap {
+		var p struct{ Items []snap }
+		json.Unmarshal(f.call("GET", "/api/backup-snapshots", nil, 200), &p)
+		return p.Items
+	}
+	s := list()[0]
+	short := s.Snapshot[:8]
+	f.call("DELETE", "/api/backup-snapshots/"+s.ID, map[string]any{}, 400)
+	if msg := string(f.call("DELETE", "/api/backup-snapshots/"+s.ID, map[string]any{"confirm": "deadbeef"}, 400)); !strings.Contains(msg, "the snapshot stays in primary") {
+		t.Fatal(msg)
+	}
+	f.call("DELETE", "/api/backup-snapshots/"+s.ID, map[string]any{"confirm": short}, 200)
+	f.call("DELETE", "/api/backup-snapshots/"+s.ID, map[string]any{"confirm": short}, 404)
+	if len(list()) != 0 {
+		t.Fatal("record still listed")
+	}
+	var audited int
+	f.db.QueryRow(f.ctx, `SELECT count(*) FROM audit WHERE action='backup.snapshot.record.remove' AND resource=$1 AND actor='backup-admin'`, "primary/"+short).Scan(&audited)
+	if audited != 1 {
+		t.Fatalf("audited %d", audited)
+	}
+	// The snapshot is still in the repository, and synchronizing records it again.
+	if out, err := f.resticCmd([]string{"RESTIC_REPOSITORY=" + path, "RESTIC_PASSWORD=p"}, "snapshots", "--json"); err != nil || !strings.Contains(out, s.Snapshot) {
+		t.Fatalf("restic: %v\n%s", err, out)
+	}
+	if state, output := f.wait(f.call("POST", "/api/backup-repositories/"+repo+"/sync", map[string]any{"environmentId": f.server}, 202)); state != "succeeded" {
+		t.Fatalf("%s:\n%s", state, output)
+	}
+	if l := list(); len(l) != 1 || l[0].Snapshot != s.Snapshot || l[0].Provenance != "imported" {
+		t.Fatalf("after sync %+v", l)
+	}
+}

@@ -132,6 +132,8 @@ Each repository shows when its catalog was last synchronized, or why the last sy
 
 **Snapshots** (a tab of Backups) lists the catalog of every repository, newest first, 50 at a time (*Load more*). Filter it by policy, repository, host (the server or machine that made the snapshot), origin (made by a policy, or imported) and day range. Each snapshot shows its time, restic ID and tags, repository, policy and source (and volume), host, paths, the size and file count the backup read and what it added, and its origin: the backup run's execution, or who imported it and when. The API (`GET /api/backup-snapshots`) takes the same filters, with times in RFC 3339, and a cursor for the next page.
 
+**Removing a record** (the bin on a snapshot) takes it out of the catalog only, after you type its short ID, and is audited (`backup.snapshot.record.remove`). It is not deleting the snapshot: the snapshot and its data stay in the repository and restic can still restore it, and while it is there the next synchronization records it again. Snapshots leave repositories through the policy's [retention](#retention) (forget and prune). Core's own database snapshots have their own deletion, under *Core database*. Remove records of snapshots that are already gone, such as those of a lost repository whose catalog cannot be synchronized.
+
 ### Append-only and object-locked storage
 
 **Deletions** in the repository editor says whether the storage accepts deletions:

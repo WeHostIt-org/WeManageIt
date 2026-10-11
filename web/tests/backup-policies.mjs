@@ -784,6 +784,33 @@ try {
   await catalogTable.getByRole("button", { name: "Backup run" }).click();
   await expect(page.getByLabel("Execution output")).toBeVisible();
   await page.getByRole("button", { name: "Close dialog" }).click();
+  // Removing a record needs its short ID, and leaves the repository alone.
+  let removedRecord;
+  await page.route(/\/api\/backup-snapshots\/[^/?]+$/, (route) => {
+    removedRecord = {
+      url: route.request().url(),
+      method: route.request().method(),
+      body: route.request().postDataJSON(),
+    };
+    return json(route, { ok: true });
+  });
+  await catalogTable
+    .getByRole("button", { name: "Remove record of 2a1b2c3d" })
+    .click();
+  dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(
+    "The snapshot and its data stay in primary",
+  );
+  const removeButton = dialog.getByRole("button", { name: "Remove record" });
+  await expect(removeButton).toBeDisabled();
+  await dialog.getByLabel("Type 2a1b2c3d to confirm").fill("2a1b2c3d");
+  await removeButton.click();
+  await expect(dialog).toHaveCount(0);
+  assert.equal(removedRecord.method, "DELETE");
+  assert.ok(
+    removedRecord.url.endsWith("/c0000000-0000-4000-8000-000000000002"),
+  );
+  assert.deepEqual(removedRecord.body, { confirm: "2a1b2c3d" });
 
   // The Core database tab keeps its snapshots.
   await page.getByRole("tab", { name: "Core database" }).click();
