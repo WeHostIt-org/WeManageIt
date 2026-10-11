@@ -136,6 +136,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	if err != nil {
 		return nil, err
 	}
+	hostModule.OSCheck = agentModule.OSCheck
 	hostModule.Register(private)
 	monitorModule, err := monitoring.New(migrationCtx, db, env)
 	if err != nil {

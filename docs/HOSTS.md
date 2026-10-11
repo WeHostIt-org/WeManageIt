@@ -29,6 +29,21 @@ When both switches are on, administrators can:
 - **View physical disks.** Device path, size, vendor/model, serial or WWID, SSD/HDD, transport (NVMe, ATA, SCSI, USB, virtio, MMC), removable flag and partitions. Loop, RAM, device-mapper and software-RAID devices are excluded because they are not physical disks.
 - **See uptime and restart needs.** Host details add *Up for* (with the boot time), the running kernel and *Restart: needed* or *not needed*. A restart is needed when the distribution flags it (`/run/reboot-required` on Debian and Ubuntu, listing the packages that asked), or when a kernel in `/lib/modules` was installed after the running one, or the running one was removed (other distributions). Uptime comes from the kernel the agent shares with the host. The rest of the inventory (operating system, kernel, hardware, containers, images and their digests, ports and volumes) is the engine's and the existing pages', and is not duplicated.
 
+## Package updates
+
+With host management on, **Package updates** on Hosts (**Check for updates**) lists the server's pending package updates with its own package manager. It reads, and changes nothing:
+
+| Systems | Command (through `chroot` into the host root when it is not `/`) | Security updates |
+|---|---|---|
+| Debian, Ubuntu | `apt list --upgradable` | from `*-security` suites |
+| Red Hat, Rocky, Alma, CentOS, Fedora, Oracle, Amazon, Azure Linux | `dnf -q --cacheonly check-update` | from security repositories |
+| Alpine, Wolfi | `apk list -u` | — |
+| openSUSE, SLES | `zypper --non-interactive --no-refresh list-updates` | from security repositories |
+
+The system is recognized from `/etc/os-release`. Each update shows the package, its current and available versions and the repository; security updates are marked.
+
+The check uses the package lists the server already has and does not refresh them, so it does not depend on the network or change the server. Its **freshness** is shown: when those lists were last refreshed (from `/var/lib/apt/lists`, `/var/cache/dnf`, `/var/cache/apk` or `/var/cache/zypp`). Lists older than a week are flagged, with the command to refresh them (`apt update`, `dnf makecache`, `apk update`, `zypper refresh`); servers usually refresh them on their own schedule. The check also says whether a restart is needed (see above). Its **evidence** is the command that ran and what it printed. The last check is kept per server and audited (`host.updates.check`). It needs the agent's `-host-root`, but not `-os-updates`, which only upgrading needs.
+
 ## Security model
 
 - Access is read-only. There are no upload, rename, delete or permission-change operations.
@@ -49,6 +64,7 @@ See the [OpenAPI contract](openapi.json):
 - `GET /api/environments/{id}/host`: engine details and management status (any role).
 - `PUT /api/environments/{id}/host/settings`: `{"enabled": true|false}` (admin).
 - `GET /api/environments/{id}/host/devices` and `/host/disks` (admin, enabled).
+- `POST /api/environments/{id}/host/updates/check`: check pending package updates now, read-only; `GET /api/environments/{id}/host/updates`: the last check (admin, enabled).
 - `GET /api/environments/{id}/host/status`: uptime, boot time, running kernel and restart needs (admin, enabled). Host details include the same as `status` for administrators while host management is on.
 - `GET /api/environments/{id}/host/files?path=/etc` (admin, enabled).
 - `GET /api/environments/{id}/host/files/content?path=/etc/hostname`: base64 `content` (admin, enabled, audited).

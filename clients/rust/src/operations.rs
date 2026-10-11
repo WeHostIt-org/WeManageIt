@@ -692,6 +692,24 @@ impl Client {
         self.call("GET", &crate::path("/api/proxmox/{id}/inventory", &[("id", id)]), query, None).await
     }
 
+    /// Check pending package updates.
+    ///
+    /// Lists the server's pending package updates with its package manager (apt, dnf, apk or zypper, recognized from /etc/os-release) from its cached package lists, read-only, with when they were refreshed (metadataAt), security updates, restart needs and the command's output as evidence; keeps the result. Needs host management on and the agent's -host-root.
+    ///
+    /// `POST /api/environments/{id}/host/updates/check` · requires administrator.
+    pub async fn check_pending_package_updates(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/host/updates/check", &[("id", id)]), &[], None).await
+    }
+
+    /// Read the last package update check.
+    ///
+    /// 404 before the first check.
+    ///
+    /// `GET /api/environments/{id}/host/updates` · requires administrator.
+    pub async fn read_last_package_update_check(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/host/updates", &[("id", id)]), query, None).await
+    }
+
     /// Read host uptime and restart needs.
     ///
     /// Uptime, boot time, running kernel and whether a restart is needed (the distribution's flag with the packages that asked, or a kernel installed after the running one). Needs host management on and the agent's -host-root.

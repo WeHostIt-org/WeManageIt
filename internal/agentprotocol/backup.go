@@ -1,5 +1,7 @@
 package agentprotocol
 
+import "time"
+
 // Backup is the body of a "backup" task, which runs restic on the server.
 // Actions:
 //   - resolve: answer which sources would be protected or skipped, as JSON
@@ -365,6 +367,35 @@ type BackupResult struct {
 type OSUpdate struct {
 	Family   string
 	Packages []string
+}
+
+// OSUpdateCheck answers an "os-check" task: the host's pending package
+// updates as its package manager (Manager) lists them from its cached
+// metadata, last refreshed at MetadataAt, and whether it needs a restart.
+// Command and Evidence are what ran and what it printed (its end).
+type OSUpdateCheck struct {
+	Distribution   string          `json:"distribution"`
+	Family         string          `json:"family"`
+	Manager        string          `json:"manager"`
+	Updates        []PendingUpdate `json:"updates"`
+	Security       int             `json:"security"`
+	RebootRequired bool            `json:"rebootRequired"`
+	RebootReasons  []string        `json:"rebootReasons"`
+	MetadataAt     *time.Time      `json:"metadataAt"`
+	CheckedAt      time.Time       `json:"checkedAt"`
+	Command        string          `json:"command"`
+	Evidence       string          `json:"evidence"`
+	Error          string          `json:"error,omitempty"`
+}
+
+// PendingUpdate is a package with a newer version available. Current is
+// empty when the package manager does not say.
+type PendingUpdate struct {
+	Name       string `json:"name"`
+	Current    string `json:"current"`
+	Available  string `json:"available"`
+	Repository string `json:"repository"`
+	Security   bool   `json:"security"`
 }
 
 // BackupCheck is a "check" action's answer for one destination: ready (it

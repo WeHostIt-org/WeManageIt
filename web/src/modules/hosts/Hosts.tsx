@@ -268,6 +268,9 @@ export default function Hosts({
                       "."}
                 </p>
               )}
+              {admin && details.management.enabled && selected && (
+                <PackageUpdates environment={selected} />
+              )}
               <div className="host-columns">
                 <section className="panel">
                   <div className="panel-heading">
@@ -641,4 +644,151 @@ function uptime(seconds: number) {
   return [days && days + "d", (days || hours) && hours + "h", minutes + "m"]
     .filter(Boolean)
     .join(" ");
+}
+
+type UpdateCheck = {
+  distribution: string;
+  manager: string;
+  updates: {
+    name: string;
+    current: string;
+    available: string;
+    repository: string;
+    security: boolean;
+  }[];
+  security: number;
+  rebootRequired: boolean;
+  rebootReasons: string[];
+  metadataAt: string | null;
+  checkedAt: string;
+  command: string;
+  evidence: string;
+  error?: string;
+};
+
+const refresh: Record<string, string> = {
+  apt: "apt update",
+  dnf: "dnf makecache",
+  apk: "apk update",
+  zypper: "zypper refresh",
+};
+
+// PackageUpdates lists a server's pending package updates, as its package
+// manager reports them from its cached package lists, with how old those
+// lists are.
+function PackageUpdates({ environment }: { environment: string }) {
+  const [check, setCheck] = useState<UpdateCheck | null>(null),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  useEffect(() => {
+    setCheck(null);
+    void api<UpdateCheck>(`/environments/${environment}/host/updates`)
+      .then(setCheck)
+      .catch(() => {});
+  }, [environment]);
+  async function run() {
+    setBusy(true);
+    try {
+      setCheck(
+        await api<UpdateCheck>(
+          `/environments/${environment}/host/updates/check`,
+          "POST",
+        ),
+      );
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const age = check?.metadataAt
+    ? (Date.now() - new Date(check.metadataAt).getTime()) / 86400000
+    : null;
+  return (
+    <section className="panel" aria-label="Package updates">
+      <div className="panel-heading">
+        <h2>Package updates</h2>
+        <button disabled={busy} onClick={() => void run()}>
+          {busy ? "Checking…" : "Check for updates"}
+        </button>
+      </div>
+      <ErrorBox error={error} />
+      {!check && (
+        <p className="muted">
+          Not checked yet. Checking lists pending updates with the server's
+          package manager, from its package lists, changing nothing.
+        </p>
+      )}
+      {check && (
+        <>
+          <p>
+            <strong>{check.distribution || "Unknown system"}</strong>
+            {check.manager && " · " + check.manager} · checked{" "}
+            {new Date(check.checkedAt).toLocaleString()}
+          </p>
+          {check.error ? (
+            <p className="notice" role="note">
+              {check.error}
+            </p>
+          ) : (
+            <p>
+              {check.updates.length === 0
+                ? "Up to date."
+                : `${check.updates.length} updates pending${check.security ? `, ${check.security} for security` : ""}.`}
+              {check.rebootRequired && " A restart is needed."}
+            </p>
+          )}
+          {age !== null && (
+            <p
+              className={age > 7 ? "notice" : "muted"}
+              role="note"
+              aria-label="Package lists age"
+            >
+              Package lists refreshed{" "}
+              {new Date(check.metadataAt!).toLocaleString()}
+              {age > 7 &&
+                ` — ${Math.floor(age)} days ago. Refresh them on the server (${refresh[check.manager] ?? "with its package manager"}) for current results.`}
+            </p>
+          )}
+          {check.updates.length > 0 && (
+            <div className="table-wrap">
+              <table aria-label="Pending updates">
+                <thead>
+                  <tr>
+                    <th>PACKAGE</th>
+                    <th>VERSION</th>
+                    <th>FROM</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {check.updates.slice(0, 500).map((u) => (
+                    <tr key={u.name}>
+                      <td>
+                        {u.name}{" "}
+                        {u.security && <Badge tone="bad">Security</Badge>}
+                      </td>
+                      <td className="mono">
+                        {u.current ? u.current + " → " : ""}
+                        {u.available}
+                      </td>
+                      <td>{u.repository}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <details>
+            <summary>Evidence</summary>
+            <pre className="mono" aria-label="Update check evidence">
+              $ {check.command}
+              {"\n"}
+              {check.evidence}
+            </pre>
+          </details>
+        </>
+      )}
+    </section>
+  );
 }

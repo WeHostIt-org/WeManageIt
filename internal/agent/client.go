@@ -492,6 +492,12 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.backup(ctx, task, out, out.header)
 	case "os-update":
 		err = c.osUpdate(ctx, task, out)
+	case "os-check":
+		var body []byte
+		if body, err = json.Marshal(c.osCheck(ctx)); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
 	case "packages":
 		out.header.Set("Content-Type", "application/x-tar")
 		err = c.packages(out)

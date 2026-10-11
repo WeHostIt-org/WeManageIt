@@ -137,6 +137,24 @@ func (m *Module) Packages(ctx context.Context, id string, out io.Writer) error {
 	return err
 }
 
+// OSCheck lists a server's pending package updates through its agent
+// (-host-root), read-only.
+func (m *Module) OSCheck(ctx context.Context, id string) (agentprotocol.OSUpdateCheck, error) {
+	var res agentprotocol.OSUpdateCheck
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: "os-check"})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return res, errors.New("This server's agent predates update checks; upgrade it")
+		}
+		return res, err
+	}
+	defer response.Body.Close()
+	if err := json.NewDecoder(io.LimitReader(response.Body, 8<<20)).Decode(&res); err != nil {
+		return res, errors.New("The agent answered in a form Core does not read")
+	}
+	return res, nil
+}
+
 // OSUpdate upgrades packages on a server through its agent (-host-root and
 // -os-updates).
 func (m *Module) OSUpdate(ctx context.Context, id, family string, packages []string, out io.Writer) error {

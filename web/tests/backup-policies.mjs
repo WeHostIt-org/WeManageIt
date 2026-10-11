@@ -1422,6 +1422,60 @@ try {
   await expect(
     page.getByRole("note", { name: "Restart needed" }),
   ).toContainText("Waiting on: linux-image-6.8.0-47-generic");
+  // Pending package updates, with how old the package lists are.
+  let updatesChecked = false;
+  await page.route(
+    /\/api\/environments\/[^/]+\/host\/updates(\/check)?$/,
+    (route) => {
+      if (route.request().method() === "GET" && !updatesChecked)
+        return json(route, { error: "Not checked yet" }, 404);
+      updatesChecked = true;
+      return json(route, {
+        distribution: "Ubuntu 24.04.1 LTS",
+        manager: "apt",
+        updates: [
+          {
+            name: "libssl3",
+            current: "3.0.13-0ubuntu3.1",
+            available: "3.0.13-0ubuntu3.4",
+            repository: "noble-updates,noble-security",
+            security: true,
+          },
+          {
+            name: "curl",
+            current: "8.5.0-2ubuntu10.4",
+            available: "8.5.0-2ubuntu10.5",
+            repository: "noble-updates",
+            security: false,
+          },
+        ],
+        security: 1,
+        rebootRequired: true,
+        rebootReasons: [],
+        metadataAt: new Date(Date.now() - 10 * 86400000).toISOString(),
+        checkedAt: new Date().toISOString(),
+        command: "chroot / apt list --upgradable",
+        evidence:
+          "Listing...\nlibssl3/noble-updates,noble-security 3.0.13-0ubuntu3.4 amd64 [upgradable from: 3.0.13-0ubuntu3.1]\n",
+      });
+    },
+  );
+  const updatesPanel = page.getByRole("region", { name: "Package updates" });
+  await expect(updatesPanel).toContainText("Not checked yet");
+  await updatesPanel.getByRole("button", { name: "Check for updates" }).click();
+  await expect(updatesPanel).toContainText(
+    "2 updates pending, 1 for security. A restart is needed.",
+  );
+  await expect(
+    updatesPanel.getByRole("table", { name: "Pending updates" }),
+  ).toContainText("3.0.13-0ubuntu3.1 → 3.0.13-0ubuntu3.4");
+  await expect(
+    updatesPanel.getByRole("note", { name: "Package lists age" }),
+  ).toContainText("10 days ago. Refresh them on the server (apt update)");
+  await updatesPanel.getByText("Evidence").click();
+  await expect(updatesPanel.getByLabel("Update check evidence")).toContainText(
+    "$ chroot / apt list --upgradable",
+  );
 
   // Proxmox clusters: added with a scoped token, then discovered.
   const clusters = [];
@@ -1595,7 +1649,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, snapshot catalog, overview with drill-downs, workspace status card, host uptime and restart, Proxmox discovery, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, snapshot catalog, overview with drill-downs, workspace status card, host uptime, restart and package updates, Proxmox discovery, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

@@ -159,6 +159,7 @@ export type HostFile = { content: string; modified: string; name: string; path: 
 export type HostListing = { entries: ({ mode: string; modified: string; name: string; size: number; target: string; type: "directory" | "file" | "symlink" | "other"; })[]; path: string; truncated: boolean; };
 export type HostSettings = { enabled: boolean; };
 export type HostStatus = { bootTime: string; rebootPackages: string[] | null; rebootReasons: string[] | null; rebootRequired: boolean; runningKernel: string; uptimeSeconds: number; };
+export type HostUpdateCheck = { checkedAt: string; command: string; distribution: string; error: string; evidence: string; family: string; manager: string; metadataAt: string | null; rebootReasons: string[] | null; rebootRequired: boolean; security: number; updates: ({ available: string; current: string; name: string; repository: string; security: boolean; })[] | null; };
 export type ID = { id: string; };
 export type IDResponse = { id: string; };
 export type IDVersion = { id: string; version: number; };
@@ -752,6 +753,18 @@ export interface Operations {
    * `GET /api/proxmox/{id}/inventory` · requires administrator.
    */
   readProxmoxClusterSInventory(id: string, query?: Query): Promise<ProxmoxInventory>;
+  /**
+   * Check pending package updates.
+   * Lists the server's pending package updates with its package manager (apt, dnf, apk or zypper, recognized from /etc/os-release) from its cached package lists, read-only, with when they were refreshed (metadataAt), security updates, restart needs and the command's output as evidence; keeps the result. Needs host management on and the agent's -host-root.
+   * `POST /api/environments/{id}/host/updates/check` · requires administrator.
+   */
+  checkPendingPackageUpdates(id: string): Promise<HostUpdateCheck>;
+  /**
+   * Read the last package update check.
+   * 404 before the first check.
+   * `GET /api/environments/{id}/host/updates` · requires administrator.
+   */
+  readLastPackageUpdateCheck(id: string, query?: Query): Promise<HostUpdateCheck>;
   /**
    * Read host uptime and restart needs.
    * Uptime, boot time, running kernel and whether a restart is needed (the distribution's flag with the packages that asked, or a kernel installed after the running one). Needs host management on and the agent's -host-root.
@@ -2783,6 +2796,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkBackupRepositorySIntegrity: ["POST","/api/backup-repositories/{id}/verify",["id"],true],
   checkFlowDefinition: ["POST","/api/flows/check",[],true],
   checkImagesForUpdates: ["POST","/api/environments/{id}/images/updates",["id"],false],
+  checkPendingPackageUpdates: ["POST","/api/environments/{id}/host/updates/check",["id"],false],
   closePromotion: ["POST","/api/promotions/{id}/close",["id"],false],
   closeTerminal: ["DELETE","/api/terminals/{id}",["id"],false],
   commitWorkspaceToGitNow: ["POST","/api/workspaces/{id}/git/push",["id"],false],
@@ -3027,6 +3041,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readImportPlan: ["GET","/api/imports/{id}",["id"],false],
   readItemVersion: ["GET","/api/item-versions/{id}",["id"],false],
   readKubernetesClusterOverview: ["GET","/api/environments/{id}/kubernetes",["id"],false],
+  readLastPackageUpdateCheck: ["GET","/api/environments/{id}/host/updates",["id"],false],
   readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
   readOpenFlowDocument: ["POST","/api/flows/openflow",[],true],
   readProcedureChildExecutions: ["GET","/api/procedures/runs/{id}/children",["id"],false],

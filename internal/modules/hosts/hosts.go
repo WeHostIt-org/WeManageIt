@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
@@ -23,6 +24,8 @@ import (
 type Module struct {
 	DB           *pgxpool.Pool
 	Environments *environments.Module
+	// OSCheck lists a server's pending package updates through its agent.
+	OSCheck func(ctx context.Context, agent string) (agentprotocol.OSUpdateCheck, error)
 }
 
 type ManagedPlugin struct {
@@ -78,6 +81,10 @@ type SettingsInput struct {
 const schema = `CREATE TABLE IF NOT EXISTS host_management (
  environment_id uuid PRIMARY KEY REFERENCES environments(id) ON DELETE CASCADE,
  enabled boolean NOT NULL DEFAULT false, updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS host_update_checks (
+ environment_id uuid PRIMARY KEY REFERENCES environments(id) ON DELETE CASCADE,
+ result jsonb NOT NULL, checked_at timestamptz NOT NULL DEFAULT now()
 );`
 
 func New(ctx context.Context, db *pgxpool.Pool, e *environments.Module) (*Module, error) {
@@ -104,6 +111,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/environments/{id}/host/devices", m.devices)
 	mux.HandleFunc("GET /api/environments/{id}/host/disks", m.disks)
 	mux.HandleFunc("GET /api/environments/{id}/host/status", m.status)
+	mux.HandleFunc("GET /api/environments/{id}/host/updates", m.updates)
+	mux.HandleFunc("POST /api/environments/{id}/host/updates/check", m.checkUpdates)
 	mux.HandleFunc("GET /api/environments/{id}/host/files", m.files)
 	mux.HandleFunc("GET /api/environments/{id}/host/files/content", m.content)
 }
@@ -393,3 +402,63 @@ type status struct {
 }
 
 func (s *status) WriteHeader(code int) { s.code = code; s.ResponseWriter.WriteHeader(code) }
+
+// updates returns a server's last package update check.
+func (m *Module) updates(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var raw []byte
+	err := m.DB.QueryRow(r.Context(), `SELECT result FROM host_update_checks WHERE environment_id::text=$1`, r.PathValue("id")).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		platform.Error(w, 404, "Not checked yet")
+		return
+	}
+	if err != nil {
+		platform.Error(w, 500, "Could not load the update check")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(raw)
+}
+
+// checkUpdates lists a server's pending package updates now, read-only,
+// and keeps the result. It needs host management on.
+func (m *Module) checkUpdates(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	env, _, err := m.Environments.Get(r.Context(), r.PathValue("id"))
+	if err != nil {
+		platform.Error(w, 404, "Environment unavailable")
+		return
+	}
+	agent, ok := agentID(env)
+	if !ok {
+		platform.Error(w, 400, unavailable)
+		return
+	}
+	if on, err := m.enabled(r.Context(), env.ID); err != nil || !on {
+		platform.Error(w, 403, "Host management is disabled for this environment")
+		return
+	}
+	if m.OSCheck == nil {
+		platform.Error(w, 502, "Agent transport unavailable")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
+	defer cancel()
+	res, err := m.OSCheck(ctx, agent)
+	if err != nil {
+		platform.Error(w, 502, err.Error())
+		return
+	}
+	b, _ := json.Marshal(res)
+	if _, err := m.DB.Exec(r.Context(), `INSERT INTO host_update_checks(environment_id,result,checked_at) VALUES($1,$2,now())
+ ON CONFLICT(environment_id) DO UPDATE SET result=EXCLUDED.result,checked_at=now()`, env.ID, b); err != nil {
+		platform.Error(w, 500, "Could not keep the update check")
+		return
+	}
+	platform.Audit(m.DB, r, "host.updates.check", env.ID, map[bool]string{true: "success", false: "failed"}[res.Error == ""])
+	platform.JSON(w, 200, res)
+}
