@@ -214,6 +214,8 @@ export type KubeContext = { auth: string; cluster: string; current: boolean; nam
 export type KubeconfigImport = { context?: string; kubeconfig: string; name?: string; tags?: string[]; };
 export type KubeconfigInput = { kubeconfig: string; };
 export type KubernetesOverview = { namespaces: string[] | null; nodes: ({ architecture: string; cpus: number; kubeletVersion: string; memory: number; name: string; osImage: string; ready: boolean; roles: string[] | null; runtime: string; })[] | null; platform: string; podTotal: number; pods: Record<string, number> | null; snapshotAt: string | null; truncated: boolean; version: string; };
+export type KubernetesProtectionPlan = { createdAt?: string; createdBy?: string; environmentId?: string; id?: string; keep: number; mode: string; name: string; namespace: string; pvcs: string[] | null; runs?: ({ consistency?: string; createdAt?: string; evidence?: string; finishedAt?: string | null; id?: string; jobId?: string; kind?: string; requestedBy?: string; snapshots?: ({ pvc?: string; ready?: boolean; restoreSize?: string; snapshot?: string; storageClass?: string; })[] | null; sourceRun?: string; status?: string; targetNamespace?: string; })[] | null; snapshotClass?: string; verified?: boolean; verify?: { command?: string[] | null; image?: string; timeoutSeconds?: number; } | null; version?: number; workloads?: string[] | null; };
+export type KubernetesRestoreRequest = { sourceRun?: string; targetNamespace?: string; };
 export type LocalImage = { containers: number; created: string; dangling: boolean; digests: string[] | null; id: string; size: number; tags: string[] | null; };
 export type Logs = { limited: boolean; lines: number; logs: string; matched: number; };
 export type MCPMessage = Record<string, unknown>;
@@ -716,6 +718,48 @@ export interface Operations {
    * `POST /api/image-updates/decisions/{id}` · requires administrator.
    */
   decideAboutDataAfterRollback(id: string, body: ImageUpdateDecisionInput): Promise<ImageUpdateDecision>;
+  /**
+   * List volume protection plans.
+   * The cluster's plans with their 20 latest snapshot, drill and restore runs (consistency, snapshots, evidence). verified marks a plan whose latest snapshot set passed a restore drill.
+   * `GET /api/environments/{id}/kubernetes/protection` · requires administrator.
+   */
+  listVolumeProtectionPlans(id: string, query?: Query): Promise<KubernetesProtectionPlan[]>;
+  /**
+   * Create a volume protection plan.
+   * Directly connected clusters only. namespace, pvcs (1–50), mode quiesce (workloads deployment/NAME or statefulset/NAME scaled to 0 while snapshots are taken) or crash, snapshotClass optional, keep 1–100, verify optional (image, command, timeoutSeconds 10–21600).
+   * `POST /api/environments/{id}/kubernetes/protection` · requires administrator.
+   */
+  createVolumeProtectionPlan(id: string, body: KubernetesProtectionPlan): Promise<ID>;
+  /**
+   * Change a volume protection plan.
+   * Current version required.
+   * `PUT /api/kubernetes-protection/{plan}` · requires administrator.
+   */
+  changeVolumeProtectionPlan(plan: string, body: KubernetesProtectionPlan): Promise<ID>;
+  /**
+   * Remove a volume protection plan.
+   * Its snapshots stay in the cluster.
+   * `DELETE /api/kubernetes-protection/{plan}` · requires administrator.
+   */
+  removeVolumeProtectionPlan(plan: string): Promise<OK>;
+  /**
+   * Snapshot a plan's claims.
+   * CSI volume snapshots of every claim, after stopping the writers in quiesce mode (scaled back afterwards); waits until they are ready and prunes sets beyond keep.
+   * `POST /api/kubernetes-protection/{plan}/snapshot` · requires administrator.
+   */
+  snapshotPlanSClaims(plan: string): Promise<Job>;
+  /**
+   * Run a restore drill.
+   * Restores a snapshot set (sourceRun, or the latest) into an isolated namespace, runs the plan's check with the claims mounted at /restore/<claim>, keeps its output and removes the namespace. 409 without a snapshot set.
+   * `POST /api/kubernetes-protection/{plan}/drill` · requires administrator.
+   */
+  runRestoreDrill(plan: string, body: KubernetesRestoreRequest): Promise<Job>;
+  /**
+   * Restore a snapshot set.
+   * Creates the claims, same names, in targetNamespace of the same cluster (created when missing); refuses claims that exist.
+   * `POST /api/kubernetes-protection/{plan}/restore` · requires administrator.
+   */
+  restoreSnapshotSet(plan: string, body: KubernetesRestoreRequest): Promise<Job>;
   /**
    * Read a Kubernetes cluster overview.
    * Kubernetes environments only: version, nodes with capacity and readiness, namespaces and pod phases (first 2000 pods; truncated is set beyond). snapshotAt is set when an asynchronous agent answered from its last check-in.
@@ -2980,6 +3024,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   cancelScheduledRemediationRun: ["DELETE","/api/vulnerabilities/runs/{id}",["id"],false],
   cancelWorkflowRun: ["POST","/api/workflow-runs/{id}/cancel",["id"],false],
   changeMemberSRole: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
+  changeVolumeProtectionPlan: ["PUT","/api/kubernetes-protection/{plan}",["plan"],true],
   checkBackupGate: ["POST","/api/backup-gate/check",[],true],
   checkBackupRepositorySIntegrity: ["POST","/api/backup-repositories/{id}/verify",["id"],true],
   checkFlowDefinition: ["POST","/api/flows/check",[],true],
@@ -3016,6 +3061,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createProcedure: ["POST","/api/procedures",[],true],
   createResourceSync: ["POST","/api/gitops/syncs",[],true],
   createSchedule: ["POST","/api/schedules",[],true],
+  createVolumeProtectionPlan: ["POST","/api/environments/{id}/kubernetes/protection",["id"],true],
   createWebhookToken: ["POST","/api/webhook-tokens",[],true],
   createWorkerGroup: ["POST","/api/worker-groups",[],true],
   createWorkspace: ["POST","/api/workspaces",[],true],
@@ -3156,6 +3202,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTerminals: ["GET","/api/terminals",[],false],
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
+  listVolumeProtectionPlans: ["GET","/api/environments/{id}/kubernetes/protection",["id"],false],
   listWebhookTokens: ["GET","/api/webhook-tokens",[],false],
   listWorkerGroups: ["GET","/api/worker-groups",[],false],
   listWorkflowRuns: ["GET","/api/actions/{id}/workflow-runs",["id"],false],
@@ -3282,6 +3329,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeSnapshotSCatalogRecord: ["DELETE","/api/backup-snapshots/{id}",["id"],true],
   removeUnusedDockerNetworks: ["POST","/api/environments/{id}/networks/prune",["id"],false],
   removeUnusedDockerVolumes: ["POST","/api/environments/{id}/volumes/prune",["id"],true],
+  removeVolumeProtectionPlan: ["DELETE","/api/kubernetes-protection/{plan}",["plan"],false],
   removeWorkspaceMember: ["DELETE","/api/workspaces/{id}/members/{user}",["id","user"],false],
   replaceStaticRouteSFiles: ["PUT","/api/http-routes/{id}/files",["id"],true],
   requestException: ["POST","/api/vulnerabilities/exceptions",[],true],
@@ -3291,6 +3339,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   restoreDeletedItem: ["POST","/api/workspaces/{id}/trash/{entry}/restore",["id","entry"],false],
   restoreFromBackupRepository: ["POST","/api/backup-repositories/{id}/restore",["id"],true],
   restoreProxmoxBackup: ["POST","/api/proxmox/{id}/backups/restore",["id"],true],
+  restoreSnapshotSet: ["POST","/api/kubernetes-protection/{plan}/restore",["plan"],true],
   revealRepositorySPassword: ["POST","/api/backup-repositories/{id}/keys/reveal",["id"],true],
   reviewAIDraft: ["PUT","/api/vulnerabilities/drafts/{id}/review",["id"],true],
   reviewPackageUpdatePlan: ["POST","/api/environments/{id}/host/update-plans",["id"],true],
@@ -3319,6 +3368,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runGitOpsAutomationNow: ["POST","/api/gitops/automations/{kind}/{id}/run",["kind","id"],false],
   runPackageUpdatePlan: ["POST","/api/host-update-plans/{id}/run",["id"],true],
   runRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/runs",["id"],true],
+  runRestoreDrill: ["POST","/api/kubernetes-protection/{plan}/drill",["plan"],true],
   runReviewedBackupRestore: ["POST","/api/backup-restores/{id}/run",["id"],true],
   saveAppSettings: ["PUT","/api/apps/settings",[],true],
   saveBackupSettings: ["PUT","/api/backups/settings",[],true],
@@ -3346,6 +3396,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setBackupRepositorySCheckSchedule: ["PUT","/api/backup-repositories/{id}/verify-schedule",["id"],true],
   setBandwidthLimit: ["PUT","/api/backup-limits",[],true],
   shareRunWithPublicLink: ["POST","/api/jobs/{id}/links",["id"],true],
+  snapshotPlanSClaims: ["POST","/api/kubernetes-protection/{plan}/snapshot",["plan"],false],
   synchronizeBackupRepositorySCatalog: ["POST","/api/backup-repositories/{id}/sync",["id"],true],
   synchronizeEveryCatalog: ["POST","/api/backup-repositories/sync",[],false],
   testBackupRepository: ["POST","/api/backup-repositories/test",[],true],

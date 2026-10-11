@@ -585,6 +585,80 @@ impl Client {
         self.call("POST", &crate::path("/api/image-updates/decisions/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List volume protection plans.
+    ///
+    /// The cluster's plans with their 20 latest snapshot, drill and restore runs (consistency, snapshots, evidence). verified marks a plan whose latest snapshot set passed a restore drill.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/protection` · requires administrator.
+    pub async fn list_volume_protection_plans(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/protection", &[("id", id)]), query, None).await
+    }
+
+    /// Create a volume protection plan.
+    ///
+    /// Directly connected clusters only. namespace, pvcs (1–50), mode quiesce (workloads deployment/NAME or statefulset/NAME scaled to 0 while snapshots are taken) or crash, snapshotClass optional, keep 1–100, verify optional (image, command, timeoutSeconds 10–21600).
+    ///
+    /// `POST /api/environments/{id}/kubernetes/protection` · requires administrator.
+    ///
+    /// Body schema: `KubernetesProtectionPlan` in the OpenAPI contract.
+    pub async fn create_volume_protection_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/protection", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a volume protection plan.
+    ///
+    /// Current version required.
+    ///
+    /// `PUT /api/kubernetes-protection/{plan}` · requires administrator.
+    ///
+    /// Body schema: `KubernetesProtectionPlan` in the OpenAPI contract.
+    pub async fn change_volume_protection_plan<B: Serialize + ?Sized>(&self, plan: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/kubernetes-protection/{plan}", &[("plan", plan)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a volume protection plan.
+    ///
+    /// Its snapshots stay in the cluster.
+    ///
+    /// `DELETE /api/kubernetes-protection/{plan}` · requires administrator.
+    pub async fn remove_volume_protection_plan(&self, plan: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/kubernetes-protection/{plan}", &[("plan", plan)]), &[], None).await
+    }
+
+    /// Snapshot a plan's claims.
+    ///
+    /// CSI volume snapshots of every claim, after stopping the writers in quiesce mode (scaled back afterwards); waits until they are ready and prunes sets beyond keep.
+    ///
+    /// `POST /api/kubernetes-protection/{plan}/snapshot` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn snapshot_plan_s_claims(&self, plan: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/kubernetes-protection/{plan}/snapshot", &[("plan", plan)]), &[], None).await
+    }
+
+    /// Run a restore drill.
+    ///
+    /// Restores a snapshot set (sourceRun, or the latest) into an isolated namespace, runs the plan's check with the claims mounted at /restore/<claim>, keeps its output and removes the namespace. 409 without a snapshot set.
+    ///
+    /// `POST /api/kubernetes-protection/{plan}/drill` · requires administrator.
+    ///
+    /// Body schema: `KubernetesRestoreRequest` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_restore_drill<B: Serialize + ?Sized>(&self, plan: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/kubernetes-protection/{plan}/drill", &[("plan", plan)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Restore a snapshot set.
+    ///
+    /// Creates the claims, same names, in targetNamespace of the same cluster (created when missing); refuses claims that exist.
+    ///
+    /// `POST /api/kubernetes-protection/{plan}/restore` · requires administrator.
+    ///
+    /// Body schema: `KubernetesRestoreRequest` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn restore_snapshot_set<B: Serialize + ?Sized>(&self, plan: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/kubernetes-protection/{plan}/restore", &[("plan", plan)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read a Kubernetes cluster overview.
     ///
     /// Kubernetes environments only: version, nodes with capacity and readiness, namespaces and pod phases (first 2000 pods; truncated is set beyond). snapshotAt is set when an asynchronous agent answered from its last check-in.

@@ -559,6 +559,76 @@ class Operations:
         """
         return self.call("POST", self._path("/api/image-updates/decisions/{id}", {"id": id}), None, body)
 
+    def list_volume_protection_plans(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List volume protection plans.
+
+        The cluster's plans with their 20 latest snapshot, drill and restore runs (consistency, snapshots, evidence). verified marks a plan whose latest snapshot set passed a restore drill.
+
+        ``GET /api/environments/{id}/kubernetes/protection`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/protection", {"id": id}), query, None)
+
+    def create_volume_protection_plan(self, id: str, body: Any) -> Any:
+        """Create a volume protection plan.
+
+        Directly connected clusters only. namespace, pvcs (1–50), mode quiesce (workloads deployment/NAME or statefulset/NAME scaled to 0 while snapshots are taken) or crash, snapshotClass optional, keep 1–100, verify optional (image, command, timeoutSeconds 10–21600).
+
+        ``POST /api/environments/{id}/kubernetes/protection`` · requires administrator.
+        Body schema: ``KubernetesProtectionPlan`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/protection", {"id": id}), None, body)
+
+    def change_volume_protection_plan(self, plan: str, body: Any) -> Any:
+        """Change a volume protection plan.
+
+        Current version required.
+
+        ``PUT /api/kubernetes-protection/{plan}`` · requires administrator.
+        Body schema: ``KubernetesProtectionPlan`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/kubernetes-protection/{plan}", {"plan": plan}), None, body)
+
+    def remove_volume_protection_plan(self, plan: str) -> Any:
+        """Remove a volume protection plan.
+
+        Its snapshots stay in the cluster.
+
+        ``DELETE /api/kubernetes-protection/{plan}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/kubernetes-protection/{plan}", {"plan": plan}), None, None)
+
+    def snapshot_plan_s_claims(self, plan: str) -> Any:
+        """Snapshot a plan's claims.
+
+        CSI volume snapshots of every claim, after stopping the writers in quiesce mode (scaled back afterwards); waits until they are ready and prunes sets beyond keep.
+
+        ``POST /api/kubernetes-protection/{plan}/snapshot`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/kubernetes-protection/{plan}/snapshot", {"plan": plan}), None, None)
+
+    def run_restore_drill(self, plan: str, body: Any) -> Any:
+        """Run a restore drill.
+
+        Restores a snapshot set (sourceRun, or the latest) into an isolated namespace, runs the plan's check with the claims mounted at /restore/<claim>, keeps its output and removes the namespace. 409 without a snapshot set.
+
+        ``POST /api/kubernetes-protection/{plan}/drill`` · requires administrator.
+        Body schema: ``KubernetesRestoreRequest`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/kubernetes-protection/{plan}/drill", {"plan": plan}), None, body)
+
+    def restore_snapshot_set(self, plan: str, body: Any) -> Any:
+        """Restore a snapshot set.
+
+        Creates the claims, same names, in targetNamespace of the same cluster (created when missing); refuses claims that exist.
+
+        ``POST /api/kubernetes-protection/{plan}/restore`` · requires administrator.
+        Body schema: ``KubernetesRestoreRequest`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/kubernetes-protection/{plan}/restore", {"plan": plan}), None, body)
+
     def read_kubernetes_cluster_overview(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a Kubernetes cluster overview.
 

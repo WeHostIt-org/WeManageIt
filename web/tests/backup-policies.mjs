@@ -2226,6 +2226,135 @@ try {
     decisions.getByRole("button", { name: "Keep the data" }),
   ).toHaveCount(0);
 
+  // Kubernetes volume protection: a quiesced plan, snapshot, drill.
+  const k8s = {
+    id: "33333333-4444-4555-8666-777777777778",
+    name: "prod-k8s",
+    endpoint: "https://k8s.example.org:6443",
+    tags: [],
+    hasTLS: true,
+    kind: "kubernetes",
+  };
+  await page.unroute(/\/api\/environments$/);
+  await page.route(/\/api\/environments$/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const res = await route.fetch();
+    json(route, [...(await res.json()), storage, k8s]);
+  });
+  await page.route(
+    /\/api\/environments\/33333333-4444-4555-8666-777777777778\/(kubernetes|health)$/,
+    (route) =>
+      json(route, {
+        version: "v1.31.2",
+        platform: "linux/amd64",
+        nodes: [],
+        namespaces: ["default", "shop"],
+        pods: { Running: 4 },
+        podTotal: 4,
+        truncated: false,
+        snapshotAt: null,
+      }),
+  );
+  const k8sPlans = [];
+  let k8sPlanBody, k8sRestoreBody;
+  const k8sActions = [];
+  await page.route(
+    /\/api\/environments\/33333333-4444-4555-8666-777777777778\/kubernetes\/protection$/,
+    (route) => {
+      if (route.request().method() === "POST") {
+        k8sPlanBody = route.request().postDataJSON();
+        k8sPlans.push({
+          id: "kp-1",
+          ...k8sPlanBody,
+          version: 1,
+          verified: false,
+          runs: [],
+        });
+        return json(route, { id: "kp-1" });
+      }
+      return json(route, k8sPlans);
+    },
+  );
+  await page.route(
+    /\/api\/kubernetes-protection\/kp-1\/(snapshot|drill|restore)$/,
+    (route) => {
+      const kind = new URL(route.request().url()).pathname.split("/").at(-1);
+      k8sActions.push(kind);
+      if (kind === "restore") k8sRestoreBody = route.request().postDataJSON();
+      const consistency = {
+        snapshot:
+          "consistent: the workloads writing to the claims were stopped while the snapshots were taken",
+        drill:
+          "verified: restored into an isolated namespace and the application check passed",
+        restore: "restored into shop-restored",
+      }[kind];
+      k8sPlans[0].runs.unshift({
+        id: "kr-" + k8sActions.length,
+        kind,
+        status: "succeeded",
+        jobId: "",
+        requestedBy: "admin",
+        consistency,
+        snapshots:
+          kind === "snapshot"
+            ? [{ pvc: "data", snapshot: "data-wmi-1", restoreSize: "10Gi" }]
+            : [],
+        targetNamespace: "",
+        createdAt: new Date().toISOString(),
+      });
+      if (kind === "drill") k8sPlans[0].verified = true;
+      return json(route, { id: "", state: "queued" }, 202);
+    },
+  );
+  await page.reload();
+  await page.getByRole("button", { name: /Workspace area:/ }).click();
+  await page
+    .getByRole("navigation", { name: "Workspace areas" })
+    .getByRole("button", { name: /^Infrastructure/ })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("button", { name: "Kubernetes", exact: true })
+    .click();
+  const protection = page.getByRole("region", { name: "Volume protection" });
+  await protection.getByLabel("Plan name").fill("orders-db");
+  await protection.getByLabel("Namespace").selectOption("shop");
+  await protection.getByLabel("Claims").fill("data, wal");
+  await protection.getByLabel("Writers to stop").fill("statefulset/db");
+  await protection.getByLabel("Drill check image").fill("postgres:16");
+  await protection
+    .getByLabel("Drill check command")
+    .fill("pg_ctl -D /restore/data/pgdata start");
+  await protection.getByRole("button", { name: "Save plan" }).click();
+  assert.deepEqual(k8sPlanBody, {
+    name: "orders-db",
+    namespace: "shop",
+    pvcs: ["data", "wal"],
+    mode: "quiesce",
+    workloads: ["statefulset/db"],
+    snapshotClass: "",
+    keep: 7,
+    verify: {
+      image: "postgres:16",
+      command: ["sh", "-c", "pg_ctl -D /restore/data/pgdata start"],
+      timeoutSeconds: 600,
+    },
+  });
+  const k8sPlan = protection.getByRole("article", { name: "Plan orders-db" });
+  await expect(k8sPlan).toContainText("not verified");
+  await k8sPlan.getByRole("button", { name: "Snapshot now" }).click();
+  await expect(
+    k8sPlan.getByRole("list", { name: "Runs of orders-db" }),
+  ).toContainText("consistent: the workloads");
+  await k8sPlan.getByRole("button", { name: "Run restore drill" }).click();
+  await expect(k8sPlan).toContainText("verified by a drill");
+  await k8sPlan
+    .getByLabel("Restore orders-db into namespace")
+    .fill("shop-restored");
+  await k8sPlan.getByRole("button", { name: "Restore", exact: true }).click();
+  assert.deepEqual(k8sRestoreBody, { targetNamespace: "shop-restored" });
+  assert.deepEqual(k8sActions, ["snapshot", "drill", "restore"]);
+
   // The workspace status counts backups needing attention, and opens Backups.
   await page.route(/\/api\/summary$/, async (route) => {
     const response = await route.fetch();
@@ -2263,7 +2392,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

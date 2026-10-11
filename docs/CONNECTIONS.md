@@ -61,6 +61,8 @@ What the agent does and is allowed to do:
 - **Pod setup:** it runs as a non-root user with a read-only root filesystem and no capabilities, and keeps its identity on a small persistent volume.
 - **Intermittent links:** add `-async` and `-checkin=5m` to the arguments.
 
+To protect a cluster's persistent volumes with CSI snapshots, restore drills and restores, see [Kubernetes volume protection](KUBERNETES-PROTECTION.md).
+
 ## API
 
 - `GET /api/environments` includes each environment's `kind` (`docker` or `kubernetes`) and, for agents, `connection` (mode, check-in interval, snapshot time, asleep).

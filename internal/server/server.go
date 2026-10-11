@@ -77,6 +77,7 @@ type App struct {
 	Policies   *backuppolicies.Module
 	Vulns      *vulnerabilities.Module
 	Hosts      *hosts.Module
+	Kubernetes *kubernetes.Module
 	Proxmox    *proxmox.Module
 	Workspaces *workspaces.Module
 	Flows      *flows.Module
@@ -118,7 +119,11 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	env.AgentHost = agentModule.Host
 	env.AgentStats = agentModule.Stats
 	env.AgentAsleep = agentModule.Asleep
-	kubernetesModule := &kubernetes.Module{DB: db, Environments: env, Agent: agentModule.Kubernetes}
+	kubernetesModule, err := kubernetes.New(migrationCtx, db, env, queue)
+	if err != nil {
+		return nil, err
+	}
+	kubernetesModule.Agent = agentModule.Kubernetes
 	kubernetesModule.Register(private)
 	env.KubernetesHealth = kubernetesModule.Health
 	env.Register(private)
@@ -706,7 +711,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Kubernetes: kubernetesModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
