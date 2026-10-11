@@ -341,6 +341,14 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	policyModule.Agent = agentModule.Backup
 	policyModule.Online = agentModule.Online
+	policyModule.Inventory = func(ctx context.Context, id string) ([]map[string]any, []map[string]any, error) {
+		list, err := containerModule.List(ctx, id)
+		if err != nil {
+			return nil, nil, err
+		}
+		volumes, err := containerModule.VolumeList(ctx, id)
+		return list, volumes, err
+	}
 	policyModule.Register(private)
 	// Remediation runs act through the modules that own each change.
 	vulnModule.Redeploy = func(ctx context.Context, env environments.Environment, t vulnerabilities.Target, pull bool, out io.Writer) error {

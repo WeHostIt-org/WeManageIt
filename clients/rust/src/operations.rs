@@ -3208,6 +3208,15 @@ impl Client {
         self.call("GET", "/api/backup-dashboard", query, None).await
     }
 
+    /// Read backup coverage.
+    ///
+    /// For each agent server: the server, its Docker volumes and containers (through their volume and bind mounts), the enabled policies covering each, the latest successful copy and passed restore test, and a status: protected, unverified (no passed restore test within verifyDays, default 30), stale (no copy within staleHours, default 48), unprotected, or stateless. totals counts them.
+    ///
+    /// `GET /api/backup-coverage` · requires administrator.
+    pub async fn read_backup_coverage(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/backup-coverage", query, None).await
+    }
+
     /// List backup snapshots.
     ///
     /// The snapshot catalog of every repository, newest first. Filters: policy, repository (IDs), host, from and to (RFC 3339; from inclusive), provenance (backup or imported). limit 1–200 (default 50); nextCursor continues the list as cursor, empty at the end. hosts lists every host in the catalog.

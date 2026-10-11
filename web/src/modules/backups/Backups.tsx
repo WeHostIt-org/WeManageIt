@@ -14,6 +14,7 @@ import Policies from "./Policies";
 import Repositories from "./Repositories";
 import Snapshots from "./Snapshots";
 import Overview from "./Overview";
+import Coverage from "./Coverage";
 import { size } from "./format";
 
 type Snapshot = {
@@ -47,9 +48,11 @@ const triggers: Record<string, string> = {
   cli: "CLI",
 };
 
-type Tab = "overview" | "policies" | "repositories" | "snapshots" | "core";
+type Tab =
+  "overview" | "coverage" | "policies" | "repositories" | "snapshots" | "core";
 const tabs: [Tab, string][] = [
   ["overview", "Overview"],
+  ["coverage", "Coverage"],
   ["policies", "Server backups"],
   ["repositories", "Repositories"],
   ["snapshots", "Snapshots"],
@@ -98,6 +101,7 @@ export default function Backups({
           }}
         />
       )}
+      {tab === "coverage" && <Coverage />}
       {tab === "policies" && (
         <Policies
           environments={environments}

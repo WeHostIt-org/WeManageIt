@@ -1289,3 +1289,92 @@ func TestBackupRecoveryEvidence(t *testing.T) {
 		t.Fatalf("failing check %s:\n%s", state, output)
 	}
 }
+
+// TestBackupCoverage maps a server, its volumes and its containers to the
+// policies that cover them, their latest copies and restore tests.
+func TestBackupCoverage(t *testing.T) {
+	f := newBackupFixture(t)
+	src := f.files(map[string]string{"app/config.yml": "setting: 1"})
+	volume := func(name string) string {
+		p := filepath.Join(f.dir, "volumes", name, "_data")
+		os.MkdirAll(p, 0700)
+		os.WriteFile(filepath.Join(p, "data"), []byte(name), 0600)
+		return p
+	}
+	db, cache := volume("db"), volume("cache")
+	f.mu.Lock()
+	f.vols = []map[string]string{{"Name": "cache", "Driver": "local", "Mountpoint": cache}, {"Name": "db", "Driver": "local", "Mountpoint": db}}
+	f.containers = []any{
+		map[string]any{"Names": []string{"/postgres"}, "Image": "postgres:16", "Mounts": []map[string]string{{"Type": "volume", "Name": "db", "Source": db, "Destination": "/var/lib/postgresql/data"}}},
+		map[string]any{"Names": []string{"/web"}, "Image": "nginx", "Mounts": []map[string]string{{"Type": "bind", "Source": filepath.Join(src, "app"), "Destination": "/usr/share/nginx/html"}}},
+		map[string]any{"Names": []string{"/worker"}, "Image": "busybox", "Mounts": []map[string]string{}},
+		map[string]any{"Names": []string{"/redis"}, "Image": "redis", "Mounts": []map[string]string{{"Type": "volume", "Name": "cache", "Source": cache, "Destination": "/data"},
+			{"Type": "volume", "Name": "db", "Source": db, "Destination": "/backup"}}},
+	}
+	f.mu.Unlock()
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "primary", "kind": "local", "config": map[string]any{"path": filepath.Join(f.dir, "primary")}, "password": "p"}, 200))
+	database := idFrom(f.call("POST", "/api/backup-policies", map[string]any{"name": "database", "environmentId": f.server, "enabled": true,
+		"sources": []map[string]any{{"name": "db", "kind": "volume", "volume": "db"}}, "destinations": []map[string]string{{"repositoryId": repo}}}, 200))
+	files := f.policy("files", []string{filepath.Join(src, "app")}, repo)
+	for _, p := range []string{database, files} {
+		if state, output := f.wait(f.call("POST", "/api/backup-policies/"+p+"/run", nil, 202)); state != "succeeded" {
+			t.Fatalf("%s:\n%s", state, output)
+		}
+	}
+	var page struct{ Items []struct{ ID, Volume string } }
+	json.Unmarshal(f.call("GET", "/api/backup-snapshots", nil, 200), &page)
+	for _, s := range page.Items {
+		if s.Volume == "db" {
+			if state, output := f.wait(f.call("POST", "/api/backup-snapshots/"+s.ID+"/restore-test", map[string]any{}, 202)); state != "succeeded" {
+				t.Fatalf("restore test %s:\n%s", state, output)
+			}
+		}
+	}
+	type coverage struct {
+		Totals  map[string]int
+		Servers []struct {
+			Name, Error string
+			Resources   []struct {
+				Kind, Name, Status, Reason string
+				Policies                   []string
+				LastCopy, LastVerified     *time.Time
+			}
+		}
+	}
+	get := func(query string) map[string]string {
+		t.Helper()
+		var c coverage
+		json.Unmarshal(f.call("GET", "/api/backup-coverage"+query, nil, 200), &c)
+		if len(c.Servers) != 1 || c.Servers[0].Error != "" {
+			t.Fatalf("coverage %+v", c)
+		}
+		out := map[string]string{}
+		for _, r := range c.Servers[0].Resources {
+			out[r.Kind+" "+r.Name] = r.Status + " " + strings.Join(r.Policies, ",")
+		}
+		return out
+	}
+	got := get("")
+	for key, want := range map[string]string{
+		"host storage-01":    "unverified files",
+		"volume db":          "protected database",
+		"volume cache":       "unprotected ",
+		"container postgres": "protected database",
+		"container web":      "unverified files",
+		"container worker":   "stateless ",
+		"container redis":    "unprotected database",
+	} {
+		if got[key] != want {
+			t.Errorf("%s: %q, want %q", key, got[key], want)
+		}
+	}
+	// Copies older than the limit are stale.
+	f.db.Exec(f.ctx, `UPDATE backup_snapshots SET time=time-interval '3 days'`)
+	if got := get("?staleHours=48"); got["volume db"] != "stale database" || got["container postgres"] != "stale database" {
+		t.Fatalf("stale %v", got)
+	}
+	if got := get("?staleHours=100"); got["volume db"] != "protected database" {
+		t.Fatalf("within 100 hours %v", got)
+	}
+	f.call("GET", "/api/backup-coverage?staleHours=0", nil, 400)
+}

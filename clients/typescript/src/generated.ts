@@ -51,6 +51,7 @@ export type AuditEvent = { action: string; actor: string; at: string; id: number
 export type AuthSettings = { approval?: boolean; publicURL?: string; registration?: boolean; };
 export type AuthStatus = { approval: boolean; providers: ({ id: string; kind: string; name: string; })[]; registration: boolean; setupRequired: boolean; };
 export type AuthUser = { id: string; role: "viewer" | "operator" | "admin"; status: string; username: string; };
+export type BackupCoverage = { servers: ({ error: string; id: string; name: string; resources: ({ detail: string; kind: string; lastCopy: string | null; lastVerified: string | null; name: string; policies: string[] | null; reason: string; status: string; })[] | null; })[] | null; staleHours: number; totals: Record<string, number> | null; verifyDays: number; };
 export type BackupDashboard = { attention: ({ lastRun: string | null; policyId: string; policyName: string; reason: string; server: string; })[] | null; enabledPolicies: number; measured: number; policies: number; recent: ({ bytesAdded: number; error: string; finishedAt: string | null; id: string; jobId: string; policyId: string; policyName: string; server: string; startedAt: string; status: string; trigger: string; })[] | null; repositories: number; servers: number; snapshots: number; storedBytes: number; trend: ({ bytesAdded: number; day: string; failed: number; partial: number; succeeded: number; })[] | null; };
 export type BackupDownloadInput = { archive?: boolean; environmentId?: string; path: string; };
 export type BackupDownloadTicket = { expiresAt: string; filename: string; server: string; url: string; };
@@ -2268,6 +2269,12 @@ export interface Operations {
    */
   readBackupDashboard(query?: Query): Promise<BackupDashboard>;
   /**
+   * Read backup coverage.
+   * For each agent server: the server, its Docker volumes and containers (through their volume and bind mounts), the enabled policies covering each, the latest successful copy and passed restore test, and a status: protected, unverified (no passed restore test within verifyDays, default 30), stale (no copy within staleHours, default 48), unprotected, or stateless. totals counts them.
+   * `GET /api/backup-coverage` · requires administrator.
+   */
+  readBackupCoverage(query?: Query): Promise<BackupCoverage>;
+  /**
    * List backup snapshots.
    * The snapshot catalog of every repository, newest first. Filters: policy, repository (IDs), host, from and to (RFC 3339; from inclusive), provenance (backup or imported). limit 1–200 (default 50); nextCursor continues the list as cursor, empty at the end. hosts lists every host in the catalog.
    * `GET /api/backup-snapshots` · requires administrator.
@@ -2939,6 +2946,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readAppSettings: ["GET","/api/apps/settings",[],false],
   readAppTemplates: ["GET","/api/apps/templates",[],false],
   readApproval: ["GET","/api/approvals/{id}",["id"],false],
+  readBackupCoverage: ["GET","/api/backup-coverage",[],false],
   readBackupDashboard: ["GET","/api/backup-dashboard",[],false],
   readBackupPolicy: ["GET","/api/backup-policies/{id}",["id"],false],
   readBackupRestorePlan: ["GET","/api/backup-restores/{id}",["id"],false],

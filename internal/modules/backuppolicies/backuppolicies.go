@@ -24,9 +24,12 @@ import (
 type Module struct {
 	// Online reports whether a server's agent is connected.
 	Online func(ctx context.Context, id string) bool
-	DB     *pgxpool.Pool
-	Vault  *platform.Vault
-	Jobs   *jobs.Module
+	// Inventory lists a server's containers and volumes as Docker reports
+	// them.
+	Inventory func(ctx context.Context, id string) (containers, volumes []map[string]any, err error)
+	DB        *pgxpool.Pool
+	Vault     *platform.Vault
+	Jobs      *jobs.Module
 	// Agent runs a backup task on a server (agents.Module.Backup).
 	Agent func(ctx context.Context, id, action string, spec agentprotocol.Backup, out io.Writer) error
 	Now   func() time.Time
@@ -336,6 +339,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/backup-repositories/sync", m.syncAll)
 	mux.HandleFunc("POST /api/backup-repositories/{id}/restore", m.startRestore)
 	mux.HandleFunc("GET /api/backup-dashboard", m.dashboard)
+	mux.HandleFunc("GET /api/backup-coverage", m.coverage)
 	mux.HandleFunc("GET /api/backup-snapshots", m.snapshotPage)
 	mux.HandleFunc("DELETE /api/backup-snapshots/{id}", m.removeSnapshot)
 	mux.HandleFunc("GET /api/backup-snapshots/{id}/browse", m.browseSnapshot)

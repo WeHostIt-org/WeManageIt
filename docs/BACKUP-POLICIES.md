@@ -27,6 +27,26 @@ Backups opens on its **Overview**:
 
 The workspace status on the main Overview has a **Backups** card with the number of policies needing attention, and how many failed. It opens Backups. The same data is available as `GET /api/backup-dashboard`.
 
+## Coverage
+
+**Coverage** (a tab of Backups) shows, for each server with the agent, what backups protect:
+
+- the **server** itself, through the enabled policies that back up its paths or command output;
+- each **Docker volume**, through a policy's volume source, an every-volume source that does not skip it, or a path source over its data directory;
+- each **container**, through the volumes and directories it mounts. It is as protected as its weakest mount: one unprotected mount makes it unprotected, and it names the mounts not backed up.
+
+Each shows the policies covering it, its latest successful copy and its latest passed [restore test](#restore-tests):
+
+| Status | Means |
+|---|---|
+| Protected | Copied within the stale limit (48 hours by default) and restore-tested within the verification limit (30 days) |
+| Unverified | Copied recently, but no passed restore test of its data recently |
+| Stale | Covered, but never copied successfully or not within the limit |
+| Unprotected | No enabled policy covers it |
+| No data | A container with no volumes or bind mounts |
+
+Change both limits on the tab, or list only what needs attention. Servers that cannot list their containers and volumes, such as offline ones, say so and show only their own coverage. `GET /api/backup-coverage` returns the same, with `staleHours` and `verifyDays`.
+
 ## Prepare the server
 
 Policies run on Linux servers with the WeManageIt agent. Backups are off until the agent allows them:

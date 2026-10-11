@@ -3062,6 +3062,15 @@ class Operations:
         """
         return self.call("GET", "/api/backup-dashboard", query, None)
 
+    def read_backup_coverage(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read backup coverage.
+
+        For each agent server: the server, its Docker volumes and containers (through their volume and bind mounts), the enabled policies covering each, the latest successful copy and passed restore test, and a status: protected, unverified (no passed restore test within verifyDays, default 30), stale (no copy within staleHours, default 48), unprotected, or stateless. totals counts them.
+
+        ``GET /api/backup-coverage`` · requires administrator.
+        """
+        return self.call("GET", "/api/backup-coverage", query, None)
+
     def list_backup_snapshots(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List backup snapshots.
 

@@ -1173,6 +1173,89 @@ try {
     ),
   );
 
+  // Coverage: which servers, volumes and containers are protected.
+  const coverageQueries = [];
+  await page.route(/\/api\/backup-coverage\?/, (route) => {
+    coverageQueries.push(new URL(route.request().url()).search);
+    return json(route, {
+      staleHours: 48,
+      verifyDays: 30,
+      totals: {
+        protected: 1,
+        unverified: 1,
+        unprotected: 1,
+        stale: 0,
+        stateless: 1,
+      },
+      servers: [
+        {
+          id: storage.id,
+          name: "storage-01",
+          resources: [
+            {
+              kind: "host",
+              name: "storage-01",
+              detail: "Files backed up from the server",
+              status: "unverified",
+              reason: "No passed restore test in 30 days",
+              policies: ["nightly"],
+              lastCopy: new Date().toISOString(),
+              lastVerified: null,
+            },
+            {
+              kind: "volume",
+              name: "db",
+              detail: "/var/lib/docker/volumes/db/_data",
+              status: "protected",
+              reason: "",
+              policies: ["database"],
+              lastCopy: new Date().toISOString(),
+              lastVerified: new Date().toISOString(),
+            },
+            {
+              kind: "container",
+              name: "redis",
+              detail: "redis",
+              status: "unprotected",
+              reason: "Not backed up: /data",
+              policies: [],
+              lastCopy: null,
+              lastVerified: null,
+            },
+            {
+              kind: "container",
+              name: "worker",
+              detail: "busybox",
+              status: "stateless",
+              reason: "No volumes or bind mounts to back up",
+              policies: [],
+              lastCopy: null,
+              lastVerified: null,
+            },
+          ],
+        },
+      ],
+    });
+  });
+  await page.getByRole("tab", { name: "Coverage" }).click();
+  const coverageTable = page.getByRole("table", {
+    name: "Resources of storage-01",
+  });
+  await expect(coverageTable).toContainText("Unprotected");
+  await expect(coverageTable).toContainText("Not backed up: /data");
+  await expect(coverageTable.getByRole("row", { name: /db/ })).toContainText(
+    "Protected",
+  );
+  await page.getByLabel("Only what needs attention").check();
+  await expect(coverageTable.getByRole("row", { name: /worker/ })).toHaveCount(
+    0,
+  );
+  await expect(coverageTable.getByRole("row", { name: /redis/ })).toHaveCount(
+    1,
+  );
+  await page.getByLabel("Stale after (hours)").fill("24");
+  await expect.poll(() => coverageQueries.at(-1)).toContain("staleHours=24");
+
   // The overview: totals, trend, attention and recent runs, with drill-downs.
   const day = (n) =>
     new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);

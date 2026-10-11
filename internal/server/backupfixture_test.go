@@ -91,6 +91,10 @@ func newBackupFixture(t *testing.T, configure ...func(*agent.Config)) *backupFix
 	docker := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		if strings.HasSuffix(r.URL.Path, "/version") {
+			json.NewEncoder(w).Encode(map[string]string{"ApiVersion": "1.45"})
+			return
+		}
 		if strings.Contains(r.URL.Path, "/containers/json") {
 			list := f.containers
 			if list == nil {
