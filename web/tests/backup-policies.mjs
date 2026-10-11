@@ -418,6 +418,25 @@ try {
   });
   assert.equal(again.status, 409);
 
+  // Importing a repository's existing history (the agent is a fixture).
+  await page.route(/\/api\/backup-repositories\/[^/]+\/import$/, (route) =>
+    json(route, {
+      snapshots: 12,
+      added: 12,
+      hosts: ["legacy-01"],
+      policies: [],
+    }),
+  );
+  await page
+    .getByRole("button", { name: "Import history of rest-vault" })
+    .click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Import snapshots" }).click();
+  await expect(dialog.getByRole("status")).toContainText(
+    "12 snapshots, 12 new · from legacy-01",
+  );
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+
   // A connection test from the agent's server (the agent is a fixture), and
   // disabling a repository.
   await page.route(/\/api\/backup-repositories\/test$/, (route) => {

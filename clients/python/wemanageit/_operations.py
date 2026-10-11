@@ -2951,6 +2951,16 @@ class Operations:
         """
         return self.call("POST", "/api/backup-repositories/test", None, body)
 
+    def import_repository_s_snapshots(self, id: str, body: Any) -> Any:
+        """Import a repository's snapshots.
+
+        Lists the repository's snapshots from any agent-managed server that can reach it and adds them to the snapshot catalog as imported, with who imported them; nothing in the repository changes. Importing again adds only new snapshots.
+
+        ``POST /api/backup-repositories/{id}/import`` · requires administrator.
+        Body schema: ``BackupRepositoryImport`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/backup-repositories/{id}/import", {"id": id}), None, body)
+
     def delete_backup_repository(self, id: str) -> Any:
         """Delete a backup repository.
 

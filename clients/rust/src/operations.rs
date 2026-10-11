@@ -3090,6 +3090,17 @@ impl Client {
         self.call("POST", "/api/backup-repositories/test", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Import a repository's snapshots.
+    ///
+    /// Lists the repository's snapshots from any agent-managed server that can reach it and adds them to the snapshot catalog as imported, with who imported them; nothing in the repository changes. Importing again adds only new snapshots.
+    ///
+    /// `POST /api/backup-repositories/{id}/import` · requires administrator.
+    ///
+    /// Body schema: `BackupRepositoryImport` in the OpenAPI contract.
+    pub async fn import_repository_s_snapshots<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/backup-repositories/{id}/import", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Delete a backup repository.
     ///
     /// Removes the repository from WeManageIt, not its data. 409 while a policy saves to it.

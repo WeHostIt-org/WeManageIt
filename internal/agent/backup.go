@@ -52,8 +52,14 @@ func (c *Client) backup(ctx context.Context, task agentprotocol.Task, out io.Wri
 	if json.Unmarshal(task.Body, &spec) != nil {
 		return errors.New("Invalid backup")
 	}
-	if task.Action == "check" {
-		body, err := json.Marshal(c.checkDestinations(ctx, spec))
+	if task.Action == "check" || task.Action == "snapshots" {
+		var answer any
+		if task.Action == "check" {
+			answer = c.checkDestinations(ctx, spec)
+		} else {
+			answer = c.listSnapshots(ctx, spec)
+		}
+		body, err := json.Marshal(answer)
 		if err != nil {
 			return err
 		}
@@ -711,6 +717,84 @@ func (c *Client) checkDestinations(ctx context.Context, spec agentprotocol.Backu
 		out = append(out, check)
 	}
 	return out
+}
+
+// listSnapshots lists each destination's snapshots without locking.
+func (c *Client) listSnapshots(ctx context.Context, spec agentprotocol.Backup) []agentprotocol.BackupSnapshotList {
+	out := []agentprotocol.BackupSnapshotList{}
+	restic, err := c.resticBinary()
+	for _, d := range spec.Destinations {
+		list := agentprotocol.BackupSnapshotList{ID: d.ID, Name: d.Name, Snapshots: []agentprotocol.BackupSnapshotInfo{}}
+		if err != nil {
+			list.Error = err.Error()
+			out = append(out, list)
+			continue
+		}
+		env, cleanup, envErr := c.resticEnv(d)
+		if envErr != nil {
+			list.Error = envErr.Error()
+			out = append(out, list)
+			continue
+		}
+		list.Snapshots, list.Error = resticSnapshots(ctx, restic, env)
+		cleanup()
+		secrets := []string{d.Password}
+		for _, v := range d.Env {
+			secrets = append(secrets, v)
+		}
+		list.Error = newRedactor(io.Discard, secrets).redact(list.Error)
+		out = append(out, list)
+	}
+	return out
+}
+
+// resticSnapshots runs restic snapshots --json.
+func resticSnapshots(ctx context.Context, restic string, env []string) ([]agentprotocol.BackupSnapshotInfo, string) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, restic, "snapshots", "--json", "--no-lock")
+	platform.IsolateCommand(cmd)
+	cmd.Env = env
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	cmd.WaitDelay = 5 * time.Second
+	if err := cmd.Run(); err != nil {
+		message := lastLine(stderr.String())
+		if message == "" {
+			message = err.Error()
+		}
+		return []agentprotocol.BackupSnapshotInfo{}, message
+	}
+	var raw []struct {
+		ID       string   `json:"id"`
+		Time     string   `json:"time"`
+		Hostname string   `json:"hostname"`
+		Paths    []string `json:"paths"`
+		Tags     []string `json:"tags"`
+		Summary  *struct {
+			Bytes int64 `json:"total_bytes_processed"`
+			Files int64 `json:"total_files_processed"`
+			Added int64 `json:"data_added"`
+		} `json:"summary"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &raw); err != nil {
+		return []agentprotocol.BackupSnapshotInfo{}, "restic listed snapshots in a form the agent does not read"
+	}
+	out := make([]agentprotocol.BackupSnapshotInfo, 0, len(raw))
+	for _, s := range raw {
+		info := agentprotocol.BackupSnapshotInfo{ID: s.ID, Time: s.Time, Host: s.Hostname, Paths: s.Paths, Tags: s.Tags}
+		if info.Paths == nil {
+			info.Paths = []string{}
+		}
+		if info.Tags == nil {
+			info.Tags = []string{}
+		}
+		if s.Summary != nil {
+			info.Bytes, info.Files, info.Added = s.Summary.Bytes, s.Summary.Files, s.Summary.Added
+		}
+		out = append(out, info)
+	}
+	return out, ""
 }
 
 // checkRepository opens a repository with its password: ready,

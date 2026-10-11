@@ -7,7 +7,9 @@ package agentprotocol
 //   - run: run the pre hooks, back each source up to every destination in
 //     order, run the post hooks, and end the output with a BackupResult line;
 //   - check: open each destination without changing it, as JSON
-//     ([]BackupCheck); it needs no sources.
+//     ([]BackupCheck); it needs no sources;
+//   - snapshots: list each destination's snapshots, as JSON
+//     ([]BackupSnapshotList), without locking or changing anything.
 type Backup struct {
 	// Policy is the policy's ID, recorded as a snapshot tag; Name is shown
 	// in the output; Host is the snapshot's host name.
@@ -137,6 +139,28 @@ type BackupCheck struct {
 	Name    string `json:"name"`
 	State   string `json:"state"`
 	Message string `json:"message,omitempty"`
+}
+
+// BackupSnapshotInfo is a snapshot in a repository, as restic lists it.
+type BackupSnapshotInfo struct {
+	ID    string   `json:"id"`
+	Time  string   `json:"time"`
+	Host  string   `json:"host"`
+	Paths []string `json:"paths"`
+	Tags  []string `json:"tags"`
+	// Bytes and Files are what the backup read; Added is what it stored.
+	Bytes int64 `json:"bytes"`
+	Files int64 `json:"files"`
+	Added int64 `json:"added"`
+}
+
+// BackupSnapshotList is one destination's snapshots, or why they could not
+// be listed.
+type BackupSnapshotList struct {
+	ID        string               `json:"id"`
+	Name      string               `json:"name"`
+	Error     string               `json:"error,omitempty"`
+	Snapshots []BackupSnapshotInfo `json:"snapshots"`
 }
 
 // BackupResultMarker starts the result line of a backup run's output.

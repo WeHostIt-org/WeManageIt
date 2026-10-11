@@ -136,3 +136,55 @@ func TestBackupRepositorySecrets(t *testing.T) {
 	f.call("PUT", "/api/backup-repositories/"+repo, map[string]any{"name": "shared", "kind": "local", "config": map[string]any{"path": path}, "version": 1}, 400)
 	f.call("PUT", "/api/backup-repositories/"+repo, map[string]any{"name": "shared", "kind": "local", "config": map[string]any{"path": path}, "password": "from-shared-config", "version": 1}, 200)
 }
+
+// TestBackupRepositoryImport imports a repository another tool wrote, with
+// its history, from the agent's server, and keeps its provenance.
+func TestBackupRepositoryImport(t *testing.T) {
+	f := newBackupFixture(t)
+	legacy := filepath.Join(f.dir, "legacy")
+	data := f.files(map[string]string{"old/a.txt": "a", "old/b.txt": "b"})
+	env := []string{"RESTIC_REPOSITORY=" + legacy, "RESTIC_PASSWORD=legacy-password"}
+	for _, args := range [][]string{{"init"}, {"backup", "--host", "legacy-server", "--tag", "nightly", filepath.Join(data, "old")},
+		{"backup", "--host", "legacy-server", "--tag", "weekly", filepath.Join(data, "old", "a.txt")}} {
+		if out, err := f.resticCmd(env, args...); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+	}
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "legacy", "kind": "local", "config": map[string]any{"path": legacy}, "password": "legacy-password"}, 200))
+	f.call("POST", "/api/backup-repositories/"+repo+"/import", map[string]any{"environmentId": "not-a-server"}, 400)
+	var res struct {
+		Snapshots, Added int
+		Hosts            []string
+	}
+	json.Unmarshal(f.call("POST", "/api/backup-repositories/"+repo+"/import", map[string]any{"environmentId": f.server}, 200), &res)
+	if res.Snapshots != 2 || res.Added != 2 || len(res.Hosts) != 1 || res.Hosts[0] != "legacy-server" {
+		t.Fatalf("import %+v", res)
+	}
+	// Importing again adds nothing.
+	json.Unmarshal(f.call("POST", "/api/backup-repositories/"+repo+"/import", map[string]any{"environmentId": f.server}, 200), &res)
+	if res.Added != 0 {
+		t.Fatalf("reimport %+v", res)
+	}
+	var repos []struct {
+		Snapshots  int
+		ImportedBy string
+		ImportedAt *string
+	}
+	json.Unmarshal(f.call("GET", "/api/backup-repositories", nil, 200), &repos)
+	if repos[0].Snapshots != 2 || repos[0].ImportedBy != "backup-admin" || repos[0].ImportedAt == nil {
+		t.Fatalf("repositories %+v", repos)
+	}
+	var host, provenance, by, tags string
+	var bytes int64
+	if err := f.db.QueryRow(f.ctx, `SELECT host,provenance,recorded_by,tags::text,bytes FROM backup_snapshots WHERE tags ? 'nightly'`).Scan(&host, &provenance, &by, &tags, &bytes); err != nil {
+		t.Fatal(err)
+	}
+	if host != "legacy-server" || provenance != "imported" || by != "backup-admin" || bytes == 0 {
+		t.Fatalf("catalog row %s %s %s %s %d", host, provenance, by, tags, bytes)
+	}
+	// A wrong password says so instead of importing nothing.
+	wrong := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "legacy-wrong", "kind": "restic", "url": legacy + "/../legacy", "password": "nope"}, 200))
+	if msg := string(f.call("POST", "/api/backup-repositories/"+wrong+"/import", map[string]any{"environmentId": f.server}, 400)); !strings.Contains(msg, "Could not list") {
+		t.Fatal(msg)
+	}
+}

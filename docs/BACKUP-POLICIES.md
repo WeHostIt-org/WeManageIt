@@ -82,6 +82,10 @@ The password and credentials are encrypted in Core and never shown again:
 
 The password and each credential can instead come from a **shared value** in [Shared configuration](SHARED-CONFIGURATION.md) (*Password from* and *… from* in the editor): the repository names the value, and Core reads it only when a run or a test needs it. Rotating a shared credential then changes it everywhere it is used. A repository's password must still open the repository: changing a shared password changes the key restic tries, not the repository's own keys.
 
+### Importing existing repositories
+
+A restic repository made elsewhere (by hand, another tool, or a WeManageIt install you are replacing) can be added like any repository, with its password. **Import history** then lists its snapshots from a server that can reach it, any server with the agent, not necessarily the one that made them, and adds them to WeManageIt's snapshot catalog marked *imported*, with who imported them and when. Nothing in the repository changes, and neither its original policy nor its original server is needed. Snapshots WeManageIt made carry their policy's tag, and are linked to that policy when it still exists. Importing again adds only new snapshots.
+
 **One record per repository.** Policies share a repository by choosing the same record. A second record for the same location (the same derived restic repository) is refused, and the existing one is named.
 
 A repository that does not exist yet is created by the first backup. An existing repository is used as it is; a wrong password fails that repository.

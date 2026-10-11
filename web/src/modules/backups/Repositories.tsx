@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Pencil, PlugZap, Plus, Trash2 } from "lucide-react";
+import { History, Pencil, PlugZap, Plus, Trash2 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
 import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import Variables, { envOf, rowsOf, type Row } from "./Variables";
@@ -19,6 +19,9 @@ export type Repository = {
   check: Check | null;
   passwordSecret: string;
   sharedEnv: Record<string, string>;
+  snapshots: number;
+  importedAt: string | null;
+  importedBy: string;
 };
 
 // Check is a repository's connection test from a server.
@@ -595,6 +598,7 @@ export default function Repositories({
     [editing, setEditing] = useState<Repository | null | undefined>(undefined),
     [remove, setRemove] = useState<Repository | null>(null),
     [testing, setTesting] = useState<Repository | null>(null),
+    [importing, setImporting] = useState<Repository | null>(null),
     [error, setError] = useState("");
   const servers = agentServers(environments);
   async function load() {
@@ -634,6 +638,7 @@ export default function Repositories({
                 <th>NAME</th>
                 <th>REPOSITORY</th>
                 <th>POLICIES</th>
+                <th>SNAPSHOTS</th>
                 <th>CREDENTIALS</th>
                 <th>STATUS</th>
                 <th>ACTIONS</th>
@@ -650,6 +655,15 @@ export default function Repositories({
                     <small>{repositoryKinds[r.kind]?.label ?? r.kind}</small>
                   </td>
                   <td>{r.policies}</td>
+                  <td>
+                    {r.snapshots}
+                    {r.importedAt && (
+                      <small>
+                        imported by {r.importedBy}{" "}
+                        {new Date(r.importedAt).toLocaleDateString()}
+                      </small>
+                    )}
+                  </td>
                   <td>
                     <Badge tone={r.hasPassword ? "good" : "warn"}>
                       {r.hasPassword ? "Password set" : "No password"}
@@ -668,6 +682,15 @@ export default function Repositories({
                   </td>
                   <td>
                     <div className="button-row">
+                      <button
+                        className="icon-button"
+                        aria-label={"Import history of " + r.name}
+                        title="Import its snapshots into the catalog"
+                        disabled={servers.length === 0}
+                        onClick={() => setImporting(r)}
+                      >
+                        <History size={16} />
+                      </button>
                       <button
                         className="icon-button"
                         aria-label={"Test " + r.name}
@@ -708,6 +731,16 @@ export default function Repositories({
           onClose={() => setEditing(undefined)}
           onSaved={() => {
             setEditing(undefined);
+            void load();
+          }}
+        />
+      )}
+      {importing && (
+        <ImportDialog
+          repository={importing}
+          servers={servers}
+          onClose={() => {
+            setImporting(null);
             void load();
           }}
         />
@@ -811,6 +844,79 @@ function TestDialog({
         <button className="primary" disabled={busy || !server} onClick={test}>
           <PlugZap size={16} />
           {busy ? "Testing…" : "Test connection"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+type ImportResult = {
+  snapshots: number;
+  added: number;
+  hosts: string[];
+  policies: string[];
+};
+
+// ImportDialog reads a repository's existing snapshots into the catalog,
+// from any server that can reach it.
+function ImportDialog({
+  repository,
+  servers,
+  onClose,
+}: {
+  repository: Repository;
+  servers: Environment[];
+  onClose: () => void;
+}) {
+  const [server, setServer] = useState(servers[0]?.id ?? ""),
+    [result, setResult] = useState<ImportResult | null>(null),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function run() {
+    setBusy(true);
+    try {
+      setResult(
+        await api<ImportResult>(
+          `/backup-repositories/${repository.id}/import`,
+          "POST",
+          { environmentId: server },
+        ),
+      );
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={"Import the history of " + repository.name} onClose={onClose}>
+      <ErrorBox error={error} />
+      <p className="muted">
+        Lists the repository's snapshots from a server that can reach it, and
+        adds them to the catalog as imported, whatever made them. Nothing in the
+        repository changes; its policy and its original server are not needed.
+      </p>
+      <Field label="From">
+        <select value={server} onChange={(e) => setServer(e.target.value)}>
+          {servers.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {result && (
+        <p role="status">
+          {result.snapshots} snapshots, {result.added} new
+          {result.hosts.length > 0 && " · from " + result.hosts.join(", ")}
+        </p>
+      )}
+      <div className="form-actions">
+        <button onClick={onClose}>Close</button>
+        <button className="primary" disabled={busy || !server} onClick={run}>
+          <History size={16} />
+          {busy ? "Importing…" : "Import snapshots"}
         </button>
       </div>
     </Modal>
