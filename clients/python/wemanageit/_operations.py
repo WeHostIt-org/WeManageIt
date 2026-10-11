@@ -3100,6 +3100,36 @@ class Operations:
         """
         return self.call("POST", self._path("/api/backup-snapshots/{id}/download", {"id": id}), None, body)
 
+    def plan_backup_restore(self, body: Any) -> Any:
+        """Plan a backup restore.
+
+        Plans restoring a catalog snapshot, or paths of it, to the original location (destination original, overwrite never, if-changed, if-newer or always) or into an empty or new directory (destination directory, target) with a dry run on the server (environmentId, or as browsing chooses). Nothing is written. The plan lists what is new, overwritten and unchanged; it expires after an hour.
+
+        ``POST /api/backup-restores/plan`` · requires administrator.
+        Body schema: ``BackupRestorePlanInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/backup-restores/plan", None, body)
+
+    def read_backup_restore_plan(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a backup restore plan.
+
+        status is planned, queued, restored, incomplete, failed or changed (the destination changed after review, nothing written).
+
+        ``GET /api/backup-restores/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/backup-restores/{id}", {"id": id}), query, None)
+
+    def run_reviewed_backup_restore(self, id: str, body: Any) -> Any:
+        """Run a reviewed backup restore.
+
+        Queues backup.restore for the reviewed plan, once: digest must match; an original-location restore needs confirm, the snapshot's short ID. The execution plans again and restores only if nothing changed since the review. Audited.
+
+        ``POST /api/backup-restores/{id}/run`` · requires administrator.
+        Body schema: ``BackupRunPlan`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/backup-restores/{id}/run", {"id": id}), None, body)
+
     def list_backup_policies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List backup policies.
 

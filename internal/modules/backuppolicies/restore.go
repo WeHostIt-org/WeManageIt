@@ -33,6 +33,9 @@ type RestoreInput struct {
 // Restore is the backup.restore payload.
 type Restore struct {
 	RepositoryID string `json:"repositoryId"`
+	// PlanID and Digest run a reviewed plan instead (see RestorePlan).
+	PlanID string `json:"planId,omitempty"`
+	Digest string `json:"digest,omitempty"`
 	RestoreInput
 }
 
@@ -111,20 +114,13 @@ func (m *Module) restore(ctx context.Context, raw json.RawMessage, out io.Writer
 	if err != nil {
 		return err
 	}
-	if m.Agent == nil {
-		return errors.New("Server agents are unavailable")
+	if in.PlanID != "" {
+		return m.executePlan(ctx, in, dest, server, out)
 	}
 	fmt.Fprintf(out, "Restoring %s from %s on %s.\n", in.Snapshot, dest.Name, server)
-	catcher := &resultCatcher{w: out}
-	agentErr := m.Agent(ctx, in.EnvironmentID, "restore", agentprotocol.Backup{Name: "restore", Destinations: []agentprotocol.BackupDestination{dest},
-		Restore: &agentprotocol.BackupRestore{Snapshot: in.Snapshot, Path: in.Path, Target: in.Target, Include: in.Include}}, catcher)
-	catcher.Flush()
-	var res agentprotocol.BackupRestoreResult
-	if catcher.raw == nil || json.Unmarshal(catcher.raw, &res) != nil {
-		if agentErr != nil {
-			return agentErr
-		}
-		return errors.New("The server's agent cannot restore; upgrade it")
+	res, err := m.agentRestore(ctx, in.EnvironmentID, dest, &agentprotocol.BackupRestore{Snapshot: in.Snapshot, Path: in.Path, Target: in.Target, Include: in.Include}, out)
+	if err != nil {
+		return err
 	}
 	switch res.Status {
 	case "restored":

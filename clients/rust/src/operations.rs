@@ -3248,6 +3248,38 @@ impl Client {
         self.call("POST", &crate::path("/api/backup-snapshots/{id}/download", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Plan a backup restore.
+    ///
+    /// Plans restoring a catalog snapshot, or paths of it, to the original location (destination original, overwrite never, if-changed, if-newer or always) or into an empty or new directory (destination directory, target) with a dry run on the server (environmentId, or as browsing chooses). Nothing is written. The plan lists what is new, overwritten and unchanged; it expires after an hour.
+    ///
+    /// `POST /api/backup-restores/plan` · requires administrator.
+    ///
+    /// Body schema: `BackupRestorePlanInput` in the OpenAPI contract.
+    pub async fn plan_backup_restore<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/backup-restores/plan", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a backup restore plan.
+    ///
+    /// status is planned, queued, restored, incomplete, failed or changed (the destination changed after review, nothing written).
+    ///
+    /// `GET /api/backup-restores/{id}` · requires administrator.
+    pub async fn read_backup_restore_plan(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/backup-restores/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Run a reviewed backup restore.
+    ///
+    /// Queues backup.restore for the reviewed plan, once: digest must match; an original-location restore needs confirm, the snapshot's short ID. The execution plans again and restores only if nothing changed since the review. Audited.
+    ///
+    /// `POST /api/backup-restores/{id}/run` · requires administrator.
+    ///
+    /// Body schema: `BackupRunPlan` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_reviewed_backup_restore<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/backup-restores/{id}/run", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List backup policies.
     ///
     /// Policies with their server, sources, hooks, repositories in priority order, schedule, next run (from its Schedule) and last run. Variable values are never returned.

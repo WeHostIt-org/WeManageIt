@@ -16,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"wemanageit/internal/agent"
 )
 
 // TestBackupRecoveryHandlers applies a policy's retention after its runs,
@@ -955,5 +957,114 @@ func TestBackupSnapshotDownload(t *testing.T) {
 	}
 	if code, _, _ := get("/api/backup-downloads/not-a-ticket"); code != 410 {
 		t.Fatalf("unknown ticket %d", code)
+	}
+}
+
+// TestBackupReviewedRestore plans restores, runs them only as reviewed,
+// and refuses when the destination changed after the review.
+func TestBackupReviewedRestore(t *testing.T) {
+	// restic names a Windows path C:\x /C/x; the agent takes it back
+	// through a backup mount.
+	vol := filepath.VolumeName(os.TempDir())
+	f := newBackupFixture(t, func(c *agent.Config) {
+		if vol != "" {
+			c.BackupMounts = []agent.BackupMount{{Host: vol + `\`, Agent: vol + `\`}, {Host: "/" + strings.TrimSuffix(vol, ":"), Agent: vol + `\`}}
+		}
+	})
+	src := f.files(map[string]string{"app/a.txt": "one", "app/sub/b.txt": "two"})
+	app := filepath.Join(src, "app")
+	read := func(name string) string { b, _ := os.ReadFile(filepath.Join(app, name)); return string(b) }
+	write := func(name, content string) { os.WriteFile(filepath.Join(app, name), []byte(content), 0600) }
+	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "primary", "kind": "local", "config": map[string]any{"path": filepath.Join(f.dir, "primary")}, "password": "p"}, 200))
+	policy := f.policy("nightly", []string{app}, repo)
+	if state, output := f.wait(f.call("POST", "/api/backup-policies/"+policy+"/run", nil, 202)); state != "succeeded" {
+		t.Fatalf("%s:\n%s", state, output)
+	}
+	var page struct {
+		Items []struct{ ID, Snapshot string }
+	}
+	json.Unmarshal(f.call("GET", "/api/backup-snapshots", nil, 200), &page)
+	snapshot := page.Items[0].ID
+	short := page.Items[0].Snapshot[:8]
+	tree := filepath.ToSlash(app)
+	if vol != "" {
+		tree = "/" + strings.TrimSuffix(vol, ":") + tree[len(vol):]
+	}
+	type plan struct {
+		ID, Digest, Confirm, Server, Destination, Status, JobID string
+		Origin                                                  bool
+		Paths                                                   []string
+		Plan                                                    struct {
+			Restored, Updated, Unchanged int
+			Items                        []struct{ Action, Path string }
+		}
+	}
+	makePlan := func(body map[string]any) plan {
+		t.Helper()
+		body["snapshotId"] = snapshot
+		var p plan
+		json.Unmarshal(f.call("POST", "/api/backup-restores/plan", body, 200), &p)
+		return p
+	}
+	for _, bad := range []map[string]any{
+		{"snapshotId": snapshot, "destination": "elsewhere"},
+		{"snapshotId": snapshot, "destination": "original", "overwrite": "sometimes"},
+		{"snapshotId": snapshot, "destination": "directory"},
+		{"snapshotId": snapshot, "destination": "original", "paths": []string{"relative"}},
+	} {
+		f.call("POST", "/api/backup-restores/plan", bad, 400)
+	}
+
+	// Since the backup: a.txt changed, sub/b.txt is gone, c.txt is new.
+	write("a.txt", "changed")
+	os.Remove(filepath.Join(app, "sub", "b.txt"))
+	write("c.txt", "new")
+	p := makePlan(map[string]any{"destination": "original"})
+	actions := map[string]string{}
+	for _, i := range p.Plan.Items {
+		actions[path.Base(i.Path)] = i.Action
+	}
+	if p.Destination != "original" || !p.Origin || p.Server != "storage-01" || p.Confirm != short || len(p.Paths) != 1 || p.Paths[0] != tree ||
+		p.Plan.Updated != 1 || actions["a.txt"] != "updated" || actions["b.txt"] != "restored" || read("a.txt") != "changed" {
+		t.Fatalf("plan %+v", p)
+	}
+	f.call("POST", "/api/backup-restores/"+p.ID+"/run", map[string]any{"digest": "other", "confirm": short}, 409)
+	f.call("POST", "/api/backup-restores/"+p.ID+"/run", map[string]any{"digest": p.Digest}, 400)
+	state, output := f.wait(f.call("POST", "/api/backup-restores/"+p.ID+"/run", map[string]any{"digest": p.Digest, "confirm": short}, 202))
+	if state != "succeeded" || !strings.Contains(output, "is still as reviewed") || read("a.txt") != "one" || read("sub/b.txt") != "two" || read("c.txt") != "new" {
+		t.Fatalf("run %s: %q %q %q\n%s", state, read("a.txt"), read("sub/b.txt"), read("c.txt"), output)
+	}
+	f.call("POST", "/api/backup-restores/"+p.ID+"/run", map[string]any{"digest": p.Digest, "confirm": short}, 409)
+	var stored plan
+	json.Unmarshal(f.call("GET", "/api/backup-restores/"+p.ID, nil, 200), &stored)
+	if stored.Status != "restored" || stored.JobID == "" {
+		t.Fatalf("stored %+v", stored)
+	}
+
+	// A change after the review stops the restore.
+	write("a.txt", "edited")
+	p = makePlan(map[string]any{"destination": "original", "paths": []string{tree + "/a.txt"}, "overwrite": "always"})
+	write("a.txt", "edited again, after the review")
+	state, output = f.wait(f.call("POST", "/api/backup-restores/"+p.ID+"/run", map[string]any{"digest": p.Digest, "confirm": short}, 202))
+	if state != "failed" || !strings.Contains(output, "changed since the plan was reviewed") || read("a.txt") != "edited again, after the review" {
+		t.Fatalf("changed %s: %q\n%s", state, read("a.txt"), output)
+	}
+	json.Unmarshal(f.call("GET", "/api/backup-restores/"+p.ID, nil, 200), &stored)
+	if stored.Status != "changed" {
+		t.Fatalf("stored %+v", stored)
+	}
+
+	// Selected paths into a new directory need no confirmation.
+	target := filepath.Join(f.dir, "copy")
+	p = makePlan(map[string]any{"destination": "directory", "target": target, "paths": []string{tree + "/sub"}})
+	if p.Confirm != "" || p.Plan.Restored < 1 {
+		t.Fatalf("directory plan %+v", p)
+	}
+	if state, output := f.wait(f.call("POST", "/api/backup-restores/"+p.ID+"/run", map[string]any{"digest": p.Digest}, 202)); state != "succeeded" {
+		t.Fatalf("directory %s:\n%s", state, output)
+	}
+	// One selected directory: its contents land in the target.
+	if b, err := os.ReadFile(filepath.Join(target, "b.txt")); err != nil || string(b) != "two" {
+		t.Fatalf("copied %q %v", b, err)
 	}
 }

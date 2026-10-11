@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -155,5 +156,114 @@ restic repair snapshots --forget`
 	}
 	if len(packsIn("no errors were found")) != 0 {
 		t.Fatal("packs in a clean check")
+	}
+}
+
+// TestBackupRestoreInPlace plans and restores selected paths back where
+// they were backed up, overwriting as asked, without touching files the
+// snapshot does not hold.
+func TestBackupRestoreInPlace(t *testing.T) {
+	restic := resticForTests(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "app")
+	os.MkdirAll(filepath.Join(src, "sub"), 0700)
+	write := func(name, content string) { os.WriteFile(filepath.Join(src, name), []byte(content), 0600) }
+	read := func(name string) string { b, _ := os.ReadFile(filepath.Join(src, name)); return string(b) }
+	write("a.txt", "one")
+	write("sub/b.txt", "two")
+	// restic names a Windows path C:\x /C/x; a backup mount takes it back.
+	tree := filepath.ToSlash(src)
+	var mounts []BackupMount
+	if vol := filepath.VolumeName(src); vol != "" {
+		letter := strings.TrimSuffix(vol, ":")
+		tree = "/" + letter + tree[len(vol):]
+		mounts = []BackupMount{{Host: vol + `\`, Agent: vol + `\`}, {Host: "/" + letter, Agent: vol + `\`}}
+	}
+	c, err := New(Config{Core: "https://core.invalid", StateFile: filepath.Join(dir, "state", "identity.json"), Socket: filepath.Join(dir, "d.sock"), Backups: true, Restic: restic, BackupMounts: mounts})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	dest := agentprotocol.BackupDestination{ID: "a", Name: "primary", Repository: filepath.Join(dir, "repo"), Password: "p"}
+	call := func(spec agentprotocol.Backup, action string) []byte {
+		t.Helper()
+		body, _ := json.Marshal(spec)
+		var out bytes.Buffer
+		if err := c.backup(ctx, agentprotocol.Task{Kind: "backup", Action: action, Body: body}, &out, http.Header{}); err != nil {
+			t.Fatal(err)
+		}
+		_, line, ok := strings.Cut(out.String(), agentprotocol.BackupResultMarker)
+		if !ok {
+			t.Fatalf("no result:\n%s", out.String())
+		}
+		return []byte(line)
+	}
+	var run agentprotocol.BackupResult
+	json.Unmarshal(call(agentprotocol.Backup{Policy: "p", Name: "app", Host: "server-01", Sources: []agentprotocol.BackupSource{{Name: "files", Kind: "path", Paths: []string{src}}},
+		Destinations: []agentprotocol.BackupDestination{dest}}, "run"), &run)
+	if run.Status != "succeeded" {
+		t.Fatalf("backup %+v", run)
+	}
+	snapshot := run.Destinations[0].Snapshots[0].ID
+	restore := func(r agentprotocol.BackupRestore) agentprotocol.BackupRestoreResult {
+		t.Helper()
+		r.Snapshot = snapshot
+		var res agentprotocol.BackupRestoreResult
+		json.Unmarshal(call(agentprotocol.Backup{Name: "restore", Destinations: []agentprotocol.BackupDestination{dest}, Restore: &r}, "restore"), &res)
+		return res
+	}
+	// Since the backup: a.txt changed, sub/b.txt is gone, c.txt is new.
+	write("a.txt", "changed")
+	os.Remove(filepath.Join(src, "sub", "b.txt"))
+	write("c.txt", "new")
+
+	plan := restore(agentprotocol.BackupRestore{Paths: []string{tree}, InPlace: true, Overwrite: "if-changed", DryRun: true})
+	if plan.Status != "planned" || plan.Plan == nil || plan.Plan.Updated != 1 || plan.Plan.Restored < 1 || plan.Plan.Digest == "" {
+		t.Fatalf("plan %+v %+v", plan, plan.Plan)
+	}
+	actions := map[string]string{}
+	for _, i := range plan.Plan.Items {
+		actions[path.Base(i.Path)] = i.Action
+	}
+	if actions["a.txt"] != "updated" || actions["b.txt"] != "restored" || read("a.txt") != "changed" {
+		t.Fatalf("plan items %v, a.txt %q", actions, read("a.txt"))
+	}
+	// The same destination plans the same; a change shows in the digest.
+	if again := restore(agentprotocol.BackupRestore{Paths: []string{tree}, InPlace: true, Overwrite: "if-changed", DryRun: true}); again.Plan.Digest != plan.Plan.Digest {
+		t.Fatal("digest differs for the same destination")
+	}
+	write("a.txt", "changed again")
+	if changed := restore(agentprotocol.BackupRestore{Paths: []string{tree}, InPlace: true, Overwrite: "if-changed", DryRun: true}); changed.Plan.Digest == plan.Plan.Digest {
+		t.Fatal("digest kept after a change")
+	}
+
+	// Never overwrite: only what is missing comes back.
+	res := restore(agentprotocol.BackupRestore{Paths: []string{tree}, InPlace: true, Overwrite: "never"})
+	if res.Status != "restored" || read("a.txt") != "changed again" || read("sub/b.txt") != "two" || read("c.txt") != "new" {
+		t.Fatalf("never %+v: %q %q %q", res, read("a.txt"), read("sub/b.txt"), read("c.txt"))
+	}
+	// One file, overwritten when changed.
+	res = restore(agentprotocol.BackupRestore{Paths: []string{tree + "/a.txt"}, InPlace: true, Overwrite: "if-changed"})
+	if res.Status != "restored" || read("a.txt") != "one" || read("c.txt") != "new" {
+		t.Fatalf("file %+v: %q", res, read("a.txt"))
+	}
+	for _, bad := range []agentprotocol.BackupRestore{
+		{InPlace: true},
+		{Paths: []string{"relative"}, InPlace: true},
+		{Paths: []string{tree + "/missing"}, InPlace: true},
+		{Paths: []string{tree}, InPlace: true, Overwrite: "sometimes"},
+	} {
+		if res := restore(bad); res.Status != "failed" {
+			t.Errorf("%+v: %+v", bad, res)
+		}
+	}
+	// A read-only mount is refused before anything is written.
+	if len(mounts) > 0 {
+		c.config.BackupMounts = []BackupMount{mounts[0], {Host: mounts[1].Host, Agent: mounts[1].Agent, ReadOnly: true}}
+		write("a.txt", "kept")
+		if res := restore(agentprotocol.BackupRestore{Paths: []string{tree}, InPlace: true, Overwrite: "always"}); res.Status != "failed" || !strings.Contains(res.Error, "read-only") || read("a.txt") != "kept" {
+			t.Fatalf("read-only %+v", res)
+		}
 	}
 }

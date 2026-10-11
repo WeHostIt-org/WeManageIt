@@ -899,27 +899,100 @@ try {
     removedRecord.url.endsWith("/c0000000-0000-4000-8000-000000000002"),
   );
   assert.deepEqual(removedRecord.body, { confirm: "2a1b2c3d" });
-  // Restoring from the catalog: through the server that made it, or another.
+  // Restoring from the catalog is planned, reviewed, then run.
+  const plans = [];
+  const planRuns = [];
+  const planFor = (body) => ({
+    id: "plan-" + (plans.length + 1),
+    snapshot: "1a1b2c3d4e5f60718293a4b5c6d7e8f90",
+    repository: "primary",
+    server: "storage-01",
+    origin: body.environmentId !== "other",
+    destination: body.destination,
+    target: body.target,
+    paths: body.paths.length ? body.paths : ["/srv/app"],
+    overwrite: body.overwrite,
+    digest: "digest-" + (plans.length + 1),
+    confirm: body.destination === "original" ? "1a1b2c3d" : "",
+    plan: {
+      restored: 3,
+      updated: body.destination === "original" ? 1 : 0,
+      unchanged: 7,
+      bytes: 4096,
+      truncated: false,
+      items: [
+        { action: "restored", path: "/srv/app/new.txt", size: 1024 },
+        ...(body.destination === "original"
+          ? [{ action: "updated", path: "/srv/app/config.yml", size: 2048 }]
+          : []),
+      ],
+    },
+  });
+  await page.route(/\/api\/backup-restores\/plan$/, (route) => {
+    const body = route.request().postDataJSON();
+    const plan = planFor(body);
+    plans.push(body);
+    return json(route, plan);
+  });
+  await page.route(/\/api\/backup-restores\/[^/]+\/run$/, (route) => {
+    planRuns.push({
+      url: route.request().url(),
+      body: route.request().postDataJSON(),
+    });
+    return json(route, { id: recoveryJob, state: "pending" }, 202);
+  });
   await catalogTable.getByRole("button", { name: "Restore 1a1b2c3d" }).click();
   dialog = page.getByRole("dialog");
-  await expect(dialog.getByLabel("Snapshot", { exact: true })).toHaveValue(
-    "1a1b2c3d",
-  );
-  await expect(dialog.getByLabel("Server", { exact: true })).toHaveValue(
-    storage.id,
-  );
-  await dialog.getByLabel("Restore into").fill("/srv/catalog-restore");
-  await dialog.getByRole("button", { name: "Restore", exact: true }).click();
+  await dialog.getByLabel("Back to the original location").check();
+  await dialog.getByLabel("Existing files").selectOption("if-newer");
+  await dialog.getByRole("button", { name: "Review restore" }).click();
+  assert.deepEqual(plans[0], {
+    snapshotId: "c0000000-0000-4000-8000-000000000001",
+    paths: [],
+    destination: "original",
+    target: "",
+    overwrite: "if-newer",
+    environmentId: "",
+  });
+  await expect(
+    dialog.getByRole("region", { name: "Restore plan" }),
+  ).toContainText("1Overwritten");
+  await expect(
+    dialog.getByRole("table", { name: "Planned changes" }),
+  ).toContainText("/srv/app/config.yml");
+  await expect(dialog).toContainText("That server made this snapshot.");
+  const restoreButton = dialog.getByRole("button", {
+    name: "Restore",
+    exact: true,
+  });
+  await expect(restoreButton).toBeDisabled();
+  await dialog
+    .getByLabel("Type 1a1b2c3d to restore over the original location")
+    .fill("1a1b2c3d");
+  await restoreButton.click();
   await expect(page.getByLabel("Execution output")).toBeVisible();
-  assert.equal(restored.snapshot, "1a1b2c3d");
-  assert.equal(restored.target, "/srv/catalog-restore");
+  assert.ok(planRuns[0].url.endsWith("/api/backup-restores/plan-1/run"));
+  assert.deepEqual(planRuns[0].body, {
+    digest: "digest-1",
+    confirm: "1a1b2c3d",
+  });
   await page.getByRole("button", { name: "Close dialog" }).click();
+  // Selected paths into a directory, through a replacement server.
   await catalogTable.getByRole("button", { name: "Restore 2a1b2c3d" }).click();
   dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText(
-    "retired-01, which made this snapshot, is not a server here any more",
-  );
-  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.getByLabel("Selected files and directories").check();
+  await dialog
+    .getByLabel("Paths in the snapshot")
+    .fill("/srv/app/config.yml\n/etc/nginx");
+  await dialog.getByLabel("Directory on the server").fill("/srv/restore");
+  await dialog.getByRole("button", { name: "Review restore" }).click();
+  assert.deepEqual(plans[1].paths, ["/srv/app/config.yml", "/etc/nginx"]);
+  assert.equal(plans[1].target, "/srv/restore");
+  await expect(dialog.getByLabel(/Type .* to restore/)).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Restore", exact: true }).click();
+  await expect(page.getByLabel("Execution output")).toBeVisible();
+  assert.deepEqual(planRuns[1].body, { digest: "digest-2", confirm: "" });
+  await page.getByRole("button", { name: "Close dialog" }).click();
   // Browsing a snapshot's directories, then restoring one of them.
   const browsed = [];
   const listings = {
@@ -1031,7 +1104,10 @@ try {
   });
   await dialog.getByRole("button", { name: "Restore this directory" }).click();
   dialog = page.getByRole("dialog");
-  await expect(dialog.getByLabel("Directory in the snapshot")).toHaveValue(
+  await expect(
+    dialog.getByLabel("Selected files and directories"),
+  ).toBeChecked();
+  await expect(dialog.getByLabel("Paths in the snapshot")).toHaveValue(
     "/srv/app",
   );
   await dialog.getByRole("button", { name: "Cancel" }).click();

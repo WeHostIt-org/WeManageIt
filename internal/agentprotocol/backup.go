@@ -75,6 +75,38 @@ type BackupRestore struct {
 	Target   string
 	Path     string   `json:",omitempty"`
 	Include  []string `json:",omitempty"`
+	// Paths are snapshot paths to restore: into Target, or, InPlace, each
+	// back where it was backed up (as a host path, through backup
+	// mounts), overwriting existing files as Overwrite says (restic
+	// --overwrite: never, if-changed, if-newer or always).
+	Paths     []string `json:",omitempty"`
+	InPlace   bool     `json:",omitempty"`
+	Overwrite string   `json:",omitempty"`
+	// DryRun writes nothing and answers with the plan.
+	DryRun bool `json:",omitempty"`
+}
+
+// BackupRestorePlan is what a restore does, or in a dry run would do:
+// files restored new, updated (overwritten) and left unchanged, the bytes
+// written, and the items written (at most 500; Truncated says there were
+// more). Digest covers every item, so a later run can tell whether the
+// destination changed since the plan was made.
+type BackupRestorePlan struct {
+	Restored  int              `json:"restored"`
+	Updated   int              `json:"updated"`
+	Unchanged int              `json:"unchanged"`
+	Bytes     int64            `json:"bytes"`
+	Items     []BackupPlanItem `json:"items"`
+	Truncated bool             `json:"truncated"`
+	Digest    string           `json:"digest"`
+}
+
+// BackupPlanItem is one file or directory a restore writes: restored or
+// updated, at Path on the server.
+type BackupPlanItem struct {
+	Action string `json:"action"`
+	Path   string `json:"path"`
+	Size   int64  `json:"size"`
 }
 
 // BackupBrowse lists the directory Path of Snapshot (by ID), as restic
@@ -141,17 +173,19 @@ type BackupVerifyResult struct {
 }
 
 // BackupRestoreResult ends a restore's output: restored, incomplete (some
-// items were not restored completely; Error names one) or failed. Path is
+// items were not restored completely; Error names one), planned (a dry
+// run) or failed. Path is
 // where the agent wrote Target.
 type BackupRestoreResult struct {
-	Status   string  `json:"status"`
-	Error    string  `json:"error,omitempty"`
-	Snapshot string  `json:"snapshot"`
-	Target   string  `json:"target"`
-	Path     string  `json:"path,omitempty"`
-	Files    int     `json:"files"`
-	Bytes    int64   `json:"bytes"`
-	Seconds  float64 `json:"seconds"`
+	Status   string             `json:"status"`
+	Error    string             `json:"error,omitempty"`
+	Snapshot string             `json:"snapshot"`
+	Target   string             `json:"target"`
+	Path     string             `json:"path,omitempty"`
+	Files    int                `json:"files"`
+	Bytes    int64              `json:"bytes"`
+	Seconds  float64            `json:"seconds"`
+	Plan     *BackupRestorePlan `json:"plan,omitempty"`
 }
 
 // BackupSource is one thing to back up. Kinds:

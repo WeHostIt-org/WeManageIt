@@ -12,7 +12,7 @@ import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { size } from "./format";
 import { JobDialog } from "../jobs/Executions";
 import Variables, { envOf, type Row } from "./Variables";
-import { RestoreDialog, agentServers } from "./Repositories";
+import { agentServers } from "./Repositories";
 
 export type Snapshot = {
   id: string;
@@ -341,16 +341,10 @@ export default function Snapshots({
       )}
       {job && <JobDialog id={job} onClose={() => setJob("")} />}
       {restoring && (
-        <RestoreDialog
-          repository={{
-            id: restoring.snapshot.repositoryId,
-            name: restoring.snapshot.repositoryName,
-          }}
+        <ReviewedRestore
+          snapshot={restoring.snapshot}
           servers={servers}
-          snapshot={restoring.snapshot.snapshot.slice(0, 8)}
-          host={restoring.snapshot.host}
-          paths={restoring.snapshot.paths}
-          path={restoring.path}
+          paths={restoring.path ? [restoring.path] : undefined}
           onClose={() => setRestoring(null)}
           onQueued={(id) => {
             setRestoring(null);
@@ -749,6 +743,319 @@ function BrowseDialog({
           )}
         </div>
       )}
+    </Modal>
+  );
+}
+
+type RestorePlan = {
+  id: string;
+  snapshot: string;
+  repository: string;
+  server: string;
+  origin: boolean;
+  destination: string;
+  target: string;
+  paths: string[];
+  overwrite: string;
+  digest: string;
+  confirm: string;
+  plan: {
+    restored: number;
+    updated: number;
+    unchanged: number;
+    bytes: number;
+    items: { action: string; path: string; size: number }[];
+    truncated: boolean;
+  };
+};
+
+const overwriteChoices: [string, string][] = [
+  ["if-changed", "Overwrite files that differ from the backup"],
+  ["if-newer", "Overwrite only files older than the backup"],
+  ["always", "Overwrite every file the backup holds"],
+  ["never", "Never overwrite; restore only missing files"],
+];
+
+// ReviewedRestore restores a snapshot, or selected paths of it, to where
+// they were or into another directory: it plans the restore on the server
+// first, shows what it would write and overwrite, and runs that plan.
+function ReviewedRestore({
+  snapshot,
+  servers,
+  paths: initialPaths,
+  onClose,
+  onQueued,
+}: {
+  snapshot: Snapshot;
+  servers: Environment[];
+  paths?: string[];
+  onClose: () => void;
+  onQueued: (job: string) => void;
+}) {
+  const short = snapshot.snapshot.slice(0, 8);
+  const [selected, setSelected] = useState(!!initialPaths?.length),
+    [paths, setPaths] = useState((initialPaths ?? []).join("\n")),
+    [destination, setDestination] = useState("directory"),
+    [target, setTarget] = useState(""),
+    [overwrite, setOverwrite] = useState("if-changed"),
+    [server, setServer] = useState(""),
+    [plan, setPlan] = useState<RestorePlan | null>(null),
+    [confirm, setConfirm] = useState(""),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function review(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      setPlan(
+        await api<RestorePlan>("/backup-restores/plan", "POST", {
+          snapshotId: snapshot.id,
+          paths: selected
+            ? paths
+                .split("\n")
+                .map((p) => p.trim())
+                .filter(Boolean)
+            : [],
+          destination,
+          target,
+          overwrite,
+          environmentId: server,
+        }),
+      );
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function run() {
+    if (!plan) return;
+    setBusy(true);
+    try {
+      const j = await api<{ id: string }>(
+        `/backup-restores/${plan.id}/run`,
+        "POST",
+        { digest: plan.digest, confirm },
+      );
+      onQueued(j.id);
+    } catch (e) {
+      setError(message(e));
+      setBusy(false);
+    }
+  }
+  if (plan)
+    return (
+      <Modal title={"Review the restore of " + short} onClose={onClose} wide>
+        <ErrorBox error={error} />
+        <p>
+          {plan.destination === "original" ? (
+            <>
+              Restores <span className="mono">{plan.paths.join(", ")}</span>{" "}
+              back where {plan.paths.length === 1 ? "it was" : "they were"} on{" "}
+              {plan.server}.
+            </>
+          ) : (
+            <>
+              Restores{" "}
+              {plan.paths.length ? (
+                <span className="mono">{plan.paths.join(", ")}</span>
+              ) : (
+                "the whole snapshot"
+              )}{" "}
+              into <span className="mono">{plan.target}</span> on {plan.server}.
+            </>
+          )}{" "}
+          {plan.origin
+            ? "That server made this snapshot."
+            : `${snapshot.host} made this snapshot; ${plan.server} reads it instead.`}
+        </p>
+        <section className="backup-stats" aria-label="Restore plan">
+          <div className="stat">
+            <strong>{plan.plan.restored}</strong>
+            <span>New</span>
+          </div>
+          <div className="stat">
+            <strong>{plan.plan.updated}</strong>
+            <span>Overwritten</span>
+          </div>
+          <div className="stat">
+            <strong>{plan.plan.unchanged}</strong>
+            <span>Unchanged</span>
+          </div>
+          <div className="stat">
+            <strong>{size(plan.plan.bytes)}</strong>
+            <span>Written</span>
+          </div>
+        </section>
+        {plan.plan.items.length > 0 && (
+          <div className="table-wrap">
+            <table aria-label="Planned changes">
+              <thead>
+                <tr>
+                  <th>ACTION</th>
+                  <th>PATH</th>
+                  <th>SIZE</th>
+                </tr>
+              </thead>
+              <tbody>
+                {plan.plan.items.map((i) => (
+                  <tr key={i.action + i.path}>
+                    <td>
+                      <Badge tone={i.action === "updated" ? "warn" : "good"}>
+                        {i.action === "updated" ? "Overwrite" : "New"}
+                      </Badge>
+                    </td>
+                    <td className="mono">{i.path}</td>
+                    <td>{i.size ? size(i.size) : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {plan.plan.truncated && (
+              <p className="muted">
+                Showing the first {plan.plan.items.length} changes.
+              </p>
+            )}
+          </div>
+        )}
+        <p className="muted">
+          When it runs, the restore plans again first, and stops without writing
+          anything if the destination or the snapshot changed since this review.
+        </p>
+        {plan.confirm && (
+          <Field
+            label={
+              "Type " + plan.confirm + " to restore over the original location"
+            }
+          >
+            <input
+              className="mono"
+              value={confirm}
+              autoComplete="off"
+              onChange={(e) => setConfirm(e.target.value)}
+            />
+          </Field>
+        )}
+        <div className="form-actions">
+          <button type="button" onClick={() => setPlan(null)}>
+            Back
+          </button>
+          <button
+            className={plan.destination === "original" ? "danger" : "primary"}
+            disabled={busy || (!!plan.confirm && confirm !== plan.confirm)}
+            onClick={() => void run()}
+          >
+            <RotateCcw size={16} />
+            Restore
+          </button>
+        </div>
+      </Modal>
+    );
+  return (
+    <Modal title={"Restore " + short} onClose={onClose}>
+      <form onSubmit={review}>
+        <ErrorBox error={error} />
+        <fieldset>
+          <legend>What</legend>
+          <label className="check">
+            <input
+              type="radio"
+              name="what"
+              checked={!selected}
+              onChange={() => setSelected(false)}
+            />
+            The whole snapshot
+          </label>
+          <label className="check">
+            <input
+              type="radio"
+              name="what"
+              checked={selected}
+              onChange={() => setSelected(true)}
+            />
+            Selected files and directories
+          </label>
+          {selected && (
+            <Field
+              label="Paths in the snapshot"
+              hint="One per line, as Browse shows them, such as /srv/app/config.yml."
+            >
+              <textarea
+                className="mono"
+                rows={3}
+                value={paths}
+                onChange={(e) => setPaths(e.target.value)}
+              />
+            </Field>
+          )}
+        </fieldset>
+        <fieldset>
+          <legend>Where</legend>
+          <label className="check">
+            <input
+              type="radio"
+              name="where"
+              checked={destination === "directory"}
+              onChange={() => setDestination("directory")}
+            />
+            Into another directory, empty or new
+          </label>
+          <label className="check">
+            <input
+              type="radio"
+              name="where"
+              checked={destination === "original"}
+              onChange={() => setDestination("original")}
+            />
+            Back to the original location
+          </label>
+          {destination === "directory" ? (
+            <Field label="Directory on the server">
+              <input
+                className="mono"
+                value={target}
+                onChange={(e) => setTarget(e.target.value)}
+                required
+              />
+            </Field>
+          ) : (
+            <Field label="Existing files">
+              <select
+                value={overwrite}
+                onChange={(e) => setOverwrite(e.target.value)}
+              >
+                {overwriteChoices.map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+        </fieldset>
+        <Field
+          label="Restore through"
+          hint="Automatic: the server that made the snapshot when it is online, else another one that can reach the repository."
+        >
+          <select value={server} onChange={(e) => setServer(e.target.value)}>
+            <option value="">Automatic</option>
+            {servers.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" type="submit" disabled={busy}>
+            {busy ? "Planning…" : "Review restore"}
+          </button>
+        </div>
+      </form>
     </Modal>
   );
 }

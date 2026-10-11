@@ -72,6 +72,9 @@ export type BackupRepositoryInput = { config?: Record<string, unknown> | null; e
 export type BackupRepositorySaved = { id: string; reattached: number; version: number; };
 export type BackupRepositoryTest = { environmentId: string; id?: string; repository?: { config?: Record<string, unknown> | null; enabled?: boolean | null; env?: Record<string, string> | null; immutability?: string; kind?: string; name?: string; password?: string; passwordSecret?: string; sharedEnv?: Record<string, string> | null; url?: string; version?: number; } | null; };
 export type BackupRestore = { environmentId: string; include?: string[] | null; path?: string; snapshot?: string; target: string; };
+export type BackupRestorePlan = { confirm: string; createdBy: string; destination: string; digest: string; environmentId: string; expiresAt: string; id: string; jobId: string; origin: boolean; overwrite: string; paths: string[] | null; plan: { bytes: number; digest: string; items: ({ action: string; path: string; size: number; })[] | null; restored: number; truncated: boolean; unchanged: number; updated: number; }; repository: string; server: string; snapshot: string; snapshotId: string; status: string; target: string; };
+export type BackupRestorePlanInput = { destination: string; environmentId?: string; overwrite?: string; paths?: string[] | null; snapshotId: string; target?: string; };
+export type BackupRunPlan = { confirm?: string; digest: string; };
 export type BackupSettings = { retention: number; version: number; };
 export type BackupSnapshotPage = { detached: ({ key: string; name: string; snapshots: number; url: string; })[] | null; hosts: string[] | null; items: ({ added: number; bytes: number; files: number; host: string; id: string; jobId: string; paths: string[] | null; policyId: string; policyName: string; provenance: string; recordedAt: string; recordedBy: string; repositoryId: string; repositoryName: string; repositoryUrl: string; runId: string; snapshot: string; source: string; tags: string[] | null; time: string; volume: string; })[] | null; nextCursor: string; };
 export type BackupSyncResult = { queued: string[] | null; skipped: ({ name: string; reason: string; })[] | null; };
@@ -2287,6 +2290,24 @@ export interface Operations {
    */
   issueBackupDownloadTicket(id: string, body: BackupDownloadInput): Promise<BackupDownloadTicket>;
   /**
+   * Plan a backup restore.
+   * Plans restoring a catalog snapshot, or paths of it, to the original location (destination original, overwrite never, if-changed, if-newer or always) or into an empty or new directory (destination directory, target) with a dry run on the server (environmentId, or as browsing chooses). Nothing is written. The plan lists what is new, overwritten and unchanged; it expires after an hour.
+   * `POST /api/backup-restores/plan` · requires administrator.
+   */
+  planBackupRestore(body: BackupRestorePlanInput): Promise<BackupRestorePlan>;
+  /**
+   * Read a backup restore plan.
+   * status is planned, queued, restored, incomplete, failed or changed (the destination changed after review, nothing written).
+   * `GET /api/backup-restores/{id}` · requires administrator.
+   */
+  readBackupRestorePlan(id: string, query?: Query): Promise<BackupRestorePlan>;
+  /**
+   * Run a reviewed backup restore.
+   * Queues backup.restore for the reviewed plan, once: digest must match; an original-location restore needs confirm, the snapshot's short ID. The execution plans again and restores only if nothing changed since the review. Audited.
+   * `POST /api/backup-restores/{id}/run` · requires administrator.
+   */
+  runReviewedBackupRestore(id: string, body: BackupRunPlan): Promise<Job>;
+  /**
    * List backup policies.
    * Policies with their server, sources, hooks, repositories in priority order, schedule, next run (from its Schedule) and last run. Variable values are never returned.
    * `GET /api/backup-policies` · requires administrator.
@@ -2867,6 +2888,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   moveWorkload: ["POST","/api/moves",[],true],
   openTerminal: ["POST","/api/terminals",[],true],
   pageDockerContainers: ["GET","/api/environments/{id}/containers/page",["id"],false],
+  planBackupRestore: ["POST","/api/backup-restores/plan",[],true],
   planMovingWorkload: ["POST","/api/moves/plan",[],true],
   previewApp: ["POST","/api/apps/{id}/preview",["id"],true],
   previewBackupPolicySSources: ["POST","/api/backup-policies/preview",[],true],
@@ -2897,6 +2919,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readApproval: ["GET","/api/approvals/{id}",["id"],false],
   readBackupDashboard: ["GET","/api/backup-dashboard",[],false],
   readBackupPolicy: ["GET","/api/backup-policies/{id}",["id"],false],
+  readBackupRestorePlan: ["GET","/api/backup-restores/{id}",["id"],false],
   readBoundedContainerLogs: ["GET","/api/environments/{id}/containers/{container}/logs",["id","container"],false],
   readCIResults: ["GET","/api/ci-results",[],false],
   readCodebase: ["GET","/api/action-codebases/{hash}",["hash"],false],
@@ -2995,6 +3018,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runFlowAndWaitForItsResult: ["POST","/api/flows/{id}/call",["id"],true],
   runGitOpsAutomationNow: ["POST","/api/gitops/automations/{kind}/{id}/run",["kind","id"],false],
   runRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/runs",["id"],true],
+  runReviewedBackupRestore: ["POST","/api/backup-restores/{id}/run",["id"],true],
   saveAppSettings: ["PUT","/api/apps/settings",[],true],
   saveBackupSettings: ["PUT","/api/backups/settings",[],true],
   saveDraft: ["PUT","/api/actions/{id}/draft",["id"],true],

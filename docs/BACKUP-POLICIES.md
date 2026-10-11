@@ -337,6 +337,16 @@ Runs can take up to 24 hours, within the execution timeout under **Executions â†
 - optionally a **directory in the snapshot**, such as `/srv/app`, to restore only its contents. restic names a Windows path `C:\Data` as `/C/Data`. Without one, the whole snapshot is restored under its full paths;
 - the directory to **restore into**, absolute on the server. It must be empty or new: a restore never writes over existing files. With [backup mounts](#backup-mounts) it is a host path, and the agent refuses read-only mounts and file systems, missing mounts and directories it may not write before restic starts.
 
+### Reviewed restores
+
+**Restore** on a snapshot in *Snapshots*, and *Restore this directory* while browsing, restore through a reviewed plan:
+
+1. Choose **what**: the whole snapshot, or selected files and directories (snapshot paths, one per line). Choose **where**: into another directory, empty or new, or **back to the original location**. Choose which **existing files** it overwrites there: those that differ from the backup (default), only those older than the backup, all of them, or none, restoring only what is missing. Choose the **server**: by default the one that made the snapshot when it is online, else another one that can reach the repository, as when the original server is lost.
+2. **Review restore** plans it on the server with a dry run (`restic restore --dry-run`) that writes nothing. It shows how many files would be new, overwritten and left unchanged, the bytes written, and the files written, overwritten ones marked. Restoring over the original location asks you to type the snapshot's short ID.
+3. **Restore** queues the plan as a `backup.restore` execution. It plans again first and stops without writing anything if the destination or the snapshot changed since the review (any file the plan would write, or its size or time). Each plan runs once and expires after an hour.
+
+Into a directory, one selected directory restores its contents, one file restores the file, and several paths keep their full paths below the directory. In place, each path goes back where it was backed up, through the agent's [backup mounts](#backup-mounts), whose read-only mounts are refused. Restoring in place from a Windows snapshot needs backup mounts for its drive (restic names `C:\x` `/C/x`), or a directory instead. Files the snapshot does not hold are left alone.
+
 The execution reports the files and bytes restored. If restic could not restore some items completely, it says how many and names one. A disabled repository can still be restored from. Restoring over live data, in place, and restoring volumes are tracked separately.
 
 ## Restoring with restic

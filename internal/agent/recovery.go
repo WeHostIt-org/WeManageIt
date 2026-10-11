@@ -4,13 +4,17 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -234,7 +238,25 @@ func packsIn(output string) []string {
 	return out
 }
 
-// restore restores a snapshot into an empty or new host directory.
+// restoreStep is one restic restore of a restore: from a snapshot (or a
+// directory of it, snapshot:path) into the agent's target directory, the
+// host directory Host, limited to Include.
+type restoreStep struct {
+	from, target, host string
+	include            []string
+}
+
+// overwrites are restic's --overwrite choices.
+var overwrites = []string{"", "never", "if-changed", "if-newer", "always"}
+
+// planLimit bounds the items a restore plan lists; its digest covers all.
+const planLimit = 500
+
+// restore restores a snapshot, or selected paths of it, into an empty or
+// new host directory, or in place: each path back where it was backed up
+// (through backup mounts), overwriting as Overwrite says. A dry run writes
+// nothing and returns the plan: what would be restored, overwritten or
+// left unchanged.
 func (c *Client) restore(ctx context.Context, spec agentprotocol.Backup, raw io.Writer) error {
 	if len(spec.Destinations) != 1 || spec.Restore == nil {
 		return errors.New("Invalid restore")
@@ -243,35 +265,36 @@ func (c *Client) restore(ctx context.Context, spec agentprotocol.Backup, raw io.
 	out := newRedactor(raw, destinationSecrets(d))
 	res := agentprotocol.BackupRestoreResult{Status: "failed", Snapshot: r.Snapshot, Target: r.Target}
 	start := time.Now()
+	plan := &agentprotocol.BackupRestorePlan{Items: []agentprotocol.BackupPlanItem{}}
+	digest := sha256.New()
 	finish := func(err string) error {
 		res.Seconds = time.Since(start).Seconds()
 		if err != "" {
 			res.Error = err
 			fmt.Fprintf(out, "Not restored: %s\n", err)
 		}
+		plan.Digest = hex.EncodeToString(digest.Sum(nil))
+		res.Plan = plan
 		out.Flush()
 		res.Error = out.redact(res.Error)
 		return resultLine(raw, res)
 	}
+	clean := func(p string) bool {
+		return strings.HasPrefix(p, "/") && path.Clean(p) == p && !strings.ContainsAny(p, "\x00\r\n")
+	}
 	if !snapshotPattern.MatchString(r.Snapshot) {
 		return finish("Choose a snapshot by its ID, or latest")
 	}
-	if !hostAbsolute(r.Target) {
-		return finish("Restore into an absolute directory on the server")
+	if !slices.Contains(overwrites, r.Overwrite) {
+		return finish("Choose when to overwrite: never, if-changed, if-newer or always")
 	}
-	if r.Path != "" && (!strings.HasPrefix(r.Path, "/") || path.Clean(r.Path) != r.Path || strings.ContainsAny(r.Path, "\x00\r\n")) {
+	if r.Path != "" && !clean(r.Path) {
 		return finish("Choose the directory in the snapshot as an absolute path, such as /srv/app")
 	}
-	p, m, err := c.translate(r.Target)
-	if err != nil {
-		return finish(err.Error())
-	}
-	res.Path = p
-	if reason := writable(r.Target, p, m); reason != "" {
-		return finish(reason)
-	}
-	if entries, err := os.ReadDir(p); err == nil && len(entries) > 0 {
-		return finish(r.Target + " is not empty; restore into an empty or new directory")
+	for _, p := range r.Paths {
+		if !clean(p) {
+			return finish("Choose paths in the snapshot as absolute paths, such as /srv/app")
+		}
 	}
 	restic, err := c.resticBinary()
 	if err != nil {
@@ -282,17 +305,140 @@ func (c *Client) restore(ctx context.Context, spec agentprotocol.Backup, raw io.
 	if err != nil {
 		return finish(err.Error())
 	}
-	from := r.Snapshot
-	if r.Path != "" && r.Path != "/" {
-		from += ":" + r.Path
-		fmt.Fprintf(out, "Restoring %s of snapshot %s from %s into %s.\n", r.Path, r.Snapshot, d.Name, r.Target)
+	steps := []restoreStep{}
+	if r.InPlace {
+		if len(r.Paths) == 0 {
+			return finish("Choose the paths to restore in place")
+		}
+		// Each path goes back where it was: a directory as itself, a file
+		// into its directory.
+		for _, p := range r.Paths {
+			kind, err := snapshotNodeType(ctx, restic, env, r.Snapshot, p)
+			if err != nil {
+				return finish(err.Error())
+			}
+			dir, include := p, []string(nil)
+			if kind != "dir" {
+				dir, include = path.Dir(p), []string{"/" + path.Base(p)}
+			}
+			target, m, err := c.translate(dir)
+			if err != nil {
+				return finish(err.Error())
+			}
+			if reason := writable(dir, target, m); reason != "" {
+				return finish(reason)
+			}
+			steps = append(steps, restoreStep{from: r.Snapshot + ":" + dir, target: target, host: dir, include: include})
+		}
+		res.Target = strings.Join(r.Paths, ", ")
 	} else {
-		fmt.Fprintf(out, "Restoring snapshot %s from %s into %s.\n", r.Snapshot, d.Name, r.Target)
+		if !hostAbsolute(r.Target) {
+			return finish("Restore into an absolute directory on the server")
+		}
+		p, m, err := c.translate(r.Target)
+		if err != nil {
+			return finish(err.Error())
+		}
+		res.Path = p
+		if reason := writable(r.Target, p, m); reason != "" {
+			return finish(reason)
+		}
+		if entries, err := os.ReadDir(p); err == nil && len(entries) > 0 {
+			return finish(r.Target + " is not empty; restore into an empty or new directory")
+		}
+		from, include := r.Snapshot, append(slices.Clone(r.Include), r.Paths...)
+		if r.Path != "" && r.Path != "/" {
+			from += ":" + r.Path
+		}
+		// One selected directory restores its contents into the target,
+		// one file the file; several keep their full paths below it.
+		if len(r.Paths) == 1 && r.Path == "" && len(r.Include) == 0 {
+			kind, err := snapshotNodeType(ctx, restic, env, r.Snapshot, r.Paths[0])
+			if err != nil {
+				return finish(err.Error())
+			}
+			if kind == "dir" {
+				from, include = r.Snapshot+":"+r.Paths[0], nil
+			} else {
+				from, include = r.Snapshot+":"+path.Dir(r.Paths[0]), []string{"/" + path.Base(r.Paths[0])}
+			}
+		}
+		steps = append(steps, restoreStep{from: from, target: p, host: r.Target, include: include})
 	}
-	args := []string{"restore", from, "--json", "--target", p}
-	for _, inc := range r.Include {
-		args = append(args, "--include", inc)
+	verb := "Restoring"
+	if r.DryRun {
+		verb = "Planning to restore"
 	}
+	problems := []string{}
+	for _, s := range steps {
+		fmt.Fprintf(out, "%s %s from %s into %s.\n", verb, s.from, d.Name, s.host)
+		args := []string{"restore", s.from, "--json", "-vv", "--target", s.target}
+		if r.Overwrite != "" {
+			args = append(args, "--overwrite", r.Overwrite)
+		}
+		if r.DryRun {
+			args = append(args, "--dry-run")
+		}
+		for _, inc := range s.include {
+			args = append(args, "--include", inc)
+		}
+		files, bytes, summarized, stepProblems, err := runRestore(ctx, restic, env, args, s.target, s.host, plan, digest, out)
+		res.Files += files
+		res.Bytes += bytes
+		problems = append(problems, stepProblems...)
+		switch {
+		case ctx.Err() != nil:
+			return finish("The restore was canceled or timed out; " + s.host + " may hold part of the snapshot")
+		case err != nil && summarized && len(stepProblems) > 0:
+			// restic restored what it could and reported the rest.
+		case err != nil:
+			return finish(err.Error())
+		}
+	}
+	switch {
+	case r.DryRun:
+		res.Status = "planned"
+		fmt.Fprintf(out, "Would restore %d, overwrite %d and leave %d unchanged, %s.\n", plan.Restored, plan.Updated, plan.Unchanged, size(plan.Bytes))
+	case len(problems) > 0:
+		res.Status = "incomplete"
+		fmt.Fprintf(out, "Restored %d files, %s, into %s, but %d items not completely.\n", res.Files, size(res.Bytes), res.Target, len(problems))
+		return finish(fmt.Sprintf("%d items were not restored completely, such as %s", len(problems), problems[0]))
+	default:
+		res.Status = "restored"
+		fmt.Fprintf(out, "Restored %d files, %s, into %s.\n", res.Files, size(res.Bytes), res.Target)
+	}
+	return finish("")
+}
+
+// snapshotNodeType is the type of a path in a snapshot: dir, file, symlink
+// and so on.
+func snapshotNodeType(ctx context.Context, restic string, env []string, snapshot, p string) (string, error) {
+	cmd := exec.CommandContext(ctx, restic, "ls", "--json", "--no-lock", snapshot, p)
+	platform.IsolateCommand(cmd)
+	cmd.Env, cmd.WaitDelay = env, 5*time.Second
+	var stdout bytes.Buffer
+	var stderr tail
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		return "", errors.New(failure(stderr.String(), err))
+	}
+	for _, line := range strings.Split(stdout.String(), "\n") {
+		var n struct {
+			Struct string `json:"struct_type"`
+			Type   string `json:"type"`
+			Path   string `json:"path"`
+		}
+		if json.Unmarshal([]byte(line), &n) == nil && n.Struct == "node" && n.Path == p {
+			return n.Type, nil
+		}
+	}
+	return "", errors.New("The snapshot has no " + p)
+}
+
+// runRestore runs one restic restore into target (the host directory
+// host), adding what it does, or in a dry run would do, to the plan, and
+// reports progress and item errors.
+func runRestore(ctx context.Context, restic string, env, args []string, target, host string, plan *agentprotocol.BackupRestorePlan, digest hash.Hash, out io.Writer) (files int, bytes int64, summarized bool, problems []string, err error) {
 	cmd := exec.CommandContext(ctx, restic, args...)
 	platform.IsolateCommand(cmd)
 	cmd.Env, cmd.WaitDelay = env, 10*time.Second
@@ -300,18 +446,19 @@ func (c *Client) restore(ctx context.Context, spec agentprotocol.Backup, raw io.
 	cmd.Stderr = stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return finish(err.Error())
+		return 0, 0, false, nil, err
 	}
 	if err := cmd.Start(); err != nil {
-		return finish("Could not start restic: " + err.Error())
+		return 0, 0, false, nil, errors.New("Could not start restic: " + err.Error())
 	}
 	lastProgress := time.Now()
-	problems, summarized := []string{}, false
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 64<<10), 4<<20)
 	for scanner.Scan() {
 		var msg struct {
 			Type    string  `json:"message_type"`
+			Action  string  `json:"action"`
+			Size    int64   `json:"size"`
 			Percent float64 `json:"percent_done"`
 			Files   int     `json:"files_restored"`
 			Bytes   int64   `json:"bytes_restored"`
@@ -326,6 +473,30 @@ func (c *Client) restore(ctx context.Context, spec agentprotocol.Backup, raw io.
 			continue
 		}
 		switch msg.Type {
+		case "verbose_status":
+			item := path.Join(host, filepath.ToSlash(msg.Item))
+			// The digest also covers what is at the destination now, so a
+			// file changed after planning changes it.
+			state := "absent"
+			if info, err := os.Lstat(filepath.Join(target, msg.Item)); err == nil {
+				state = fmt.Sprintf("%d %d", info.Size(), info.ModTime().UnixNano())
+			}
+			fmt.Fprintf(digest, "%s %s %d %s\n", msg.Action, item, msg.Size, state)
+			switch msg.Action {
+			case "restored":
+				plan.Restored++
+				plan.Bytes += msg.Size
+			case "updated":
+				plan.Updated++
+				plan.Bytes += msg.Size
+			case "unchanged":
+				plan.Unchanged++
+			}
+			if msg.Action != "unchanged" && len(plan.Items) < planLimit {
+				plan.Items = append(plan.Items, agentprotocol.BackupPlanItem{Action: msg.Action, Path: item, Size: msg.Size})
+			} else if msg.Action != "unchanged" {
+				plan.Truncated = true
+			}
 		case "status":
 			if time.Since(lastProgress) >= 30*time.Second {
 				lastProgress = time.Now()
@@ -335,25 +506,15 @@ func (c *Client) restore(ctx context.Context, spec agentprotocol.Backup, raw io.
 			fmt.Fprintf(out, "  could not restore %s: %s\n", msg.Item, msg.Error.Message)
 			problems = append(problems, msg.Item+": "+msg.Error.Message)
 		case "summary":
-			res.Files, res.Bytes, summarized = msg.Files, msg.Bytes, true
+			files, bytes, summarized = msg.Files, msg.Bytes, true
 		}
 	}
 	err = cmd.Wait()
 	problems = append(problems, stderr.problems...)
-	switch {
-	case ctx.Err() != nil:
-		return finish("The restore was canceled or timed out; " + r.Target + " may hold part of the snapshot")
-	case err != nil && summarized && len(problems) > 0:
-		// restic restored what it could and reported the rest.
-		res.Status = "incomplete"
-		fmt.Fprintf(out, "Restored %d files, %s, into %s, but %d items not completely.\n", res.Files, size(res.Bytes), r.Target, len(problems))
-		return finish(fmt.Sprintf("%d items were not restored completely, such as %s", len(problems), problems[0]))
-	case err != nil:
-		return finish(failure(stderr.tail.String(), err))
+	if err != nil && !(summarized && len(problems) > 0) {
+		err = errors.New(failure(stderr.tail.String(), err))
 	}
-	res.Status = "restored"
-	fmt.Fprintf(out, "Restored %d files, %s, into %s.\n", res.Files, size(res.Bytes), r.Target)
-	return finish("")
+	return files, bytes, summarized, problems, err
 }
 
 // resticErrors reads restic's JSON messages on standard error: item errors
