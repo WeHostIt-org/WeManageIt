@@ -57,11 +57,28 @@ type Overview = {
     nextRun: string;
     lastRun: string | null;
     version: number;
+    healthSeconds: number;
   };
   images: Status[];
   risky: number;
   policies: Policy[];
   events: Event[];
+  decisions: Decision[];
+};
+type Decision = {
+  id: string;
+  at: string;
+  environment: string;
+  kind: string;
+  target: string;
+  name: string;
+  jobId: string;
+  reason: string;
+  containers: { name: string; image: string; imageId: string }[];
+  decision: "" | "keep" | "restore";
+  note: string;
+  decidedAt: string | null;
+  decidedBy: string;
 };
 
 const intervals: [number, string][] = [
@@ -92,6 +109,10 @@ const outcomeTones: Record<string, string> = {
   failed: "bad",
   "notify-failed": "bad",
   blocked: "bad",
+  updated: "good",
+  "rolled-back": "warn",
+  "rollback-failed": "bad",
+  decided: "neutral",
 };
 
 // ImageUpdates shows which images containers run have newer registry
@@ -104,6 +125,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
       intervalMinutes: 360,
       notifyUrl: "",
       clearNotify: false,
+      healthSeconds: 60,
     }),
     [job, setJob] = useState(""),
     [error, setError] = useState(""),
@@ -117,6 +139,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
         ...f,
         enabled: d.settings.enabled,
         intervalMinutes: d.settings.intervalMinutes,
+        healthSeconds: d.settings.healthSeconds,
       }));
       setError("");
     } catch (e) {
@@ -462,6 +485,24 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                     Stop sending notifications
                   </label>
                 )}
+                <Field
+                  label="Health window (seconds)"
+                  hint="Updated containers must keep running and stay healthy this long, or the update is rolled back to the previous images. 0 checks once."
+                >
+                  <input
+                    type="number"
+                    min={0}
+                    max={1800}
+                    disabled={!admin}
+                    value={form.healthSeconds}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        healthSeconds: Number(e.target.value),
+                      })
+                    }
+                  />
+                </Field>
                 <p className="muted small">
                   Scheduled checks also run automatic updates. Each update runs
                   as the administrator who turned it on, once per new image.
@@ -514,6 +555,33 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
               )}
             </section>
           </div>
+          {data.decisions.length > 0 && (
+            <DataDecisions
+              decisions={data.decisions}
+              admin={admin}
+              busy={busy}
+              onJob={setJob}
+              decide={(d, decision, note) =>
+                act(
+                  () =>
+                    api("/image-updates/decisions/" + d.id, "POST", {
+                      decision,
+                      note,
+                    }),
+                  () => {
+                    setNotice(
+                      decision === "keep"
+                        ? "Kept the data. Updates of " + d.name + " resume."
+                        : "Recorded. Restore the data from a snapshot taken before the update (Backups → Snapshots); updates of " +
+                            d.name +
+                            " resume.",
+                    );
+                    void load();
+                  },
+                )
+              }
+            />
+          )}
           <section className="panel">
             <h3>Recent activity</h3>
             {data.events.length === 0 ? (
@@ -546,5 +614,94 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
         </>
       )}
     </>
+  );
+}
+
+// DataDecisions lists updates rolled back after the new version could
+// write data: an administrator keeps the data as it is or restores it from
+// the backup before the update. Updates of the target wait until then.
+function DataDecisions({
+  decisions,
+  admin,
+  busy,
+  onJob,
+  decide,
+}: {
+  decisions: Decision[];
+  admin: boolean;
+  busy: boolean;
+  onJob: (id: string) => void;
+  decide: (d: Decision, decision: "keep" | "restore", note: string) => void;
+}) {
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  return (
+    <section className="panel" aria-label="Data decisions">
+      <h3>Data decisions after rollbacks</h3>
+      <ul className="update-events">
+        {decisions.map((d) => (
+          <li key={d.id}>
+            <Badge tone={d.decision ? "neutral" : "warn"}>
+              {d.decision || "pending"}
+            </Badge>
+            <span>
+              <strong>
+                {d.kind === "stack" ? "Stack " : ""}
+                {d.name}
+              </strong>{" "}
+              {d.reason}. Rolled back to{" "}
+              {d.containers
+                .map((c) => c.name + " " + c.imageId.slice(7, 19))
+                .join(", ")}
+              .
+              {d.decision ? (
+                <small>
+                  {" "}
+                  · {d.decision === "keep" ? "Kept" : "Restore chosen"} by{" "}
+                  {d.decidedBy}
+                  {d.note && ": " + d.note}
+                </small>
+              ) : (
+                <small>
+                  {" "}
+                  · {d.environment}. Updates of {d.name} wait for this decision.
+                  To restore, use a snapshot from before{" "}
+                  {new Date(d.at).toLocaleString()} under Backups → Snapshots.
+                </small>
+              )}
+            </span>
+            <time>{new Date(d.at).toLocaleString()}</time>
+            {d.jobId && admin && (
+              <button className="text-button" onClick={() => onJob(d.jobId)}>
+                Execution
+              </button>
+            )}
+            {!d.decision && admin && (
+              <div className="row">
+                <input
+                  aria-label={"Note for " + d.name}
+                  placeholder="Note (optional)"
+                  value={notes[d.id] ?? ""}
+                  onChange={(e) =>
+                    setNotes({ ...notes, [d.id]: e.target.value })
+                  }
+                />
+                <button
+                  disabled={busy}
+                  onClick={() => decide(d, "keep", notes[d.id] ?? "")}
+                >
+                  Keep the data
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() => decide(d, "restore", notes[d.id] ?? "")}
+                >
+                  Restore from backup
+                </button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

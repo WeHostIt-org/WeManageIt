@@ -39,6 +39,11 @@ type Module struct {
 	// BackupGate judges an update of a container or saved stack against
 	// the backup gate: blocked updates wait, warned ones note why.
 	BackupGate func(ctx context.Context, environmentID, kind, target string) (passed, blocked bool, message string, err error)
+	// States inspects containers by name; TagImage and Redeploy (without
+	// pulling) put previous images back when an update is not healthy.
+	States   func(ctx context.Context, environmentID string, names []string) ([]ContainerState, error)
+	TagImage func(ctx context.Context, environmentID, imageID, reference string) error
+	Redeploy func(ctx context.Context, environmentID, kind, target string, services []string) (jobs.Prepared, error)
 	// Now and Client are replaced in tests.
 	Now    func() time.Time
 	Client *http.Client
@@ -57,7 +62,10 @@ type Settings struct {
 	Notify          bool       `json:"notify"`
 	NextRun         time.Time  `json:"nextRun"`
 	LastRun         *time.Time `json:"lastRun"`
-	Version         int        `json:"version"`
+	// HealthSeconds is how long updated containers must stay healthy
+	// before an update is kept; otherwise it is rolled back.
+	HealthSeconds int `json:"healthSeconds"`
+	Version       int `json:"version"`
 }
 
 // Status is the latest check of one image reference on one environment.
@@ -109,7 +117,8 @@ type Event struct {
 	Kind          string    `json:"kind"`
 	Target        string    `json:"target"`
 	Image         string    `json:"image"`
-	// Outcome is found, queued, skipped, failed, notified or notify-failed.
+	// Outcome is found, queued, blocked, skipped, updated, failed,
+	// rolled-back, rollback-failed, decided, notified or notify-failed.
 	Outcome string `json:"outcome"`
 	Message string `json:"message"`
 	JobID   string `json:"jobId"`
@@ -123,6 +132,8 @@ type Overview struct {
 	Risky    int      `json:"risky"`
 	Policies []Policy `json:"policies"`
 	Events   []Event  `json:"events"`
+	// Decisions are pending data decisions, then the latest made.
+	Decisions []Decision `json:"decisions"`
 }
 
 const schema = `CREATE TABLE image_update_settings(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),enabled boolean NOT NULL DEFAULT true,
@@ -139,6 +150,13 @@ CREATE TABLE image_update_events(id bigserial PRIMARY KEY,at timestamptz NOT NUL
  kind text NOT NULL DEFAULT '',target text NOT NULL DEFAULT '',image text NOT NULL DEFAULT '',remote_digest text NOT NULL DEFAULT '',
  outcome text NOT NULL,message text NOT NULL DEFAULT '',job_id uuid);
 CREATE INDEX image_update_events_at ON image_update_events(at DESC);`
+
+// schema2 adds the health window and data decisions after rollbacks.
+const schema2 = `ALTER TABLE image_update_settings ADD COLUMN health_seconds integer NOT NULL DEFAULT 60;
+CREATE TABLE image_update_decisions(id uuid PRIMARY KEY,at timestamptz NOT NULL,environment_id uuid NOT NULL REFERENCES environments(id) ON DELETE CASCADE,
+ kind text NOT NULL,target text NOT NULL,name text NOT NULL,job_id uuid,reason text NOT NULL,containers jsonb NOT NULL DEFAULT '[]',
+ decision text NOT NULL DEFAULT '' CHECK(decision IN ('','keep','restore')),note text NOT NULL DEFAULT '',decided_at timestamptz,decided_by text NOT NULL DEFAULT '');
+CREATE INDEX image_update_decisions_pending ON image_update_decisions(environment_id,kind,target) WHERE decision='';`
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module) (*Module, error) {
 	tx, err := db.Begin(ctx)
@@ -158,6 +176,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='updates' AND version=2)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schema2+`;INSERT INTO module_migrations VALUES('updates',2);`); err != nil {
+			return nil, err
+		}
+	}
 	return &Module{DB: db, Vault: vault, Jobs: queue}, tx.Commit(ctx)
 }
 
@@ -170,6 +196,8 @@ func (m *Module) now() time.Time {
 
 func (m *Module) Register(mux *http.ServeMux) {
 	m.Jobs.Handle("updates.check", m.execute)
+	m.Jobs.Handle("updates.apply", m.runGuarded)
+	mux.HandleFunc("POST /api/image-updates/decisions/{id}", m.decide)
 	mux.HandleFunc("GET /api/image-updates", m.overview)
 	mux.HandleFunc("PUT /api/image-updates/settings", m.saveSettings)
 	mux.HandleFunc("POST /api/image-updates/check", m.check)
@@ -221,7 +249,7 @@ func (m *Module) due(ctx context.Context) {
 func (m *Module) settings(ctx context.Context) (Settings, string, error) {
 	var s Settings
 	var notify string
-	err := m.DB.QueryRow(ctx, `SELECT enabled,interval_minutes,notify_url,next_run,last_run,version FROM image_update_settings`).Scan(&s.Enabled, &s.IntervalMinutes, &notify, &s.NextRun, &s.LastRun, &s.Version)
+	err := m.DB.QueryRow(ctx, `SELECT enabled,interval_minutes,notify_url,next_run,last_run,version,health_seconds FROM image_update_settings`).Scan(&s.Enabled, &s.IntervalMinutes, &notify, &s.NextRun, &s.LastRun, &s.Version, &s.HealthSeconds)
 	if err != nil {
 		return s, "", err
 	}
@@ -286,6 +314,9 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 		}
 		rows.Close()
 	}
+	if err == nil {
+		out.Decisions, err = m.decisions(ctx)
+	}
 	if err != nil {
 		platform.Error(w, 500, "Could not load image updates")
 		return
@@ -302,6 +333,7 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		IntervalMinutes int    `json:"intervalMinutes"`
 		NotifyURL       string `json:"notifyUrl"`
 		ClearNotify     bool   `json:"clearNotify"`
+		HealthSeconds   *int   `json:"healthSeconds"`
 		Version         int    `json:"version"`
 	}
 	if !platform.Decode(w, r, &in) {
@@ -309,6 +341,10 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.IntervalMinutes < 15 || in.IntervalMinutes > 10080 {
 		platform.Error(w, 400, "Check every 15 minutes to 7 days")
+		return
+	}
+	if in.HealthSeconds != nil && (*in.HealthSeconds < 0 || *in.HealthSeconds > 1800) {
+		platform.Error(w, 400, "Watch health for 0 seconds to 30 minutes")
 		return
 	}
 	notify := ""
@@ -324,9 +360,9 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 	var s Settings
 	err := m.DB.QueryRow(r.Context(), `UPDATE image_update_settings SET enabled=$1,interval_minutes=$2,
  notify_url=CASE WHEN $3<>'' THEN $3 WHEN $4 THEN '' ELSE notify_url END,
- next_run=LEAST(next_run,now()+make_interval(mins=>$2)),version=version+1,owner_id=$6::uuid WHERE version=$5
- RETURNING enabled,interval_minutes,notify_url<>'',next_run,last_run,version`, in.Enabled, in.IntervalMinutes, notify, in.ClearNotify, in.Version, platform.CurrentUser(r).ID).
-		Scan(&s.Enabled, &s.IntervalMinutes, &s.Notify, &s.NextRun, &s.LastRun, &s.Version)
+ next_run=LEAST(next_run,now()+make_interval(mins=>$2)),version=version+1,owner_id=$6::uuid,health_seconds=COALESCE($7,health_seconds) WHERE version=$5
+ RETURNING enabled,interval_minutes,notify_url<>'',next_run,last_run,version,health_seconds`, in.Enabled, in.IntervalMinutes, notify, in.ClearNotify, in.Version, platform.CurrentUser(r).ID, in.HealthSeconds).
+		Scan(&s.Enabled, &s.IntervalMinutes, &s.Notify, &s.NextRun, &s.LastRun, &s.Version, &s.HealthSeconds)
 	if errors.Is(err, pgx.ErrNoRows) {
 		platform.Error(w, 409, "Settings changed; reload them")
 		return
@@ -462,22 +498,34 @@ func (m *Module) apply(w http.ResponseWriter, r *http.Request) {
 	}
 	var p jobs.Prepared
 	var err error
+	g := guarded{Kind: in.Kind, EnvironmentID: in.EnvironmentID, Target: in.Target, Name: in.Target}
 	switch in.Kind {
 	case "container":
 		p, err = m.UpdateContainer(r.Context(), in.EnvironmentID, in.Target)
 	case "stack":
+		if m.DB.QueryRow(r.Context(), `SELECT environment_id::text,name FROM stacks WHERE id::text=$1`, in.Target).Scan(&g.EnvironmentID, &g.Name) != nil {
+			err = errors.New("Stack not found")
+			break
+		}
 		var excluded []string
 		_ = m.DB.QueryRow(r.Context(), `SELECT excluded FROM image_update_policies WHERE kind='stack' AND target=$1`, in.Target).Scan(&excluded)
-		var services []string
-		services, err = m.stackServices(r.Context(), in.Target, excluded)
+		g.Services, err = m.stackServices(r.Context(), in.Target, excluded)
 		if err == nil {
-			p, err = m.UpdateStack(r.Context(), in.Target, services)
+			p, err = m.UpdateStack(r.Context(), in.Target, g.Services)
 		}
 	default:
 		err = errors.New("kind must be container or stack")
 	}
+	if err == nil {
+		g.Update = p
+		p, err = guard(g)
+	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
+		return
+	}
+	if m.pending(r.Context(), g.EnvironmentID, in.Kind, in.Target) {
+		platform.Error(w, 409, "A rolled-back update left a data decision for "+g.Name+"; decide whether to keep or restore its data first")
 		return
 	}
 	note := ""

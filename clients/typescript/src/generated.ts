@@ -176,10 +176,12 @@ export type ImageRemovalResult = { Deleted: string; Untagged: string; };
 export type ImageUpdate = { imageId: string; message: string; remote: string; status: "current" | "available" | "local" | "error"; tag: string; };
 export type ImageUpdateApply = { environmentId?: string; kind: string; target: string; };
 export type ImageUpdateCheck = { apply?: boolean; environmentId?: string; };
+export type ImageUpdateDecision = { at: string; containers: ({ dataMounts: number; health: string; image: string; imageId: string; name: string; running: boolean; })[] | null; decidedAt: string | null; decidedBy: string; decision: string; environment: string; environmentId: string; id: string; jobId: string; kind: string; name: string; note: string; reason: string; target: string; };
+export type ImageUpdateDecisionInput = { decision: string; note?: string; };
 export type ImageUpdatePolicyInput = { environmentId?: string; excluded?: string[]; kind: string; target: string; };
-export type ImageUpdateSettings = { enabled: boolean; intervalMinutes: number; lastRun: string | null; nextRun: string; notify: boolean; version: number; };
-export type ImageUpdateSettingsInput = { clearNotify?: boolean; enabled?: boolean; intervalMinutes: number; notifyUrl?: string; version: number; };
-export type ImageUpdates = { events: ({ at: string; environment: string; environmentId: string; image: string; jobId: string; kind: string; message: string; outcome: string; target: string; })[] | null; images: ({ availableSince: string | null; checkedAt: string; containers: string[] | null; environment: string; environmentId: string; image: string; message: string; outdated: string[] | null; pinning: { kind: string; pinned: string; risk: string; }; remoteDigest: string; state: string; targets: ({ id: string; kind: string; name: string; })[] | null; })[] | null; policies: ({ environment: string; environmentId: string; excluded: string[] | null; id: string; kind: string; owner: string; target: string; targetName: string; })[] | null; risky: number; settings: { enabled: boolean; intervalMinutes: number; lastRun: string | null; nextRun: string; notify: boolean; version: number; }; };
+export type ImageUpdateSettings = { enabled: boolean; healthSeconds: number; intervalMinutes: number; lastRun: string | null; nextRun: string; notify: boolean; version: number; };
+export type ImageUpdateSettingsInput = { clearNotify?: boolean; enabled?: boolean; healthSeconds?: number; intervalMinutes: number; notifyUrl?: string; version: number; };
+export type ImageUpdates = { decisions: ({ at: string; containers: ({ dataMounts: number; health: string; image: string; imageId: string; name: string; running: boolean; })[] | null; decidedAt: string | null; decidedBy: string; decision: string; environment: string; environmentId: string; id: string; jobId: string; kind: string; name: string; note: string; reason: string; target: string; })[] | null; events: ({ at: string; environment: string; environmentId: string; image: string; jobId: string; kind: string; message: string; outcome: string; target: string; })[] | null; images: ({ availableSince: string | null; checkedAt: string; containers: string[] | null; environment: string; environmentId: string; image: string; message: string; outdated: string[] | null; pinning: { kind: string; pinned: string; risk: string; }; remoteDigest: string; state: string; targets: ({ id: string; kind: string; name: string; })[] | null; })[] | null; policies: ({ environment: string; environmentId: string; excluded: string[] | null; id: string; kind: string; owner: string; target: string; targetName: string; })[] | null; risky: number; settings: { enabled: boolean; healthSeconds: number; intervalMinutes: number; lastRun: string | null; nextRun: string; notify: boolean; version: number; }; };
 export type Import = { address: string; appliedAt: string | null; createdAt: string; createdBy: string; id: string; items: ({ detail: string; key: string; kind: string; name: string; notes: string[] | null; result: { id: string; message: string; status: string; } | null; selected: boolean; server: string; status: string; })[] | null; jobId: string; notes: string[] | null; servers: ({ connection: string; environment: string; environmentId: string; kind: string; name: string; tags: string[] | null; })[] | null; source: "komodo" | "portainer"; title: string; version: number; };
 export type ImportApply = { deploy?: boolean; items: string[] | null; version: number; };
 export type ImportMapping = { servers: Record<string, string> | null; version: number; };
@@ -651,13 +653,13 @@ export interface Operations {
   connectOrDisconnectContainer(id: string, network: string, action: string, body: NetworkConnection): Promise<OK>;
   /**
    * Read image update status.
-   * Each image has pinning: digest, version, floating (a tag that moves: latest, a major or minor version, a channel or codename) or untagged, with the risk and the reference pinned to the registry digest; risky counts flagged images. Settings of the scheduled check (the notification address is never returned), the latest result for every image containers use, automatic update policies and the last 50 events. state is current, available, local or error; outdated lists containers still running the old digest.
+   * Each image has pinning: digest, version, floating (a tag that moves: latest, a major or minor version, a channel or codename) or untagged, with the risk and the reference pinned to the registry digest; risky counts flagged images. Settings of the scheduled check (the notification address is never returned), the latest result for every image containers use, automatic update policies, the last 50 events and data decisions (pending, then the 20 latest made) left by rollbacks after the new version could write data. state is current, available, local or error; outdated lists containers still running the old digest.
    * `GET /api/image-updates` · requires any role.
    */
   readImageUpdateStatus(query?: Query): Promise<ImageUpdates>;
   /**
    * Save image update settings.
-   * Current version required. intervalMinutes 15–10080. notifyUrl (http or https) receives JSON with a text summary for newly found updates; it is encrypted and never listed. clearNotify removes it.
+   * Current version required. intervalMinutes 15–10080. notifyUrl (http or https) receives JSON with a text summary for newly found updates; it is encrypted and never listed. clearNotify removes it. healthSeconds 0–1800 (kept when omitted) is how long updated containers must stay healthy.
    * `PUT /api/image-updates/settings` · requires administrator.
    */
   saveImageUpdateSettings(body: ImageUpdateSettingsInput): Promise<ImageUpdateSettings>;
@@ -680,10 +682,16 @@ export interface Operations {
   turnOffAutomaticImageUpdates(id: string): Promise<OK>;
   /**
    * Update with fresh images now.
-   * Pulls the images again and redeploys one container (with its current configuration) or stack (except excluded services). 409 when the backup gate blocks it, with why.
+   * Pulls the images again and redeploys one container (with its current configuration) or stack (except excluded services), then watches the containers for the health window and rolls back to the previous images when they stop running or turn unhealthy. 409 when the backup gate blocks it, with why, or while a data decision for it is pending.
    * `POST /api/image-updates/apply` · requires administrator.
    */
   updateWithFreshImagesNow(body: ImageUpdateApply): Promise<Job>;
+  /**
+   * Decide about data after a rollback.
+   * decision keep (the data as the new version left it) or restore (from the backup before the update, done as a reviewed restore); note optional. Updates of the container or stack resume. 409 once decided.
+   * `POST /api/image-updates/decisions/{id}` · requires administrator.
+   */
+  decideAboutDataAfterRollback(id: string, body: ImageUpdateDecisionInput): Promise<ImageUpdateDecision>;
   /**
    * Read a Kubernetes cluster overview.
    * Kubernetes environments only: version, nodes with capacity and readiness, namespaces and pod phases (first 2000 pods; truncated is set beyond). snapshotAt is set when an asynchronous agent answered from its last check-in.
@@ -2853,6 +2861,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createWebhookToken: ["POST","/api/webhook-tokens",[],true],
   createWorkerGroup: ["POST","/api/worker-groups",[],true],
   createWorkspace: ["POST","/api/workspaces",[],true],
+  decideAboutDataAfterRollback: ["POST","/api/image-updates/decisions/{id}",["id"],true],
   declineWorkspaceInvitation: ["POST","/api/invitations/{invitation}/decline",["invitation"],false],
   deleteAction: ["DELETE","/api/actions/{id}",["id"],true],
   deleteAlerter: ["DELETE","/api/alerters/{id}",["id"],false],

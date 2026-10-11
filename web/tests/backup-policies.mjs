@@ -1623,6 +1623,34 @@ try {
 
   // Floating and untagged image references are flagged with their updates.
   const remote = "sha256:" + "ab".repeat(32);
+  let decided = null;
+  const decision = () => ({
+    id: "dec-1",
+    at: new Date().toISOString(),
+    environmentId: storage.id,
+    environment: "storage-01",
+    kind: "container",
+    target: "web",
+    name: "web",
+    jobId: "",
+    reason:
+      "web ran the new version with write access to 1 volume(s) or mount(s), so its data may have changed",
+    containers: [
+      {
+        name: "web",
+        image: "nginx:latest",
+        imageId: "sha256:" + "a".repeat(64),
+      },
+    ],
+    decision: decided?.decision ?? "",
+    note: decided?.note ?? "",
+    decidedAt: decided ? new Date().toISOString() : null,
+    decidedBy: decided ? "admin" : "",
+  });
+  await page.route(/\/api\/image-updates\/decisions\/dec-1$/, (route) => {
+    decided = route.request().postDataJSON();
+    return json(route, decision());
+  });
   await page.route(/\/api\/image-updates$/, (route) =>
     json(route, {
       settings: {
@@ -1632,6 +1660,7 @@ try {
         nextRun: new Date().toISOString(),
         lastRun: null,
         version: 1,
+        healthSeconds: 90,
       },
       images: [
         {
@@ -1669,7 +1698,20 @@ try {
       ],
       risky: 1,
       policies: [],
-      events: [],
+      events: [
+        {
+          at: new Date().toISOString(),
+          environment: "storage-01",
+          kind: "container",
+          target: "web",
+          image: "",
+          outcome: "rolled-back",
+          message:
+            "Not healthy after the update (web is unhealthy). Rolled back to the previous images",
+          jobId: "",
+        },
+      ],
+      decisions: [decision()],
     }),
   );
   await page
@@ -1689,6 +1731,31 @@ try {
   await expect(
     imageRows.getByRole("row", { name: /redis:7.2.4/ }),
   ).not.toContainText("Floating tag");
+
+  // Unhealthy updates are rolled back; a pending data decision holds back
+  // updates until an administrator keeps the data or restores it.
+  await expect(page.getByLabel("Health window (seconds)")).toHaveValue("90");
+  await expect(
+    page.getByRole("list", { name: "Update activity" }),
+  ).toContainText("rolled-back");
+  const decisions = page.getByRole("region", { name: "Data decisions" });
+  await expect(decisions).toContainText("pending");
+  await expect(decisions).toContainText("write access to 1 volume");
+  await expect(decisions).toContainText(
+    "Updates of web wait for this decision",
+  );
+  await decisions.getByLabel("Note for web").fill("from last night");
+  await decisions.getByRole("button", { name: "Restore from backup" }).click();
+  await expect(
+    page.getByText("Recorded. Restore the data from a snapshot"),
+  ).toBeVisible();
+  assert.deepEqual(decided, { decision: "restore", note: "from last night" });
+  await expect(decisions).toContainText(
+    "Restore chosen by admin: from last night",
+  );
+  await expect(
+    decisions.getByRole("button", { name: "Keep the data" }),
+  ).toHaveCount(0);
 
   // The workspace status counts backups needing attention, and opens Backups.
   await page.route(/\/api\/summary$/, async (route) => {
@@ -1727,7 +1794,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates, Proxmox discovery, floating image tags, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates, Proxmox discovery, floating image tags, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

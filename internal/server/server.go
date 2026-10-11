@@ -190,6 +190,21 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	updateModule.RemoteDigest = registryModule.RemoteDigest
 	updateModule.UpdateContainer = containerModule.PrepareUpdate
 	updateModule.UpdateStack = stackModule.PrepareUpdate
+	updateModule.States = func(ctx context.Context, id string, names []string) ([]updates.ContainerState, error) {
+		list, err := containerModule.States(ctx, id, names)
+		out := make([]updates.ContainerState, len(list))
+		for i, s := range list {
+			out[i] = updates.ContainerState(s)
+		}
+		return out, err
+	}
+	updateModule.TagImage = containerModule.TagImage
+	updateModule.Redeploy = func(ctx context.Context, id, kind, target string, services []string) (jobs.Prepared, error) {
+		if kind == "stack" {
+			return stackModule.PrepareRedeploy(ctx, target, services)
+		}
+		return containerModule.PrepareRedeploy(ctx, id, target, false)
+	}
 	updateModule.Services = func(ctx context.Context, id string) ([]string, error) {
 		all, err := stackModule.Services(ctx)
 		for _, s := range all {

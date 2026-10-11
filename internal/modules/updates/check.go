@@ -301,6 +301,10 @@ func (m *Module) applyPolicies(ctx context.Context, envID, envName string, updat
 		if done {
 			continue
 		}
+		if m.pending(ctx, envID, t.kind, t.id) {
+			fmt.Fprintf(out, "%s: held back %s: a data decision after a rollback is pending.\n", envName, t.name)
+			continue
+		}
 		var owner platform.User
 		if m.DB.QueryRow(ctx, `SELECT u.id::text,u.username,u.role FROM image_update_policies p JOIN users u ON u.id=p.owner_id WHERE p.id::text=$1 AND u.role='admin' AND u.status='active'`, t.policy).Scan(&owner.ID, &owner.Username, &owner.Role) != nil {
 			m.event(ctx, envID, t.kind, t.id, digest, digest, "skipped", "The administrator who turned on automatic updates is no longer an active administrator; turn them on again", "")
@@ -331,6 +335,9 @@ func (m *Module) applyPolicies(ctx context.Context, envID, envName string, updat
 			p, err = m.UpdateStack(ctx, t.id, t.services)
 		} else {
 			p, err = m.UpdateContainer(ctx, envID, t.id)
+		}
+		if err == nil {
+			p, err = guard(guarded{EnvironmentID: envID, Kind: t.kind, Target: t.id, Name: t.name, Services: t.services, Update: p})
 		}
 		var j jobs.Job
 		if err == nil {

@@ -514,7 +514,7 @@ impl Client {
 
     /// Read image update status.
     ///
-    /// Each image has pinning: digest, version, floating (a tag that moves: latest, a major or minor version, a channel or codename) or untagged, with the risk and the reference pinned to the registry digest; risky counts flagged images. Settings of the scheduled check (the notification address is never returned), the latest result for every image containers use, automatic update policies and the last 50 events. state is current, available, local or error; outdated lists containers still running the old digest.
+    /// Each image has pinning: digest, version, floating (a tag that moves: latest, a major or minor version, a channel or codename) or untagged, with the risk and the reference pinned to the registry digest; risky counts flagged images. Settings of the scheduled check (the notification address is never returned), the latest result for every image containers use, automatic update policies, the last 50 events and data decisions (pending, then the 20 latest made) left by rollbacks after the new version could write data. state is current, available, local or error; outdated lists containers still running the old digest.
     ///
     /// `GET /api/image-updates` · requires any role.
     pub async fn read_image_update_status(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -523,7 +523,7 @@ impl Client {
 
     /// Save image update settings.
     ///
-    /// Current version required. intervalMinutes 15–10080. notifyUrl (http or https) receives JSON with a text summary for newly found updates; it is encrypted and never listed. clearNotify removes it.
+    /// Current version required. intervalMinutes 15–10080. notifyUrl (http or https) receives JSON with a text summary for newly found updates; it is encrypted and never listed. clearNotify removes it. healthSeconds 0–1800 (kept when omitted) is how long updated containers must stay healthy.
     ///
     /// `PUT /api/image-updates/settings` · requires administrator.
     ///
@@ -564,7 +564,7 @@ impl Client {
 
     /// Update with fresh images now.
     ///
-    /// Pulls the images again and redeploys one container (with its current configuration) or stack (except excluded services). 409 when the backup gate blocks it, with why.
+    /// Pulls the images again and redeploys one container (with its current configuration) or stack (except excluded services), then watches the containers for the health window and rolls back to the previous images when they stop running or turn unhealthy. 409 when the backup gate blocks it, with why, or while a data decision for it is pending.
     ///
     /// `POST /api/image-updates/apply` · requires administrator.
     ///
@@ -572,6 +572,17 @@ impl Client {
     /// Returns the queued execution; see [`Client::wait_for_job`].
     pub async fn update_with_fresh_images_now<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/image-updates/apply", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Decide about data after a rollback.
+    ///
+    /// decision keep (the data as the new version left it) or restore (from the backup before the update, done as a reviewed restore); note optional. Updates of the container or stack resume. 409 once decided.
+    ///
+    /// `POST /api/image-updates/decisions/{id}` · requires administrator.
+    ///
+    /// Body schema: `ImageUpdateDecisionInput` in the OpenAPI contract.
+    pub async fn decide_about_data_after_rollback<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/image-updates/decisions/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Read a Kubernetes cluster overview.
