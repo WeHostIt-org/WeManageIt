@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"wemanageit/internal/maintenance"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
@@ -138,37 +139,7 @@ func bypassed(ctx context.Context) bool { return ctx.Value(gateBypass{}) != nil 
 // window reports whether now is in a maintenance window and when the next
 // one starts.
 func window(windows []Window, now time.Time) (bool, *time.Time) {
-	var next *time.Time
-	for _, w := range windows {
-		loc, err := time.LoadLocation(w.Timezone)
-		if err != nil {
-			continue
-		}
-		local := now.In(loc)
-		sh, _ := strconv.Atoi(w.Start[:2])
-		sm, _ := strconv.Atoi(w.Start[3:])
-		eh, _ := strconv.Atoi(w.End[:2])
-		em, _ := strconv.Atoi(w.End[3:])
-		for offset := -1; offset <= 7; offset++ {
-			d := time.Date(local.Year(), local.Month(), local.Day()+offset, 0, 0, 0, 0, loc)
-			if !slices.Contains(w.Days, int(d.Weekday())) {
-				continue
-			}
-			start := time.Date(d.Year(), d.Month(), d.Day(), sh, sm, 0, 0, loc)
-			end := time.Date(d.Year(), d.Month(), d.Day(), eh, em, 0, 0, loc)
-			if !end.After(start) {
-				end = end.AddDate(0, 0, 1)
-			}
-			if !now.Before(start) && now.Before(end) {
-				return true, &start
-			}
-			if start.After(now) && (next == nil || start.Before(*next)) {
-				s := start
-				next = &s
-			}
-		}
-	}
-	return false, next
+	return maintenance.Open(windows, now)
 }
 
 const runColumns = `r.id::text,r.plan_id::text,p.name,COALESCE(r.job_id::text,''),r.status,r.requested_by,r.override,r.scheduled_for,r.started_at,r.finished_at,r.procedures,r.steps,r.created_at

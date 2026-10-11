@@ -1469,6 +1469,105 @@ try {
       });
     },
   );
+  // Reviewed package updates: plans, windows and runs.
+  const pkgJob = "44444444-5555-4666-8777-888888888888";
+  const nextWindow = new Date(Date.now() + 3 * 3600000).toISOString();
+  const hostPlans = [];
+  let planBody, runBody;
+  await page.route(
+    /\/api\/environments\/[^/]+\/host\/update-plans$/,
+    (route) => {
+      if (route.request().method() === "POST") {
+        planBody = route.request().postDataJSON();
+        hostPlans.unshift({
+          id: "plan-1",
+          packages: [
+            {
+              name: "libssl3",
+              current: "3.0.13-0ubuntu3.1",
+              available: "3.0.13-0ubuntu3.4",
+              security: true,
+            },
+          ],
+          reboot: planBody.reboot,
+          procedureId: planBody.procedureId,
+          commands: [
+            "apt-get update",
+            "apt-get install -y --only-upgrade libssl3",
+            "systemctl --no-block reboot",
+          ],
+          digest: "d1",
+          createdBy: "admin",
+          createdAt: new Date().toISOString(),
+          stale: false,
+          runs: [],
+        });
+        return json(route, hostPlans[0]);
+      }
+      return json(route, hostPlans);
+    },
+  );
+  await page.route(/\/api\/host-updates\/settings$/, (route) =>
+    json(route, {
+      windows: [
+        {
+          name: "Nightly",
+          days: [1, 2, 3, 4, 5],
+          start: "02:00",
+          end: "04:00",
+          timezone: "UTC",
+        },
+      ],
+      requireWindow: true,
+      rebootMinutes: 15,
+      version: 2,
+      open: false,
+      nextWindow,
+    }),
+  );
+  await page.route(/\/api\/procedures$/, (route) =>
+    json(route, [{ id: "proc-1", name: "Verify web" }]),
+  );
+  await page.route(/\/api\/host-update-plans\/plan-1\/run$/, (route) => {
+    runBody = route.request().postDataJSON();
+    hostPlans[0].runs.unshift({
+      id: "run-1",
+      status: "succeeded",
+      jobId: pkgJob,
+      requestedBy: "admin",
+      override: runBody.override,
+      scheduledFor: null,
+      finishedAt: new Date().toISOString(),
+      message: "Upgraded and verified",
+      createdAt: new Date().toISOString(),
+      evidence: {
+        gate: "passed",
+        upgraded: ["libssl3"],
+        remaining: [],
+        rebootRequired: true,
+        rebooted: true,
+        bootBefore: new Date(Date.now() - 86400000).toISOString(),
+        bootAfter: new Date().toISOString(),
+        rebootRequiredAfter: false,
+        procedureState: "succeeded",
+        verified: true,
+      },
+    });
+    return json(route, { id: pkgJob, state: "queued" }, 202);
+  });
+  await page.route(new RegExp("/api/jobs/" + pkgJob + "$"), (route) =>
+    json(route, {
+      id: pkgJob,
+      kind: "host.packages",
+      resource: "host:x",
+      label: "Package updates · storage-01",
+      actor: "admin",
+      state: "succeeded",
+      createdAt: new Date().toISOString(),
+      output:
+        "Upgrading 1 package(s): libssl3.\nVerified: the packages are upgraded, the server restarted and the Procedure succeeded.\n",
+    }),
+  );
   const updatesPanel = page.getByRole("region", { name: "Package updates" });
   await expect(updatesPanel).toContainText("Not checked yet");
   await updatesPanel.getByRole("button", { name: "Check for updates" }).click();
@@ -1485,6 +1584,50 @@ try {
   await expect(updatesPanel.getByLabel("Update check evidence")).toContainText(
     "$ chroot / apt list --upgradable",
   );
+  const plansGroup = updatesPanel.getByRole("group", {
+    name: "Reviewed package updates",
+  });
+  await expect(plansGroup).toContainText("All 2 pending packages.");
+  await plansGroup.getByRole("checkbox", { name: "libssl3" }).check();
+  await plansGroup
+    .getByLabel("Restart", { exact: true })
+    .selectOption("always");
+  await plansGroup.getByLabel("Verify with a Procedure").selectOption("proc-1");
+  await plansGroup.getByRole("button", { name: "Review plan" }).click();
+  await expect(plansGroup.getByLabel("Plan commands")).toContainText(
+    "$ apt-get install -y --only-upgrade libssl3",
+  );
+  assert.deepEqual(planBody, {
+    packages: ["libssl3"],
+    reboot: "always",
+    procedureId: "proc-1",
+  });
+  await expect(
+    plansGroup.getByRole("button", { name: /Run in the next window/ }),
+  ).toBeVisible();
+  await plansGroup
+    .getByLabel("Reason to run outside the windows")
+    .fill("urgent OpenSSL fix");
+  await plansGroup.getByRole("button", { name: "Run now" }).click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "Verified: the packages are upgraded",
+  );
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  assert.deepEqual(runBody, {
+    digest: "d1",
+    when: "now",
+    override: "urgent OpenSSL fix",
+  });
+  const pkgRuns = plansGroup.getByRole("list", { name: "Package update runs" });
+  await expect(pkgRuns).toContainText("succeeded");
+  await expect(pkgRuns).toContainText("restarted");
+  await expect(pkgRuns).toContainText("Procedure succeeded · verified");
+  await expect(pkgRuns).toContainText(
+    "outside the windows: urgent OpenSSL fix",
+  );
+  await expect(
+    plansGroup.getByText(/Maintenance windows · next/),
+  ).toBeVisible();
 
   // Proxmox clusters: added with a scoped token, then discovered.
   const clusters = [];
@@ -1794,7 +1937,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates, Proxmox discovery, floating image tags, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, floating image tags, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

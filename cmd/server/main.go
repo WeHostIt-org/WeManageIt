@@ -115,6 +115,8 @@ func main() {
 	go func() { defer close(catalogDone); app.Policies.Run(workerCtx) }()
 	updatesDone := make(chan struct{})
 	go func() { defer close(updatesDone); app.Updates.Run(workerCtx, time.Minute) }()
+	hostsDone := make(chan struct{})
+	go func() { defer close(hostsDone); app.Hosts.Run(workerCtx, time.Minute) }()
 	vulnsDone := make(chan struct{})
 	go func() { defer close(vulnsDone); app.Vulns.Run(workerCtx) }()
 	app.Workspaces.Start(workerCtx)
@@ -145,6 +147,7 @@ func main() {
 	<-terminalsDone
 	<-updatesDone
 	<-vulnsDone
+	<-hostsDone
 	<-backupsDone
 	<-catalogDone
 	<-alertsDone

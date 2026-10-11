@@ -160,6 +160,11 @@ export type Health = { containers: number; cpus: number; memory: number; name: s
 export type HostDetails = { apiVersion: string; architecture: string; cgroupDriver: string; cgroupVersion: string; containers: number; cpus: number; defaultRuntime: string; driverStatus: (string[] | null)[] | null; engine: string; engineVersion: string; hostname: string; images: number; kernel: string; loggingDriver: string; management: { available: boolean; enabled: boolean; reason: string; }; memory: number; operatingSystem: string; osType: string; plugins: { authorization: string[] | null; log: string[] | null; managed: ({ enabled: boolean; name: string; types: string[] | null; })[] | null; network: string[] | null; volume: string[] | null; }; rootDir: string; runtimes: string[] | null; securityOptions: string[] | null; status: { bootTime: string; rebootPackages: string[] | null; rebootReasons: string[] | null; rebootRequired: boolean; runningKernel: string; uptimeSeconds: number; } | null; storageDriver: string; };
 export type HostFile = { content: string; modified: string; name: string; path: string; size: number; };
 export type HostListing = { entries: ({ mode: string; modified: string; name: string; size: number; target: string; type: "directory" | "file" | "symlink" | "other"; })[]; path: string; truncated: boolean; };
+export type HostPackagePlan = { checkedAt: string; commands: string[] | null; createdAt: string; createdBy: string; digest: string; environmentId: string; family: string; id: string; manager: string; packages: ({ available: string; current: string; name: string; repository: string; security: boolean; })[] | null; procedureId: string; reboot: string; runs: ({ createdAt: string; evidence: { bootAfter: string | null; bootBefore: string | null; gate: string; procedureJob: string; procedureState: string; rebootRequired: boolean; rebootRequiredAfter: boolean; rebooted: boolean; remaining: string[] | null; upgraded: string[] | null; verified: boolean; }; finishedAt: string | null; id: string; jobId: string; message: string; override: string; planId: string; requestedBy: string; scheduledFor: string | null; startedAt: string | null; status: string; })[] | null; stale: boolean; };
+export type HostPackagePlanInput = { packages?: string[] | null; procedureId?: string; reboot?: string; };
+export type HostPackageRunInput = { digest: string; override?: string; when?: string; };
+export type HostPackageSettings = { nextWindow: string | null; open: boolean; rebootMinutes: number; requireWindow: boolean; version: number; windows: ({ days: number[] | null; end: string; name: string; start: string; timezone: string; })[] | null; };
+export type HostPackageSettingsInput = { nextWindow?: string | null; open?: boolean; rebootMinutes: number; requireWindow?: boolean; version: number; windows?: ({ days?: number[] | null; end?: string; name?: string; start?: string; timezone?: string; })[] | null; };
 export type HostSettings = { enabled: boolean; };
 export type HostStatus = { bootTime: string; rebootPackages: string[] | null; rebootReasons: string[] | null; rebootRequired: boolean; runningKernel: string; uptimeSeconds: number; };
 export type HostUpdateCheck = { checkedAt: string; command: string; distribution: string; error: string; evidence: string; family: string; manager: string; metadataAt: string | null; rebootReasons: string[] | null; rebootRequired: boolean; security: number; updates: ({ available: string; current: string; name: string; repository: string; security: boolean; })[] | null; };
@@ -776,6 +781,42 @@ export interface Operations {
    * `GET /api/environments/{id}/host/updates` · requires administrator.
    */
   readLastPackageUpdateCheck(id: string, query?: Query): Promise<HostUpdateCheck>;
+  /**
+   * List package update plans.
+   * The server's 10 latest reviewed plans, newest first, with their runs and evidence. stale marks plans a newer check replaced.
+   * `GET /api/environments/{id}/host/update-plans` · requires administrator.
+   */
+  listPackageUpdatePlans(id: string, query?: Query): Promise<HostPackagePlan[]>;
+  /**
+   * Review a package update plan.
+   * From the latest check: packages it lists as pending (empty: all), reboot never, if-required (default) or always, and an optional Procedure that verifies the server afterwards. Returns the exact commands and the digest a run needs. 409 without a successful check.
+   * `POST /api/environments/{id}/host/update-plans` · requires administrator.
+   */
+  reviewPackageUpdatePlan(id: string, body: HostPackagePlanInput): Promise<HostPackagePlan>;
+  /**
+   * Run a package update plan.
+   * digest of the reviewed plan required. when now (202 Job; 409 outside required maintenance windows unless override gives a reason) or window (200 with the scheduled run, started when the next window opens). 409 when the plan is stale or another run of the server is scheduled or running. The run passes the backup gate, upgrades through the agent (-os-updates), restarts when the plan says and waits for a new boot time, checks again and runs the Procedure; it succeeds only when the packages are no longer pending and the Procedure succeeded.
+   * `POST /api/host-update-plans/{id}/run` · requires administrator.
+   */
+  runPackageUpdatePlan(id: string, body: HostPackageRunInput): Promise<Job>;
+  /**
+   * Cancel a scheduled package update.
+   * 409 unless scheduled.
+   * `POST /api/host-update-runs/{id}/cancel` · requires administrator.
+   */
+  cancelScheduledPackageUpdate(id: string): Promise<OK>;
+  /**
+   * Read package update settings.
+   * Maintenance windows, whether runs require them, minutes allowed for a restart, and whether a window is open (nextWindow is when the next starts).
+   * `GET /api/host-updates/settings` · requires administrator.
+   */
+  readPackageUpdateSettings(query?: Query): Promise<HostPackageSettings>;
+  /**
+   * Save package update settings.
+   * Current version required. windows as in remediation policies (at most 32); requireWindow needs one; rebootMinutes 2–120.
+   * `PUT /api/host-updates/settings` · requires administrator.
+   */
+  savePackageUpdateSettings(body: HostPackageSettingsInput): Promise<HostPackageSettings>;
   /**
    * Read host uptime and restart needs.
    * Uptime, boot time, running kernel and whether a restart is needed (the distribution's flag with the packages that asked, or a kernel installed after the running one). Needs host management on and the agent's -host-root.
@@ -2819,6 +2860,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   browseHostDirectory: ["GET","/api/environments/{id}/host/files",["id"],false],
   cancelExecution: ["POST","/api/jobs/{id}/cancel",["id"],false],
   cancelFlowRun: ["POST","/api/flow-runs/{job}/cancel",["job"],false],
+  cancelScheduledPackageUpdate: ["POST","/api/host-update-runs/{id}/cancel",["id"],false],
   cancelScheduledRemediationRun: ["DELETE","/api/vulnerabilities/runs/{id}",["id"],false],
   cancelWorkflowRun: ["POST","/api/workflow-runs/{id}/cancel",["id"],false],
   changeMemberSRole: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
@@ -2971,6 +3013,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listLocalImages: ["GET","/api/environments/{id}/images",["id"],false],
   listManagedServers: ["GET","/api/agents",[],false],
   listOnboardingKeyMetadata: ["GET","/api/agent-keys",[],false],
+  listPackageUpdatePlans: ["GET","/api/environments/{id}/host/update-plans",["id"],false],
   listPhysicalDisks: ["GET","/api/environments/{id}/host/disks",["id"],false],
   listProcedureTargets: ["GET","/api/procedures/targets",[],false],
   listProcedures: ["GET","/api/procedures",[],false],
@@ -3076,6 +3119,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readLastPackageUpdateCheck: ["GET","/api/environments/{id}/host/updates",["id"],false],
   readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
   readOpenFlowDocument: ["POST","/api/flows/openflow",[],true],
+  readPackageUpdateSettings: ["GET","/api/host-updates/settings",[],false],
   readProcedureChildExecutions: ["GET","/api/procedures/runs/{id}/children",["id"],false],
   readPromotion: ["GET","/api/promotions/{id}",["id"],false],
   readProxmoxClusterSInventory: ["GET","/api/proxmox/{id}/inventory",["id"],false],
@@ -3125,6 +3169,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   restoreDeletedItem: ["POST","/api/workspaces/{id}/trash/{entry}/restore",["id","entry"],false],
   restoreFromBackupRepository: ["POST","/api/backup-repositories/{id}/restore",["id"],true],
   reviewAIDraft: ["PUT","/api/vulnerabilities/drafts/{id}/review",["id"],true],
+  reviewPackageUpdatePlan: ["POST","/api/environments/{id}/host/update-plans",["id"],true],
   reviewPromotion: ["POST","/api/promotions/{id}/review",["id"],true],
   reviewRemediationPlan: ["PUT","/api/vulnerabilities/plans/{id}/review",["id"],true],
   revokeException: ["DELETE","/api/vulnerabilities/exceptions/{id}",["id"],false],
@@ -3146,6 +3191,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runFlow: ["POST","/api/flows/{id}/run",["id"],true],
   runFlowAndWaitForItsResult: ["POST","/api/flows/{id}/call",["id"],true],
   runGitOpsAutomationNow: ["POST","/api/gitops/automations/{kind}/{id}/run",["kind","id"],false],
+  runPackageUpdatePlan: ["POST","/api/host-update-plans/{id}/run",["id"],true],
   runRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/runs",["id"],true],
   runReviewedBackupRestore: ["POST","/api/backup-restores/{id}/run",["id"],true],
   saveAppSettings: ["PUT","/api/apps/settings",[],true],
@@ -3155,6 +3201,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveGitOpsAutomation: ["PUT","/api/gitops/automations/{kind}/{id}",["kind","id"],true],
   saveImageUpdateSettings: ["PUT","/api/image-updates/settings",[],true],
   saveMonitoringSettings: ["PUT","/api/monitoring/settings",[],true],
+  savePackageUpdateSettings: ["PUT","/api/host-updates/settings",[],true],
   saveServerAlertThresholds: ["PUT","/api/monitoring/{id}/thresholds",["id"],true],
   saveServiceLogSettings: ["PUT","/api/service-logs/settings",[],true],
   saveSharedConfigurationValue: ["PUT","/api/shared-values/{name}",["name"],true],

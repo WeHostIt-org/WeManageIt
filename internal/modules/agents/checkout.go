@@ -173,3 +173,18 @@ func (m *Module) OSUpdate(ctx context.Context, id, family string, packages []str
 	_, err = io.Copy(out, response.Body)
 	return err
 }
+
+// Reboot restarts a server through its agent (-host-root and -os-updates)
+// and returns once the restart is queued.
+func (m *Module) Reboot(ctx context.Context, id string, out io.Writer) error {
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: "os-reboot"})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return errors.New("This server's agent predates restarts; upgrade it and start it with -os-updates")
+		}
+		return err
+	}
+	defer response.Body.Close()
+	_, err = io.Copy(out, response.Body)
+	return err
+}

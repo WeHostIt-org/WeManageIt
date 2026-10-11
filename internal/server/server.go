@@ -76,6 +76,7 @@ type App struct {
 	Moves      *moves.Module
 	Policies   *backuppolicies.Module
 	Vulns      *vulnerabilities.Module
+	Hosts      *hosts.Module
 	Workspaces *workspaces.Module
 	Flows      *flows.Module
 	// ServiceLogs keeps Core's and workers' logs; Workers supervises
@@ -137,6 +138,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	hostModule.OSCheck = agentModule.OSCheck
+	hostModule.Jobs = queue
+	hostModule.OSUpdate = agentModule.OSUpdate
+	hostModule.Reboot = agentModule.Reboot
 	hostModule.Register(private)
 	monitorModule, err := monitoring.New(migrationCtx, db, env)
 	if err != nil {
@@ -368,6 +372,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return res.Passed, res.Blocked, res.Message, err
 	}
 	vulnModule.BackupGate = updateModule.BackupGate
+	hostModule.BackupGate = updateModule.BackupGate
 	policyModule.Inventory = func(ctx context.Context, id string) ([]map[string]any, []map[string]any, error) {
 		list, err := containerModule.List(ctx, id)
 		if err != nil {
@@ -410,6 +415,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		p, _, err := procedureModule.PrepareSchedule(ctx, id)
 		return p, err
 	}
+	hostModule.Procedure = vulnModule.Procedure
 	vulnModule.Notify = func(ctx context.Context, key, title, message string) error {
 		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.VulnerabilityReport, Level: "info", Title: title, Message: message})
 	}
@@ -658,7 +664,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

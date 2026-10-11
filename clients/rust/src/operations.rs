@@ -721,6 +721,67 @@ impl Client {
         self.call("GET", &crate::path("/api/environments/{id}/host/updates", &[("id", id)]), query, None).await
     }
 
+    /// List package update plans.
+    ///
+    /// The server's 10 latest reviewed plans, newest first, with their runs and evidence. stale marks plans a newer check replaced.
+    ///
+    /// `GET /api/environments/{id}/host/update-plans` · requires administrator.
+    pub async fn list_package_update_plans(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/host/update-plans", &[("id", id)]), query, None).await
+    }
+
+    /// Review a package update plan.
+    ///
+    /// From the latest check: packages it lists as pending (empty: all), reboot never, if-required (default) or always, and an optional Procedure that verifies the server afterwards. Returns the exact commands and the digest a run needs. 409 without a successful check.
+    ///
+    /// `POST /api/environments/{id}/host/update-plans` · requires administrator.
+    ///
+    /// Body schema: `HostPackagePlanInput` in the OpenAPI contract.
+    pub async fn review_package_update_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/host/update-plans", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Run a package update plan.
+    ///
+    /// digest of the reviewed plan required. when now (202 Job; 409 outside required maintenance windows unless override gives a reason) or window (200 with the scheduled run, started when the next window opens). 409 when the plan is stale or another run of the server is scheduled or running. The run passes the backup gate, upgrades through the agent (-os-updates), restarts when the plan says and waits for a new boot time, checks again and runs the Procedure; it succeeds only when the packages are no longer pending and the Procedure succeeded.
+    ///
+    /// `POST /api/host-update-plans/{id}/run` · requires administrator.
+    ///
+    /// Body schema: `HostPackageRunInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_package_update_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/host-update-plans/{id}/run", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Cancel a scheduled package update.
+    ///
+    /// 409 unless scheduled.
+    ///
+    /// `POST /api/host-update-runs/{id}/cancel` · requires administrator.
+    pub async fn cancel_scheduled_package_update(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/host-update-runs/{id}/cancel", &[("id", id)]), &[], None).await
+    }
+
+    /// Read package update settings.
+    ///
+    /// Maintenance windows, whether runs require them, minutes allowed for a restart, and whether a window is open (nextWindow is when the next starts).
+    ///
+    /// `GET /api/host-updates/settings` · requires administrator.
+    pub async fn read_package_update_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/host-updates/settings", query, None).await
+    }
+
+    /// Save package update settings.
+    ///
+    /// Current version required. windows as in remediation policies (at most 32); requireWindow needs one; rebootMinutes 2–120.
+    ///
+    /// `PUT /api/host-updates/settings` · requires administrator.
+    ///
+    /// Body schema: `HostPackageSettingsInput` in the OpenAPI contract.
+    pub async fn save_package_update_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/host-updates/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read host uptime and restart needs.
     ///
     /// Uptime, boot time, running kernel and whether a restart is needed (the distribution's flag with the packages that asked, or a kernel installed after the running one). Needs host management on and the agent's -host-root.

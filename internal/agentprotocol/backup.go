@@ -1,6 +1,9 @@
 package agentprotocol
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // Backup is the body of a "backup" task, which runs restic on the server.
 // Actions:
@@ -367,6 +370,22 @@ type BackupResult struct {
 type OSUpdate struct {
 	Family   string
 	Packages []string
+}
+
+// UpgradeCommands are the package manager commands that upgrade packages,
+// without a shell.
+func UpgradeCommands(family string, packages []string) ([][]string, error) {
+	switch family {
+	case "debian", "ubuntu":
+		return [][]string{{"apt-get", "update"}, append([]string{"apt-get", "install", "-y", "--only-upgrade"}, packages...)}, nil
+	case "alpine", "wolfi", "chainguard":
+		return [][]string{{"apk", "update"}, append([]string{"apk", "add", "--upgrade"}, packages...)}, nil
+	case "redhat", "rocky", "alma", "centos", "fedora", "oracle", "amazon", "azurelinux", "cbl-mariner":
+		return [][]string{append([]string{"dnf", "-y", "upgrade"}, packages...)}, nil
+	case "opensuse", "opensuse-leap", "opensuse-tumbleweed", "sles", "slem":
+		return [][]string{append([]string{"zypper", "--non-interactive", "update"}, packages...)}, nil
+	}
+	return nil, fmt.Errorf("Upgrading packages on %s is not supported", family)
 }
 
 // OSUpdateCheck answers an "os-check" task: the host's pending package

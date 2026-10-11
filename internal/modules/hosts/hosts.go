@@ -18,6 +18,7 @@ import (
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 )
 
@@ -26,6 +27,17 @@ type Module struct {
 	Environments *environments.Module
 	// OSCheck lists a server's pending package updates through its agent.
 	OSCheck func(ctx context.Context, agent string) (agentprotocol.OSUpdateCheck, error)
+	// Reviewed package updates: Jobs runs them, OSUpdate and Reboot act
+	// through the agent, BackupGate judges the server's backups first and
+	// Procedure prepares the Procedure that verifies the server afterwards.
+	Jobs       *jobs.Module
+	OSUpdate   func(ctx context.Context, agent, family string, packages []string, out io.Writer) error
+	Reboot     func(ctx context.Context, agent string, out io.Writer) error
+	BackupGate func(ctx context.Context, environmentID, kind, target string) (passed, blocked bool, message string, err error)
+	Procedure  func(ctx context.Context, id string) (jobs.Prepared, error)
+	// Now and RebootPoll are replaced in tests.
+	Now        func() time.Time
+	RebootPoll time.Duration
 }
 
 type ManagedPlugin struct {
@@ -96,7 +108,7 @@ func New(ctx context.Context, db *pgxpool.Pool, e *environments.Module) (*Module
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.hosts.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema); err != nil {
+	if _, err = tx.Exec(ctx, schema+packageSchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -113,6 +125,15 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/environments/{id}/host/status", m.status)
 	mux.HandleFunc("GET /api/environments/{id}/host/updates", m.updates)
 	mux.HandleFunc("POST /api/environments/{id}/host/updates/check", m.checkUpdates)
+	mux.HandleFunc("GET /api/environments/{id}/host/update-plans", m.plans)
+	mux.HandleFunc("POST /api/environments/{id}/host/update-plans", m.createPlan)
+	mux.HandleFunc("POST /api/host-update-plans/{id}/run", m.runPlan)
+	mux.HandleFunc("POST /api/host-update-runs/{id}/cancel", m.cancelRun)
+	mux.HandleFunc("GET /api/host-updates/settings", m.getPackageSettings)
+	mux.HandleFunc("PUT /api/host-updates/settings", m.savePackageSettings)
+	if m.Jobs != nil {
+		m.Jobs.Handle("host.packages", m.runPackages)
+	}
 	mux.HandleFunc("GET /api/environments/{id}/host/files", m.files)
 	mux.HandleFunc("GET /api/environments/{id}/host/files/content", m.content)
 }

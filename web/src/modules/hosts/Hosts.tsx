@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PackagePlans } from "./PackagePlans";
 import {
   ArrowUp,
   Download,
@@ -778,6 +779,20 @@ function PackageUpdates({ environment }: { environment: string }) {
                 </tbody>
               </table>
             </div>
+          )}
+          {!check.error && (
+            <PackagePlans
+              environment={environment}
+              pending={check.updates}
+              checkedAt={check.checkedAt}
+              onChange={() =>
+                void api<UpdateCheck>(
+                  `/environments/${environment}/host/updates`,
+                )
+                  .then(setCheck)
+                  .catch(() => {})
+              }
+            />
           )}
           <details>
             <summary>Evidence</summary>

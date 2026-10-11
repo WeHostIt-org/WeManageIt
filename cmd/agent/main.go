@@ -38,7 +38,7 @@ func main() {
 		return err
 	})
 	flag.StringVar(&config.Rclone, "rclone", "", "rclone executable for rclone and SFTP repositories (default: rclone on PATH)")
-	flag.BoolVar(&config.OSUpdates, "os-updates", false, "Allow upgrading the host's packages from reviewed remediation plans (needs -host-root; runs apt, apk, dnf or zypper, through chroot when the host root is not /)")
+	flag.BoolVar(&config.OSUpdates, "os-updates", false, "Allow upgrading the host's packages from reviewed remediation plans and package updates, and restarting the host after them (needs -host-root; runs apt, apk, dnf or zypper, through chroot when the host root is not /)")
 	showVersion := flag.Bool("version", false, "Print the version and exit")
 	flag.Parse()
 	if *showVersion {
