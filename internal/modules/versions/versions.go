@@ -79,7 +79,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.versions.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema); err != nil {
+	if _, err = tx.Exec(ctx, schema+telemetrySchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Current: version.Version}, tx.Commit(ctx)
@@ -96,6 +96,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/versions", m.overview)
 	mux.HandleFunc("PUT /api/versions/settings", m.save)
 	mux.HandleFunc("POST /api/versions/check", m.checkNow)
+	mux.HandleFunc("GET /api/telemetry", m.getTelemetry)
+	mux.HandleFunc("PUT /api/telemetry", m.saveTelemetry)
+	mux.HandleFunc("GET /api/telemetry/preview", m.previewTelemetry)
+	mux.HandleFunc("POST /api/telemetry/send", m.sendNow)
 }
 
 // parse reads X.Y.Z (with an optional v and pre-release); ok is false for
@@ -294,7 +298,8 @@ func (m *Module) fetch(ctx context.Context, feed string) (Release, error) {
 	return r, nil
 }
 
-// Run checks the feed daily when automatic checks are on.
+// Run checks the feed daily when automatic checks are on, and sends
+// telemetry weekly when it is on.
 func (m *Module) Run(ctx context.Context) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
@@ -304,6 +309,8 @@ func (m *Module) Run(ctx context.Context) {
 		if m.DB.QueryRow(ctx, `SELECT auto_check,checked_at FROM version_settings`).Scan(&auto, &checked) == nil && auto && (checked == nil || m.now().Sub(*checked) > 24*time.Hour) {
 			_ = m.Check(ctx)
 		}
+		// Weekly, when an administrator turned telemetry on.
+		_ = m.SendTelemetry(ctx, false)
 		select {
 		case <-ctx.Done():
 			return

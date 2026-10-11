@@ -1,8 +1,30 @@
-# Upgrades
+# Upgrades and telemetry
 
 **Settings → Versions** shows the version Core runs, the newest release, and the version and platform each agent reported (older than Core, current, or newer). Agents report their version with every request to Core.
 
 The newest release comes from a **release feed**: an https latest-release API in GitLab's or GitHub's format, the project's by default. **Check now** asks it once; **Check for a new release daily** asks it once a day (off by default). The request is a plain `GET` with nothing about the installation: no version, address or identifier is sent.
+
+## Anonymous telemetry
+
+**Settings → Anonymous telemetry** is **off** unless an administrator turns it on. When on, Core sends one report a week to the collector (an https address; the project's by default, or your own) as JSON, at most 4 KB. **Show what is sent** displays the exact report first, and **Send now** sends one. The whole report:
+
+```json
+{
+  "schema": 1,
+  "installation": "a random UUID, made when telemetry is turned on",
+  "version": "1.4.0",
+  "os": "linux",
+  "arch": "amd64",
+  "database": "postgresql 18",
+  "counts": {"environments": "6-20", "agents": "2-5", "stacks": "21-100", "users": "2-5",
+             "backupPolicies": "6-20", "repositories": "2-5", "procedures": "6-20"},
+  "agentPlatforms": {"linux/amd64": "2-5", "linux/arm64": "1"},
+  "features": {"backups": true, "kubernetes": false, "proxmox": true, "singleSignOn": false,
+               "vulnerabilityScans": true, "alerters": true}
+}
+```
+
+Counts are ranges (0, 1, 2–5, 6–20, 21–100, 100+), never exact numbers. The report never includes names (of servers, stacks, policies, repositories or people), addresses, host names, credentials or secrets, backup contents or snapshots, vulnerability findings or package inventories, logs, or anything from the managed servers. Turning telemetry off stops it and forgets the installation ID; turning it on again makes a new one, so reports before and after cannot be linked. Turning it on and off is recorded in Activity. `TestTelemetry` checks that nothing is sent while it is off and that a report from an installation with named servers, policies and repository secrets contains none of them.
 
 ## Compatibility
 

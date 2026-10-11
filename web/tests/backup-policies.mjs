@@ -2625,6 +2625,20 @@ try {
   await expect(versionsPanel.getByLabel("Core version")).toContainText(
     "1.5.0 available",
   );
+  // Telemetry is off until turned on, and shows exactly what it sends.
+  const telemetryPanel = page.getByRole("region", { name: "Telemetry" });
+  await expect(
+    telemetryPanel.getByLabel("Send anonymous telemetry weekly"),
+  ).not.toBeChecked();
+  await telemetryPanel
+    .getByRole("button", { name: "Show what is sent" })
+    .click();
+  const telemetryReport = telemetryPanel.getByLabel("Telemetry report");
+  await expect(telemetryReport).toContainText(
+    '"installation": "(a random ID, made when telemetry is turned on)"',
+  );
+  await expect(telemetryReport).toContainText('"counts"');
+  await expect(telemetryReport).not.toContainText("backup-admin");
   const mailPanel = page.getByRole("region", { name: "Mail server" });
   await mailPanel.getByLabel("SMTP host").fill("127.0.0.1");
   await mailPanel.getByLabel("Port").fill("2525");
@@ -2732,7 +2746,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, health check pings, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, backup alert details, the notification inbox and alert deliveries, password reset forms and mail settings, run retention by severity, versions and update availability, the installable app and its service worker, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, health check pings, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, backup alert details, the notification inbox and alert deliveries, password reset forms and mail settings, run retention by severity, versions and update availability, telemetry off by default with its preview, the installable app and its service worker, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

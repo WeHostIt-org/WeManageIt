@@ -328,6 +328,9 @@ export type Summary = { alerts: { critical: number; open: number; }; automation:
 export type SyncResult = { changed: boolean; changes: ({ after: { folder: string; kind: string; name: string; spec: Record<string, unknown> | null; } | null; before: { folder: string; kind: string; name: string; spec: Record<string, unknown> | null; } | null; diff: string; error: string; kind: string; name: string; notes: string[] | null; op: string; })[] | null; commit: string; };
 export type TOTPEnrollment = { challenge: string; secret: string; uri: string; };
 export type TOTPFinish = { challenge: string; code: string; };
+export type Telemetry = { collector: string; enabled: boolean; error: string; lastReport: { agentPlatforms: Record<string, string> | null; arch: string; counts: Record<string, string> | null; database: string; features: Record<string, boolean> | null; installation: string; os: string; schema: number; version: string; } | null; sentAt: string | null; version: number; };
+export type TelemetryInput = { collector: string; enabled?: boolean; version: number; };
+export type TelemetryReport = { agentPlatforms: Record<string, string> | null; arch: string; counts: Record<string, string> | null; database: string; features: Record<string, boolean> | null; installation: string; os: string; schema: number; version: string; };
 export type TerminalCommand = { command: string; timeoutSeconds?: number; };
 export type TerminalInput = { cols?: number; container?: string; environmentId: string; name?: string; rows?: number; shell?: string; target: "server" | "container"; };
 export type TerminalResult = { exitCode: number | null; output: string; timedOut: boolean; };
@@ -2098,6 +2101,30 @@ export interface Operations {
    */
   cancelExecution(id: string): Promise<Job>;
   /**
+   * Read telemetry settings.
+   * Whether anonymous telemetry is on (off by default), the collector, when it last sent and the last report.
+   * `GET /api/telemetry` · requires administrator.
+   */
+  readTelemetrySettings(query?: Query): Promise<Telemetry>;
+  /**
+   * Turn telemetry on or off.
+   * collector must be https. Turning it on makes a random installation ID; turning it off forgets it. Current version required.
+   * `PUT /api/telemetry` · requires administrator.
+   */
+  turnTelemetryOnOrOff(body: TelemetryInput): Promise<Telemetry>;
+  /**
+   * Preview the telemetry report.
+   * Exactly what would be sent: the installation ID, version, OS, architecture, database major version, bucketed counts, agent platforms and features in use.
+   * `GET /api/telemetry/preview` · requires administrator.
+   */
+  previewTelemetryReport(query?: Query): Promise<TelemetryReport>;
+  /**
+   * Send a telemetry report now.
+   * Does nothing while telemetry is off; 502 with why when the collector refuses it.
+   * `POST /api/telemetry/send` · requires administrator.
+   */
+  sendTelemetryReportNow(): Promise<Telemetry>;
+  /**
    * Read versions.
    * Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown).
    * `GET /api/versions` · requires administrator.
@@ -3349,6 +3376,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewGitPull: ["GET","/api/workspaces/{id}/git/plan",["id"],false],
   previewPromotion: ["POST","/api/promotions/preview",[],true],
   previewScheduleOccurrences: ["POST","/api/schedules/preview",[],true],
+  previewTelemetryReport: ["GET","/api/telemetry/preview",[],false],
   pruneRunHistoryNow: ["POST","/api/jobs/prune",[],false],
   putItemInFolder: ["PUT","/api/workspaces/{id}/items/{kind}/{item}/folder",["id","kind","item"],true],
   queueCheckoutOperation: ["POST","/api/checkouts/{id}/{action}",["id","action"],true],
@@ -3427,6 +3455,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readServiceLogSettings: ["GET","/api/service-logs/settings",[],false],
   readServiceLogs: ["GET","/api/service-logs",[],false],
   readStackServicesAndHealth: ["GET","/api/stacks/{id}/services",["id"],false],
+  readTelemetrySettings: ["GET","/api/telemetry",[],false],
   readTerminal: ["GET","/api/terminals/{id}",["id"],false],
   readTerminalSettings: ["GET","/api/terminals/settings",[],false],
   readVersions: ["GET","/api/versions",[],false],
@@ -3523,6 +3552,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   searchWorkspace: ["GET","/api/search",[],false],
   searchWorkspaceContent: ["GET","/api/workspaces/search",[],false],
   sendReportToAlerters: ["POST","/api/vulnerabilities/reports/{kind}/send",["kind"],false],
+  sendTelemetryReportNow: ["POST","/api/telemetry/send",[],false],
   sendTestMessage: ["POST","/api/authentication/mail/test",[],true],
   sendTestNotification: ["POST","/api/alerters/{id}/test",["id"],false],
   sendTestPing: ["POST","/api/backup-policies/{id}/healthcheck/test",["id"],false],
@@ -3541,6 +3571,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testRestoringBackupSnapshot: ["POST","/api/backup-snapshots/{id}/restore-test",["id"],true],
   turnOffAutomaticImageUpdates: ["DELETE","/api/image-updates/policies/{id}",["id"],false],
   turnOnAutomaticImageUpdates: ["PUT","/api/image-updates/policies",[],true],
+  turnTelemetryOnOrOff: ["PUT","/api/telemetry",[],true],
   updateAction: ["PUT","/api/actions/{id}",["id"],true],
   updateAlerter: ["PUT","/api/alerters/{id}",["id"],true],
   updateApp: ["PUT","/api/apps/{id}",["id"],true],

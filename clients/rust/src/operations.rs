@@ -2850,6 +2850,44 @@ impl Client {
         self.call("POST", &crate::path("/api/jobs/{id}/cancel", &[("id", id)]), &[], None).await
     }
 
+    /// Read telemetry settings.
+    ///
+    /// Whether anonymous telemetry is on (off by default), the collector, when it last sent and the last report.
+    ///
+    /// `GET /api/telemetry` · requires administrator.
+    pub async fn read_telemetry_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/telemetry", query, None).await
+    }
+
+    /// Turn telemetry on or off.
+    ///
+    /// collector must be https. Turning it on makes a random installation ID; turning it off forgets it. Current version required.
+    ///
+    /// `PUT /api/telemetry` · requires administrator.
+    ///
+    /// Body schema: `TelemetryInput` in the OpenAPI contract.
+    pub async fn turn_telemetry_on_or_off<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/telemetry", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Preview the telemetry report.
+    ///
+    /// Exactly what would be sent: the installation ID, version, OS, architecture, database major version, bucketed counts, agent platforms and features in use.
+    ///
+    /// `GET /api/telemetry/preview` · requires administrator.
+    pub async fn preview_telemetry_report(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/telemetry/preview", query, None).await
+    }
+
+    /// Send a telemetry report now.
+    ///
+    /// Does nothing while telemetry is off; 502 with why when the collector refuses it.
+    ///
+    /// `POST /api/telemetry/send` · requires administrator.
+    pub async fn send_telemetry_report_now(&self) -> Result<Value> {
+        self.call("POST", "/api/telemetry/send", &[], None).await
+    }
+
     /// Read versions.
     ///
     /// Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown).

@@ -11,6 +11,7 @@ import {
 import { SectionTitle, Field, ErrorBox, Badge } from "../../components/ui";
 import { MailServer } from "./MailServer";
 import { Versions } from "./Versions";
+import { Telemetry } from "./Telemetry";
 export default function Settings({
   settings,
   onSaved,
@@ -293,6 +294,7 @@ export default function Settings({
         )}
         {admin && <MailServer />}
         {admin && <Versions />}
+        {admin && <Telemetry />}
         <section className="panel">
           <h3>
             <KeyRound size={20} />

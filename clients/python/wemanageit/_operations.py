@@ -2718,6 +2718,43 @@ class Operations:
         """
         return self.call("POST", self._path("/api/jobs/{id}/cancel", {"id": id}), None, None)
 
+    def read_telemetry_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read telemetry settings.
+
+        Whether anonymous telemetry is on (off by default), the collector, when it last sent and the last report.
+
+        ``GET /api/telemetry`` · requires administrator.
+        """
+        return self.call("GET", "/api/telemetry", query, None)
+
+    def turn_telemetry_on_or_off(self, body: Any) -> Any:
+        """Turn telemetry on or off.
+
+        collector must be https. Turning it on makes a random installation ID; turning it off forgets it. Current version required.
+
+        ``PUT /api/telemetry`` · requires administrator.
+        Body schema: ``TelemetryInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/telemetry", None, body)
+
+    def preview_telemetry_report(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Preview the telemetry report.
+
+        Exactly what would be sent: the installation ID, version, OS, architecture, database major version, bucketed counts, agent platforms and features in use.
+
+        ``GET /api/telemetry/preview`` · requires administrator.
+        """
+        return self.call("GET", "/api/telemetry/preview", query, None)
+
+    def send_telemetry_report_now(self) -> Any:
+        """Send a telemetry report now.
+
+        Does nothing while telemetry is off; 502 with why when the collector refuses it.
+
+        ``POST /api/telemetry/send`` · requires administrator.
+        """
+        return self.call("POST", "/api/telemetry/send", None, None)
+
     def read_versions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read versions.
 
