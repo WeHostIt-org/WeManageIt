@@ -9,6 +9,7 @@ import {
 } from "../../components/ui";
 import { passkey } from "./passkeys";
 import Providers from "./Providers";
+import { SessionList, browser, type Session } from "./Identity";
 import { AccountEmail } from "./AccountEmail";
 import { QRCode } from "./QRCode";
 type Info = {
@@ -30,6 +31,7 @@ type APIKey = {
 export default function Security({ user }: { user: User }) {
   const [info, setInfo] = useState<Info | null>(null),
     [keys, setKeys] = useState<APIKey[]>([]),
+    [sessions, setSessions] = useState<Session[]>([]),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
@@ -49,12 +51,14 @@ export default function Security({ user }: { user: User }) {
     );
   async function load() {
     try {
-      const [i, k] = await Promise.all([
+      const [i, k, s] = await Promise.all([
         api<Info>("/me/security"),
         api<APIKey[]>("/me/api-keys"),
+        api<Session[]>("/me/sessions").catch(() => []),
       ]);
       setInfo(i);
       setKeys(k);
+      setSessions(s);
     } catch (e) {
       setError(message(e));
     }
@@ -371,6 +375,25 @@ export default function Security({ user }: { user: User }) {
               </Field>
               <button disabled={busy}>Create API key</button>
             </form>
+          </section>
+          <section
+            className="panel security-sessions"
+            aria-labelledby="sessions-title"
+          >
+            <h3 id="sessions-title">Signed-in sessions</h3>
+            <p>
+              Browsers signed in to your account. Sign out any you do not
+              recognise, then change your password.
+            </p>
+            <SessionList
+              sessions={sessions}
+              onRevoke={(s) =>
+                setConfirm({
+                  title: "Sign out " + browser(s.userAgent) + "?",
+                  path: "/me/sessions/" + s.id,
+                })
+              }
+            />
           </section>
         </div>
       )}

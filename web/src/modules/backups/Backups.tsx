@@ -1,20 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { DatabaseBackup, Download, Trash2 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
-import {
-  Badge,
-  Empty,
-  ErrorBox,
-  Field,
-  Modal,
-  SectionTitle,
-} from "../../components/ui";
+import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
 import Policies from "./Policies";
 import Repositories from "./Repositories";
 import Snapshots from "./Snapshots";
 import Overview from "./Overview";
 import Coverage from "./Coverage";
+import { ResourceHeader, Tabs } from "../../components/workspace";
 import { size } from "./format";
 
 type Snapshot = {
@@ -63,57 +57,58 @@ const tabs: [Tab, string][] = [
 // and the snapshots of Core's own database.
 export default function Backups({
   environments,
+  server,
+  onClearServer,
 }: {
   environments: Environment[];
+  // server shows one server's recovery points, from its pages.
+  server?: string;
+  onClearServer?: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("overview"),
     [snapshotPolicy, setSnapshotPolicy] = useState("");
   return (
-    <>
-      <SectionTitle
-        eyebrow="KEEP IT SAFE"
-        title="Backups"
-        description="Servers' files, Docker volumes and databases with restic, and snapshots of Core's own database."
+    <div className="workspace-page">
+      <ResourceHeader
+        crumbs={[{ label: "Backup & recovery" }, { label: "Backups" }]}
+        title="Backup operations"
+        meta="Servers' files, Docker volumes and databases with restic, and snapshots of Core's own database"
       />
-      <div className="host-tabs" role="tablist">
-        {tabs.map(([id, label]) => (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={tab === id}
-            className={tab === id ? "active" : ""}
-            onClick={() => {
-              setSnapshotPolicy("");
-              setTab(id);
+      <Tabs
+        label="Backup sections"
+        tabs={tabs.map(([id, label]) => ({ id, label }))}
+        active={tab}
+        onChange={(id) => {
+          setSnapshotPolicy("");
+          setTab(id as Tab);
+        }}
+      >
+        {tab === "overview" && (
+          <Overview
+            server={server}
+            onClearServer={onClearServer}
+            onPolicies={() => setTab("policies")}
+            onRepositories={() => setTab("repositories")}
+            onSnapshots={(policy) => {
+              setSnapshotPolicy(policy);
+              setTab("snapshots");
             }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {tab === "overview" && (
-        <Overview
-          onPolicies={() => setTab("policies")}
-          onRepositories={() => setTab("repositories")}
-          onSnapshots={(policy) => {
-            setSnapshotPolicy(policy);
-            setTab("snapshots");
-          }}
-        />
-      )}
-      {tab === "coverage" && <Coverage />}
-      {tab === "policies" && (
-        <Policies
-          environments={environments}
-          onRepositories={() => setTab("repositories")}
-        />
-      )}
-      {tab === "repositories" && <Repositories environments={environments} />}
-      {tab === "snapshots" && (
-        <Snapshots environments={environments} policy={snapshotPolicy} />
-      )}
-      {tab === "core" && <CoreDatabase />}
-    </>
+          />
+        )}
+        {tab === "coverage" && <Coverage />}
+        {tab === "policies" && (
+          <Policies
+            environments={environments}
+            onRepositories={() => setTab("repositories")}
+          />
+        )}
+        {tab === "repositories" && <Repositories environments={environments} />}
+        {tab === "snapshots" && (
+          <Snapshots environments={environments} policy={snapshotPolicy} />
+        )}
+        {tab === "core" && <CoreDatabase />}
+      </Tabs>
+    </div>
   );
 }
 

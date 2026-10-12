@@ -34,6 +34,11 @@ type Module struct {
 	// Backups counts enabled backup policies, those needing attention, and
 	// those whose last run failed.
 	Backups func(ctx context.Context) (policies, attention, failing int, err error)
+	// Approvals lists the waiting approvals a user may answer.
+	Approvals func(ctx context.Context, u platform.User) ([]WaitingApproval, error)
+	// Vulnerabilities counts the open findings in a user's scope that call
+	// for action.
+	Vulnerabilities func(ctx context.Context, u platform.User) (VulnerabilityCounts, error)
 }
 
 // Link is a quick link shown with a resource, such as a runbook or dashboard.
@@ -129,6 +134,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/resources/{kind}/{id}", m.update)
 	mux.HandleFunc("GET /api/search", m.search)
 	mux.HandleFunc("GET /api/summary", m.summary)
+	mux.HandleFunc("GET /api/attention", m.attention)
 }
 
 // escape escapes a search term for ILIKE.

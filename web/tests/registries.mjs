@@ -147,9 +147,7 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-registries-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page
-    .getByRole("heading", { name: "A little more in control." })
-    .waitFor();
+  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   assert.equal(
     (
       await request("/environments", "POST", {

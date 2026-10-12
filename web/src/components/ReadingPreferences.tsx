@@ -71,6 +71,29 @@ export default function ReadingPreferences() {
             Eight steps, from 88% to 175%. Comfortable is 100%. Use the arrow
             keys to adjust.
           </p>
+          <fieldset className="segmented" aria-describedby="density-help">
+            <legend>Spacing</legend>
+            {(
+              [
+                ["comfortable", "Comfortable"],
+                ["compact", "Compact"],
+              ] as const
+            ).map(([density, label]) => (
+              <label key={density}>
+                <input
+                  type="radio"
+                  name="density"
+                  checked={look.density === density}
+                  onChange={() => choose({ density })}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+          <p id="density-help" className="muted small">
+            Compact fits more rows on screen by tightening padding. Text size
+            stays as set above.
+          </p>
           <fieldset className="segmented">
             <legend>Theme</legend>
             {(["system", "light", "dark"] as const).map((theme) => (

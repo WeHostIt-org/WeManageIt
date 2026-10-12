@@ -27,7 +27,14 @@ import (
 //     first destination, without staging it;
 //   - restore-test: restore Restore's snapshot (or Paths) into a temporary
 //     directory, verify and read it back, remove it, and end the output
-//     with a BackupRestoreTestResult line.
+//     with a BackupRestoreTestResult line;
+//   - copy: copy Copy.From's snapshots (or Copy.Snapshots) into the first
+//     destination with restic copy, never deleting, and end the output with
+//     a BackupCopyResult line;
+//   - retention-preview: what Retention would keep and forget in each
+//     destination now (restic forget --dry-run), as JSON
+//     ([]BackupRetentionPreview), without changing anything. Agents that
+//     answer it also honour Retention.Hold.
 //
 // A run with Retention forgets the policy's snapshots it no longer keeps
 // in each destination every source was saved to, after the backup.
@@ -49,6 +56,23 @@ type Backup struct {
 	Browse       *BackupBrowse    `json:",omitempty"`
 	Download     *BackupDownload  `json:",omitempty"`
 	Keys         *BackupKeys      `json:",omitempty"`
+	Copy         *BackupCopy      `json:",omitempty"`
+}
+
+// BackupCopy copies snapshots from another repository into the first
+// destination: all of them, or the listed IDs.
+type BackupCopy struct {
+	From      BackupDestination
+	Snapshots []string `json:",omitempty"`
+}
+
+// BackupCopyResult is a copy's outcome: snapshots copied, those already in
+// the destination, or why it failed.
+type BackupCopyResult struct {
+	Status  string `json:"status"`
+	Copied  int    `json:"copied"`
+	Skipped int    `json:"skipped"`
+	Error   string `json:"error,omitempty"`
 }
 
 // BackupRetention is what a run keeps of its policy's snapshots, for each
@@ -62,6 +86,29 @@ type BackupRetention struct {
 	Monthly int  `json:"monthly,omitempty"`
 	Yearly  int  `json:"yearly,omitempty"`
 	Prune   bool `json:"prune,omitempty"`
+	// Hold lists snapshot IDs (full) retention never forgets, whatever the
+	// keep options say: held recovery points.
+	Hold []string `json:"hold,omitempty"`
+}
+
+// BackupRetentionPreview is one destination's retention preview: the
+// snapshots kept and those that would be forgotten, or why there is none.
+type BackupRetentionPreview struct {
+	ID     string             `json:"id"`
+	Name   string             `json:"name"`
+	Error  string             `json:"error,omitempty"`
+	Reason string             `json:"reason,omitempty"`
+	Keep   []BackupForgetItem `json:"keep"`
+	Remove []BackupForgetItem `json:"remove"`
+}
+
+// BackupForgetItem is a snapshot in a retention preview; Held marks a
+// snapshot kept only because it is held.
+type BackupForgetItem struct {
+	ID    string   `json:"id"`
+	Time  string   `json:"time"`
+	Paths []string `json:"paths"`
+	Held  bool     `json:"held,omitempty"`
 }
 
 // BackupRetentionResult is retention in one destination: applied, skipped

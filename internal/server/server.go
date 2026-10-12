@@ -40,6 +40,7 @@ import (
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
 	"wemanageit/internal/modules/pangolin"
+	"wemanageit/internal/modules/pbs"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/proxmox"
 	"wemanageit/internal/modules/registries"
@@ -146,6 +147,11 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	proxmoxModule.Jobs = queue
 	proxmoxModule.Register(private)
+	pbsModule, err := pbs.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	pbsModule.Register(private)
 	pangolinModule, err := pangolin.New(migrationCtx, db, vault)
 	if err != nil {
 		return nil, err
@@ -211,6 +217,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	automationModule.Register(private)
 	stackModule.Guard = automationModule.Locked
+	stackModule.Owner = automationModule.StackOwner
 	containerModule.Guard = automationModule.Locked
 	gitModule.Guard = automationModule.Locked
 	updateModule, err := updates.New(migrationCtx, db, vault, queue)
@@ -385,6 +392,8 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return policyModule.PrepareProcedure(ctx, id)
 		case action == "backup.verify":
 			return policyModule.PrepareVerify(ctx, id)
+		case action == "backup.replicate":
+			return policyModule.PrepareReplicate(ctx, id)
 		case action == "backup.restoretest":
 			return policyModule.PrepareProcedureRestoreTest(ctx, id)
 		case action == "vulnerability.scan":
@@ -683,6 +692,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	actionModule.PrepareFlow = flowModule.PrepareCall
 	a.RunTokens = actionModule.VerifyToken
+	a.Operations = apimodule.AuthOperations
 	resourceModule, err := resources.New(migrationCtx, db)
 	if err != nil {
 		return nil, err
@@ -737,6 +747,20 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	approvalModule.Register(private, public)
 	actionModule.Approvals, flowModule.Approvals = approvalModule, approvalModule
+	resourceModule.Approvals = func(ctx context.Context, u platform.User) ([]resources.WaitingApproval, error) {
+		list, err := approvalModule.Visible(ctx, u, "", "", "")
+		out := []resources.WaitingApproval{}
+		for _, a := range list {
+			if a.CanRespond {
+				out = append(out, resources.WaitingApproval{ID: a.ID, Title: a.Title, Source: a.SourceName, WorkspaceID: a.WorkspaceID, Created: a.CreatedAt, Expires: a.ExpiresAt})
+			}
+		}
+		return out, err
+	}
+	resourceModule.Vulnerabilities = func(ctx context.Context, u platform.User) (resources.VulnerabilityCounts, error) {
+		c, err := vulnModule.Attention(ctx, u)
+		return resources.VulnerabilityCounts{P1: c.P1, P2: c.P2, Exploited: c.Exploited, Overdue: c.Overdue}, err
+	}
 	// HTTP routes, webhook endpoints and run streams.
 	routeModule, err := routes.New(migrationCtx, db, vault, queue)
 	if err != nil {

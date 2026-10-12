@@ -228,6 +228,34 @@ class Operations:
         """
         return self.call("POST", "/api/authentication/mail/test", None, body)
 
+    def explain_user_s_access(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Explain a user's access.
+
+        Role and where it comes from (manual, default or a provider's role mappings, with the matched groups), linked identities with the groups they last reported, automation workspace memberships (direct or through a group), sessions, API keys (no secrets), second factors, and the operations the role may not call.
+
+        ``GET /api/authentication/users/{id}/access`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/authentication/users/{id}/access", {"id": id}), query, None)
+
+    def list_role_mappings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List role mappings.
+
+        provider filters by provider ID.
+
+        ``GET /api/authentication/mappings`` · requires administrator.
+        """
+        return self.call("GET", "/api/authentication/mappings", query, None)
+
+    def simulate_role_mappings(self, body: Any) -> Any:
+        """Simulate role mappings.
+
+        Evaluates the saved rules, or a draft rules list, for a test subject's groups, and lists the users (from their recorded groups) whose role would change and why. Users without recorded groups are counted in unread. Changes nothing.
+
+        ``POST /api/authentication/mappings/simulate`` · requires administrator.
+        Body schema: ``MappingSimulation`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/authentication/mappings/simulate", None, body)
+
     def list_environments(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List environments.
 
@@ -346,6 +374,15 @@ class Operations:
         ``GET /api/environments/{id}/containers/{container}/inspect`` · requires any role.
         """
         return self.call("GET", self._path("/api/environments/{id}/containers/{container}/inspect", {"id": id, "container": container}), query, None)
+
+    def read_container_s_runtime_identity(self, id: str, container: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a container's runtime identity.
+
+        Image and image ID, state, health, start and exit, restart count and policy, CPU and memory limits, Compose project and service, ports, networks and mounts, with a CPU and memory sample when running (usage is absent when the engine gives none). No environment values, command line or other labels. Bind-mount host paths are for administrators.
+
+        ``GET /api/environments/{id}/containers/{container}/summary`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/containers/{container}/summary", {"id": id, "container": container}), query, None)
 
     def run_command_in_container(self, id: str, container: str, body: Any) -> Any:
         """Run a command in a container.
@@ -686,6 +723,42 @@ class Operations:
         ``GET /api/environments/{id}/kubernetes`` · requires any role.
         """
         return self.call("GET", self._path("/api/environments/{id}/kubernetes", {"id": id}), query, None)
+
+    def read_kubernetes_namespace(self, id: str, ns: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Kubernetes namespace.
+
+        Deployments, StatefulSets and DaemonSets with desired, ready, updated and available replicas, rollout revision, images, selector, the controller managing the manifest (Helm, Argo CD, Flux) and failing conditions; pods with readiness, restarts, node, owner and waiting reason; services, ingresses and persistent volume claims. Read-only; ingresses and claims are left out when the cluster role does not grant them.
+
+        ``GET /api/environments/{id}/kubernetes/namespaces/{ns}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}", {"id": id, "ns": ns}), query, None)
+
+    def read_kubernetes_workload(self, id: str, ns: str, kind: str, name: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Kubernetes workload.
+
+        kind is Deployment, StatefulSet or DaemonSet. The workload with the pods its selector matches and its 50 most recent events.
+
+        ``GET /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}", {"id": id, "ns": ns, "kind": kind, "name": name}), query, None)
+
+    def read_kubernetes_pod(self, id: str, ns: str, pod: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Kubernetes pod.
+
+        Node, IP, QoS class, conditions, each container's image and image ID, readiness, restarts, current and last state with reasons and exit code, requests and limits, and recent events.
+
+        ``GET /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}", {"id": id, "ns": ns, "pod": pod}), query, None)
+
+    def read_pod_container_s_logs(self, id: str, ns: str, pod: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a pod container's logs.
+
+        container is required. The same options as container logs: tail 1–10000 lines (default 500), since, timestamps, and q with regex, ignoreCase and invert; previous=true reads the instance before the last restart. Uses the logs role from Settings.
+
+        ``GET /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs", {"id": id, "ns": ns, "pod": pod}), query, None)
 
     def list_kubeconfig_contexts(self, body: Any) -> Any:
         """List kubeconfig contexts.
@@ -1113,6 +1186,62 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/pangolin/connections/{id}/events/retention", {"id": id}), None, body)
 
+    def list_proxmox_backup_servers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Proxmox Backup Servers.
+
+        Servers read with API tokens; token secrets are never returned. datastores counts the last discovery.
+
+        ``GET /api/pbs`` · requires administrator.
+        """
+        return self.call("GET", "/api/pbs", query, None)
+
+    def add_proxmox_backup_server(self, body: Any) -> Any:
+        """Add a Proxmox Backup Server.
+
+        url is the server's HTTPS address (such as https://pbs.example.org:8007); tokenId is user@realm!name and tokenSecret its write-only secret; fingerprint pins a self-signed certificate. Give the token the Audit role: WeManageIt only reads.
+
+        ``POST /api/pbs`` · requires administrator.
+        Body schema: ``PBSInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/pbs", None, body)
+
+    def update_proxmox_backup_server(self, id: str, body: Any) -> Any:
+        """Update a Proxmox Backup Server.
+
+        Current version required. An empty tokenSecret keeps the saved one.
+
+        ``PUT /api/pbs/{id}`` · requires administrator.
+        Body schema: ``PBSInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/pbs/{id}", {"id": id}), None, body)
+
+    def remove_proxmox_backup_server(self, id: str) -> Any:
+        """Remove a Proxmox Backup Server.
+
+        Removes it from WeManageIt; nothing changes on the server.
+
+        ``DELETE /api/pbs/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/pbs/{id}", {"id": id}), None, None)
+
+    def discover_proxmox_backup_server(self, id: str) -> Any:
+        """Discover a Proxmox Backup Server.
+
+        Reads the version, datastores with capacity and garbage-collection space, namespaces, backup groups with snapshot counts, last backup, verification (ok, failed, never) and protected snapshots, and the verify, prune and sync jobs. Paths the token may not read are listed in missing. Read-only.
+
+        ``POST /api/pbs/{id}/discover`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/pbs/{id}/discover", {"id": id}), None, None)
+
+    def read_proxmox_backup_server_s_inventory(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox Backup Server's inventory.
+
+        The last discovered inventory; 404 before the first discovery.
+
+        ``GET /api/pbs/{id}/inventory`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/pbs/{id}/inventory", {"id": id}), query, None)
+
     def list_proxmox_clusters(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox clusters.
 
@@ -1392,7 +1521,7 @@ class Operations:
     def read_historical_server_metrics(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read historical server metrics.
 
-        Query range: 1h, 6h, 24h (default), 7d or 30d. Percentages are averaged per bucket of about 300 per range.
+        Query range: 1h, 6h, 24h (default), 7d or 30d; environment limits it to one server. Percentages are averaged per bucket of about 300 per range.
 
         ``GET /api/monitoring/history`` · requires any role.
         """
@@ -1552,6 +1681,15 @@ class Operations:
         ``GET /api/stacks/{id}/services`` · requires administrator.
         """
         return self.call("GET", self._path("/api/stacks/{id}/services", {"id": id}), query, None)
+
+    def read_where_stack_s_definition_comes_from(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read where a stack's definition comes from.
+
+        mode is editor (edited in WeManageIt) or host (files on the server). owner names the Resource Sync or Git repository deployment that manages the Compose project, with its repository, branch and path, whether a Git-only automation locks manual saves, and for syncs the last applied commit and whether the saved definition has drifted from what the sync applied.
+
+        ``GET /api/stacks/{id}/source`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/stacks/{id}/source", {"id": id}), query, None)
 
     def read_compose_service_logs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Compose service logs.
@@ -2125,6 +2263,15 @@ class Operations:
         """
         return self.call("GET", "/api/actions/runtime", query, None)
 
+    def read_supported_language_matrix(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the supported-language matrix.
+
+        For each runtime: where it runs, the pinned image or Deno version, whether anything can run it now (Deno on Core, a Docker server, or a live worker with the interpreter), input inference, the package ecosystem, shared modules, durable workflows, live workers reporting the interpreter, and the automated tests behind it. Conditional evidence runs only where the interpreter is configured for the test suite.
+
+        ``GET /api/actions/languages`` · requires administrator.
+        """
+        return self.call("GET", "/api/actions/languages", query, None)
+
     def create_action(self, body: Any) -> Any:
         """Create an Action.
 
@@ -2147,7 +2294,7 @@ class Operations:
     def update_action(self, id: str, body: Any) -> Any:
         """Update an Action.
 
-        Current version required.
+        Current version required. The runtime cannot change (409); create a copy in another language.
 
         ``PUT /api/actions/{id}`` · requires administrator.
         Body schema: ``ActionInput`` in the OpenAPI contract.
@@ -4166,6 +4313,83 @@ class Operations:
         """
         return self.call("GET", "/api/backup-dashboard", query, None)
 
+    def read_each_policy_s_recovery_points(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read each policy's recovery points.
+
+        Per policy: server, schedule and next run, the last run's status and error, the last restore test, and for each destination repository in order the newest snapshot, the snapshot count, the repository's immutability and its last integrity check. Each copy has its own freshness; integrity checks do not prove an application restores.
+
+        ``GET /api/backup-recovery-points`` · requires administrator.
+        """
+        return self.call("GET", "/api/backup-recovery-points", query, None)
+
+    def read_repository_s_replication(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a repository's replication.
+
+        The repository this one copies from, the server that runs the copy, and the last copy's status, message and time.
+
+        ``GET /api/backup-repositories/{id}/replication`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/backup-repositories/{id}/replication", {"id": id}), query, None)
+
+    def set_repository_s_replication(self, id: str, body: Any) -> Any:
+        """Set a repository's replication.
+
+        from is the repository to copy from (empty stops replicating) and environmentId the agent-managed server that reaches both. Both must be enabled and distinct. Copies add what this repository lacks and never delete. Audited. Schedule copies with the Procedure step backup.replicate.
+
+        ``PUT /api/backup-repositories/{id}/replication`` · requires administrator.
+        Body schema: ``BackupReplication`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/backup-repositories/{id}/replication", {"id": id}), None, body)
+
+    def copy_snapshots_into_repository_now(self, id: str, body: Any) -> Any:
+        """Copy snapshots into a repository now.
+
+        Copies with restic copy from the configured source, or from in the body, through environmentId; then synchronizes this repository's catalog. Refused when the two repositories need different values of the same backend variable. A canceled copy keeps what it copied; the next continues.
+
+        ``POST /api/backup-repositories/{id}/copy`` · requires administrator.
+        Body schema: ``BackupReplication`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/backup-repositories/{id}/copy", {"id": id}), None, body)
+
+    def list_held_snapshots(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List held snapshots.
+
+        Snapshots held through retention, with the reason, who held them and when the hold expires. Expired holds are left out.
+
+        ``GET /api/backup-holds`` · requires administrator.
+        """
+        return self.call("GET", "/api/backup-holds", query, None)
+
+    def hold_snapshot(self, id: str, body: Any) -> Any:
+        """Hold a snapshot.
+
+        Keeps a catalog snapshot through its policy's retention until released or until expiresAt. reason (up to 300 characters) is required. A hold is WeManageIt's protection, not storage immutability. Audited.
+
+        ``PUT /api/backup-snapshots/{id}/hold`` · requires administrator.
+        Body schema: ``BackupHoldInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/backup-snapshots/{id}/hold", {"id": id}), None, body)
+
+    def release_held_snapshot(self, id: str) -> Any:
+        """Release a held snapshot.
+
+        Its policy's retention may forget it on the next run. Audited.
+
+        ``DELETE /api/backup-snapshots/{id}/hold`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/backup-snapshots/{id}/hold", {"id": id}), None, None)
+
+    def preview_policy_s_retention(self, id: str, body: Any) -> Any:
+        """Preview a policy's retention.
+
+        Asks the server's agent what retention would keep and forget in each destination now (restic forget --dry-run), changing nothing. A retention in the body previews a change before saving it. Held snapshots are kept; immutable repositories forget nothing.
+
+        ``POST /api/backup-policies/{id}/retention-preview`` · requires administrator.
+        Body schema: ``BackupRetentionPreviewInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/backup-policies/{id}/retention-preview", {"id": id}), None, body)
+
     def read_repository_s_keys(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a repository's keys.
 
@@ -4567,7 +4791,7 @@ class Operations:
     def list_findings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List findings.
 
-        Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from Pangolin evidence for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM.
+        Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from Pangolin evidence for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM. image (repeatable) keeps findings in those image references.
 
         ``GET /api/vulnerabilities/findings`` · requires any role.
         """
@@ -5024,6 +5248,15 @@ class Operations:
         ``GET /api/summary`` · requires any role.
         """
         return self.call("GET", "/api/summary", query, None)
+
+    def read_what_needs_attention(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read what needs attention.
+
+        The dashboard's attention queue: open warning and critical alerts, approvals the caller may answer, and the caller's actionable vulnerabilities (P1 and P2, known exploited, overdue); administrators also get failed executions in the last 24 hours and server certificates expiring within 14 days. Critical items first, then newest. Each item names the page and resource where it is handled. unavailable lists sources that could not be read.
+
+        ``GET /api/attention`` · requires any role.
+        """
+        return self.call("GET", "/api/attention", query, None)
 
     def download_open_a_p_i_specification(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Download the OpenAPI specification.

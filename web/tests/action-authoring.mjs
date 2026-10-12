@@ -75,7 +75,9 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-authoring-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "Operations overview", exact: true })
+    .waitFor();
   await post("/api/actions", {
     name: "probe",
     script:
@@ -123,17 +125,23 @@ try {
     "draft saved by au-admin",
   );
 
-  // Test the draft through its generated form.
-  await page.getByRole("button", { name: "Test", exact: true }).click();
-  const testDialog = page.locator("dialog", { hasText: "Test probe" });
-  await expect(testDialog).toContainText("Runs the saved draft");
-  await testDialog.getByRole("button", { name: "Test", exact: true }).click();
-  await expect(testDialog).toContainText("Required: host");
+  // Test the draft through the inspector's generated form; the drawer
+  // follows the run.
+  const inspector = page.getByRole("complementary", { name: "Test inputs" });
+  await expect(inspector).toContainText("The saved draft");
+  await expect(inspector).toContainText("Required: host");
+  await expect(
+    inspector.getByRole("button", { name: "Test draft" }),
+  ).toBeDisabled();
   await shot("test-form");
-  await testDialog.getByLabel("Server host *").fill("web1");
-  await testDialog.getByLabel("port").fill("2222");
-  await testDialog.getByRole("button", { name: "Test", exact: true }).click();
-  await finish();
+  await inspector.getByLabel("Server host *").fill("web1");
+  await inspector.getByLabel("port").fill("2222");
+  await inspector.getByRole("button", { name: "Test draft" }).click();
+  const drawer = page.getByRole("region", { name: "Draft test" });
+  await expect(drawer).toContainText("succeeded", { timeout: 60000 });
+  await expect(
+    drawer.getByRole("table", { name: "Result table" }),
+  ).toContainText("web1");
   await expect(runs()).toContainText("draft test");
   await runs().getByRole("button", { name: "View result" }).first().click();
   const result = page.locator("dialog", { hasText: "Result of a draft test" });

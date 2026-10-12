@@ -85,7 +85,9 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-approvals-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "Operations overview", exact: true })
+    .waitFor();
   const workspace = (await call(page, "/api/workspaces", null, "GET"))[0].id;
 
   // A second person joins the workspace.
@@ -108,7 +110,9 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("release-lead-password-2026");
   await lead.getByRole("button", { name: "Sign in", exact: true }).click();
-  await lead.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  await lead
+    .getByRole("heading", { name: "Operations overview", exact: true })
+    .waitFor();
   const [invite] = await call(lead, "/api/invitations", null, "GET");
   await call(lead, `/api/invitations/${invite.id}/accept`);
 
@@ -165,7 +169,9 @@ try {
 
   // The release lead answers it from Approvals.
   await lead.reload();
-  await lead.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  await lead
+    .getByRole("heading", { name: "Operations overview", exact: true })
+    .waitFor();
   await automation(lead);
   await nav(lead, "Approvals");
   const card = lead.locator(".approval-card", { hasText: "Ship release 1.2?" });

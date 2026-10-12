@@ -69,7 +69,9 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-apps-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "Operations overview", exact: true })
+    .waitFor();
   const workspace = (await call(page, "/api/workspaces", null, "GET"))[0].id;
   await call(page, "/api/users", {
     username: "app-member",
@@ -160,7 +162,7 @@ try {
     .fill("app-member-password-2026");
   await member.getByRole("button", { name: "Sign in", exact: true }).click();
   await member
-    .getByRole("heading", { name: "Overview", exact: true })
+    .getByRole("heading", { name: "Operations overview", exact: true })
     .waitFor();
   const [invite] = await call(member, "/api/invitations", null, "GET");
   await call(member, `/api/invitations/${invite.id}/accept`);

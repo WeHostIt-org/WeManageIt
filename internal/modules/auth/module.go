@@ -48,7 +48,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, setupToke
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.auth.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -225,6 +225,16 @@ func (m *Module) RegisterSecurity(private, public *http.ServeMux) {
 	private.HandleFunc("PUT /api/authentication/providers/{id}", m.saveProvider)
 	private.HandleFunc("GET /api/authentication/users", m.authUsers)
 	private.HandleFunc("PUT /api/authentication/users/{id}", m.userStatus)
+	private.HandleFunc("PUT /api/authentication/users/{id}/role", m.setRole)
+	private.HandleFunc("GET /api/authentication/users/{id}/access", m.userAccess)
+	private.HandleFunc("DELETE /api/authentication/users/{id}/sessions", m.revokeUserSessions)
+	private.HandleFunc("GET /api/authentication/mappings", m.listMappings)
+	private.HandleFunc("POST /api/authentication/mappings", m.saveMapping)
+	private.HandleFunc("DELETE /api/authentication/mappings/{id}", m.removeMapping)
+	private.HandleFunc("POST /api/authentication/mappings/simulate", m.simulateMappings)
+	private.HandleFunc("POST /api/authentication/providers/{id}/reconcile", m.reconcileMappings)
+	private.HandleFunc("GET /api/me/sessions", m.mySessions)
+	private.HandleFunc("DELETE /api/me/sessions/{id}", m.revokeMySession)
 }
 func validOrigin(raw string) bool {
 	u, err := url.Parse(raw)

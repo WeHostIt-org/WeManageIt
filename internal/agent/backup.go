@@ -62,11 +62,13 @@ func (c *Client) backup(ctx context.Context, task agentprotocol.Task, out io.Wri
 			}
 		}
 	}
-	if task.Action == "check" || task.Action == "snapshots" || task.Action == "stats" || task.Action == "browse" || task.Action == "keys" {
+	if task.Action == "check" || task.Action == "snapshots" || task.Action == "stats" || task.Action == "browse" || task.Action == "keys" || task.Action == "retention-preview" {
 		var answer any
 		switch task.Action {
 		case "check":
 			answer = c.checkDestinations(ctx, spec)
+		case "retention-preview":
+			answer = c.previewRetention(ctx, spec)
 		case "snapshots":
 			answer = c.listSnapshots(ctx, spec)
 		case "browse":
@@ -93,6 +95,8 @@ func (c *Client) backup(ctx context.Context, task agentprotocol.Task, out io.Wri
 		return c.dumpSnapshot(ctx, spec, out, header)
 	case "restore-test":
 		return c.restoreTest(ctx, spec, out)
+	case "copy":
+		return c.copySnapshots(ctx, spec, out)
 	}
 	if len(spec.Sources) == 0 {
 		return errors.New("Invalid backup")

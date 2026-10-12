@@ -56,11 +56,14 @@ export function WorkloadAccess({
   container,
   admin,
   onClose,
+  inline = false,
 }: {
   environmentId: string;
   container: string;
   admin: boolean;
-  onClose: () => void;
+  onClose?: () => void;
+  // inline shows the same evidence as a panel on a container's page.
+  inline?: boolean;
 }) {
   const [access, setAccess] = useState<Access | null>(null),
     [publishing, setPublishing] = useState(false),
@@ -106,8 +109,8 @@ export function WorkloadAccess({
         onDone={load}
       />
     );
-  return (
-    <Modal title={container + " · networking & access"} onClose={onClose} wide>
+  const body = (
+    <>
       <ErrorBox error={error} />
       {notice && <p role="status">{notice}</p>}
       {admin && (
@@ -212,6 +215,18 @@ export function WorkloadAccess({
           )}
         </div>
       )}
+    </>
+  );
+  return inline || !onClose ? (
+    <section className="rpanel" aria-label="Pangolin access">
+      <header>
+        <h2>Pangolin access</h2>
+      </header>
+      <div className="rpanel-body">{body}</div>
+    </section>
+  ) : (
+    <Modal title={container + " · networking & access"} onClose={onClose} wide>
+      {body}
     </Modal>
   );
 }

@@ -27,6 +27,8 @@ type Module struct {
 	// Gate, when set, checks a deployment's images against the vulnerability
 	// policy before deploying; compose runs pull or images for the project.
 	Gate func(ctx context.Context, env environments.Environment, project string, compose func(action string, out io.Writer) error, out io.Writer) error
+	// Owner reports the Resource Sync or Git repository managing a stack.
+	Owner OwnerLookup
 }
 type Stack struct {
 	ID            string        `json:"id"`
@@ -50,6 +52,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/stacks/{id}", m.remove)
 	mux.HandleFunc("POST /api/stacks/{id}/{action}", m.run)
 	mux.HandleFunc("GET /api/stacks/{id}/services", m.services)
+	mux.HandleFunc("GET /api/stacks/{id}/source", m.source)
 	mux.HandleFunc("GET /api/stacks/{id}/logs", m.logs)
 	mux.HandleFunc("GET /api/environments/{id}/compose-projects", m.projects)
 	mux.HandleFunc("GET /api/shared-values", m.listValues)

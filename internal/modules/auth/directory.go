@@ -25,10 +25,14 @@ type DirectoryConfig struct {
 	Filter        string `json:"filter"`
 	Provision     bool   `json:"provision"`
 	SyncMinutes   int    `json:"syncMinutes"`
+	// Groups is the OIDC claim or directory attribute that lists a user's
+	// groups, for role mappings; empty reads no groups.
+	Groups string `json:"groups"`
 }
 type directoryEntry struct {
 	Subject, Name string
 	Disabled      bool
+	Groups        []string
 }
 
 var attributeName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{0,63}$`)
@@ -91,7 +95,11 @@ func directoryConn(ctx context.Context, p Provider, s providerSecret) (*ldap.Con
 	return conn, closeConn, nil
 }
 func directoryAttributes(p Provider) []string {
-	return []string{p.Directory.IDAttribute, p.Directory.UserAttribute, "userAccountControl"}
+	out := []string{p.Directory.IDAttribute, p.Directory.UserAttribute, "userAccountControl"}
+	if p.Directory.Groups != "" {
+		out = append(out, p.Directory.Groups)
+	}
+	return out
 }
 func parseDirectoryEntry(p Provider, e *ldap.Entry) (directoryEntry, error) {
 	raw := e.GetRawAttributeValue(p.Directory.IDAttribute)
@@ -107,7 +115,11 @@ func parseDirectoryEntry(p Provider, e *ldap.Entry) (directoryEntry, error) {
 		}
 		disabled = flags&2 != 0
 	}
-	return directoryEntry{base64.RawURLEncoding.EncodeToString(raw), name, disabled}, nil
+	groups := []string{}
+	if p.Directory.Groups != "" {
+		groups = e.GetAttributeValues(p.Directory.Groups)
+	}
+	return directoryEntry{base64.RawURLEncoding.EncodeToString(raw), name, disabled, groups}, nil
 }
 func directorySearch(ctx context.Context, p Provider, s providerSecret, username, password string) ([]directoryEntry, error) {
 	conn, closeConn, err := directoryConn(ctx, p, s)
@@ -205,7 +217,7 @@ func (m *Module) resolveDirectory(ctx context.Context, tx pgx.Tx, p Provider, e 
 		name = name[:40]
 	}
 	name += "-" + id[:8]
-	if _, err = tx.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,status) VALUES($1,$2,'','viewer',$3)`, id, name, status); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,status,role_source) VALUES($1,$2,'','viewer',$3,'default')`, id, name, status); err != nil {
 		return "", err
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO auth_identities VALUES($1,$2,$3,$4)`, platform.ID(), id, p.ID, e.Subject); err != nil {
@@ -255,6 +267,14 @@ func (m *Module) directoryLogin(w http.ResponseWriter, r *http.Request) {
 	id, err := m.resolveDirectory(ctx, tx, p, entries[0])
 	if err != nil {
 		platform.Error(w, 403, "Account is not provisioned; contact an administrator")
+		return
+	}
+	if _, err = m.applyMappings(ctx, tx, id, p.ID, entries[0].Groups, p.Directory.Groups != ""); err != nil {
+		platform.Error(w, 500, "Sign-in unavailable")
+		return
+	}
+	if _, err = tx.Exec(ctx, `UPDATE auth_identities SET last_login=now() WHERE user_id=$1 AND provider_id=$2`, id, p.ID); err != nil {
+		platform.Error(w, 500, "Sign-in unavailable")
 		return
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -357,7 +377,15 @@ func (m *Module) applyDirectorySnapshot(ctx context.Context, p Provider, entries
 		if _, err = tx.Exec(ctx, `UPDATE auth_directory_users SET directory_name=$3,last_seen=now() WHERE provider_id=$1 AND subject=$2`, p.ID, entry.Subject, entry.Name); err != nil {
 			return 0, err
 		}
-		_ = id
+		// Synchronization re-evaluates role mappings for linked accounts.
+		if id == "" {
+			_ = tx.QueryRow(ctx, `SELECT user_id FROM auth_identities WHERE provider_id=$1 AND subject=$2`, p.ID, entry.Subject).Scan(&id)
+		}
+		if id != "" && p.Directory.Groups != "" && !entry.Disabled {
+			if _, err = m.applyMappings(ctx, tx, id, p.ID, entry.Groups, true); err != nil {
+				return 0, err
+			}
+		}
 	}
 	// Only owned directory accounts are disabled; manually linked local accounts
 	// retain their local login. Never reactivate a disabled account automatically.

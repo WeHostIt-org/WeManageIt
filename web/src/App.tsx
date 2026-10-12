@@ -22,13 +22,9 @@ import {
   Layers3,
   Settings as SettingsIcon,
   History,
-  ChevronRight,
-  ArrowUpRight,
   Plus,
-  RefreshCw,
   ShieldCheck,
   ShieldAlert,
-  Activity,
   Menu,
   X,
   Code2,
@@ -37,6 +33,7 @@ import {
   Zap,
   PackageOpen,
   Waypoints,
+  UserCog,
   SquareTerminal,
   Package,
   Disc3,
@@ -68,22 +65,37 @@ import {
   type TerminalRequest,
   type Resource,
   type ResourceKind,
+  type Stack,
 } from "./lib/api";
 import WorkspaceSwitcher from "./components/WorkspaceSwitcher";
 import {
   pageAreas,
   pageFromLocation,
   workspaceAreas,
+  detailFromLocation,
+  detailHash,
+  detailParents,
+  type Detail,
   type Page,
   type WorkspaceArea,
 } from "./lib/workspaces";
+import ServerWorkspace from "./modules/infrastructure/ServerWorkspace";
+import StackWorkspace from "./modules/infrastructure/StackWorkspace";
+import ContainerWorkspace from "./modules/infrastructure/ContainerWorkspace";
+import type { FindingFocus } from "./modules/vulnerabilities/Vulnerabilities";
+import {
+  WorkloadWorkspace,
+  PodWorkspace,
+} from "./modules/kubernetes/KubeDetail";
+import type { Crumb } from "./components/workspace";
 import AccountActions from "./components/AccountActions";
 import Resources from "./modules/resources/Resources";
 import GlobalSearch, {
   type Destination,
 } from "./modules/resources/GlobalSearch";
-import StatusSummary from "./modules/resources/StatusSummary";
-import { Brand, Badge, SectionTitle, Empty, ErrorBox } from "./components/ui";
+import Overview from "./modules/resources/Overview";
+import { recordVisit } from "./lib/recent";
+import { Brand, SectionTitle, ErrorBox } from "./components/ui";
 import Security from "./modules/auth/Security";
 import Auth from "./modules/auth/Auth";
 import Environments, {
@@ -130,6 +142,8 @@ import Webhooks from "./modules/webhooks/Webhooks";
 import Terminals from "./modules/terminals/Terminals";
 import Registries from "./modules/registries/Registries";
 import Backups from "./modules/backups/Backups";
+import BackupServers from "./modules/pbs/BackupServers";
+import Identity from "./modules/auth/Identity";
 import Vulnerabilities from "./modules/vulnerabilities/Vulnerabilities";
 import Import from "./modules/imports/Import";
 import Alerts from "./modules/alerts/Alerts";
@@ -153,11 +167,21 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null),
     [setup, setSetup] = useState(false),
     [ready, setReady] = useState(false),
-    [page, setPage] = useState<Page>(pageFromLocation),
+    [detail, setDetail] = useState<Detail | null>(detailFromLocation),
+    [page, setPage] = useState<Page>(() => {
+      const d = detailFromLocation();
+      return d ? detailParents[d.kind] : pageFromLocation();
+    }),
     [area, setArea] = useState<WorkspaceArea>(() => {
-      const p = pageFromLocation();
+      const d = detailFromLocation();
+      const p = d ? detailParents[d.kind] : pageFromLocation();
       return p === "Settings" ? "Overview" : pageAreas[p];
     }),
+    [checkedAt, setCheckedAt] = useState<number>(),
+    [stacks, setStacks] = useState<Stack[]>([]),
+    [stacksLoaded, setStacksLoaded] = useState(false),
+    [findingFocus, setFindingFocus] = useState<FindingFocus>(),
+    [backupServer, setBackupServer] = useState<string>(),
     [environments, setEnvironments] = useState<Environment[]>([]),
     [health, setHealth] = useState<Record<string, Health>>({}),
     [failures, setFailures] = useState<Record<string, string>>({}),
@@ -194,15 +218,39 @@ export default function App() {
     // The content file to open, from the onboarding report.
     [contentFile, setContentFile] = useState("");
   const lastPages = useRef<Partial<Record<WorkspaceArea, Page>>>({});
+  // Scroll positions of list pages, restored when a resource page closes.
+  const scrolls = useRef<Partial<Record<Page, number>>>({});
+  const pageRef = useRef(page);
+  pageRef.current = page;
   useEffect(() => {
     const navigate = () => {
+      const d = detailFromLocation();
+      setMobile(false);
+      if (d) {
+        setDetail(d);
+        // A direct link opens its list page underneath; an open list stays.
+        if (
+          pageAreas[pageRef.current as Exclude<Page, "Settings">] !==
+          "Infrastructure"
+        ) {
+          setPage(detailParents[d.kind]);
+          setArea("Infrastructure");
+        }
+        return;
+      }
       const next = pageFromLocation();
+      setDetail((open) => {
+        if (open && next === pageRef.current) {
+          const y = scrolls.current[next] ?? 0;
+          requestAnimationFrame(() => window.scrollTo(0, y));
+        }
+        return null;
+      });
       setPage(next);
       if (next !== "Settings") {
         setArea(pageAreas[next]);
         lastPages.current[pageAreas[next]] = next;
       }
-      setMobile(false);
     };
     window.addEventListener("popstate", navigate);
     window.addEventListener("hashchange", navigate);
@@ -218,6 +266,8 @@ export default function App() {
       [
         "Activity",
         "Backups",
+        "Proxmox Backup Server",
+        "Identity & access",
         "Import",
         "Shared configuration",
         "Compose stacks",
@@ -322,6 +372,7 @@ export default function App() {
       });
       setHealth(healthy);
       setFailures(failed);
+      setCheckedAt(Date.now());
       setError("");
     } catch (e) {
       setError(message(e));
@@ -410,7 +461,74 @@ export default function App() {
       /* Remembering the workspace is a convenience. */
     }
   }, [workspaceId]);
+  useEffect(() => {
+    if (!user || user.role !== "admin" || !detail) return;
+    if (detail.kind === "server") return;
+    void api<Stack[]>("/stacks")
+      .then(setStacks)
+      .catch(() => {})
+      .finally(() => setStacksLoaded(true));
+  }, [user?.id, detail?.kind, detail?.kind === "stack" ? detail.stack : ""]);
+  useEffect(() => {
+    if (!user || !detail) return;
+    const title =
+      detail.kind === "server"
+        ? environments.find((e) => e.id === detail.environment)?.name
+        : detail.kind === "stack"
+          ? stacks.find((s) => s.id === detail.stack)?.name
+          : detail.kind === "container"
+            ? detail.container
+            : detail.kind === "workload"
+              ? detail.name
+              : detail.pod;
+    if (title)
+      recordVisit(user.id, {
+        hash: detailHash({ ...detail, tab: "overview" } as Detail).slice(1),
+        title,
+        kind: detail.kind[0].toUpperCase() + detail.kind.slice(1),
+        context:
+          detail.kind === "stack"
+            ? environments.find(
+                (e) =>
+                  e.id ===
+                  stacks.find((s) => s.id === detail.stack)?.environmentId,
+              )?.name
+            : detail.kind === "container"
+              ? environments.find((e) => e.id === detail.environment)?.name
+              : undefined,
+      });
+  }, [user?.id, detail, environments.length, stacks.length]);
+  useEffect(() => {
+    if (user && page !== "Overview" && !detail)
+      recordVisit(user.id, {
+        hash: page,
+        title: page,
+        kind: page === "Settings" ? "Settings" : pageAreas[page],
+      });
+  }, [user?.id, page, detail]);
+  // openDetail opens a resource's page over its list, remembering where the
+  // list was scrolled.
+  function openDetail(d: Detail) {
+    if (!detail) scrolls.current[page] = window.scrollY;
+    const hash = detailHash(d);
+    if (location.hash !== hash) history.pushState(null, "", hash);
+    setDetail(d);
+    if (pageAreas[page as Exclude<Page, "Settings">] !== "Infrastructure") {
+      setPage(detailParents[d.kind]);
+      setArea("Infrastructure");
+    }
+    setMobile(false);
+    window.scrollTo(0, 0);
+  }
+  // Tabs replace the location rather than adding history entries.
+  function detailTab(tab: string) {
+    if (!detail) return;
+    const d = { ...detail, tab } as Detail;
+    history.replaceState(null, "", detailHash(d));
+    setDetail(d);
+  }
   function go(p: Page) {
+    setDetail(null);
     setPage(p);
     if (p !== "Settings") {
       setArea(pageAreas[p]);
@@ -420,9 +538,10 @@ export default function App() {
       history.pushState(null, "", "#" + encodeURIComponent(p));
     setMobile(false);
   }
-  function containers(id: string) {
-    setSelected(id);
-    go("Containers");
+  function openServer(id: string) {
+    if (environments.find((e) => e.id === id)?.kind === "kubernetes")
+      return openCluster(id);
+    openDetail({ kind: "server", environment: id, tab: "overview" });
   }
   function openCluster(id: string) {
     setCluster(id);
@@ -455,15 +574,15 @@ export default function App() {
   function open(d: Destination) {
     if (d.kind === "page") return go(d.page as Page);
     const r = d.result;
-    if (r.kind === "container") {
-      setSelected(r.environmentId!);
-      setContainerQuery(r.name);
-      return go("Containers");
-    }
-    if (r.kind === "service") {
-      setStackFocus({ stack: r.stackId!, service: r.name });
-      return go("Compose stacks");
-    }
+    if (r.kind === "container")
+      return openDetail({
+        kind: "container",
+        environment: r.environmentId!,
+        container: r.name,
+        tab: "overview",
+      });
+    if (r.kind === "service")
+      return openDetail({ kind: "stack", stack: r.stackId!, tab: "overview" });
     if (r.kind === "website") {
       setSiteId(r.id);
       return go("Content");
@@ -473,6 +592,176 @@ export default function App() {
   function openTerminal(request: TerminalRequest) {
     setTerminal(request);
     go("Terminals");
+  }
+  function crumbFor(p: Page): Crumb {
+    return { label: p, onClick: () => go(p) };
+  }
+  function renderDetail(d: Detail) {
+    const back = page !== "Overview" ? [crumbFor(page)] : [];
+    if (d.kind === "server") {
+      const e = environments.find((e) => e.id === d.environment);
+      if (!e)
+        return (
+          <MissingResource
+            what="server"
+            loading={!environments.length}
+            onBack={() => history.back()}
+          />
+        );
+      if (e.kind === "kubernetes")
+        return (
+          <MissingResource
+            what="cluster"
+            message={`${e.name} is a Kubernetes cluster; it opens on the Kubernetes page.`}
+            action={() => openCluster(e.id)}
+            actionLabel="Open the cluster"
+          />
+        );
+      return (
+        <ServerWorkspace
+          key={e.id}
+          environment={e}
+          health={health[e.id]}
+          failure={failures[e.id]}
+          checkedAt={checkedAt}
+          tab={d.tab}
+          user={user!}
+          settings={settings}
+          environments={docker}
+          refreshSeconds={settings.refreshSeconds}
+          crumbs={[{ label: "Infrastructure" }, ...back, { label: e.name }]}
+          onTab={detailTab}
+          onOpen={openDetail}
+          onTerminal={openTerminal}
+          onRefresh={refresh}
+          onFindings={(f) => {
+            setFindingFocus(f);
+            go("Vulnerabilities");
+          }}
+          onBackups={(server) => {
+            setBackupServer(server);
+            go("Backups");
+          }}
+        />
+      );
+    }
+    if (d.kind === "stack") {
+      const s = stacks.find((s) => s.id === d.stack);
+      if (!s)
+        return (
+          <MissingResource
+            what="stack"
+            loading={!stacksLoaded}
+            onBack={() => history.back()}
+          />
+        );
+      const e = environments.find((e) => e.id === s.environmentId);
+      return (
+        <StackWorkspace
+          key={s.id}
+          stack={s}
+          tab={d.tab}
+          environments={docker}
+          crumbs={[
+            { label: "Infrastructure" },
+            ...(e ? [{ label: e.name, onClick: () => openServer(e.id) }] : []),
+            ...back,
+            { label: s.name },
+          ]}
+          onTab={detailTab}
+          onOpen={openDetail}
+          onTerminal={openTerminal}
+          onPage={(p) => go(p as Page)}
+          onFindings={(f) => {
+            setFindingFocus(f);
+            go("Vulnerabilities");
+          }}
+          onBackups={(server) => {
+            setBackupServer(server);
+            go("Backups");
+          }}
+        />
+      );
+    }
+    if (d.kind === "workload" || d.kind === "pod") {
+      const c = environments.find((e) => e.id === d.environment);
+      if (!c)
+        return (
+          <MissingResource
+            what="cluster"
+            loading={!environments.length}
+            onBack={() => history.back()}
+          />
+        );
+      const clusterCrumbs: Crumb[] = [
+        { label: "Infrastructure" },
+        { label: "Kubernetes", onClick: () => openCluster(c.id) },
+        { label: c.name, onClick: () => openCluster(c.id) },
+        { label: d.namespace },
+      ];
+      return d.kind === "workload" ? (
+        <WorkloadWorkspace
+          key={d.environment + d.namespace + d.name}
+          environment={c}
+          namespace={d.namespace}
+          kind={d.workloadKind}
+          name={d.name}
+          crumbs={[...clusterCrumbs, { label: d.name }]}
+          onOpen={openDetail}
+        />
+      ) : (
+        <PodWorkspace
+          key={d.environment + d.namespace + d.pod}
+          environment={c}
+          namespace={d.namespace}
+          pod={d.pod}
+          tab={d.tab}
+          user={user!}
+          settings={settings}
+          crumbs={[...clusterCrumbs, { label: d.pod }]}
+          onTab={detailTab}
+        />
+      );
+    }
+    const e = environments.find((e) => e.id === d.environment);
+    if (!e)
+      return (
+        <MissingResource
+          what="container"
+          loading={!environments.length}
+          onBack={() => history.back()}
+        />
+      );
+    return (
+      <ContainerWorkspace
+        key={e.id + "/" + d.container}
+        environment={e}
+        name={d.container}
+        tab={d.tab}
+        user={user!}
+        settings={settings}
+        environments={docker}
+        stacks={stacks}
+        onFindings={(f) => {
+          setFindingFocus(f);
+          go("Vulnerabilities");
+        }}
+        onBackups={(server) => {
+          setBackupServer(server);
+          go("Backups");
+        }}
+        refreshSeconds={settings.refreshSeconds}
+        crumbs={[
+          { label: "Infrastructure" },
+          { label: e.name, onClick: () => openServer(e.id) },
+          ...back,
+          { label: d.container },
+        ]}
+        onTab={detailTab}
+        onOpen={openDetail}
+        onTerminal={openTerminal}
+      />
+    );
   }
   async function logout() {
     try {
@@ -510,10 +799,7 @@ export default function App() {
     );
   const docker = environments.filter((e) => e.kind !== "kubernetes"),
     clusters = environments.filter((e) => e.kind === "kubernetes");
-  const admin = user.role === "admin",
-    connected = Object.keys(health).length,
-    running = Object.values(health).reduce((n, h) => n + h.running, 0),
-    total = Object.values(health).reduce((n, h) => n + h.containers, 0);
+  const admin = user.role === "admin";
   const nav: [Page, typeof Server][] = [
     ["Overview", LayoutDashboard],
     ["Resources", Tags],
@@ -596,6 +882,8 @@ export default function App() {
           ["Activity", History],
           ["Service logs", ScrollText],
           ["Backups", DatabaseBackup],
+          ["Proxmox Backup Server", Server],
+          ["Identity & access", UserCog],
           ["Import", ImportIcon],
         ] as typeof nav)
       : []),
@@ -673,6 +961,8 @@ export default function App() {
               onClick={() => {
                 setStackFocus(undefined);
                 setContainerQuery("");
+                setFindingFocus(undefined);
+                setBackupServer(undefined);
                 go(label);
               }}
             >
@@ -737,494 +1027,357 @@ export default function App() {
         </header>
         <main>
           <ErrorBox error={error} />
-          {page === "Overview" && (
-            <>
-              <SectionTitle
-                eyebrow="THE BIG PICTURE"
-                title="Overview"
-                description="Your infrastructure at a glance."
-                action={
-                  <button
-                    className="icon-button"
-                    aria-label="Refresh workspace"
-                    disabled={refreshing}
-                    onClick={refresh}
-                  >
-                    <RefreshCw size={18} className={refreshing ? "spin" : ""} />
-                  </button>
+          {detail && renderDetail(detail)}
+          <div className="page-layer" hidden={!!detail}>
+            {page === "Overview" && (
+              <Overview
+                user={user}
+                environments={environments}
+                health={health}
+                failures={failures}
+                refreshing={refreshing}
+                refreshSeconds={settings.refreshSeconds}
+                onRefresh={refresh}
+                onConnect={admin ? () => setConnect(true) : undefined}
+                onEnvironment={(e) =>
+                  e.kind === "kubernetes" ? openCluster(e.id) : openServer(e.id)
+                }
+                onVisit={(v) => {
+                  location.hash = v.hash;
+                }}
+                onAttention={(i) => {
+                  if (i.page === "Containers" && i.environmentId) {
+                    setSelected(i.environmentId);
+                    setContainerQuery(i.resourceName ?? "");
+                  } else if (i.page === "Compose stacks" && i.resourceId)
+                    setStackFocus({ stack: i.resourceId });
+                  go(
+                    allNav.some(([p]) => p === i.page)
+                      ? (i.page as Page)
+                      : "Alerts",
+                  );
+                }}
+              />
+            )}
+            {page === "Resources" && (
+              <Resources admin={admin} onOpen={openResource} />
+            )}
+            {page === "Environments" && (
+              <Environments
+                environments={environments}
+                health={health}
+                failures={failures}
+                admin={admin}
+                onRefresh={refresh}
+                onSelect={openServer}
+                onCluster={openCluster}
+              />
+            )}
+            {page === "Containers" && (
+              <Containers
+                environments={docker}
+                selected={selected}
+                onSelect={setSelected}
+                user={user}
+                refreshSeconds={settings.refreshSeconds}
+                settings={settings}
+                onTerminal={openTerminal}
+                search={containerQuery}
+                onSearch={setContainerQuery}
+                onOpen={(environment, container) =>
+                  openDetail({
+                    kind: "container",
+                    environment,
+                    container,
+                    tab: "overview",
+                  })
                 }
               />
-              {(environments.length === 0 ||
-                Object.keys(failures).length > 0) && (
-                <section className="welcome-strip">
-                  <div className="welcome-mark">
-                    <Activity size={27} />
-                  </div>
-                  <div>
-                    <strong>
-                      {environments.length === 0
-                        ? "Let’s give your infrastructure a home."
-                        : Object.keys(failures).length
-                          ? "A connection needs your attention."
-                          : connected === environments.length
-                            ? "Your connected engines are reporting in."
-                            : "Getting a read on your infrastructure."}
-                    </strong>
-                    <p>
-                      {environments.length === 0
-                        ? "Connect your first Docker engine. We’ll take it from there."
-                        : Object.keys(failures).length
-                          ? "Open Environments to review connection details."
-                          : "Manage your workloads, check their status, and keep moving."}
-                    </p>
-                  </div>
-                  <span className="strip-label">YOUR WORKSPACE</span>
-                </section>
-              )}
-              <section className="stats-grid">
-                <article>
-                  <span>Environments</span>
-                  <Server size={20} />
-                  <strong>
-                    {environments.length.toString().padStart(2, "0")}
-                  </strong>
-                  <small>
-                    {connected} connected
-                    {Object.keys(failures).length
-                      ? ` · ${Object.keys(failures).length} unreachable`
-                      : ""}
-                  </small>
-                </article>
-                <article>
-                  <span>Running containers</span>
-                  <Box size={20} />
-                  <strong>{running.toString().padStart(2, "0")}</strong>
-                  <small>Across connected engines</small>
-                </article>
-                <article>
-                  <span>Other containers</span>
-                  <Layers3 size={20} />
-                  <strong>
-                    {Math.max(0, total - running)
-                      .toString()
-                      .padStart(2, "0")}
-                  </strong>
-                  <small>Stopped, paused, or created</small>
-                </article>
-                <article className="accent-stat">
-                  <span>Your access</span>
-                  <ShieldCheck size={20} />
-                  <strong className="role-stat">
-                    {user.role === "admin"
-                      ? "Admin"
-                      : user.role === "operator"
-                        ? "Operator"
-                        : "Viewer"}
-                  </strong>
-                  <small>Workspace-wide role</small>
-                </article>
-              </section>
-              <StatusSummary
-                refreshSeconds={settings.refreshSeconds}
-                onOpen={(p) => go(p as Page)}
+            )}
+            {page === "Images" && (
+              <Images
+                environments={docker}
+                selected={selected}
+                onSelect={setSelected}
+                user={user}
               />
-              <div className="overview-columns">
-                <section className="panel fleet-panel">
-                  <div className="panel-heading">
-                    <h2>
-                      Your environments <span>{environments.length}</span>
-                    </h2>
-                    <button
-                      className="text-button"
-                      onClick={() => go("Environments")}
-                    >
-                      View all
-                      <ArrowUpRight size={16} />
-                    </button>
-                  </div>
-                  {environments.length === 0 ? (
-                    <Empty
-                      title="Every fleet starts with one"
-                      action={
-                        admin && (
-                          <button onClick={() => setConnect(true)}>
-                            Connect your first engine
-                            <ArrowUpRight size={16} />
-                          </button>
-                        )
-                      }
-                    >
-                      Add a local or remote Docker engine to start managing your
-                      containers.
-                    </Empty>
-                  ) : (
-                    environments.slice(0, 6).map((e) => (
-                      <button
-                        className="fleet-row"
-                        key={e.id}
-                        onClick={() => containers(e.id)}
-                      >
-                        <span className="tile-icon">
-                          <Server size={20} />
-                        </span>
-                        <div>
-                          <strong>{e.name}</strong>
-                          <small>
-                            {e.tags.join(" · ") || "Docker environment"}
-                          </small>
-                        </div>
-                        <Badge
-                          tone={
-                            health[e.id]
-                              ? "good"
-                              : failures[e.id]
-                                ? "bad"
-                                : "neutral"
-                          }
-                        >
-                          {health[e.id]
-                            ? "Connected"
-                            : failures[e.id]
-                              ? "Unreachable"
-                              : "Checking"}
-                        </Badge>
-                        <ChevronRight size={17} />
-                      </button>
-                    ))
-                  )}
-                </section>
-                <aside className="getting-started">
-                  <div className="eyebrow">A GOOD PLACE TO START</div>
-                  <h2>
-                    From connection
-                    <br />
-                    to confidence.
-                  </h2>
-                  <p>A few small steps to make this workspace your own.</p>
-                  <button onClick={() => go("Environments")}>
-                    <span>01</span>
-                    <div>
-                      <strong>Connect an environment</strong>
-                      <small>Bring your Docker engines together</small>
-                    </div>
-                    <ArrowUpRight size={16} />
-                  </button>
-                  <button onClick={() => go("Containers")}>
-                    <span>02</span>
-                    <div>
-                      <strong>Get to know your workloads</strong>
-                      <small>Containers, status, and logs</small>
-                    </div>
-                    <ArrowUpRight size={16} />
-                  </button>
-                  <button onClick={() => go("Settings")}>
-                    <span>03</span>
-                    <div>
-                      <strong>Make room for your team</strong>
-                      <small>People and clear access boundaries</small>
-                    </div>
-                    <ArrowUpRight size={16} />
-                  </button>
-                </aside>
-              </div>
-            </>
-          )}
-          {page === "Resources" && (
-            <Resources admin={admin} onOpen={openResource} />
-          )}
-          {page === "Environments" && (
-            <Environments
-              environments={environments}
-              health={health}
-              failures={failures}
-              admin={admin}
-              onRefresh={refresh}
-              onSelect={containers}
-              onCluster={openCluster}
-            />
-          )}
-          {page === "Containers" && (
-            <Containers
-              environments={docker}
-              selected={selected}
-              onSelect={setSelected}
-              user={user}
-              refreshSeconds={settings.refreshSeconds}
-              settings={settings}
-              onTerminal={openTerminal}
-              search={containerQuery}
-              onSearch={setContainerQuery}
-            />
-          )}
-          {page === "Images" && (
-            <Images
-              environments={docker}
-              selected={selected}
-              onSelect={setSelected}
-              user={user}
-            />
-          )}
-          {page === "Compose stacks" && admin && (
-            <Stacks
-              environments={docker}
-              onTerminal={openTerminal}
-              focus={stackFocus}
-            />
-          )}
-          {page === "Settings" && (
-            <Settings settings={settings} onSaved={setSettings} user={user} />
-          )}
-          {page === "Executions" && admin && <Executions />}
-          {page === "Workspace home" && (
-            <WorkspaceHome
-              workspace={workspace}
-              workspaces={automation}
-              invitations={invitations}
-              folder={homeFolder}
-              onAnswered={(id, accepted) =>
-                void loadWorkspaces(accepted ? id : undefined)
-              }
-              onChanged={() => void loadWorkspaces()}
-              onEdit={(item) => {
-                setOpenAction(item.kind === "action" ? item.id : "");
-                go(editors[item.kind]);
-              }}
-            />
-          )}
-          {page === "Folders" && workspace && (
-            <WorkspaceFolders
-              workspace={workspace}
-              onShow={(folder) => {
-                setHomeFolder(folder);
-                go("Workspace home");
-              }}
-            />
-          )}
-          {page === "Trash" && workspace && (
-            <WorkspaceTrash
-              workspace={workspace}
-              onChanged={() => void loadWorkspaces()}
-            />
-          )}
-          {page === "Workspace settings" && workspace && (
-            <WorkspaceSettings
-              workspace={workspace}
-              userId={user.id}
-              onChanged={() => void loadWorkspaces()}
-              onCreated={(id) => void loadWorkspaces(id)}
-              onLeft={() => {
-                void loadWorkspaces();
-                go("Workspace home");
-              }}
-            />
-          )}
-          {page === "Procedures" && admin && (
-            <Procedures workspace={workspaceId || undefined} />
-          )}
-          {page === "Actions" && admin && (
-            <Actions
-              workspace={workspaceId || undefined}
-              username={user.username}
-              initial={openAction}
-              servers={docker}
-            />
-          )}
-          {page === "Flows" && admin && (
-            <Flows workspace={workspaceId || undefined} servers={docker} />
-          )}
-          {page === "Apps" && admin && (
-            <Apps workspace={workspaceId || undefined} servers={docker} />
-          )}
-          {page === "Dependencies" && admin && (
-            <DependencySettings workspace={workspaceId || undefined} />
-          )}
-          {page === "Registries" && admin && (
-            <Registries environments={docker} />
-          )}
-          {page === "Terminals" && admin && (
-            <Terminals
-              environments={docker}
-              request={terminal}
-              onRequestHandled={() => setTerminal(null)}
-            />
-          )}
-          {page === "Schedules" && admin && (
-            <Schedules workspace={workspaceId || undefined} />
-          )}
-          {page === "HTTP routes" && admin && (
-            <HTTPRoutes workspace={workspaceId || undefined} />
-          )}
-          {page === "Triggers" && admin && workspaceId && (
-            <Triggers workspaceId={workspaceId} />
-          )}
-          {page === "Workers" && admin && <Workers />}
-          {page === "Service logs" && admin && <ServiceLogs />}
-          {page === "Versions" && admin && workspaceId && (
-            <Versions workspaceId={workspaceId} />
-          )}
-          {page === "Changes & promotion" && admin && workspaceId && (
-            <Promotions
-              workspaceId={workspaceId}
-              workspaces={automation}
-              me={user.username}
-            />
-          )}
-          {page === "Delivery settings" && admin && workspaceId && (
-            <DeliverySettings
-              workspaceId={workspaceId}
-              workspaces={automation}
-              onForked={(id) => void loadWorkspaces(id)}
-            />
-          )}
-          {page === "Approvals" && (admin || automation.length > 0) && (
-            <Approvals workspace={workspaceId || undefined} />
-          )}
-          {page === "Git webhooks" && admin && <Webhooks />}
-          {page === "Security" && <Security user={user} />}
-          {page === "API" && <APIExplorer />}
-          {page === "Servers" && (
-            <Servers
-              admin={admin}
-              onChanged={refresh}
-              onSelect={containers}
-              onCluster={openCluster}
-            />
-          )}
-          {page === "Kubernetes" && (
-            <Kubernetes
-              clusters={clusters}
-              selected={cluster}
-              onSelect={setCluster}
-            />
-          )}
-          {page === "Monitoring" && <Monitoring admin={admin} />}
-          {page === "Alerts" && (
-            <Alerts user={user} environments={environments} />
-          )}
-          {page === "Proxmox" && admin && <Proxmox />}
-          {page === "Pangolin" && admin && <Pangolin />}
-          {page === "Content" &&
-            (() => {
-              const site = sites.find((s) => s.id === siteId);
-              return site ? (
-                <Content
-                  key={site.id}
-                  site={site}
-                  file={contentFile}
-                  onReview={() => go("Changes")}
-                />
-              ) : null;
-            })()}
-          {page === "Onboarding report" &&
-            (() => {
-              const site = sites.find((s) => s.id === siteId);
-              return site ? (
-                <SiteReport
-                  key={site.id}
-                  site={site}
-                  onContent={(file) => {
-                    setContentFile(file);
-                    go("Content");
-                  }}
-                  onChanges={() => go("Changes")}
-                />
-              ) : null;
-            })()}
-          {page === "Code" &&
-            admin &&
-            (() => {
-              const site = sites.find((s) => s.id === siteId);
-              return site ? (
-                <Code
-                  key={site.id}
-                  site={site}
-                  onContent={() => go("Content")}
-                />
-              ) : null;
-            })()}
-          {page === "Assets" &&
-            (() => {
-              const site = sites.find((s) => s.id === siteId);
-              return site ? <Assets key={site.id} site={site} /> : null;
-            })()}
-          {(page === "Changes" || page === "Releases") &&
-            (() => {
-              const site = sites.find((s) => s.id === siteId);
-              if (!site) return null;
-              return page === "Changes" ? (
-                <Changes
-                  key={site.id}
-                  site={site}
-                  onEdit={() => go("Content")}
-                  onReleases={() => go("Releases")}
-                  onCode={admin ? () => go("Code") : undefined}
-                />
-              ) : (
-                <Releases key={site.id} site={site} />
-              );
-            })()}
-          {page === "Sites" && (admin || sites.length > 0) && (
-            <Sites
-              user={user}
-              sites={sites}
-              siteId={siteId}
-              onSelect={setSiteId}
-              onChanged={(select) => void loadSites(select)}
-            />
-          )}
-          {page === "Hosts" && (
-            <Hosts
-              environments={docker}
-              selected={selected}
-              onSelect={setSelected}
-              admin={admin}
-            />
-          )}
-          {page === "Git repositories" && admin && (
-            <GitIntegration environments={docker} />
-          )}
-          {page === "Checkouts" && admin && <Checkouts />}
-          {page === "Shared configuration" && admin && (
-            <>
-              <SectionTitle
-                eyebrow="Workspace"
-                title="Shared configuration"
-                description="Manage variables and secrets used by containers, Compose stacks, and builds."
+            )}
+            {page === "Compose stacks" && admin && (
+              <Stacks
+                environments={docker}
+                onTerminal={openTerminal}
+                focus={stackFocus}
+                onOpen={(id) =>
+                  openDetail({ kind: "stack", stack: id, tab: "overview" })
+                }
               />
-              <SharedValues />
-            </>
-          )}
-          {page === "Image updates" && <ImageUpdates admin={admin} />}
-          {page === "Vulnerabilities" && (
-            <Vulnerabilities
-              role={user.role}
-              username={user.username}
-              environments={environments}
-            />
-          )}
-          {page === "Networks" && (
-            <Networks
-              environments={docker}
-              selected={selected}
-              onSelect={setSelected}
-              user={user}
-            />
-          )}
-          {page === "Volumes" && (
-            <Volumes
-              environments={docker}
-              selected={selected}
-              onSelect={setSelected}
-              user={user}
-            />
-          )}
-          {page === "Resource syncs" && admin && <ResourceSyncs />}
-          {page === "GitOps automation" && admin && <Automation />}
-          {page === "Activity" && admin && <Audit />}
-          {page === "Backups" && admin && (
-            <Backups environments={environments} />
-          )}
-          {page === "Import" && admin && <Import environments={environments} />}
+            )}
+            {page === "Settings" && (
+              <Settings settings={settings} onSaved={setSettings} user={user} />
+            )}
+            {page === "Executions" && admin && <Executions />}
+            {page === "Workspace home" && (
+              <WorkspaceHome
+                workspace={workspace}
+                workspaces={automation}
+                invitations={invitations}
+                folder={homeFolder}
+                onAnswered={(id, accepted) =>
+                  void loadWorkspaces(accepted ? id : undefined)
+                }
+                onChanged={() => void loadWorkspaces()}
+                onEdit={(item) => {
+                  setOpenAction(item.kind === "action" ? item.id : "");
+                  go(editors[item.kind]);
+                }}
+              />
+            )}
+            {page === "Folders" && workspace && (
+              <WorkspaceFolders
+                workspace={workspace}
+                onShow={(folder) => {
+                  setHomeFolder(folder);
+                  go("Workspace home");
+                }}
+              />
+            )}
+            {page === "Trash" && workspace && (
+              <WorkspaceTrash
+                workspace={workspace}
+                onChanged={() => void loadWorkspaces()}
+              />
+            )}
+            {page === "Workspace settings" && workspace && (
+              <WorkspaceSettings
+                workspace={workspace}
+                userId={user.id}
+                onChanged={() => void loadWorkspaces()}
+                onCreated={(id) => void loadWorkspaces(id)}
+                onLeft={() => {
+                  void loadWorkspaces();
+                  go("Workspace home");
+                }}
+              />
+            )}
+            {page === "Procedures" && admin && (
+              <Procedures workspace={workspaceId || undefined} />
+            )}
+            {page === "Actions" && admin && (
+              <Actions
+                workspace={workspaceId || undefined}
+                username={user.username}
+                initial={openAction}
+                servers={docker}
+              />
+            )}
+            {page === "Flows" && admin && (
+              <Flows workspace={workspaceId || undefined} servers={docker} />
+            )}
+            {page === "Apps" && admin && (
+              <Apps workspace={workspaceId || undefined} servers={docker} />
+            )}
+            {page === "Dependencies" && admin && (
+              <DependencySettings workspace={workspaceId || undefined} />
+            )}
+            {page === "Registries" && admin && (
+              <Registries environments={docker} />
+            )}
+            {page === "Terminals" && admin && (
+              <Terminals
+                environments={docker}
+                request={terminal}
+                onRequestHandled={() => setTerminal(null)}
+              />
+            )}
+            {page === "Schedules" && admin && (
+              <Schedules workspace={workspaceId || undefined} />
+            )}
+            {page === "HTTP routes" && admin && (
+              <HTTPRoutes workspace={workspaceId || undefined} />
+            )}
+            {page === "Triggers" && admin && workspaceId && (
+              <Triggers workspaceId={workspaceId} />
+            )}
+            {page === "Workers" && admin && <Workers />}
+            {page === "Service logs" && admin && <ServiceLogs />}
+            {page === "Versions" && admin && workspaceId && (
+              <Versions workspaceId={workspaceId} />
+            )}
+            {page === "Changes & promotion" && admin && workspaceId && (
+              <Promotions
+                workspaceId={workspaceId}
+                workspaces={automation}
+                me={user.username}
+              />
+            )}
+            {page === "Delivery settings" && admin && workspaceId && (
+              <DeliverySettings
+                workspaceId={workspaceId}
+                workspaces={automation}
+                onForked={(id) => void loadWorkspaces(id)}
+              />
+            )}
+            {page === "Approvals" && (admin || automation.length > 0) && (
+              <Approvals workspace={workspaceId || undefined} />
+            )}
+            {page === "Git webhooks" && admin && <Webhooks />}
+            {page === "Security" && <Security user={user} />}
+            {page === "API" && <APIExplorer />}
+            {page === "Servers" && (
+              <Servers
+                admin={admin}
+                onChanged={refresh}
+                onSelect={openServer}
+                onCluster={openCluster}
+              />
+            )}
+            {page === "Kubernetes" && (
+              <Kubernetes
+                clusters={clusters}
+                selected={cluster}
+                onSelect={setCluster}
+                onOpen={openDetail}
+              />
+            )}
+            {page === "Monitoring" && <Monitoring admin={admin} />}
+            {page === "Alerts" && (
+              <Alerts user={user} environments={environments} />
+            )}
+            {page === "Proxmox" && admin && <Proxmox />}
+            {page === "Pangolin" && admin && <Pangolin />}
+            {page === "Content" &&
+              (() => {
+                const site = sites.find((s) => s.id === siteId);
+                return site ? (
+                  <Content
+                    key={site.id}
+                    site={site}
+                    file={contentFile}
+                    onReview={() => go("Changes")}
+                  />
+                ) : null;
+              })()}
+            {page === "Onboarding report" &&
+              (() => {
+                const site = sites.find((s) => s.id === siteId);
+                return site ? (
+                  <SiteReport
+                    key={site.id}
+                    site={site}
+                    onContent={(file) => {
+                      setContentFile(file);
+                      go("Content");
+                    }}
+                    onChanges={() => go("Changes")}
+                  />
+                ) : null;
+              })()}
+            {page === "Code" &&
+              admin &&
+              (() => {
+                const site = sites.find((s) => s.id === siteId);
+                return site ? (
+                  <Code
+                    key={site.id}
+                    site={site}
+                    onContent={() => go("Content")}
+                  />
+                ) : null;
+              })()}
+            {page === "Assets" &&
+              (() => {
+                const site = sites.find((s) => s.id === siteId);
+                return site ? <Assets key={site.id} site={site} /> : null;
+              })()}
+            {(page === "Changes" || page === "Releases") &&
+              (() => {
+                const site = sites.find((s) => s.id === siteId);
+                if (!site) return null;
+                return page === "Changes" ? (
+                  <Changes
+                    key={site.id}
+                    site={site}
+                    onEdit={() => go("Content")}
+                    onReleases={() => go("Releases")}
+                    onCode={admin ? () => go("Code") : undefined}
+                  />
+                ) : (
+                  <Releases key={site.id} site={site} />
+                );
+              })()}
+            {page === "Sites" && (admin || sites.length > 0) && (
+              <Sites
+                user={user}
+                sites={sites}
+                siteId={siteId}
+                onSelect={setSiteId}
+                onChanged={(select) => void loadSites(select)}
+              />
+            )}
+            {page === "Hosts" && (
+              <Hosts
+                environments={docker}
+                selected={selected}
+                onSelect={setSelected}
+                admin={admin}
+              />
+            )}
+            {page === "Git repositories" && admin && (
+              <GitIntegration environments={docker} />
+            )}
+            {page === "Checkouts" && admin && <Checkouts />}
+            {page === "Shared configuration" && admin && (
+              <>
+                <SectionTitle
+                  eyebrow="Workspace"
+                  title="Shared configuration"
+                  description="Manage variables and secrets used by containers, Compose stacks, and builds."
+                />
+                <SharedValues />
+              </>
+            )}
+            {page === "Image updates" && <ImageUpdates admin={admin} />}
+            {page === "Vulnerabilities" && (
+              <Vulnerabilities
+                role={user.role}
+                username={user.username}
+                environments={environments}
+                focus={findingFocus}
+                onClearFocus={() => setFindingFocus(undefined)}
+              />
+            )}
+            {page === "Networks" && (
+              <Networks
+                environments={docker}
+                selected={selected}
+                onSelect={setSelected}
+                user={user}
+              />
+            )}
+            {page === "Volumes" && (
+              <Volumes
+                environments={docker}
+                selected={selected}
+                onSelect={setSelected}
+                user={user}
+              />
+            )}
+            {page === "Resource syncs" && admin && <ResourceSyncs />}
+            {page === "GitOps automation" && admin && <Automation />}
+            {page === "Activity" && admin && <Audit />}
+            {page === "Backups" && admin && (
+              <Backups
+                environments={environments}
+                server={backupServer}
+                onClearServer={() => setBackupServer(undefined)}
+              />
+            )}
+            {page === "Proxmox Backup Server" && admin && <BackupServers />}
+            {page === "Identity & access" && admin && <Identity />}
+            {page === "Import" && admin && (
+              <Import environments={environments} />
+            )}
+          </div>
           <footer className="main-footer">
             <span>
               WeManageIt <b> / </b> Infrastructure, together.
@@ -1237,5 +1390,49 @@ export default function App() {
         <EnvironmentForm onClose={() => setConnect(false)} onSaved={refresh} />
       )}
     </div>
+  );
+}
+
+// MissingResource explains a resource page that cannot be shown.
+function MissingResource({
+  what,
+  loading,
+  message,
+  onBack,
+  action,
+  actionLabel,
+}: {
+  what: string;
+  loading?: boolean;
+  message?: string;
+  onBack?: () => void;
+  action?: () => void;
+  actionLabel?: string;
+}) {
+  if (loading) return <p className="panel-note">Opening the {what}…</p>;
+  return (
+    <section className="rpanel missing-resource" aria-live="polite">
+      <header>
+        <h1>{message ? "Opens elsewhere" : `This ${what} is not available`}</h1>
+      </header>
+      <div className="rpanel-body">
+        <p>
+          {message ??
+            `It may have been removed, renamed or replaced, or your role may not include it.`}
+        </p>
+        <div className="button-row">
+          {action && (
+            <button type="button" className="primary" onClick={action}>
+              {actionLabel}
+            </button>
+          )}
+          {onBack && (
+            <button type="button" onClick={onBack}>
+              Go back
+            </button>
+          )}
+        </div>
+      </div>
+    </section>
   );
 }

@@ -1028,3 +1028,37 @@ Not covered here: real cloud storage (AWS S3, B2, R2, Google Drive, OneDrive, Az
 - Browser (`pangolin.mjs`, against the real server and the stand-in): connections, capabilities, inventory, site links, workload access, publishing, sites, changes, recoveries, protection, events and containment fields.
 
 Not covered here: real Pangolin installations (Community, Enterprise and Cloud), real Newt connectors and tunnels, and Pangolin's own event streaming. These are tracked by PANGOLIN-LIVE.
+
+## Graphite evolution — 2026-10-12
+
+Branch `feature/graphite-evolution`, merge request !70. Covers stages A–F of [the Graphite evolution design](design/graphite-evolution/IMPLEMENTATION.md).
+
+- **Go:** `go vet` and gofmt; OpenAPI document and clients regenerated. The packages these stages touched pass: `internal/modules/auth`, `api`, `actions`, `delivery`, `backuppolicies`, `pbs`, `agent`, `cli`. Targeted `internal/server` runs with `-timeout 60m` pass for backups, PBS, vulnerabilities, attention, stack source, Kubernetes, recovery, replication, Actions, delivery, promotions, workers, approvals, flows, routes, the spec and authentication.
+  - `TestAccountsRepositoriesAndExecution` (git) and `TestStagesParallelAndSequential` (procedures) failed once while running in parallel with the full suite, with C: nearly full. Both pass when rerun alone.
+- **New and extended tests:**
+  - Identity: `TestDecide` and `TestRoleMappingsOverOIDC`. They cover exact matching, explicit administrator grants, ownership, last-administrator protection, simulation, reconciliation, manual roles, access explanations, and session listing and revocation against a signed OIDC stand-in.
+  - Actions: `TestActionAuthoring` covers the fixed language on save and draft, and the language matrix.
+  - Promotions: `TestMockedStepsGate`.
+  - Backups and PBS: `TestBackupRetentionHolds`, `TestBackupReplication`, `TestCopyEnv`, `TestProxmoxBackupServer`, plus recovery points and attention in `TestBackupRecoveryEvidence` and `TestResourceOrganization`.
+  - Vulnerabilities: the image filter in `TestVulnerabilities`.
+- **Browser suites passing** (with Deno where needed): action-authoring, actions, action-dependencies, action-runtimes, automation-workspaces, approvals, workflows, delivery, flows, backup-policies, operations, moves, pangolin and connections.
+  - Several suites still waited for headings and navigation that earlier redesigns had changed. They were corrected, and `delivery.mjs` no longer races the initial workspace load.
+  - `smoke.mjs` predates the workspace-area switcher and the account menu. It now passes through authentication, sessions and Identity & access. It still stops later, at environment setup, on older selectors unrelated to this work.
+- **Visual evidence:** `web/tests/graphite.mjs` captured 64 shots in one final run. The same fixture produced the before set at the start of the branch.
+  - Viewports and settings: 1440, 1920, 1024, 390 and 320 CSS pixels; dark, light and high contrast; Compact spacing; the largest reading size (28 px).
+  - No shot has horizontal page overflow or page errors.
+  - Browser-mocked data is listed per shot in `report.json`: backup pages without an agent-managed server, promotions without a second workspace, and a role-mapping simulation without a real OIDC sign-in.
+- **Accessibility checks** in the suites and captures: named regions and tabs with arrow-key movement, status shown as icon plus text, a 3:1 boundary on controls, focus restored after dialogs, and logs that pause while being read.
+  - Not covered: a full screen-reader pass and Windows high-contrast mode. These remain with RO-LIVE.
+- **Design finish review:** an independent review against the direction contract found 8 material issues, all fixed and re-captured:
+  - the overview read "nothing open" while an engine was unreachable;
+  - backups claimed success with no policies, and showed an overdue run as plain "2 hours ago";
+  - the server page lacked recovery and vulnerability links;
+  - the estate table hid its state column on phones and showed raw engine errors;
+  - the Action editor was cramped and used Monaco's stock theme;
+  - some views had more than one primary button;
+  - status chips were inconsistent;
+  - Identity tables and navigation broke the shared patterns.
+  DESIGN.md was then rewritten from the shipped code. After the fixes, action-authoring, actions, action-runtimes, delivery, backup-policies and operations pass again. resources.mjs still fails at the earlier area-navigation step, which predates this work.
+
+Not covered here: a real Proxmox Backup Server (PBS-LIVE), real identity providers reporting groups (IAM-LIVE), and Pangolin role mapping, which is proposed and not built.

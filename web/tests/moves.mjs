@@ -66,7 +66,9 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-move-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "Operations overview", exact: true })
+    .waitFor();
   const a = (
     await request("/environments", "POST", {
       name: "server-a",
@@ -195,16 +197,23 @@ try {
       }),
     });
   });
+  await page.getByRole("button", { name: /Workspace area:/ }).click();
+  await page.getByRole("button", { name: /^Infrastructure/ }).click();
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", { name: "Containers", exact: true })
     .click();
   await page.getByLabel("Environment").selectOption(a.id);
   // Compose containers move with their stack, so only standalone ones offer it.
+  await page
+    .getByRole("button", { name: "More actions for shop-web-1" })
+    .click();
   await expect(
-    page.getByRole("button", { name: "Move shop-web-1" }),
+    page.getByRole("button", { name: "Move to another server" }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Move api" }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "More actions for api" }).click();
+  await page.getByRole("button", { name: "Move to another server" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Move to")).toHaveValue(b.id);
   const planned = dialog.getByLabel("Move plan");
@@ -231,7 +240,8 @@ try {
   // Clearing the conflict and checking again enables the move.
   blocked = false;
   await dialog.getByRole("button", { name: "Cancel" }).click();
-  await page.getByRole("button", { name: "Move api" }).click();
+  await page.getByRole("button", { name: "More actions for api" }).click();
+  await page.getByRole("button", { name: "Move to another server" }).click();
   await expect(
     page.getByRole("dialog").getByRole("button", { name: "Move", exact: true }),
   ).toBeEnabled();

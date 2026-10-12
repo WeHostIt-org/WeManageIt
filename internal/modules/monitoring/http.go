@@ -144,7 +144,7 @@ func (m *Module) history(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT environment_id, date_bin(make_interval(secs=>$2), at, TIMESTAMPTZ '2000-01-01') b,
  avg(cpu), avg(memory_used::float8*100/NULLIF(memory_total,0)), avg(disk_used::float8*100/NULLIF(disk_total,0))
-FROM host_metrics WHERE at >= now() - make_interval(secs=>$1) GROUP BY 1,2 ORDER BY 1,2`, spec[0], spec[1])
+FROM host_metrics WHERE at >= now() - make_interval(secs=>$1) AND ($3='' OR environment_id::text=$3) GROUP BY 1,2 ORDER BY 1,2`, spec[0], spec[1], r.URL.Query().Get("environment"))
 	if err != nil {
 		platform.Error(w, 500, "Could not load history")
 		return

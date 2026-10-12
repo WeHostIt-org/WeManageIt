@@ -90,19 +90,26 @@ export function Modal({
   wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const heading = useId();
   useEffect(() => {
+    // Focus returns to whatever opened the dialog.
+    const opener = document.activeElement as HTMLElement | null;
     ref.current?.showModal();
     const d = ref.current;
-    return () => d?.close();
+    return () => {
+      d?.close();
+      if (opener?.isConnected) opener.focus();
+    };
   }, []);
   return (
     <dialog
       ref={ref}
       className={wide ? "modal wide" : "modal"}
+      aria-labelledby={heading}
       onCancel={onClose}
     >
       <div className="modal-head">
-        <h2>{title}</h2>
+        <h2 id={heading}>{title}</h2>
         <button
           className="icon-button"
           aria-label="Close dialog"

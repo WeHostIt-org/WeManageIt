@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
+import { applyEditorTheme } from "./monacoTheme";
 import { useTheme, readingFontSize } from "../../lib/theme";
 
 // DiffView compares a deployed version (left) with the editor (right).
@@ -43,15 +44,7 @@ export default function DiffView({
   }, [original, modified, language]);
   const { theme, contrast } = useTheme();
   useEffect(() => {
-    monaco.editor.setTheme(
-      contrast === "more"
-        ? theme === "dark"
-          ? "hc-black"
-          : "hc-light"
-        : theme === "dark"
-          ? "vs-dark"
-          : "vs",
-    );
+    applyEditorTheme(theme, contrast);
   }, [theme, contrast]);
   return (
     <div

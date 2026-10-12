@@ -7,10 +7,13 @@ import {
   FolderOpen,
   RotateCcw,
   Trash2,
+  Lock,
+  LockOpen,
 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
 import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { size } from "./format";
+import { Facts, Status } from "../../components/workspace";
 import { JobDialog } from "../jobs/Executions";
 import Variables, { envOf, type Row } from "./Variables";
 import { agentServers } from "./Repositories";
@@ -38,6 +41,7 @@ export type Snapshot = {
   recordedBy: string;
   recordedAt: string;
   lastTest: { status: string; at: string } | null;
+  hold?: { reason: string; by: string; expiresAt?: string };
 };
 type Detached = { key: string; name: string; url: string; snapshots: number };
 type Page = {
@@ -74,6 +78,7 @@ export default function Snapshots({
     [page, setPage] = useState<Page | null>(null),
     [job, setJob] = useState(""),
     [removing, setRemoving] = useState<Snapshot | null>(null),
+    [holding, setHolding] = useState<Snapshot | null>(null),
     [restoring, setRestoring] = useState<{
       snapshot: Snapshot;
       path?: string;
@@ -245,6 +250,15 @@ export default function Snapshots({
                     <span className="mono" title={s.snapshot}>
                       {s.snapshot.slice(0, 8)}
                     </span>
+                    {s.hold && (
+                      <small>
+                        <Status tone="neutral">
+                          Held: {s.hold.reason}
+                          {s.hold.expiresAt &&
+                            ` · until ${new Date(s.hold.expiresAt).toLocaleDateString()}`}
+                        </Status>
+                      </small>
+                    )}
                     {s.tags.length > 0 && (
                       <small className="mono">{s.tags.join(", ")}</small>
                     )}
@@ -364,6 +378,21 @@ export default function Snapshots({
                     </button>
                     <button
                       className="icon-button"
+                      aria-label={
+                        (s.hold ? "Release " : "Hold ") + s.snapshot.slice(0, 8)
+                      }
+                      title={
+                        s.hold
+                          ? "Release the hold: retention may forget it"
+                          : "Hold: keep it through retention"
+                      }
+                      disabled={!s.policyId}
+                      onClick={() => setHolding(s)}
+                    >
+                      {s.hold ? <LockOpen size={16} /> : <Lock size={16} />}
+                    </button>
+                    <button
+                      className="icon-button"
                       aria-label={"Remove record of " + s.snapshot.slice(0, 8)}
                       title="Remove this record from the catalog"
                       onClick={() => setRemoving(s)}
@@ -385,6 +414,16 @@ export default function Snapshots({
           id={job}
           onClose={() => {
             setJob("");
+            void load();
+          }}
+        />
+      )}
+      {holding && (
+        <HoldDialog
+          snapshot={holding}
+          onClose={() => setHolding(null)}
+          onDone={() => {
+            setHolding(null);
             void load();
           }}
         />
@@ -826,6 +865,26 @@ const overwriteChoices: [string, string][] = [
   ["never", "Never overwrite; restore only missing files"],
 ];
 
+// RecoverySteps shows where a restore is: recovery point, target, review,
+// then validation after it runs.
+function RecoverySteps({ current }: { current: number }) {
+  const steps = ["Recovery point", "Target", "Review", "Validate"];
+  return (
+    <ol className="recovery-steps" aria-label="Restore steps">
+      {steps.map((s, i) => (
+        <li
+          key={s}
+          aria-current={i === current ? "step" : undefined}
+          className={i < current ? "done" : i === current ? "current" : ""}
+        >
+          <span>{i + 1}</span>
+          {s}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 // ReviewedRestore restores a snapshot, or selected paths of it, to where
 // they were or into another directory: it plans the restore on the server
 // first, shows what it would write and overwrite, and runs that plan.
@@ -897,6 +956,7 @@ function ReviewedRestore({
   if (plan)
     return (
       <Modal title={"Review the restore of " + short} onClose={onClose} wide>
+        <RecoverySteps current={2} />
         <ErrorBox error={error} />
         <p>
           {plan.destination === "original" ? (
@@ -1000,6 +1060,20 @@ function ReviewedRestore({
             )}
           </div>
         )}
+        <Facts
+          items={[
+            [
+              "Repository integrity",
+              snapshot.lastTest
+                ? `Last restore test ${snapshot.lastTest.status}, ${new Date(snapshot.lastTest.at).toLocaleString()}`
+                : "Not restore-tested; the repository's own check is on Repositories",
+            ],
+            [
+              "Application validation",
+              "Not part of a restore. Afterwards, check the application, or run a restore test with recovery checks on this snapshot.",
+            ],
+          ]}
+        />
         <p className="muted">
           When it runs, the restore plans again first, and stops without writing
           anything if the destination or the snapshot changed since this review.
@@ -1039,9 +1113,28 @@ function ReviewedRestore({
       </Modal>
     );
   return (
-    <Modal title={"Restore " + short} onClose={onClose}>
+    <Modal title={"Restore " + short} onClose={onClose} wide>
       <form onSubmit={review}>
+        <RecoverySteps current={0} />
         <ErrorBox error={error} />
+        <Facts
+          items={[
+            [
+              "Snapshot",
+              <code key="s" title={snapshot.snapshot}>
+                {short}
+              </code>,
+            ],
+            ["Taken", new Date(snapshot.time).toLocaleString()],
+            ["From", snapshot.host],
+            ["Repository", snapshot.repositoryName],
+            ["Policy", snapshot.policyName || "Not from a policy"],
+            [
+              "Size",
+              `${size(snapshot.bytes)} · ${snapshot.files.toLocaleString()} files`,
+            ],
+          ]}
+        />
         <fieldset>
           <legend>What</legend>
           <label className="check">
@@ -1077,7 +1170,7 @@ function ReviewedRestore({
           )}
         </fieldset>
         <fieldset>
-          <legend>Where</legend>
+          <legend>Target</legend>
           <label className="check">
             <input
               type="radio"
@@ -1085,7 +1178,8 @@ function ReviewedRestore({
               checked={destination === "directory"}
               onChange={() => setDestination("directory")}
             />
-            Into another directory, empty or new
+            Isolated: into another directory, empty or new (recommended for
+            drills; live data is untouched)
           </label>
           <label className="check">
             <input
@@ -1094,7 +1188,8 @@ function ReviewedRestore({
               checked={destination === "original"}
               onChange={() => setDestination("original")}
             />
-            Back to the original location
+            In place: back to the original location (overwrites live data; you
+            confirm by typing the snapshot ID)
           </label>
           {destination === "directory" ? (
             <Field label="Directory on the server">
@@ -1139,6 +1234,94 @@ function ReviewedRestore({
           </button>
           <button className="primary" type="submit" disabled={busy}>
             {busy ? "Planning…" : "Review restore"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+// HoldDialog holds a snapshot through its policy's retention, or releases
+// it. A hold is WeManageIt's protection, not storage immutability.
+function HoldDialog({
+  snapshot,
+  onClose,
+  onDone,
+}: {
+  snapshot: Snapshot;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const short = snapshot.snapshot.slice(0, 8);
+  const [reason, setReason] = useState(""),
+    [until, setUntil] = useState(""),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      if (snapshot.hold)
+        await api(`/backup-snapshots/${snapshot.id}/hold`, "DELETE");
+      else
+        await api(`/backup-snapshots/${snapshot.id}/hold`, "PUT", {
+          reason,
+          expiresAt: until ? new Date(until + "T23:59:59").toISOString() : null,
+        });
+      onDone();
+    } catch (err) {
+      setError(message(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal
+      title={(snapshot.hold ? "Release " : "Hold ") + short}
+      onClose={onClose}
+    >
+      <form onSubmit={submit}>
+        <ErrorBox error={error} />
+        {snapshot.hold ? (
+          <p>
+            Held by {snapshot.hold.by}: {snapshot.hold.reason}. Once released,
+            the next run of {snapshot.policyName} may forget it under its
+            retention.
+          </p>
+        ) : (
+          <>
+            <p>
+              Keeps this recovery point through {snapshot.policyName}'s
+              retention in {snapshot.repositoryName} until you release it.
+              Someone with the repository password can still delete it with
+              restic directly; for that, use append-only or object-locked
+              storage.
+            </p>
+            <Field label="Reason" hint="Recorded with your name in Activity.">
+              <input
+                value={reason}
+                maxLength={300}
+                required
+                onChange={(e) => setReason(e.target.value)}
+              />
+            </Field>
+            <Field
+              label="Release automatically on"
+              hint="Optional. Empty holds it until released."
+            >
+              <input
+                type="date"
+                value={until}
+                onChange={(e) => setUntil(e.target.value)}
+              />
+            </Field>
+          </>
+        )}
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" disabled={busy}>
+            {snapshot.hold ? "Release hold" : "Hold snapshot"}
           </button>
         </div>
       </form>

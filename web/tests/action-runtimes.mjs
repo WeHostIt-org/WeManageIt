@@ -67,7 +67,9 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-runtimes-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "Operations overview", exact: true })
+    .waitFor();
   await post("/api/environments", {
     name: "Local socket",
     endpoint: "unix:///var/run/docker.sock",
@@ -129,6 +131,34 @@ try {
     .getByRole("complementary", { name: "Actions" })
     .getByRole("button", { name: /py-report/ })
     .click();
+  // A saved Action's settings are on their tab, its language fixed.
+  await page.getByRole("tab", { name: "Settings" }).click();
+  await expect(page.getByLabel("Runtime")).toHaveValue("python");
+  await expect(page.getByLabel("Runtime")).toBeDisabled();
+  await page.getByRole("button", { name: "Copy in another language" }).click();
+  const copy = page.locator("dialog", { hasText: "Copy py-report" });
+  await copy.getByLabel("Language for the copy").selectOption("ruby");
+  await expect(copy).toContainText("Can run now");
+  await copy.getByRole("button", { name: "Create the copy" }).click();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
+    "py-report (Ruby)",
+  );
+  await expect(page.getByLabel("Runtime")).toHaveValue("ruby");
+  await expect(
+    page.getByRole("status").filter({ hasText: "py-report is unchanged" }),
+  ).toBeVisible();
+  await expect.poll(editorText).toContain('require "json"');
+  await page.getByRole("button", { name: "Compare languages" }).click();
+  const matrix = page.locator("dialog", { hasText: "Language support" });
+  await expect(matrix.getByRole("row", { name: /Rust/ })).toContainText(
+    "Template and pinned image only",
+  );
+  await matrix.getByRole("button", { name: "Close dialog" }).click();
+  await page
+    .getByRole("complementary", { name: "Actions" })
+    .getByRole("button", { name: /py-report/ })
+    .click();
+  await page.getByRole("tab", { name: "Settings" }).click();
   await expect(page.getByLabel("Runtime")).toHaveValue("python");
   await expect(page.getByLabel("Server")).not.toHaveValue("");
   await expect(page.getByLabel("Shared value for DEPLOY_KEY")).toHaveValue(

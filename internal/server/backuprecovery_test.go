@@ -677,6 +677,27 @@ func TestBackupDashboard(t *testing.T) {
 		d.Attention[1].PolicyName != "never" || d.Attention[1].Reason != "Never ran" {
 		t.Fatalf("attention %+v", d.Attention)
 	}
+	// Recovery points: each destination's newest snapshot per policy.
+	var points struct {
+		Policies []struct {
+			Name, LastStatus string
+			Copies           []struct {
+				Repository string
+				Snapshots  int
+				Latest     *time.Time
+			}
+		}
+	}
+	json.Unmarshal(f.call("GET", "/api/backup-recovery-points", nil, 200), &points)
+	byName := map[string]int{}
+	for i, p := range points.Policies {
+		byName[p.Name] = i
+	}
+	gp, np := points.Policies[byName["good"]], points.Policies[byName["never"]]
+	if len(points.Policies) != 3 || gp.LastStatus != "succeeded" || len(gp.Copies) != 1 || gp.Copies[0].Snapshots != 1 || gp.Copies[0].Latest == nil ||
+		np.LastStatus != "" || len(np.Copies) != 1 || np.Copies[0].Latest != nil || points.Policies[byName["bad"]].LastStatus != "failed" {
+		t.Fatalf("recovery points %+v", points)
+	}
 	var summary struct {
 		Backups struct{ Policies, Attention, Failing int }
 	}

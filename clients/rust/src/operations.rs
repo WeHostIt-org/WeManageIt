@@ -240,6 +240,35 @@ impl Client {
         self.call("POST", "/api/authentication/mail/test", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Explain a user's access.
+    ///
+    /// Role and where it comes from (manual, default or a provider's role mappings, with the matched groups), linked identities with the groups they last reported, automation workspace memberships (direct or through a group), sessions, API keys (no secrets), second factors, and the operations the role may not call.
+    ///
+    /// `GET /api/authentication/users/{id}/access` · requires administrator.
+    pub async fn explain_user_s_access(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/authentication/users/{id}/access", &[("id", id)]), query, None).await
+    }
+
+    /// List role mappings.
+    ///
+    /// provider filters by provider ID.
+    ///
+    /// `GET /api/authentication/mappings` · requires administrator.
+    pub async fn list_role_mappings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/authentication/mappings", query, None).await
+    }
+
+    /// Simulate role mappings.
+    ///
+    /// Evaluates the saved rules, or a draft rules list, for a test subject's groups, and lists the users (from their recorded groups) whose role would change and why. Users without recorded groups are counted in unread. Changes nothing.
+    ///
+    /// `POST /api/authentication/mappings/simulate` · requires administrator.
+    ///
+    /// Body schema: `MappingSimulation` in the OpenAPI contract.
+    pub async fn simulate_role_mappings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/authentication/mappings/simulate", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List environments.
     ///
     /// Never returns TLS credentials.
@@ -361,6 +390,15 @@ impl Client {
     /// `GET /api/environments/{id}/containers/{container}/inspect` · requires any role.
     pub async fn inspect_container(&self, id: &str, container: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/environments/{id}/containers/{container}/inspect", &[("id", id), ("container", container)]), query, None).await
+    }
+
+    /// Read a container's runtime identity.
+    ///
+    /// Image and image ID, state, health, start and exit, restart count and policy, CPU and memory limits, Compose project and service, ports, networks and mounts, with a CPU and memory sample when running (usage is absent when the engine gives none). No environment values, command line or other labels. Bind-mount host paths are for administrators.
+    ///
+    /// `GET /api/environments/{id}/containers/{container}/summary` · requires any role.
+    pub async fn read_container_s_runtime_identity(&self, id: &str, container: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/containers/{container}/summary", &[("id", id), ("container", container)]), query, None).await
     }
 
     /// Run a command in a container.
@@ -719,6 +757,42 @@ impl Client {
     /// `GET /api/environments/{id}/kubernetes` · requires any role.
     pub async fn read_kubernetes_cluster_overview(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/environments/{id}/kubernetes", &[("id", id)]), query, None).await
+    }
+
+    /// Read a Kubernetes namespace.
+    ///
+    /// Deployments, StatefulSets and DaemonSets with desired, ready, updated and available replicas, rollout revision, images, selector, the controller managing the manifest (Helm, Argo CD, Flux) and failing conditions; pods with readiness, restarts, node, owner and waiting reason; services, ingresses and persistent volume claims. Read-only; ingresses and claims are left out when the cluster role does not grant them.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}` · requires any role.
+    pub async fn read_kubernetes_namespace(&self, id: &str, ns: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}", &[("id", id), ("ns", ns)]), query, None).await
+    }
+
+    /// Read a Kubernetes workload.
+    ///
+    /// kind is Deployment, StatefulSet or DaemonSet. The workload with the pods its selector matches and its 50 most recent events.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}` · requires any role.
+    pub async fn read_kubernetes_workload(&self, id: &str, ns: &str, kind: &str, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}", &[("id", id), ("ns", ns), ("kind", kind), ("name", name)]), query, None).await
+    }
+
+    /// Read a Kubernetes pod.
+    ///
+    /// Node, IP, QoS class, conditions, each container's image and image ID, readiness, restarts, current and last state with reasons and exit code, requests and limits, and recent events.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}` · requires any role.
+    pub async fn read_kubernetes_pod(&self, id: &str, ns: &str, pod: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}", &[("id", id), ("ns", ns), ("pod", pod)]), query, None).await
+    }
+
+    /// Read a pod container's logs.
+    ///
+    /// container is required. The same options as container logs: tail 1–10000 lines (default 500), since, timestamps, and q with regex, ignoreCase and invert; previous=true reads the instance before the last restart. Uses the logs role from Settings.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs` · requires any role.
+    pub async fn read_pod_container_s_logs(&self, id: &str, ns: &str, pod: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs", &[("id", id), ("ns", ns), ("pod", pod)]), query, None).await
     }
 
     /// List kubeconfig contexts.
@@ -1169,6 +1243,64 @@ impl Client {
         self.call("PUT", &crate::path("/api/pangolin/connections/{id}/events/retention", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List Proxmox Backup Servers.
+    ///
+    /// Servers read with API tokens; token secrets are never returned. datastores counts the last discovery.
+    ///
+    /// `GET /api/pbs` · requires administrator.
+    pub async fn list_proxmox_backup_servers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/pbs", query, None).await
+    }
+
+    /// Add a Proxmox Backup Server.
+    ///
+    /// url is the server's HTTPS address (such as https://pbs.example.org:8007); tokenId is user@realm!name and tokenSecret its write-only secret; fingerprint pins a self-signed certificate. Give the token the Audit role: WeManageIt only reads.
+    ///
+    /// `POST /api/pbs` · requires administrator.
+    ///
+    /// Body schema: `PBSInput` in the OpenAPI contract.
+    pub async fn add_proxmox_backup_server<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/pbs", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a Proxmox Backup Server.
+    ///
+    /// Current version required. An empty tokenSecret keeps the saved one.
+    ///
+    /// `PUT /api/pbs/{id}` · requires administrator.
+    ///
+    /// Body schema: `PBSInput` in the OpenAPI contract.
+    pub async fn update_proxmox_backup_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/pbs/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Proxmox Backup Server.
+    ///
+    /// Removes it from WeManageIt; nothing changes on the server.
+    ///
+    /// `DELETE /api/pbs/{id}` · requires administrator.
+    pub async fn remove_proxmox_backup_server(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/pbs/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Discover a Proxmox Backup Server.
+    ///
+    /// Reads the version, datastores with capacity and garbage-collection space, namespaces, backup groups with snapshot counts, last backup, verification (ok, failed, never) and protected snapshots, and the verify, prune and sync jobs. Paths the token may not read are listed in missing. Read-only.
+    ///
+    /// `POST /api/pbs/{id}/discover` · requires administrator.
+    pub async fn discover_proxmox_backup_server(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pbs/{id}/discover", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a Proxmox Backup Server's inventory.
+    ///
+    /// The last discovered inventory; 404 before the first discovery.
+    ///
+    /// `GET /api/pbs/{id}/inventory` · requires administrator.
+    pub async fn read_proxmox_backup_server_s_inventory(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pbs/{id}/inventory", &[("id", id)]), query, None).await
+    }
+
     /// List Proxmox clusters.
     ///
     /// Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.
@@ -1459,7 +1591,7 @@ impl Client {
 
     /// Read historical server metrics.
     ///
-    /// Query range: 1h, 6h, 24h (default), 7d or 30d. Percentages are averaged per bucket of about 300 per range.
+    /// Query range: 1h, 6h, 24h (default), 7d or 30d; environment limits it to one server. Percentages are averaged per bucket of about 300 per range.
     ///
     /// `GET /api/monitoring/history` · requires any role.
     pub async fn read_historical_server_metrics(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -1626,6 +1758,15 @@ impl Client {
     /// `GET /api/stacks/{id}/services` · requires administrator.
     pub async fn read_stack_services_and_health(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/stacks/{id}/services", &[("id", id)]), query, None).await
+    }
+
+    /// Read where a stack's definition comes from.
+    ///
+    /// mode is editor (edited in WeManageIt) or host (files on the server). owner names the Resource Sync or Git repository deployment that manages the Compose project, with its repository, branch and path, whether a Git-only automation locks manual saves, and for syncs the last applied commit and whether the saved definition has drifted from what the sync applied.
+    ///
+    /// `GET /api/stacks/{id}/source` · requires administrator.
+    pub async fn read_where_stack_s_definition_comes_from(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/stacks/{id}/source", &[("id", id)]), query, None).await
     }
 
     /// Read Compose service logs.
@@ -2223,6 +2364,15 @@ impl Client {
         self.call("GET", "/api/actions/runtime", query, None).await
     }
 
+    /// Read the supported-language matrix.
+    ///
+    /// For each runtime: where it runs, the pinned image or Deno version, whether anything can run it now (Deno on Core, a Docker server, or a live worker with the interpreter), input inference, the package ecosystem, shared modules, durable workflows, live workers reporting the interpreter, and the automated tests behind it. Conditional evidence runs only where the interpreter is configured for the test suite.
+    ///
+    /// `GET /api/actions/languages` · requires administrator.
+    pub async fn read_supported_language_matrix(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/actions/languages", query, None).await
+    }
+
     /// Create an Action.
     ///
     /// TypeScript run with Deno. Script up to 256 KiB; default arguments up to 16 KiB. workspaceId places it (the default workspace when empty); names are unique per workspace.
@@ -2245,7 +2395,7 @@ impl Client {
 
     /// Update an Action.
     ///
-    /// Current version required.
+    /// Current version required. The runtime cannot change (409); create a copy in another language.
     ///
     /// `PUT /api/actions/{id}` · requires administrator.
     ///
@@ -4364,6 +4514,87 @@ impl Client {
         self.call("GET", "/api/backup-dashboard", query, None).await
     }
 
+    /// Read each policy's recovery points.
+    ///
+    /// Per policy: server, schedule and next run, the last run's status and error, the last restore test, and for each destination repository in order the newest snapshot, the snapshot count, the repository's immutability and its last integrity check. Each copy has its own freshness; integrity checks do not prove an application restores.
+    ///
+    /// `GET /api/backup-recovery-points` · requires administrator.
+    pub async fn read_each_policy_s_recovery_points(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/backup-recovery-points", query, None).await
+    }
+
+    /// Read a repository's replication.
+    ///
+    /// The repository this one copies from, the server that runs the copy, and the last copy's status, message and time.
+    ///
+    /// `GET /api/backup-repositories/{id}/replication` · requires administrator.
+    pub async fn read_repository_s_replication(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/backup-repositories/{id}/replication", &[("id", id)]), query, None).await
+    }
+
+    /// Set a repository's replication.
+    ///
+    /// from is the repository to copy from (empty stops replicating) and environmentId the agent-managed server that reaches both. Both must be enabled and distinct. Copies add what this repository lacks and never delete. Audited. Schedule copies with the Procedure step backup.replicate.
+    ///
+    /// `PUT /api/backup-repositories/{id}/replication` · requires administrator.
+    ///
+    /// Body schema: `BackupReplication` in the OpenAPI contract.
+    pub async fn set_repository_s_replication<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/backup-repositories/{id}/replication", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Copy snapshots into a repository now.
+    ///
+    /// Copies with restic copy from the configured source, or from in the body, through environmentId; then synchronizes this repository's catalog. Refused when the two repositories need different values of the same backend variable. A canceled copy keeps what it copied; the next continues.
+    ///
+    /// `POST /api/backup-repositories/{id}/copy` · requires administrator.
+    ///
+    /// Body schema: `BackupReplication` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn copy_snapshots_into_repository_now<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/backup-repositories/{id}/copy", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List held snapshots.
+    ///
+    /// Snapshots held through retention, with the reason, who held them and when the hold expires. Expired holds are left out.
+    ///
+    /// `GET /api/backup-holds` · requires administrator.
+    pub async fn list_held_snapshots(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/backup-holds", query, None).await
+    }
+
+    /// Hold a snapshot.
+    ///
+    /// Keeps a catalog snapshot through its policy's retention until released or until expiresAt. reason (up to 300 characters) is required. A hold is WeManageIt's protection, not storage immutability. Audited.
+    ///
+    /// `PUT /api/backup-snapshots/{id}/hold` · requires administrator.
+    ///
+    /// Body schema: `BackupHoldInput` in the OpenAPI contract.
+    pub async fn hold_snapshot<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/backup-snapshots/{id}/hold", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Release a held snapshot.
+    ///
+    /// Its policy's retention may forget it on the next run. Audited.
+    ///
+    /// `DELETE /api/backup-snapshots/{id}/hold` · requires administrator.
+    pub async fn release_held_snapshot(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/backup-snapshots/{id}/hold", &[("id", id)]), &[], None).await
+    }
+
+    /// Preview a policy's retention.
+    ///
+    /// Asks the server's agent what retention would keep and forget in each destination now (restic forget --dry-run), changing nothing. A retention in the body previews a change before saving it. Held snapshots are kept; immutable repositories forget nothing.
+    ///
+    /// `POST /api/backup-policies/{id}/retention-preview` · requires administrator.
+    ///
+    /// Body schema: `BackupRetentionPreviewInput` in the OpenAPI contract.
+    pub async fn preview_policy_s_retention<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/backup-policies/{id}/retention-preview", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read a repository's keys.
     ///
     /// Password versions (never the passwords) and the last 20 reveals. With environmentId, the restic keys the repository holds, read through that server's agent (error says why they could not be read). shared marks a password that is a shared value.
@@ -4786,7 +5017,7 @@ impl Client {
 
     /// List findings.
     ///
-    /// Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from Pangolin evidence for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM.
+    /// Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from Pangolin evidence for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM. image (repeatable) keeps findings in those image references.
     ///
     /// `GET /api/vulnerabilities/findings` · requires any role.
     pub async fn list_findings(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -5258,6 +5489,15 @@ impl Client {
     /// `GET /api/summary` · requires any role.
     pub async fn read_dashboard_summary(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/summary", query, None).await
+    }
+
+    /// Read what needs attention.
+    ///
+    /// The dashboard's attention queue: open warning and critical alerts, approvals the caller may answer, and the caller's actionable vulnerabilities (P1 and P2, known exploited, overdue); administrators also get failed executions in the last 24 hours and server certificates expiring within 14 days. Critical items first, then newest. Each item names the page and resource where it is handled. unavailable lists sources that could not be read.
+    ///
+    /// `GET /api/attention` · requires any role.
+    pub async fn read_what_needs_attention(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/attention", query, None).await
     }
 
     /// Download the OpenAPI specification.

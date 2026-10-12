@@ -319,6 +319,44 @@
     "Status": 200
   },
   {
+    "Name": "explainUserSAccess",
+    "Method": "GET",
+    "Path": "/api/authentication/users/{id}/access",
+    "Title": "Explain a user's access",
+    "Note": "Role and where it comes from (manual, default or a provider's role mappings, with the matched groups), linked identities with the groups they last reported, automation workspace memberships (direct or through a group), sessions, API keys (no secrets), second factors, and the operations the role may not call.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "UserAccess",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listRoleMappings",
+    "Method": "GET",
+    "Path": "/api/authentication/mappings",
+    "Title": "List role mappings",
+    "Note": "provider filters by provider ID.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RoleMapping[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "simulateRoleMappings",
+    "Method": "POST",
+    "Path": "/api/authentication/mappings/simulate",
+    "Title": "Simulate role mappings",
+    "Note": "Evaluates the saved rules, or a draft rules list, for a test subject's groups, and lists the users (from their recorded groups) whose role would change and why. Users without recorded groups are counted in unread. Changes nothing.",
+    "Access": "admin",
+    "Input": "MappingSimulation",
+    "Output": "MappingSimulationResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listEnvironments",
     "Method": "GET",
     "Path": "/api/environments",
@@ -496,6 +534,21 @@
     "Access": "user",
     "Input": "",
     "Output": "DockerObject",
+    "Params": [
+      "id",
+      "container"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readContainerSRuntimeIdentity",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/containers/{container}/summary",
+    "Title": "Read a container's runtime identity",
+    "Note": "Image and image ID, state, health, start and exit, restart count and policy, CPU and memory limits, Compose project and service, ports, networks and mounts, with a CPU and memory sample when running (usage is absent when the engine gives none). No environment values, command line or other labels. Bind-mount host paths are for administrators.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ContainerSummary",
     "Params": [
       "id",
       "container"
@@ -990,6 +1043,70 @@
     "Output": "KubernetesOverview",
     "Params": [
       "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readKubernetesNamespace",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}",
+    "Title": "Read a Kubernetes namespace",
+    "Note": "Deployments, StatefulSets and DaemonSets with desired, ready, updated and available replicas, rollout revision, images, selector, the controller managing the manifest (Helm, Argo CD, Flux) and failing conditions; pods with readiness, restarts, node, owner and waiting reason; services, ingresses and persistent volume claims. Read-only; ingresses and claims are left out when the cluster role does not grant them.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesNamespace",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readKubernetesWorkload",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}",
+    "Title": "Read a Kubernetes workload",
+    "Note": "kind is Deployment, StatefulSet or DaemonSet. The workload with the pods its selector matches and its 50 most recent events.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesWorkload",
+    "Params": [
+      "id",
+      "ns",
+      "kind",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readKubernetesPod",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}",
+    "Title": "Read a Kubernetes pod",
+    "Note": "Node, IP, QoS class, conditions, each container's image and image ID, readiness, restarts, current and last state with reasons and exit code, requests and limits, and recent events.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesPod",
+    "Params": [
+      "id",
+      "ns",
+      "pod"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readPodContainerSLogs",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs",
+    "Title": "Read a pod container's logs",
+    "Note": "container is required. The same options as container logs: tail 1–10000 lines (default 500), since, timestamps, and q with regex, ignoreCase and invert; previous=true reads the instance before the last restart. Uses the logs role from Settings.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Logs",
+    "Params": [
+      "id",
+      "ns",
+      "pod"
     ],
     "Status": 200
   },
@@ -1599,6 +1716,86 @@
     "Status": 200
   },
   {
+    "Name": "listProxmoxBackupServers",
+    "Method": "GET",
+    "Path": "/api/pbs",
+    "Title": "List Proxmox Backup Servers",
+    "Note": "Servers read with API tokens; token secrets are never returned. datastores counts the last discovery.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PBSServer[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addProxmoxBackupServer",
+    "Method": "POST",
+    "Path": "/api/pbs",
+    "Title": "Add a Proxmox Backup Server",
+    "Note": "url is the server's HTTPS address (such as https://pbs.example.org:8007); tokenId is user@realm!name and tokenSecret its write-only secret; fingerprint pins a self-signed certificate. Give the token the Audit role: WeManageIt only reads.",
+    "Access": "admin",
+    "Input": "PBSInput",
+    "Output": "IDVersion",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateProxmoxBackupServer",
+    "Method": "PUT",
+    "Path": "/api/pbs/{id}",
+    "Title": "Update a Proxmox Backup Server",
+    "Note": "Current version required. An empty tokenSecret keeps the saved one.",
+    "Access": "admin",
+    "Input": "PBSInput",
+    "Output": "IDVersion",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeProxmoxBackupServer",
+    "Method": "DELETE",
+    "Path": "/api/pbs/{id}",
+    "Title": "Remove a Proxmox Backup Server",
+    "Note": "Removes it from WeManageIt; nothing changes on the server.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "discoverProxmoxBackupServer",
+    "Method": "POST",
+    "Path": "/api/pbs/{id}/discover",
+    "Title": "Discover a Proxmox Backup Server",
+    "Note": "Reads the version, datastores with capacity and garbage-collection space, namespaces, backup groups with snapshot counts, last backup, verification (ok, failed, never) and protected snapshots, and the verify, prune and sync jobs. Paths the token may not read are listed in missing. Read-only.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PBSInventory",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxBackupServerSInventory",
+    "Method": "GET",
+    "Path": "/api/pbs/{id}/inventory",
+    "Title": "Read a Proxmox Backup Server's inventory",
+    "Note": "The last discovered inventory; 404 before the first discovery.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PBSInventory",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listProxmoxClusters",
     "Method": "GET",
     "Path": "/api/proxmox",
@@ -1995,7 +2192,7 @@
     "Method": "GET",
     "Path": "/api/monitoring/history",
     "Title": "Read historical server metrics",
-    "Note": "Query range: 1h, 6h, 24h (default), 7d or 30d. Percentages are averaged per bucket of about 300 per range.",
+    "Note": "Query range: 1h, 6h, 24h (default), 7d or 30d; environment limits it to one server. Percentages are averaged per bucket of about 300 per range.",
     "Access": "user",
     "Input": "",
     "Output": "MetricHistory",
@@ -2220,6 +2417,20 @@
     "Access": "admin",
     "Input": "",
     "Output": "StackServices",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWhereStackSDefinitionComesFrom",
+    "Method": "GET",
+    "Path": "/api/stacks/{id}/source",
+    "Title": "Read where a stack's definition comes from",
+    "Note": "mode is editor (edited in WeManageIt) or host (files on the server). owner names the Resource Sync or Git repository deployment that manages the Compose project, with its repository, branch and path, whether a Git-only automation locks manual saves, and for syncs the last applied commit and whether the saved definition has drifted from what the sync applied.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "StackSource",
     "Params": [
       "id"
     ],
@@ -3052,6 +3263,18 @@
     "Status": 200
   },
   {
+    "Name": "readSupportedLanguageMatrix",
+    "Method": "GET",
+    "Path": "/api/actions/languages",
+    "Title": "Read the supported-language matrix",
+    "Note": "For each runtime: where it runs, the pinned image or Deno version, whether anything can run it now (Deno on Core, a Docker server, or a live worker with the interpreter), input inference, the package ecosystem, shared modules, durable workflows, live workers reporting the interpreter, and the automated tests behind it. Conditional evidence runs only where the interpreter is configured for the test suite.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ActionLanguage[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "createAction",
     "Method": "POST",
     "Path": "/api/actions",
@@ -3082,7 +3305,7 @@
     "Method": "PUT",
     "Path": "/api/actions/{id}",
     "Title": "Update an Action",
-    "Note": "Current version required.",
+    "Note": "Current version required. The runtime cannot change (409); create a copy in another language.",
     "Access": "admin",
     "Input": "ActionInput",
     "Output": "Action",
@@ -5966,6 +6189,114 @@
     "Status": 200
   },
   {
+    "Name": "readEachPolicySRecoveryPoints",
+    "Method": "GET",
+    "Path": "/api/backup-recovery-points",
+    "Title": "Read each policy's recovery points",
+    "Note": "Per policy: server, schedule and next run, the last run's status and error, the last restore test, and for each destination repository in order the newest snapshot, the snapshot count, the repository's immutability and its last integrity check. Each copy has its own freshness; integrity checks do not prove an application restores.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "BackupRecoveryPoints",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readRepositorySReplication",
+    "Method": "GET",
+    "Path": "/api/backup-repositories/{id}/replication",
+    "Title": "Read a repository's replication",
+    "Note": "The repository this one copies from, the server that runs the copy, and the last copy's status, message and time.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "BackupReplication",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setRepositorySReplication",
+    "Method": "PUT",
+    "Path": "/api/backup-repositories/{id}/replication",
+    "Title": "Set a repository's replication",
+    "Note": "from is the repository to copy from (empty stops replicating) and environmentId the agent-managed server that reaches both. Both must be enabled and distinct. Copies add what this repository lacks and never delete. Audited. Schedule copies with the Procedure step backup.replicate.",
+    "Access": "admin",
+    "Input": "BackupReplication",
+    "Output": "BackupReplication",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "copySnapshotsIntoRepositoryNow",
+    "Method": "POST",
+    "Path": "/api/backup-repositories/{id}/copy",
+    "Title": "Copy snapshots into a repository now",
+    "Note": "Copies with restic copy from the configured source, or from in the body, through environmentId; then synchronizes this repository's catalog. Refused when the two repositories need different values of the same backend variable. A canceled copy keeps what it copied; the next continues.",
+    "Access": "admin",
+    "Input": "BackupReplication",
+    "Output": "Job",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listHeldSnapshots",
+    "Method": "GET",
+    "Path": "/api/backup-holds",
+    "Title": "List held snapshots",
+    "Note": "Snapshots held through retention, with the reason, who held them and when the hold expires. Expired holds are left out.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "BackupHolds",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "holdSnapshot",
+    "Method": "PUT",
+    "Path": "/api/backup-snapshots/{id}/hold",
+    "Title": "Hold a snapshot",
+    "Note": "Keeps a catalog snapshot through its policy's retention until released or until expiresAt. reason (up to 300 characters) is required. A hold is WeManageIt's protection, not storage immutability. Audited.",
+    "Access": "admin",
+    "Input": "BackupHoldInput",
+    "Output": "Held",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "releaseHeldSnapshot",
+    "Method": "DELETE",
+    "Path": "/api/backup-snapshots/{id}/hold",
+    "Title": "Release a held snapshot",
+    "Note": "Its policy's retention may forget it on the next run. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Held",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewPolicySRetention",
+    "Method": "POST",
+    "Path": "/api/backup-policies/{id}/retention-preview",
+    "Title": "Preview a policy's retention",
+    "Note": "Asks the server's agent what retention would keep and forget in each destination now (restic forget --dry-run), changing nothing. A retention in the body previews a change before saving it. Held snapshots are kept; immutable repositories forget nothing.",
+    "Access": "admin",
+    "Input": "BackupRetentionPreviewInput",
+    "Output": "BackupRetentionPreview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readRepositorySKeys",
     "Method": "GET",
     "Path": "/api/backup-repositories/{id}/keys",
@@ -6505,7 +6836,7 @@
     "Method": "GET",
     "Path": "/api/vulnerabilities/findings",
     "Title": "List findings",
-    "Note": "Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from Pangolin evidence for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM.",
+    "Note": "Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from Pangolin evidence for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM. image (repeatable) keeps findings in those image references.",
     "Access": "user",
     "Input": "",
     "Output": "FindingPage",
@@ -7146,6 +7477,18 @@
     "Access": "user",
     "Input": "",
     "Output": "Summary",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWhatNeedsAttention",
+    "Method": "GET",
+    "Path": "/api/attention",
+    "Title": "Read what needs attention",
+    "Note": "The dashboard's attention queue: open warning and critical alerts, approvals the caller may answer, and the caller's actionable vulnerabilities (P1 and P2, known exploited, overdue); administrators also get failed executions in the last 24 hours and server certificates expiring within 14 days. Critical items first, then newest. Each item names the page and resource where it is handled. unavailable lists sources that could not be read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Attention",
     "Params": [],
     "Status": 200
   },

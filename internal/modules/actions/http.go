@@ -20,6 +20,7 @@ import (
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/actions", m.list)
 	mux.HandleFunc("GET /api/actions/runtime", m.runtime)
+	mux.HandleFunc("GET /api/actions/languages", m.languages)
 	mux.HandleFunc("POST /api/actions", m.save)
 	mux.HandleFunc("GET /api/actions/{id}", m.get)
 	mux.HandleFunc("PUT /api/actions/{id}", m.save)
@@ -260,6 +261,9 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		id = platform.ID()
 		_, err = m.DB.Exec(r.Context(), `INSERT INTO actions(id,workspace_id,runtime,settings,name,description,script,arguments,updated_by,schema,codebase) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, id, in.WorkspaceID, in.Runtime, settings, in.Name, in.Description, script, arguments, user, schema, in.Codebase)
 	} else {
+		if m.languageChanged(w, r, id, in.Runtime) {
+			return
+		}
 		var tag interface{ RowsAffected() int64 }
 		tag, err = m.DB.Exec(r.Context(), `UPDATE actions SET name=$2,description=$3,script=$4,arguments=$5,runtime=$8,settings=$9,schema=$10,codebase=$11,version=version+1,updated_at=now(),updated_by=$6 WHERE id::text=$1 AND version=$7`, id, in.Name, in.Description, script, arguments, user, in.Version, in.Runtime, settings, schema, in.Codebase)
 		if err == nil && tag.RowsAffected() == 0 {
