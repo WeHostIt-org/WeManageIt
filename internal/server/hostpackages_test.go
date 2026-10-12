@@ -174,10 +174,16 @@ func TestHostPackageUpdates(t *testing.T) {
 
 	// With a reason it runs now: upgrade, restart, check and Procedure.
 	state, output := f.wait(f.call("POST", "/api/host-update-plans/"+p.ID+"/run", map[string]any{"digest": p.Digest, "when": "now", "override": "urgent OpenSSL fix"}, 202))
-	for _, want := range []string{"Upgrading 1 package(s): openssl.", "apt-get install -y --only-upgrade openssl", "Restarting the server.", "The restart is queued.", "Back: running since", "Verifying with Verify web", "Verified: the packages are upgraded, the server restarted and the Procedure succeeded."} {
+	for _, want := range []string{"Upgrading 1 package(s): openssl.", "apt-get install -y --only-upgrade openssl", "Restarting the server.", "Back: running since", "Verifying with Verify web", "Verified: the packages are upgraded, the server restarted and the Procedure succeeded."} {
 		if state != "succeeded" || !strings.Contains(output, want) {
 			t.Fatalf("run %s lacks %q:\n%s", state, want, output)
 		}
+	}
+	// The agent stops soon after the restart command, as a server going
+	// down does; on a slow run its answer is lost and the new boot time
+	// decides instead. Both are correct.
+	if !strings.Contains(output, "The restart is queued.") && !strings.Contains(output, "The agent did not confirm the restart; checking whether the server restarted.") {
+		t.Fatalf("restart neither confirmed nor checked:\n%s", output)
 	}
 	<-rebooted
 	var plans []plan
