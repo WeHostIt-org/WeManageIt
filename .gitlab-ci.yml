@@ -129,6 +129,7 @@ release-tool:
 go-test:
   stage: test
   image: golang:1.26
+  timeout: 90m
   services:
     - name: postgres:18-alpine
       alias: postgres
@@ -146,7 +147,9 @@ go-test:
     - echo "680838f19d67151adba227e1570cdd8af12c19cf1735783ed1ba928bc41f363d  /tmp/restic.bz2" | sha256sum -c -
     - bunzip2 -c /tmp/restic.bz2 > /usr/local/bin/restic && chmod +x /usr/local/bin/restic
     - go vet ./...
-    - go test -race ./...
+    # internal/server takes about 8 minutes without the race detector and
+    # several times that with it, past go test's 10-minute default.
+    - go test -race -timeout 80m ./...
 
 # Client libraries and integrations (clients/, integrations/).
 typescript-client:
