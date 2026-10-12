@@ -238,6 +238,30 @@ try {
   await dialog.getByRole("button", { name: "Close dialog" }).click();
   checks.push("a container's networking and access");
 
+  // Findings filter by ingress (the scoring itself is covered in Go with
+  // scanned images).
+  await page.getByRole("button", { name: /Workspace area:/ }).click();
+  await page
+    .getByRole("navigation", { name: "Workspace areas" })
+    .getByRole("button", { name: /^Security & access/ })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("button", { name: "Vulnerabilities", exact: true })
+    .click();
+  await page.getByRole("tab", { name: "Findings" }).click();
+  const filtered = page.waitForResponse(
+    (r) =>
+      r.url().includes("/api/vulnerabilities/findings?") &&
+      r.url().includes("ingress=unauthenticated") &&
+      r.status() === 200,
+  );
+  await page
+    .getByLabel("Ingress")
+    .selectOption({ label: "Public without authentication" });
+  await filtered;
+  checks.push("findings filtered by ingress");
+
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(
     await page.evaluate(

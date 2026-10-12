@@ -508,7 +508,11 @@ func (m *Module) Map(ctx context.Context, connectionID string) error {
 			return err
 		}
 	}
-	return tx.Commit(ctx)
+	if err = tx.Commit(ctx); err != nil {
+		return err
+	}
+	m.changed(ctx)
+	return nil
 }
 
 func isHostAddress(ip string) bool {

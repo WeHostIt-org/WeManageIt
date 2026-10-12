@@ -56,6 +56,9 @@ type Module struct {
 	Procedure  func(ctx context.Context, id string) (jobs.Prepared, error)
 	// Notify delivers a report to the Alerters.
 	Notify func(ctx context.Context, key, title, message string) error
+	// Ingress reads how workloads are reached through ingress such as
+	// Pangolin, for priorities.
+	Ingress func(ctx context.Context) (IngressEvidence, error)
 	// AIClient calls the Claude API; nil uses http.DefaultClient.
 	AIClient *http.Client
 	// Dir holds temporary image archives and SBOMs while they are made.
@@ -251,8 +254,12 @@ type Finding struct {
 		ID       string `json:"id"`
 		Username string `json:"username"`
 	} `json:"owner"`
-	DueAt     *time.Time        `json:"dueAt"`
-	Overdue   bool              `json:"overdue"`
+	DueAt   *time.Time `json:"dueAt"`
+	Overdue bool       `json:"overdue"`
+	// Ingress is how the most exposed workload using it is reached
+	// through ingress such as Pangolin: unauthenticated, authenticated,
+	// private, or empty when no evidence says.
+	Ingress   string            `json:"ingress"`
 	Exception *FindingException `json:"exception"`
 }
 
@@ -367,6 +374,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	}
 	if !applied {
 		if _, err = tx.Exec(ctx, remediationSchema+`INSERT INTO module_migrations VALUES('vulnerabilities',3);`); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='vulnerabilities' AND version=4)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, `ALTER TABLE vuln_findings ADD COLUMN ingress text NOT NULL DEFAULT '';INSERT INTO module_migrations VALUES('vulnerabilities',4);`); err != nil {
 			return nil, err
 		}
 	}

@@ -40,7 +40,32 @@ type signals struct {
 	Where                           string
 	Criticality                     string
 	CriticalityOf                   string
+	// Ingress is the most exposed way in through ingress such as Pangolin;
+	// IngressIncomplete says why a server's ingress evidence is incomplete.
+	Ingress           *Ingress
+	IngressIncomplete string
 }
+
+// Ingress is how a workload is reached through ingress such as Pangolin:
+// unauthenticated (public, no authentication), authenticated (public
+// behind sign-in or similar) or private (for clients given access).
+type Ingress struct {
+	Level  string
+	Detail string
+	Source string
+	AsOf   *time.Time
+	Stale  bool
+}
+
+// IngressEvidence is ingress for workloads, keyed server-ID/container (or
+// server-ID/#host), and the servers whose evidence is incomplete, with why.
+type IngressEvidence struct {
+	Workloads  map[string]Ingress
+	Incomplete map[string]string
+}
+
+var ingressPoints = map[string]float64{"unauthenticated": 15, "authenticated": 8, "private": 2}
+var ingressRank = map[string]int{"unauthenticated": 3, "authenticated": 2, "private": 1}
 
 var severityBase = map[string]float64{"CRITICAL": 90, "HIGH": 70, "MEDIUM": 45, "LOW": 20, "UNKNOWN": 35}
 
@@ -85,6 +110,19 @@ func prioritize(s signals) (int, string, []Factor) {
 	default:
 		factors = append(factors, Factor{"Exposure", "On " + s.Where + ", not running", 0, "Last scan", nil})
 	}
+	// Ingress adds to the exposure above: a route in through Pangolin is
+	// another way in besides published ports. Stale evidence still counts,
+	// and missing or incomplete evidence never counts as isolation.
+	switch {
+	case s.InUse && s.Ingress != nil:
+		detail := map[string]string{"unauthenticated": "Public with no authentication: ", "authenticated": "Public: ", "private": "Private access: "}[s.Ingress.Level] + s.Ingress.Detail
+		if s.Ingress.Stale {
+			detail += " (stale evidence, still counted)"
+		}
+		factors = append(factors, Factor{"Ingress", detail, ingressPoints[s.Ingress.Level], s.Ingress.Source, s.Ingress.AsOf})
+	case s.InUse && s.IngressIncomplete != "":
+		factors = append(factors, Factor{"Ingress", "Unknown: " + s.IngressIncomplete + "; not treated as unreachable", 0, "Ingress evidence", nil})
+	}
 	if s.Fixed != "" {
 		factors = append(factors, Factor{"Fix", "Fixed in " + s.Fixed, 5, "Advisory", s.DBUpdated})
 	} else {
@@ -122,9 +160,19 @@ type exposure struct {
 	running, published, host, inUse bool
 	where                           []string
 	criticality, of                 string
+	ingress                         *Ingress
+	incomplete                      string
 }
 
 func (m *Module) exposures(ctx context.Context, g Governance) (map[string]*exposure, error) {
+	ingress := IngressEvidence{}
+	if m.Ingress != nil {
+		var err error
+		if ingress, err = m.Ingress(ctx); err != nil {
+			// Unknown ingress is never read as no ingress.
+			ingress = IngressEvidence{Incomplete: map[string]string{"*": "ingress evidence could not be read"}}
+		}
+	}
 	rows, err := m.DB.Query(ctx, `SELECT l.artifact_id::text,l.environment_id::text,e.name,l.kind,l.resource,l.running,cardinality(l.ports)>0 FROM vuln_links l JOIN environments e ON e.id=l.environment_id ORDER BY e.name,l.resource`)
 	if err != nil {
 		return nil, err
@@ -143,6 +191,17 @@ func (m *Module) exposures(ctx context.Context, g Governance) (map[string]*expos
 			out[artifact] = e
 		}
 		e.inUse = true
+		key := env + "/" + resource
+		if kind == "host" {
+			key = env + "/#host"
+		}
+		if in, found := ingress.Workloads[key]; found && running && (e.ingress == nil || ingressRank[in.Level] > ingressRank[e.ingress.Level]) {
+			in := in
+			e.ingress = &in
+		}
+		if why := ingress.Incomplete[env] + ingress.Incomplete["*"]; why != "" && e.incomplete == "" {
+			e.incomplete = name + ": " + why
+		}
 		e.running = e.running || running
 		e.published = e.published || published
 		e.host = e.host || kind == "host"
@@ -248,12 +307,17 @@ func (m *Module) reprioritize(ctx context.Context, artifacts []string) error {
 		if e := exposed[x.artifact]; e != nil {
 			x.s.Running, x.s.Published, x.s.Host, x.s.InUse, x.s.Where = e.running, e.published, e.host, e.inUse, strings.Join(e.where, ", ")
 			x.s.Criticality, x.s.CriticalityOf = e.criticality, e.of
+			x.s.Ingress, x.s.IngressIncomplete = e.ingress, e.incomplete
 		}
 		score, bucket, factors := prioritize(x.s)
 		raw, _ := json.Marshal(factors)
 		dueAt := x.firstSeen.AddDate(0, 0, g.SLA[bucket])
-		batch.Queue(`UPDATE vuln_findings SET priority=$2,bucket=$3,rationale=$4,kev=$5,epss=$6,due_at=CASE WHEN due_manual THEN due_at ELSE $7 END WHERE id=$1`,
-			x.id, score, bucket, raw, x.s.KEV, x.epss, dueAt)
+		level := ""
+		if x.s.Ingress != nil {
+			level = x.s.Ingress.Level
+		}
+		batch.Queue(`UPDATE vuln_findings SET priority=$2,bucket=$3,rationale=$4,kev=$5,epss=$6,due_at=CASE WHEN due_manual THEN due_at ELSE $7 END,ingress=$8 WHERE id=$1`,
+			x.id, score, bucket, raw, x.s.KEV, x.epss, dueAt, level)
 	}
 	if batch.Len() == 0 {
 		return nil

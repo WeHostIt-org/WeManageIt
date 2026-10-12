@@ -315,6 +315,19 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	containerModule.Gate = vulnModule.GateImage
 	buildModule.Gate = vulnModule.GateBuild
 	vulnModule.Register(private)
+	pangolinModule.Changed = func(ctx context.Context) {
+		if err := vulnModule.Reprioritize(context.WithoutCancel(ctx)); err != nil {
+			log.Printf("Could not update vulnerability priorities after a Pangolin import: %v", err)
+		}
+	}
+	vulnModule.Ingress = func(ctx context.Context) (vulnerabilities.IngressEvidence, error) {
+		ev, err := pangolinModule.Exposure(ctx)
+		out := vulnerabilities.IngressEvidence{Workloads: map[string]vulnerabilities.Ingress{}, Incomplete: ev.Incomplete}
+		for k, in := range ev.Workloads {
+			out.Workloads[k] = vulnerabilities.Ingress{Level: in.Level, Detail: in.Detail, Source: in.Source, AsOf: in.AsOf, Stale: in.Stale}
+		}
+		return out, err
+	}
 	procedureModule, err := procedures.New(migrationCtx, db, vault, queue, func(ctx context.Context, action, id, image string) (jobs.Prepared, error) {
 		switch {
 		case strings.HasPrefix(action, "git."):

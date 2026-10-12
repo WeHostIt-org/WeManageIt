@@ -6,6 +6,43 @@ import (
 	"time"
 )
 
+func TestIngressFactor(t *testing.T) {
+	when := time.Date(2026, 10, 11, 0, 0, 0, 0, time.UTC)
+	base := signals{Severity: "HIGH", Score: 7.5, Fixed: "2", Running: true, InUse: true, Where: "shop/web"}
+	plain, _, _ := prioritize(base)
+	ingress := func(level string, stale bool) (int, Factor) {
+		s := base
+		s.Ingress = &Ingress{Level: level, Detail: "Shop (shop.example.com)", Source: "Pangolin Edge", AsOf: &when, Stale: stale}
+		score, _, factors := prioritize(s)
+		for _, f := range factors {
+			if f.Factor == "Ingress" {
+				return score, f
+			}
+		}
+		return score, Factor{}
+	}
+	for level, points := range map[string]int{"unauthenticated": 15, "authenticated": 8, "private": 2} {
+		score, f := ingress(level, false)
+		if score != plain+points || f.Source != "Pangolin Edge" || f.AsOf == nil {
+			t.Fatalf("%s: %d (plain %d) %+v", level, score, plain, f)
+		}
+	}
+	if score, f := ingress("authenticated", true); score != plain+8 || !strings.Contains(f.Detail, "stale evidence, still counted") {
+		t.Fatalf("stale %d %+v", score, f)
+	}
+	s := base
+	s.IngressIncomplete = "shop: Edge's import is stale"
+	score, _, factors := prioritize(s)
+	if score != plain || factors[2].Factor != "Ingress" || factors[2].Points != 0 || !strings.Contains(factors[2].Detail, "not treated as unreachable") {
+		t.Fatalf("incomplete %d %+v", score, factors)
+	}
+	// Ingress evidence for something not in use adds nothing.
+	s = signals{Severity: "HIGH", Ingress: &Ingress{Level: "unauthenticated"}}
+	if _, _, factors = prioritize(s); len(factors) != 3 {
+		t.Fatalf("unused %+v", factors)
+	}
+}
+
 func TestPrioritize(t *testing.T) {
 	when := time.Date(2026, 10, 9, 0, 0, 0, 0, time.UTC)
 	epss, pct := 0.9, 0.995

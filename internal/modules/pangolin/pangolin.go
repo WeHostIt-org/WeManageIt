@@ -35,6 +35,8 @@ type Module struct {
 	Environments *environments.Module
 	// Containers lists a server's containers, to map targets to them.
 	Containers func(ctx context.Context, environmentID string) ([]Container, error)
+	// Changed is told when imports or links change exposure evidence.
+	Changed func(ctx context.Context)
 	// SyncEvery is how often inventories are imported (15 minutes).
 	SyncEvery time.Duration
 }

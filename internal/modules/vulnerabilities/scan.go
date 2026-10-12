@@ -802,6 +802,12 @@ func contentID(b []byte) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
+// Reprioritize recomputes every unresolved finding's priority, as when
+// ingress evidence changes.
+func (m *Module) Reprioritize(ctx context.Context) error {
+	return m.reprioritize(ctx, nil)
+}
+
 // prioritizeAll updates priorities after scans, which change exposure, and
 // re-evaluates exceptions against the findings as they are now.
 func (m *Module) prioritizeAll(ctx context.Context, out io.Writer) error {
