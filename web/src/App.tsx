@@ -6,6 +6,7 @@ import {
   BadgeCheck,
   AppWindow,
   Globe,
+  FileText,
   LayoutDashboard,
   LayoutGrid,
   FolderTree,
@@ -103,6 +104,7 @@ import Hosts from "./modules/hosts/Hosts";
 import Proxmox from "./modules/proxmox/Proxmox";
 import Pangolin from "./modules/pangolin/Pangolin";
 import Sites, { type Site } from "./modules/websites/Sites";
+import Content from "./modules/websites/Content";
 import Monitoring from "./modules/monitoring/Monitoring";
 import Executions from "./modules/jobs/Executions";
 import Procedures from "./modules/procedures/Procedures";
@@ -544,6 +546,9 @@ export default function App() {
         ]
       : []),
     // Administrators and members of a site work in Websites.
+    ...(sites.length > 0
+      ? [["Content", FileText] as [Page, typeof Server]]
+      : []),
     ...(admin || sites.length > 0
       ? [["Sites", Globe] as [Page, typeof Server]]
       : []),
@@ -1075,6 +1080,11 @@ export default function App() {
           )}
           {page === "Proxmox" && admin && <Proxmox />}
           {page === "Pangolin" && admin && <Pangolin />}
+          {page === "Content" &&
+            (() => {
+              const site = sites.find((s) => s.id === siteId);
+              return site ? <Content key={site.id} site={site} /> : null;
+            })()}
           {page === "Sites" && (admin || sites.length > 0) && (
             <Sites
               user={user}

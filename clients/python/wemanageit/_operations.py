@@ -1824,11 +1824,49 @@ class Operations:
     def read_website_content(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read website content.
 
-        Members and administrators. Reads every JSON file in the site's content directory at the head of its branch, with the commit read and an editor schema inferred from each file (text, longtext, number, boolean, url, image, enum, object, list or json) in document order. wmi.content.json in the content directory can set labels, types, enum options, help, record titles and read-only fields by pointer pattern, where * matches any list item. source is the exact text. Files that are not valid JSON carry error. 502 when the repository cannot be read.
+        Members and administrators. Reads every JSON file in the site's content directory at the head of its branch, with the commit read and an editor schema inferred from each file (text, longtext, number, boolean, url, image, enum, object, list or json) in document order. wmi.content.json in the content directory can set labels, types, enum options, help, record titles and read-only fields by pointer pattern, where * matches any list item. id and slug fields are read-only unless the schema sets readOnly false. source is the exact text. Files that are not valid JSON carry error. 502 when the repository cannot be read.
 
         ``GET /api/websites/sites/{id}/content`` · requires any role.
         """
         return self.call("GET", self._path("/api/websites/sites/{id}/content", {"id": id}), query, None)
+
+    def read_website_draft(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the website draft.
+
+        Members and administrators. The site's one shared draft: its base commit, the branch head now, the operations in order, the changed files with the draft applied (source is their exact text) and each change with the value it replaces. version 0 means there is no draft. 502 when the repository cannot be read.
+
+        ``GET /api/websites/sites/{id}/draft`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/websites/sites/{id}/draft", {"id": id}), query, None)
+
+    def save_website_draft(self, id: str, body: Any) -> Any:
+        """Save the website draft.
+
+        Editors, publishers and administrators. Replaces the operations; version is the draft's current version (0 to start one) and baseCommit the commit they apply to. Each operation is set (replace a value or add an object member), insert (add a list item at an index or - to append) or remove, on a content file by JSON pointer, with an optional base: the value the editor saw (filled from the base commit when missing). Only the changed values' bytes are rewritten. At most 1000 operations. 400 for operations that do not apply; 409 when someone else saved first. Saving withdraws a review request or approval.
+
+        ``PUT /api/websites/sites/{id}/draft`` · requires any role.
+        Body schema: ``WebsiteDraftInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/websites/sites/{id}/draft", {"id": id}), None, body)
+
+    def discard_website_draft(self, id: str) -> Any:
+        """Discard the website draft.
+
+        Editors, publishers and administrators. Nothing was published, so nothing else changes.
+
+        ``DELETE /api/websites/sites/{id}/draft`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/websites/sites/{id}/draft", {"id": id}), None, None)
+
+    def move_draft_to_branch_head(self, id: str, body: Any) -> Any:
+        """Move the draft to the branch head.
+
+        Reapplies the draft's operations to the current head of the site's branch. 409 when a changed value was also changed upstream, naming the change to discard or redo, or when someone else saved the draft first.
+
+        ``POST /api/websites/sites/{id}/draft/rebase`` · requires any role.
+        Body schema: ``WebsiteRebaseInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/websites/sites/{id}/draft/rebase", {"id": id}), None, body)
 
     def replace_website_members(self, id: str, body: Any) -> Any:
         """Replace website members.

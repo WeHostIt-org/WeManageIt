@@ -60,6 +60,7 @@ export const pageAreas = {
   Pangolin: "Integrations",
   Import: "Integrations",
   Sites: "Websites",
+  Content: "Websites",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
 export function pageFromLocation(): Page {

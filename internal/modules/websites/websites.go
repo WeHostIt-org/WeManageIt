@@ -22,8 +22,9 @@ import (
 )
 
 type Module struct {
-	DB  *pgxpool.Pool
-	Git *git.Module
+	DB    *pgxpool.Pool
+	Git   *git.Module
+	cache contentCache
 }
 
 // Site is a website connected to WeManageIt.
@@ -80,8 +81,15 @@ CREATE TABLE website_members(site_id uuid NOT NULL REFERENCES website_sites(id) 
  role text NOT NULL CHECK(role IN ('editor','publisher')),PRIMARY KEY(site_id,user_id));
 CREATE INDEX website_members_user ON website_members(user_id);`
 
+// drafts hold one shared set of unpublished changes per site, with its
+// review state.
+const draftSchema = `CREATE TABLE website_drafts(site_id uuid PRIMARY KEY REFERENCES website_sites(id) ON DELETE CASCADE,base_commit text NOT NULL,
+ operations jsonb NOT NULL DEFAULT '[]',version integer NOT NULL DEFAULT 1,updated_by uuid REFERENCES users(id) ON DELETE SET NULL,updated_at timestamptz NOT NULL DEFAULT now(),
+ review_state text NOT NULL DEFAULT 'editing' CHECK(review_state IN ('editing','review','approved')),
+ requested_by uuid REFERENCES users(id) ON DELETE SET NULL,approved_by uuid REFERENCES users(id) ON DELETE SET NULL);`
+
 // migrations are applied in order; each runs once.
-var migrations = []string{schema}
+var migrations = []string{schema, draftSchema}
 
 func New(ctx context.Context, db *pgxpool.Pool, g *git.Module) (*Module, error) {
 	tx, err := db.Begin(ctx)
@@ -118,6 +126,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/websites/sites/{id}/members", m.members)
 	mux.HandleFunc("PUT /api/websites/sites/{id}/members", m.saveMembers)
 	mux.HandleFunc("GET /api/websites/sites/{id}/content", m.content)
+	mux.HandleFunc("GET /api/websites/sites/{id}/draft", m.draft)
+	mux.HandleFunc("PUT /api/websites/sites/{id}/draft", m.saveDraft)
+	mux.HandleFunc("DELETE /api/websites/sites/{id}/draft", m.discardDraft)
+	mux.HandleFunc("POST /api/websites/sites/{id}/draft/rebase", m.rebase)
 }
 
 const fields = `s.id,s.name,s.domains,s.repository_id,r.name,s.branch,s.content_dir,s.asset_dirs,COALESCE(s.environment_id::text,''),COALESCE(e.name,''),

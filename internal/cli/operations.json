@@ -2617,10 +2617,66 @@
     "Method": "GET",
     "Path": "/api/websites/sites/{id}/content",
     "Title": "Read website content",
-    "Note": "Members and administrators. Reads every JSON file in the site's content directory at the head of its branch, with the commit read and an editor schema inferred from each file (text, longtext, number, boolean, url, image, enum, object, list or json) in document order. wmi.content.json in the content directory can set labels, types, enum options, help, record titles and read-only fields by pointer pattern, where * matches any list item. source is the exact text. Files that are not valid JSON carry error. 502 when the repository cannot be read.",
+    "Note": "Members and administrators. Reads every JSON file in the site's content directory at the head of its branch, with the commit read and an editor schema inferred from each file (text, longtext, number, boolean, url, image, enum, object, list or json) in document order. wmi.content.json in the content directory can set labels, types, enum options, help, record titles and read-only fields by pointer pattern, where * matches any list item. id and slug fields are read-only unless the schema sets readOnly false. source is the exact text. Files that are not valid JSON carry error. 502 when the repository cannot be read.",
     "Access": "user",
     "Input": "",
     "Output": "WebsiteContent",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWebsiteDraft",
+    "Method": "GET",
+    "Path": "/api/websites/sites/{id}/draft",
+    "Title": "Read the website draft",
+    "Note": "Members and administrators. The site's one shared draft: its base commit, the branch head now, the operations in order, the changed files with the draft applied (source is their exact text) and each change with the value it replaces. version 0 means there is no draft. 502 when the repository cannot be read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebsiteDraft",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "saveWebsiteDraft",
+    "Method": "PUT",
+    "Path": "/api/websites/sites/{id}/draft",
+    "Title": "Save the website draft",
+    "Note": "Editors, publishers and administrators. Replaces the operations; version is the draft's current version (0 to start one) and baseCommit the commit they apply to. Each operation is set (replace a value or add an object member), insert (add a list item at an index or - to append) or remove, on a content file by JSON pointer, with an optional base: the value the editor saw (filled from the base commit when missing). Only the changed values' bytes are rewritten. At most 1000 operations. 400 for operations that do not apply; 409 when someone else saved first. Saving withdraws a review request or approval.",
+    "Access": "user",
+    "Input": "WebsiteDraftInput",
+    "Output": "WebsiteDraft",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "discardWebsiteDraft",
+    "Method": "DELETE",
+    "Path": "/api/websites/sites/{id}/draft",
+    "Title": "Discard the website draft",
+    "Note": "Editors, publishers and administrators. Nothing was published, so nothing else changes.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "moveDraftToBranchHead",
+    "Method": "POST",
+    "Path": "/api/websites/sites/{id}/draft/rebase",
+    "Title": "Move the draft to the branch head",
+    "Note": "Reapplies the draft's operations to the current head of the site's branch. 409 when a changed value was also changed upstream, naming the change to discard or redo, or when someone else saved the draft first.",
+    "Access": "user",
+    "Input": "WebsiteRebaseInput",
+    "Output": "WebsiteDraft",
     "Params": [
       "id"
     ],

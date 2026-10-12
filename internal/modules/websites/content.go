@@ -71,7 +71,7 @@ type fieldHints struct {
 	Help     string   `json:"help"`
 	Options  []string `json:"options"`
 	Title    string   `json:"title"`
-	ReadOnly bool     `json:"readOnly"`
+	ReadOnly *bool    `json:"readOnly"`
 }
 
 const (
@@ -121,6 +121,11 @@ func labelFor(key string) string {
 func infer(key string, v any) Field {
 	f := Field{Key: key, Label: labelFor(key)}
 	lower := strings.ToLower(key)
+	// Identifiers are referenced by links and other files; renaming one
+	// is a code change unless the schema allows it.
+	if lower == "id" || lower == "slug" {
+		f.ReadOnly, f.Help = true, "Identifies this record in links and other files."
+	}
 	switch x := v.(type) {
 	case string:
 		switch {
@@ -286,7 +291,12 @@ func applyHints(f *Field, pointer string, hints map[string]fieldHints) {
 		if fieldTypes[h.Type] {
 			f.Type = h.Type
 		}
-		f.Help, f.ReadOnly = h.Help, h.ReadOnly
+		if h.Help != "" {
+			f.Help = h.Help
+		}
+		if h.ReadOnly != nil {
+			f.ReadOnly = *h.ReadOnly
+		}
 		if len(h.Options) > 0 {
 			f.Options = h.Options
 		}
@@ -352,11 +362,11 @@ func (m *Module) source(ctx context.Context, s Site) (git.Repo, git.Credential, 
 // readContent loads the content files at a commit (the branch head when
 // empty).
 func (m *Module) readContent(ctx context.Context, s Site, commit string) (Content, error) {
-	r, c, err := m.source(ctx, s)
+	r, _, err := m.source(ctx, s)
 	if err != nil {
 		return Content{}, err
 	}
-	head, files, err := git.Files(ctx, r, c, commit, s.ContentDir)
+	head, files, err := m.files(ctx, s, commit)
 	if err != nil {
 		return Content{}, err
 	}

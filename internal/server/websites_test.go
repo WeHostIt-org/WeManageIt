@@ -283,6 +283,95 @@ func TestWebsites(t *testing.T) {
 	}
 	call(outsider, "GET", "/api/websites/sites/"+site+"/content", nil, 404)
 
+	// A shared draft changes only the edited values' bytes.
+	type draftView struct {
+		BaseCommit, HeadCommit, UpdatedBy string
+		Version                           int
+		Files                             []struct{ Path, Source string }
+		Changes                           []struct {
+			Path, Pointer, Op string
+			Before, After     json.RawMessage
+		}
+	}
+	var draft draftView
+	head := content.Commit
+	json.Unmarshal(call(editor, "GET", "/api/websites/sites/"+site+"/draft", nil, 200), &draft)
+	if draft.Version != 0 || draft.BaseCommit != head || draft.HeadCommit != head || len(draft.Changes) != 0 {
+		t.Fatalf("empty draft %+v", draft)
+	}
+	ops := []map[string]any{
+		{"op": "set", "path": "games.json", "pointer": "/games/1/name", "value": "ARK: Survival Evolved (PvE)"},
+		{"op": "remove", "path": "games.json", "pointer": "/games/1/homePrice"},
+		{"op": "insert", "path": "games.json", "pointer": "/games/-", "value": map[string]string{"id": "valheim", "name": "Valheim"}},
+	}
+	for _, bad := range [][]map[string]any{
+		{{"op": "set", "path": "../secrets.json", "pointer": "/a", "value": 1}},
+		{{"op": "set", "path": "missing.json", "pointer": "/a", "value": 1}},
+		{{"op": "set", "path": "games.json", "pointer": "/games/9/name", "value": "x"}},
+		{{"op": "set", "path": "games.json", "pointer": "/games/0/name"}},
+		{{"op": "rename", "path": "games.json", "pointer": "/games"}},
+		{{"op": "set", "path": "games.json", "pointer": "/games/0/name", "value": "x", "base": "Not Minecraft"}},
+	} {
+		call(editor, "PUT", "/api/websites/sites/"+site+"/draft", map[string]any{"version": 0, "baseCommit": head, "operations": bad}, 400)
+	}
+	call(outsider, "PUT", "/api/websites/sites/"+site+"/draft", map[string]any{"version": 0, "baseCommit": head, "operations": ops}, 404)
+	json.Unmarshal(call(editor, "PUT", "/api/websites/sites/"+site+"/draft", map[string]any{"version": 0, "baseCommit": head, "operations": ops}, 200), &draft)
+	call(publisher, "PUT", "/api/websites/sites/"+site+"/draft", map[string]any{"version": 0, "baseCommit": head, "operations": ops[:1]}, 409)
+	wantGames := `{
+  "games": [
+    {
+      "id": "minecraft-java",
+      "name": "Minecraft",
+      "tier": "light",
+      "image": "/images/games/minecraftjava.png"
+    },
+    {
+      "id": "ark-evolved",
+      "name": "ARK: Survival Evolved (PvE)",
+      "tier": "heavy",
+      "image": "/images/games/arkevolved.png"
+    },
+    {
+      "id": "valheim",
+      "name": "Valheim"
+    }
+  ]
+}
+`
+	if draft.Version != 1 || draft.UpdatedBy != "site-editor" || len(draft.Files) != 1 || draft.Files[0].Source != wantGames || len(draft.Changes) != 3 ||
+		string(draft.Changes[0].Before) != `"ARK: Survival Evolved"` || string(draft.Changes[1].Before) != `17.99` || string(draft.Changes[2].After) != `{"id":"valheim","name":"Valheim"}` {
+		t.Fatalf("draft %+v", draft)
+	}
+	call(publisher, "GET", "/api/websites/sites/"+site+"/draft", nil, 200)
+
+	// An unrelated upstream commit lets the draft move to the new head; a
+	// change to an edited value does not.
+	os.WriteFile(filepath.Join(fixture.source, "src/content/pages/about.json"), []byte(`{"title": "About WeHostIt", "story": "Started by gamers."}`+"\n"), 0600)
+	fixture.git("commit", "-am", "Write the story")
+	fixture.git("push", "origin", "main")
+	upstream := fixture.git("rev-parse", "HEAD")
+	json.Unmarshal(call(editor, "GET", "/api/websites/sites/"+site+"/draft", nil, 200), &draft)
+	if draft.BaseCommit != head || draft.HeadCommit != upstream {
+		t.Fatalf("stale draft %+v", draft)
+	}
+	call(editor, "POST", "/api/websites/sites/"+site+"/draft/rebase", map[string]int{"version": 0}, 409)
+	json.Unmarshal(call(editor, "POST", "/api/websites/sites/"+site+"/draft/rebase", map[string]int{"version": 1}, 200), &draft)
+	if draft.BaseCommit != upstream || draft.Version != 2 || draft.Files[0].Source != wantGames {
+		t.Fatalf("rebased %+v", draft)
+	}
+	os.WriteFile(filepath.Join(fixture.source, "src/content/games.json"), []byte(strings.Replace(fixtureGames, "ARK: Survival Evolved", "ARK: Evolved", 1)), 0600)
+	fixture.git("commit", "-am", "Rename ARK")
+	fixture.git("push", "origin", "main")
+	if body := string(call(editor, "POST", "/api/websites/sites/"+site+"/draft/rebase", map[string]int{"version": 2}, 409)); !strings.Contains(body, "/games/1/name") {
+		t.Fatalf("conflict %s", body)
+	}
+	call(outsider, "DELETE", "/api/websites/sites/"+site+"/draft", nil, 404)
+	call(editor, "DELETE", "/api/websites/sites/"+site+"/draft", nil, 200)
+	json.Unmarshal(call(editor, "GET", "/api/websites/sites/"+site+"/draft", nil, 200), &draft)
+	if draft.Version != 0 || len(draft.Changes) != 0 || draft.BaseCommit != fixture.git("rev-parse", "HEAD") {
+		t.Fatalf("discarded %+v", draft)
+	}
+
 	// Only administrators change connections, with version checks.
 	update := map[string]any{"name": "WeHostIt public site", "repositoryId": repo, "contentDir": "src/content", "environmentId": env, "container": "public_website", "image": "registry.example.com/wehostit/public_website", "version": 1}
 	call(publisher, "PUT", "/api/websites/sites/"+site, update, 403)

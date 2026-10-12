@@ -14,6 +14,7 @@ func TestLabels(t *testing.T) {
 }
 
 func TestDescribeInfersFieldsInDocumentOrder(t *testing.T) {
+	yes := true
 	body := []byte(`{
   "games": [
     {"name": "Minecraft", "description": "Build, explore, survive in blocky worlds", "tier": "light", "image": "/images/games/minecraftjava.png", "featured": true},
@@ -26,7 +27,7 @@ func TestDescribeInfersFieldsInDocumentOrder(t *testing.T) {
 		Fields map[string]fieldHints `json:"fields"`
 	}{"games.json": {Label: "Game catalog", Fields: map[string]fieldHints{
 		"/games/*/tier":              {Type: "enum", Options: []string{"light", "medium", "heavy", "extra"}, Label: "Tier"},
-		"/games/*/homePriceOverride": {Help: "Leave empty to use the tier's price", ReadOnly: true},
+		"/games/*/homePriceOverride": {Help: "Leave empty to use the tier's price", ReadOnly: &yes},
 		"/games/*/bogus":             {Type: "enum"},
 		"/contact/hours":             {Type: "nonsense"},
 	}}}}
@@ -56,6 +57,9 @@ func TestDescribeInfersFieldsInDocumentOrder(t *testing.T) {
 	contact := f.Schema.Fields[1]
 	if contact.Fields[0].Type != "url" || contact.Fields[1].Type != "json" {
 		t.Fatalf("contact %+v", contact)
+	}
+	if id := describe("x.json", []byte(`{"id": "a"}`), nil).Schema.Fields[0]; !id.ReadOnly {
+		t.Fatal("id is editable")
 	}
 	if bad := describe("broken.json", []byte(`{"a":`), nil); bad.Error == "" || bad.Value != nil {
 		t.Fatalf("broken %+v", bad)
