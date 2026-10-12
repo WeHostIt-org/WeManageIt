@@ -1765,6 +1765,289 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/checkouts/{id}", {"id": id}), None, None)
 
+    def list_websites(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List websites.
+
+        Administrators see every site; others see the sites they are members of. role is the caller's: admin, publisher or editor.
+
+        ``GET /api/websites/sites`` · requires any role.
+        """
+        return self.call("GET", "/api/websites/sites", query, None)
+
+    def connect_website(self, body: Any) -> Any:
+        """Connect a website.
+
+        repositoryId is a saved Git repository; branch defaults to the repository's. contentDir holds the site's content files (default src/content); assetDirs its images (default public). environmentId, container (a container or Compose service) and image (the repository CI pushes, tagged by commit, without a tag) describe where the site runs. Connecting changes nothing in the repository or the running site.
+
+        ``POST /api/websites/sites`` · requires administrator.
+        Body schema: ``WebsiteSiteInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/websites/sites", None, body)
+
+    def read_website(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a website.
+
+        Members and administrators; others receive 404.
+
+        ``GET /api/websites/sites/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/websites/sites/{id}", {"id": id}), query, None)
+
+    def update_website(self, id: str, body: Any) -> Any:
+        """Update a website.
+
+        Current version required; 409 when the site changed.
+
+        ``PUT /api/websites/sites/{id}`` · requires administrator.
+        Body schema: ``WebsiteSiteInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/websites/sites/{id}", {"id": id}), None, body)
+
+    def disconnect_website(self, id: str) -> Any:
+        """Disconnect a website.
+
+        Removes the site and its members from WeManageIt. The repository and the running container are left as they are.
+
+        ``DELETE /api/websites/sites/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/websites/sites/{id}", {"id": id}), None, None)
+
+    def list_website_members(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List website members.
+
+        Members and administrators. Editors edit content and assets and request review; publishers also approve and publish. Administrators hold every permission on every site.
+
+        ``GET /api/websites/sites/{id}/members`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/websites/sites/{id}/members", {"id": id}), query, None)
+
+    def read_website_content(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read website content.
+
+        Members and administrators. Reads every JSON file in the site's content directory at the head of its branch, with the commit read and an editor schema inferred from each file (text, longtext, number, boolean, url, image, enum, object, list or json) in document order. wmi.content.json in the content directory can set labels, types, enum options, help, record titles and read-only fields by pointer pattern, where * matches any list item. id and slug fields are read-only unless the schema sets readOnly false. source is the exact text. Files that are not valid JSON carry error. 502 when the repository cannot be read.
+
+        ``GET /api/websites/sites/{id}/content`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/websites/sites/{id}/content", {"id": id}), query, None)
+
+    def read_website_draft(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the website draft.
+
+        Members and administrators. The site's one shared draft: its base commit, the branch head now, the operations in order, the changed files with the draft applied (source is their exact text) and each change with the value it replaces. version 0 means there is no draft. 502 when the repository cannot be read.
+
+        ``GET /api/websites/sites/{id}/draft`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/websites/sites/{id}/draft", {"id": id}), query, None)
+
+    def save_website_draft(self, id: str, body: Any) -> Any:
+        """Save the website draft.
+
+        Editors, publishers and administrators. Replaces the operations; version is the draft's current version (0 to start one) and baseCommit the commit they apply to. Each operation is set (replace a value or add an object member), insert (add a list item at an index or - to append) or remove, on a content file by JSON pointer, with an optional base: the value the editor saw (filled from the base commit when missing). Only the changed values' bytes are rewritten. At most 1000 operations. 400 for operations that do not apply; 409 when someone else saved first. Saving withdraws a review request or approval.
+
+        ``PUT /api/websites/sites/{id}/draft`` · requires any role.
+        Body schema: ``WebsiteDraftInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/websites/sites/{id}/draft", {"id": id}), None, body)
+
+    def discard_website_draft(self, id: str) -> Any:
+        """Discard the website draft.
+
+        Editors, publishers and administrators. Nothing was published, so nothing else changes.
+
+        ``DELETE /api/websites/sites/{id}/draft`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/websites/sites/{id}/draft", {"id": id}), None, None)
+
+    def move_draft_to_branch_head(self, id: str, body: Any) -> Any:
+        """Move the draft to the branch head.
+
+        Reapplies the draft's operations to the current head of the site's branch. 409 when a changed value was also changed upstream, naming the change to discard or redo, or when someone else saved the draft first.
+
+        ``POST /api/websites/sites/{id}/draft/rebase`` · requires any role.
+        Body schema: ``WebsiteRebaseInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/websites/sites/{id}/draft/rebase", {"id": id}), None, body)
+
+    def review_website_draft(self, id: str, body: Any) -> Any:
+        """Review the website draft.
+
+        action request (members, with an optional note), approve or reject (publishers and administrators; reject needs a note saying what to change) or withdraw. version is the draft version reviewed; 409 when the draft changed since, when nobody asked for a review, or when it is already waiting, approved or being published. Editing the draft afterwards withdraws a request or approval.
+
+        ``POST /api/websites/sites/{id}/draft/review`` · requires any role.
+        Body schema: ``WebsiteReviewInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/websites/sites/{id}/draft/review", {"id": id}), None, body)
+
+    def publish_website_draft(self, id: str, body: Any) -> Any:
+        """Publish the website draft.
+
+        Publishers and administrators. Starts publishing in the background: the draft at version is applied to the current head of the site's branch and the changed content files are committed as one commit with message, authored by the caller; follow it on the release. A draft nobody approved is published as approved by the caller. The commit is refused, never forced, when an edited value changed upstream; the release then records the failure and the draft can be edited again. The draft cannot be edited while publishing; it is removed once committed. Returns the release ID. A publish interrupted by a restart fails with a note to check the branch history.
+
+        ``POST /api/websites/sites/{id}/publish`` · requires any role.
+        Body schema: ``WebsitePublishInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/websites/sites/{id}/publish", {"id": id}), None, body)
+
+    def list_website_releases(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List website releases.
+
+        Members and administrators. The 100 latest releases, newest first: state, commit, message, author, approver, the changes published, any error and the log of what publishing and deploying did. States: publishing, committed (no deployment target), waiting (for CI's image tagged with the commit: its 8- or 7-character short SHA or the full SHA), deploying, live (image and digest running, since deployedAt), replaced (by a later live release) and failed.
+
+        ``GET /api/websites/sites/{id}/releases`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/websites/sites/{id}/releases", {"id": id}), query, None)
+
+    def deploy_website_release(self, id: str, release: str) -> Any:
+        """Deploy a website release.
+
+        Publishers and administrators. Deploys a committed release again: to retry a failed deployment or to go back to an earlier release. Waits up to 45 minutes for the image tagged with the release's commit, replaces the site's container with its configuration and that image (the previous one is kept until the new one runs), waits up to 90 seconds for it to run and pass its health check, and otherwise goes back to the image that ran before. 409 without a server, container and image, or while another release of the site is publishing or deploying.
+
+        ``POST /api/websites/sites/{id}/releases/{release}/deploy`` · requires any role.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/websites/sites/{id}/releases/{release}/deploy", {"id": id, "release": release}), None, None)
+
+    def list_website_images(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List website images.
+
+        Members and administrators. Images (PNG, JPEG, GIF, WebP, AVIF, ICO, SVG) in the site's asset directories at the head of its branch, with their size, the URL the site serves them at (the asset directory is not part of it: public/images/a.png is /images/a.png), whether the draft replaces or adds them, and the content values that name them.
+
+        ``GET /api/websites/sites/{id}/assets`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/websites/sites/{id}/assets", {"id": id}), query, None)
+
+    def read_website_image(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a website image.
+
+        Members and administrators. path is the image's repository path; draft=1 serves the draft's replacement when there is one. Images are served inert (a sandboxing Content-Security-Policy and nosniff), so an SVG opened directly runs nothing.
+
+        ``GET /api/websites/sites/{id}/assets/file`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/websites/sites/{id}/assets/file", {"id": id}), query, None)
+
+    def add_or_replace_website_image(self, id: str, body: Any) -> Any:
+        """Add or replace a website image.
+
+        Editors, publishers and administrators. The body is the image, up to 8 MiB, at path in one of the site's asset directories; its bytes must match its extension. The image joins the draft (starting one at the branch head when needed) and is committed when the draft is published, refused when the file changed on the branch since. At most 50 images per draft. Withdraws a review request or approval.
+
+        ``PUT /api/websites/sites/{id}/assets/file`` · requires any role.
+        Body schema: ``WebsiteImage`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/websites/sites/{id}/assets/file", {"id": id}), None, body)
+
+    def keep_website_image_as_it_is(self, id: str) -> Any:
+        """Keep a website image as it is.
+
+        Editors, publishers and administrators. Removes path's replacement from the draft. 404 when the draft does not change it.
+
+        ``DELETE /api/websites/sites/{id}/assets/file`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/websites/sites/{id}/assets/file", {"id": id}), None, None)
+
+    def read_website_onboarding_report(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the website onboarding report.
+
+        Members and administrators. Describes the head of the site's branch: framework, build command and package manager, Dockerfile base images, CI and whether it tags images with the commit, content files, schema, images and the deployment target, with findings (warn or info) such as images not tagged by commit, missing content files, placeholder text, overrides in use, duplicate record IDs and images that do not exist; content findings carry file and pointer. Stored per commit; refresh=1 rebuilds it.
+
+        ``GET /api/websites/sites/{id}/report`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/websites/sites/{id}/report", {"id": id}), query, None)
+
+    def list_website_repository_files(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List website repository files.
+
+        Administrators. Every file of the site's repository at the head of its branch (at most 5000) except the images in its asset directories, which are managed as assets, with its size and whether the draft changes it.
+
+        ``GET /api/websites/sites/{id}/code`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/websites/sites/{id}/code", {"id": id}), query, None)
+
+    def read_website_repository_file(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a website repository file.
+
+        Administrators. path is a repository file; live is its text at the branch head and draft the draft's text when the draft changes it. content marks files in the content directory. 415 for binary files.
+
+        ``GET /api/websites/sites/{id}/code/file`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/websites/sites/{id}/code/file", {"id": id}), query, None)
+
+    def change_website_repository_file(self, id: str, body: Any) -> Any:
+        """Change a website repository file.
+
+        Administrators. content is the file's new text, up to 1 MiB; a new path adds a file. The change joins the draft and is committed when it is published, refused when the file changed on the branch since. Saving the original text removes the change. A content file changed in Content's forms cannot also be changed here (409), and images are replaced in Assets. Withdraws a review request or approval.
+
+        ``PUT /api/websites/sites/{id}/code/file`` · requires administrator.
+        Body schema: ``WebsiteCodeInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/websites/sites/{id}/code/file", {"id": id}), None, body)
+
+    def discard_website_file_change(self, id: str) -> Any:
+        """Discard a website file change.
+
+        Administrators. Removes path's change from the draft. 404 when the draft does not change it.
+
+        ``DELETE /api/websites/sites/{id}/code/file`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/websites/sites/{id}/code/file", {"id": id}), None, None)
+
+    def list_content_extraction_proposals(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List content extraction proposals.
+
+        Administrators. The 20 latest proposals, newest first. state is running, ready, failed or applied. files are the proposed files with their complete new text, the reason for each and whether it is new; sent lists the files Claude read, omitted those left out to stay within the request's size, and rejected the proposed files that were not kept and why.
+
+        ``GET /api/websites/sites/{id}/extractions`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/websites/sites/{id}/extractions", {"id": id}), query, None)
+
+    def propose_content_files_with_a_i(self, id: str) -> Any:
+        """Propose content files with AI.
+
+        Administrators. Starts a proposal in the background: the site's source files at the head of its branch (pages and components first, at most 120 files and 700 KiB; images, dependencies and build output are never sent) go to the Claude API with instructions to move hardcoded text, prices, links and image references into JSON files in the content directory without changing what the site shows, keeping discrepancies as fields ending in Override. Only files that were sent can change and new files are only created in the content directory; package.json never changes. Nothing changes until the proposal is added to the draft. 400 when extraction is off or has no API key; 409 while a proposal for the site is being written. A proposal interrupted by a restart fails.
+
+        ``POST /api/websites/sites/{id}/extractions`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/websites/sites/{id}/extractions", {"id": id}), None, None)
+
+    def add_proposal_to_website_draft(self, id: str, extraction: str) -> Any:
+        """Add a proposal to the website draft.
+
+        Administrators. Adds a ready proposal's files to the draft as code changes, to be reviewed and published like any other change. The draft must start from the commit the proposal read (409 otherwise: publish or discard the draft, or propose again), and content files the draft changes in Content's forms cannot be replaced (409). A proposal is added once.
+
+        ``POST /api/websites/sites/{id}/extractions/{extraction}/apply`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/websites/sites/{id}/extractions/{extraction}/apply", {"id": id, "extraction": extraction}), None, None)
+
+    def read_websites_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Websites settings.
+
+        Content extraction through the Claude API: whether it is on, the model, the API address and whether an API key is set. The key is never returned.
+
+        ``GET /api/websites/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/websites/settings", query, None)
+
+    def update_websites_settings(self, body: Any) -> Any:
+        """Update Websites settings.
+
+        enabled, model (default claude-opus-5-5) and baseUrl (default https://api.anthropic.com, http or https). apiKey sets the key, which is stored encrypted and never returned; clearKey removes it; hasKey is ignored.
+
+        ``PUT /api/websites/settings`` · requires administrator.
+        Body schema: ``WebsiteAISettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/websites/settings", None, body)
+
+    def replace_website_members(self, id: str, body: Any) -> Any:
+        """Replace website members.
+
+        members is the full list of userId and role (editor or publisher); username is ignored.
+
+        ``PUT /api/websites/sites/{id}/members`` · requires administrator.
+        Body schema: ``WebsiteMembersInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/websites/sites/{id}/members", {"id": id}), None, body)
+
     def queue_checkout_operation(self, id: str, action: str, body: Any = None) -> Any:
         """Queue a checkout operation.
 
@@ -4727,7 +5010,7 @@ class Operations:
     def search_workspace(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Search the workspace.
 
-        q of 2–100 characters. Matches resources by name, context, description, tags and links, Compose services by name or image (administrators), and containers by name or image across Docker environments (4 second deadline; slow engines are listed in unreachable). Up to 20 matches per group.
+        q of 2–100 characters. Matches resources by name, context, description, tags and links, Compose services by name or image (administrators), websites the caller can open by name, domain or repository (kind website), and containers by name or image across Docker environments (4 second deadline; slow engines are listed in unreachable). Up to 20 matches per group.
 
         ``GET /api/search`` · requires any role.
         """

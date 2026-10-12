@@ -11,9 +11,12 @@ const groupLabel = (r: SearchResult) =>
     ? "Stack service"
     : r.kind === "container"
       ? "Container"
-      : kindLabels[r.kind];
+      : r.kind === "website"
+        ? "Website"
+        : kindLabels[r.kind];
 
-// GlobalSearch searches pages, resources, stack services and containers.
+// GlobalSearch searches pages, resources, websites, stack services and
+// containers.
 // Press / or Ctrl+K to focus it.
 export default function GlobalSearch({
   pages,

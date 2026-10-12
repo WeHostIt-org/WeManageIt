@@ -250,7 +250,7 @@ export type ResourcePage = {
   tags: string[];
 };
 export type SearchResult = {
-  kind: ResourceKind | "service" | "container";
+  kind: ResourceKind | "service" | "container" | "website";
   id: string;
   name: string;
   context: string;

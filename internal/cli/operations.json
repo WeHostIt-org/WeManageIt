@@ -2533,6 +2533,420 @@
     "Status": 200
   },
   {
+    "Name": "listWebsites",
+    "Method": "GET",
+    "Path": "/api/websites/sites",
+    "Title": "List websites",
+    "Note": "Administrators see every site; others see the sites they are members of. role is the caller's: admin, publisher or editor.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebsiteSite[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "connectWebsite",
+    "Method": "POST",
+    "Path": "/api/websites/sites",
+    "Title": "Connect a website",
+    "Note": "repositoryId is a saved Git repository; branch defaults to the repository's. contentDir holds the site's content files (default src/content); assetDirs its images (default public). environmentId, container (a container or Compose service) and image (the repository CI pushes, tagged by commit, without a tag) describe where the site runs. Connecting changes nothing in the repository or the running site.",
+    "Access": "admin",
+    "Input": "WebsiteSiteInput",
+    "Output": "IDVersion",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWebsite",
+    "Method": "GET",
+    "Path": "/api/websites/sites/{id}",
+    "Title": "Read a website",
+    "Note": "Members and administrators; others receive 404.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebsiteSite",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateWebsite",
+    "Method": "PUT",
+    "Path": "/api/websites/sites/{id}",
+    "Title": "Update a website",
+    "Note": "Current version required; 409 when the site changed.",
+    "Access": "admin",
+    "Input": "WebsiteSiteInput",
+    "Output": "IDVersion",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "disconnectWebsite",
+    "Method": "DELETE",
+    "Path": "/api/websites/sites/{id}",
+    "Title": "Disconnect a website",
+    "Note": "Removes the site and its members from WeManageIt. The repository and the running container are left as they are.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWebsiteMembers",
+    "Method": "GET",
+    "Path": "/api/websites/sites/{id}/members",
+    "Title": "List website members",
+    "Note": "Members and administrators. Editors edit content and assets and request review; publishers also approve and publish. Administrators hold every permission on every site.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebsiteMember[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWebsiteContent",
+    "Method": "GET",
+    "Path": "/api/websites/sites/{id}/content",
+    "Title": "Read website content",
+    "Note": "Members and administrators. Reads every JSON file in the site's content directory at the head of its branch, with the commit read and an editor schema inferred from each file (text, longtext, number, boolean, url, image, enum, object, list or json) in document order. wmi.content.json in the content directory can set labels, types, enum options, help, record titles and read-only fields by pointer pattern, where * matches any list item. id and slug fields are read-only unless the schema sets readOnly false. source is the exact text. Files that are not valid JSON carry error. 502 when the repository cannot be read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebsiteContent",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWebsiteDraft",
+    "Method": "GET",
+    "Path": "/api/websites/sites/{id}/draft",
+    "Title": "Read the website draft",
+    "Note": "Members and administrators. The site's one shared draft: its base commit, the branch head now, the operations in order, the changed files with the draft applied (source is their exact text) and each change with the value it replaces. version 0 means there is no draft. 502 when the repository cannot be read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebsiteDraft",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "saveWebsiteDraft",
+    "Method": "PUT",
+    "Path": "/api/websites/sites/{id}/draft",
+    "Title": "Save the website draft",
+    "Note": "Editors, publishers and administrators. Replaces the operations; version is the draft's current version (0 to start one) and baseCommit the commit they apply to. Each operation is set (replace a value or add an object member), insert (add a list item at an index or - to append) or remove, on a content file by JSON pointer, with an optional base: the value the editor saw (filled from the base commit when missing). Only the changed values' bytes are rewritten. At most 1000 operations. 400 for operations that do not apply; 409 when someone else saved first. Saving withdraws a review request or approval.",
+    "Access": "user",
+    "Input": "WebsiteDraftInput",
+    "Output": "WebsiteDraft",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "discardWebsiteDraft",
+    "Method": "DELETE",
+    "Path": "/api/websites/sites/{id}/draft",
+    "Title": "Discard the website draft",
+    "Note": "Editors, publishers and administrators. Nothing was published, so nothing else changes.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "moveDraftToBranchHead",
+    "Method": "POST",
+    "Path": "/api/websites/sites/{id}/draft/rebase",
+    "Title": "Move the draft to the branch head",
+    "Note": "Reapplies the draft's operations to the current head of the site's branch. 409 when a changed value was also changed upstream, naming the change to discard or redo, or when someone else saved the draft first.",
+    "Access": "user",
+    "Input": "WebsiteRebaseInput",
+    "Output": "WebsiteDraft",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "reviewWebsiteDraft",
+    "Method": "POST",
+    "Path": "/api/websites/sites/{id}/draft/review",
+    "Title": "Review the website draft",
+    "Note": "action request (members, with an optional note), approve or reject (publishers and administrators; reject needs a note saying what to change) or withdraw. version is the draft version reviewed; 409 when the draft changed since, when nobody asked for a review, or when it is already waiting, approved or being published. Editing the draft afterwards withdraws a request or approval.",
+    "Access": "user",
+    "Input": "WebsiteReviewInput",
+    "Output": "WebsiteDraft",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "publishWebsiteDraft",
+    "Method": "POST",
+    "Path": "/api/websites/sites/{id}/publish",
+    "Title": "Publish the website draft",
+    "Note": "Publishers and administrators. Starts publishing in the background: the draft at version is applied to the current head of the site's branch and the changed content files are committed as one commit with message, authored by the caller; follow it on the release. A draft nobody approved is published as approved by the caller. The commit is refused, never forced, when an edited value changed upstream; the release then records the failure and the draft can be edited again. The draft cannot be edited while publishing; it is removed once committed. Returns the release ID. A publish interrupted by a restart fails with a note to check the branch history.",
+    "Access": "user",
+    "Input": "WebsitePublishInput",
+    "Output": "WebsitePublished",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listWebsiteReleases",
+    "Method": "GET",
+    "Path": "/api/websites/sites/{id}/releases",
+    "Title": "List website releases",
+    "Note": "Members and administrators. The 100 latest releases, newest first: state, commit, message, author, approver, the changes published, any error and the log of what publishing and deploying did. States: publishing, committed (no deployment target), waiting (for CI's image tagged with the commit: its 8- or 7-character short SHA or the full SHA), deploying, live (image and digest running, since deployedAt), replaced (by a later live release) and failed.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebsiteRelease[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deployWebsiteRelease",
+    "Method": "POST",
+    "Path": "/api/websites/sites/{id}/releases/{release}/deploy",
+    "Title": "Deploy a website release",
+    "Note": "Publishers and administrators. Deploys a committed release again: to retry a failed deployment or to go back to an earlier release. Waits up to 45 minutes for the image tagged with the release's commit, replaces the site's container with its configuration and that image (the previous one is kept until the new one runs), waits up to 90 seconds for it to run and pass its health check, and otherwise goes back to the image that ran before. 409 without a server, container and image, or while another release of the site is publishing or deploying.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebsitePublished",
+    "Params": [
+      "id",
+      "release"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listWebsiteImages",
+    "Method": "GET",
+    "Path": "/api/websites/sites/{id}/assets",
+    "Title": "List website images",
+    "Note": "Members and administrators. Images (PNG, JPEG, GIF, WebP, AVIF, ICO, SVG) in the site's asset directories at the head of its branch, with their size, the URL the site serves them at (the asset directory is not part of it: public/images/a.png is /images/a.png), whether the draft replaces or adds them, and the content values that name them.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebsiteAssets",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWebsiteImage",
+    "Method": "GET",
+    "Path": "/api/websites/sites/{id}/assets/file",
+    "Title": "Read a website image",
+    "Note": "Members and administrators. path is the image's repository path; draft=1 serves the draft's replacement when there is one. Images are served inert (a sandboxing Content-Security-Policy and nosniff), so an SVG opened directly runs nothing.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebsiteImageFile",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addOrReplaceWebsiteImage",
+    "Method": "PUT",
+    "Path": "/api/websites/sites/{id}/assets/file",
+    "Title": "Add or replace a website image",
+    "Note": "Editors, publishers and administrators. The body is the image, up to 8 MiB, at path in one of the site's asset directories; its bytes must match its extension. The image joins the draft (starting one at the branch head when needed) and is committed when the draft is published, refused when the file changed on the branch since. At most 50 images per draft. Withdraws a review request or approval.",
+    "Access": "user",
+    "Input": "WebsiteImage",
+    "Output": "WebsiteDraft",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "keepWebsiteImageAsItIs",
+    "Method": "DELETE",
+    "Path": "/api/websites/sites/{id}/assets/file",
+    "Title": "Keep a website image as it is",
+    "Note": "Editors, publishers and administrators. Removes path's replacement from the draft. 404 when the draft does not change it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebsiteDraft",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWebsiteOnboardingReport",
+    "Method": "GET",
+    "Path": "/api/websites/sites/{id}/report",
+    "Title": "Read the website onboarding report",
+    "Note": "Members and administrators. Describes the head of the site's branch: framework, build command and package manager, Dockerfile base images, CI and whether it tags images with the commit, content files, schema, images and the deployment target, with findings (warn or info) such as images not tagged by commit, missing content files, placeholder text, overrides in use, duplicate record IDs and images that do not exist; content findings carry file and pointer. Stored per commit; refresh=1 rebuilds it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebsiteReport",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWebsiteRepositoryFiles",
+    "Method": "GET",
+    "Path": "/api/websites/sites/{id}/code",
+    "Title": "List website repository files",
+    "Note": "Administrators. Every file of the site's repository at the head of its branch (at most 5000) except the images in its asset directories, which are managed as assets, with its size and whether the draft changes it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "WebsiteCodeTree",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWebsiteRepositoryFile",
+    "Method": "GET",
+    "Path": "/api/websites/sites/{id}/code/file",
+    "Title": "Read a website repository file",
+    "Note": "Administrators. path is a repository file; live is its text at the branch head and draft the draft's text when the draft changes it. content marks files in the content directory. 415 for binary files.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "WebsiteCodeSource",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeWebsiteRepositoryFile",
+    "Method": "PUT",
+    "Path": "/api/websites/sites/{id}/code/file",
+    "Title": "Change a website repository file",
+    "Note": "Administrators. content is the file's new text, up to 1 MiB; a new path adds a file. The change joins the draft and is committed when it is published, refused when the file changed on the branch since. Saving the original text removes the change. A content file changed in Content's forms cannot also be changed here (409), and images are replaced in Assets. Withdraws a review request or approval.",
+    "Access": "admin",
+    "Input": "WebsiteCodeInput",
+    "Output": "WebsiteDraft",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "discardWebsiteFileChange",
+    "Method": "DELETE",
+    "Path": "/api/websites/sites/{id}/code/file",
+    "Title": "Discard a website file change",
+    "Note": "Administrators. Removes path's change from the draft. 404 when the draft does not change it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "WebsiteDraft",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listContentExtractionProposals",
+    "Method": "GET",
+    "Path": "/api/websites/sites/{id}/extractions",
+    "Title": "List content extraction proposals",
+    "Note": "Administrators. The 20 latest proposals, newest first. state is running, ready, failed or applied. files are the proposed files with their complete new text, the reason for each and whether it is new; sent lists the files Claude read, omitted those left out to stay within the request's size, and rejected the proposed files that were not kept and why.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "WebsiteExtraction[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "proposeContentFilesWithAI",
+    "Method": "POST",
+    "Path": "/api/websites/sites/{id}/extractions",
+    "Title": "Propose content files with AI",
+    "Note": "Administrators. Starts a proposal in the background: the site's source files at the head of its branch (pages and components first, at most 120 files and 700 KiB; images, dependencies and build output are never sent) go to the Claude API with instructions to move hardcoded text, prices, links and image references into JSON files in the content directory without changing what the site shows, keeping discrepancies as fields ending in Override. Only files that were sent can change and new files are only created in the content directory; package.json never changes. Nothing changes until the proposal is added to the draft. 400 when extraction is off or has no API key; 409 while a proposal for the site is being written. A proposal interrupted by a restart fails.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "WebsiteExtractionStarted",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "addProposalToWebsiteDraft",
+    "Method": "POST",
+    "Path": "/api/websites/sites/{id}/extractions/{extraction}/apply",
+    "Title": "Add a proposal to the website draft",
+    "Note": "Administrators. Adds a ready proposal's files to the draft as code changes, to be reviewed and published like any other change. The draft must start from the commit the proposal read (409 otherwise: publish or discard the draft, or propose again), and content files the draft changes in Content's forms cannot be replaced (409). A proposal is added once.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "WebsiteDraft",
+    "Params": [
+      "id",
+      "extraction"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWebsitesSettings",
+    "Method": "GET",
+    "Path": "/api/websites/settings",
+    "Title": "Read Websites settings",
+    "Note": "Content extraction through the Claude API: whether it is on, the model, the API address and whether an API key is set. The key is never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "WebsiteAISettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateWebsitesSettings",
+    "Method": "PUT",
+    "Path": "/api/websites/settings",
+    "Title": "Update Websites settings",
+    "Note": "enabled, model (default claude-opus-5-5) and baseUrl (default https://api.anthropic.com, http or https). apiKey sets the key, which is stored encrypted and never returned; clearKey removes it; hasKey is ignored.",
+    "Access": "admin",
+    "Input": "WebsiteAISettings",
+    "Output": "WebsiteAISettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "replaceWebsiteMembers",
+    "Method": "PUT",
+    "Path": "/api/websites/sites/{id}/members",
+    "Title": "Replace website members",
+    "Note": "members is the full list of userId and role (editor or publisher); username is ignored.",
+    "Access": "admin",
+    "Input": "WebsiteMembersInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "queueCheckoutOperation",
     "Method": "POST",
     "Path": "/api/checkouts/{id}/{action}",
@@ -6716,7 +7130,7 @@
     "Method": "GET",
     "Path": "/api/search",
     "Title": "Search the workspace",
-    "Note": "q of 2–100 characters. Matches resources by name, context, description, tags and links, Compose services by name or image (administrators), and containers by name or image across Docker environments (4 second deadline; slow engines are listed in unreachable). Up to 20 matches per group.",
+    "Note": "q of 2–100 characters. Matches resources by name, context, description, tags and links, Compose services by name or image (administrators), websites the caller can open by name, domain or repository (kind website), and containers by name or image across Docker environments (4 second deadline; slow engines are listed in unreachable). Up to 20 matches per group.",
     "Access": "user",
     "Input": "",
     "Output": "SearchResults",
