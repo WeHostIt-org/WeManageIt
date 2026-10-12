@@ -1945,6 +1945,43 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/websites/sites/{id}/assets/file", {"id": id}), None, None)
 
+    def list_website_repository_files(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List website repository files.
+
+        Administrators. Every file of the site's repository at the head of its branch (at most 5000) except the images in its asset directories, which are managed as assets, with its size and whether the draft changes it.
+
+        ``GET /api/websites/sites/{id}/code`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/websites/sites/{id}/code", {"id": id}), query, None)
+
+    def read_website_repository_file(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a website repository file.
+
+        Administrators. path is a repository file; live is its text at the branch head and draft the draft's text when the draft changes it. content marks files in the content directory. 415 for binary files.
+
+        ``GET /api/websites/sites/{id}/code/file`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/websites/sites/{id}/code/file", {"id": id}), query, None)
+
+    def change_website_repository_file(self, id: str, body: Any) -> Any:
+        """Change a website repository file.
+
+        Administrators. content is the file's new text, up to 1 MiB; a new path adds a file. The change joins the draft and is committed when it is published, refused when the file changed on the branch since. Saving the original text removes the change. A content file changed in Content's forms cannot also be changed here (409), and images are replaced in Assets. Withdraws a review request or approval.
+
+        ``PUT /api/websites/sites/{id}/code/file`` · requires administrator.
+        Body schema: ``WebsiteCodeInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/websites/sites/{id}/code/file", {"id": id}), None, body)
+
+    def discard_website_file_change(self, id: str) -> Any:
+        """Discard a website file change.
+
+        Administrators. Removes path's change from the draft. 404 when the draft does not change it.
+
+        ``DELETE /api/websites/sites/{id}/code/file`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/websites/sites/{id}/code/file", {"id": id}), None, None)
+
     def replace_website_members(self, id: str, body: Any) -> Any:
         """Replace website members.
 

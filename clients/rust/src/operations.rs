@@ -2037,6 +2037,44 @@ impl Client {
         self.call("DELETE", &crate::path("/api/websites/sites/{id}/assets/file", &[("id", id)]), &[], None).await
     }
 
+    /// List website repository files.
+    ///
+    /// Administrators. Every file of the site's repository at the head of its branch (at most 5000) except the images in its asset directories, which are managed as assets, with its size and whether the draft changes it.
+    ///
+    /// `GET /api/websites/sites/{id}/code` · requires administrator.
+    pub async fn list_website_repository_files(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/websites/sites/{id}/code", &[("id", id)]), query, None).await
+    }
+
+    /// Read a website repository file.
+    ///
+    /// Administrators. path is a repository file; live is its text at the branch head and draft the draft's text when the draft changes it. content marks files in the content directory. 415 for binary files.
+    ///
+    /// `GET /api/websites/sites/{id}/code/file` · requires administrator.
+    pub async fn read_website_repository_file(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/websites/sites/{id}/code/file", &[("id", id)]), query, None).await
+    }
+
+    /// Change a website repository file.
+    ///
+    /// Administrators. content is the file's new text, up to 1 MiB; a new path adds a file. The change joins the draft and is committed when it is published, refused when the file changed on the branch since. Saving the original text removes the change. A content file changed in Content's forms cannot also be changed here (409), and images are replaced in Assets. Withdraws a review request or approval.
+    ///
+    /// `PUT /api/websites/sites/{id}/code/file` · requires administrator.
+    ///
+    /// Body schema: `WebsiteCodeInput` in the OpenAPI contract.
+    pub async fn change_website_repository_file<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/websites/sites/{id}/code/file", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Discard a website file change.
+    ///
+    /// Administrators. Removes path's change from the draft. 404 when the draft does not change it.
+    ///
+    /// `DELETE /api/websites/sites/{id}/code/file` · requires administrator.
+    pub async fn discard_website_file_change(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/websites/sites/{id}/code/file", &[("id", id)]), &[], None).await
+    }
+
     /// Replace website members.
     ///
     /// members is the full list of userId and role (editor or publisher); username is ignored.

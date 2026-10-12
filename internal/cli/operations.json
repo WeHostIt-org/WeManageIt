@@ -2796,6 +2796,62 @@
     "Status": 200
   },
   {
+    "Name": "listWebsiteRepositoryFiles",
+    "Method": "GET",
+    "Path": "/api/websites/sites/{id}/code",
+    "Title": "List website repository files",
+    "Note": "Administrators. Every file of the site's repository at the head of its branch (at most 5000) except the images in its asset directories, which are managed as assets, with its size and whether the draft changes it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "WebsiteCodeTree",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWebsiteRepositoryFile",
+    "Method": "GET",
+    "Path": "/api/websites/sites/{id}/code/file",
+    "Title": "Read a website repository file",
+    "Note": "Administrators. path is a repository file; live is its text at the branch head and draft the draft's text when the draft changes it. content marks files in the content directory. 415 for binary files.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "WebsiteCodeSource",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeWebsiteRepositoryFile",
+    "Method": "PUT",
+    "Path": "/api/websites/sites/{id}/code/file",
+    "Title": "Change a website repository file",
+    "Note": "Administrators. content is the file's new text, up to 1 MiB; a new path adds a file. The change joins the draft and is committed when it is published, refused when the file changed on the branch since. Saving the original text removes the change. A content file changed in Content's forms cannot also be changed here (409), and images are replaced in Assets. Withdraws a review request or approval.",
+    "Access": "admin",
+    "Input": "WebsiteCodeInput",
+    "Output": "WebsiteDraft",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "discardWebsiteFileChange",
+    "Method": "DELETE",
+    "Path": "/api/websites/sites/{id}/code/file",
+    "Title": "Discard a website file change",
+    "Note": "Administrators. Removes path's change from the draft. 404 when the draft does not change it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "WebsiteDraft",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "replaceWebsiteMembers",
     "Method": "PUT",
     "Path": "/api/websites/sites/{id}/members",

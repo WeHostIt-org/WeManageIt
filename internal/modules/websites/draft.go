@@ -46,6 +46,8 @@ type Draft struct {
 	Changes []Change    `json:"changes"`
 	// Assets are the images the draft adds or replaces.
 	Assets []DraftAsset `json:"assets"`
+	// Code are the files administrators change in Code.
+	Code []DraftAsset `json:"code"`
 }
 
 // DraftFile is a content file with the draft applied.
@@ -232,7 +234,7 @@ func fillBases(files map[string][]byte, ops []Operation) {
 }
 
 func (m *Module) loadDraft(ctx context.Context, s Site) (Draft, error) {
-	d := Draft{Operations: []Operation{}, Files: []DraftFile{}, Changes: []Change{}, Assets: []DraftAsset{}, ReviewState: "editing"}
+	d := Draft{Operations: []Operation{}, Files: []DraftFile{}, Changes: []Change{}, Assets: []DraftAsset{}, Code: []DraftAsset{}, ReviewState: "editing"}
 	var ops []byte
 	err := m.DB.QueryRow(ctx, `SELECT d.base_commit,d.operations,d.version,COALESCE(u.username,''),d.updated_at,d.review_state,COALESCE(q.username,''),COALESCE(a.username,''),d.review_note
  FROM website_drafts d LEFT JOIN users u ON u.id=d.updated_by LEFT JOIN users q ON q.id=d.requested_by LEFT JOIN users a ON a.id=d.approved_by WHERE d.site_id=$1`, s.ID).Scan(&d.BaseCommit, &ops, &d.Version, &d.UpdatedBy, &d.UpdatedAt, &d.ReviewState, &d.RequestedBy, &d.ApprovedBy, &d.ReviewNote)
@@ -246,12 +248,15 @@ func (m *Module) loadDraft(ctx context.Context, s Site) (Draft, error) {
 		if d.Assets, err = m.draftAssets(ctx, s.ID); err != nil {
 			return d, err
 		}
+		if d.Code, err = m.draftFiles(ctx, s.ID, "code"); err != nil {
+			return d, err
+		}
 	}
 	return d, nil
 }
 
 // empty reports whether a draft changes nothing.
-func (d Draft) empty() bool { return len(d.Operations) == 0 && len(d.Assets) == 0 }
+func (d Draft) empty() bool { return len(d.Operations) == 0 && len(d.Assets) == 0 && len(d.Code) == 0 }
 
 // describeDraft fills a draft's head commit, applied files and changes.
 func (m *Module) describeDraft(ctx context.Context, s Site, d *Draft) error {
@@ -347,6 +352,15 @@ func (m *Module) saveDraft(w http.ResponseWriter, r *http.Request) {
 	if current, err := m.loadDraft(r.Context(), s); err == nil && current.ReviewState == "publishing" {
 		platform.Error(w, 409, "These changes are being published; edit again once publishing finishes")
 		return
+	}
+	// One file is changed one way: in Content's forms or as code.
+	for _, op := range in.Operations {
+		var code bool
+		_ = m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM website_draft_assets WHERE site_id=$1 AND path=$2 AND kind='code')`, s.ID, s.ContentDir+"/"+op.Path).Scan(&code)
+		if code {
+			platform.Error(w, 409, op.Path+" is changed as code in this draft; discard that change in Code before editing it here")
+			return
+		}
 	}
 	if !commitPattern(in.BaseCommit) {
 		platform.Error(w, 400, "baseCommit is the commit the draft starts from")

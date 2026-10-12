@@ -98,7 +98,7 @@ const draftSchema = `CREATE TABLE website_drafts(site_id uuid PRIMARY KEY REFERE
  requested_by uuid REFERENCES users(id) ON DELETE SET NULL,approved_by uuid REFERENCES users(id) ON DELETE SET NULL);`
 
 // migrations are applied in order; each runs once.
-var migrations = []string{schema, draftSchema, releaseSchema, deploySchema, assetSchema}
+var migrations = []string{schema, draftSchema, releaseSchema, deploySchema, assetSchema, codeSchema}
 
 func New(ctx context.Context, db *pgxpool.Pool, g *git.Module) (*Module, error) {
 	tx, err := db.Begin(ctx)
@@ -150,6 +150,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/websites/sites/{id}/assets/file", m.assetFile)
 	mux.HandleFunc("PUT /api/websites/sites/{id}/assets/file", m.putAsset)
 	mux.HandleFunc("DELETE /api/websites/sites/{id}/assets/file", m.removeAsset)
+	mux.HandleFunc("GET /api/websites/sites/{id}/code", m.codeTree)
+	mux.HandleFunc("GET /api/websites/sites/{id}/code/file", m.codeFile)
+	mux.HandleFunc("PUT /api/websites/sites/{id}/code/file", m.putCode)
+	mux.HandleFunc("DELETE /api/websites/sites/{id}/code/file", m.removeCode)
 }
 
 const fields = `s.id,s.name,s.domains,s.repository_id,r.name,s.branch,s.content_dir,s.asset_dirs,COALESCE(s.environment_id::text,''),COALESCE(e.name,''),

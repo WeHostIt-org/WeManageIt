@@ -8,6 +8,7 @@ import {
   Globe,
   FileText,
   Image,
+  FileCode2,
   GitPullRequest,
   Rocket,
   LayoutDashboard,
@@ -111,6 +112,7 @@ import Content from "./modules/websites/Content";
 import Changes from "./modules/websites/Changes";
 import Releases from "./modules/websites/Releases";
 import Assets from "./modules/websites/Assets";
+import Code from "./modules/websites/Code";
 import Monitoring from "./modules/monitoring/Monitoring";
 import Executions from "./modules/jobs/Executions";
 import Procedures from "./modules/procedures/Procedures";
@@ -556,6 +558,7 @@ export default function App() {
       ? ([
           ["Content", FileText],
           ["Assets", Image],
+          ...(admin ? ([["Code", FileCode2]] as [Page, typeof Server][]) : []),
           ["Changes", GitPullRequest],
           ["Releases", Rocket],
         ] as [Page, typeof Server][])
@@ -1102,6 +1105,18 @@ export default function App() {
                 />
               ) : null;
             })()}
+          {page === "Code" &&
+            admin &&
+            (() => {
+              const site = sites.find((s) => s.id === siteId);
+              return site ? (
+                <Code
+                  key={site.id}
+                  site={site}
+                  onContent={() => go("Content")}
+                />
+              ) : null;
+            })()}
           {page === "Assets" &&
             (() => {
               const site = sites.find((s) => s.id === siteId);
@@ -1117,6 +1132,7 @@ export default function App() {
                   site={site}
                   onEdit={() => go("Content")}
                   onReleases={() => go("Releases")}
+                  onCode={admin ? () => go("Code") : undefined}
                 />
               ) : (
                 <Releases key={site.id} site={site} />

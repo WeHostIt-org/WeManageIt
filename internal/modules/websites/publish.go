@@ -184,7 +184,11 @@ func (m *Module) publish(w http.ResponseWriter, r *http.Request) {
 	all := append([]Change{}, d.Changes...)
 	for _, a := range d.Assets {
 		after, _ := json.Marshal(map[string]any{"sha256": a.SHA256, "size": a.Size})
-		all = append(all, Change{Path: a.Path, Op: "image", Before: json.RawMessage("null"), After: after, Changed: true})
+		all = append(all, Change{Path: a.Path, Op: "image", Before: newOrReplaced(a.New), After: after, Changed: true})
+	}
+	for _, a := range d.Code {
+		after, _ := json.Marshal(map[string]any{"sha256": a.SHA256, "size": a.Size})
+		all = append(all, Change{Path: a.Path, Op: "code", Before: newOrReplaced(a.New), After: after, Changed: true})
 	}
 	changes, _ := json.Marshal(all)
 	tx, err := m.DB.Begin(r.Context())
@@ -305,7 +309,7 @@ func (m *Module) runPublish(ctx context.Context, in publishJob, out io.Writer) (
 		}
 		for name, body := range images {
 			write[name] = body
-			fmt.Fprintf(out, "  %s (image, %d bytes)\n", name, len(body))
+			fmt.Fprintf(out, "  %s (%d bytes)\n", name, len(body))
 		}
 		commit, made, err := git.Commit(ctx, r, c, nil, write, in.Message, in.Author, "")
 		if errors.Is(err, git.ErrMoved) && attempt < commitRetries {
@@ -350,4 +354,12 @@ func (m *Module) releases(w http.ResponseWriter, r *http.Request) {
 		out = append(out, rel)
 	}
 	platform.JSON(w, 200, out)
+}
+
+// newOrReplaced is a file change's before value: null for a new file.
+func newOrReplaced(isNew bool) json.RawMessage {
+	if isNew {
+		return json.RawMessage("null")
+	}
+	return json.RawMessage(`{"replaced":true}`)
 }

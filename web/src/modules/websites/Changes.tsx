@@ -93,6 +93,7 @@ const opLabels = {
   insert: "Added",
   remove: "Removed",
   image: "Image",
+  code: "File",
 };
 
 export function ChangeList({
@@ -104,28 +105,44 @@ export function ChangeList({
   content: SiteContent | null;
   values?: Record<string, unknown>;
 }) {
-  const images = changes.filter((c) => c.op === "image");
+  const whole = (op: string) => changes.filter((c) => c.op === op);
   const files = [
-    ...new Set(changes.filter((c) => c.op !== "image").map((c) => c.path)),
+    ...new Set(
+      changes
+        .filter((c) => c.op !== "image" && c.op !== "code")
+        .map((c) => c.path),
+    ),
   ];
   return (
     <>
-      {images.length > 0 && (
-        <div className="change-file">
-          <h3>Images</h3>
-          <ul>
-            {images.map((c) => (
-              <li key={c.path}>
-                <div className="change-head">
-                  <strong className="mono-inline">{c.path}</strong>
-                  <span className="tag-changed">
-                    {c.before === null ? "Added" : "Replaced"}
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
+      {(
+        [
+          ["image", "Images"],
+          ["code", "Files"],
+        ] as const
+      ).map(
+        ([op, title]) =>
+          whole(op).length > 0 && (
+            <div className="change-file" key={op}>
+              <h3>{title}</h3>
+              <ul>
+                {whole(op).map((c) => (
+                  <li key={c.path}>
+                    <div className="change-head">
+                      <strong className="mono-inline">{c.path}</strong>
+                      <span className="tag-changed">
+                        {c.before === null
+                          ? "Added"
+                          : op === "image"
+                            ? "Replaced"
+                            : "Changed"}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ),
       )}
       {files.map((path) => {
         const file = content?.files.find((f) => f.path === path);
@@ -178,10 +195,12 @@ export default function Changes({
   site,
   onEdit,
   onReleases,
+  onCode,
 }: {
   site: Site;
   onEdit: () => void;
   onReleases: () => void;
+  onCode?: () => void;
 }) {
   const [content, setContent] = useState<SiteContent | null>(null),
     [draft, setDraft] = useState<ReviewedDraft | null>(null),
@@ -244,7 +263,8 @@ export default function Changes({
   }, [draft]);
   const changes = draft?.changes ?? [];
   const images = draft?.assets ?? [];
-  const total = changes.length + images.length;
+  const code = draft?.code ?? [];
+  const total = changes.length + images.length + code.length;
   const suggested = useMemo(() => {
     if (!content || !changes.length) return "";
     const names = [
@@ -367,6 +387,37 @@ export default function Changes({
                           <figcaption>Draft · {sizeLabel(a.size)}</figcaption>
                         </figure>
                       </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {code.length > 0 && (
+              <div className="change-file">
+                <h3>Files</h3>
+                <ul>
+                  {code.map((a) => (
+                    <li key={a.path}>
+                      <div className="change-head">
+                        <strong className="mono-inline">{a.path}</strong>
+                        <span className="tag-changed">
+                          {a.new ? "Added" : "Changed"}
+                        </span>
+                      </div>
+                      <p className="muted small">
+                        Changed in Code · {sizeLabel(a.size)}
+                        {onCode && (
+                          <>
+                            {" · "}
+                            <button
+                              className="text-button"
+                              onClick={() => onCode()}
+                            >
+                              Compare in Code
+                            </button>
+                          </>
+                        )}
+                      </p>
                     </li>
                   ))}
                 </ul>

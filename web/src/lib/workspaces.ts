@@ -62,6 +62,7 @@ export const pageAreas = {
   Sites: "Websites",
   Content: "Websites",
   Assets: "Websites",
+  Code: "Websites",
   Changes: "Websites",
   Releases: "Websites",
 } satisfies Record<string, WorkspaceArea>;

@@ -632,6 +632,71 @@ func TestWebsites(t *testing.T) {
 		t.Fatalf("image conflict %+v", rel)
 	}
 	call(editor, "DELETE", "/api/websites/sites/"+site+"/draft", nil, 200)
+	fixture.git("pull", "--ff-only", "origin", "main")
+
+	// Code: administrators change repository files in the same draft.
+	call(editor, "GET", "/api/websites/sites/"+site+"/code", nil, 403)
+	call(publisher, "GET", "/api/websites/sites/"+site+"/code", nil, 403)
+	var tree struct {
+		Files []struct {
+			Path  string
+			Draft bool
+		}
+	}
+	json.Unmarshal(call(admin, "GET", "/api/websites/sites/"+site+"/code", nil, 200), &tree)
+	if len(tree.Files) != 4 || tree.Files[0].Path != "Dockerfile" {
+		t.Fatalf("tree %+v", tree)
+	}
+	codeFile := "/api/websites/sites/" + site + "/code/file?path="
+	var source struct {
+		Live    string
+		Exists  bool
+		Draft   *string
+		Content bool
+	}
+	json.Unmarshal(call(admin, "GET", codeFile+"Dockerfile", nil, 200), &source)
+	if !source.Exists || source.Draft != nil || !strings.HasPrefix(source.Live, "FROM node:22-alpine") || source.Content {
+		t.Fatalf("source %+v", source)
+	}
+	call(admin, "GET", codeFile+"public/images/games/arkevolved.png", nil, 415)
+	call(admin, "GET", codeFile+".git/config", nil, 400)
+	call(admin, "GET", codeFile+"missing.txt", nil, 404)
+	call(editor, "PUT", codeFile+"Dockerfile", map[string]string{"content": "FROM scratch\n"}, 403)
+	call(admin, "PUT", codeFile+"public/images/games/new.png", map[string]string{"content": "x"}, 400)
+	dockerfile := "FROM node:24-alpine AS build\nRUN npm run build\n"
+	var codeDraft struct {
+		Version int
+		Code    []struct {
+			Path string
+			New  bool
+		}
+	}
+	json.Unmarshal(call(admin, "PUT", codeFile+"Dockerfile", map[string]string{"content": dockerfile}, 200), &codeDraft)
+	json.Unmarshal(call(admin, "PUT", codeFile+"README.md", map[string]string{"content": "# WeHostIt\n"}, 200), &codeDraft)
+	if len(codeDraft.Code) != 2 || codeDraft.Code[0].Path != "Dockerfile" || codeDraft.Code[0].New || !codeDraft.Code[1].New {
+		t.Fatalf("code draft %+v", codeDraft)
+	}
+	// A content file is changed in the forms or as code, not both.
+	json.Unmarshal(call(admin, "PUT", codeFile+"src/content/pages/about.json", map[string]string{"content": "{\"title\": \"About\", \"story\": \"\"}\n"}, 200), &codeDraft)
+	call(editor, "PUT", "/api/websites/sites/"+site+"/draft", map[string]any{"version": codeDraft.Version, "baseCommit": fixture.git("rev-parse", "HEAD"), "operations": []map[string]any{{"op": "set", "path": "pages/about.json", "pointer": "/title", "value": "x"}}}, 409)
+	call(admin, "DELETE", codeFile+"src/content/pages/about.json", nil, 200)
+	call(admin, "DELETE", codeFile+"src/content/pages/about.json", nil, 404)
+	json.Unmarshal(call(admin, "GET", codeFile+"Dockerfile", nil, 200), &source)
+	if source.Draft == nil || *source.Draft != dockerfile {
+		t.Fatalf("draft source %+v", source)
+	}
+	json.Unmarshal(call(admin, "GET", "/api/websites/sites/"+site+"/draft", nil, 200), &codeDraft)
+	json.Unmarshal(call(admin, "POST", "/api/websites/sites/"+site+"/publish", map[string]any{"version": codeDraft.Version, "message": "Build on Node 24"}, 202), &queued)
+	if rel = waitRelease(queued.Release); rel.State != "live" || len(rel.Changes) != 2 {
+		t.Fatalf("code release %+v", rel)
+	}
+	fixture.git("pull", "--ff-only", "origin", "main")
+	if got := fixture.git("diff", "--name-only", "HEAD~1", "HEAD"); got != "Dockerfile\nREADME.md" {
+		t.Fatalf("code commit changed %s", got)
+	}
+	if got, _ := os.ReadFile(filepath.Join(fixture.source, "Dockerfile")); string(got) != dockerfile {
+		t.Fatalf("Dockerfile %q", got)
+	}
 	rel.Commit = fixture.git("rev-parse", "HEAD")
 
 	// A value changed upstream after the draft was made is not

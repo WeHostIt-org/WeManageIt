@@ -239,7 +239,12 @@ func itoa(i int) string {
 }
 
 func (m *Module) draftAssets(ctx context.Context, siteID string) ([]DraftAsset, error) {
-	rows, err := m.DB.Query(ctx, `SELECT path,size,sha256,base_sha256='' FROM website_draft_assets WHERE site_id=$1 ORDER BY path`, siteID)
+	return m.draftFiles(ctx, siteID, "image")
+}
+
+// draftFiles lists the draft's files of one kind: image or code.
+func (m *Module) draftFiles(ctx context.Context, siteID, kind string) ([]DraftAsset, error) {
+	rows, err := m.DB.Query(ctx, `SELECT path,size,sha256,base_sha256='' FROM website_draft_assets WHERE site_id=$1 AND kind=$2 ORDER BY path`, siteID, kind)
 	if err != nil {
 		return nil, err
 	}
@@ -424,7 +429,7 @@ func (m *Module) putAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var count int
-	_ = m.DB.QueryRow(r.Context(), `SELECT count(*) FROM website_draft_assets WHERE site_id=$1 AND path<>$2`, s.ID, p).Scan(&count)
+	_ = m.DB.QueryRow(r.Context(), `SELECT count(*) FROM website_draft_assets WHERE site_id=$1 AND path<>$2 AND kind='image'`, s.ID, p).Scan(&count)
 	if count >= maxDraftAssets {
 		platform.Error(w, 400, "A draft holds at most 50 images; publish or discard some first")
 		return
@@ -443,7 +448,7 @@ func (m *Module) putAsset(w http.ResponseWriter, r *http.Request) {
 	}
 	sum := sha256.Sum256(data)
 	if _, err = m.DB.Exec(r.Context(), `INSERT INTO website_draft_assets(site_id,path,data,sha256,base_sha256,size) VALUES($1,$2,$3,$4,$5,$6)
- ON CONFLICT(site_id,path) DO UPDATE SET data=EXCLUDED.data,sha256=EXCLUDED.sha256,size=EXCLUDED.size`, s.ID, p, data, hex.EncodeToString(sum[:]), base, len(data)); err != nil {
+ ON CONFLICT(site_id,path) DO UPDATE SET data=EXCLUDED.data,sha256=EXCLUDED.sha256,size=EXCLUDED.size,kind='image'`, s.ID, p, data, hex.EncodeToString(sum[:]), base, len(data)); err != nil {
 		platform.Error(w, 500, "Could not save the image")
 		return
 	}
@@ -461,7 +466,7 @@ func (m *Module) removeAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := r.URL.Query().Get("path")
-	tag, err := m.DB.Exec(r.Context(), `DELETE FROM website_draft_assets a USING website_drafts d WHERE a.site_id=$1 AND a.path=$2 AND d.site_id=a.site_id AND d.review_state<>'publishing'`, s.ID, p)
+	tag, err := m.DB.Exec(r.Context(), `DELETE FROM website_draft_assets a USING website_drafts d WHERE a.site_id=$1 AND a.path=$2 AND a.kind='image' AND d.site_id=a.site_id AND d.review_state<>'publishing'`, s.ID, p)
 	if err != nil {
 		platform.Error(w, 500, "Could not remove the image from the draft")
 		return
@@ -480,19 +485,19 @@ func (m *Module) removeAsset(w http.ResponseWriter, r *http.Request) {
 // assetWrites returns the draft's images to commit, refusing any whose
 // file changed on the branch since the draft replaced it.
 func (m *Module) assetWrites(ctx context.Context, s Site, head string) (map[string][]byte, []Change, error) {
-	rows, err := m.DB.Query(ctx, `SELECT path,data,sha256,base_sha256,size FROM website_draft_assets WHERE site_id=$1 ORDER BY path`, s.ID)
+	rows, err := m.DB.Query(ctx, `SELECT path,data,sha256,base_sha256,size,kind FROM website_draft_assets WHERE site_id=$1 ORDER BY path`, s.ID)
 	if err != nil {
 		return nil, nil, err
 	}
 	type entry struct {
-		path, sum, base string
-		data            []byte
-		size            int
+		path, sum, base, kind string
+		data                  []byte
+		size                  int
 	}
 	list := []entry{}
 	for rows.Next() {
 		var e entry
-		if err := rows.Scan(&e.path, &e.data, &e.sum, &e.base, &e.size); err != nil {
+		if err := rows.Scan(&e.path, &e.data, &e.sum, &e.base, &e.size, &e.kind); err != nil {
 			rows.Close()
 			return nil, nil, err
 		}
@@ -516,7 +521,11 @@ func (m *Module) assetWrites(ctx context.Context, s Site, head string) (map[stri
 			current = hex.EncodeToString(sum[:])
 		}
 		if current != e.base {
-			return nil, nil, errors.New(e.path + ": " + ErrConflict.Error() + "; the image changed on the branch after the draft replaced it")
+			what := "image"
+			if e.kind == "code" {
+				what = "file"
+			}
+			return nil, nil, errors.New(e.path + ": " + ErrConflict.Error() + "; the " + what + " changed on the branch after the draft changed it")
 		}
 		out[e.path] = e.data
 		before, _ := json.Marshal(map[string]any{"sha256": e.base})
@@ -524,7 +533,7 @@ func (m *Module) assetWrites(ctx context.Context, s Site, head string) (map[stri
 		if e.base == "" {
 			before = json.RawMessage("null")
 		}
-		changes = append(changes, Change{Path: e.path, Op: "image", Before: before, After: after, Changed: true})
+		changes = append(changes, Change{Path: e.path, Op: e.kind, Before: before, After: after, Changed: true})
 	}
 	return out, changes, nil
 }

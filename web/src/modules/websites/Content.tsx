@@ -76,7 +76,7 @@ export type Operation = {
 export type Change = {
   path: string;
   pointer: string;
-  op: Operation["op"] | "image";
+  op: Operation["op"] | "image" | "code";
   before: unknown;
   after: unknown;
   changed: boolean;
@@ -91,6 +91,7 @@ export type Draft = {
   files: { path: string; source: string; value: unknown }[];
   changes: Change[];
   assets?: DraftAsset[];
+  code?: DraftAsset[];
 };
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };

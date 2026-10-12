@@ -398,8 +398,11 @@ export type WebhookSecret = { path: string; secret: string; version: number; };
 export type WebhookToken = { createdAt: string; createdBy: string; expiresAt: string | null; id: string; lastUsed: string | null; name: string; scopes: string[] | null; token: string; workspaceId: string; };
 export type WebhookTokenInput = { expiresAt?: string | null; name: string; scopes: string[] | null; workspaceId?: string; };
 export type WebsiteAssets = { assets: ({ draft: boolean; path: string; references: ({ file: string; pointer: string; })[] | null; size: number; url: string; })[] | null; commit: string; };
+export type WebsiteCodeInput = { content: string; };
+export type WebsiteCodeSource = { content: boolean; draft: string | null; exists: boolean; live: string; path: string; };
+export type WebsiteCodeTree = { commit: string; files: ({ draft: boolean; path: string; size: number; })[] | null; };
 export type WebsiteContent = { branch: string; commit: string; files: ({ error: string; label: string; path: string; schema: Record<string, unknown>; source: string; value: unknown; })[] | null; schema: boolean; };
-export type WebsiteDraft = { approvedBy: string; assets: ({ new: boolean; path: string; sha256: string; size: number; })[] | null; baseCommit: string; changes: ({ after: unknown; before: unknown; changed: boolean; op: string; path: string; pointer: string; })[] | null; files: ({ path: string; source: string; value: unknown; })[] | null; headCommit: string; operations: ({ base: unknown; op: string; path: string; pointer: string; value: unknown; })[] | null; requestedBy: string; reviewNote: string; reviewState: string; updatedAt: string | null; updatedBy: string; version: number; };
+export type WebsiteDraft = { approvedBy: string; assets: ({ new: boolean; path: string; sha256: string; size: number; })[] | null; baseCommit: string; changes: ({ after: unknown; before: unknown; changed: boolean; op: string; path: string; pointer: string; })[] | null; code: ({ new: boolean; path: string; sha256: string; size: number; })[] | null; files: ({ path: string; source: string; value: unknown; })[] | null; headCommit: string; operations: ({ base: unknown; op: string; path: string; pointer: string; value: unknown; })[] | null; requestedBy: string; reviewNote: string; reviewState: string; updatedAt: string | null; updatedBy: string; version: number; };
 export type WebsiteDraftInput = { baseCommit: string; operations: WebsiteOperation[]; version: number; };
 export type WebsiteImage = string;
 export type WebsiteImageFile = string;
@@ -1657,6 +1660,30 @@ export interface Operations {
    * `DELETE /api/websites/sites/{id}/assets/file` · requires any role.
    */
   keepWebsiteImageAsItIs(id: string): Promise<WebsiteDraft>;
+  /**
+   * List website repository files.
+   * Administrators. Every file of the site's repository at the head of its branch (at most 5000) except the images in its asset directories, which are managed as assets, with its size and whether the draft changes it.
+   * `GET /api/websites/sites/{id}/code` · requires administrator.
+   */
+  listWebsiteRepositoryFiles(id: string, query?: Query): Promise<WebsiteCodeTree>;
+  /**
+   * Read a website repository file.
+   * Administrators. path is a repository file; live is its text at the branch head and draft the draft's text when the draft changes it. content marks files in the content directory. 415 for binary files.
+   * `GET /api/websites/sites/{id}/code/file` · requires administrator.
+   */
+  readWebsiteRepositoryFile(id: string, query?: Query): Promise<WebsiteCodeSource>;
+  /**
+   * Change a website repository file.
+   * Administrators. content is the file's new text, up to 1 MiB; a new path adds a file. The change joins the draft and is committed when it is published, refused when the file changed on the branch since. Saving the original text removes the change. A content file changed in Content's forms cannot also be changed here (409), and images are replaced in Assets. Withdraws a review request or approval.
+   * `PUT /api/websites/sites/{id}/code/file` · requires administrator.
+   */
+  changeWebsiteRepositoryFile(id: string, body: WebsiteCodeInput): Promise<WebsiteDraft>;
+  /**
+   * Discard a website file change.
+   * Administrators. Removes path's change from the draft. 404 when the draft does not change it.
+   * `DELETE /api/websites/sites/{id}/code/file` · requires administrator.
+   */
+  discardWebsiteFileChange(id: string): Promise<WebsiteDraft>;
   /**
    * Replace website members.
    * members is the full list of userId and role (editor or publisher); username is ignored.
@@ -3585,6 +3612,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   cancelWorkflowRun: ["POST","/api/workflow-runs/{id}/cancel",["id"],false],
   changeMemberSRole: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
   changeVolumeProtectionPlan: ["PUT","/api/kubernetes-protection/{plan}",["plan"],true],
+  changeWebsiteRepositoryFile: ["PUT","/api/websites/sites/{id}/code/file",["id"],true],
   checkBackupGate: ["POST","/api/backup-gate/check",[],true],
   checkBackupRepositorySIntegrity: ["POST","/api/backup-repositories/{id}/verify",["id"],true],
   checkFlowDefinition: ["POST","/api/flows/check",[],true],
@@ -3667,6 +3695,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deployWorkspaceFromGitNow: ["POST","/api/workspaces/{id}/git/pull",["id"],false],
   discardDraft: ["DELETE","/api/actions/{id}/draft",["id"],false],
   discardWebsiteDraft: ["DELETE","/api/websites/sites/{id}/draft",["id"],false],
+  discardWebsiteFileChange: ["DELETE","/api/websites/sites/{id}/code/file",["id"],false],
   disconnectWebsite: ["DELETE","/api/websites/sites/{id}",["id"],false],
   discoverComposeProjects: ["GET","/api/environments/{id}/compose-projects",["id"],false],
   discoverPangolinConnectionSCapabilities: ["POST","/api/pangolin/connections/{id}/capabilities",["id"],false],
@@ -3789,6 +3818,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listWebsiteImages: ["GET","/api/websites/sites/{id}/assets",["id"],false],
   listWebsiteMembers: ["GET","/api/websites/sites/{id}/members",["id"],false],
   listWebsiteReleases: ["GET","/api/websites/sites/{id}/releases",["id"],false],
+  listWebsiteRepositoryFiles: ["GET","/api/websites/sites/{id}/code",["id"],false],
   listWebsites: ["GET","/api/websites/sites",[],false],
   listWorkerGroups: ["GET","/api/worker-groups",[],false],
   listWorkflowRuns: ["GET","/api/actions/{id}/workflow-runs",["id"],false],
@@ -3913,6 +3943,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWebsiteContent: ["GET","/api/websites/sites/{id}/content",["id"],false],
   readWebsiteDraft: ["GET","/api/websites/sites/{id}/draft",["id"],false],
   readWebsiteImage: ["GET","/api/websites/sites/{id}/assets/file",["id"],false],
+  readWebsiteRepositoryFile: ["GET","/api/websites/sites/{id}/code/file",["id"],false],
   readWorkerGroupSEvents: ["GET","/api/worker-groups/{name}/events",["name"],false],
   readWorkflowRun: ["GET","/api/workflow-runs/{id}",["id"],false],
   readWorkspace: ["GET","/api/workspaces/{id}",["id"],false],
