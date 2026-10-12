@@ -254,6 +254,35 @@ func TestWebsites(t *testing.T) {
 	}
 	call(outsider, "GET", "/api/websites/sites/"+site+"/members", nil, 404)
 
+	// Content is read from the branch head with an inferred schema.
+	type contentView struct {
+		Commit, Branch string
+		Files          []struct {
+			Path, Label, Error string
+			Schema             struct {
+				Type   string
+				Fields []struct {
+					Key, Type, Title string
+					Item             struct{ Fields []struct{ Key, Type string } }
+				}
+			}
+			Source string
+		}
+	}
+	var content contentView
+	json.Unmarshal(call(editor, "GET", "/api/websites/sites/"+site+"/content", nil, 200), &content)
+	if content.Commit != fixture.git("rev-parse", "HEAD") || content.Branch != "main" || len(content.Files) != 2 || content.Files[0].Path != "games.json" || content.Files[1].Path != "pages/about.json" {
+		t.Fatalf("content %+v", content)
+	}
+	gamesFile := content.Files[0]
+	if gamesFile.Schema.Fields[0].Type != "list" || gamesFile.Schema.Fields[0].Title != "name" || gamesFile.Source != fixtureGames {
+		t.Fatalf("games %+v", gamesFile)
+	}
+	if item := gamesFile.Schema.Fields[0].Item.Fields; len(item) != 5 || item[3].Type != "image" || item[4].Key != "homePrice" || item[4].Type != "number" {
+		t.Fatalf("game fields %+v", item)
+	}
+	call(outsider, "GET", "/api/websites/sites/"+site+"/content", nil, 404)
+
 	// Only administrators change connections, with version checks.
 	update := map[string]any{"name": "WeHostIt public site", "repositoryId": repo, "contentDir": "src/content", "environmentId": env, "container": "public_website", "image": "registry.example.com/wehostit/public_website", "version": 1}
 	call(publisher, "PUT", "/api/websites/sites/"+site, update, 403)

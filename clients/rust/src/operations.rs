@@ -1908,6 +1908,15 @@ impl Client {
         self.call("GET", &crate::path("/api/websites/sites/{id}/members", &[("id", id)]), query, None).await
     }
 
+    /// Read website content.
+    ///
+    /// Members and administrators. Reads every JSON file in the site's content directory at the head of its branch, with the commit read and an editor schema inferred from each file (text, longtext, number, boolean, url, image, enum, object, list or json) in document order. wmi.content.json in the content directory can set labels, types, enum options, help, record titles and read-only fields by pointer pattern, where * matches any list item. source is the exact text. Files that are not valid JSON carry error. 502 when the repository cannot be read.
+    ///
+    /// `GET /api/websites/sites/{id}/content` · requires any role.
+    pub async fn read_website_content(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/websites/sites/{id}/content", &[("id", id)]), query, None).await
+    }
+
     /// Replace website members.
     ///
     /// members is the full list of userId and role (editor or publisher); username is ignored.

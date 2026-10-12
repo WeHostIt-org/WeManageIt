@@ -117,6 +117,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/websites/sites/{id}", m.remove)
 	mux.HandleFunc("GET /api/websites/sites/{id}/members", m.members)
 	mux.HandleFunc("PUT /api/websites/sites/{id}/members", m.saveMembers)
+	mux.HandleFunc("GET /api/websites/sites/{id}/content", m.content)
 }
 
 const fields = `s.id,s.name,s.domains,s.repository_id,r.name,s.branch,s.content_dir,s.asset_dirs,COALESCE(s.environment_id::text,''),COALESCE(e.name,''),
