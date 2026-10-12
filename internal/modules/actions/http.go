@@ -28,6 +28,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/actions/{id}/runs", m.runs)
 	mux.HandleFunc("GET /api/actions/{id}/runs/{job}/result", m.result)
 	mux.HandleFunc("POST /api/actions/infer", m.infer)
+	mux.HandleFunc("POST /api/actions/import/windmill", m.importWindmill)
 	mux.HandleFunc("PUT /api/actions/{id}/draft", m.saveDraft)
 	mux.HandleFunc("DELETE /api/actions/{id}/draft", m.discardDraft)
 	mux.HandleFunc("POST /api/actions/{id}/deploy", m.deploy)

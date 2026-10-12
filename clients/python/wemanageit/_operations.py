@@ -1920,6 +1920,16 @@ class Operations:
         """
         return self.call("POST", "/api/actions/infer", None, body)
 
+    def read_windmill_scripts_for_importing(self, body: Any) -> Any:
+        """Read Windmill scripts for importing.
+
+        files are the contents of a wmill sync pull folder (paths relative to it) or single scripts. Each script's code is paired with its .script.yaml, its language mapped to a runtime and its schema to inputs; warnings list what to change, such as Windmill client calls. Nothing is saved: create each script with POST /api/actions. Flows, resources, variables and other files are listed as skipped with the reason.
+
+        ``POST /api/actions/import/windmill`` · requires administrator.
+        Body schema: ``ActionWindmillImportInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/actions/import/windmill", None, body)
+
     def save_draft(self, id: str, body: Any) -> Any:
         """Save the draft.
 

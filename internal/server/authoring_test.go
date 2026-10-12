@@ -154,6 +154,32 @@ func TestActionAuthoring(t *testing.T) {
 		t.Fatalf("customizations lost %+v", inferred.Schema)
 	}
 
+	// A Windmill script is read for importing, then created like any other.
+	var imported struct {
+		Scripts []struct {
+			Name, Runtime, Script, Description string
+			Schema                             map[string]any
+			Warnings                           []string
+		}
+		Skipped []struct{ Path, Reason string }
+	}
+	call("POST", "/api/actions/import/windmill", map[string]any{"files": []any{}}, 400)
+	json.Unmarshal(call("POST", "/api/actions/import/windmill", map[string]any{"files": []map[string]string{
+		{"path": "sync/f/ops/greet.ts", "content": "export function main(name: string) {\n  return `hello ${name}`;\n}\n"},
+		{"path": "sync/f/ops/greet.script.yaml", "content": "summary: Greet\nlanguage: deno\nschema:\n  type: object\n  properties:\n    name:\n      type: string\n      description: Who to greet\n  required: [name]\n"},
+		{"path": "sync/f/ops/nightly.flow/flow.yaml", "content": "summary: x\n"},
+	}}, 200), &imported)
+	if len(imported.Scripts) != 1 || imported.Scripts[0].Runtime != "deno" || imported.Scripts[0].Description != "Greet" || len(imported.Skipped) != 1 {
+		t.Fatalf("windmill import %+v", imported)
+	}
+	w := imported.Scripts[0]
+	greet := id(call("POST", "/api/actions", map[string]any{"name": w.Name, "description": w.Description, "runtime": w.Runtime, "script": w.Script, "schema": w.Schema}, 200))
+	var greeted struct{ Schema map[string]any }
+	json.Unmarshal(call("GET", "/api/actions/"+greet, nil, 200), &greeted)
+	if p := greeted.Schema["properties"].(map[string]any)["name"].(map[string]any); p["description"] != "Who to greet" {
+		t.Fatalf("imported inputs %+v", greeted.Schema)
+	}
+
 	// Validation, then a run whose secret input is resolved in the run.
 	if body := string(call("POST", "/api/actions/"+action+"/run", map[string]any{"version": 1, "arguments": map[string]any{"port": "x"}}, 400)); !strings.Contains(body, "host is required") || !strings.Contains(body, "port must be a number") {
 		t.Fatalf("validation %s", body)

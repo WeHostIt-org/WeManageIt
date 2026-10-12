@@ -133,13 +133,15 @@ try {
     201,
   );
   await page.reload();
-  await openAutomation("Actions");
+  await openAutomation("Scripts");
   await expect(page.getByText("Deno is not available on Core")).toHaveCount(0);
-  await page.getByRole("button", { name: "New Action" }).click();
-  await page.getByLabel("Name", { exact: true }).fill("Inventory report");
-  await page
+  await page.getByRole("button", { name: "New script" }).first().click();
+  const create = page.locator("dialog", { hasText: "New script" });
+  await create.getByLabel("Name", { exact: true }).fill("Inventory report");
+  await create
     .getByLabel("Description", { exact: true })
     .fill("Counts environments and checks git");
+  await create.getByRole("button", { name: "Create script" }).click();
   await expect(editor().locator(".view-lines")).toContainText(
     "wmi.listEnvironments()",
   );
@@ -174,15 +176,16 @@ try {
   await expect(editor().locator(".squiggly-error")).toHaveCount(0, {
     timeout: 20000,
   });
-  await page.getByRole("tab", { name: /Inputs/ }).click();
+  await page.getByRole("tab", { name: "Settings" }).click();
   await page
     .getByLabel("Default arguments (JSON)")
     .fill('{"target":"default"}');
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Action saved.")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Recent runs" })).toContainText(
-    "This Action has not run yet.",
-  );
+  await expect(page.getByText("Script saved as version 1.")).toBeVisible();
+  const results = page.getByRole("region", { name: "Test results" });
+  await results.getByRole("tab", { name: /History/ }).click();
+  await expect(results).toContainText("This script has not run yet.");
+  await page.getByRole("tab", { name: "Code" }).click();
   if (process.env.WMI_SCREENSHOT_DIR) {
     await expect(async () => {
       await hoverListEnvironments();
@@ -199,25 +202,29 @@ try {
   const runDialog = page.locator("dialog", { hasText: "Run Inventory report" });
   await runDialog.getByLabel("Arguments (JSON)").fill('{"target":"browser"}');
   await runDialog.getByRole("button", { name: "Run", exact: true }).click();
-  const progress = page.locator("dialog", { hasText: "Execution progress" });
-  await expect(progress).toContainText("Found 1 environments", {
+  // The run's log and state appear in the results drawer.
+  const log = results.getByLabel("Run log");
+  await expect(log).toContainText("Found 1 environments", {
     timeout: 60000,
   });
-  await expect(progress).toContainText("git version");
-  await expect(progress).toContainText("exit code 0");
-  await expect(progress).toContainText("target browser");
-  await expect(progress).toContainText(/succeeded/i, { timeout: 30000 });
+  await expect(log).toContainText("git version");
+  await expect(log).toContainText("exit code 0");
+  await expect(log).toContainText("target browser");
+  await expect(results.getByRole("status")).toContainText(
+    "Run of version 1 succeeded",
+    { timeout: 30000 },
+  );
   if (process.env.WMI_SCREENSHOT_DIR)
     await page.screenshot({
       path: path.join(process.env.WMI_SCREENSHOT_DIR, "actions-run.png"),
     });
-  await progress.getByRole("button", { name: "Close dialog" }).click();
+  await results.getByRole("tab", { name: /History/ }).click();
   await expect(
-    page.getByRole("region", { name: "Recent runs" }).locator(".badge"),
+    results.getByRole("region", { name: "Recent runs" }).locator(".badge"),
   ).toHaveText(["succeeded"]);
-  await expect(
-    page.getByRole("complementary", { name: "Actions" }).locator(".badge"),
-  ).toHaveText(["succeeded"]);
+  await expect(page.getByRole("navigation", { name: "Scripts" })).toContainText(
+    "Last run succeeded",
+  );
 
   // Cancel a long-running Action from its run log.
   const long = await request("/actions", "POST", {
@@ -227,19 +234,22 @@ try {
   });
   assert.equal(long.status, 200);
   await page.reload();
-  await openAutomation("Actions");
-  await page.getByRole("button", { name: /Long wait/ }).click();
+  await openAutomation("Scripts");
+  await page
+    .getByRole("navigation", { name: "Scripts" })
+    .getByRole("button", { name: /Long wait/ })
+    .click();
   await page.getByRole("button", { name: "Run deployed" }).click();
   await page
     .locator("dialog", { hasText: "Run Long wait" })
     .getByRole("button", { name: "Run", exact: true })
     .click();
-  await expect(progress).toContainText("waiting", { timeout: 60000 });
-  await progress.getByRole("button", { name: "Cancel execution" }).click();
-  await page.getByRole("button", { name: "Confirm cancellation" }).click();
-  await expect(progress).toContainText(/cancelled|failed/i, { timeout: 30000 });
-  await expect(progress).not.toContainText("done");
-  await progress.getByRole("button", { name: "Close dialog" }).click();
+  await expect(log).toContainText("waiting", { timeout: 60000 });
+  await results.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(results.getByRole("status")).toContainText(/cancelled|failed/i, {
+    timeout: 30000,
+  });
+  await expect(log).not.toContainText("done");
 
   // Viewers cannot see or use Actions.
   const viewerContext = await browser.newContext({
@@ -257,7 +267,7 @@ try {
   await viewer.getByRole("button", { name: "Sign in", exact: true }).click();
   await navigation(viewer).waitFor();
   await expect(
-    navigation(viewer).getByRole("button", { name: "Actions", exact: true }),
+    navigation(viewer).getByRole("button", { name: "Scripts", exact: true }),
   ).toHaveCount(0);
   for (const [route, method, data] of [
     ["/actions", "GET"],

@@ -4,28 +4,27 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type FormEvent,
 } from "react";
 import {
+  ChevronDown,
+  Copy,
   FlaskConical,
   GitCompareArrows,
+  Import,
+  PanelLeftClose,
+  PanelLeftOpen,
   Play,
   Plus,
   Rocket,
   Save,
-  Trash2,
   TerminalSquare,
+  Trash2,
   Undo2,
 } from "lucide-react";
 import { api, message } from "../../lib/api";
-import {
-  Badge,
-  Empty,
-  ErrorBox,
-  Field,
-  Modal,
-  SectionTitle,
-} from "../../components/ui";
+import { Badge, ErrorBox, Field, Modal } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
 import type { CollabStatus, Peer } from "./collaborate";
 import {
@@ -36,17 +35,22 @@ import {
 import type { Environment } from "../../lib/api";
 import SchemaForm, {
   defaults,
+  missing,
   type InputSchema,
   type Values,
 } from "./SchemaForm";
 import SchemaEditor from "./SchemaEditor";
-import ResultView from "./ResultView";
 import DependenciesTab, { type Ecosystem } from "./DependenciesTab";
 import { ItemSchedules } from "../schedules/Schedules";
-import WorkflowRunView, {
-  workflowTone,
-  type WorkflowRunInfo,
-} from "./WorkflowRun";
+import WorkflowRunView, { type WorkflowRunInfo } from "./WorkflowRun";
+import ScriptExplorer, {
+  languageMark,
+  type ExplorerFolder,
+} from "./ScriptExplorer";
+import RunPanel, { type ScriptRun } from "./RunPanel";
+import Splitter from "./Splitter";
+import WindmillImport from "./WindmillImport";
+import "./studio.css";
 
 // isWorkflow mirrors the server: a script that imports the workflow
 // helpers is a durable workflow.
@@ -61,18 +65,7 @@ const isWorkflow = (runtime: string, script: string) =>
 const CodeEditor = lazy(() => import("./CodeEditor"));
 const DiffView = lazy(() => import("./DiffView"));
 
-type Run = {
-  id: string;
-  state: Job["state"];
-  actor: string;
-  cancelRequested: boolean;
-  createdAt: string;
-  startedAt: string | null;
-  finishedAt: string | null;
-  test: boolean;
-  version: number;
-  hasResult: boolean;
-};
+type Run = ScriptRun;
 type Summary = {
   id: string;
   runtime: string;
@@ -112,7 +105,7 @@ type Version = {
   deployedAt: string;
   script?: string;
 };
-// Editing is what the editor holds: a new Action, the draft, or the
+// Editing is what the editor holds: a new script, the draft, or the
 // deployed version when there is no draft.
 type Editing = {
   id?: string;
@@ -127,6 +120,11 @@ type Editing = {
   // codebase is the hash of the codebase unpacked next to the script.
   codebase: string;
 };
+type Tab = "code" | "inputs" | "dependencies" | "settings" | "versions";
+// On narrow screens one region shows at a time.
+type View = "scripts" | "code" | "inputs" | "results";
+type Panes = { explorer: number; inspector: number; drawer: number };
+
 const template = `// The wmi client is already authenticated for this run.
 const environments = await wmi.listEnvironments();
 console.log(\`Found \${environments.length} environments\`);
@@ -149,20 +147,23 @@ const blank: Editing = {
   schema: null,
   codebase: "",
 };
-const tone = (state?: string) =>
-  state === "succeeded"
-    ? "good"
-    : state === "failed"
-      ? "bad"
-      : state === "running" || state === "pending"
-        ? "warn"
-        : "neutral";
+const templateOf = (runtimes: RuntimeOption[], id: string) =>
+  id === "deno"
+    ? template
+    : (runtimes.find((r) => r.id === id)?.template ?? "");
 function parseArguments(text: string) {
   const value = JSON.parse(text || "{}");
   if (!value || typeof value !== "object" || Array.isArray(value))
-    throw new Error("Arguments must be a JSON object");
+    throw new Error("Default arguments must be a JSON object");
   return value as Record<string, unknown>;
 }
+const safeArguments = (text: string) => {
+  try {
+    return parseArguments(text);
+  } catch {
+    return {};
+  }
+};
 // stable serializes with sorted keys, so equal values compare equal.
 function stable(v: unknown): string {
   if (Array.isArray(v)) return "[" + v.map(stable).join(",") + "]";
@@ -210,8 +211,24 @@ const editing = (a: Action): Editing => {
   };
 };
 
-// workspace limits the list to an automation workspace and places new
-// Actions in it.
+const paneKey = "wmi.scripts.panes";
+function readPanes(): Panes {
+  const fallback = { explorer: 240, inspector: 330, drawer: 280 };
+  try {
+    return {
+      ...fallback,
+      ...JSON.parse(localStorage.getItem(paneKey) ?? "{}"),
+    };
+  } catch {
+    return fallback;
+  }
+}
+const wide = () =>
+  typeof matchMedia === "function" && matchMedia("(min-width: 1280px)").matches;
+
+// The Scripts workspace: a Windmill-style editor with a file explorer,
+// code tabs, a test inspector and a result drawer. Scripts are stored as
+// Actions; their API, IDs and links are unchanged.
 export default function Actions({
   workspace,
   username,
@@ -225,6 +242,9 @@ export default function Actions({
   servers?: Environment[];
 }) {
   const [actions, setActions] = useState<Summary[]>([]),
+    [folders, setFolders] = useState<ExplorerFolder[] | null>(null),
+    [folderOf, setFolderOf] = useState<Record<string, string | null>>({}),
+    [pendingFolder, setPendingFolder] = useState(""),
     [draft, setDraft] = useState<Editing | null>(null),
     [loaded, setLoaded] = useState<Action | null>(null),
     [baseline, setBaseline] = useState(""),
@@ -241,39 +261,82 @@ export default function Actions({
     [error, setError] = useState(""),
     [saved, setSaved] = useState(""),
     [busy, setBusy] = useState(false),
-    [dialog, setDialog] = useState<"run" | "test" | null>(null),
+    [running, setRunning] = useState(false),
+    [testError, setTestError] = useState(""),
     [values, setValues] = useState<Values>({}),
+    [runValues, setRunValues] = useState<Values | null>(null),
     [deploying, setDeploying] = useState(false),
     [deployMessage, setDeployMessage] = useState(""),
     [remove, setRemove] = useState(false),
     [job, setJob] = useState(""),
     [peers, setPeers] = useState<Peer[]>([]),
     [live, setLive] = useState<CollabStatus | "">(""),
-    [tab, setTab] = useState<"script" | "inputs" | "dependencies" | "compare">(
-      "script",
-    ),
+    [tab, setTab] = useState<Tab>("code"),
+    [view, setView] = useState<View>("code"),
     [inferred, setInferred] = useState({ supported: false, main: false }),
     [versions, setVersions] = useState<Version[]>([]),
     [compareTo, setCompareTo] = useState<number | "deployed">("deployed"),
     [compareScript, setCompareScript] = useState(""),
-    [result, setResult] = useState<{ run: Run; value: unknown } | null>(null),
     [workflowRuns, setWorkflowRuns] = useState<WorkflowRunInfo[]>([]),
-    [openRun, setOpenRun] = useState("");
+    [openRun, setOpenRun] = useState(""),
+    [selectedRun, setSelectedRun] = useState(""),
+    [creating, setCreating] = useState<{ from?: Editing } | null>(null),
+    [importing, setImporting] = useState(false),
+    [diagnostics, setDiagnostics] = useState<{
+      errors: number;
+      warnings: number;
+      first?: number;
+    }>({ errors: 0, warnings: 0 }),
+    [cursor, setCursor] = useState({ line: 1, column: 1 }),
+    [jump, setJump] = useState<{ line: number } | undefined>(),
+    [panes, setPanes] = useState<Panes>(readPanes),
+    [explorerOpen, setExplorerOpen] = useState(wide);
   const latest = useRef<Editing | null>(null);
   latest.current = draft;
+  const rt = runtime?.runtimes ?? [];
+  function resize(p: Partial<Panes>) {
+    const next = { ...panes, ...p };
+    setPanes(next);
+    try {
+      localStorage.setItem(paneKey, JSON.stringify(next));
+    } catch {
+      /* Remembering pane sizes is a convenience. */
+    }
+  }
+  async function loadFolders() {
+    if (!workspace) {
+      setFolders(null);
+      setFolderOf({});
+      return;
+    }
+    try {
+      const [f, items] = await Promise.all([
+        api<ExplorerFolder[]>(`/workspaces/${workspace}/folders`),
+        api<{ id: string; folderId: string | null }[]>(
+          `/workspaces/${workspace}/items?kind=action`,
+        ),
+      ]);
+      setFolders(f);
+      setFolderOf(Object.fromEntries(items.map((i) => [i.id, i.folderId])));
+    } catch {
+      // Without folders the explorer is a flat list.
+      setFolders(null);
+    }
+  }
   async function load() {
     try {
-      const [list, rt] = await Promise.all([
+      const [list, info] = await Promise.all([
         api<Summary[]>(
           "/actions" + (workspace ? "?workspace=" + workspace : ""),
         ),
         runtime
           ? Promise.resolve(runtime)
-          : api<typeof runtime>("/actions/runtime"),
+          : api<NonNullable<typeof runtime>>("/actions/runtime"),
       ]);
       setActions(list);
-      setRuntime(rt);
+      setRuntime(info);
       setError("");
+      void loadFolders();
       // Shared configuration names, for connections and bindings.
       api<{ name: string }[]>("/stack-values")
         .then((v) => setSecrets(v.map((x) => x.name)))
@@ -341,8 +404,12 @@ export default function Actions({
     }, 400);
     return () => clearTimeout(timer);
   }, [draft?.script, draft?.runtime, draft?.id]);
+  // Test inputs gain the defaults of inputs as they appear.
   useEffect(() => {
-    if (tab !== "compare" || !draft?.id) return;
+    if (draft) setValues((v) => defaults(normalized(draft.schema), v));
+  }, [stable(draft?.schema ?? null)]);
+  useEffect(() => {
+    if (tab !== "versions" || !draft?.id) return;
     void api<Version[]>("/actions/" + draft.id + "/versions")
       .then(setVersions)
       .catch(() => setVersions([]));
@@ -359,13 +426,33 @@ export default function Actions({
     setDraft(e);
     setBaseline(snapshot(e));
   }
+  function begin(e: Editing, folder = "") {
+    setDraft(e);
+    setLoaded(null);
+    setBaseline(snapshot(e));
+    setRuns([]);
+    setWorkflowRuns([]);
+    setSelectedRun("");
+    setPendingFolder(folder);
+    setValues(defaults(normalized(e.schema), safeArguments(e.arguments)));
+    setSaved("");
+    setTab("code");
+    setView("code");
+  }
   async function open(id: string) {
     setSaved("");
     setError("");
-    setTab("script");
+    setTab("code");
+    setView("code");
     setCompareTo("deployed");
+    setSelectedRun("");
+    setTestError("");
+    setDiagnostics({ errors: 0, warnings: 0 });
     try {
-      show(await api<Action>("/actions/" + id));
+      const a = await api<Action>("/actions/" + id);
+      show(a);
+      const src = a.draft ?? a;
+      setValues(defaults(src.schema, src.arguments ?? {}));
     } catch (e) {
       setError(message(e));
     }
@@ -381,16 +468,22 @@ export default function Actions({
     settings: d.settings,
     codebase: d.codebase,
   });
-  // create saves a new Action as version 1.
+  // create saves a new script as version 1, in the folder chosen for it.
   async function create() {
-    if (!draft) return;
+    if (!draft) return null;
     const a = await api<Action>("/actions", "POST", {
       ...body(draft),
       version: 0,
       workspaceId: workspace,
     });
+    if (workspace && pendingFolder) {
+      await api(`/workspaces/${workspace}/items/action/${a.id}/folder`, "PUT", {
+        folderId: pendingFolder,
+      }).catch((e) => setError(message(e)));
+      setPendingFolder("");
+    }
     show(a);
-    setSaved("Action saved.");
+    setSaved("Script saved as version 1.");
     await load();
     return a;
   }
@@ -417,35 +510,68 @@ export default function Actions({
       setBusy(false);
     }
   }
-  function submit(e?: FormEvent) {
+  function save(e?: FormEvent) {
     e?.preventDefault();
+    if (!draft?.name.trim()) {
+      setTab("settings");
+      return setError("Name the script in Settings before saving it.");
+    }
     void act(() => (draft?.id ? saveDraft() : create()));
   }
-  async function openDialog(mode: "run" | "test") {
-    if (!draft) return;
-    let a = loaded;
-    if (!draft.id) a = (await create()) ?? null;
-    else if (mode === "test" && (dirty || !loaded?.draft))
-      a = (await saveDraft()) ?? null;
-    if (!a) return;
-    const source = mode === "test" && a.draft ? a.draft : a;
-    setValues(defaults(source.schema, source.arguments ?? {}));
-    setDialog(mode);
-  }
-  async function start(e: FormEvent) {
-    e.preventDefault();
-    if (!draft?.id || !loaded || !dialog) return;
-    await act(async () => {
-      const started = await api<Job>(`/actions/${draft.id}/${dialog}`, "POST", {
-        version: loaded.version,
+  // test saves the editor's contents as the draft and tests it with the
+  // inspector's inputs.
+  async function test() {
+    if (!draft || busy || running) return;
+    if (!draft.name.trim()) {
+      setTab("settings");
+      return setError("Name the script in Settings before testing it.");
+    }
+    const absent = missing(normalized(draft.schema), values);
+    if (absent.length) {
+      setView("inputs");
+      return setTestError("Fill in " + absent.join(", ") + " before testing.");
+    }
+    setTestError("");
+    setRunning(true);
+    try {
+      let a = loaded;
+      if (!draft.id) a = await create();
+      else if (dirty) a = await saveDraft();
+      if (!a) return;
+      const started = await api<Job>(`/actions/${a.id}/test`, "POST", {
+        version: a.version,
         arguments: values,
       });
-      setDialog(null);
-      const w = await loadRuns(draft.id!);
+      const w = await loadRuns(a.id);
+      setSelectedRun(started.id);
+      setView("results");
+      setTestError("");
       // A workflow's run outlives its first replay: follow the run.
       if (isWorkflow(draft.runtime, draft.script) && w?.length)
         setOpenRun(w[0].id);
-      else setJob(started.id);
+      setError("");
+    } catch (e) {
+      setTestError(message(e));
+      setView("inputs");
+    } finally {
+      setRunning(false);
+    }
+  }
+  async function runDeployed(e: FormEvent) {
+    e.preventDefault();
+    if (!draft?.id || !loaded || !runValues) return;
+    await act(async () => {
+      const started = await api<Job>(`/actions/${draft.id}/run`, "POST", {
+        version: loaded.version,
+        arguments: runValues,
+      });
+      setRunValues(null);
+      const w = await loadRuns(draft.id!);
+      setSelectedRun(started.id);
+      setView("results");
+      // A workflow's run outlives its first replay: follow the run.
+      if (isWorkflow(loaded.runtime, loaded.script) && w?.length)
+        setOpenRun(w[0].id);
     });
   }
   async function deploy() {
@@ -472,29 +598,106 @@ export default function Actions({
       await load();
     });
   }
+  async function moveTo(folderId: string) {
+    if (!draft?.id || !workspace) return setPendingFolder(folderId);
+    await act(async () => {
+      await api(
+        `/workspaces/${workspace}/items/action/${draft.id}/folder`,
+        "PUT",
+        {
+          folderId: folderId || null,
+        },
+      );
+      setFolderOf((f) => ({ ...f, [draft.id!]: folderId || null }));
+      setSaved(folderId ? "Moved to the folder." : "Removed from its folder.");
+    });
+  }
+  // Keyboard shortcuts outside the editor; Monaco handles its own.
+  const commands = useRef({ save, test });
+  commands.current = { save, test };
+  useEffect(() => {
+    const handle = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.closest?.(".monaco-editor") ||
+        document.querySelector("dialog[open]")
+      )
+        return;
+      if (e.key === "s" || e.key === "S") {
+        e.preventDefault();
+        commands.current.save();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        void commands.current.test();
+      }
+    };
+    window.addEventListener("keydown", handle);
+    return () => window.removeEventListener("keydown", handle);
+  }, []);
+
   const language =
-    runtime?.runtimes.find((r) => r.id === draft?.runtime)?.language ??
-    "typescript";
+    rt.find((r) => r.id === draft?.runtime)?.language ?? "typescript";
+  const option = rt.find((r) => r.id === draft?.runtime);
   const canRun = draft?.runtime !== "deno" || !!runtime?.denoVersion;
-  const status = !draft?.id
-    ? "New Action: saving makes version 1."
-    : [
-        `Deployed version ${loaded?.version}`,
-        loaded?.draft
-          ? `draft saved by ${loaded.draft.updatedBy}, ${new Date(loaded.draft.updatedAt).toLocaleString()}` +
-            (loaded.draft.baseVersion !== loaded.version
-              ? ` (started from version ${loaded.draft.baseVersion})`
-              : "")
-          : "no draft",
-        dirty ? "unsaved changes" : "",
-        draft && isWorkflow(draft.runtime, draft.script)
-          ? "durable workflow"
-          : "",
-      ]
-        .filter(Boolean)
-        .join(" · ");
+  const folderId = draft?.id ? (folderOf[draft.id] ?? "") : pendingFolder;
+  const folderName = folders?.find((f) => f.id === folderId)?.name;
+  const inputCount = Object.keys(draft?.schema?.properties ?? {}).length;
+  const state = !draft
+    ? null
+    : !draft.id
+      ? { label: "Not saved", tone: "warn" as const }
+      : dirty
+        ? { label: "Unsaved changes", tone: "warn" as const }
+        : loaded?.draft
+          ? { label: "Saved draft", tone: "neutral" as const }
+          : { label: "Deployed", tone: "good" as const };
+  const identity = !draft
+    ? ""
+    : !draft.id
+      ? "New script: saving makes version 1."
+      : [
+          `Deployed version ${loaded?.version}`,
+          loaded?.draft
+            ? `draft saved by ${loaded.draft.updatedBy}, ${new Date(loaded.draft.updatedAt).toLocaleString()}` +
+              (loaded.draft.baseVersion !== loaded.version
+                ? ` (started from version ${loaded.draft.baseVersion})`
+                : "")
+            : "no draft",
+          isWorkflow(draft.runtime, draft.script) ? "durable workflow" : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+  const place = !draft
+    ? ""
+    : option?.kind === "deno"
+      ? draft.settings.tag
+        ? `Workers tagged ${draft.settings.tag}`
+        : "Core (Deno)"
+      : option?.kind === "sql"
+        ? `Core, connecting with ${draft.settings.connection || "no connection yet"}`
+        : option?.kind === "ssh"
+          ? `Over SSH with ${draft.settings.ssh || "no host yet"}`
+          : draft.settings.tag
+            ? `Workers tagged ${draft.settings.tag}`
+            : servers.find((s) => s.id === draft.settings.environmentId)?.name
+              ? `A container on ${servers.find((s) => s.id === draft.settings.environmentId)!.name}`
+              : "No server chosen";
+  const tabs: [Tab, string][] = [
+    ["code", "Code"],
+    ["inputs", inputCount ? `Inputs (${inputCount})` : "Inputs"],
+    ["dependencies", "Dependencies"],
+    ["settings", "Settings"],
+    ...(draft?.id ? ([["versions", "Versions"]] as [Tab, string][]) : []),
+  ];
+  const frameStyle = {
+    "--explorer": panes.explorer + "px",
+    "--inspector": panes.inspector + "px",
+    "--drawer": panes.drawer + "px",
+  } as CSSProperties;
+
   return (
-    <>
+    <div className="studio" data-view={view}>
       {openRun && (
         <WorkflowRunView
           id={openRun}
@@ -515,582 +718,808 @@ export default function Actions({
           }}
         />
       )}
-      <SectionTitle
-        eyebrow="AUTOMATION"
-        title="Actions"
-        description="Scripts in TypeScript and other languages, with generated input forms, drafts, tests and results."
-        action={
-          <button
-            className="primary"
-            onClick={() => {
-              const e = { ...blank };
-              setDraft(e);
-              setLoaded(null);
-              setBaseline(snapshot(e));
-              setRuns([]);
-              setSaved("");
-              setTab("script");
-            }}
-          >
-            <Plus size={18} />
-            New Action
-          </button>
-        }
-      />
-      {runtime && !runtime.denoVersion && (
-        <p className="notice" role="status">
-          Deno is not available on Core, so Actions cannot run. Install Deno 2
-          or set DENO_BIN; you can still write and save Actions.
-        </p>
-      )}
-      <ErrorBox error={error} />
-      <div className="actions-layout">
-        <aside className="actions-list" aria-label="Actions">
-          {actions.length === 0 && (
-            <p className="muted">No Actions yet. Create one to get started.</p>
-          )}
-          {actions.map((a) => (
-            <button
-              key={a.id}
-              className={draft?.id === a.id ? "active" : ""}
-              onClick={() => open(a.id)}
-            >
-              <strong>{a.name}</strong>
-              <small>{a.description || "No description"}</small>
-              <small className="runtime-label">
-                {runtime?.runtimes.find((r) => r.id === (a.runtime || "deno"))
-                  ?.label ?? a.runtime}
-              </small>
-              {a.lastRun && (
-                <Badge tone={tone(a.lastRun.state)}>{a.lastRun.state}</Badge>
-              )}
-            </button>
-          ))}
-        </aside>
-        {!draft ? (
-          <Empty title="Write your first Action">
-            Actions are scripts with generated input forms, drafts, test runs
-            and results. Select one or create a new Action.
-          </Empty>
-        ) : (
-          <form className="panel actions-editor" onSubmit={submit}>
-            <p className="draft-status" aria-label="Draft status">
-              {status}
-            </p>
-            <div className="form-grid">
-              <Field label="Name">
-                <input
-                  value={draft.name}
-                  maxLength={80}
-                  required
-                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                />
-              </Field>
-              <Field label="Description">
-                <input
-                  value={draft.description}
-                  maxLength={500}
-                  onChange={(e) =>
-                    setDraft({ ...draft, description: e.target.value })
-                  }
-                />
-              </Field>
-            </div>
-            {runtime && (
-              <RuntimeFields
-                runtime={draft.runtime}
-                runtimes={runtime.runtimes}
-                dialects={runtime.dialects}
-                settings={draft.settings}
-                servers={servers}
-                secrets={secrets}
-                onRuntime={(id) =>
-                  setDraft((d) => {
-                    if (!d) return d;
-                    const from = runtime.runtimes.find(
-                        (r) => r.id === d.runtime,
-                      ),
-                      to = runtime.runtimes.find((r) => r.id === id);
-                    // Swap in the new template unless the script was edited.
-                    const untouched =
-                      d.script ===
-                      (from?.id === "deno" ? template : from?.template);
-                    return {
-                      ...d,
-                      runtime: id,
-                      script: untouched
-                        ? to?.id === "deno"
-                          ? template
-                          : to?.template || ""
-                        : d.script,
-                    };
-                  })
-                }
-                onSettings={(settings) =>
-                  setDraft((d) => (d ? { ...d, settings } : d))
-                }
-              />
-            )}
-            {draft.id && live && (
-              <p className="collab-status" role="status">
-                {live === "connecting" && "Joining live editing…"}
-                {live === "offline" &&
-                  "Live editing disconnected. Your text stays here; reopen the Action to edit together again."}
-                {live === "live" &&
-                  (peers.length === 0 ? (
-                    "Live: anyone who opens this Action edits it with you."
-                  ) : (
-                    <>
-                      Editing with{" "}
-                      {peers.map((p, i) => (
-                        <span key={p.id} className="collab-peer">
-                          <i style={{ background: p.color }} aria-hidden />
-                          {p.name}
-                          {i < peers.length - 1 ? ", " : ""}
-                        </span>
-                      ))}
-                      . Changes appear for everyone; save the draft to keep
-                      them.
-                    </>
-                  ))}
-              </p>
-            )}
-            <div
-              className="host-tabs"
-              role="tablist"
-              aria-label="Action editor"
-            >
-              {(
-                [
-                  ["script", "Script"],
-                  ["inputs", "Inputs"],
-                  ["dependencies", "Dependencies"],
-                  ...(draft.id ? [["compare", "Compare"]] : []),
-                ] as [typeof tab, string][]
-              ).map(([id, label]) => (
+      <header className="studio-header">
+        {draft && (
+          <nav className="crumbs" aria-label="Breadcrumb">
+            <ol>
+              <li>
                 <button
-                  key={id}
                   type="button"
-                  role="tab"
-                  aria-selected={tab === id}
-                  className={tab === id ? "active" : ""}
-                  onClick={() => setTab(id)}
+                  className="crumb-link"
+                  onClick={() => {
+                    setDraft(null);
+                    setLoaded(null);
+                    setView("scripts");
+                  }}
                 >
-                  {label}
-                  {id === "inputs" &&
-                    Object.keys(draft.schema?.properties ?? {}).length > 0 &&
-                    ` (${Object.keys(draft.schema!.properties!).length})`}
+                  Scripts
                 </button>
-              ))}
-            </div>
-            <div hidden={tab !== "script"}>
-              <div className="actions-script-label">
-                <span id="script-label">Script</span>
-                {draft.runtime === "deno" ? (
-                  <small>
-                    <TerminalSquare size={14} /> Type <code>wmi.</code> for API
-                    operations; <code>export function main(…)</code> takes
-                    inputs and its return value is the result.
-                  </small>
-                ) : (
-                  <small>
-                    WMI_API_URL, WMI_TOKEN and WMI_ARGS are set for the run;
-                    write a result to WMI_RESULT.
-                  </small>
-                )}
-              </div>
-              <Suspense
-                fallback={
-                  <div className="code-editor-host loading">
-                    Loading editor…
-                  </div>
-                }
-              >
-                {runtime && (
-                  <CodeEditor
-                    key={draft.id || "new"}
-                    label="Action script"
-                    value={draft.script}
-                    declarations={runtime.declarations}
-                    workflow={runtime.workflow}
-                    language={language}
-                    onChange={(script) =>
-                      setDraft((d) => (d ? { ...d, script } : d))
-                    }
-                    collaboration={
-                      draft.id
-                        ? {
-                            actionId: draft.id,
-                            onPeers: setPeers,
-                            onStatus: setLive,
-                            onSaved: (version, by, isDraft) => {
-                              if (by !== username)
-                                setSaved(
-                                  isDraft
-                                    ? `${by} saved the draft.`
-                                    : `${by} deployed version ${version}.`,
-                                );
-                              // The shared text is already here; refresh
-                              // the deployed version and draft details.
-                              void api<Action>("/actions/" + draft.id)
-                                .then((a) => {
-                                  setLoaded(a);
-                                  setDraft((d) =>
-                                    d ? { ...d, version: a.version } : d,
-                                  );
-                                })
-                                .catch(() => undefined);
-                              void load();
-                            },
-                            onDeleted: (by) => {
-                              setError(`${by} moved this Action to the trash.`);
-                              setDraft(null);
-                              setLoaded(null);
-                              void load();
-                            },
-                          }
-                        : undefined
-                    }
-                  />
-                )}
-              </Suspense>
-            </div>
-            {tab === "inputs" && (
-              <>
-                <SchemaEditor
-                  schema={draft.schema}
-                  inferred={inferred}
-                  onChange={(schema) =>
-                    setDraft((d) => (d ? { ...d, schema } : d))
-                  }
-                />
-                <Field
-                  label="Default arguments (JSON)"
-                  hint="Merged under the values given at run time; input defaults apply after these."
-                >
-                  <textarea
-                    className="actions-arguments"
-                    rows={4}
-                    value={draft.arguments}
-                    onChange={(e) =>
-                      setDraft({ ...draft, arguments: e.target.value })
-                    }
-                  />
-                </Field>
-              </>
+              </li>
+              {draft && <li>{folderName ?? "No folder"}</li>}
+              {draft && <li aria-current="page">{draft.name || "Untitled"}</li>}
+            </ol>
+          </nav>
+        )}
+        <div className="studio-title">
+          <div className="studio-heading">
+            <h1>{draft ? draft.name || "Untitled script" : "Scripts"}</h1>
+            {draft && option && (
+              <span className="studio-lang">
+                <span aria-hidden>{languageMark(draft.runtime)}</span>
+                {option.label}
+              </span>
             )}
-            {tab === "dependencies" && (
-              <DependenciesTab
-                actionId={draft.id}
-                workspaceId={loaded?.workspaceId ?? workspace}
-                runtime={draft.runtime}
-                settings={draft.settings}
-                script={draft.script}
-                codebase={draft.codebase}
-                ecosystems={runtime?.ecosystems ?? []}
-                container={
-                  runtime?.runtimes.find((r) => r.id === draft.runtime)
-                    ?.kind === "container"
-                }
-                onCodebase={(codebase) =>
-                  setDraft((d) => (d ? { ...d, codebase } : d))
-                }
-              />
-            )}
-            {tab === "compare" && draft.id && (
-              <section aria-label="Compare">
-                <Field label="Compare the editor with">
-                  <select
-                    value={String(compareTo)}
-                    onChange={(e) =>
-                      setCompareTo(
-                        e.target.value === "deployed"
-                          ? "deployed"
-                          : Number(e.target.value),
-                      )
-                    }
-                  >
-                    <option value="deployed">
-                      The deployed version ({loaded?.version})
-                    </option>
-                    {versions.map((v) => (
-                      <option key={v.version} value={v.version}>
-                        Version {v.version}
-                        {v.message ? ` – ${v.message}` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Suspense
-                  fallback={
-                    <div className="code-editor-host loading">
-                      Loading comparison…
-                    </div>
-                  }
-                >
-                  <DiffView
-                    original={
-                      compareTo === "deployed"
-                        ? (loaded?.script ?? "")
-                        : compareScript
-                    }
-                    modified={draft.script}
-                    language={language}
-                    label="Changes"
-                  />
-                </Suspense>
-                {versions.length > 0 && (
-                  <ol className="version-history" aria-label="Version history">
-                    {versions.map((v) => (
-                      <li key={v.version}>
-                        <strong>Version {v.version}</strong>{" "}
-                        {v.message || <span className="muted">no message</span>}
-                        <small className="muted">
-                          {" "}
-                          · {v.deployedBy},{" "}
-                          {new Date(v.deployedAt).toLocaleString()}
-                        </small>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </section>
-            )}
-            <div className="form-actions">
-              {saved && <span className="success">{saved}</span>}
+            {state && <Badge tone={state.tone}>{state.label}</Badge>}
+          </div>
+          {draft && (
+            <div className="studio-actions">
               {draft.id && (
                 <button
                   type="button"
-                  className="danger"
-                  onClick={() => setRemove(true)}
+                  className="text-button"
+                  onClick={() => {
+                    setTab("versions");
+                    setView("code");
+                  }}
                 >
-                  <Trash2 size={16} />
-                  Delete
+                  <GitCompareArrows size={16} />
+                  Compare
                 </button>
               )}
-              {draft.id && loaded?.draft && (
+              {draft.id && (
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || !canRun}
+                  title={`Runs deployed version ${loaded?.version}`}
                   onClick={() =>
-                    void act(async () => {
-                      await api(`/actions/${draft.id}/draft`, "DELETE");
-                      await open(draft.id!);
-                      setSaved("Draft discarded.");
-                    })
+                    loaded &&
+                    setRunValues(
+                      defaults(loaded.schema, loaded.arguments ?? {}),
+                    )
                   }
                 >
-                  <Undo2 size={16} />
-                  Discard draft
+                  <Play size={16} />
+                  Run deployed
                 </button>
-              )}
-              <button className="primary" disabled={busy || !draft.name.trim()}>
-                <Save size={16} />
-                {draft.id ? "Save draft" : "Save"}
-              </button>
-              {draft.id && (
-                <>
-                  <button
-                    type="button"
-                    disabled={busy || !canRun}
-                    onClick={() => void act(() => openDialog("test"))}
-                  >
-                    <FlaskConical size={16} />
-                    Test
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy || (!dirty && !loaded?.draft)}
-                    onClick={() =>
-                      void act(async () => {
-                        if (dirty) await saveDraft();
-                        setDeploying(true);
-                      })
-                    }
-                  >
-                    <Rocket size={16} />
-                    Deploy
-                  </button>
-                </>
               )}
               <button
                 type="button"
-                disabled={busy || !canRun || !draft.name.trim()}
-                onClick={() => void act(() => openDialog("run"))}
+                disabled={busy || (!!draft.id && !dirty)}
+                onClick={() => save()}
+                aria-keyshortcuts="Control+S"
               >
-                <Play size={16} />
-                {draft.id ? "Run deployed" : "Save and run"}
+                <Save size={16} />
+                {draft.id ? "Save draft" : "Save"}
+              </button>
+              <button
+                type="button"
+                className="studio-test"
+                disabled={busy || running || !canRun}
+                onClick={() => void test()}
+                aria-keyshortcuts="Control+Enter"
+              >
+                <FlaskConical size={16} />
+                {running ? "Testing…" : "Test draft"}
+              </button>
+              {draft.id && (
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy || (!dirty && !loaded?.draft)}
+                  onClick={() =>
+                    void act(async () => {
+                      if (dirty) await saveDraft();
+                      setDeploying(true);
+                    })
+                  }
+                >
+                  <Rocket size={16} />
+                  Deploy
+                </button>
+              )}
+              <details className="studio-more">
+                <summary aria-label="More script actions">
+                  <ChevronDown size={16} aria-hidden />
+                </summary>
+                <div className="studio-menu">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.closest("details")!.open = false;
+                      setCreating({ from: draft });
+                    }}
+                  >
+                    <Copy size={16} />
+                    Duplicate or copy to another language
+                  </button>
+                  {draft.id && loaded?.draft && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={(e) => {
+                        e.currentTarget.closest("details")!.open = false;
+                        void act(async () => {
+                          await api(`/actions/${draft.id}/draft`, "DELETE");
+                          await open(draft.id!);
+                          setSaved("Draft discarded.");
+                        });
+                      }}
+                    >
+                      <Undo2 size={16} />
+                      Discard draft
+                    </button>
+                  )}
+                  {draft.id && (
+                    <button
+                      type="button"
+                      className="danger"
+                      onClick={(e) => {
+                        e.currentTarget.closest("details")!.open = false;
+                        setRemove(true);
+                      }}
+                    >
+                      <Trash2 size={16} />
+                      Move to trash
+                    </button>
+                  )}
+                </div>
+              </details>
+            </div>
+          )}
+        </div>
+        {draft && (
+          <p className="studio-identity" aria-label="Draft status">
+            <span>{identity}</span>
+            {saved && (
+              <span className="success" role="status">
+                {saved}
+              </span>
+            )}
+          </p>
+        )}
+      </header>
+      {runtime && !runtime.denoVersion && (
+        <p className="notice" role="status">
+          Deno is not available on Core, so TypeScript (Deno) scripts cannot
+          run. Install Deno 2 or set DENO_BIN; you can still write and save
+          scripts.
+        </p>
+      )}
+      <ErrorBox error={error} />
+      <div
+        className="studio-views"
+        role="tablist"
+        aria-label="Workspace regions"
+      >
+        {(
+          [
+            ["scripts", "Scripts"],
+            ["code", "Code"],
+            ["inputs", "Test inputs"],
+            ["results", "Results"],
+          ] as [View, string][]
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={view === id}
+            className={view === id ? "active" : ""}
+            disabled={id !== "scripts" && !draft}
+            onClick={() => setView(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div
+        className="studio-frame"
+        style={frameStyle}
+        data-explorer={explorerOpen ? "open" : "closed"}
+        data-empty={draft ? undefined : "true"}
+      >
+        <div className="studio-region region-scripts">
+          <ScriptExplorer
+            scripts={actions.map((a) => ({
+              id: a.id,
+              name: a.name,
+              description: a.description,
+              runtime: a.runtime,
+              folderId: folderOf[a.id] ?? null,
+              lastRun: a.lastRun,
+            }))}
+            folders={folders}
+            selected={draft?.id}
+            onOpen={(id) => void open(id)}
+            onNew={() => setCreating({})}
+            onImport={() => setImporting(true)}
+          />
+        </div>
+        {explorerOpen && (
+          <Splitter
+            label="Resize the script list"
+            area="split-explorer"
+            orientation="vertical"
+            value={panes.explorer}
+            min={180}
+            max={420}
+            grow={1}
+            onChange={(explorer) => resize({ explorer })}
+          />
+        )}
+        {!draft ? (
+          <section className="studio-welcome" aria-label="Get started">
+            <h2>Write, test and deploy scripts</h2>
+            <p>
+              Open a script from the list, start a new one, or bring your
+              Windmill scripts across. Scripts keep a shared draft: test it with
+              the inputs beside the editor, then deploy it as a new version.
+            </p>
+            <div className="button-row">
+              <button
+                type="button"
+                className="primary"
+                onClick={() => setCreating({})}
+              >
+                <Plus size={16} />
+                New script
+              </button>
+              <button type="button" onClick={() => setImporting(true)}>
+                <Import size={16} />
+                Import from Windmill
               </button>
             </div>
-            {draft.id && workflowRuns.length > 0 && (
-              <section className="actions-runs" aria-label="Workflow runs">
-                <h3>Workflow runs</h3>
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>STARTED</th>
-                        <th>STATE</th>
-                        <th>REPLAYS</th>
-                        <th>BY</th>
-                        <th aria-label="Open" />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {workflowRuns.map((w) => (
-                        <tr key={w.id}>
-                          <td>{new Date(w.createdAt).toLocaleString()}</td>
-                          <td>
-                            <Badge tone={workflowTone(w.state)}>
-                              {w.state}
-                            </Badge>{" "}
-                            {w.test && <Badge tone="warn">test</Badge>}
-                          </td>
-                          <td>{w.replays}</td>
-                          <td>{w.actor}</td>
-                          <td>
-                            <button
-                              type="button"
-                              className="text-button"
-                              onClick={() => setOpenRun(w.id)}
-                            >
-                              Open run
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+            <dl className="studio-keys">
+              <dt>
+                <kbd>Ctrl</kbd> + <kbd>Enter</kbd>
+              </dt>
+              <dd>Test the draft</dd>
+              <dt>
+                <kbd>Ctrl</kbd> + <kbd>S</kbd>
+              </dt>
+              <dd>Save the draft</dd>
+            </dl>
+          </section>
+        ) : (
+          <>
+            <section className="studio-region region-code studio-editor">
+              <div className="editor-bar">
+                <button
+                  type="button"
+                  className="icon-button editor-explorer-toggle"
+                  aria-label={
+                    explorerOpen ? "Hide script list" : "Show script list"
+                  }
+                  aria-expanded={explorerOpen}
+                  onClick={() => setExplorerOpen(!explorerOpen)}
+                >
+                  {explorerOpen ? (
+                    <PanelLeftClose size={17} />
+                  ) : (
+                    <PanelLeftOpen size={17} />
+                  )}
+                </button>
+                <div
+                  className="studio-tabs"
+                  role="tablist"
+                  aria-label="Script editor"
+                >
+                  {tabs.map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      id={"editor-tab-" + id}
+                      aria-controls={"editor-panel-" + id}
+                      aria-selected={tab === id}
+                      className={tab === id ? "active" : ""}
+                      onClick={() => setTab(id)}
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
-              </section>
-            )}
-            {draft.id && (
-              <ItemSchedules
-                workspace={workspace}
-                target={"action:" + draft.id}
-              />
-            )}
-            {draft.id && (
-              <section className="actions-runs" aria-label="Recent runs">
-                <h3>Recent runs</h3>
-                {runs.length === 0 ? (
-                  <p className="muted">This Action has not run yet.</p>
-                ) : (
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>STARTED</th>
-                          <th>STATE</th>
-                          <th>OF</th>
-                          <th>BY</th>
-                          <th aria-label="Output" />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {runs.map((r) => (
-                          <tr key={r.id}>
-                            <td>{new Date(r.createdAt).toLocaleString()}</td>
-                            <td>
-                              <Badge tone={tone(r.state)}>
-                                {r.cancelRequested && r.state === "running"
-                                  ? "cancelling"
-                                  : r.state}
-                              </Badge>
-                            </td>
-                            <td>
-                              {r.test ? (
-                                <Badge tone="warn">draft test</Badge>
-                              ) : r.version ? (
-                                `version ${r.version}`
-                              ) : (
-                                ""
-                              )}
-                            </td>
-                            <td>{r.actor}</td>
-                            <td>
-                              <span className="button-row">
-                                <button
-                                  type="button"
-                                  className="text-button"
-                                  onClick={() => setJob(r.id)}
-                                >
-                                  View output
-                                </button>
-                                {r.hasResult && (
-                                  <button
-                                    type="button"
-                                    className="text-button"
-                                    onClick={() =>
-                                      void api<{ result: unknown }>(
-                                        `/actions/${draft.id}/runs/${r.id}/result`,
-                                      )
-                                        .then((x) =>
-                                          setResult({
-                                            run: r,
-                                            value: x.result,
-                                          }),
-                                        )
-                                        .catch((e) => setError(message(e)))
-                                    }
-                                  >
-                                    View result
-                                  </button>
-                                )}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+              </div>
+              <div
+                className="script-pane editor-code"
+                role="tabpanel"
+                id="editor-panel-code"
+                aria-labelledby="editor-tab-code"
+                hidden={tab !== "code"}
+              >
+                <Suspense
+                  fallback={
+                    <div className="code-editor-host loading">
+                      Loading editor…
+                    </div>
+                  }
+                >
+                  {runtime && (
+                    <CodeEditor
+                      key={draft.id || "new"}
+                      label="Script"
+                      value={draft.script}
+                      declarations={runtime.declarations}
+                      workflow={runtime.workflow}
+                      language={language}
+                      onChange={(script) =>
+                        setDraft((d) => (d ? { ...d, script } : d))
+                      }
+                      onDiagnostics={setDiagnostics}
+                      onCursor={(line, column) => setCursor({ line, column })}
+                      shortcuts={{ save: () => save(), run: () => void test() }}
+                      jump={jump}
+                      collaboration={
+                        draft.id
+                          ? {
+                              actionId: draft.id,
+                              onPeers: setPeers,
+                              onStatus: setLive,
+                              onSaved: (version, by, isDraft) => {
+                                if (by !== username)
+                                  setSaved(
+                                    isDraft
+                                      ? `${by} saved the draft.`
+                                      : `${by} deployed version ${version}.`,
+                                  );
+                                // The shared text is already here; refresh
+                                // the deployed version and draft details.
+                                void api<Action>("/actions/" + draft.id)
+                                  .then((a) => {
+                                    setLoaded(a);
+                                    setDraft((d) =>
+                                      d ? { ...d, version: a.version } : d,
+                                    );
+                                  })
+                                  .catch(() => undefined);
+                                void load();
+                              },
+                              onDeleted: (by) => {
+                                setError(
+                                  `${by} moved this script to the trash.`,
+                                );
+                                setDraft(null);
+                                setLoaded(null);
+                                void load();
+                              },
+                            }
+                          : undefined
+                      }
+                    />
+                  )}
+                </Suspense>
+                <footer className="editor-status">
+                  <span>
+                    {option?.label ?? draft.runtime}
+                    <span className="collab-status" role="status">
+                      {draft.id && live === "live" && (
+                        <>
+                          {" · "}
+                          {peers.length === 0 ? (
+                            "Live editing"
+                          ) : (
+                            <>
+                              Editing with{" "}
+                              {peers.map((p, i) => (
+                                <span key={p.id} className="collab-peer">
+                                  <i
+                                    style={{ background: p.color }}
+                                    aria-hidden
+                                  />
+                                  {p.name}
+                                  {i < peers.length - 1 ? ", " : ""}
+                                </span>
+                              ))}
+                            </>
+                          )}
+                        </>
+                      )}
+                      {draft.id &&
+                        live === "connecting" &&
+                        " · Joining live editing…"}
+                      {draft.id && live === "offline" && (
+                        <span className="warn">
+                          {" · "}Live editing disconnected; your text stays here
+                        </span>
+                      )}
+                    </span>
+                  </span>
+                  <span>
+                    Ln {cursor.line}, Col {cursor.column}
+                    {" · "}
+                    {diagnostics.errors + diagnostics.warnings === 0 ? (
+                      "No problems"
+                    ) : (
+                      <button
+                        type="button"
+                        className="text-button status-problems"
+                        onClick={() =>
+                          diagnostics.first &&
+                          setJump({ line: diagnostics.first })
+                        }
+                      >
+                        {diagnostics.errors > 0 &&
+                          `${diagnostics.errors} ${diagnostics.errors === 1 ? "error" : "errors"}`}
+                        {diagnostics.errors > 0 &&
+                          diagnostics.warnings > 0 &&
+                          ", "}
+                        {diagnostics.warnings > 0 &&
+                          `${diagnostics.warnings} ${diagnostics.warnings === 1 ? "warning" : "warnings"}`}
+                      </button>
+                    )}
+                  </span>
+                </footer>
+              </div>
+              {tab === "inputs" && (
+                <div
+                  className="script-pane editor-scroll"
+                  role="tabpanel"
+                  id="editor-panel-inputs"
+                  aria-labelledby="editor-tab-inputs"
+                >
+                  <SchemaEditor
+                    schema={draft.schema}
+                    inferred={inferred}
+                    onChange={(schema) =>
+                      setDraft((d) => (d ? { ...d, schema } : d))
+                    }
+                  />
+                </div>
+              )}
+              {tab === "dependencies" && (
+                <div
+                  className="script-pane editor-scroll"
+                  role="tabpanel"
+                  id="editor-panel-dependencies"
+                  aria-labelledby="editor-tab-dependencies"
+                >
+                  <DependenciesTab
+                    actionId={draft.id}
+                    workspaceId={loaded?.workspaceId ?? workspace}
+                    runtime={draft.runtime}
+                    settings={draft.settings}
+                    script={draft.script}
+                    codebase={draft.codebase}
+                    ecosystems={runtime?.ecosystems ?? []}
+                    container={option?.kind === "container"}
+                    onCodebase={(codebase) =>
+                      setDraft((d) => (d ? { ...d, codebase } : d))
+                    }
+                  />
+                </div>
+              )}
+              {tab === "settings" && (
+                <form
+                  className="script-pane editor-scroll studio-settings"
+                  role="tabpanel"
+                  id="editor-panel-settings"
+                  aria-labelledby="editor-tab-settings"
+                  onSubmit={save}
+                >
+                  <h3>Script</h3>
+                  <div className="form-grid">
+                    <Field
+                      label="Name"
+                      hint="Other scripts import it by this name."
+                    >
+                      <input
+                        value={draft.name}
+                        maxLength={80}
+                        required
+                        onChange={(e) =>
+                          setDraft({ ...draft, name: e.target.value })
+                        }
+                      />
+                    </Field>
+                    {folders && (
+                      <Field label="Folder">
+                        <select
+                          value={folderId}
+                          disabled={busy}
+                          onChange={(e) => void moveTo(e.target.value)}
+                        >
+                          <option value="">No folder</option>
+                          {folders.map((f) => (
+                            <option key={f.id} value={f.id}>
+                              {f.name}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                    )}
                   </div>
+                  <Field label="Description">
+                    <input
+                      value={draft.description}
+                      maxLength={500}
+                      onChange={(e) =>
+                        setDraft({ ...draft, description: e.target.value })
+                      }
+                    />
+                  </Field>
+                  <h3>Where it runs</h3>
+                  {runtime && (
+                    <RuntimeFields
+                      runtime={draft.runtime}
+                      runtimes={runtime.runtimes}
+                      dialects={runtime.dialects}
+                      settings={draft.settings}
+                      servers={servers}
+                      secrets={secrets}
+                      onCopy={
+                        draft.id
+                          ? () => setCreating({ from: draft })
+                          : undefined
+                      }
+                      onRuntime={(id) =>
+                        setDraft((d) => {
+                          if (!d) return d;
+                          // Swap in the new template unless the script was edited.
+                          const untouched =
+                            d.script ===
+                            templateOf(runtime.runtimes, d.runtime);
+                          return {
+                            ...d,
+                            runtime: id,
+                            script: untouched
+                              ? templateOf(runtime.runtimes, id)
+                              : d.script,
+                          };
+                        })
+                      }
+                      onSettings={(settings) =>
+                        setDraft((d) => (d ? { ...d, settings } : d))
+                      }
+                    />
+                  )}
+                  <RuntimeHint runtime={draft.runtime} />
+                  <h3>Defaults</h3>
+                  <Field
+                    label="Default arguments (JSON)"
+                    hint="Merged under the values given at run time; input defaults apply after these."
+                  >
+                    <textarea
+                      className="actions-arguments"
+                      rows={4}
+                      value={draft.arguments}
+                      onChange={(e) =>
+                        setDraft({ ...draft, arguments: e.target.value })
+                      }
+                    />
+                  </Field>
+                  {draft.id && (
+                    <>
+                      <h3>Schedules</h3>
+                      <ItemSchedules
+                        workspace={workspace}
+                        target={"action:" + draft.id}
+                      />
+                    </>
+                  )}
+                  <p className="muted small">
+                    Settings are part of the draft: save it to keep them, and
+                    deploy to use them in runs.
+                  </p>
+                </form>
+              )}
+              {tab === "versions" && draft.id && (
+                <div
+                  className="script-pane editor-versions"
+                  role="tabpanel"
+                  id="editor-panel-versions"
+                  aria-labelledby="editor-tab-versions"
+                >
+                  <div className="versions-bar">
+                    <Field label="Compare the editor with">
+                      <select
+                        value={String(compareTo)}
+                        onChange={(e) =>
+                          setCompareTo(
+                            e.target.value === "deployed"
+                              ? "deployed"
+                              : Number(e.target.value),
+                          )
+                        }
+                      >
+                        <option value="deployed">
+                          The deployed version ({loaded?.version})
+                        </option>
+                        {versions.map((v) => (
+                          <option key={v.version} value={v.version}>
+                            Version {v.version}
+                            {v.message ? ` – ${v.message}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  </div>
+                  <div className="versions-diff">
+                    <Suspense
+                      fallback={
+                        <div className="code-editor-host loading">
+                          Loading comparison…
+                        </div>
+                      }
+                    >
+                      <DiffView
+                        original={
+                          compareTo === "deployed"
+                            ? (loaded?.script ?? "")
+                            : compareScript
+                        }
+                        modified={draft.script}
+                        language={language}
+                        label="Changes"
+                      />
+                    </Suspense>
+                  </div>
+                  {versions.length > 0 && (
+                    <ol
+                      className="version-history"
+                      aria-label="Version history"
+                    >
+                      {versions.map((v) => (
+                        <li key={v.version}>
+                          <strong>Version {v.version}</strong>{" "}
+                          {v.message || (
+                            <span className="muted">no message</span>
+                          )}
+                          <small className="muted">
+                            {" "}
+                            · {v.deployedBy},{" "}
+                            {new Date(v.deployedAt).toLocaleString()}
+                          </small>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
+              )}
+            </section>
+            <Splitter
+              label="Resize the test inputs"
+              area="split-inspector"
+              orientation="vertical"
+              value={panes.inspector}
+              min={260}
+              max={520}
+              grow={-1}
+              onChange={(inspector) => resize({ inspector })}
+            />
+            <aside
+              className="studio-region region-inputs studio-inspector"
+              aria-label="Test inputs"
+            >
+              <h2>Test inputs</h2>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void test();
+                }}
+              >
+                {normalized(draft.schema) ? (
+                  <SchemaForm
+                    schema={normalized(draft.schema)}
+                    value={values}
+                    onChange={setValues}
+                  />
+                ) : (
+                  <p className="muted">
+                    {inferred.supported
+                      ? "This script takes no inputs. Declare parameters on main to get a form here."
+                      : "This runtime has no main to read: add inputs under Inputs, or read WMI_ARGS."}
+                  </p>
                 )}
-              </section>
-            )}
-          </form>
+                {testError && (
+                  <p className="inspector-error" role="alert">
+                    {testError}
+                  </p>
+                )}
+                <button
+                  className="studio-test inspector-test"
+                  disabled={busy || running || !canRun}
+                >
+                  <FlaskConical size={16} />
+                  {running ? "Testing…" : "Test draft"}
+                  <kbd>Ctrl</kbd>
+                  <kbd>Enter</kbd>
+                </button>
+              </form>
+              <dl className="inspector-facts">
+                <dt>Runs on</dt>
+                <dd>{place}</dd>
+                <dt>Runs as</dt>
+                <dd>Your account, with a token for this run only</dd>
+                <dt>Tests</dt>
+                <dd>
+                  {draft.id
+                    ? `The editor's text, saved as the draft${loaded ? ` on version ${loaded.version}` : ""}`
+                    : "Saving creates version 1 first"}
+                </dd>
+              </dl>
+              <p className="inspector-note">
+                Tests run with real credentials and can change things, like any
+                run.
+              </p>
+            </aside>
+            <Splitter
+              label="Resize the results"
+              area="split-drawer"
+              orientation="horizontal"
+              value={panes.drawer}
+              min={140}
+              max={640}
+              grow={-1}
+              onChange={(drawer) => resize({ drawer })}
+            />
+            <div className="studio-region region-results">
+              <RunPanel
+                actionId={draft.id}
+                runs={runs}
+                workflowRuns={workflowRuns}
+                selected={selectedRun}
+                onSelect={setSelectedRun}
+                onOpenJob={setJob}
+                onOpenWorkflow={setOpenRun}
+                onChanged={() => {
+                  if (draft.id) void loadRuns(draft.id);
+                  void load();
+                }}
+              />
+            </div>
+          </>
         )}
       </div>
-      {dialog && draft && loaded && (
-        <Modal
-          title={
-            (dialog === "test" ? "Test " : "Run ") +
-            (loaded.draft?.name ?? draft.name)
-          }
-          onClose={() => setDialog(null)}
-        >
-          <form onSubmit={start}>
+      {creating && runtime && (
+        <NewScript
+          from={creating.from}
+          runtimes={runtime.runtimes}
+          dialects={runtime.dialects}
+          folders={folders}
+          folder={folderId}
+          servers={servers}
+          secrets={secrets}
+          onClose={() => setCreating(null)}
+          onCreate={(e, folder) => {
+            setCreating(null);
+            begin(e, folder);
+          }}
+        />
+      )}
+      {importing && runtime && (
+        <WindmillImport
+          workspace={workspace}
+          runtimes={runtime.runtimes}
+          servers={servers}
+          secrets={secrets}
+          onClose={() => setImporting(false)}
+          onImported={(first) => {
+            setImporting(false);
+            void load();
+            if (first) void open(first);
+          }}
+        />
+      )}
+      {runValues && draft && loaded && (
+        <Modal title={"Run " + loaded.name} onClose={() => setRunValues(null)}>
+          <form onSubmit={runDeployed}>
             <SchemaForm
-              schema={
-                dialog === "test" && loaded.draft
-                  ? loaded.draft.schema
-                  : loaded.schema
-              }
-              value={values}
-              onChange={setValues}
+              schema={loaded.schema}
+              value={runValues}
+              onChange={setRunValues}
             />
             <p className="muted small">
-              {dialog === "test"
-                ? "Runs the saved draft. Tests may change things like any run does."
-                : `Runs deployed version ${loaded.version}.`}{" "}
-              Actions run with your administrator permissions.{" "}
-              {draft.runtime === "deno"
-                ? "Commands run on Core."
-                : draft.runtime === "sql"
-                  ? "The SQL runs on Core against the connection's database."
-                  : "A container runs on the chosen server and is removed afterwards."}{" "}
-              Cancel from the run log at any time.
+              Runs deployed version {loaded.version} with your administrator
+              permissions; the draft is not used. Cancel from the results at any
+              time.
             </p>
             <div className="form-actions">
-              <button type="button" onClick={() => setDialog(null)}>
+              <button type="button" onClick={() => setRunValues(null)}>
                 Cancel
               </button>
               <button className="primary" disabled={busy}>
-                {dialog === "test" ? (
-                  <FlaskConical size={16} />
-                ) : (
-                  <Play size={16} />
-                )}
-                {dialog === "test" ? "Test" : "Run"}
+                <Play size={16} />
+                Run
               </button>
             </div>
           </form>
@@ -1108,8 +1537,8 @@ export default function Actions({
             }}
           >
             <p>
-              The draft becomes version {loaded.version + 1}. Runs, Procedures
-              and calls use it from now on.
+              The draft becomes version {loaded.version + 1}. Runs, schedules,
+              Procedures and calls use it from now on.
             </p>
             {loaded.draft && loaded.draft.baseVersion !== loaded.version && (
               <p className="notice">
@@ -1130,7 +1559,7 @@ export default function Actions({
                 type="button"
                 onClick={() => {
                   setDeploying(false);
-                  setTab("compare");
+                  setTab("versions");
                 }}
               >
                 <GitCompareArrows size={16} />
@@ -1144,32 +1573,171 @@ export default function Actions({
           </form>
         </Modal>
       )}
-      {result && (
-        <Modal
-          title={`Result of ${result.run.test ? "a draft test" : "version " + result.run.version}`}
-          onClose={() => setResult(null)}
-          wide
-        >
-          <ResultView result={result.value} />
-        </Modal>
-      )}
       {remove && draft && (
         <Modal
-          title={"Delete " + draft.name + "?"}
+          title={"Move " + draft.name + " to the trash?"}
           onClose={() => setRemove(false)}
         >
           <p>
-            The Action moves to its workspace's trash, where an administrator
+            The script moves to its workspace's trash, where an administrator
             can restore it. Its run history remains in Executions.
           </p>
           <div className="form-actions">
             <button onClick={() => setRemove(false)}>Cancel</button>
             <button className="danger" disabled={busy} onClick={confirmRemove}>
-              Delete Action
+              Move to trash
             </button>
           </div>
         </Modal>
       )}
-    </>
+    </div>
+  );
+}
+
+// RuntimeHint says how a script reaches the API and its inputs.
+function RuntimeHint({ runtime }: { runtime: string }) {
+  return (
+    <p className="muted small runtime-hint">
+      <TerminalSquare size={14} aria-hidden />
+      {runtime === "deno" ? (
+        <span>
+          Type <code>wmi.</code> for API operations;{" "}
+          <code>export function main(…)</code> takes inputs and its return value
+          is the result.
+        </span>
+      ) : (
+        <span>
+          WMI_API_URL, WMI_TOKEN and WMI_ARGS are set for the run; write a
+          result to WMI_RESULT.
+        </span>
+      )}
+    </p>
+  );
+}
+
+// NewScript asks for what a script needs before its first line: a name,
+// a folder and the language it runs in. Copying keeps the original.
+function NewScript({
+  from,
+  runtimes,
+  dialects,
+  folders,
+  folder,
+  servers,
+  secrets,
+  onClose,
+  onCreate,
+}: {
+  from?: Editing;
+  runtimes: RuntimeOption[];
+  dialects: string[];
+  folders: ExplorerFolder[] | null;
+  folder: string;
+  servers: Environment[];
+  secrets: string[];
+  onClose: () => void;
+  onCreate: (e: Editing, folder: string) => void;
+}) {
+  const [e, setE] = useState<Editing>(
+      from
+        ? {
+            ...from,
+            id: undefined,
+            version: 0,
+            name: (from.name + "_copy").slice(0, 80),
+          }
+        : { ...blank },
+    ),
+    [place, setPlace] = useState(folder);
+  const ported = !!from && e.runtime !== from.runtime;
+  return (
+    <Modal
+      title={from ? "Copy " + from.name : "New script"}
+      onClose={onClose}
+      wide
+    >
+      <form
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          onCreate(e, place);
+        }}
+      >
+        <div className="form-grid">
+          <Field label="Name" hint="Other scripts import it by this name.">
+            <input
+              value={e.name}
+              maxLength={80}
+              required
+              autoFocus
+              onChange={(ev) => setE({ ...e, name: ev.target.value })}
+            />
+          </Field>
+          {folders && (
+            <Field label="Folder">
+              <select
+                value={place}
+                onChange={(ev) => setPlace(ev.target.value)}
+              >
+                <option value="">No folder</option>
+                {folders.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+        </div>
+        <Field label="Description">
+          <input
+            value={e.description}
+            maxLength={500}
+            onChange={(ev) => setE({ ...e, description: ev.target.value })}
+          />
+        </Field>
+        <RuntimeFields
+          runtime={e.runtime}
+          runtimes={runtimes}
+          dialects={dialects}
+          settings={e.settings}
+          servers={servers}
+          secrets={secrets}
+          onRuntime={(id) =>
+            setE((d) => ({
+              ...d,
+              runtime: id,
+              // A copy in its own language keeps the code; another language
+              // starts from that language's template.
+              script:
+                from && id === from.runtime
+                  ? from.script
+                  : templateOf(runtimes, id),
+            }))
+          }
+          onSettings={(settings) => setE((d) => ({ ...d, settings }))}
+        />
+        <RuntimeHint runtime={e.runtime} />
+        {from && (
+          <p className="notice">
+            {ported
+              ? `The copy starts from the ${runtimes.find((r) => r.id === e.runtime)?.label ?? e.runtime} template, with the same inputs and default arguments. Code is not converted: port it from ${from.name}, which stays unchanged.`
+              : `The copy has the same code, inputs and settings. ${from.name} stays unchanged.`}
+          </p>
+        )}
+        <p className="muted small">
+          Nothing is saved until you save or test the script; saving makes
+          version 1.
+        </p>
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" disabled={!e.name.trim()}>
+            <Plus size={16} />
+            {from ? "Create copy" : "Create script"}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }

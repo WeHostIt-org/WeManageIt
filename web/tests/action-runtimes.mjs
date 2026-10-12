@@ -91,31 +91,35 @@ try {
     .click();
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name: "Actions", exact: true })
+    .getByRole("button", { name: "Scripts", exact: true })
     .click();
+  const list = page.getByRole("navigation", { name: "Scripts" });
+  const create = page.locator("dialog", { hasText: "New script" });
 
-  // Python in a container: the template, server, image and a binding.
-  await page.getByRole("button", { name: "New Action" }).click();
-  await page.getByTestId("action-editor").locator(".view-lines").waitFor();
-  await expect.poll(editorText).toContain("listEnvironments");
-  await page.getByLabel("Runtime").selectOption("python");
-  await expect.poll(editorText).toContain("urllib.request");
-  await expect(page.getByLabel("Database")).toHaveCount(0);
-  await expect(page.getByLabel("Image (optional)")).toHaveAttribute(
+  // Python in a container: the language is chosen when the script is
+  // created, with its fields and hint.
+  await page.getByRole("button", { name: "New script" }).first().click();
+  await create.getByLabel("Runtime").selectOption("python");
+  await expect(create.getByLabel("Database")).toHaveCount(0);
+  await expect(create.getByLabel("Image (optional)")).toHaveAttribute(
     "placeholder",
     "python:3.13-slim",
   );
   await expect(
-    page.getByText("WMI_API_URL, WMI_TOKEN and WMI_ARGS"),
+    create.getByText("WMI_API_URL, WMI_TOKEN and WMI_ARGS"),
   ).toBeVisible();
+  await create.getByLabel("Name", { exact: true }).fill("py-report");
+  await create.getByRole("button", { name: "Create script" }).click();
+  await page.getByTestId("action-editor").locator(".view-lines").waitFor();
+  await expect.poll(editorText).toContain("urllib.request");
   // Python is not checked as TypeScript.
   await page.waitForTimeout(1500);
   await expect(page.locator(".squiggly-error")).toHaveCount(0);
-  await page.getByLabel("Name", { exact: true }).fill("py-report");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: "Choose the Docker server" }),
   ).toBeVisible();
+  await page.getByRole("tab", { name: "Settings" }).click();
   await page.getByLabel("Server").selectOption({ label: "Local socket" });
   await page.getByRole("button", { name: "Add variable" }).click();
   await page.getByLabel("Variable name").fill("DEPLOY_KEY");
@@ -123,55 +127,57 @@ try {
     .getByLabel("Shared value for DEPLOY_KEY")
     .selectOption("DEPLOY_KEY");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Action saved.")).toBeVisible();
+  await expect(page.getByText("Script saved as version 1.")).toBeVisible();
   await page.reload();
-  await page
-    .getByRole("complementary", { name: "Actions" })
-    .getByRole("button", { name: /py-report/ })
-    .click();
-  await expect(page.getByLabel("Runtime")).toHaveValue("python");
+  await list.getByRole("button", { name: /py-report/ }).click();
+  await page.getByRole("tab", { name: "Settings" }).click();
+  // A saved script keeps its language; a copy can take another one.
+  await expect(page.locator(".runtime-locked output")).toHaveText("Python");
+  await expect(
+    page.getByRole("button", { name: "Create a copy in another language" }),
+  ).toBeVisible();
   await expect(page.getByLabel("Server")).not.toHaveValue("");
   await expect(page.getByLabel("Shared value for DEPLOY_KEY")).toHaveValue(
     "DEPLOY_KEY",
   );
-  await expect(
-    page.getByRole("complementary", { name: "Actions" }),
-  ).toContainText("Python");
+  await expect(list).toContainText("PY");
 
   // Runtime-specific fields.
-  await page.getByRole("button", { name: "New Action" }).click();
-  await page.getByLabel("Runtime").selectOption("ansible");
-  await expect(page.getByLabel("Inventory")).toBeVisible();
-  await expect.poll(editorText).toContain("hosts: all");
-  await page.getByLabel("Runtime").selectOption("container");
-  await expect(page.getByLabel("Command")).toBeVisible();
-  await expect(page.getByLabel("Image", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "New script" }).first().click();
+  await create.getByLabel("Runtime").selectOption("ansible");
+  await expect(create.getByLabel("Inventory")).toBeVisible();
+  await create.getByLabel("Runtime").selectOption("container");
+  await expect(create.getByLabel("Command")).toBeVisible();
+  await expect(create.getByLabel("Image", { exact: true })).toBeVisible();
 
   // SQL on Core against PostgreSQL.
-  await page.getByLabel("Runtime").selectOption("sql");
-  await expect.poll(editorText).toContain("SELECT 1 AS answer");
-  await expect(page.getByLabel("Server")).toHaveCount(0);
-  await page.getByLabel("Database").selectOption("postgresql");
+  await create.getByLabel("Runtime").selectOption("sql");
+  await expect(create.getByLabel("Server")).toHaveCount(0);
+  await create.getByLabel("Database").selectOption("postgresql");
   await expect(
-    page.getByText("A connection URL, such as postgres://"),
+    create.getByText("A connection URL, such as postgres://"),
   ).toBeVisible();
-  await page.getByLabel("Connection secret").selectOption("APP_DB");
-  await page.getByLabel("Name", { exact: true }).fill("db-check");
-  await page.getByRole("button", { name: "Save and run" }).click();
-  const runDialog = page.locator("dialog", { hasText: "Run db-check" });
-  await expect(runDialog).toContainText("The SQL runs on Core");
-  await runDialog.getByRole("button", { name: "Run", exact: true }).click();
-  const output = page.getByRole("dialog");
-  await expect(output).toContainText("answer", { timeout: 30000 });
-  await expect(output).toContainText("(1 row)");
-  await output.getByRole("button", { name: "Close dialog" }).click();
+  await create.getByLabel("Connection secret").selectOption("APP_DB");
+  await create.getByLabel("Name", { exact: true }).fill("db-check");
+  await create.getByRole("button", { name: "Create script" }).click();
+  await expect.poll(editorText).toContain("SELECT 1 AS answer");
+  // Testing a new script saves it first, then shows its output.
+  await page
+    .getByRole("button", { name: /Test draft/ })
+    .first()
+    .click();
+  const log = page
+    .getByRole("region", { name: "Test results" })
+    .getByLabel("Run log");
+  await expect(log).toContainText("answer", { timeout: 30000 });
+  await expect(log).toContainText("(1 row)");
 
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth + 1,
     ),
-    "Actions overflows on mobile",
+    "Scripts overflows on mobile",
   );
   assert.deepEqual(errors, []);
   console.log(

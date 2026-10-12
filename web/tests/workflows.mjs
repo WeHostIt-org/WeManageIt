@@ -65,10 +65,24 @@ async function post(path, data, method = "POST") {
 }
 async function openAction(name) {
   await page.evaluate(() => (location.hash = "Actions"));
+  // Narrow screens show one region at a time.
+  const scripts = page
+    .getByRole("tablist", { name: "Workspace regions" })
+    .getByRole("tab", { name: "Scripts" });
+  if (await scripts.isVisible()) await scripts.click();
   await page
+    .getByRole("navigation", { name: "Scripts" })
     .getByRole("button", { name: new RegExp(name) })
-    .first()
     .click();
+}
+// Workflow runs are listed in the results drawer's history.
+async function workflowRuns() {
+  const results = page.getByRole("region", { name: "Test results" });
+  const views = page.getByRole("tablist", { name: "Workspace regions" });
+  if (await views.isVisible())
+    await views.getByRole("tab", { name: "Results" }).click();
+  await results.getByRole("tab", { name: /History/ }).click();
+  return results.getByRole("region", { name: "Workflow runs" });
 }
 async function run(name) {
   await page.getByRole("button", { name: "Run deployed" }).click();
@@ -156,7 +170,7 @@ try {
   await expect(progress).toContainText(/succeeded/i, { timeout: 30000 });
   await progress.getByRole("button", { name: "Close dialog" }).click();
   await runView().getByRole("button", { name: "Close dialog" }).click();
-  const table = page.getByRole("region", { name: "Workflow runs" });
+  const table = await workflowRuns();
   await expect(table.locator(".badge")).toHaveText(["succeeded"]);
   await table.getByRole("button", { name: "Open run" }).click();
   await expect(runView().getByLabel("Workflow state")).toContainText(
@@ -179,15 +193,16 @@ try {
     { timeout: 30000 },
   );
   await runView().getByRole("button", { name: "Close dialog" }).click();
-  await expect(
-    page.getByRole("region", { name: "Workflow runs" }).locator(".badge"),
-  ).toHaveText(["cancelled"]);
+  await expect((await workflowRuns()).locator(".badge")).toHaveText([
+    "cancelled",
+  ]);
 
   // Phone layout.
   await page.setViewportSize({ width: 390, height: 844 });
   await openAction("pipeline");
-  await page
-    .getByRole("region", { name: "Workflow runs" })
+  await (
+    await workflowRuns()
+  )
     .getByRole("button", { name: "Open run" })
     .click();
   await expect(graph()).toBeVisible();

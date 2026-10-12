@@ -165,6 +165,8 @@ try {
     .getByRole("button", { name: /^report/ })
     .first()
     .click();
+  // Schedules are under the script's Settings.
+  await page.getByRole("tab", { name: "Settings" }).click();
   const own = page.getByRole("region", { name: "Schedules" });
   await expect(own.locator("li").first()).toContainText("primary");
   await expect(own.locator("li").first()).toContainText("weekly report");

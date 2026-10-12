@@ -58,6 +58,7 @@ export function RuntimeFields({
   secrets,
   onRuntime,
   onSettings,
+  onCopy,
 }: {
   runtime: string;
   runtimes: RuntimeOption[];
@@ -67,6 +68,8 @@ export function RuntimeFields({
   secrets: string[];
   onRuntime: (id: string) => void;
   onSettings: (s: RuntimeSettings) => void;
+  // onCopy locks the runtime of a saved script, offering a copy instead.
+  onCopy?: () => void;
 }) {
   const rt = runtimes.find((r) => r.id === runtime);
   const set = (patch: Partial<RuntimeSettings>) =>
@@ -84,37 +87,51 @@ export function RuntimeFields({
   return (
     <div className="runtime-fields">
       <div className="form-grid">
-        <Field label="Runtime">
-          <select value={runtime} onChange={(e) => onRuntime(e.target.value)}>
-            <optgroup label="On Core">
-              {runtimes
-                .filter((r) => r.kind !== "container" && r.kind !== "ssh")
-                .map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.label}
-                  </option>
-                ))}
-            </optgroup>
-            <optgroup label="On another host">
-              {runtimes
-                .filter((r) => r.kind === "ssh")
-                .map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.label}
-                  </option>
-                ))}
-            </optgroup>
-            <optgroup label="In a container on a server">
-              {runtimes
-                .filter((r) => r.kind === "container")
-                .map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.label}
-                  </option>
-                ))}
-            </optgroup>
-          </select>
-        </Field>
+        {onCopy ? (
+          <Field
+            label="Runtime"
+            hint="A saved script keeps its language; a copy starts in another one and leaves this script unchanged."
+          >
+            <span className="runtime-locked">
+              <output>{rt?.label ?? runtime}</output>
+              <button type="button" onClick={onCopy}>
+                Create a copy in another language
+              </button>
+            </span>
+          </Field>
+        ) : (
+          <Field label="Runtime">
+            <select value={runtime} onChange={(e) => onRuntime(e.target.value)}>
+              <optgroup label="On Core">
+                {runtimes
+                  .filter((r) => r.kind !== "container" && r.kind !== "ssh")
+                  .map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.label}
+                    </option>
+                  ))}
+              </optgroup>
+              <optgroup label="On another host">
+                {runtimes
+                  .filter((r) => r.kind === "ssh")
+                  .map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.label}
+                    </option>
+                  ))}
+              </optgroup>
+              <optgroup label="In a container on a server">
+                {runtimes
+                  .filter((r) => r.kind === "container")
+                  .map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.label}
+                    </option>
+                  ))}
+              </optgroup>
+            </select>
+          </Field>
+        )}
         {rt?.kind === "container" && (
           <Field
             label="Server"
