@@ -5,6 +5,7 @@ export const workspaceAreas = [
   "Backup & recovery",
   "Security & access",
   "Integrations",
+  "Websites",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
 export const pageAreas = {
@@ -60,6 +61,13 @@ export const pageAreas = {
   "Shared configuration": "Integrations",
   Pangolin: "Integrations",
   Import: "Integrations",
+  Sites: "Websites",
+  Content: "Websites",
+  Assets: "Websites",
+  Code: "Websites",
+  "Onboarding report": "Websites",
+  Changes: "Websites",
+  Releases: "Websites",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
 export function pageFromLocation(): Page {

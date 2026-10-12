@@ -56,6 +56,7 @@ import (
 	"wemanageit/internal/modules/versions"
 	"wemanageit/internal/modules/vulnerabilities"
 	"wemanageit/internal/modules/webhooks"
+	"wemanageit/internal/modules/websites"
 	"wemanageit/internal/modules/workers"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
@@ -76,6 +77,8 @@ type App struct {
 	Builds     *builds.Module
 	Backups    *backups.Module
 	Alerts     *alerts.Module
+	// Websites edits and publishes connected websites.
+	Websites   *websites.Module
 	Imports    *imports.Module
 	Moves      *moves.Module
 	Policies   *backuppolicies.Module
@@ -292,6 +295,16 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	checkoutModule.Agent = agentModule.Checkout
 	checkoutModule.Register(private)
+	websiteModule, err := websites.New(migrationCtx, db, gitModule)
+	if err != nil {
+		return nil, err
+	}
+	websiteModule.Vault = vault
+	websiteModule.Deployer = websites.Deployer{RemoteDigest: registryModule.RemoteDigest, Redeploy: containerModule.RedeployImage, WaitRunning: containerModule.WaitRunning, Remove: containerModule.RemoveNow}
+	websiteModule.Register(private)
+	if err = websiteModule.Start(context.Background()); err != nil {
+		return nil, err
+	}
 	buildModule, err := builds.New(migrationCtx, db, vault, queue, gitModule, env)
 	if err != nil {
 		return nil, err
@@ -686,6 +699,18 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	resourceModule.Containers = containerModule.List
 	resourceModule.Services = stackModule.Services
+	resourceModule.Sites = func(ctx context.Context, u platform.User, q string, limit int) ([]resources.Result, error) {
+		sites, err := websiteModule.Search(ctx, u, q, limit)
+		out := make([]resources.Result, 0, len(sites))
+		for _, s := range sites {
+			where := s.Repository
+			if len(s.Domains) > 0 {
+				where = strings.Join(s.Domains, ", ")
+			}
+			out = append(out, resources.Result{Kind: "website", ID: s.ID, Name: s.Name, Context: where})
+		}
+		return out, err
+	}
 	resourceModule.Asleep = agentModule.Asleep
 	resourceModule.Backups = func(ctx context.Context) (int, int, int, error) {
 		s, err := policyModule.Status(ctx)
@@ -845,7 +870,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Pangolin: pangolinModule, Kubernetes: kubernetesModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Pangolin: pangolinModule, Kubernetes: kubernetesModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

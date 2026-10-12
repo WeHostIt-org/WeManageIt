@@ -423,6 +423,29 @@ export type WebhookInput = { action: string; enabled?: boolean; name: string; pl
 export type WebhookSecret = { path: string; secret: string; version: number; };
 export type WebhookToken = { createdAt: string; createdBy: string; expiresAt: string | null; id: string; lastUsed: string | null; name: string; scopes: string[] | null; token: string; workspaceId: string; };
 export type WebhookTokenInput = { expiresAt?: string | null; name: string; scopes: string[] | null; workspaceId?: string; };
+export type WebsiteAISettings = { apiKey?: string; baseUrl?: string; clearKey?: boolean; enabled?: boolean; hasKey?: boolean; model?: string; };
+export type WebsiteAssets = { assets: ({ draft: boolean; path: string; references: ({ file: string; pointer: string; })[] | null; size: number; url: string; })[] | null; commit: string; };
+export type WebsiteCodeInput = { content: string; };
+export type WebsiteCodeSource = { content: boolean; draft: string | null; exists: boolean; live: string; path: string; };
+export type WebsiteCodeTree = { commit: string; files: ({ draft: boolean; path: string; size: number; })[] | null; };
+export type WebsiteContent = { branch: string; commit: string; files: ({ error: string; label: string; path: string; schema: Record<string, unknown>; source: string; value: unknown; })[] | null; schema: boolean; };
+export type WebsiteDraft = { approvedBy: string; assets: ({ new: boolean; path: string; sha256: string; size: number; })[] | null; baseCommit: string; changes: ({ after: unknown; before: unknown; changed: boolean; op: string; path: string; pointer: string; })[] | null; code: ({ new: boolean; path: string; sha256: string; size: number; })[] | null; files: ({ path: string; source: string; value: unknown; })[] | null; headCommit: string; operations: ({ base: unknown; op: string; path: string; pointer: string; value: unknown; })[] | null; requestedBy: string; reviewNote: string; reviewState: string; updatedAt: string | null; updatedBy: string; version: number; };
+export type WebsiteDraftInput = { baseCommit: string; operations: WebsiteOperation[]; version: number; };
+export type WebsiteExtraction = { appliedAt: string | null; appliedBy: string; commit: string; createdAt: string; createdBy: string; error: string; files: ({ content: string; new: boolean; path: string; reason: string; })[] | null; id: string; model: string; omitted: string[] | null; rejected: ({ path: string; reason: string; })[] | null; sent: string[] | null; state: string; summary: string; };
+export type WebsiteExtractionStarted = { extraction: string; };
+export type WebsiteImage = string;
+export type WebsiteImageFile = string;
+export type WebsiteMember = { role: string; userId: string; username?: string; };
+export type WebsiteMembersInput = { members: WebsiteMember[]; };
+export type WebsiteOperation = { base?: unknown; op: string; path: string; pointer: string; value?: unknown; };
+export type WebsitePublishInput = { message: string; version: number; };
+export type WebsitePublished = { release: string; };
+export type WebsiteRebaseInput = { version: number; };
+export type WebsiteRelease = { approvedBy: string; author: string; changes: ({ after: unknown; before: unknown; changed: boolean; op: string; path: string; pointer: string; })[] | null; commit: string; createdAt: string; deployedAt: string | null; digest: string; error: string; id: string; image: string; log: string; message: string; state: string; updatedAt: string; };
+export type WebsiteReport = { baseImages: string[] | null; build: string; ci: string; commit: string; commitTags: boolean; contentFiles: number; deployment: string; dockerfile: boolean; findings: ({ detail: string; file: string; path: string; pointer: string; severity: string; title: string; })[] | null; framework: string; generatedAt: string; images: number; packageManager: string; schema: boolean; };
+export type WebsiteReviewInput = { action: string; note?: string; version: number; };
+export type WebsiteSite = { assetDirs: string[] | null; branch: string; container: string; contentDir: string; domains: string[] | null; environment: string; environmentId: string; id: string; image: string; name: string; repository: string; repositoryId: string; role: string; updatedAt: string; version: number; };
+export type WebsiteSiteInput = { assetDirs?: string[]; branch?: string; container?: string; contentDir?: string; domains?: string[]; environmentId?: string; image?: string; name: string; repositoryId: string; version?: number; };
 export type WorkerEvent = { at: string; id: number; kind: string; message: string; };
 export type WorkerGroup = { autoscale?: { actionId?: string; cooldownSeconds?: number; enabled?: boolean; max?: number; min?: number; }; concurrency?: number; createdAt?: string; dedicated?: string; description?: string; hasToken?: boolean; initScript?: string; name?: string; pending?: number; periodicMinutes?: number; periodicScript?: string; running?: number; tags?: string[] | null; version?: number; workers?: ({ alive?: boolean; arch?: string; hostname?: string; id?: string; lastSeen?: string; name?: string; os?: string; running?: number; runtimes?: string[] | null; startedAt?: string; version?: string; })[] | null; };
 export type WorkerToken = { token: string; };
@@ -1643,6 +1666,186 @@ export interface Operations {
    * `DELETE /api/checkouts/{id}` · requires administrator.
    */
   deleteCheckout(id: string): Promise<OK>;
+  /**
+   * List websites.
+   * Administrators see every site; others see the sites they are members of. role is the caller's: admin, publisher or editor.
+   * `GET /api/websites/sites` · requires any role.
+   */
+  listWebsites(query?: Query): Promise<WebsiteSite[]>;
+  /**
+   * Connect a website.
+   * repositoryId is a saved Git repository; branch defaults to the repository's. contentDir holds the site's content files (default src/content); assetDirs its images (default public). environmentId, container (a container or Compose service) and image (the repository CI pushes, tagged by commit, without a tag) describe where the site runs. Connecting changes nothing in the repository or the running site.
+   * `POST /api/websites/sites` · requires administrator.
+   */
+  connectWebsite(body: WebsiteSiteInput): Promise<IDVersion>;
+  /**
+   * Read a website.
+   * Members and administrators; others receive 404.
+   * `GET /api/websites/sites/{id}` · requires any role.
+   */
+  readWebsite(id: string, query?: Query): Promise<WebsiteSite>;
+  /**
+   * Update a website.
+   * Current version required; 409 when the site changed.
+   * `PUT /api/websites/sites/{id}` · requires administrator.
+   */
+  updateWebsite(id: string, body: WebsiteSiteInput): Promise<IDVersion>;
+  /**
+   * Disconnect a website.
+   * Removes the site and its members from WeManageIt. The repository and the running container are left as they are.
+   * `DELETE /api/websites/sites/{id}` · requires administrator.
+   */
+  disconnectWebsite(id: string): Promise<OK>;
+  /**
+   * List website members.
+   * Members and administrators. Editors edit content and assets and request review; publishers also approve and publish. Administrators hold every permission on every site.
+   * `GET /api/websites/sites/{id}/members` · requires any role.
+   */
+  listWebsiteMembers(id: string, query?: Query): Promise<WebsiteMember[]>;
+  /**
+   * Read website content.
+   * Members and administrators. Reads every JSON file in the site's content directory at the head of its branch, with the commit read and an editor schema inferred from each file (text, longtext, number, boolean, url, image, enum, object, list or json) in document order. wmi.content.json in the content directory can set labels, types, enum options, help, record titles and read-only fields by pointer pattern, where * matches any list item. id and slug fields are read-only unless the schema sets readOnly false. source is the exact text. Files that are not valid JSON carry error. 502 when the repository cannot be read.
+   * `GET /api/websites/sites/{id}/content` · requires any role.
+   */
+  readWebsiteContent(id: string, query?: Query): Promise<WebsiteContent>;
+  /**
+   * Read the website draft.
+   * Members and administrators. The site's one shared draft: its base commit, the branch head now, the operations in order, the changed files with the draft applied (source is their exact text) and each change with the value it replaces. version 0 means there is no draft. 502 when the repository cannot be read.
+   * `GET /api/websites/sites/{id}/draft` · requires any role.
+   */
+  readWebsiteDraft(id: string, query?: Query): Promise<WebsiteDraft>;
+  /**
+   * Save the website draft.
+   * Editors, publishers and administrators. Replaces the operations; version is the draft's current version (0 to start one) and baseCommit the commit they apply to. Each operation is set (replace a value or add an object member), insert (add a list item at an index or - to append) or remove, on a content file by JSON pointer, with an optional base: the value the editor saw (filled from the base commit when missing). Only the changed values' bytes are rewritten. At most 1000 operations. 400 for operations that do not apply; 409 when someone else saved first. Saving withdraws a review request or approval.
+   * `PUT /api/websites/sites/{id}/draft` · requires any role.
+   */
+  saveWebsiteDraft(id: string, body: WebsiteDraftInput): Promise<WebsiteDraft>;
+  /**
+   * Discard the website draft.
+   * Editors, publishers and administrators. Nothing was published, so nothing else changes.
+   * `DELETE /api/websites/sites/{id}/draft` · requires any role.
+   */
+  discardWebsiteDraft(id: string): Promise<OK>;
+  /**
+   * Move the draft to the branch head.
+   * Reapplies the draft's operations to the current head of the site's branch. 409 when a changed value was also changed upstream, naming the change to discard or redo, or when someone else saved the draft first.
+   * `POST /api/websites/sites/{id}/draft/rebase` · requires any role.
+   */
+  moveDraftToBranchHead(id: string, body: WebsiteRebaseInput): Promise<WebsiteDraft>;
+  /**
+   * Review the website draft.
+   * action request (members, with an optional note), approve or reject (publishers and administrators; reject needs a note saying what to change) or withdraw. version is the draft version reviewed; 409 when the draft changed since, when nobody asked for a review, or when it is already waiting, approved or being published. Editing the draft afterwards withdraws a request or approval.
+   * `POST /api/websites/sites/{id}/draft/review` · requires any role.
+   */
+  reviewWebsiteDraft(id: string, body: WebsiteReviewInput): Promise<WebsiteDraft>;
+  /**
+   * Publish the website draft.
+   * Publishers and administrators. Starts publishing in the background: the draft at version is applied to the current head of the site's branch and the changed content files are committed as one commit with message, authored by the caller; follow it on the release. A draft nobody approved is published as approved by the caller. The commit is refused, never forced, when an edited value changed upstream; the release then records the failure and the draft can be edited again. The draft cannot be edited while publishing; it is removed once committed. Returns the release ID. A publish interrupted by a restart fails with a note to check the branch history.
+   * `POST /api/websites/sites/{id}/publish` · requires any role.
+   */
+  publishWebsiteDraft(id: string, body: WebsitePublishInput): Promise<Job>;
+  /**
+   * List website releases.
+   * Members and administrators. The 100 latest releases, newest first: state, commit, message, author, approver, the changes published, any error and the log of what publishing and deploying did. States: publishing, committed (no deployment target), waiting (for CI's image tagged with the commit: its 8- or 7-character short SHA or the full SHA), deploying, live (image and digest running, since deployedAt), replaced (by a later live release) and failed.
+   * `GET /api/websites/sites/{id}/releases` · requires any role.
+   */
+  listWebsiteReleases(id: string, query?: Query): Promise<WebsiteRelease[]>;
+  /**
+   * Deploy a website release.
+   * Publishers and administrators. Deploys a committed release again: to retry a failed deployment or to go back to an earlier release. Waits up to 45 minutes for the image tagged with the release's commit, replaces the site's container with its configuration and that image (the previous one is kept until the new one runs), waits up to 90 seconds for it to run and pass its health check, and otherwise goes back to the image that ran before. 409 without a server, container and image, or while another release of the site is publishing or deploying.
+   * `POST /api/websites/sites/{id}/releases/{release}/deploy` · requires any role.
+   */
+  deployWebsiteRelease(id: string, release: string): Promise<Job>;
+  /**
+   * List website images.
+   * Members and administrators. Images (PNG, JPEG, GIF, WebP, AVIF, ICO, SVG) in the site's asset directories at the head of its branch, with their size, the URL the site serves them at (the asset directory is not part of it: public/images/a.png is /images/a.png), whether the draft replaces or adds them, and the content values that name them.
+   * `GET /api/websites/sites/{id}/assets` · requires any role.
+   */
+  listWebsiteImages(id: string, query?: Query): Promise<WebsiteAssets>;
+  /**
+   * Read a website image.
+   * Members and administrators. path is the image's repository path; draft=1 serves the draft's replacement when there is one. Images are served inert (a sandboxing Content-Security-Policy and nosniff), so an SVG opened directly runs nothing.
+   * `GET /api/websites/sites/{id}/assets/file` · requires any role.
+   */
+  readWebsiteImage(id: string, query?: Query): Promise<WebsiteImageFile>;
+  /**
+   * Add or replace a website image.
+   * Editors, publishers and administrators. The body is the image, up to 8 MiB, at path in one of the site's asset directories; its bytes must match its extension. The image joins the draft (starting one at the branch head when needed) and is committed when the draft is published, refused when the file changed on the branch since. At most 50 images per draft. Withdraws a review request or approval.
+   * `PUT /api/websites/sites/{id}/assets/file` · requires any role.
+   */
+  addOrReplaceWebsiteImage(id: string, body: WebsiteImage): Promise<WebsiteDraft>;
+  /**
+   * Keep a website image as it is.
+   * Editors, publishers and administrators. Removes path's replacement from the draft. 404 when the draft does not change it.
+   * `DELETE /api/websites/sites/{id}/assets/file` · requires any role.
+   */
+  keepWebsiteImageAsItIs(id: string): Promise<WebsiteDraft>;
+  /**
+   * Read the website onboarding report.
+   * Members and administrators. Describes the head of the site's branch: framework, build command and package manager, Dockerfile base images, CI and whether it tags images with the commit, content files, schema, images and the deployment target, with findings (warn or info) such as images not tagged by commit, missing content files, placeholder text, overrides in use, duplicate record IDs and images that do not exist; content findings carry file and pointer. Stored per commit; refresh=1 rebuilds it.
+   * `GET /api/websites/sites/{id}/report` · requires any role.
+   */
+  readWebsiteOnboardingReport(id: string, query?: Query): Promise<WebsiteReport>;
+  /**
+   * List website repository files.
+   * Administrators. Every file of the site's repository at the head of its branch (at most 5000) except the images in its asset directories, which are managed as assets, with its size and whether the draft changes it.
+   * `GET /api/websites/sites/{id}/code` · requires administrator.
+   */
+  listWebsiteRepositoryFiles(id: string, query?: Query): Promise<WebsiteCodeTree>;
+  /**
+   * Read a website repository file.
+   * Administrators. path is a repository file; live is its text at the branch head and draft the draft's text when the draft changes it. content marks files in the content directory. 415 for binary files.
+   * `GET /api/websites/sites/{id}/code/file` · requires administrator.
+   */
+  readWebsiteRepositoryFile(id: string, query?: Query): Promise<WebsiteCodeSource>;
+  /**
+   * Change a website repository file.
+   * Administrators. content is the file's new text, up to 1 MiB; a new path adds a file. The change joins the draft and is committed when it is published, refused when the file changed on the branch since. Saving the original text removes the change. A content file changed in Content's forms cannot also be changed here (409), and images are replaced in Assets. Withdraws a review request or approval.
+   * `PUT /api/websites/sites/{id}/code/file` · requires administrator.
+   */
+  changeWebsiteRepositoryFile(id: string, body: WebsiteCodeInput): Promise<WebsiteDraft>;
+  /**
+   * Discard a website file change.
+   * Administrators. Removes path's change from the draft. 404 when the draft does not change it.
+   * `DELETE /api/websites/sites/{id}/code/file` · requires administrator.
+   */
+  discardWebsiteFileChange(id: string): Promise<WebsiteDraft>;
+  /**
+   * List content extraction proposals.
+   * Administrators. The 20 latest proposals, newest first. state is running, ready, failed or applied. files are the proposed files with their complete new text, the reason for each and whether it is new; sent lists the files Claude read, omitted those left out to stay within the request's size, and rejected the proposed files that were not kept and why.
+   * `GET /api/websites/sites/{id}/extractions` · requires administrator.
+   */
+  listContentExtractionProposals(id: string, query?: Query): Promise<WebsiteExtraction[]>;
+  /**
+   * Propose content files with AI.
+   * Administrators. Starts a proposal in the background: the site's source files at the head of its branch (pages and components first, at most 120 files and 700 KiB; images, dependencies and build output are never sent) go to the Claude API with instructions to move hardcoded text, prices, links and image references into JSON files in the content directory without changing what the site shows, keeping discrepancies as fields ending in Override. Only files that were sent can change and new files are only created in the content directory; package.json never changes. Nothing changes until the proposal is added to the draft. 400 when extraction is off or has no API key; 409 while a proposal for the site is being written. A proposal interrupted by a restart fails.
+   * `POST /api/websites/sites/{id}/extractions` · requires administrator.
+   */
+  proposeContentFilesWithAI(id: string): Promise<Job>;
+  /**
+   * Add a proposal to the website draft.
+   * Administrators. Adds a ready proposal's files to the draft as code changes, to be reviewed and published like any other change. The draft must start from the commit the proposal read (409 otherwise: publish or discard the draft, or propose again), and content files the draft changes in Content's forms cannot be replaced (409). A proposal is added once.
+   * `POST /api/websites/sites/{id}/extractions/{extraction}/apply` · requires administrator.
+   */
+  addProposalToWebsiteDraft(id: string, extraction: string): Promise<WebsiteDraft>;
+  /**
+   * Read Websites settings.
+   * Content extraction through the Claude API: whether it is on, the model, the API address and whether an API key is set. The key is never returned.
+   * `GET /api/websites/settings` · requires administrator.
+   */
+  readWebsitesSettings(query?: Query): Promise<WebsiteAISettings>;
+  /**
+   * Update Websites settings.
+   * enabled, model (default claude-opus-5-5) and baseUrl (default https://api.anthropic.com, http or https). apiKey sets the key, which is stored encrypted and never returned; clearKey removes it; hasKey is ignored.
+   * `PUT /api/websites/settings` · requires administrator.
+   */
+  updateWebsitesSettings(body: WebsiteAISettings): Promise<WebsiteAISettings>;
+  /**
+   * Replace website members.
+   * members is the full list of userId and role (editor or publisher); username is ignored.
+   * `PUT /api/websites/sites/{id}/members` · requires administrator.
+   */
+  replaceWebsiteMembers(id: string, body: WebsiteMembersInput): Promise<OK>;
   /**
    * Queue a checkout operation.
    * pull fetches the repository's branch or pinned commit in Core, sends it to the server and runs the on-clone script the first time or the on-pull script after. run runs command (or the saved command) in the checkout. remove deletes the checkout from the server. Scripts run as the agent's user.
@@ -3569,7 +3772,7 @@ export interface Operations {
   updateResourceDetails(kind: string, id: string, body: ResourceDetails): Promise<ResourceDetails>;
   /**
    * Search the workspace.
-   * q of 2–100 characters. Matches resources by name, context, description, tags and links, Compose services by name or image (administrators), and containers by name or image across Docker environments (4 second deadline; slow engines are listed in unreachable). Up to 20 matches per group.
+   * q of 2–100 characters. Matches resources by name, context, description, tags and links, Compose services by name or image (administrators), websites the caller can open by name, domain or repository (kind website), and containers by name or image across Docker environments (4 second deadline; slow engines are listed in unreachable). Up to 20 matches per group.
    * `GET /api/search` · requires any role.
    */
   searchWorkspace(query?: Query): Promise<SearchResults>;
@@ -3597,7 +3800,9 @@ export interface Operations {
 export const routes: Record<keyof Operations, [string, string, string[], boolean]> = {
   acceptWorkspaceInvitation: ["POST","/api/invitations/{invitation}/accept",["invitation"],false],
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
+  addOrReplaceWebsiteImage: ["PUT","/api/websites/sites/{id}/assets/file",["id"],true],
   addPangolinConnection: ["POST","/api/pangolin/connections",[],true],
+  addProposalToWebsiteDraft: ["POST","/api/websites/sites/{id}/extractions/{extraction}/apply",["id","extraction"],false],
   addProxmoxBackupServer: ["POST","/api/pbs",[],true],
   addProxmoxCluster: ["POST","/api/proxmox",[],true],
   addRemoteInstance: ["POST","/api/remote-instances",[],true],
@@ -3625,6 +3830,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   cancelWorkflowRun: ["POST","/api/workflow-runs/{id}/cancel",["id"],false],
   changeMemberSRole: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
   changeVolumeProtectionPlan: ["PUT","/api/kubernetes-protection/{plan}",["plan"],true],
+  changeWebsiteRepositoryFile: ["PUT","/api/websites/sites/{id}/code/file",["id"],true],
   checkBackupGate: ["POST","/api/backup-gate/check",[],true],
   checkBackupRepositorySIntegrity: ["POST","/api/backup-repositories/{id}/verify",["id"],true],
   checkFlowDefinition: ["POST","/api/flows/check",[],true],
@@ -3637,6 +3843,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   compareForkWithItsParent: ["GET","/api/workspaces/{id}/fork",["id"],false],
   compareItemVersion: ["GET","/api/item-versions/{id}/diff",["id"],false],
   connectOrDisconnectContainer: ["POST","/api/environments/{id}/networks/{network}/{action}",["id","network","action"],true],
+  connectWebsite: ["POST","/api/websites/sites",[],true],
   copySnapshotsIntoRepositoryNow: ["POST","/api/backup-repositories/{id}/copy",["id"],true],
   createAction: ["POST","/api/actions",[],true],
   createAlerter: ["POST","/api/alerters",[],true],
@@ -3703,8 +3910,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteWorkspace: ["DELETE","/api/workspaces/{id}",["id"],true],
   deployApp: ["POST","/api/apps/{id}/deploy",["id"],true],
   deployDraft: ["POST","/api/actions/{id}/deploy",["id"],true],
+  deployWebsiteRelease: ["POST","/api/websites/sites/{id}/releases/{release}/deploy",["id","release"],false],
   deployWorkspaceFromGitNow: ["POST","/api/workspaces/{id}/git/pull",["id"],false],
   discardDraft: ["DELETE","/api/actions/{id}/draft",["id"],false],
+  discardWebsiteDraft: ["DELETE","/api/websites/sites/{id}/draft",["id"],false],
+  discardWebsiteFileChange: ["DELETE","/api/websites/sites/{id}/code/file",["id"],false],
+  disconnectWebsite: ["DELETE","/api/websites/sites/{id}",["id"],false],
   discoverComposeProjects: ["GET","/api/environments/{id}/compose-projects",["id"],false],
   discoverPangolinConnectionSCapabilities: ["POST","/api/pangolin/connections/{id}/capabilities",["id"],false],
   discoverProxmoxBackupServer: ["POST","/api/pbs/{id}/discover",["id"],false],
@@ -3740,6 +3951,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   inviteAccountToWorkspace: ["POST","/api/workspaces/{id}/invitations",["id"],true],
   issueBackupDownloadTicket: ["POST","/api/backup-snapshots/{id}/download",["id"],true],
   issueWorkerGroupToken: ["POST","/api/worker-groups/{name}/token",["name"],false],
+  keepWebsiteImageAsItIs: ["DELETE","/api/websites/sites/{id}/assets/file",["id"],false],
   linkPangolinSiteToServer: ["PUT","/api/pangolin/connections/{id}/sites/{site}/link",["id","site"],true],
   linkPangolinTargetToWorkload: ["PUT","/api/pangolin/connections/{id}/targets/{target}/link",["id","target"],true],
   listAIDrafts: ["GET","/api/vulnerabilities/drafts",[],false],
@@ -3758,6 +3970,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listCITests: ["GET","/api/ci-tests",[],false],
   listCheckouts: ["GET","/api/checkouts",[],false],
   listContainerRegistries: ["GET","/api/registries",[],false],
+  listContentExtractionProposals: ["GET","/api/websites/sites/{id}/extractions",["id"],false],
   listDatabaseBackups: ["GET","/api/backups",[],false],
   listDependencyCaches: ["GET","/api/action-dependencies/caches",[],false],
   listDependencySets: ["GET","/api/action-dependency-sets",[],false],
@@ -3828,6 +4041,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
   listVolumeProtectionPlans: ["GET","/api/environments/{id}/kubernetes/protection",["id"],false],
   listWebhookTokens: ["GET","/api/webhook-tokens",[],false],
+  listWebsiteImages: ["GET","/api/websites/sites/{id}/assets",["id"],false],
+  listWebsiteMembers: ["GET","/api/websites/sites/{id}/members",["id"],false],
+  listWebsiteReleases: ["GET","/api/websites/sites/{id}/releases",["id"],false],
+  listWebsiteRepositoryFiles: ["GET","/api/websites/sites/{id}/code",["id"],false],
+  listWebsites: ["GET","/api/websites/sites",[],false],
   listWorkerGroups: ["GET","/api/worker-groups",[],false],
   listWorkflowRuns: ["GET","/api/actions/{id}/workflow-runs",["id"],false],
   listWorkspaceItems: ["GET","/api/workspaces/{id}/items",["id"],false],
@@ -3841,6 +4059,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   markNotificationRead: ["POST","/api/notifications/{id}/read",["id"],false],
   measureBackupRepository: ["POST","/api/backup-repositories/{id}/measure",["id"],true],
   modelContextProtocol: ["POST","/api/mcp",[],true],
+  moveDraftToBranchHead: ["POST","/api/websites/sites/{id}/draft/rebase",["id"],true],
   moveItemToAnotherWorkspace: ["POST","/api/workspaces/{id}/items/{kind}/{item}/move",["id","kind","item"],true],
   moveWorkload: ["POST","/api/moves",[],true],
   openTerminal: ["POST","/api/terminals",[],true],
@@ -3858,7 +4077,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewPromotion: ["POST","/api/promotions/preview",[],true],
   previewScheduleOccurrences: ["POST","/api/schedules/preview",[],true],
   previewTelemetryReport: ["GET","/api/telemetry/preview",[],false],
+  proposeContentFilesWithAI: ["POST","/api/websites/sites/{id}/extractions",["id"],false],
   pruneRunHistoryNow: ["POST","/api/jobs/prune",[],false],
+  publishWebsiteDraft: ["POST","/api/websites/sites/{id}/publish",["id"],true],
   publishWorkloadThroughPangolin: ["POST","/api/pangolin/connections/{id}/publish",["id"],true],
   putItemInFolder: ["PUT","/api/workspaces/{id}/items/{kind}/{item}/folder",["id","kind","item"],true],
   queueCheckoutOperation: ["POST","/api/checkouts/{id}/{action}",["id","action"],true],
@@ -3955,6 +4176,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readVersions: ["GET","/api/versions",[],false],
   readVulnerabilityPolicy: ["GET","/api/vulnerabilities/policy",[],false],
   readWebhookDeliveries: ["GET","/api/webhooks/{id}/deliveries",["id"],false],
+  readWebsite: ["GET","/api/websites/sites/{id}",["id"],false],
+  readWebsiteContent: ["GET","/api/websites/sites/{id}/content",["id"],false],
+  readWebsiteDraft: ["GET","/api/websites/sites/{id}/draft",["id"],false],
+  readWebsiteImage: ["GET","/api/websites/sites/{id}/assets/file",["id"],false],
+  readWebsiteOnboardingReport: ["GET","/api/websites/sites/{id}/report",["id"],false],
+  readWebsiteRepositoryFile: ["GET","/api/websites/sites/{id}/code/file",["id"],false],
+  readWebsitesSettings: ["GET","/api/websites/settings",[],false],
   readWhatNeedsAttention: ["GET","/api/attention",[],false],
   readWhereStackSDefinitionComesFrom: ["GET","/api/stacks/{id}/source",["id"],false],
   readWorkerGroupSEvents: ["GET","/api/worker-groups/{name}/events",["name"],false],
@@ -3987,6 +4215,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeVolumeProtectionPlan: ["DELETE","/api/kubernetes-protection/{plan}",["plan"],false],
   removeWorkspaceMember: ["DELETE","/api/workspaces/{id}/members/{user}",["id","user"],false],
   replaceStaticRouteSFiles: ["PUT","/api/http-routes/{id}/files",["id"],true],
+  replaceWebsiteMembers: ["PUT","/api/websites/sites/{id}/members",["id"],true],
   requestException: ["POST","/api/vulnerabilities/exceptions",[],true],
   requestPromotion: ["POST","/api/promotions",[],true],
   resetPersonSSecondFactors: ["POST","/api/users/{id}/mfa/reset",["id"],true],
@@ -4002,6 +4231,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   reviewPackageUpdatePlan: ["POST","/api/environments/{id}/host/update-plans",["id"],true],
   reviewPromotion: ["POST","/api/promotions/{id}/review",["id"],true],
   reviewRemediationPlan: ["PUT","/api/vulnerabilities/plans/{id}/review",["id"],true],
+  reviewWebsiteDraft: ["POST","/api/websites/sites/{id}/draft/review",["id"],true],
   revokeException: ["DELETE","/api/vulnerabilities/exceptions/{id}",["id"],false],
   revokeOnboardingKey: ["DELETE","/api/agent-keys/{id}",["id"],false],
   revokeRepositoryKey: ["POST","/api/backup-repositories/{id}/keys/{key}/remove",["id","key"],true],
@@ -4049,6 +4279,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveTerminalSettings: ["PUT","/api/terminals/settings",[],true],
   saveVulnerabilityPolicy: ["PUT","/api/vulnerabilities/policy",[],true],
   saveVulnerabilitySettings: ["PUT","/api/vulnerabilities/settings",[],true],
+  saveWebsiteDraft: ["PUT","/api/websites/sites/{id}/draft",["id"],true],
   saveWorkspaceSDeliverySettings: ["PUT","/api/workspaces/{id}/delivery",["id"],true],
   saveWorkspaceSettings: ["PUT","/api/settings",[],true],
   saveYourNotificationSettings: ["PUT","/api/notifications/settings",[],true],
@@ -4118,6 +4349,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateResourceSync: ["PUT","/api/gitops/syncs/{id}",["id"],true],
   updateSchedule: ["PUT","/api/schedules/{id}",["id"],true],
   updateServerNameAndTags: ["PUT","/api/agents/{id}",["id"],true],
+  updateWebsite: ["PUT","/api/websites/sites/{id}",["id"],true],
+  updateWebsitesSettings: ["PUT","/api/websites/settings",[],true],
   updateWithFreshImagesNow: ["POST","/api/image-updates/apply",[],true],
   updateWorkerGroup: ["PUT","/api/worker-groups/{name}",["name"],true],
   updateWorkspace: ["PUT","/api/workspaces/{id}",["id"],true],

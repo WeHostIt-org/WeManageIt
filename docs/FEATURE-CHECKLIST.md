@@ -8,18 +8,18 @@ Implementation details and completed scope are documented in [README](../README.
 
 Implemented on 2026-10-12. See [Graphite evolution implementation](design/graphite-evolution/IMPLEMENTATION.md), [Server backup policies](BACKUP-POLICIES.md), [Proxmox Backup Server](PBS.md), [Actions](ACTIONS.md), [Delivery](DELIVERY.md) and [Authentication](AUTHENTICATION.md). These items deliver the approved Graphite evolution design and the backend contracts behind it. Live acceptance of the PBS connector is tracked by PBS-LIVE; that of identity providers by IAM-LIVE.
 
-- [x] WMI-1169 — Attention queue across alerts, approvals, actionable vulnerabilities, failed executions and expiring certificates (`GET /api/attention`), naming unreadable sources, with the operations overview built on it.
-- [x] WMI-1170 — Linkable server, stack and container workspaces that keep the list underneath, with stack source and ownership (`/api/stacks/{id}/source`) and container runtime summaries.
-- [x] WMI-1171 — Kubernetes cluster, namespace, workload, pod and container hierarchy with read-only endpoints, pod logs and controller ownership.
-- [x] WMI-1172 — Recovery points per destination copy, with freshness, integrity check and restore test kept distinct, and the full-page policy editor with review.
-- [x] WMI-1173 — Snapshot holds with reason and expiry, retention that dry-runs on the agent and skips rather than guesses, and a retention preview.
-- [x] WMI-1174 — Repository replication with `restic copy` as a maintenance action and a Procedure step.
-- [x] WMI-1175 — Read-only Proxmox Backup Server connector with a pinned fingerprint: datastores, usage, garbage collection, namespaces, snapshots, and verify, prune and sync jobs.
-- [x] WMI-1176 — Contextual vulnerability links: server, stack and container pages open the canonical findings filtered by image.
-- [x] WMI-1177 — Action editor with a test-inputs panel and a run panel; a fixed language per saved Action with copies in another language; and a supported-language matrix with test evidence (`/api/actions/languages`).
-- [x] WMI-1178 — Promotion review that separates request, approval and application, reports partial applies and the lack of automatic rollback, and gates Flows with steps mocked in tests.
-- [x] WMI-1179 — Instance role mappings from exact provider group identifiers (OIDC claim, directory attribute), with explicit administrator grants, role-source ownership, last-administrator protection, simulation and on-demand apply. A subset of WMI-1148–1151.
-- [x] WMI-1180 — Identity & access user detail explaining a role's source, identities and groups, workspaces, credentials and denied operations; manual role changes; and session listing and revocation. A subset of WMI-1152, WMI-1153 and WMI-1159.
+- [x] WMI-1190 — Attention queue across alerts, approvals, actionable vulnerabilities, failed executions and expiring certificates (`GET /api/attention`), naming unreadable sources, with the operations overview built on it.
+- [x] WMI-1191 — Linkable server, stack and container workspaces that keep the list underneath, with stack source and ownership (`/api/stacks/{id}/source`) and container runtime summaries.
+- [x] WMI-1192 — Kubernetes cluster, namespace, workload, pod and container hierarchy with read-only endpoints, pod logs and controller ownership.
+- [x] WMI-1193 — Recovery points per destination copy, with freshness, integrity check and restore test kept distinct, and the full-page policy editor with review.
+- [x] WMI-1194 — Snapshot holds with reason and expiry, retention that dry-runs on the agent and skips rather than guesses, and a retention preview.
+- [x] WMI-1195 — Repository replication with `restic copy` as a maintenance action and a Procedure step.
+- [x] WMI-1196 — Read-only Proxmox Backup Server connector with a pinned fingerprint: datastores, usage, garbage collection, namespaces, snapshots, and verify, prune and sync jobs.
+- [x] WMI-1197 — Contextual vulnerability links: server, stack and container pages open the canonical findings filtered by image.
+- [x] WMI-1198 — Action editor with a test-inputs panel and a run panel; a fixed language per saved Action with copies in another language; and a supported-language matrix with test evidence (`/api/actions/languages`).
+- [x] WMI-1199 — Promotion review that separates request, approval and application, reports partial applies and the lack of automatic rollback, and gates Flows with steps mocked in tests.
+- [x] WMI-1200 — Instance role mappings from exact provider group identifiers (OIDC claim, directory attribute), with explicit administrator grants, role-source ownership, last-administrator protection, simulation and on-demand apply. A subset of WMI-1148–1151.
+- [x] WMI-1201 — Identity & access user detail explaining a role's source, identities and groups, workspaces, credentials and denied operations; manual role changes; and session listing and revocation. A subset of WMI-1152, WMI-1153 and WMI-1159.
 
 ## Pangolin integration — implementation complete
 
@@ -568,6 +568,28 @@ Implemented on 2026-10-09. See [CONTAINERS.md](CONTAINERS.md). Live acceptance i
 - [x] WMI-0032 — Additional `docker run` options, translated into the Engine API: resources, process, health, security, devices, DNS and logging. Options with their own field point to it, and unknown options are refused rather than dropped.
 - [x] WMI-0034 — Deploy directly from a saved image build, redeploying its newest image.
 - [x] WMI-0348 — Configure runtime/resource limits (Portainer), through the same options.
+
+## Websites workspace — implemented features
+
+Implemented on 2026-10-12. A Websites area edits websites a team already runs: Git keeps the source, a WeManageIt-managed container runs the image CI builds from it, and every published change is one reviewed commit and one redeployed image. Sites keep their own framework and styling. Tested against a Git fixture served by `git http-backend`, a stand-in registry and Docker engine, and a stand-in for the Claude Messages API. Preview builds and live onboarding of WeHostIt remain under Websites workspace — remaining features.
+
+- [x] WMI-1169 — Websites is the seventh workspace area, with Content, Assets, Code (administrators), Changes, Releases, Onboarding report and Sites pages and a site picker; hash links name the page. Global search finds the sites a person can open by name, domain or repository.
+- [x] WMI-1170 — Register a site from a saved Git repository with its branch, content and asset directories, server, container and image repository; versioned edits; disconnecting leaves the repository and container untouched, and a repository in use cannot be removed.
+- [x] WMI-1171 — Per-site Editor and Publisher roles; administrators manage members, connections and code. Non-members get 404 on every site route, members below the needed role 403.
+- [x] WMI-1172 — Onboarding report for the branch head: framework, build command, package manager, Dockerfile base images, CI and whether it tags images with the commit, content files, images and deployment target, stored per commit and rebuilt on request.
+- [x] WMI-1173 — Content extraction proposals through the Claude API (administrator settings with a write-only, encrypted key; Claude Opus 5.5 by default). The proposal is read-only advice limited to files that were sent and new files in the content directory; administrators add it to the draft, where it is reviewed and published like any change. Proposals are not rendered: the rendering-equivalence check depends on WMI-1183.
+- [x] WMI-1174 — Consistency findings for placeholder text, overrides in use, empty text, duplicate record IDs and images that do not exist, each opening the field in Content.
+- [x] WMI-1175 — Typed fields inferred from JSON content files, with `wmi.content.json` hints for labels, types, enums, help, record titles and read-only fields; invalid files are reported, not dropped.
+- [x] WMI-1176 — Validated forms for content: record lists with add, remove and reorder, enums and image pickers. Derived values are kept as explicit overrides and reported, not computed.
+- [x] WMI-1177 — Formatting-preserving JSON patches by pointer that rewrite only the changed bytes and refuse edits whose base value changed.
+- [x] WMI-1178 — One shared draft per site with field operations, base values and commit, autosave, per-item discard, version checks and rebase when no edited value changed upstream.
+- [x] WMI-1179 — Assets: browse images with the content that references them, add or replace with type and size checks, served inert, committed with the draft.
+- [x] WMI-1180 — Administrator Code mode with the shared Monaco editor and per-file diffs in the same draft; a file is changed either in forms or as code.
+- [x] WMI-1184 — Field-level review grouped by file: request, approve or reject with a note; any edit withdraws a request or approval.
+- [x] WMI-1185 — Publish applies the draft to the branch head as one commit by the editor and refuses, never forces, when an edited value changed upstream. It runs in the Websites module and is followed on the release, because executions belong to administrators while publishers are site members.
+- [x] WMI-1186 — Releases wait for CI's image tagged with the commit, replace the site's container with that image, wait for it to run and pass its health check, and record commit, image, digest, approver and outcome. Standalone containers only; Compose services are not redeployed yet.
+- [x] WMI-1187 — Release history with deploy again and go back to an earlier release.
+- [x] WMI-1188 — Failures (no image, failed redeploy or health check, interrupted publish or deploy) are reported on the release, the draft is kept, and the previous image is restored.
 
 ## Shared configuration variables and secrets — implementation complete
 
@@ -1543,6 +1565,23 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/self_
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_hub); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/private_hub); [Edition comparison](https://www.windmill.dev/pricing).
 
+## Websites workspace — remaining features
+
+Planned on 2026-10-12 from the [Websites design concept](design/websites/README.md) and [PRODUCT.md](../PRODUCT.md). A new Websites area lets a team edit a website they already run: Git holds the source, a WeManageIt-managed container runs the built image, and every published change is one reviewed commit and one redeployed image. Sites keep their own framework, components and styling; nothing is converted to a builder format, and WeManageIt never renders a site with its own templates. The first target is WeHostIt's public site (a Vite + React SPA built by GitLab CI). WMI-extension requirements; no upstream product parity is implied. Reuse the existing Git repositories and credentials, commits, image builds, registries, containers and Compose deployments, Jobs & Executions, approvals, workspaces and alerts rather than duplicating them.
+
+- [ ] WMI-1186 — Redeploy Compose services, not only standalone containers, and check the site over HTTP as well as the container's health.
+
+### Preview
+
+- [ ] WMI-1181 — Show Live and Draft side by side: Live is a preview of the deployed commit and Draft a preview of the draft, both built from the site's own source. Scroll them together, outline changed regions with old → new values, zoom, and switch between them on phones.
+- [ ] WMI-1182 — Build previews with the existing image builds on an agent and run them as short-lived preview containers with a time-to-live, no production secrets and an isolated preview origin without management cookies; show build progress and failures truthfully.
+- [ ] WMI-1183 — Map preview regions to content fields through `data-wmi-field` attributes emitted by the site, and compare rendered routes between two builds so content extraction and other refactors can prove they changed nothing visible.
+
+### Validation
+
+- [ ] WMI-1189 — Add browser tests for the Websites UI flows (API, permissions, publishing, releases and extraction are covered by `TestWebsites` and unit tests).
+- [ ] WEBSITES-LIVE — Onboard WeHostIt's public site end to end: extraction review, content and price edits, review, publish, CI image, redeploy by commit tag, release history and a failed-build path, without changing anything outside the reviewed changes.
+
 ## CVE discovery, prioritization and mitigation — remaining features
 
 Arkeep's [roadmap](https://github.com/arkeep-io/arkeep/blob/e00713feb7b636f2110282196937b8c835d09670/README.md#roadmap) proposes CVE correlation and AI advice; it does not establish a shipped vulnerability scanner or remediation system. WMI-1109 and WMI-1124 carry that roadmap intent. The other items below are **WMI-extension** requirements for the complete solution requested here. A newer image digest, a successful redeploy, or this repository's CI SAST report is not proof that a managed workload's CVEs are fixed.
@@ -1562,11 +1601,11 @@ Canonical dependencies remain teams/RBAC WMI-0232–0247, role scopes WMI-0927�
 - [ ] WMI-1145 — Expand existing multi-IdP administration with multiple tenants/realms of the same provider type, friendly names/icons/order, optional default selection and email-domain sign-in routing. Treat routing only as a convenience, not identity evidence; retain explicit issuer/provider namespaces and account linking without email-based merging.
 - [ ] WMI-1146 — Add per-provider invitation, registration/JIT provisioning, approval, allowed-tenant/organization and selected-team SSO-enforcement policies, with restricted initial access. Require proof through the configured provider; preserve separately controlled emergency access and prevent alternate linked login methods from bypassing policy.
 - [ ] WMI-1147 — Provide a test-before-enable provider flow, redacted claim diagnostics, health/last-success/sync status, known credential-expiry warnings and safe secret/certificate rotation. Support reviewed provider migration with explicit identity remapping, impact preview and rollback; never silently reinterpret existing subject identifiers.
-- [ ] WMI-1148 — Map trusted provider groups/claims and directory groups to existing WeManageIt teams, scoped roles and permissions using fixed assignments, a visual rule builder and optional bounded declarative expressions. Support claim-path/type validation, stable group IDs, provider-specific nested-group/overage handling and explicit deny/no-access defaults; no arbitrary executable mapping code. (Instance roles from exact group identifiers are delivered by WMI-1179; teams, scoped roles and the visual rule builder remain.)
+- [ ] WMI-1148 — Map trusted provider groups/claims and directory groups to existing WeManageIt teams, scoped roles and permissions using fixed assignments, a visual rule builder and optional bounded declarative expressions. Support claim-path/type validation, stable group IDs, provider-specific nested-group/overage handling and explicit deny/no-access defaults; no arbitrary executable mapping code. (Instance roles from exact group identifiers are delivered by WMI-1200; teams, scoped roles and the visual rule builder remain.)
 - [ ] WMI-1149 — Define deterministic mapping precedence, combination/conflict rules, source-specific grant ownership and administrator-configured privilege ceilings. Require separate approval for identity-administration grants and prevent self-escalation through mapping edits, delegated administration or linking a weaker provider; never copy an external role named Admin into global administration implicitly.
-- [ ] WMI-1150 — Preview and simulate mappings against redacted real or synthetic claims, show matched rules and effective grants, validate missing targets and show the affected-user diff before apply. Version mapping policy with audit and rollback; a malformed or incomplete group result must not be mistaken for an authoritative empty membership set. (Simulation with synthetic groups and the affected-user diff are delivered by WMI-1179; redacted real-claim capture remains.)
+- [ ] WMI-1150 — Preview and simulate mappings against redacted real or synthetic claims, show matched rules and effective grants, validate missing targets and show the affected-user diff before apply. Version mapping policy with audit and rollback; a malformed or incomplete group result must not be mistaken for an authoritative empty membership set. (Simulation with synthetic groups and the affected-user diff are delivered by WMI-1200; redacted real-claim capture remains.)
 - [ ] WMI-1151 — Reevaluate provider-managed grants at login and supported synchronization/revocation events with bounded entitlement freshness. Remove only grants owned by the authoritative source, preserve explicitly authorized manual grants, distinguish stale/unavailable evidence from verified removal and prevent stale privilege from surviving indefinitely; apply session/credential invalidation through WMI-1155/WMI-1159.
-- [ ] WMI-1152 — Add effective-access inspectors answering what a user can do and who can access a resource, with provider/team/rule/manual-grant provenance, scope, expiry and explicit restrictions. Reuse WMI-0235–0247 permissions and enforce the same decisions on HTTP, WebSocket, CLI and execution dispatch, not just hidden UI controls. (Per-user explanations are delivered by WMI-1180; who-can-access-a-resource remains.)
+- [ ] WMI-1152 — Add effective-access inspectors answering what a user can do and who can access a resource, with provider/team/rule/manual-grant provenance, scope, expiry and explicit restrictions. Reuse WMI-0235–0247 permissions and enforce the same decisions on HTTP, WebSocket, CLI and execution dispatch, not just hidden UI controls. (Per-user explanations are delivered by WMI-1201; who-can-access-a-resource remains.)
 
 ### User lifecycle and delegated administration
 
@@ -1579,7 +1618,7 @@ Canonical dependencies remain teams/RBAC WMI-0232–0247, role scopes WMI-0927�
 - [ ] WMI-1156 — Extend WebAuthn from second factors to passwordless primary sign-in with discoverable credentials, user verification, multiple named authenticators, enrollment/removal policies and tested recovery; preserve RP-ID/origin binding and existing recent-authentication protections.
 - [ ] WMI-1157 — Enforce MFA/authentication-strength policies by team, role and sensitive action, including phishing-resistant methods for selected privileges. Interpret validated IdP acr/amr/auth_time only through an explicit per-provider trust policy; missing/untrusted assurance requires a local step-up or denial, never an assumption that SSO satisfied MFA.
 - [ ] WMI-1158 — Add in-app step-up authentication for authentication-policy edits, privileged grants, MFA/recovery changes, destructive restores and other configured sensitive operations. Bind a short-lived proof to the intended operation and reject stale/replayed proofs; replace the current full sign-out/sign-in requirement where safe.
-- [ ] WMI-1159 — Add user/admin session and device views, individual/all-session revocation, configurable idle/absolute lifetimes and session rotation after authentication or privilege changes. Integrate supported IdP logout/revocation signals with replay validation and bounded reauthentication when signals are unavailable; apply revoked grants to long-lived streams and cached authorization decisions. (Session listing and revocation are delivered by WMI-1180; device views, configurable lifetimes and rotation remain.)
+- [ ] WMI-1159 — Add user/admin session and device views, individual/all-session revocation, configurable idle/absolute lifetimes and session rotation after authentication or privilege changes. Integrate supported IdP logout/revocation signals with replay validation and bounded reauthentication when signals are unavailable; apply revoked grants to long-lived streams and cached authorization decisions. (Session listing and revocation are delivered by WMI-1201; device views, configurable lifetimes and rotation remain.)
 - [ ] WMI-1160 — Extend existing notifications and audit with new-factor/recovery/linking/privilege-change alerts, suspicious sign-in events and actionable identity-security summaries for excessive privilege, dormant accounts, missing MFA, stale sync and unused credentials. Record before/after policy and approval evidence with redaction and retention; do not create another notification pipeline.
 - [ ] WMI-1161 — Add scoped, time-limited privileged-access requests with justification, independent approval, step-up, automatic expiry and usage evidence; support two-person approval for configured critical operations, disallow self-approval and define expiry behavior for existing terminals, streams and queued/running work.
 - [ ] WMI-1162 — Define audited emergency local-account policy and provider-outage recovery with alerts on emergency use, tested credentials/factors and safeguards against removing the last recoverable administrator. Test recovery independently of Pangolin and the IdP; outages must never automatically disable authentication requirements. Reuse WMI-1100/WMI-1128 for password and MFA recovery controls.

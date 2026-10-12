@@ -6,6 +6,7 @@ import {
   DatabaseBackup,
   ShieldCheck,
   Plug,
+  Globe,
   ChevronDown,
   Check,
 } from "lucide-react";
@@ -17,6 +18,7 @@ const icons = [
   DatabaseBackup,
   ShieldCheck,
   Plug,
+  Globe,
 ];
 const descriptions = [
   "Health, resources and activity",
@@ -25,6 +27,7 @@ const descriptions = [
   "Database backups and recovery",
   "Account security and identity providers",
   "Repositories, registries and APIs",
+  "Content, previews and publishing",
 ];
 export default function WorkspaceSwitcher({
   area,
@@ -120,7 +123,9 @@ export default function WorkspaceSwitcher({
                   <small>
                     {allowed
                       ? descriptions[i]
-                      : "Administrator access required"}
+                      : name === "Websites"
+                        ? "An administrator adds you to a site"
+                        : "Administrator access required"}
                   </small>
                 </span>
                 {name === area && <Check size={18} />}

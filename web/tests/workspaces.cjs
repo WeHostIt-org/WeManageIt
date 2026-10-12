@@ -124,7 +124,7 @@ const server = http.createServer((q, r) => {
       page
         .getByRole("navigation", { name: "Workspace areas" })
         .getByRole("button"),
-    ).toHaveCount(6);
+    ).toHaveCount(7);
     await page.screenshot({ path: ".cache/workspaces-desktop.png" });
     await page.keyboard.press("Escape");
     await expect(switcher).toBeFocused();
@@ -230,7 +230,7 @@ const server = http.createServer((q, r) => {
     ).toBeDisabled();
     if (errors.length) throw Error(errors.join("\n"));
     console.log(
-      "PASS six areas, contextual navigation, remembered pages, deep links, back/reload, keyboard dismissal, mobile drawer, viewer restrictions",
+      "PASS seven areas, contextual navigation, remembered pages, deep links, back/reload, keyboard dismissal, mobile drawer, viewer restrictions",
     );
   } finally {
     await browser.close();
