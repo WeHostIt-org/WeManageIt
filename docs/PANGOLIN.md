@@ -140,6 +140,30 @@ Every change needs **another administrator's approval**. The author cannot appro
 
 Pangolin's evidence feeds [vulnerability priorities](VULNERABILITIES.md#prioritization) for the exact images behind each route. Containers public with no authentication (raw TCP and UDP always) count most, public behind authentication next, private access least. Stale evidence still counts. A server whose Pangolin evidence is stale, failed or ambiguous is marked unknown for workloads without a known route. Missing evidence never makes a workload look isolated. Disabled or blocked resources and disabled targets do not count. Priorities follow each import and link change.
 
+## Running WeManageIt behind Pangolin
+
+Pangolin can publish WeManageIt itself as an HTTP resource. Pangolin decides who reaches it; WeManageIt still signs people in and checks its own roles.
+
+- **Address**: set **Settings → Authentication → public origin** to the Pangolin address, such as `https://manage.example.com`. OIDC callbacks (`/auth/callback/<provider>`), approval links and the address Actions call are built from it, never from `Host` or `X-Forwarded-Host`.
+- **Sign-in**: Pangolin sign-in in front of WeManageIt is an extra gate, not a WeManageIt login. A shared OIDC provider (where your Pangolin edition supports one) can sign people in to both, but each keeps its own authorization. WeManageIt **never** reads identity or roles from proxy headers (`Remote-User`, `Remote-Email`, `Remote-Role`, `X-Forwarded-User`, `X-Auth-Request-User`): a request carrying them is anonymous unless it has a WeManageIt session or API key, and a viewer stays a viewer. Mapping roles between the two is tracked separately (WMI-1163–1167).
+- **WebSockets**: terminals, job and execution streams and the API socket (`/api/ws`) work through Pangolin's proxy with the browser's WeManageIt session.
+- **API and CLI**: API clients keep using `Authorization: Bearer <WeManageIt API key>`. To pass a Pangolin resource that requires sign-in, create a resource **access token** in Pangolin (or through `POST /public-resource/{id}/access-token`) and give `wmi` it as `WMI_PANGOLIN_TOKEN=<id>.<token>`. It is sent as Pangolin's `P-Access-Token-Id` and `P-Access-Token` headers on every request, including terminal WebSockets. Pangolin's header authentication uses HTTP Basic `Authorization`, which would replace the API key, so use access tokens for API clients instead.
+- **Agents** connect to Core outbound with their own certificates and enrollment, as before; give them a route that does not require Pangolin sign-in (a separate resource, or a direct address).
+
 ## Verification
 
-`internal/server` `TestPangolinConnections`, `TestPangolinAdapter` and `TestPangolinInventory` and `TestPangolinWorkloadAccess` (containers listed through a real enrolled agent), and `TestPangolinVulnerabilityExposure` (scanned findings re-prioritized from imports), `TestPangolinPublish` and `TestPangolinSites`, `TestPangolinChanges` (run directly and from a Procedure), with `internal/modules/gitops` `TestPangolinBlueprints`, run against `internal/modules/pangolin/pangolintest`, a stand-in for the Integration API built from Pangolin 1.24.0's published OpenAPI document and route handlers. It serves the same paths and `{data, success, error, message, status}` answers, organization and root keys, and per-key permissions. The browser suite `web/tests/pangolin.mjs` drives the page against the stand-in (`go build ./internal/modules/pangolin/pangolintest/standin`, named by `WMI_PANGOLIN_STANDIN`). Real Pangolin installations are covered by PANGOLIN-LIVE.
+Tests run against `internal/modules/pangolin/pangolintest`, a stand-in for the Integration API built from Pangolin 1.24.0's published OpenAPI document and route handlers. It serves the same paths and `{data, success, error, message, status}` answers, organization and root keys, per-key permissions, older `/resource`-only releases, unlicensed features, blueprints and target health checks.
+
+| Test | Covers |
+| --- | --- |
+| `TestPangolinConnections` | Connections, keys, CAs, read-only tests, redaction |
+| `TestPangolinAdapter` | Route families, capabilities, editions, retries, operation undo |
+| `TestPangolinInventory`, `TestPangolinWorkloadAccess` | Imports, mapping and workload access, with containers listed through a real enrolled agent |
+| `TestPangolinVulnerabilityExposure` | Ingress in priorities for scanned findings |
+| `TestPangolinPublish` | Plans, conflicts, idempotent applies, partial failures, unpublishing |
+| `TestPangolinSites`, `TestReplaceNow` | Site provisioning, adoption, rotation and updates; connector replacement through a real agent |
+| `TestPangolinBlueprints` (`internal/modules/gitops`) | Blueprints in resource syncs, drift, ownership |
+| `TestPangolinChanges` | Target switches and access changes, approvals, windows, rollback, Procedures |
+| `TestBehindPangolin` | Core behind a Pangolin-like proxy that injects identity headers; WebSockets, CLI tokens, OIDC callbacks |
+
+The browser suite `web/tests/pangolin.mjs` drives the pages against the stand-in (`go build ./internal/modules/pangolin/pangolintest/standin`, named by `WMI_PANGOLIN_STANDIN`). Real Pangolin installations are covered by PANGOLIN-LIVE.
