@@ -782,6 +782,33 @@ class Operations:
         """
         return self.call("POST", self._path("/api/pangolin/connections/{id}/test", {"id": id}), None, None)
 
+    def discover_pangolin_connection_s_capabilities(self, id: str) -> Any:
+        """Discover a Pangolin connection's capabilities.
+
+        Read-only probes: routes is public-resource or resource (older releases); edition is Cloud, Enterprise, Community or Unknown with the basis; each capability is available, denied (the key lacks the permission), unsupported (no such route in this release), edition (not licensed) or unchecked (changes, checked when used). Reads are retried up to three times on 429, 502, 503 and 504. 502 when the address serves neither resource route family.
+
+        ``POST /api/pangolin/connections/{id}/capabilities`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/pangolin/connections/{id}/capabilities", {"id": id}), None, None)
+
+    def list_pangolin_connection_s_operations(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Pangolin connection's operations.
+
+        The 50 latest multi-step changes with each recorded step. state is running, done, failed, interrupted (Core stopped mid-way) or undone.
+
+        ``GET /api/pangolin/connections/{id}/operations`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/pangolin/connections/{id}/operations", {"id": id}), query, None)
+
+    def undo_pangolin_operation(self, id: str) -> Any:
+        """Undo a Pangolin operation.
+
+        Removes what a failed or interrupted operation created, newest first; objects already gone count as removed. 409 for other states or when a removal fails.
+
+        ``POST /api/pangolin/operations/{id}/undo`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/pangolin/operations/{id}/undo", {"id": id}), None, None)
+
     def list_proxmox_clusters(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox clusters.
 

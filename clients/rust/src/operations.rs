@@ -821,6 +821,33 @@ impl Client {
         self.call("POST", &crate::path("/api/pangolin/connections/{id}/test", &[("id", id)]), &[], None).await
     }
 
+    /// Discover a Pangolin connection's capabilities.
+    ///
+    /// Read-only probes: routes is public-resource or resource (older releases); edition is Cloud, Enterprise, Community or Unknown with the basis; each capability is available, denied (the key lacks the permission), unsupported (no such route in this release), edition (not licensed) or unchecked (changes, checked when used). Reads are retried up to three times on 429, 502, 503 and 504. 502 when the address serves neither resource route family.
+    ///
+    /// `POST /api/pangolin/connections/{id}/capabilities` · requires administrator.
+    pub async fn discover_pangolin_connection_s_capabilities(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/connections/{id}/capabilities", &[("id", id)]), &[], None).await
+    }
+
+    /// List a Pangolin connection's operations.
+    ///
+    /// The 50 latest multi-step changes with each recorded step. state is running, done, failed, interrupted (Core stopped mid-way) or undone.
+    ///
+    /// `GET /api/pangolin/connections/{id}/operations` · requires administrator.
+    pub async fn list_pangolin_connection_s_operations(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pangolin/connections/{id}/operations", &[("id", id)]), query, None).await
+    }
+
+    /// Undo a Pangolin operation.
+    ///
+    /// Removes what a failed or interrupted operation created, newest first; objects already gone count as removed. 409 for other states or when a removal fails.
+    ///
+    /// `POST /api/pangolin/operations/{id}/undo` · requires administrator.
+    pub async fn undo_pangolin_operation(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/operations/{id}/undo", &[("id", id)]), &[], None).await
+    }
+
     /// List Proxmox clusters.
     ///
     /// Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.

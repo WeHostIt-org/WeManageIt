@@ -20,7 +20,14 @@ import (
 type Client struct {
 	base, key string
 	http      *http.Client
+	// Backoff is the first wait before retrying a read; it doubles.
+	Backoff time.Duration
 }
+
+// Attempts bounds how often a read is tried: reads that fail to connect or
+// get 429, 502, 503 or 504 are retried. Changes are never retried here;
+// operations record their steps instead (see Operation).
+const Attempts = 3
 
 // APIError is an answer Pangolin gave other than success, with its message
 // (never the key).
@@ -82,17 +89,37 @@ func (c *Client) Get(ctx context.Context, p string, out any) error {
 // Do calls the API. Pangolin answers {data, success, error, message,
 // status}; out receives data.
 func (c *Client) Do(ctx context.Context, method, p string, body, out any) error {
+	wait := c.Backoff
+	if wait == 0 {
+		wait = 500 * time.Millisecond
+	}
+	for attempt := 1; ; attempt++ {
+		retry, err := c.do(ctx, method, p, body, out)
+		if !retry || attempt >= Attempts || (method != "GET" && method != "DELETE") {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(wait):
+		}
+		wait *= 2
+	}
+}
+
+// do makes one request; retry says whether trying again may help.
+func (c *Client) do(ctx context.Context, method, p string, body, out any) (bool, error) {
 	var reader io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
-			return err
+			return false, err
 		}
 		reader = bytes.NewReader(b)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.base+p, reader)
 	if err != nil {
-		return err
+		return false, err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.key)
 	req.Header.Set("Accept", "application/json")
@@ -101,7 +128,7 @@ func (c *Client) Do(ctx context.Context, method, p string, body, out any) error 
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
-		return errors.New(c.redact("Could not reach Pangolin: " + err.Error()))
+		return ctx.Err() == nil, errors.New(c.redact("Could not reach Pangolin: " + err.Error()))
 	}
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(res.Body, 32<<20))
@@ -121,18 +148,22 @@ func (c *Client) Do(ctx context.Context, method, p string, body, out any) error 
 		if len(message) > 300 {
 			message = message[:300]
 		}
-		return &APIError{Status: res.StatusCode, Path: path, Message: message}
+		switch res.StatusCode {
+		case 429, 502, 503, 504:
+			return true, &APIError{Status: res.StatusCode, Path: path, Message: message}
+		}
+		return false, &APIError{Status: res.StatusCode, Path: path, Message: message}
 	}
 	if !decoded {
-		return fmt.Errorf("Pangolin answered %s in a form WeManageIt does not read", path)
+		return false, fmt.Errorf("Pangolin answered %s in a form WeManageIt does not read", path)
 	}
 	if out == nil {
-		return nil
+		return false, nil
 	}
 	if err := json.Unmarshal(envelope.Data, out); err != nil {
-		return fmt.Errorf("Pangolin's answer for %s did not have the expected fields: %v", path, err)
+		return false, fmt.Errorf("Pangolin's answer for %s did not have the expected fields: %v", path, err)
 	}
-	return nil
+	return false, nil
 }
 
 // redact keeps the key out of messages that reach logs, the UI and audit.

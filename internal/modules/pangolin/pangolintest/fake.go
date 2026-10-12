@@ -7,6 +7,7 @@ package pangolintest
 import (
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -232,7 +233,7 @@ type route struct {
 }
 
 func (s *Server) route(method, path string, r *http.Request, key Key, body map[string]any) answer {
-	for _, rt := range s.routes() {
+	for _, rt := range append(s.routes(), s.writeRoutes()...) {
 		patterns := []string{rt.pattern}
 		// Both names of resource routes, unless legacy.
 		if strings.Contains(rt.pattern, "public-resource") {
@@ -364,6 +365,20 @@ func (s *Server) routes() []route {
 				}
 			}
 			return ok(map[string]any{"roles": out, "pagination": map[string]any{"total": len(out), "limit": 1000, "offset": 0}})
+		}},
+		{"GET", "/org/{orgId}/health-checks", "listHealthChecks", func(v map[string]string, _ *http.Request, _ Key, _ map[string]any) answer {
+			out := []map[string]any{}
+			for _, t := range s.Targets {
+				if t.HCEnabled {
+					out = append(out, map[string]any{"targetId": t.TargetID, "resourceId": t.ResourceID, "siteId": t.SiteID, "hcHealth": t.HealthStatus, "hcEnabled": true, "hcPath": t.HCPath})
+				}
+			}
+			return ok(map[string]any{"healthChecks": out, "pagination": map[string]any{"total": len(out), "limit": 1000, "offset": 0}})
+		}},
+		{"GET", "/org/{orgId}/pick-site-defaults", "createSite", func(v map[string]string, _ *http.Request, _ Key, _ map[string]any) answer {
+			n := s.ID()
+			return ok(map[string]any{"exitNodeId": 1, "address": "100.89.128.1/24", "publicKey": "pk", "name": "exit", "listenPort": 51820, "endpoint": "pangolin.example.com",
+				"subnet": fmt.Sprintf("100.89.128.%d/30", n%250), "newtId": fmt.Sprintf("newt%d", n), "newtSecret": fmt.Sprintf("secret%d", n), "clientAddress": fmt.Sprintf("100.89.128.%d", n%250)})
 		}},
 		{"GET", "/org/{orgId}/logs/action", "exportLogs", func(v map[string]string, _ *http.Request, _ Key, _ map[string]any) answer {
 			if s.Unlicensed["logs"] {

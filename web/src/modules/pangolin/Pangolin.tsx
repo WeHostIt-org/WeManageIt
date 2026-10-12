@@ -1,5 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import {
+  Pencil,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  Undo2,
+} from "lucide-react";
 import { api, message } from "../../lib/api";
 import {
   Badge,
@@ -18,6 +25,30 @@ export type TestResult = {
   warning: string;
   at: string;
 };
+export type Capability = {
+  name: string;
+  label: string;
+  state: string;
+  detail: string;
+};
+export type Profile = {
+  api: string;
+  routes: string;
+  edition: string;
+  editionBasis: string;
+  capabilities: Capability[];
+  at: string;
+};
+type Operation = {
+  id: string;
+  kind: string;
+  subject: string;
+  state: string;
+  steps: { action: string; object: string; id: string; undone: boolean }[];
+  error: string;
+  actor: string;
+  startedAt: string;
+};
 export type Connection = {
   id: string;
   name: string;
@@ -33,6 +64,7 @@ export type Connection = {
   testedAt: string | null;
   test: TestResult | null;
   error: string;
+  profile: Profile | null;
 };
 
 export const tone = (state: string) =>
@@ -70,6 +102,19 @@ export default function Pangolin() {
     setBusy(true);
     try {
       await api(`/pangolin/connections/${current.id}/test`, "POST");
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+      void load();
+    }
+  }
+  async function capabilities() {
+    if (!current) return;
+    setBusy(true);
+    try {
+      await api(`/pangolin/connections/${current.id}/capabilities`, "POST");
       setError("");
     } catch (e) {
       setError(message(e));
@@ -193,6 +238,40 @@ export default function Pangolin() {
           )}
         </section>
       )}
+      {current && (
+        <section className="panel" aria-label="Capabilities">
+          <div className="toolbar">
+            <h3>Capabilities</h3>
+            <button disabled={busy} onClick={() => void capabilities()}>
+              <RefreshCw size={16} />
+              Check capabilities
+            </button>
+          </div>
+          {current.profile ? (
+            <>
+              <p>
+                Integration API {current.profile.api},{" "}
+                {current.profile.routes === "resource"
+                  ? "older /resource routes"
+                  : "/public-resource routes"}{" "}
+                · {current.profile.edition} edition (
+                {current.profile.editionBasis})
+              </p>
+              <ul className="update-events">
+                {current.profile.capabilities.map((c) => (
+                  <li key={c.name}>
+                    <Badge tone={tone(c.state)}>{c.state}</Badge> {c.label}
+                    {c.state !== "available" && <>: {c.detail}</>}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="muted">Checked after a successful connection test.</p>
+          )}
+        </section>
+      )}
+      {current && <Operations connectionId={current.id} />}
       {editing !== undefined && (
         <Editor
           connection={editing}
@@ -204,6 +283,77 @@ export default function Pangolin() {
         />
       )}
     </>
+  );
+}
+
+function Operations({ connectionId }: { connectionId: string }) {
+  const [items, setItems] = useState<Operation[]>([]),
+    [error, setError] = useState("");
+  async function load() {
+    try {
+      setItems(
+        await api<Operation[]>(
+          `/pangolin/connections/${connectionId}/operations`,
+        ),
+      );
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, [connectionId]);
+  async function undo(op: Operation) {
+    if (!confirm("Remove what this operation created in Pangolin?")) return;
+    try {
+      await api(`/pangolin/operations/${op.id}/undo`, "POST");
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+    void load();
+  }
+  if (items.length === 0 && !error) return null;
+  return (
+    <section className="panel" aria-label="Operations">
+      <h3>Operations</h3>
+      <ErrorBox error={error} />
+      <ul className="update-events">
+        {items.map((op) => (
+          <li key={op.id}>
+            <Badge
+              tone={
+                op.state === "done" || op.state === "undone"
+                  ? "good"
+                  : op.state === "running"
+                    ? "neutral"
+                    : "bad"
+              }
+            >
+              {op.state}
+            </Badge>{" "}
+            {op.kind} {op.subject} · {op.actor} ·{" "}
+            {new Date(op.startedAt).toLocaleString()}
+            {op.error && <> · {op.error}</>}
+            <ul>
+              {op.steps.map((s, i) => (
+                <li key={i}>
+                  {s.action} {s.object} {s.id}
+                  {s.undone && " (removed)"}
+                </li>
+              ))}
+            </ul>
+            {(op.state === "failed" || op.state === "interrupted") &&
+              op.steps.some((s) => !s.undone) && (
+                <button onClick={() => void undo(op)}>
+                  <Undo2 size={16} />
+                  Undo
+                </button>
+              )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

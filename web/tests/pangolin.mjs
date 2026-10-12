@@ -127,6 +127,16 @@ try {
     "connections with a private CA, read-only tests and write-only keys",
   );
 
+  // What the key may do, learned by reads after the test.
+  const caps = page.getByRole("region", { name: "Capabilities" });
+  await expect(caps).toContainText("/public-resource routes");
+  await expect(caps).toContainText("Enterprise edition");
+  await expect(caps).toContainText("Create and update public resources");
+  await expect(caps.getByText("unchecked").first()).toBeVisible();
+  await page.getByRole("button", { name: "Check capabilities" }).click();
+  await expect(caps).toContainText("Read the action audit log");
+  checks.push("capabilities and edition");
+
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(
     await page.evaluate(

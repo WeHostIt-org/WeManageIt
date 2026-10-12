@@ -19,6 +19,24 @@ Removing a connection forgets it in WeManageIt; nothing changes in Pangolin. Con
 
 API: `GET/POST /api/pangolin/connections`, `PUT/DELETE /api/pangolin/connections/{id}`, `POST /api/pangolin/connections/{id}/test`. See [openapi.json](openapi.json).
 
+## API versions, capabilities and partial changes
+
+Pangolin serves one Integration API version, `v1`; releases differ in which routes they have. WeManageIt checks routes instead of assuming a release. Current releases name public resources `/public-resource` and keep `/resource` as an alias; older ones have only `/resource`. Requests use whichever family the connection has, along with that family's request fields (`mode`, or the older `http` and `protocol`). A server with neither is refused as an unsupported Integration API.
+
+**Capabilities** (shown after a successful test, or on request) probe what the key may do, using reads only:
+
+| State | Meaning |
+| --- | --- |
+| available | The key may do it |
+| denied | The key lacks the permission; edit it under API Keys |
+| unsupported | This Pangolin release has no such route |
+| edition | Not licensed in this edition |
+| unchecked | Only a change would tell, so it is checked when first used |
+
+The **edition** is inferred from what the server serves, never assumed: Pangolin Cloud by its address (`api.pangolin.net`), Enterprise when the licensed action audit log is available, Community when it answers that a license is needed, and Unknown otherwise (for example, when the key may not read the audit log). Features that need a capability explain why they are unavailable and what to change.
+
+**Retries**: reads (and deletions) that cannot connect or get 429, 502, 503 or 504 are tried up to three times with doubling waits. Creating or changing objects is never retried blindly. Instead, changes of several steps are recorded as **operations**: each created object is recorded as soon as it exists. A failed operation, or one interrupted by a Core restart, can be **undone**, which removes what it created, newest first. Objects already gone count as removed. Operations are listed under the connection with their steps.
+
 ## Verification
 
-`internal/server` `TestPangolinConnections` runs against `internal/modules/pangolin/pangolintest`, a stand-in for the Integration API built from Pangolin 1.24.0's published OpenAPI document and route handlers. It serves the same paths and `{data, success, error, message, status}` answers, organization and root keys, and per-key permissions. The browser suite `web/tests/pangolin.mjs` drives the page against the stand-in (`go build ./internal/modules/pangolin/pangolintest/standin`, named by `WMI_PANGOLIN_STANDIN`). Real Pangolin installations are covered by PANGOLIN-LIVE.
+`internal/server` `TestPangolinConnections` and `TestPangolinAdapter` run against `internal/modules/pangolin/pangolintest`, a stand-in for the Integration API built from Pangolin 1.24.0's published OpenAPI document and route handlers. It serves the same paths and `{data, success, error, message, status}` answers, organization and root keys, and per-key permissions. The browser suite `web/tests/pangolin.mjs` drives the page against the stand-in (`go build ./internal/modules/pangolin/pangolintest/standin`, named by `WMI_PANGOLIN_STANDIN`). Real Pangolin installations are covered by PANGOLIN-LIVE.

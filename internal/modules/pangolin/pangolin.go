@@ -52,6 +52,8 @@ type Connection struct {
 	TestedAt   *time.Time  `json:"testedAt"`
 	Test       *TestResult `json:"test"`
 	Error      string      `json:"error"`
+	// Profile is what the last capability check found.
+	Profile *Profile `json:"profile"`
 }
 
 // ConnectionInput adds or changes a connection. An empty APIKey keeps the
@@ -99,10 +101,15 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.pangolin.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema); err != nil {
+	if _, err = tx.Exec(ctx, schema+adapterSchema); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Vault: vault}, tx.Commit(ctx)
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	m := &Module{DB: db, Vault: vault}
+	// Operations a stopped Core left running can be undone.
+	return m, m.Interrupted(ctx)
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -111,18 +118,24 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/pangolin/connections/{id}", m.save)
 	mux.HandleFunc("DELETE /api/pangolin/connections/{id}", m.remove)
 	mux.HandleFunc("POST /api/pangolin/connections/{id}/test", m.test)
+	mux.HandleFunc("POST /api/pangolin/connections/{id}/capabilities", m.capabilities)
+	mux.HandleFunc("GET /api/pangolin/connections/{id}/operations", m.operations)
+	mux.HandleFunc("POST /api/pangolin/operations/{id}/undo", m.undo)
 }
 
-const connectionColumns = `id::text,name,url,dashboard_url,org_id,key_kind,key_value,api_key<>'',server_wide,ca_pem<>'',version,tested_at,test,last_error`
+const connectionColumns = `id::text,name,url,dashboard_url,org_id,key_kind,key_value,api_key<>'',server_wide,ca_pem<>'',version,tested_at,test,last_error,profile`
 
 func scanConnection(row pgx.Row) (Connection, error) {
 	var c Connection
-	var test []byte
-	if err := row.Scan(&c.ID, &c.Name, &c.URL, &c.DashboardURL, &c.OrgID, &c.KeyKind, &c.KeyValue, &c.KeySaved, &c.ServerWide, &c.PrivateCA, &c.Version, &c.TestedAt, &test, &c.Error); err != nil {
+	var test, profile []byte
+	if err := row.Scan(&c.ID, &c.Name, &c.URL, &c.DashboardURL, &c.OrgID, &c.KeyKind, &c.KeyValue, &c.KeySaved, &c.ServerWide, &c.PrivateCA, &c.Version, &c.TestedAt, &test, &c.Error, &profile); err != nil {
 		return c, err
 	}
 	if test != nil {
 		_ = json.Unmarshal(test, &c.Test)
+	}
+	if profile != nil {
+		_ = json.Unmarshal(profile, &c.Profile)
 	}
 	return c, nil
 }
@@ -295,7 +308,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		// Choosing a shared value drops a saved key; an empty key keeps it.
 		err = m.DB.QueryRow(r.Context(), `UPDATE pangolin_connections SET name=$3,url=$4,dashboard_url=$5,org_id=$6,key_kind=$7,
  api_key=CASE WHEN $8<>'' THEN $8 WHEN $9<>'' THEN '' ELSE api_key END,key_value=CASE WHEN $8<>'' THEN '' ELSE $9 END,server_wide=$10,ca_pem=CASE WHEN $11<>'' THEN $11 WHEN $12 THEN '' ELSE ca_pem END,
- version=version+1,test=NULL,tested_at=NULL WHERE id::text=$1 AND version=$2 RETURNING version`,
+ version=version+1,test=NULL,tested_at=NULL,profile=NULL WHERE id::text=$1 AND version=$2 RETURNING version`,
 			id, in.Version, in.Name, base, dashboard, in.OrgID, in.KeyKind, sealed, in.KeyValue, in.ServerWide, in.CAPEM, in.ClearCA).Scan(&version)
 		if errors.Is(err, pgx.ErrNoRows) {
 			platform.Error(w, 409, "This connection changed or was deleted; reload it")
@@ -348,6 +361,10 @@ func (m *Module) test(w http.ResponseWriter, r *http.Request) {
 		lastError = result.Checks[len(result.Checks)-1].Detail
 	}
 	_, _ = m.DB.Exec(context.WithoutCancel(r.Context()), `UPDATE pangolin_connections SET test=$2,tested_at=$3,last_error=$4 WHERE id::text=$1`, id, raw, result.At, lastError)
+	if result.OK {
+		// A working key: learn what it may do.
+		_, _ = m.discover(ctx, c, conn)
+	}
 	platform.Audit(m.DB, r, "pangolin.connection.test", id, map[bool]string{true: "success", false: "failure"}[result.OK])
 	platform.JSON(w, 200, result)
 }
