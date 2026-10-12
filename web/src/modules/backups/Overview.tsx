@@ -117,7 +117,11 @@ export default function Overview({
   onPolicies,
   onSnapshots,
   onRepositories,
+  server,
+  onClearServer,
 }: {
+  server?: string;
+  onClearServer?: () => void;
   onPolicies: () => void;
   onSnapshots: (policy: string) => void;
   onRepositories: () => void;
@@ -132,12 +136,16 @@ export default function Overview({
       .then(setD)
       .catch((e) => setError(message(e)));
     void api<{ policies: PolicyPoints[] }>("/backup-recovery-points")
-      .then((r) => setPoints(r.policies))
+      .then((r) =>
+        setPoints(
+          server ? r.policies.filter((p) => p.server === server) : r.policies,
+        ),
+      )
       .catch((e) => setError(message(e)));
     void api<RestoreTest[]>("/backup-restore-tests?limit=5")
       .then(setTests)
       .catch(() => {});
-  }, []);
+  }, [server]);
   if (!d) return <ErrorBox error={error} />;
   if (d.policies === 0 && d.snapshots === 0)
     return (
@@ -166,6 +174,14 @@ export default function Overview({
   return (
     <>
       <ErrorBox error={error} />
+      {server && (
+        <p className="notice" role="status">
+          Showing recovery points for {server} only.{" "}
+          <button type="button" className="text-button" onClick={onClearServer}>
+            Show every server
+          </button>
+        </p>
+      )}
       <MetricStrip
         label="Backup totals"
         items={[

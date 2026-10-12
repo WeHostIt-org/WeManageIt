@@ -22,6 +22,7 @@ import {
 } from "../../components/workspace";
 import Stacks from "../stacks/Stacks";
 import LogViewer from "../containers/LogViewer";
+import type { FindingFocus } from "../vulnerabilities/Vulnerabilities";
 
 type Service = {
   name: string;
@@ -78,6 +79,8 @@ export default function StackWorkspace({
   onOpen,
   onTerminal,
   onPage,
+  onFindings,
+  onBackups,
 }: {
   stack: Stack;
   tab: string;
@@ -87,6 +90,8 @@ export default function StackWorkspace({
   onOpen: (detail: Detail) => void;
   onTerminal: (request: TerminalRequest) => void;
   onPage: (page: string) => void;
+  onFindings: (focus: FindingFocus) => void;
+  onBackups: (server: string) => void;
 }) {
   const [services, setServices] = useState<Service[] | null>(null),
     [health, setHealth] = useState("unknown"),
@@ -418,21 +423,38 @@ export default function StackWorkspace({
                   <button
                     type="button"
                     className="row-link"
-                    onClick={() => onPage("Backups")}
+                    onClick={() => onBackups(environment?.name ?? "")}
                   >
                     Backup policies
                   </button>
-                  <span>Protect this stack's volumes and databases</span>
+                  <span>
+                    Recovery points for {environment?.name ?? "this server"},
+                    where this stack's volumes and databases are protected
+                  </span>
                 </li>
                 <li>
                   <button
                     type="button"
                     className="row-link"
-                    onClick={() => onPage("Vulnerabilities")}
+                    onClick={() =>
+                      onFindings({
+                        environment: stack.environmentId,
+                        images: [
+                          ...new Set([
+                            ...declared.map((d) => d.image).filter(Boolean),
+                            ...instances.map((c) => c.Image),
+                          ]),
+                        ],
+                        label: `stack ${stack.name}`,
+                      })
+                    }
                   >
                     Vulnerabilities
                   </button>
-                  <span>Findings for the images this stack runs</span>
+                  <span>
+                    Findings whose image or package matches {stack.name}, on its
+                    server
+                  </span>
                 </li>
                 <li>
                   <button

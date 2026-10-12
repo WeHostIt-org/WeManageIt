@@ -11,6 +11,7 @@ import {
   Ruler,
   ShieldCheck,
   Trash2,
+  Copy,
 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
 import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
@@ -19,6 +20,7 @@ import { size } from "./format";
 import { JobDialog } from "../jobs/Executions";
 import { Bandwidth } from "./Bandwidth";
 import { KeysDialog } from "./Keys";
+import { ReplicationDialog } from "./Replication";
 
 type CheckSchedule = {
   schedule: string;
@@ -676,6 +678,7 @@ export default function Repositories({
     [restoring, setRestoring] = useState<Repository | null>(null),
     [scheduling, setScheduling] = useState<Repository | null>(null),
     [keying, setKeying] = useState<Repository | null>(null),
+    [replicating, setReplicating] = useState<Repository | null>(null),
     [job, setJob] = useState(""),
     [error, setError] = useState("");
   const servers = agentServers(environments);
@@ -913,6 +916,17 @@ export default function Repositories({
                       </button>
                       <button
                         className="icon-button"
+                        aria-label={"Replication into " + r.name}
+                        title="Copy another repository's snapshots into this one"
+                        disabled={
+                          servers.length === 0 || (items?.length ?? 0) < 2
+                        }
+                        onClick={() => setReplicating(r)}
+                      >
+                        <Copy size={16} />
+                      </button>
+                      <button
+                        className="icon-button"
                         aria-label={"Import history of " + r.name}
                         title="Import its snapshots into the catalog"
                         disabled={servers.length === 0}
@@ -976,6 +990,21 @@ export default function Repositories({
             setMeasuring(null);
             setJob(id);
             void load();
+          }}
+        />
+      )}
+      {replicating && (
+        <ReplicationDialog
+          repository={replicating}
+          repositories={items ?? []}
+          servers={servers}
+          onClose={() => {
+            setReplicating(null);
+            void load();
+          }}
+          onQueued={(id) => {
+            setReplicating(null);
+            setJob(id);
           }}
         />
       )}

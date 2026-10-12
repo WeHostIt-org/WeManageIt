@@ -75,6 +75,7 @@ import {
 import ServerWorkspace from "./modules/infrastructure/ServerWorkspace";
 import StackWorkspace from "./modules/infrastructure/StackWorkspace";
 import ContainerWorkspace from "./modules/infrastructure/ContainerWorkspace";
+import type { FindingFocus } from "./modules/vulnerabilities/Vulnerabilities";
 import {
   WorkloadWorkspace,
   PodWorkspace,
@@ -127,6 +128,7 @@ import Webhooks from "./modules/webhooks/Webhooks";
 import Terminals from "./modules/terminals/Terminals";
 import Registries from "./modules/registries/Registries";
 import Backups from "./modules/backups/Backups";
+import BackupServers from "./modules/pbs/BackupServers";
 import Vulnerabilities from "./modules/vulnerabilities/Vulnerabilities";
 import Import from "./modules/imports/Import";
 import Alerts from "./modules/alerts/Alerts";
@@ -163,6 +165,8 @@ export default function App() {
     [checkedAt, setCheckedAt] = useState<number>(),
     [stacks, setStacks] = useState<Stack[]>([]),
     [stacksLoaded, setStacksLoaded] = useState(false),
+    [findingFocus, setFindingFocus] = useState<FindingFocus>(),
+    [backupServer, setBackupServer] = useState<string>(),
     [environments, setEnvironments] = useState<Environment[]>([]),
     [health, setHealth] = useState<Record<string, Health>>({}),
     [failures, setFailures] = useState<Record<string, string>>({}),
@@ -242,6 +246,7 @@ export default function App() {
       [
         "Activity",
         "Backups",
+        "Proxmox Backup Server",
         "Import",
         "Shared configuration",
         "Compose stacks",
@@ -599,6 +604,14 @@ export default function App() {
           onOpen={openDetail}
           onTerminal={openTerminal}
           onPage={(p) => go(p as Page)}
+          onFindings={(f) => {
+            setFindingFocus(f);
+            go("Vulnerabilities");
+          }}
+          onBackups={(server) => {
+            setBackupServer(server);
+            go("Backups");
+          }}
         />
       );
     }
@@ -661,6 +674,14 @@ export default function App() {
         settings={settings}
         environments={docker}
         stacks={stacks}
+        onFindings={(f) => {
+          setFindingFocus(f);
+          go("Vulnerabilities");
+        }}
+        onBackups={(server) => {
+          setBackupServer(server);
+          go("Backups");
+        }}
         refreshSeconds={settings.refreshSeconds}
         crumbs={[
           { label: "Infrastructure" },
@@ -779,6 +800,7 @@ export default function App() {
           ["Activity", History],
           ["Service logs", ScrollText],
           ["Backups", DatabaseBackup],
+          ["Proxmox Backup Server", Server],
           ["Import", ImportIcon],
         ] as typeof nav)
       : []),
@@ -840,6 +862,8 @@ export default function App() {
               onClick={() => {
                 setStackFocus(undefined);
                 setContainerQuery("");
+                setFindingFocus(undefined);
+                setBackupServer(undefined);
                 go(label);
               }}
             >
@@ -1150,6 +1174,8 @@ export default function App() {
                 role={user.role}
                 username={user.username}
                 environments={environments}
+                focus={findingFocus}
+                onClearFocus={() => setFindingFocus(undefined)}
               />
             )}
             {page === "Networks" && (
@@ -1172,8 +1198,13 @@ export default function App() {
             {page === "GitOps automation" && admin && <Automation />}
             {page === "Activity" && admin && <Audit />}
             {page === "Backups" && admin && (
-              <Backups environments={environments} />
+              <Backups
+                environments={environments}
+                server={backupServer}
+                onClearServer={() => setBackupServer(undefined)}
+              />
             )}
+            {page === "Proxmox Backup Server" && admin && <BackupServers />}
             {page === "Import" && admin && (
               <Import environments={environments} />
             )}

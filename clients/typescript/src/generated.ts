@@ -63,6 +63,8 @@ export type BackupGateInput = { environmentId: string; kind: string; target?: st
 export type BackupGateResult = { blocked: boolean; message: string; mode: string; passed: boolean; resources: ({ copies: number; data: string; kind: string; lastCopy: string | null; lastVerified: string | null; name: string; passed: boolean; reason: string; })[] | null; };
 export type BackupHealthcheck = { configured: boolean; host: string; lastError: string; lastEvent: string; lastPingAt: string | null; };
 export type BackupHealthcheckInput = { url: string; };
+export type BackupHoldInput = { expiresAt?: string; reason: string; };
+export type BackupHolds = ({ createdAt: string; createdBy: string; expiresAt: string | null; policy: string; reason: string; repository: string; snapshot: string; snapshotId: string; time: string; })[];
 export type BackupImportResult = { added: number; hosts: string[] | null; policies: string[] | null; snapshots: number; };
 export type BackupItem = { kind: string; path: string; protected: boolean; reason: string; source: string; target: string; };
 export type BackupKeyReveal = { reason: string; };
@@ -76,13 +78,14 @@ export type BackupLimits = { effective: ({ downloadFrom: string; downloadKiB: nu
 export type BackupListing = { entries: ({ gid: number; group: string; link: string; modTime: string; mode: string; name: string; path: string; size: number; type: string; uid: number; user: string; })[] | null; environmentId: string; error: string; host: string; id: string; missing: boolean; origin: boolean; path: string; paths: string[] | null; server: string; time: string; truncated: boolean; };
 export type BackupMaintenance = { environmentId: string; mode?: string; sample?: number; };
 export type BackupOverview = { directory: string; schedules: ({ enabled: boolean; expression: string; id: string; name: string; nextRun: string; timezone: string; })[] | null; settings: { retention: number; version: number; }; snapshots: ({ actor: string; created: string; name: string; rows: number; size: number; tables: number; trigger: string; version: string; })[] | null; };
-export type BackupPolicy = { destinations: ({ name: string; repositoryId: string; })[] | null; enabled: boolean; envKeys: string[] | null; environmentId: string; excludes: string[] | null; healthcheck: { configured: boolean; host: string; lastError: string; lastEvent: string; lastPingAt: string | null; } | null; hooks: ({ args: string[] | null; command: string; name: string; onFailure: string; phase: string; timeout: number; })[] | null; id: string; lastRun: { added: string[] | null; error: string; finishedAt: string | null; id: string; jobId: string; removed: string[] | null; result: { destinations: ({ error: string; id: string; initialized: boolean; name: string; retention: { error: string; forgotten: string[] | null; kept: number; pruned: boolean; reason: string; status: string; } | null; snapshots: ({ bytes: number; bytesAdded: number; error: string; files: number; filesChanged: number; filesNew: number; id: string; seconds: number; source: string; status: string; target: string; })[] | null; status: string; })[] | null; error: string; hooks: ({ error: string; exitCode: number; name: string; phase: string; seconds: number; status: string; })[] | null; items: ({ kind: string; path: string; protected: boolean; reason: string; source: string; target: string; })[] | null; status: string; } | null; startedAt: string; status: string; trigger: string; } | null; name: string; nextRun: string | null; procedureId: string; recovery: { attempts: number; waitMinutes: number; } | null; retention: { daily: number; hourly: number; last: number; monthly: number; prune: boolean; weekly: number; yearly: number; } | null; schedule: string; scheduleId: string; server: string; sources: ({ args: string[] | null; command: string; filename: string; kind: string; name: string; paths: string[] | null; skip: string[] | null; timeout: number; volume: string; })[] | null; timezone: string; version: number; };
-export type BackupPolicyDetail = { destinations: ({ name: string; repositoryId: string; })[] | null; enabled: boolean; envKeys: string[] | null; environmentId: string; excludes: string[] | null; healthcheck: { configured: boolean; host: string; lastError: string; lastEvent: string; lastPingAt: string | null; } | null; hooks: ({ args: string[] | null; command: string; name: string; onFailure: string; phase: string; timeout: number; })[] | null; id: string; lastRun: { added: string[] | null; error: string; finishedAt: string | null; id: string; jobId: string; removed: string[] | null; result: { destinations: ({ error: string; id: string; initialized: boolean; name: string; retention: { error: string; forgotten: string[] | null; kept: number; pruned: boolean; reason: string; status: string; } | null; snapshots: ({ bytes: number; bytesAdded: number; error: string; files: number; filesChanged: number; filesNew: number; id: string; seconds: number; source: string; status: string; target: string; })[] | null; status: string; })[] | null; error: string; hooks: ({ error: string; exitCode: number; name: string; phase: string; seconds: number; status: string; })[] | null; items: ({ kind: string; path: string; protected: boolean; reason: string; source: string; target: string; })[] | null; status: string; } | null; startedAt: string; status: string; trigger: string; } | null; name: string; nextRun: string | null; procedureId: string; recovery: { attempts: number; waitMinutes: number; } | null; retention: { daily: number; hourly: number; last: number; monthly: number; prune: boolean; weekly: number; yearly: number; } | null; runs: ({ added: string[] | null; error: string; finishedAt: string | null; id: string; jobId: string; removed: string[] | null; result: { destinations: ({ error: string; id: string; initialized: boolean; name: string; retention: { error: string; forgotten: string[] | null; kept: number; pruned: boolean; reason: string; status: string; } | null; snapshots: ({ bytes: number; bytesAdded: number; error: string; files: number; filesChanged: number; filesNew: number; id: string; seconds: number; source: string; status: string; target: string; })[] | null; status: string; })[] | null; error: string; hooks: ({ error: string; exitCode: number; name: string; phase: string; seconds: number; status: string; })[] | null; items: ({ kind: string; path: string; protected: boolean; reason: string; source: string; target: string; })[] | null; status: string; } | null; startedAt: string; status: string; trigger: string; })[] | null; schedule: string; scheduleId: string; server: string; sources: ({ args: string[] | null; command: string; filename: string; kind: string; name: string; paths: string[] | null; skip: string[] | null; timeout: number; volume: string; })[] | null; timezone: string; version: number; };
-export type BackupPolicyInput = { destinations: ({ name?: string; repositoryId?: string; })[] | null; enabled?: boolean; env?: Record<string, string> | null; environmentId: string; excludes?: string[] | null; hooks?: ({ args?: string[] | null; command?: string; name?: string; onFailure?: string; phase?: string; timeout?: number; })[] | null; name: string; recovery?: { attempts?: number; waitMinutes?: number; } | null; retention?: { daily?: number; hourly?: number; last?: number; monthly?: number; prune?: boolean; weekly?: number; yearly?: number; } | null; schedule?: string; sources: ({ args?: string[] | null; command?: string; filename?: string; kind?: string; name?: string; paths?: string[] | null; skip?: string[] | null; timeout?: number; volume?: string; })[] | null; timezone?: string; version?: number; };
+export type BackupPolicy = { destinations: ({ name: string; repositoryId: string; })[] | null; enabled: boolean; envKeys: string[] | null; environmentId: string; excludes: string[] | null; healthcheck: { configured: boolean; host: string; lastError: string; lastEvent: string; lastPingAt: string | null; } | null; hooks: ({ args: string[] | null; command: string; name: string; onFailure: string; phase: string; timeout: number; })[] | null; id: string; lastRun: { added: string[] | null; error: string; finishedAt: string | null; id: string; jobId: string; removed: string[] | null; result: { destinations: ({ error: string; id: string; initialized: boolean; name: string; retention: { error: string; forgotten: string[] | null; kept: number; pruned: boolean; reason: string; status: string; } | null; snapshots: ({ bytes: number; bytesAdded: number; error: string; files: number; filesChanged: number; filesNew: number; id: string; seconds: number; source: string; status: string; target: string; })[] | null; status: string; })[] | null; error: string; hooks: ({ error: string; exitCode: number; name: string; phase: string; seconds: number; status: string; })[] | null; items: ({ kind: string; path: string; protected: boolean; reason: string; source: string; target: string; })[] | null; status: string; } | null; startedAt: string; status: string; trigger: string; } | null; name: string; nextRun: string | null; procedureId: string; recovery: { attempts: number; waitMinutes: number; } | null; retention: { daily: number; hold: string[] | null; hourly: number; last: number; monthly: number; prune: boolean; weekly: number; yearly: number; } | null; schedule: string; scheduleId: string; server: string; sources: ({ args: string[] | null; command: string; filename: string; kind: string; name: string; paths: string[] | null; skip: string[] | null; timeout: number; volume: string; })[] | null; timezone: string; version: number; };
+export type BackupPolicyDetail = { destinations: ({ name: string; repositoryId: string; })[] | null; enabled: boolean; envKeys: string[] | null; environmentId: string; excludes: string[] | null; healthcheck: { configured: boolean; host: string; lastError: string; lastEvent: string; lastPingAt: string | null; } | null; hooks: ({ args: string[] | null; command: string; name: string; onFailure: string; phase: string; timeout: number; })[] | null; id: string; lastRun: { added: string[] | null; error: string; finishedAt: string | null; id: string; jobId: string; removed: string[] | null; result: { destinations: ({ error: string; id: string; initialized: boolean; name: string; retention: { error: string; forgotten: string[] | null; kept: number; pruned: boolean; reason: string; status: string; } | null; snapshots: ({ bytes: number; bytesAdded: number; error: string; files: number; filesChanged: number; filesNew: number; id: string; seconds: number; source: string; status: string; target: string; })[] | null; status: string; })[] | null; error: string; hooks: ({ error: string; exitCode: number; name: string; phase: string; seconds: number; status: string; })[] | null; items: ({ kind: string; path: string; protected: boolean; reason: string; source: string; target: string; })[] | null; status: string; } | null; startedAt: string; status: string; trigger: string; } | null; name: string; nextRun: string | null; procedureId: string; recovery: { attempts: number; waitMinutes: number; } | null; retention: { daily: number; hold: string[] | null; hourly: number; last: number; monthly: number; prune: boolean; weekly: number; yearly: number; } | null; runs: ({ added: string[] | null; error: string; finishedAt: string | null; id: string; jobId: string; removed: string[] | null; result: { destinations: ({ error: string; id: string; initialized: boolean; name: string; retention: { error: string; forgotten: string[] | null; kept: number; pruned: boolean; reason: string; status: string; } | null; snapshots: ({ bytes: number; bytesAdded: number; error: string; files: number; filesChanged: number; filesNew: number; id: string; seconds: number; source: string; status: string; target: string; })[] | null; status: string; })[] | null; error: string; hooks: ({ error: string; exitCode: number; name: string; phase: string; seconds: number; status: string; })[] | null; items: ({ kind: string; path: string; protected: boolean; reason: string; source: string; target: string; })[] | null; status: string; } | null; startedAt: string; status: string; trigger: string; })[] | null; schedule: string; scheduleId: string; server: string; sources: ({ args: string[] | null; command: string; filename: string; kind: string; name: string; paths: string[] | null; skip: string[] | null; timeout: number; volume: string; })[] | null; timezone: string; version: number; };
+export type BackupPolicyInput = { destinations: ({ name?: string; repositoryId?: string; })[] | null; enabled?: boolean; env?: Record<string, string> | null; environmentId: string; excludes?: string[] | null; hooks?: ({ args?: string[] | null; command?: string; name?: string; onFailure?: string; phase?: string; timeout?: number; })[] | null; name: string; recovery?: { attempts?: number; waitMinutes?: number; } | null; retention?: { daily?: number; hold?: string[] | null; hourly?: number; last?: number; monthly?: number; prune?: boolean; weekly?: number; yearly?: number; } | null; schedule?: string; sources: ({ args?: string[] | null; command?: string; filename?: string; kind?: string; name?: string; paths?: string[] | null; skip?: string[] | null; timeout?: number; volume?: string; })[] | null; timezone?: string; version?: number; };
 export type BackupPreviewInput = { environmentId: string; excludes?: string[] | null; sources: ({ args?: string[] | null; command?: string; filename?: string; kind?: string; name?: string; paths?: string[] | null; skip?: string[] | null; timeout?: number; volume?: string; })[] | null; };
 export type BackupQueueSettings = { deadlineSeconds: number; syncError?: string; syncHours?: number; version: number; };
 export type BackupRecoveryPoints = { generatedAt: string; policies: ({ copies: ({ immutability: string; kind: string; latest: string | null; repository: string; repositoryId: string; snapshots: number; verifiedAt: string | null; verifyStatus: string; })[] | null; enabled: boolean; id: string; lastError: string; lastRunAt: string | null; lastStatus: string; name: string; nextRun: string | null; schedule: string; server: string; testStatus: string; tested: string | null; })[] | null; };
 export type BackupRemoveRecord = { confirm: string; };
+export type BackupReplication = { copiedAt?: string | null; environmentId?: string; from?: string; fromName?: string; message?: string; status?: string; };
 export type BackupRepository = { active: { id: string; label: string; reason: string; state: string; } | null; check: { at: string; message: string; server: string; state: string; } | null; config: Record<string, unknown> | null; createdAt: string; enabled: boolean; envKeys: string[] | null; hasPassword: boolean; id: string; immutability: string; importedAt: string | null; importedBy: string; kind: string; name: string; passwordSecret: string; policies: number; queue: ({ id: string; label: string; reason: string; state: string; })[] | null; sharedEnv: Record<string, string> | null; size: { at: string; bytes: number; server: string; snapshots: number; uncompressed: number; } | null; snapshots: number; syncError: string; syncedAt: string | null; url: string; verify: { at: string; guidance: string[] | null; message: string; mode: string; packs: string[] | null; server: string; status: string; } | null; verifySchedule: { environmentId: string; mode: string; nextRun: string | null; sample: number; schedule: string; timezone: string; } | null; version: number; };
 export type BackupRepositoryCheck = { at: string; message: string; server: string; state: string; };
 export type BackupRepositoryImport = { environmentId: string; };
@@ -95,9 +98,11 @@ export type BackupRestorePlan = { confirm: string; createdBy: string; destinatio
 export type BackupRestorePlanInput = { destination: string; environmentId?: string; overwrite?: string; paths?: string[] | null; snapshotId: string; target?: string; };
 export type BackupRestoreTest = { checks: ({ error: string; exitCode: number; name: string; output: string; seconds: number; status: string; })[] | null; cleanedUp: boolean; error: string; evidence: { bytes: number; checkSeconds: number; files: number; manifestDigest: string; readSeconds: number; restoreSeconds: number; totalSeconds: number; } | null; files: number; finishedAt: string | null; id: string; jobId: string; policy: string; policyId: string; problemCount: number; problems: string[] | null; repository: string; seconds: number; server: string; snapshot: string; snapshotId: string; startedAt: string; status: string; trigger: string; verified: number; verifiedBytes: number; };
 export type BackupRestoreTestInput = { environmentId?: string; paths?: string[] | null; };
+export type BackupRetentionPreview = { destinations: ({ error: string; id: string; keep: ({ held: boolean; id: string; paths: string[] | null; time: string; })[] | null; name: string; reason: string; remove: ({ held: boolean; id: string; paths: string[] | null; time: string; })[] | null; })[] | null; held: number; prune: boolean; retention: { daily: number; hold: string[] | null; hourly: number; last: number; monthly: number; prune: boolean; weekly: number; yearly: number; } | null; };
+export type BackupRetentionPreviewInput = { retention?: Record<string, unknown>; };
 export type BackupRunPlan = { confirm?: string; digest: string; };
 export type BackupSettings = { retention: number; version: number; };
-export type BackupSnapshotPage = { detached: ({ key: string; name: string; snapshots: number; url: string; })[] | null; hosts: string[] | null; items: ({ added: number; bytes: number; files: number; host: string; id: string; jobId: string; lastTest: { at: string; status: string; } | null; paths: string[] | null; policyId: string; policyName: string; provenance: string; recordedAt: string; recordedBy: string; repositoryId: string; repositoryName: string; repositoryUrl: string; runId: string; snapshot: string; source: string; tags: string[] | null; time: string; volume: string; })[] | null; nextCursor: string; };
+export type BackupSnapshotPage = { detached: ({ key: string; name: string; snapshots: number; url: string; })[] | null; hosts: string[] | null; items: ({ added: number; bytes: number; files: number; hold: { by: string; expiresAt: string | null; reason: string; } | null; host: string; id: string; jobId: string; lastTest: { at: string; status: string; } | null; paths: string[] | null; policyId: string; policyName: string; provenance: string; recordedAt: string; recordedBy: string; repositoryId: string; repositoryName: string; repositoryUrl: string; runId: string; snapshot: string; source: string; tags: string[] | null; time: string; volume: string; })[] | null; nextCursor: string; };
 export type BackupSyncResult = { queued: string[] | null; skipped: ({ name: string; reason: string; })[] | null; };
 export type BackupVerifySchedule = { environmentId?: string; mode?: string; nextRun?: string | null; sample?: number; schedule: string; timezone?: string; };
 export type CIRun = { action: string; actionId: string; createdAt: string; finishedAt: string | null; hash: string; jobId: string; kind: string; name: string; number: number; state: string; };
@@ -175,6 +180,7 @@ export type GitSnapshot = { commit: string; content: string; };
 export type HTTPRoute = { actionId: string; auth: string; createdAt: string; description: string; enabled: boolean; files: number; flowId: string; hasSecret: boolean; id: string; kind: string; method: string; mode: string; name: string; owner: string; path: string; preprocessorId: string; rawResponse: boolean; requestArg: string; timeoutSeconds: number; updatedAt: string; version: number; workspaceId: string; };
 export type HTTPRouteInput = { actionId?: string; auth?: string; description?: string; enabled?: boolean; flowId?: string; kind?: string; method: string; mode?: string; name: string; path: string; preprocessorId?: string; rawResponse?: boolean; requestArg?: string; timeoutSeconds?: number; version?: number; workspaceId?: string; };
 export type Health = { containers: number; cpus: number; memory: number; name: string; os: string; running: number; version: string; };
+export type Held = { held: boolean; };
 export type HostDetails = { apiVersion: string; architecture: string; cgroupDriver: string; cgroupVersion: string; containers: number; cpus: number; defaultRuntime: string; driverStatus: (string[] | null)[] | null; engine: string; engineVersion: string; hostname: string; images: number; kernel: string; loggingDriver: string; management: { available: boolean; enabled: boolean; reason: string; }; memory: number; operatingSystem: string; osType: string; plugins: { authorization: string[] | null; log: string[] | null; managed: ({ enabled: boolean; name: string; types: string[] | null; })[] | null; network: string[] | null; volume: string[] | null; }; rootDir: string; runtimes: string[] | null; securityOptions: string[] | null; status: { bootTime: string; rebootPackages: string[] | null; rebootReasons: string[] | null; rebootRequired: boolean; runningKernel: string; uptimeSeconds: number; } | null; storageDriver: string; };
 export type HostFile = { content: string; modified: string; name: string; path: string; size: number; };
 export type HostListing = { entries: ({ mode: string; modified: string; name: string; size: number; target: string; type: "directory" | "file" | "symlink" | "other"; })[]; path: string; truncated: boolean; };
@@ -258,6 +264,9 @@ export type OK = { ok: boolean; };
 export type Occurrence = { checkJobId: string; detail: string; due: string; handlerJobId: string; id: number; jobId: string; jobState: string; jobs: string[] | null; outcome: string; recordedAt: string; runState: string; };
 export type OpenAPI = Record<string, unknown>;
 export type OpenFlow = { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; };
+export type PBSInput = { fingerprint?: string; name: string; tokenId: string; tokenSecret?: string; url: string; version?: number; };
+export type PBSInventory = { datastores: ({ available: number; comment: string; maintenance: string; name: string; namespaces: ({ groups: ({ count: number; failed: number; id: string; lastBackup: string | null; owner: string; protected: number; size: number; type: string; unverified: number; verified: number; })[] | null; name: string; })[] | null; pendingBytes: number; removedBytes: number; total: number; used: number; })[] | null; discoveredAt: string; jobs: ({ id: string; kind: string; lastRun: string | null; lastState: string; nextRun: string | null; remote: string; schedule: string; store: string; })[] | null; missing: string[] | null; version: string; };
+export type PBSServer = { datastores: number; discoveredAt: string | null; error: string; fingerprint: string; id: string; name: string; tokenId: string; url: string; version: number; };
 export type PCIDevice = { address: string; class: string; className: string; deviceId: string; deviceName: string; driver: string; vendorId: string; vendorName: string; };
 export type PangolinAccess = { connections: ({ error: string; id: string; name: string; stale: boolean; syncedAt: string | null; })[] | null; exposures: ({ address: string; authentication: string[] | null; blocked: boolean; connection: string; connectionId: string; domain: string; enabled: boolean; health: string; managed: string; mapping: string; mode: string; name: string; openUrl: string; owner: string; site: string; siteOnline: boolean | null; stale: boolean; syncedAt: string | null; target: string; unauthenticated: boolean; via: string; visibility: string; })[] | null; service: string; unmapped: number; workload: string; };
 export type PangolinAdoptInput = { container: string; environmentId: string; };
@@ -1151,6 +1160,42 @@ export interface Operations {
    * `PUT /api/pangolin/connections/{id}/events/retention` · requires administrator.
    */
   setPangolinEventRetention(id: string, body: PangolinRetention): Promise<OK>;
+  /**
+   * List Proxmox Backup Servers.
+   * Servers read with API tokens; token secrets are never returned. datastores counts the last discovery.
+   * `GET /api/pbs` · requires administrator.
+   */
+  listProxmoxBackupServers(query?: Query): Promise<PBSServer[]>;
+  /**
+   * Add a Proxmox Backup Server.
+   * url is the server's HTTPS address (such as https://pbs.example.org:8007); tokenId is user@realm!name and tokenSecret its write-only secret; fingerprint pins a self-signed certificate. Give the token the Audit role: WeManageIt only reads.
+   * `POST /api/pbs` · requires administrator.
+   */
+  addProxmoxBackupServer(body: PBSInput): Promise<IDVersion>;
+  /**
+   * Update a Proxmox Backup Server.
+   * Current version required. An empty tokenSecret keeps the saved one.
+   * `PUT /api/pbs/{id}` · requires administrator.
+   */
+  updateProxmoxBackupServer(id: string, body: PBSInput): Promise<IDVersion>;
+  /**
+   * Remove a Proxmox Backup Server.
+   * Removes it from WeManageIt; nothing changes on the server.
+   * `DELETE /api/pbs/{id}` · requires administrator.
+   */
+  removeProxmoxBackupServer(id: string): Promise<OK>;
+  /**
+   * Discover a Proxmox Backup Server.
+   * Reads the version, datastores with capacity and garbage-collection space, namespaces, backup groups with snapshot counts, last backup, verification (ok, failed, never) and protected snapshots, and the verify, prune and sync jobs. Paths the token may not read are listed in missing. Read-only.
+   * `POST /api/pbs/{id}/discover` · requires administrator.
+   */
+  discoverProxmoxBackupServer(id: string): Promise<PBSInventory>;
+  /**
+   * Read a Proxmox Backup Server's inventory.
+   * The last discovered inventory; 404 before the first discovery.
+   * `GET /api/pbs/{id}/inventory` · requires administrator.
+   */
+  readProxmoxBackupServerSInventory(id: string, query?: Query): Promise<PBSInventory>;
   /**
    * List Proxmox clusters.
    * Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.
@@ -2917,6 +2962,48 @@ export interface Operations {
    */
   readEachPolicySRecoveryPoints(query?: Query): Promise<BackupRecoveryPoints>;
   /**
+   * Read a repository's replication.
+   * The repository this one copies from, the server that runs the copy, and the last copy's status, message and time.
+   * `GET /api/backup-repositories/{id}/replication` · requires administrator.
+   */
+  readRepositorySReplication(id: string, query?: Query): Promise<BackupReplication>;
+  /**
+   * Set a repository's replication.
+   * from is the repository to copy from (empty stops replicating) and environmentId the agent-managed server that reaches both. Both must be enabled and distinct. Copies add what this repository lacks and never delete. Audited. Schedule copies with the Procedure step backup.replicate.
+   * `PUT /api/backup-repositories/{id}/replication` · requires administrator.
+   */
+  setRepositorySReplication(id: string, body: BackupReplication): Promise<BackupReplication>;
+  /**
+   * Copy snapshots into a repository now.
+   * Copies with restic copy from the configured source, or from in the body, through environmentId; then synchronizes this repository's catalog. Refused when the two repositories need different values of the same backend variable. A canceled copy keeps what it copied; the next continues.
+   * `POST /api/backup-repositories/{id}/copy` · requires administrator.
+   */
+  copySnapshotsIntoRepositoryNow(id: string, body: BackupReplication): Promise<Job>;
+  /**
+   * List held snapshots.
+   * Snapshots held through retention, with the reason, who held them and when the hold expires. Expired holds are left out.
+   * `GET /api/backup-holds` · requires administrator.
+   */
+  listHeldSnapshots(query?: Query): Promise<BackupHolds>;
+  /**
+   * Hold a snapshot.
+   * Keeps a catalog snapshot through its policy's retention until released or until expiresAt. reason (up to 300 characters) is required. A hold is WeManageIt's protection, not storage immutability. Audited.
+   * `PUT /api/backup-snapshots/{id}/hold` · requires administrator.
+   */
+  holdSnapshot(id: string, body: BackupHoldInput): Promise<Held>;
+  /**
+   * Release a held snapshot.
+   * Its policy's retention may forget it on the next run. Audited.
+   * `DELETE /api/backup-snapshots/{id}/hold` · requires administrator.
+   */
+  releaseHeldSnapshot(id: string): Promise<Held>;
+  /**
+   * Preview a policy's retention.
+   * Asks the server's agent what retention would keep and forget in each destination now (restic forget --dry-run), changing nothing. A retention in the body previews a change before saving it. Held snapshots are kept; immutable repositories forget nothing.
+   * `POST /api/backup-policies/{id}/retention-preview` · requires administrator.
+   */
+  previewPolicySRetention(id: string, body: BackupRetentionPreviewInput): Promise<BackupRetentionPreview>;
+  /**
    * Read a repository's keys.
    * Password versions (never the passwords) and the last 20 reveals. With environmentId, the restic keys the repository holds, read through that server's agent (error says why they could not be read). shared marks a password that is a shared value.
    * `GET /api/backup-repositories/{id}/keys` · requires administrator.
@@ -3164,7 +3251,7 @@ export interface Operations {
   refreshAdvisoryDatabase(): Promise<Job>;
   /**
    * List findings.
-   * Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from Pangolin evidence for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM.
+   * Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from Pangolin evidence for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM. image (repeatable) keeps findings in those image references.
    * `GET /api/vulnerabilities/findings` · requires any role.
    */
   listFindings(query?: Query): Promise<FindingPage>;
@@ -3477,6 +3564,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   acceptWorkspaceInvitation: ["POST","/api/invitations/{invitation}/accept",["invitation"],false],
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
   addPangolinConnection: ["POST","/api/pangolin/connections",[],true],
+  addProxmoxBackupServer: ["POST","/api/pbs",[],true],
   addProxmoxCluster: ["POST","/api/proxmox",[],true],
   addRemoteInstance: ["POST","/api/remote-instances",[],true],
   adoptExistingPangolinConnector: ["POST","/api/pangolin/connections/{id}/sites/{site}/adopt",["id","site"],true],
@@ -3515,6 +3603,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   compareForkWithItsParent: ["GET","/api/workspaces/{id}/fork",["id"],false],
   compareItemVersion: ["GET","/api/item-versions/{id}/diff",["id"],false],
   connectOrDisconnectContainer: ["POST","/api/environments/{id}/networks/{network}/{action}",["id","network","action"],true],
+  copySnapshotsIntoRepositoryNow: ["POST","/api/backup-repositories/{id}/copy",["id"],true],
   createAction: ["POST","/api/actions",[],true],
   createAlerter: ["POST","/api/alerters",[],true],
   createApp: ["POST","/api/apps",[],true],
@@ -3584,6 +3673,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   discardDraft: ["DELETE","/api/actions/{id}/draft",["id"],false],
   discoverComposeProjects: ["GET","/api/environments/{id}/compose-projects",["id"],false],
   discoverPangolinConnectionSCapabilities: ["POST","/api/pangolin/connections/{id}/capabilities",["id"],false],
+  discoverProxmoxBackupServer: ["POST","/api/pbs/{id}/discover",["id"],false],
   discoverProxmoxCluster: ["POST","/api/proxmox/{id}/discover",["id"],false],
   disputeFinding: ["PUT","/api/vulnerabilities/findings/{id}/dispute",["id"],true],
   downloadHostFile: ["GET","/api/environments/{id}/host/files/content",["id"],false],
@@ -3602,6 +3692,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   generateAppSTypes: ["POST","/api/apps/types",[],true],
   generateRemediationPlan: ["POST","/api/vulnerabilities/plans",[],true],
   getBackupRepositoryQueueSettings: ["GET","/api/backup-repositories/settings",[],false],
+  holdSnapshot: ["PUT","/api/backup-snapshots/{id}/hold",["id"],true],
   importDefinitionsIntoWorkspace: ["POST","/api/workspaces/{id}/definitions",["id"],true],
   importKubeconfigContext: ["POST","/api/kubeconfig/import",[],true],
   importPangolinOrganizationSInventory: ["POST","/api/pangolin/connections/{id}/sync",["id"],false],
@@ -3656,6 +3747,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listGroups: ["GET","/api/workspaces/{id}/groups",["id"],false],
   listGuestUpdatePlans: ["GET","/api/proxmox/{id}/update-plans",["id"],false],
   listHTTPRoutes: ["GET","/api/http-routes",[],false],
+  listHeldSnapshots: ["GET","/api/backup-holds",[],false],
   listHostPCIDevices: ["GET","/api/environments/{id}/host/devices",["id"],false],
   listImageBuilds: ["GET","/api/builds",[],false],
   listImports: ["GET","/api/imports",[],false],
@@ -3676,6 +3768,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listProcedureTargets: ["GET","/api/procedures/targets",[],false],
   listProcedures: ["GET","/api/procedures",[],false],
   listPromotions: ["GET","/api/promotions",[],false],
+  listProxmoxBackupServers: ["GET","/api/pbs",[],false],
   listProxmoxBackups: ["GET","/api/proxmox/{id}/backups",["id"],false],
   listProxmoxClusters: ["GET","/api/proxmox",[],false],
   listRegistryRepositories: ["GET","/api/registries/{id}/repositories",["id"],false],
@@ -3725,6 +3818,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewApp: ["POST","/api/apps/{id}/preview",["id"],true],
   previewBackupPolicySSources: ["POST","/api/backup-policies/preview",[],true],
   previewGitPull: ["GET","/api/workspaces/{id}/git/plan",["id"],false],
+  previewPolicySRetention: ["POST","/api/backup-policies/{id}/retention-preview",["id"],true],
   previewPromotion: ["POST","/api/promotions/preview",[],true],
   previewScheduleOccurrences: ["POST","/api/schedules/preview",[],true],
   previewTelemetryReport: ["GET","/api/telemetry/preview",[],false],
@@ -3803,11 +3897,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readPodContainerSLogs: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs",["id","ns","pod"],false],
   readProcedureChildExecutions: ["GET","/api/procedures/runs/{id}/children",["id"],false],
   readPromotion: ["GET","/api/promotions/{id}",["id"],false],
+  readProxmoxBackupServerSInventory: ["GET","/api/pbs/{id}/inventory",["id"],false],
   readProxmoxClusterSInventory: ["GET","/api/proxmox/{id}/inventory",["id"],false],
   readRemediationPlan: ["GET","/api/vulnerabilities/plans/{id}",["id"],false],
   readRemediationRun: ["GET","/api/vulnerabilities/runs/{id}",["id"],false],
   readReport: ["GET","/api/vulnerabilities/reports/{kind}",["kind"],false],
   readRepositorySKeys: ["GET","/api/backup-repositories/{id}/keys",["id"],false],
+  readRepositorySReplication: ["GET","/api/backup-repositories/{id}/replication",["id"],false],
   readResourceSyncPlan: ["GET","/api/gitops/syncs/{id}/plan",["id"],false],
   readSBOM: ["GET","/api/vulnerabilities/artifacts/{id}",["id"],false],
   readScheduleHistory: ["GET","/api/schedules/{id}/history",["id"],false],
@@ -3838,12 +3934,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   refreshExploitationData: ["POST","/api/vulnerabilities/intel/refresh",[],false],
   refreshPromotion: ["POST","/api/promotions/{id}/refresh",["id"],false],
   reject: ["POST","/api/approvals/{id}/reject",["id"],true],
+  releaseHeldSnapshot: ["DELETE","/api/backup-snapshots/{id}/hold",["id"],false],
   removeCITest: ["DELETE","/api/ci-tests",[],true],
   removeDependencyCache: ["DELETE","/api/action-dependencies/caches/{environment}/{key}",["environment","key"],false],
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
   removeDockerVolume: ["DELETE","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
   removeImage: ["DELETE","/api/environments/{id}/images/{image}",["id","image"],true],
   removePangolinConnection: ["DELETE","/api/pangolin/connections/{id}",["id"],false],
+  removeProxmoxBackupServer: ["DELETE","/api/pbs/{id}",["id"],false],
   removeProxmoxCluster: ["DELETE","/api/proxmox/{id}",["id"],false],
   removeRemoteInstance: ["DELETE","/api/remote-instances/{id}",["id"],false],
   removeSnapshotSCatalogRecord: ["DELETE","/api/backup-snapshots/{id}",["id"],true],
@@ -3931,6 +4029,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setPangolinEventRetention: ["PUT","/api/pangolin/connections/{id}/events/retention",["id"],true],
   setPersonSEmailAddress: ["PUT","/api/users/{id}/email",["id"],true],
   setPolicySHealthCheck: ["PUT","/api/backup-policies/{id}/healthcheck",["id"],true],
+  setRepositorySReplication: ["PUT","/api/backup-repositories/{id}/replication",["id"],true],
   shareRunWithPublicLink: ["POST","/api/jobs/{id}/links",["id"],true],
   snapshotPlanSClaims: ["POST","/api/kubernetes-protection/{plan}/snapshot",["plan"],false],
   streamPangolinEventsToWeManageIt: ["POST","/api/pangolin/connections/{id}/events/stream",["id"],true],
@@ -3975,6 +4074,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updatePangolinConnection: ["PUT","/api/pangolin/connections/{id}",["id"],true],
   updatePangolinConnector: ["POST","/api/pangolin/connections/{id}/sites/{site}/update",["id","site"],true],
   updateProcedure: ["PUT","/api/procedures/{id}",["id"],true],
+  updateProxmoxBackupServer: ["PUT","/api/pbs/{id}",["id"],true],
   updateProxmoxCluster: ["PUT","/api/proxmox/{id}",["id"],true],
   updateResourceDetails: ["PUT","/api/resources/{kind}/{id}",["kind","id"],true],
   updateResourceSync: ["PUT","/api/gitops/syncs/{id}",["id"],true],

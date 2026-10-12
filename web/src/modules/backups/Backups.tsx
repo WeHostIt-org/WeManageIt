@@ -57,8 +57,13 @@ const tabs: [Tab, string][] = [
 // and the snapshots of Core's own database.
 export default function Backups({
   environments,
+  server,
+  onClearServer,
 }: {
   environments: Environment[];
+  // server shows one server's recovery points, from its pages.
+  server?: string;
+  onClearServer?: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("overview"),
     [snapshotPolicy, setSnapshotPolicy] = useState("");
@@ -80,6 +85,8 @@ export default function Backups({
       >
         {tab === "overview" && (
           <Overview
+            server={server}
+            onClearServer={onClearServer}
             onPolicies={() => setTab("policies")}
             onRepositories={() => setTab("repositories")}
             onSnapshots={(policy) => {

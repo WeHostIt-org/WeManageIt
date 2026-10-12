@@ -49,6 +49,7 @@ export const pageAreas = {
   Trash: "Automation",
   "Workspace settings": "Automation",
   Backups: "Backup & recovery",
+  "Proxmox Backup Server": "Backup & recovery",
   Security: "Security & access",
   Vulnerabilities: "Security & access",
   API: "Integrations",

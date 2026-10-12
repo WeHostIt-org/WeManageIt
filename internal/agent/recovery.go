@@ -60,31 +60,49 @@ func retain(ctx context.Context, restic string, spec agentprotocol.Backup, r rea
 		return res
 	}
 	fmt.Fprintf(out, "Applying retention in %s.\n", r.dest.Name)
-	args := append([]string{"forget", "--json", "--tag", "wmi:policy:" + spec.Policy, "--group-by", "host,paths"}, retentionArgs(*spec.Retention)...)
-	var stdout bytes.Buffer
 	var stderr tail
-	cmd := exec.CommandContext(ctx, restic, args...)
-	platform.IsolateCommand(cmd)
-	cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = r.env, &stdout, io.MultiWriter(&stderr, out), 10*time.Second
-	limitRestic(cmd)
-	if err := cmd.Run(); err != nil {
-		res.Status, res.Error = "failed", failure(stderr.String(), err)
-		fmt.Fprintf(out, "  Retention failed: %s\n", res.Error)
-		return res
-	}
-	var groups []struct {
-		Keep   []struct{ ID string } `json:"keep"`
-		Remove []struct{ ID string } `json:"remove"`
-	}
-	if err := json.Unmarshal(bytes.TrimSpace(stdout.Bytes()), &groups); err != nil {
-		res.Status, res.Error = "failed", "restic reported retention in a form the agent does not read"
-		return res
-	}
-	for _, g := range groups {
-		res.Kept += len(g.Keep)
-		for _, s := range g.Remove {
+	if len(spec.Retention.Hold) == 0 {
+		keep, remove, err := forget(ctx, restic, r.env, spec.Policy, *spec.Retention, false, io.MultiWriter(&stderr, out))
+		if err != nil {
+			res.Status, res.Error = "failed", err.Error()
+			fmt.Fprintf(out, "  Retention failed: %s\n", res.Error)
+			return res
+		}
+		res.Kept = len(keep)
+		for _, s := range remove {
 			res.Forgotten = append(res.Forgotten, s.ID)
 		}
+	} else {
+		// Held snapshots are taken out of what retention would forget,
+		// and the rest are forgotten by ID.
+		keep, remove, err := forget(ctx, restic, r.env, spec.Policy, *spec.Retention, true, io.MultiWriter(&stderr, out))
+		if err != nil {
+			res.Status, res.Error = "failed", err.Error()
+			fmt.Fprintf(out, "  Retention failed: %s\n", res.Error)
+			return res
+		}
+		res.Kept = len(keep)
+		ids := []string{}
+		for _, s := range remove {
+			if s.Held {
+				res.Kept++
+				fmt.Fprintf(out, "  Keeping held snapshot %s.\n", short(s.ID))
+				continue
+			}
+			ids = append(ids, s.ID)
+		}
+		if len(ids) > 0 {
+			cmd := exec.CommandContext(ctx, restic, append([]string{"forget"}, ids...)...)
+			platform.IsolateCommand(cmd)
+			cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = r.env, io.Discard, io.MultiWriter(&stderr, out), 10*time.Second
+			limitRestic(cmd)
+			if err := cmd.Run(); err != nil {
+				res.Status, res.Error = "failed", failure(stderr.String(), err)
+				fmt.Fprintf(out, "  Retention failed: %s\n", res.Error)
+				return res
+			}
+		}
+		res.Forgotten = ids
 	}
 	fmt.Fprintf(out, "  Kept %d snapshots and forgot %d.\n", res.Kept, len(res.Forgotten))
 	res.Status = "applied"

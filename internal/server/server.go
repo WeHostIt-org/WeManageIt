@@ -40,6 +40,7 @@ import (
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
 	"wemanageit/internal/modules/pangolin"
+	"wemanageit/internal/modules/pbs"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/proxmox"
 	"wemanageit/internal/modules/registries"
@@ -143,6 +144,11 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	proxmoxModule.Jobs = queue
 	proxmoxModule.Register(private)
+	pbsModule, err := pbs.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	pbsModule.Register(private)
 	pangolinModule, err := pangolin.New(migrationCtx, db, vault)
 	if err != nil {
 		return nil, err
@@ -373,6 +379,8 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return policyModule.PrepareProcedure(ctx, id)
 		case action == "backup.verify":
 			return policyModule.PrepareVerify(ctx, id)
+		case action == "backup.replicate":
+			return policyModule.PrepareReplicate(ctx, id)
 		case action == "backup.restoretest":
 			return policyModule.PrepareProcedureRestoreTest(ctx, id)
 		case action == "vulnerability.scan":

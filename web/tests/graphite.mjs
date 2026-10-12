@@ -14,6 +14,7 @@ import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import https from "node:https";
+import crypto from "node:crypto";
 import path from "node:path";
 
 const base = process.env.WMI_BASE_URL;
@@ -637,6 +638,143 @@ const cluster = https.createServer({ key, cert: certificate }, (req, res) => {
 });
 await new Promise((resolve) => cluster.listen(0, "127.0.0.1", resolve));
 
+// A read-only Proxmox Backup Server stand-in.
+// (now is the engine fixture's epoch seconds.)
+const pbsData = {
+  "/api2/json/version": { version: "3.4", release: "1" },
+  "/api2/json/admin/datastore": [
+    { store: "main", comment: "Primary SSD pool" },
+    { store: "offsite" },
+  ],
+  "/api2/json/status/datastore-usage": [
+    {
+      store: "main",
+      total: 4 * 2 ** 40,
+      used: 1.6 * 2 ** 40,
+      avail: 2.4 * 2 ** 40,
+    },
+    {
+      store: "offsite",
+      total: 8 * 2 ** 40,
+      used: 3.1 * 2 ** 40,
+      avail: 4.9 * 2 ** 40,
+    },
+  ],
+  "/api2/json/admin/datastore/main/gc": {
+    "pending-bytes": 48 * 2 ** 30,
+    "removed-bytes": 12 * 2 ** 30,
+  },
+  "/api2/json/admin/datastore/offsite/gc": {
+    "pending-bytes": 0,
+    "removed-bytes": 0,
+  },
+  "/api2/json/admin/datastore/main/namespace": [{ ns: "" }, { ns: "prod" }],
+  "/api2/json/admin/datastore/offsite/namespace": [{ ns: "" }],
+  "/api2/json/admin/datastore/main/snapshots": [
+    {
+      "backup-type": "vm",
+      "backup-id": "100",
+      "backup-time": now - 86400,
+      owner: "root@pam",
+      size: 34 * 2 ** 30,
+      verification: { state: "ok" },
+    },
+    {
+      "backup-type": "vm",
+      "backup-id": "100",
+      "backup-time": now - 3600,
+      owner: "root@pam",
+      size: 35 * 2 ** 30,
+      protected: true,
+    },
+    {
+      "backup-type": "ct",
+      "backup-id": "105",
+      "backup-time": now - 7200,
+      owner: "root@pam",
+      size: 4 * 2 ** 30,
+      verification: { state: "ok" },
+    },
+  ],
+  "/api2/json/admin/datastore/main/snapshots?ns=prod": [
+    {
+      "backup-type": "vm",
+      "backup-id": "200",
+      "backup-time": now - 5400,
+      owner: "backup@pbs",
+      size: 120 * 2 ** 30,
+      verification: { state: "failed" },
+    },
+  ],
+  "/api2/json/admin/datastore/offsite/snapshots": [
+    {
+      "backup-type": "vm",
+      "backup-id": "100",
+      "backup-time": now - 86400,
+      owner: "root@pam",
+      size: 34 * 2 ** 30,
+      verification: { state: "ok" },
+    },
+  ],
+  "/api2/json/admin/verify": [
+    {
+      id: "verify-main",
+      store: "main",
+      schedule: "daily",
+      "last-run-state": "OK",
+      "last-run-endtime": now - 20000,
+      "next-run": now + 60000,
+    },
+  ],
+  "/api2/json/admin/prune": [
+    {
+      id: "prune-main",
+      store: "main",
+      schedule: "hourly",
+      "last-run-state": "OK",
+      "last-run-endtime": now - 1200,
+      "next-run": now + 2400,
+    },
+  ],
+  "/api2/json/admin/sync": [
+    {
+      id: "sync-offsite",
+      store: "offsite",
+      remote: "pbs-main",
+      schedule: "daily",
+      "last-run-state": "connection reset",
+      "last-run-endtime": now - 30000,
+      "next-run": now + 56000,
+    },
+  ],
+};
+const pbsServer = https.createServer({ key, cert: certificate }, (req, res) => {
+  if (req.method !== "GET") {
+    res.writeHead(405);
+    return res.end("{}");
+  }
+  if (
+    req.headers.authorization !==
+    "PBSAPIToken=graphite@pbs!audit:graphite-secret"
+  ) {
+    res.writeHead(401);
+    return res.end('{"data":null}');
+  }
+  const body =
+    pbsData[req.url] ??
+    pbsData[
+      req.url.split("?")[0] +
+        (req.url.includes("?") ? "?" + req.url.split("?")[1] : "")
+    ];
+  res.setHeader("Content-Type", "application/json");
+  if (body === undefined) {
+    res.writeHead(404);
+    return res.end('{"data":null}');
+  }
+  res.end(JSON.stringify({ data: body }));
+});
+await new Promise((resolve) => pbsServer.listen(0, "127.0.0.1", resolve));
+
 const browser = await chromium.launch({
   headless: true,
   ...(process.env.WMI_BROWSER_EXECUTABLE
@@ -687,6 +825,17 @@ try {
     tls: { ca: certificate, certificate, key },
   });
   const edgeId = edge.id;
+  const pbs = await api("/pbs", "POST", {
+    name: "pbs-01",
+    url: `https://127.0.0.1:${pbsServer.address().port}`,
+    tokenId: "graphite@pbs!audit",
+    tokenSecret: "graphite-secret",
+    fingerprint: crypto
+      .createHash("sha256")
+      .update(new crypto.X509Certificate(certificate).raw)
+      .digest("hex"),
+  });
+  await api(`/pbs/${pbs.id}/discover`, "POST");
   const k8s = await api("/environments", "POST", {
     name: "cluster-east",
     kind: "kubernetes",
@@ -797,6 +946,14 @@ try {
       base + "/#" + encodeURIComponent(shot.hash).replaceAll("%2F", "/"),
     );
     await p.waitForLoadState("networkidle");
+    for (const [pattern, body] of Object.entries(shot.mocks ?? {}))
+      await p.route(new RegExp(pattern), (route) =>
+        route.fulfill({
+          contentType: "application/json",
+          body: JSON.stringify(body),
+        }),
+      );
+    if (shot.mocks) await p.reload();
     if (shot.tab) {
       await p.getByRole("tab", { name: shot.tab }).click();
       await p.waitForLoadState("networkidle");
@@ -821,6 +978,8 @@ try {
       viewport: shot.viewport || { width: 1440, height: 900 },
       appearance: appearance(shot.appearance),
       horizontalOverflow: overflow,
+      // Data mocked in the browser for this shot, by API path.
+      mocked: Object.keys(shot.mocks ?? {}),
       errors: pageErrors,
     });
     await view.close();
@@ -846,5 +1005,6 @@ try {
   await browser.close();
   engine.close();
   cluster.close();
+  pbsServer.close();
   server?.kill();
 }

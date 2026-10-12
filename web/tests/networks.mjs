@@ -203,9 +203,7 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-networks-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page
-    .getByRole("heading", { name: "Operations overview" })
-    .waitFor();
+  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   for (const [route, body] of [
     [
       "/environments",

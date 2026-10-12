@@ -1678,6 +1678,86 @@
     "Status": 200
   },
   {
+    "Name": "listProxmoxBackupServers",
+    "Method": "GET",
+    "Path": "/api/pbs",
+    "Title": "List Proxmox Backup Servers",
+    "Note": "Servers read with API tokens; token secrets are never returned. datastores counts the last discovery.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PBSServer[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addProxmoxBackupServer",
+    "Method": "POST",
+    "Path": "/api/pbs",
+    "Title": "Add a Proxmox Backup Server",
+    "Note": "url is the server's HTTPS address (such as https://pbs.example.org:8007); tokenId is user@realm!name and tokenSecret its write-only secret; fingerprint pins a self-signed certificate. Give the token the Audit role: WeManageIt only reads.",
+    "Access": "admin",
+    "Input": "PBSInput",
+    "Output": "IDVersion",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateProxmoxBackupServer",
+    "Method": "PUT",
+    "Path": "/api/pbs/{id}",
+    "Title": "Update a Proxmox Backup Server",
+    "Note": "Current version required. An empty tokenSecret keeps the saved one.",
+    "Access": "admin",
+    "Input": "PBSInput",
+    "Output": "IDVersion",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeProxmoxBackupServer",
+    "Method": "DELETE",
+    "Path": "/api/pbs/{id}",
+    "Title": "Remove a Proxmox Backup Server",
+    "Note": "Removes it from WeManageIt; nothing changes on the server.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "discoverProxmoxBackupServer",
+    "Method": "POST",
+    "Path": "/api/pbs/{id}/discover",
+    "Title": "Discover a Proxmox Backup Server",
+    "Note": "Reads the version, datastores with capacity and garbage-collection space, namespaces, backup groups with snapshot counts, last backup, verification (ok, failed, never) and protected snapshots, and the verify, prune and sync jobs. Paths the token may not read are listed in missing. Read-only.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PBSInventory",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxBackupServerSInventory",
+    "Method": "GET",
+    "Path": "/api/pbs/{id}/inventory",
+    "Title": "Read a Proxmox Backup Server's inventory",
+    "Note": "The last discovered inventory; 404 before the first discovery.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PBSInventory",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listProxmoxClusters",
     "Method": "GET",
     "Path": "/api/proxmox",
@@ -5657,6 +5737,102 @@
     "Status": 200
   },
   {
+    "Name": "readRepositorySReplication",
+    "Method": "GET",
+    "Path": "/api/backup-repositories/{id}/replication",
+    "Title": "Read a repository's replication",
+    "Note": "The repository this one copies from, the server that runs the copy, and the last copy's status, message and time.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "BackupReplication",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setRepositorySReplication",
+    "Method": "PUT",
+    "Path": "/api/backup-repositories/{id}/replication",
+    "Title": "Set a repository's replication",
+    "Note": "from is the repository to copy from (empty stops replicating) and environmentId the agent-managed server that reaches both. Both must be enabled and distinct. Copies add what this repository lacks and never delete. Audited. Schedule copies with the Procedure step backup.replicate.",
+    "Access": "admin",
+    "Input": "BackupReplication",
+    "Output": "BackupReplication",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "copySnapshotsIntoRepositoryNow",
+    "Method": "POST",
+    "Path": "/api/backup-repositories/{id}/copy",
+    "Title": "Copy snapshots into a repository now",
+    "Note": "Copies with restic copy from the configured source, or from in the body, through environmentId; then synchronizes this repository's catalog. Refused when the two repositories need different values of the same backend variable. A canceled copy keeps what it copied; the next continues.",
+    "Access": "admin",
+    "Input": "BackupReplication",
+    "Output": "Job",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listHeldSnapshots",
+    "Method": "GET",
+    "Path": "/api/backup-holds",
+    "Title": "List held snapshots",
+    "Note": "Snapshots held through retention, with the reason, who held them and when the hold expires. Expired holds are left out.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "BackupHolds",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "holdSnapshot",
+    "Method": "PUT",
+    "Path": "/api/backup-snapshots/{id}/hold",
+    "Title": "Hold a snapshot",
+    "Note": "Keeps a catalog snapshot through its policy's retention until released or until expiresAt. reason (up to 300 characters) is required. A hold is WeManageIt's protection, not storage immutability. Audited.",
+    "Access": "admin",
+    "Input": "BackupHoldInput",
+    "Output": "Held",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "releaseHeldSnapshot",
+    "Method": "DELETE",
+    "Path": "/api/backup-snapshots/{id}/hold",
+    "Title": "Release a held snapshot",
+    "Note": "Its policy's retention may forget it on the next run. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Held",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewPolicySRetention",
+    "Method": "POST",
+    "Path": "/api/backup-policies/{id}/retention-preview",
+    "Title": "Preview a policy's retention",
+    "Note": "Asks the server's agent what retention would keep and forget in each destination now (restic forget --dry-run), changing nothing. A retention in the body previews a change before saving it. Held snapshots are kept; immutable repositories forget nothing.",
+    "Access": "admin",
+    "Input": "BackupRetentionPreviewInput",
+    "Output": "BackupRetentionPreview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readRepositorySKeys",
     "Method": "GET",
     "Path": "/api/backup-repositories/{id}/keys",
@@ -6196,7 +6372,7 @@
     "Method": "GET",
     "Path": "/api/vulnerabilities/findings",
     "Title": "List findings",
-    "Note": "Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from Pangolin evidence for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM.",
+    "Note": "Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from Pangolin evidence for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM. image (repeatable) keeps findings in those image references.",
     "Access": "user",
     "Input": "",
     "Output": "FindingPage",

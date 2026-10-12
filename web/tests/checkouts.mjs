@@ -179,9 +179,7 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-checkouts-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page
-    .getByRole("heading", { name: "Operations overview" })
-    .waitFor();
+  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
 
   // Enroll a real agent with checkouts enabled.
   const enrollment = JSON.parse(

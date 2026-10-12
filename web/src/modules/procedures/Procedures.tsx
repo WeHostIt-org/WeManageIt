@@ -64,6 +64,11 @@ const actions = [
     "Check a backup repository's integrity",
     "backup-repository",
   ],
+  [
+    "backup.replicate",
+    "Copy snapshots into a backup repository",
+    "backup-repository",
+  ],
   ["vulnerability.scan", "Scan for vulnerabilities", "environment"],
   ["pangolin.change", "Run an approved Pangolin change", "pangolin-change"],
   [

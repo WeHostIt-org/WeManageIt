@@ -13,7 +13,26 @@ import {
 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
 import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
-import { ResourceHeader, Facts } from "../../components/workspace";
+import { ResourceHeader, Facts, Status } from "../../components/workspace";
+
+type PreviewItem = {
+  id: string;
+  time: string;
+  paths: string[];
+  held?: boolean;
+};
+type RetentionPreview = {
+  held: number;
+  prune: boolean;
+  destinations: {
+    id: string;
+    name: string;
+    error?: string;
+    reason?: string;
+    keep: PreviewItem[];
+    remove: PreviewItem[];
+  }[];
+};
 import { JobDialog, type Job } from "../jobs/Executions";
 import type { Repository } from "./Repositories";
 import Variables, { envOf, rowsOf, type Row } from "./Variables";
@@ -235,6 +254,9 @@ function Editor({
         "UTC",
     ),
     [items, setItems] = useState<Item[] | null>(null),
+    [preview, setPreview] = useState<RetentionPreview | null>(null),
+    [previewing, setPreviewing] = useState(false),
+    [previewError, setPreviewError] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const setSource = (i: number, change: Partial<Draft>) =>
@@ -262,6 +284,31 @@ function Editor({
       setError(message(e));
     } finally {
       setBusy(false);
+    }
+  }
+  // previewRetention asks the server what the draft retention would keep
+  // and forget in each repository now, without changing anything.
+  async function previewRetention() {
+    if (!policy) return;
+    setPreviewing(true);
+    setPreview(null);
+    try {
+      setPreview(
+        await api<RetentionPreview>(
+          `/backup-policies/${policy.id}/retention-preview`,
+          "POST",
+          {
+            retention: keeps.some(([k]) => (retention[k] ?? 0) > 0)
+              ? retention
+              : null,
+          },
+        ),
+      );
+      setPreviewError("");
+    } catch (err) {
+      setPreviewError(message(err));
+    } finally {
+      setPreviewing(false);
     }
   }
   async function save(e: FormEvent) {
@@ -1012,6 +1059,67 @@ function Editor({
                 Saving changes the policy only. Its next run uses this
                 configuration; nothing is backed up or forgotten now.
               </p>
+              <div className="retention-preview">
+                {policy ? (
+                  <button
+                    type="button"
+                    disabled={previewing}
+                    onClick={() => void previewRetention()}
+                  >
+                    {previewing
+                      ? "Asking the server…"
+                      : "Preview retention now"}
+                  </button>
+                ) : (
+                  <p className="muted small">
+                    Retention can be previewed once the policy has been saved
+                    and has snapshots.
+                  </p>
+                )}
+                {previewError && (
+                  <p className="inline-error" role="alert">
+                    {previewError}
+                  </p>
+                )}
+                {preview && (
+                  <ul className="copy-list" aria-label="Retention preview">
+                    {preview.destinations.map((d) => (
+                      <li key={d.id}>
+                        <strong>{d.name}</strong>
+                        {d.error ? (
+                          <Status tone="bad">{d.error}</Status>
+                        ) : d.reason ? (
+                          <Status tone="neutral">{d.reason}</Status>
+                        ) : (
+                          <>
+                            <Status tone={d.remove.length ? "warn" : "good"}>
+                              Keeps {d.keep.length}
+                              {d.keep.some((k) => k.held) &&
+                                ` (${d.keep.filter((k) => k.held).length} held)`}
+                              , would forget {d.remove.length}
+                            </Status>
+                            {d.remove.length > 0 && (
+                              <small>
+                                Forgets snapshots from{" "}
+                                {d.remove
+                                  .map((r) => new Date(r.time).toLocaleString())
+                                  .slice(0, 5)
+                                  .join(", ")}
+                                {d.remove.length > 5 &&
+                                  ` and ${d.remove.length - 5} more`}
+                                .{" "}
+                                {preview.prune
+                                  ? "Their data is pruned in the same run."
+                                  : "Their data stays in the repository until a prune."}
+                              </small>
+                            )}
+                          </>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             </div>
           </section>
           <div className="form-actions sticky-actions">

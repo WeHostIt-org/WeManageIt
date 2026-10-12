@@ -309,7 +309,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	for _, step := range []struct {
 		version int
 		sql     string
-	}{{2, schemaKinds}, {3, schemaChecks}, {4, schemaShared}, {5, schemaCatalog}, {6, schemaMeasure}, {7, schemaImmutable}, {8, schemaQueue}, {9, schemaSync}, {10, schemaDetached}, {11, schemaVerify}, {12, schemaDownloads}, {13, schemaRestorePlans}, {14, schemaRestoreSources}, {15, schemaRestoreTests}, {16, schemaRestoreEvidence}, {17, schemaGate}, {18, schemaLimits}, {19, schemaKeys}, {20, schemaHealthchecks}} {
+	}{{2, schemaKinds}, {3, schemaChecks}, {4, schemaShared}, {5, schemaCatalog}, {6, schemaMeasure}, {7, schemaImmutable}, {8, schemaQueue}, {9, schemaSync}, {10, schemaDetached}, {11, schemaVerify}, {12, schemaDownloads}, {13, schemaRestorePlans}, {14, schemaRestoreSources}, {15, schemaRestoreTests}, {16, schemaRestoreEvidence}, {17, schemaGate}, {18, schemaLimits}, {19, schemaKeys}, {20, schemaHealthchecks}, {21, schemaHolds}, {22, schemaReplication}} {
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='backuppolicies' AND version=$1)`, step.version).Scan(&applied); err != nil {
 			return nil, err
 		}
@@ -350,6 +350,13 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/backup-repositories/{id}/restore", m.startRestore)
 	mux.HandleFunc("GET /api/backup-dashboard", m.dashboard)
 	mux.HandleFunc("GET /api/backup-recovery-points", m.recoveryPoints)
+	mux.HandleFunc("GET /api/backup-holds", m.listHolds)
+	mux.HandleFunc("GET /api/backup-repositories/{id}/replication", m.getReplication)
+	mux.HandleFunc("PUT /api/backup-repositories/{id}/replication", m.saveReplication)
+	mux.HandleFunc("POST /api/backup-repositories/{id}/copy", m.copyNow)
+	mux.HandleFunc("PUT /api/backup-snapshots/{id}/hold", m.hold)
+	mux.HandleFunc("DELETE /api/backup-snapshots/{id}/hold", m.release)
+	mux.HandleFunc("POST /api/backup-policies/{id}/retention-preview", m.previewRetention)
 	mux.HandleFunc("GET /api/backup-coverage", m.coverage)
 	mux.HandleFunc("GET /api/backup-repositories/{id}/keys", m.listKeys)
 	mux.HandleFunc("POST /api/backup-repositories/{id}/keys/rotate", m.rotateKey)

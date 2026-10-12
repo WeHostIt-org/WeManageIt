@@ -26,6 +26,7 @@ import {
 import LineChart from "../../components/LineChart";
 import ContainerActions from "../containers/ContainerActions";
 import LogViewer from "../containers/LogViewer";
+import type { FindingFocus } from "../vulnerabilities/Vulnerabilities";
 import { WorkloadAccess } from "../pangolin/WorkloadAccess";
 
 export type ContainerSummary = {
@@ -86,7 +87,11 @@ export default function ContainerWorkspace({
   onTab,
   onOpen,
   onTerminal,
+  onFindings,
+  onBackups,
 }: {
+  onFindings: (focus: FindingFocus) => void;
+  onBackups: (server: string) => void;
   environment: Environment;
   name: string;
   tab: string;
@@ -378,6 +383,41 @@ export default function ContainerWorkspace({
                 />
               </Panel>
             </div>
+            <Panel title="Risk & recovery">
+              <ul className="context-links">
+                <li>
+                  <button
+                    type="button"
+                    className="row-link"
+                    onClick={() =>
+                      onFindings({
+                        environment: environment.id,
+                        images: [summary.image],
+                        label: `${summary.image} on ${environment.name}`,
+                      })
+                    }
+                  >
+                    Vulnerabilities
+                  </button>
+                  <span>
+                    Findings for this container's image on {environment.name}
+                  </span>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    className="row-link"
+                    onClick={() => onBackups(environment.name)}
+                  >
+                    Recovery points
+                  </button>
+                  <span>
+                    Backups of {environment.name}, including this container's
+                    volumes
+                  </span>
+                </li>
+              </ul>
+            </Panel>
             <Panel title="Attached resources">
               <Facts
                 items={[

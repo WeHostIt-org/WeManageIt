@@ -251,18 +251,20 @@ export function Status({
 
 // ago describes how long ago a moment was, in words.
 export function ago(at: string | number | Date, now = Date.now()) {
-  const seconds = Math.max(
-    0,
-    Math.round((now - new Date(at).getTime()) / 1000),
-  );
-  if (seconds < 45) return seconds <= 1 ? "just now" : `${seconds} seconds ago`;
+  const diff = Math.round((now - new Date(at).getTime()) / 1000);
+  // Future moments, such as a next run, read "in …".
+  const future = diff < -1;
+  const seconds = Math.abs(diff);
+  const say = (n: number, unit: string) => {
+    const words = `${n} ${unit}${n === 1 ? "" : "s"}`;
+    return future ? `in ${words}` : `${words} ago`;
+  };
+  if (seconds < 45) return seconds <= 1 ? "just now" : say(seconds, "second");
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60)
-    return minutes === 1 ? "1 minute ago" : `${minutes} minutes ago`;
+  if (minutes < 60) return say(minutes, "minute");
   const hours = Math.round(minutes / 60);
-  if (hours < 48) return hours === 1 ? "1 hour ago" : `${hours} hours ago`;
-  const days = Math.round(hours / 24);
-  return `${days} days ago`;
+  if (hours < 48) return say(hours, "hour");
+  return say(Math.round(hours / 24), "day");
 }
 
 // Ago shows a relative time that stays current, with the exact time on

@@ -70,9 +70,7 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-automation-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page
-    .getByRole("heading", { name: "Operations overview" })
-    .waitFor();
+  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   const env = await request("/environments", "POST", {
     name: "local",
     endpoint: "unix:///var/run/docker.sock",

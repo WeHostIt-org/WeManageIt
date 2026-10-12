@@ -1158,6 +1158,62 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/pangolin/connections/{id}/events/retention", {"id": id}), None, body)
 
+    def list_proxmox_backup_servers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Proxmox Backup Servers.
+
+        Servers read with API tokens; token secrets are never returned. datastores counts the last discovery.
+
+        ``GET /api/pbs`` · requires administrator.
+        """
+        return self.call("GET", "/api/pbs", query, None)
+
+    def add_proxmox_backup_server(self, body: Any) -> Any:
+        """Add a Proxmox Backup Server.
+
+        url is the server's HTTPS address (such as https://pbs.example.org:8007); tokenId is user@realm!name and tokenSecret its write-only secret; fingerprint pins a self-signed certificate. Give the token the Audit role: WeManageIt only reads.
+
+        ``POST /api/pbs`` · requires administrator.
+        Body schema: ``PBSInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/pbs", None, body)
+
+    def update_proxmox_backup_server(self, id: str, body: Any) -> Any:
+        """Update a Proxmox Backup Server.
+
+        Current version required. An empty tokenSecret keeps the saved one.
+
+        ``PUT /api/pbs/{id}`` · requires administrator.
+        Body schema: ``PBSInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/pbs/{id}", {"id": id}), None, body)
+
+    def remove_proxmox_backup_server(self, id: str) -> Any:
+        """Remove a Proxmox Backup Server.
+
+        Removes it from WeManageIt; nothing changes on the server.
+
+        ``DELETE /api/pbs/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/pbs/{id}", {"id": id}), None, None)
+
+    def discover_proxmox_backup_server(self, id: str) -> Any:
+        """Discover a Proxmox Backup Server.
+
+        Reads the version, datastores with capacity and garbage-collection space, namespaces, backup groups with snapshot counts, last backup, verification (ok, failed, never) and protected snapshots, and the verify, prune and sync jobs. Paths the token may not read are listed in missing. Read-only.
+
+        ``POST /api/pbs/{id}/discover`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/pbs/{id}/discover", {"id": id}), None, None)
+
+    def read_proxmox_backup_server_s_inventory(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox Backup Server's inventory.
+
+        The last discovered inventory; 404 before the first discovery.
+
+        ``GET /api/pbs/{id}/inventory`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/pbs/{id}/inventory", {"id": id}), query, None)
+
     def list_proxmox_clusters(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox clusters.
 
@@ -3946,6 +4002,74 @@ class Operations:
         """
         return self.call("GET", "/api/backup-recovery-points", query, None)
 
+    def read_repository_s_replication(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a repository's replication.
+
+        The repository this one copies from, the server that runs the copy, and the last copy's status, message and time.
+
+        ``GET /api/backup-repositories/{id}/replication`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/backup-repositories/{id}/replication", {"id": id}), query, None)
+
+    def set_repository_s_replication(self, id: str, body: Any) -> Any:
+        """Set a repository's replication.
+
+        from is the repository to copy from (empty stops replicating) and environmentId the agent-managed server that reaches both. Both must be enabled and distinct. Copies add what this repository lacks and never delete. Audited. Schedule copies with the Procedure step backup.replicate.
+
+        ``PUT /api/backup-repositories/{id}/replication`` · requires administrator.
+        Body schema: ``BackupReplication`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/backup-repositories/{id}/replication", {"id": id}), None, body)
+
+    def copy_snapshots_into_repository_now(self, id: str, body: Any) -> Any:
+        """Copy snapshots into a repository now.
+
+        Copies with restic copy from the configured source, or from in the body, through environmentId; then synchronizes this repository's catalog. Refused when the two repositories need different values of the same backend variable. A canceled copy keeps what it copied; the next continues.
+
+        ``POST /api/backup-repositories/{id}/copy`` · requires administrator.
+        Body schema: ``BackupReplication`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/backup-repositories/{id}/copy", {"id": id}), None, body)
+
+    def list_held_snapshots(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List held snapshots.
+
+        Snapshots held through retention, with the reason, who held them and when the hold expires. Expired holds are left out.
+
+        ``GET /api/backup-holds`` · requires administrator.
+        """
+        return self.call("GET", "/api/backup-holds", query, None)
+
+    def hold_snapshot(self, id: str, body: Any) -> Any:
+        """Hold a snapshot.
+
+        Keeps a catalog snapshot through its policy's retention until released or until expiresAt. reason (up to 300 characters) is required. A hold is WeManageIt's protection, not storage immutability. Audited.
+
+        ``PUT /api/backup-snapshots/{id}/hold`` · requires administrator.
+        Body schema: ``BackupHoldInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/backup-snapshots/{id}/hold", {"id": id}), None, body)
+
+    def release_held_snapshot(self, id: str) -> Any:
+        """Release a held snapshot.
+
+        Its policy's retention may forget it on the next run. Audited.
+
+        ``DELETE /api/backup-snapshots/{id}/hold`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/backup-snapshots/{id}/hold", {"id": id}), None, None)
+
+    def preview_policy_s_retention(self, id: str, body: Any) -> Any:
+        """Preview a policy's retention.
+
+        Asks the server's agent what retention would keep and forget in each destination now (restic forget --dry-run), changing nothing. A retention in the body previews a change before saving it. Held snapshots are kept; immutable repositories forget nothing.
+
+        ``POST /api/backup-policies/{id}/retention-preview`` · requires administrator.
+        Body schema: ``BackupRetentionPreviewInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/backup-policies/{id}/retention-preview", {"id": id}), None, body)
+
     def read_repository_s_keys(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a repository's keys.
 
@@ -4347,7 +4471,7 @@ class Operations:
     def list_findings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List findings.
 
-        Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from Pangolin evidence for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM.
+        Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from Pangolin evidence for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM. image (repeatable) keeps findings in those image references.
 
         ``GET /api/vulnerabilities/findings`` · requires any role.
         """
