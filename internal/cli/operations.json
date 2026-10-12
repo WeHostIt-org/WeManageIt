@@ -2811,6 +2811,18 @@
     "Status": 200
   },
   {
+    "Name": "readSupportedLanguageMatrix",
+    "Method": "GET",
+    "Path": "/api/actions/languages",
+    "Title": "Read the supported-language matrix",
+    "Note": "For each runtime: where it runs, the pinned image or Deno version, whether anything can run it now (Deno on Core, a Docker server, or a live worker with the interpreter), input inference, the package ecosystem, shared modules, durable workflows, live workers reporting the interpreter, and the automated tests behind it. Conditional evidence runs only where the interpreter is configured for the test suite.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ActionLanguage[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "createAction",
     "Method": "POST",
     "Path": "/api/actions",
@@ -2841,7 +2853,7 @@
     "Method": "PUT",
     "Path": "/api/actions/{id}",
     "Title": "Update an Action",
-    "Note": "Current version required.",
+    "Note": "Current version required. The runtime cannot change (409); create a copy in another language.",
     "Access": "admin",
     "Input": "ActionInput",
     "Output": "Action",

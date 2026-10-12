@@ -20,6 +20,7 @@ export type ActionDeploy = { message?: string; version: number; };
 export type ActionInfer = { runtime: string; schema?: Record<string, unknown> | null; script: string; };
 export type ActionInferred = { main: boolean; schema: Record<string, unknown> | null; supported: boolean; };
 export type ActionInput = { arguments?: Record<string, unknown> | null; codebase?: string; description?: string; lock?: { ecosystem?: string; files?: Record<string, string> | null; installer?: string; key?: string; packages?: ({ from?: string; name?: string; version?: string; })[] | null; resolvedAt?: string; } | null; message?: string; name: string; runtime?: string; schema?: Record<string, unknown> | null; script: string; settings?: { command?: string; connection?: string; debounceSeconds?: number; dialect?: string; env?: Record<string, string> | null; environmentId?: string; image?: string; inventory?: string; priority?: number; ssh?: string; tag?: string; }; version?: number; workspaceId?: string; };
+export type ActionLanguage = { available: boolean; editor: string; evidence: ({ conditional: boolean; proves: string; test: string; })[] | null; id: string; inputs: boolean; kind: string; label: string; packages: string; reason: string; runs: string; sharedModules: boolean; typeChecks: boolean; version: string; workers: number; workflows: boolean; };
 export type ActionLock = { ecosystem: string; files: Record<string, string> | null; installer: string; key: string; packages: ({ from: string; name: string; version: string; })[] | null; resolvedAt: string; };
 export type ActionRun = { arguments?: Record<string, unknown> | null; version: number; };
 export type ActionRunResult = { result: unknown; test: boolean; version: number; };
@@ -1664,6 +1665,12 @@ export interface Operations {
    */
   readActionsRuntime(query?: Query): Promise<ActionRuntime>;
   /**
+   * Read the supported-language matrix.
+   * For each runtime: where it runs, the pinned image or Deno version, whether anything can run it now (Deno on Core, a Docker server, or a live worker with the interpreter), input inference, the package ecosystem, shared modules, durable workflows, live workers reporting the interpreter, and the automated tests behind it. Conditional evidence runs only where the interpreter is configured for the test suite.
+   * `GET /api/actions/languages` · requires administrator.
+   */
+  readSupportedLanguageMatrix(query?: Query): Promise<ActionLanguage[]>;
+  /**
    * Create an Action.
    * TypeScript run with Deno. Script up to 256 KiB; default arguments up to 16 KiB. workspaceId places it (the default workspace when empty); names are unique per workspace.
    * `POST /api/actions` · requires administrator.
@@ -1677,7 +1684,7 @@ export interface Operations {
   readAction(id: string, query?: Query): Promise<Action>;
   /**
    * Update an Action.
-   * Current version required.
+   * Current version required. The runtime cannot change (409); create a copy in another language.
    * `PUT /api/actions/{id}` · requires administrator.
    */
   updateAction(id: string, body: ActionInput): Promise<Action>;
@@ -3912,6 +3919,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readServiceLogSettings: ["GET","/api/service-logs/settings",[],false],
   readServiceLogs: ["GET","/api/service-logs",[],false],
   readStackServicesAndHealth: ["GET","/api/stacks/{id}/services",["id"],false],
+  readSupportedLanguageMatrix: ["GET","/api/actions/languages",[],false],
   readTelemetrySettings: ["GET","/api/telemetry",[],false],
   readTerminal: ["GET","/api/terminals/{id}",["id"],false],
   readTerminalSettings: ["GET","/api/terminals/settings",[],false],

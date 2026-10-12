@@ -1952,6 +1952,15 @@ class Operations:
         """
         return self.call("GET", "/api/actions/runtime", query, None)
 
+    def read_supported_language_matrix(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the supported-language matrix.
+
+        For each runtime: where it runs, the pinned image or Deno version, whether anything can run it now (Deno on Core, a Docker server, or a live worker with the interpreter), input inference, the package ecosystem, shared modules, durable workflows, live workers reporting the interpreter, and the automated tests behind it. Conditional evidence runs only where the interpreter is configured for the test suite.
+
+        ``GET /api/actions/languages`` · requires administrator.
+        """
+        return self.call("GET", "/api/actions/languages", query, None)
+
     def create_action(self, body: Any) -> Any:
         """Create an Action.
 
@@ -1974,7 +1983,7 @@ class Operations:
     def update_action(self, id: str, body: Any) -> Any:
         """Update an Action.
 
-        Current version required.
+        Current version required. The runtime cannot change (409); create a copy in another language.
 
         ``PUT /api/actions/{id}`` · requires administrator.
         Body schema: ``ActionInput`` in the OpenAPI contract.

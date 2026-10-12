@@ -58,7 +58,10 @@ export function RuntimeFields({
   secrets,
   onRuntime,
   onSettings,
+  locked = false,
 }: {
+  // locked keeps a saved Action's language.
+  locked?: boolean;
   runtime: string;
   runtimes: RuntimeOption[];
   dialects: string[];
@@ -84,8 +87,19 @@ export function RuntimeFields({
   return (
     <div className="runtime-fields">
       <div className="form-grid">
-        <Field label="Runtime">
-          <select value={runtime} onChange={(e) => onRuntime(e.target.value)}>
+        <Field
+          label="Runtime"
+          hint={
+            locked
+              ? "Fixed once saved, so runs and callers keep working. Copy the Action to use another language."
+              : undefined
+          }
+        >
+          <select
+            value={runtime}
+            disabled={locked}
+            onChange={(e) => onRuntime(e.target.value)}
+          >
             <optgroup label="On Core">
               {runtimes
                 .filter((r) => r.kind !== "container" && r.kind !== "ssh")

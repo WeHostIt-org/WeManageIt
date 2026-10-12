@@ -861,6 +861,119 @@ try {
     });
     stackIds[name] = saved.id;
   }
+  // Automation: an Action with inputs and a Flow with an approval branch.
+  const action = await api("/actions", "POST", {
+    name: "safe-update",
+    description: "Update a workload after verifying its latest backup",
+    runtime: "deno",
+    script: `export async function main(target: string, imageDigest: string, dryRun = true) {
+  const backup = await wmi.backupRecoveryPoints();
+  if (!backup.policies.length) throw new Error("A verified backup is required");
+  console.log("Updating", target, "to", imageDigest, dryRun ? "(dry run)" : "");
+  return { target, imageDigest, dryRun };
+}
+`,
+    arguments: {},
+    version: 0,
+  });
+  await api(`/actions/${action.id}/draft`, "PUT", {
+    name: "safe-update",
+    description: "Update a workload after verifying its latest backup",
+    runtime: "deno",
+    script: `export async function main(target: string, imageDigest: string, dryRun = true) {
+  const backup = await wmi.backupRecoveryPoints();
+  if (!backup.policies.length) throw new Error("A verified backup is required");
+  console.log("Updating", target, "to", imageDigest, dryRun ? "(dry run)" : "");
+  return { target, imageDigest, dryRun, changes: dryRun ? [] : ["image"] };
+}
+`,
+    arguments: {},
+    version: action.version,
+  });
+  await api("/flows", "POST", {
+    name: "release-commerce",
+    description: "Build, approve and roll out the commerce stack",
+    definition: {
+      value: {
+        modules: [
+          {
+            id: "build",
+            summary: "Build image",
+            value: {
+              type: "rawscript",
+              language: "deno",
+              content:
+                "export function main() { return { digest: 'sha256:4f2a' }; }",
+            },
+          },
+          {
+            id: "checks",
+            summary: "Checks",
+            value: {
+              type: "branchall",
+              parallel: true,
+              branches: [
+                {
+                  summary: "Scan image",
+                  modules: [
+                    {
+                      id: "scan",
+                      summary: "Scan image",
+                      value: {
+                        type: "rawscript",
+                        language: "deno",
+                        content:
+                          "export function main() { return { critical: 0 }; }",
+                      },
+                    },
+                  ],
+                },
+                {
+                  summary: "Verify backup",
+                  modules: [
+                    {
+                      id: "backup",
+                      summary: "Verify backup",
+                      value: {
+                        type: "rawscript",
+                        language: "deno",
+                        content:
+                          "export function main() { return { verified: true }; }",
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+          {
+            id: "approve",
+            summary: "Release approval",
+            value: { type: "identity" },
+            suspend: {
+              timeout: 3600,
+              description: "Approve the production rollout",
+              user_auth_required: true,
+            },
+          },
+          {
+            id: "rollout",
+            summary: "Roll out",
+            value: {
+              type: "rawscript",
+              language: "deno",
+              content:
+                "export function main(digest: string) { return { rolledOut: digest }; }",
+              input_transforms: {
+                digest: { type: "javascript", expr: "results.build.digest" },
+              },
+            },
+            retry: { constant: { attempts: 2, seconds: 30 } },
+          },
+        ],
+      },
+    },
+  });
   fs.writeFileSync(
     path.join(out, "fixture.json"),
     JSON.stringify({ edgeId, stackIds }, null, 2),
@@ -958,8 +1071,11 @@ try {
       await p.getByRole("tab", { name: shot.tab }).click();
       await p.waitForLoadState("networkidle");
     }
-    if (shot.click) {
-      await p.getByRole("button", { name: shot.click }).first().click();
+    for (const name of [shot.click ?? []].flat()) {
+      await p
+        .getByRole("button", { name })
+        .nth(shot.clickIndex ?? 0)
+        .click();
       await p.waitForLoadState("networkidle");
     }
     await p.waitForTimeout(600);

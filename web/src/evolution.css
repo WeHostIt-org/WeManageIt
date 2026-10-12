@@ -921,3 +921,289 @@ td {
   justify-content: flex-start;
   text-align: left;
 }
+
+/* Action editor: explorer, authoring pane, test inspector and run drawer. */
+.actions-layout.list-hidden {
+  grid-template-columns: minmax(0, 1fr);
+}
+.action-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  min-width: 0;
+}
+.action-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+}
+.action-identity {
+  min-width: 0;
+  flex: 1 1 18rem;
+}
+.action-head h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+.action-head .draft-status {
+  margin: 0.375rem 0 0;
+  color: var(--secondary);
+  font-size: var(--text-data);
+}
+.action-head .icon-button {
+  border: 1px solid var(--control-edge);
+  min-height: 2.5rem;
+  min-width: 2.5rem;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+}
+.action-shell > .success {
+  margin: 0;
+}
+.action-create .rpanel-body,
+.action-settings {
+  display: grid;
+  gap: var(--gap);
+  justify-items: start;
+}
+.action-create .rpanel-body > *,
+.action-settings > * {
+  justify-self: stretch;
+}
+.action-create .text-button,
+.action-settings .button-row {
+  justify-self: start;
+}
+.action-danger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: var(--gap);
+  border-top: 1px solid var(--divider);
+}
+.action-danger p {
+  margin: 0;
+}
+.action-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem);
+  gap: var(--gap);
+  align-items: start;
+}
+.action-main {
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 0 var(--panel-pad) var(--panel-pad);
+}
+.action-main .tab-list {
+  margin: 0 calc(var(--panel-pad) * -1);
+  padding: 0 var(--panel-pad);
+}
+.action-inspector {
+  display: grid;
+  gap: 0.875rem;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: var(--panel-pad);
+  min-width: 0;
+}
+.action-inspector h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+.action-inspector form {
+  display: grid;
+  gap: 0.875rem;
+}
+.action-inspector .facts {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
+}
+.action-inspector form > button {
+  justify-self: start;
+}
+@media (max-width: 1180px) {
+  .action-work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.run-drawer {
+  display: grid;
+  gap: 0.875rem;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: var(--panel-pad);
+  min-width: 0;
+}
+.run-drawer > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+.run-drawer h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+.run-drawer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+.run-drawer-body {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--gap);
+}
+.run-drawer-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.375rem;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-weight: 600;
+}
+.run-drawer pre {
+  margin: 0;
+  max-height: 18rem;
+  overflow: auto;
+  padding: 0.75rem;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  background: var(--canvas);
+  font-size: var(--text-detail);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.run-drawer-result p {
+  margin: 0;
+}
+@media (max-width: 900px) {
+  .run-drawer-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.language-summary {
+  display: grid;
+  gap: 0.625rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+}
+.language-summary p {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+}
+.language-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.625rem 1.25rem;
+  margin: 0;
+}
+.language-facts dt {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.language-facts dd {
+  margin: 0.125rem 0 0;
+  font-size: var(--text-data);
+  overflow-wrap: anywhere;
+}
+.language-matrix th[scope="row"] {
+  text-align: left;
+  font-weight: 400;
+  vertical-align: top;
+}
+.language-matrix td {
+  vertical-align: top;
+  min-width: 7rem;
+}
+.language-name {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 12rem;
+}
+.language-name small {
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.language-evidence {
+  margin: 0;
+  padding-left: 1rem;
+  display: grid;
+  gap: 0.25rem;
+  min-width: 16rem;
+}
+
+/* Promotion review: request, approval and application stay separate. */
+.promotion-stages {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 var(--gap);
+  padding: 0.875rem 1rem;
+  list-style: none;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+}
+.promotion-stages li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+.promotion-stages li > span:not(.status-text) {
+  color: var(--secondary);
+  font-size: var(--text-data);
+}
+
+/* The script hint wraps as prose beside its label. */
+.action-main .actions-script-label small {
+  display: block;
+  flex: 1 1 16rem;
+}
+.action-main .actions-script-label small svg {
+  vertical-align: -2px;
+}
+/* A selected step's inspector narrows the canvas: wide graphs scroll. */
+.flow-workspace.with-panel .flow-canvas {
+  overflow-x: auto;
+}
+.language-matrix th,
+.language-matrix td {
+  white-space: normal;
+}
+.language-matrix th[scope="row"] {
+  font-family: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  font-size: var(--text-data);
+}
+.language-matrix td:nth-child(2) {
+  min-width: 13rem;
+}
+/* The editor resizes with the pane rather than widening it. */
+.action-main .tab-panel {
+  grid-template-columns: minmax(0, 1fr);
+}
+.action-main .tab-panel > * {
+  min-width: 0;
+}

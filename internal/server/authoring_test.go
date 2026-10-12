@@ -154,6 +154,34 @@ func TestActionAuthoring(t *testing.T) {
 		t.Fatalf("customizations lost %+v", inferred.Schema)
 	}
 
+	// A saved Action keeps its language: saving, drafting or deploying
+	// another runtime is refused, and a copy is the way to change it.
+	switched := map[string]any{"name": "probe", "script": "SELECT 1", "runtime": "sql", "version": 1, "settings": map[string]any{"connection": "TOKEN", "dialect": "postgresql"}}
+	for _, path := range []string{"/api/actions/" + action, "/api/actions/" + action + "/draft"} {
+		if body := string(call("PUT", path, switched, 409)); !strings.Contains(body, "Create a copy in another language") {
+			t.Fatalf("%s changed language: %s", path, body)
+		}
+	}
+	var languages []struct {
+		ID, Runs, Version, Packages, Reason      string
+		Available, Inputs, TypeChecks, Workflows bool
+		Evidence                                 []struct {
+			Test        string
+			Conditional bool
+		}
+	}
+	json.Unmarshal(call("GET", "/api/actions/languages", nil, 200), &languages)
+	byID := map[string]int{}
+	for i, l := range languages {
+		byID[l.ID] = i
+	}
+	denoRow, python, rust := languages[byID["deno"]], languages[byID["python"]], languages[byID["rust"]]
+	if len(languages) != 20 || !denoRow.TypeChecks || !denoRow.Inputs || !denoRow.Workflows || len(denoRow.Evidence) == 0 ||
+		python.Packages != "Python (pip)" || python.Available || python.Reason == "" || !strings.HasPrefix(python.Version, "python:") ||
+		rust.Inputs || rust.Workflows || len(rust.Evidence) != 0 || languages[byID["sql"]].Runs == "" {
+		t.Fatalf("languages %+v", languages)
+	}
+
 	// Validation, then a run whose secret input is resolved in the run.
 	if body := string(call("POST", "/api/actions/"+action+"/run", map[string]any{"version": 1, "arguments": map[string]any{"port": "x"}}, 400)); !strings.Contains(body, "host is required") || !strings.Contains(body, "port must be a number") {
 		t.Fatalf("validation %s", body)

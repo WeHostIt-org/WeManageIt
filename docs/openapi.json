@@ -1199,6 +1199,79 @@
         ],
         "type": "object"
       },
+      "ActionLanguage": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "editor": {
+            "type": "string"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "conditional": {
+                      "type": "boolean"
+                    },
+                    "proves": {
+                      "type": "string"
+                    },
+                    "test": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "packages": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "runs": {
+            "type": "string"
+          },
+          "sharedModules": {
+            "type": "boolean"
+          },
+          "typeChecks": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          },
+          "workers": {
+            "type": "integer"
+          },
+          "workflows": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "ActionLock": {
         "additionalProperties": false,
         "properties": {
@@ -31863,6 +31936,131 @@
         "x-access": "admin"
       }
     },
+    "/api/actions/languages": {
+      "get": {
+        "description": "For each runtime: where it runs, the pinned image or Deno version, whether anything can run it now (Deno on Core, a Docker server, or a live worker with the interpreter), input inference, the package ecosystem, shared modules, durable workflows, live workers reporting the interpreter, and the automated tests behind it. Conditional evidence runs only where the interpreter is configured for the test suite.",
+        "operationId": "get_api_actions_languages",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ActionLanguage"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Read the supported-language matrix",
+        "tags": [
+          "actions"
+        ],
+        "x-access": "admin"
+      }
+    },
     "/api/actions/runtime": {
       "get": {
         "description": "TypeScript declarations for the authenticated wmi client and the Deno version on Core (empty when unavailable).",
@@ -32267,7 +32465,7 @@
         "x-access": "admin"
       },
       "put": {
-        "description": "Current version required.",
+        "description": "Current version required. The runtime cannot change (409); create a copy in another language.",
         "operationId": "put_api_actions_id_",
         "parameters": [
           {

@@ -86,6 +86,7 @@ async function hoverListEnvironments() {
     .filter({ visible: true })
     .first();
   await expect(span).toBeVisible({ timeout: 20000 });
+  await span.scrollIntoViewIfNeeded();
   // Token spans ignore pointer events, so read the position and move the mouse.
   const { x, y, width, height, text } = await span.evaluate((el) => {
     const r = el.getBoundingClientRect();

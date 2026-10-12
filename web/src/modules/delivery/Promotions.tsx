@@ -10,6 +10,7 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import { DiffView, kindLabels } from "./Versions";
+import { Ago, Status, type Tone } from "../../components/workspace";
 
 type Ref = { kind: string; name: string };
 type Change = {
@@ -67,9 +68,73 @@ const statusTone: Record<string, string> = {
   open: "warn",
   applied: "good",
   failed: "bad",
+  partial: "bad",
   closed: "neutral",
   applying: "warn",
 };
+
+// Stages keeps request, approval and application apart: an approval does
+// not apply anything, and a partly applied promotion is not a success.
+function Stages({ p }: { p: Promotion }) {
+  const approved = p.reviews.filter((r) => r.approve).map((r) => r.reviewer),
+    rejected = p.reviews.filter((r) => !r.approve).map((r) => r.reviewer);
+  const applied: Record<string, [Tone, string]> = {
+    open: ["neutral", "Not applied: approving does not apply it"],
+    applying: ["neutral", "Applying now"],
+    applied: ["good", "Applied"],
+    partial: [
+      "bad",
+      "Partly applied: some items failed, so the target mixes old and new versions",
+    ],
+    failed: ["bad", "Failed: nothing was applied"],
+    closed: ["neutral", "Closed without applying"],
+  };
+  const [tone, words] = applied[p.status] ?? ["unknown", p.status];
+  return (
+    <ol className="promotion-stages" aria-label="Promotion progress">
+      <li>
+        <Status tone="good">Requested</Status>
+        <span>
+          by {p.createdBy}, <Ago at={p.createdAt} />
+        </span>
+      </li>
+      <li>
+        {rejected.length > 0 ? (
+          <Status tone="bad">Rejected by {rejected.join(", ")}</Status>
+        ) : approved.length > 0 ? (
+          <Status tone="good">Approved by {approved.join(", ")}</Status>
+        ) : (
+          <Status tone="neutral">No reviews yet</Status>
+        )}
+        {p.status === "open" && p.gates.length > 0 && (
+          <span>
+            {p.gates.length} thing{p.gates.length === 1 ? "" : "s"} still block
+            {p.gates.length === 1 ? "s" : ""} it
+          </span>
+        )}
+      </li>
+      <li>
+        <Status tone={tone}>{words}</Status>
+        {p.appliedAt && (
+          <span>
+            <Ago at={p.appliedAt} />
+          </span>
+        )}
+      </li>
+      {(p.status === "applied" ||
+        p.status === "partial" ||
+        p.status === "failed") && (
+        <li className="promotion-rollback">
+          <Status tone="neutral">No automatic rollback</Status>
+          <span>
+            Redeploy earlier versions from Versions in {p.targetName}, or
+            promote them again.
+          </span>
+        </li>
+      )}
+    </ol>
+  );
+}
 const testTone = (s: string) =>
   s === "passed"
     ? "good"
@@ -171,6 +236,7 @@ function PromotionDialog({
         {p.message ? " · " + p.message : ""} ·{" "}
         <Badge tone={statusTone[p.status]}>{p.status}</Badge>
       </p>
+      <Stages p={p} />
       {p.status === "open" && p.gates.length > 0 && (
         <div className="notice" role="status">
           <strong>Before it can apply:</strong>

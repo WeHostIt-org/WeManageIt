@@ -2042,6 +2042,15 @@ impl Client {
         self.call("GET", "/api/actions/runtime", query, None).await
     }
 
+    /// Read the supported-language matrix.
+    ///
+    /// For each runtime: where it runs, the pinned image or Deno version, whether anything can run it now (Deno on Core, a Docker server, or a live worker with the interpreter), input inference, the package ecosystem, shared modules, durable workflows, live workers reporting the interpreter, and the automated tests behind it. Conditional evidence runs only where the interpreter is configured for the test suite.
+    ///
+    /// `GET /api/actions/languages` · requires administrator.
+    pub async fn read_supported_language_matrix(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/actions/languages", query, None).await
+    }
+
     /// Create an Action.
     ///
     /// TypeScript run with Deno. Script up to 256 KiB; default arguments up to 16 KiB. workspaceId places it (the default workspace when empty); names are unique per workspace.
@@ -2064,7 +2073,7 @@ impl Client {
 
     /// Update an Action.
     ///
-    /// Current version required.
+    /// Current version required. The runtime cannot change (409); create a copy in another language.
     ///
     /// `PUT /api/actions/{id}` · requires administrator.
     ///

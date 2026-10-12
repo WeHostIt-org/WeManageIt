@@ -76,7 +76,8 @@ A form preview shows the generated form as you edit.
 Editing a saved Action changes its **draft**. Runs, schedules and Procedure steps keep using the **deployed version** until you deploy.
 
 - **One shared draft per Action.** Everyone editing the Action works on the same draft. The status line shows the deployed version, who saved the draft and when, and whether you have unsaved changes. **Save draft** stores it, and **Discard draft** returns to the deployed version.
-- **Test** runs the current editor contents through the generated form without deploying. Test runs are labelled "draft test" in the run list.
+- **Test draft** sits in the **Test inputs** panel beside the editor: fill in the generated form and test the draft without deploying. Unsaved changes are saved as the draft first. The panel names who the test runs as and where. **Test draft** stays disabled until required inputs are filled. The run then appears below the editor with its state, timing, logs and result. The logs follow new output until you scroll up to read them; **Resume live** returns to the end. Test runs are labelled "draft test" in the run list.
+- **Settings** holds the name, description and where the Action runs. **Hide the Actions list** gives the editor the full width; your browser remembers the choice.
 - **Compare** shows a side-by-side diff of the draft against the deployed version, or against any earlier version.
 - **Deploy** asks for an optional message and creates version N+1. The version history lists each version with its message, who deployed it and when.
 - **Stale drafts.** If someone deployed after your draft started, deploying returns 409 ("started from version N") instead of overwriting their work.
@@ -319,7 +320,21 @@ Cancel from the run log, **Executions** or `POST /api/jobs/{id}/cancel`. Cancell
 
 ## Runtimes
 
-Choose the runtime above the editor. Changing it swaps in the new runtime's starter script, unless you have edited the script.
+Choose the runtime when you create an Action. Changing it swaps in the new runtime's starter script, unless you have edited the script. A summary beside the choice shows whether anything can run it now, its version, how inputs are read, its packages and its editor support. **Compare languages** shows every runtime side by side.
+
+**A saved Action keeps its language.** Its runs, schedules, Procedure steps and callers depend on it, so saving, drafting or deploying another runtime is refused (409). Instead, use **Settings → Copy in another language**. This opens a new, unsaved Action with the same name (plus the language), description, inputs and default arguments, starting from the new language's template. Code is not converted automatically: port the script, choose where it runs, resolve its dependencies and test it before deploying. The original is unchanged.
+
+### Supported languages
+
+`GET /api/actions/languages` (and **Compare languages**) is built from what WeManageIt actually runs, not from what the editor can highlight. For each runtime it reports:
+
+- where it runs, and the pinned image or the Deno version on Core;
+- whether anything can run it now: Deno on Core, a Docker server, or a live worker with the interpreter;
+- how inputs are read, its package ecosystem, and whether it supports shared modules and durable workflows;
+- live workers that report the interpreter;
+- the automated tests behind it.
+
+Only TypeScript on Deno has type checking and API completion; every other runtime has syntax highlighting only. A runtime without tests of its own shows "Template and pinned image only". *Conditional* evidence runs only where the test suite has that interpreter configured.
 
 | Runtime | Where it runs | Default image |
 |---|---|---|
