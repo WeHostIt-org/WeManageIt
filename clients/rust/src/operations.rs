@@ -772,6 +772,55 @@ impl Client {
         self.call("GET", &crate::path("/api/environments/{id}/host/devices", &[("id", id)]), query, None).await
     }
 
+    /// List Pangolin connections.
+    ///
+    /// Pangolin organizations reached through the Integration API. API keys and CA certificates are never returned: keySaved says a key is saved, keyValue names the shared value holding it instead, privateCa says a CA is pinned. test is the last connection test.
+    ///
+    /// `GET /api/pangolin/connections` · requires administrator.
+    pub async fn list_pangolin_connections(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/pangolin/connections", query, None).await
+    }
+
+    /// Add a Pangolin connection.
+    ///
+    /// url is the Integration API's https address (/v1 is added when missing); orgId the organization's ID; apiKey a write-only organization key, or keyValue a shared value holding it. keyKind root needs serverWide, the separate decision to allow server-wide operations; serverWide needs a root key. caPem trusts a private CA. dashboardUrl is used for Open in Pangolin links.
+    ///
+    /// `POST /api/pangolin/connections` · requires administrator.
+    ///
+    /// Body schema: `PangolinConnectionInput` in the OpenAPI contract.
+    pub async fn add_pangolin_connection<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/pangolin/connections", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a Pangolin connection.
+    ///
+    /// Current version required. An empty apiKey keeps the saved key; choosing keyValue drops it. Clears the last test.
+    ///
+    /// `PUT /api/pangolin/connections/{id}` · requires administrator.
+    ///
+    /// Body schema: `PangolinConnectionInput` in the OpenAPI contract.
+    pub async fn update_pangolin_connection<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/pangolin/connections/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Pangolin connection.
+    ///
+    /// Removes it from WeManageIt; nothing changes in Pangolin.
+    ///
+    /// `DELETE /api/pangolin/connections/{id}` · requires administrator.
+    pub async fn remove_pangolin_connection(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/pangolin/connections/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Test a Pangolin connection.
+    ///
+    /// Reads the organization, its sites and its domains, changing nothing. Each check is ok, denied (the key lacks the permission) or failed. warning flags an organization key that can also list every organization. Errors never contain the key.
+    ///
+    /// `POST /api/pangolin/connections/{id}/test` · requires administrator.
+    pub async fn test_pangolin_connection(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/connections/{id}/test", &[("id", id)]), &[], None).await
+    }
+
     /// List Proxmox clusters.
     ///
     /// Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.

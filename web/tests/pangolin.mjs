@@ -1,0 +1,146 @@
+import { chromium, expect } from "@playwright/test";
+import { spawn } from "node:child_process";
+import assert from "node:assert/strict";
+
+// Pangolin connections and what they reach, against the real server and the
+// Integration API stand-in (go build ./internal/modules/pangolin/pangolintest/standin),
+// named by WMI_PANGOLIN_STANDIN.
+const base = process.env.WMI_BASE_URL;
+if (!base) throw new Error("Set WMI_BASE_URL for a disposable test workspace");
+if (!process.env.WMI_PANGOLIN_STANDIN)
+  throw new Error("Set WMI_PANGOLIN_STANDIN to the stand-in executable");
+const standin = spawn(process.env.WMI_PANGOLIN_STANDIN, [], {
+  windowsHide: true,
+  stdio: ["pipe", "pipe", "inherit"],
+});
+const pangolin = await new Promise((resolve, reject) => {
+  let output = "";
+  standin.stdout.on("data", (data) => {
+    output += data;
+    if (output.includes("\n")) resolve(JSON.parse(output));
+  });
+  standin.on("exit", (code) => reject(new Error(`Stand-in exited ${code}`)));
+});
+let server;
+let token = process.env.WMI_SETUP_TOKEN;
+if (process.env.WMI_SERVER_EXECUTABLE) {
+  server = spawn(process.env.WMI_SERVER_EXECUTABLE, [], {
+    env: process.env,
+    windowsHide: true,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  token = await new Promise((resolve, reject) => {
+    let output = "";
+    const timeout = setTimeout(
+      () => reject(new Error("Server startup timed out")),
+      30000,
+    );
+    server.on("exit", (code) => {
+      clearTimeout(timeout);
+      reject(new Error(`Server exited ${code}`));
+    });
+    server.stderr.on("data", (data) => {
+      output += data;
+      const match = output.match(
+        /setup token \(required only once\): ([a-f0-9]+)/,
+      );
+      if (match && output.includes("listening")) {
+        clearTimeout(timeout);
+        resolve(match[1]);
+      }
+    });
+  });
+}
+if (!token) throw new Error("Set WMI_SETUP_TOKEN or WMI_SERVER_EXECUTABLE");
+const browser = await chromium.launch({
+  headless: true,
+  ...(process.env.WMI_BROWSER_EXECUTABLE
+    ? { executablePath: process.env.WMI_BROWSER_EXECUTABLE }
+    : {}),
+});
+const context = await browser.newContext({
+  viewport: { width: 1440, height: 1000 },
+  serviceWorkers: "block",
+});
+const page = await context.newPage();
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+const checks = [];
+try {
+  await page.goto(base);
+  await page.getByLabel("Setup token").fill(token);
+  await page.getByLabel("Username", { exact: true }).fill("pangolin-admin");
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("browser-pangolin-password-2026");
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  await page.getByRole("button", { name: /Workspace area:/ }).click();
+  await page
+    .getByRole("navigation", { name: "Workspace areas" })
+    .getByRole("button", { name: /^Integrations/ })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("button", { name: "Pangolin", exact: true })
+    .click();
+
+  // A connection with an organization key and the stand-in's private CA,
+  // tested without changing anything.
+  await expect(page.getByText("No Pangolin connections yet")).toBeVisible();
+  await page.getByRole("button", { name: "Add connection" }).click();
+  let dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("Edge");
+  await dialog.getByLabel("Integration API address").fill(pangolin.url);
+  await dialog.getByLabel("Organization ID").fill(pangolin.org);
+  await dialog
+    .getByLabel("Dashboard address")
+    .fill("https://pangolin.example.com");
+  await dialog.getByLabel("API key").fill("wrong-key");
+  await dialog.getByLabel("CA certificate").fill(pangolin.ca);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Test connection" }).click();
+  const last = page.getByLabel("Last test");
+  await expect(last).toContainText("Not working");
+  await expect(last).toContainText("Pangolin refused the API key");
+  await expect(last).not.toContainText("wrong-key");
+  await page.getByRole("button", { name: "Edit Edge" }).click();
+  dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("API key")).toHaveAttribute(
+    "placeholder",
+    "Saved · leave empty to keep",
+  );
+  await dialog.getByLabel("API key").fill(pangolin.key);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Test connection" }).click();
+  await expect(last).toContainText("Connected");
+  await expect(last).toContainText("Organization Acme");
+  await expect(page.getByRole("list", { name: "Checks" })).toContainText(
+    "Sites: Readable",
+  );
+  const listed = await context.request.get(base + "/api/pangolin/connections");
+  const raw = await listed.text();
+  assert.ok(!raw.includes(pangolin.key), "the key came back from the API");
+  checks.push(
+    "connections with a private CA, read-only tests and write-only keys",
+  );
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+    ),
+    "Pangolin overflows on mobile",
+  );
+  assert.deepEqual(errors, []);
+  console.log(
+    "Pangolin browser checks passed: " + checks.join(", ") + ", mobile layout.",
+  );
+} finally {
+  await browser.close();
+  server?.kill();
+  standin.stdin.end();
+  standin.kill();
+}

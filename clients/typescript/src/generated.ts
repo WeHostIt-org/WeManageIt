@@ -253,6 +253,9 @@ export type Occurrence = { checkJobId: string; detail: string; due: string; hand
 export type OpenAPI = Record<string, unknown>;
 export type OpenFlow = { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; };
 export type PCIDevice = { address: string; class: string; className: string; deviceId: string; deviceName: string; driver: string; vendorId: string; vendorName: string; };
+export type PangolinConnection = { dashboardUrl: string; error: string; id: string; keyKind: string; keySaved: boolean; keyValue: string; name: string; orgId: string; privateCa: boolean; serverWide: boolean; test: { at: string; checks: ({ detail: string; name: string; state: string; })[] | null; ok: boolean; org: string; warning: string; } | null; testedAt: string | null; url: string; version: number; };
+export type PangolinConnectionInput = { apiKey?: string; caPem?: string; clearCa?: boolean; dashboardUrl?: string; keyKind?: string; keyValue?: string; name: string; orgId: string; serverWide?: boolean; url: string; version?: number; };
+export type PangolinTest = { at: string; checks: ({ detail: string; name: string; state: string; })[] | null; ok: boolean; org: string; warning: string; };
 export type PasskeyFinish = { clientExtensionResults?: Record<string, unknown>; id: string; rawId: string; response: Record<string, unknown>; type: "public-key"; };
 export type PasskeyOptions = { challenge: string; options: Record<string, unknown>; };
 export type Password = { current?: string; password: string; };
@@ -850,6 +853,36 @@ export interface Operations {
    * `GET /api/environments/{id}/host/devices` · requires administrator.
    */
   listHostPCIDevices(id: string, query?: Query): Promise<PCIDevice[]>;
+  /**
+   * List Pangolin connections.
+   * Pangolin organizations reached through the Integration API. API keys and CA certificates are never returned: keySaved says a key is saved, keyValue names the shared value holding it instead, privateCa says a CA is pinned. test is the last connection test.
+   * `GET /api/pangolin/connections` · requires administrator.
+   */
+  listPangolinConnections(query?: Query): Promise<PangolinConnection[]>;
+  /**
+   * Add a Pangolin connection.
+   * url is the Integration API's https address (/v1 is added when missing); orgId the organization's ID; apiKey a write-only organization key, or keyValue a shared value holding it. keyKind root needs serverWide, the separate decision to allow server-wide operations; serverWide needs a root key. caPem trusts a private CA. dashboardUrl is used for Open in Pangolin links.
+   * `POST /api/pangolin/connections` · requires administrator.
+   */
+  addPangolinConnection(body: PangolinConnectionInput): Promise<IDVersion>;
+  /**
+   * Update a Pangolin connection.
+   * Current version required. An empty apiKey keeps the saved key; choosing keyValue drops it. Clears the last test.
+   * `PUT /api/pangolin/connections/{id}` · requires administrator.
+   */
+  updatePangolinConnection(id: string, body: PangolinConnectionInput): Promise<IDVersion>;
+  /**
+   * Remove a Pangolin connection.
+   * Removes it from WeManageIt; nothing changes in Pangolin.
+   * `DELETE /api/pangolin/connections/{id}` · requires administrator.
+   */
+  removePangolinConnection(id: string): Promise<OK>;
+  /**
+   * Test a Pangolin connection.
+   * Reads the organization, its sites and its domains, changing nothing. Each check is ok, denied (the key lacks the permission) or failed. warning flags an organization key that can also list every organization. Errors never contain the key.
+   * `POST /api/pangolin/connections/{id}/test` · requires administrator.
+   */
+  testPangolinConnection(id: string): Promise<PangolinTest>;
   /**
    * List Proxmox clusters.
    * Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.
@@ -3157,6 +3190,7 @@ export interface Operations {
 export const routes: Record<keyof Operations, [string, string, string[], boolean]> = {
   acceptWorkspaceInvitation: ["POST","/api/invitations/{invitation}/accept",["invitation"],false],
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
+  addPangolinConnection: ["POST","/api/pangolin/connections",[],true],
   addProxmoxCluster: ["POST","/api/proxmox",[],true],
   addRemoteInstance: ["POST","/api/remote-instances",[],true],
   applyImport: ["POST","/api/imports/{id}/apply",["id"],true],
@@ -3334,6 +3368,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listManagedServers: ["GET","/api/agents",[],false],
   listOnboardingKeyMetadata: ["GET","/api/agent-keys",[],false],
   listPackageUpdatePlans: ["GET","/api/environments/{id}/host/update-plans",["id"],false],
+  listPangolinConnections: ["GET","/api/pangolin/connections",[],false],
   listPhysicalDisks: ["GET","/api/environments/{id}/host/disks",["id"],false],
   listProcedureTargets: ["GET","/api/procedures/targets",[],false],
   listProcedures: ["GET","/api/procedures",[],false],
@@ -3490,6 +3525,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
   removeDockerVolume: ["DELETE","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
   removeImage: ["DELETE","/api/environments/{id}/images/{image}",["id","image"],true],
+  removePangolinConnection: ["DELETE","/api/pangolin/connections/{id}",["id"],false],
   removeProxmoxCluster: ["DELETE","/api/proxmox/{id}",["id"],false],
   removeRemoteInstance: ["DELETE","/api/remote-instances/{id}",["id"],false],
   removeSnapshotSCatalogRecord: ["DELETE","/api/backup-snapshots/{id}",["id"],true],
@@ -3579,6 +3615,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testContainerRegistry: ["POST","/api/registries/{id}/test",["id"],false],
   testDraft: ["POST","/api/actions/{id}/test",["id"],true],
   testFlowDefinition: ["POST","/api/flows/test",[],true],
+  testPangolinConnection: ["POST","/api/pangolin/connections/{id}/test",["id"],false],
   testRestoringBackupSnapshot: ["POST","/api/backup-snapshots/{id}/restore-test",["id"],true],
   turnOffAutomaticImageUpdates: ["DELETE","/api/image-updates/policies/{id}",["id"],false],
   turnOnAutomaticImageUpdates: ["PUT","/api/image-updates/policies",[],true],
@@ -3608,6 +3645,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateGuest: ["POST","/api/proxmox-update-plans/{id}/run",["id"],true],
   updateHTTPRoute: ["PUT","/api/http-routes/{id}",["id"],true],
   updateImageBuild: ["PUT","/api/builds/{id}",["id"],true],
+  updatePangolinConnection: ["PUT","/api/pangolin/connections/{id}",["id"],true],
   updateProcedure: ["PUT","/api/procedures/{id}",["id"],true],
   updateProxmoxCluster: ["PUT","/api/proxmox/{id}",["id"],true],
   updateResourceDetails: ["PUT","/api/resources/{kind}/{id}",["kind","id"],true],

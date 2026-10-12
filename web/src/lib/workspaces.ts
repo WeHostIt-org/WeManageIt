@@ -56,6 +56,7 @@ export const pageAreas = {
   "Git repositories": "Integrations",
   "Git webhooks": "Integrations",
   "Shared configuration": "Integrations",
+  Pangolin: "Integrations",
   Import: "Integrations",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";

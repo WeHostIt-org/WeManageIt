@@ -101,6 +101,7 @@ import ImageUpdates from "./modules/updates/ImageUpdates";
 import Servers from "./modules/agents/Servers";
 import Hosts from "./modules/hosts/Hosts";
 import Proxmox from "./modules/proxmox/Proxmox";
+import Pangolin from "./modules/pangolin/Pangolin";
 import Monitoring from "./modules/monitoring/Monitoring";
 import Executions from "./modules/jobs/Executions";
 import Procedures from "./modules/procedures/Procedures";
@@ -479,6 +480,7 @@ export default function App() {
           ["Compose stacks", Layers3] as [Page, typeof Server],
           ["Registries", Package] as [Page, typeof Server],
           ["Proxmox", Server] as [Page, typeof Server],
+          ["Pangolin", Waypoints] as [Page, typeof Server],
           ["Workspace home", LayoutGrid] as [Page, typeof Server],
           ["Executions", History] as [Page, typeof Server],
           ["Git repositories", GitBranch] as [Page, typeof Server],
@@ -1013,6 +1015,7 @@ export default function App() {
             <Alerts user={user} environments={environments} />
           )}
           {page === "Proxmox" && admin && <Proxmox />}
+          {page === "Pangolin" && admin && <Pangolin />}
           {page === "Hosts" && (
             <Hosts
               environments={docker}

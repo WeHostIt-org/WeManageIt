@@ -735,6 +735,53 @@ class Operations:
         """
         return self.call("GET", self._path("/api/environments/{id}/host/devices", {"id": id}), query, None)
 
+    def list_pangolin_connections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Pangolin connections.
+
+        Pangolin organizations reached through the Integration API. API keys and CA certificates are never returned: keySaved says a key is saved, keyValue names the shared value holding it instead, privateCa says a CA is pinned. test is the last connection test.
+
+        ``GET /api/pangolin/connections`` · requires administrator.
+        """
+        return self.call("GET", "/api/pangolin/connections", query, None)
+
+    def add_pangolin_connection(self, body: Any) -> Any:
+        """Add a Pangolin connection.
+
+        url is the Integration API's https address (/v1 is added when missing); orgId the organization's ID; apiKey a write-only organization key, or keyValue a shared value holding it. keyKind root needs serverWide, the separate decision to allow server-wide operations; serverWide needs a root key. caPem trusts a private CA. dashboardUrl is used for Open in Pangolin links.
+
+        ``POST /api/pangolin/connections`` · requires administrator.
+        Body schema: ``PangolinConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/pangolin/connections", None, body)
+
+    def update_pangolin_connection(self, id: str, body: Any) -> Any:
+        """Update a Pangolin connection.
+
+        Current version required. An empty apiKey keeps the saved key; choosing keyValue drops it. Clears the last test.
+
+        ``PUT /api/pangolin/connections/{id}`` · requires administrator.
+        Body schema: ``PangolinConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/pangolin/connections/{id}", {"id": id}), None, body)
+
+    def remove_pangolin_connection(self, id: str) -> Any:
+        """Remove a Pangolin connection.
+
+        Removes it from WeManageIt; nothing changes in Pangolin.
+
+        ``DELETE /api/pangolin/connections/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/pangolin/connections/{id}", {"id": id}), None, None)
+
+    def test_pangolin_connection(self, id: str) -> Any:
+        """Test a Pangolin connection.
+
+        Reads the organization, its sites and its domains, changing nothing. Each check is ok, denied (the key lacks the permission) or failed. warning flags an organization key that can also list every organization. Errors never contain the key.
+
+        ``POST /api/pangolin/connections/{id}/test`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/pangolin/connections/{id}/test", {"id": id}), None, None)
+
     def list_proxmox_clusters(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox clusters.
 
