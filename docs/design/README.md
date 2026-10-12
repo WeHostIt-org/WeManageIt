@@ -12,6 +12,7 @@ Download or clone the repository and open these HTML files directly in a browser
 
 | Concept | Interactive preview | Screenshots |
 | --- | --- | --- |
+| Websites editor (proposed area) | [Open HTML](websites/index.html), served from the repository root so fonts load | [Notes](websites/README.md) |
 | Automation studio | [Open HTML](automation/automation-studio.html) | [Script editor](automation/automation-script.png), [Flow editor](automation/automation-flow.png), [Production promotion](automation/automation-promotion.png), [Mobile](automation/automation-mobile.png) |
 | Product-area navigation | [Open HTML](workspace-navigation/area-navigation.html) | [Infrastructure](workspace-navigation/area-infrastructure.png), [Automation](workspace-navigation/area-automation.png), [Backup & recovery](workspace-navigation/area-backups.png), [Mobile](workspace-navigation/area-mobile.png) |
 | Reading clarity exploration | [Open HTML](reading/text-clarity.html) | [Comparison](reading/text-clarity.png) |
