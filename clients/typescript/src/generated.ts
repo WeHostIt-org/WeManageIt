@@ -3602,7 +3602,7 @@ export interface Operations {
   updateResourceDetails(kind: string, id: string, body: ResourceDetails): Promise<ResourceDetails>;
   /**
    * Search the workspace.
-   * q of 2–100 characters. Matches resources by name, context, description, tags and links, Compose services by name or image (administrators), and containers by name or image across Docker environments (4 second deadline; slow engines are listed in unreachable). Up to 20 matches per group.
+   * q of 2–100 characters. Matches resources by name, context, description, tags and links, Compose services by name or image (administrators), websites the caller can open by name, domain or repository (kind website), and containers by name or image across Docker environments (4 second deadline; slow engines are listed in unreachable). Up to 20 matches per group.
    * `GET /api/search` · requires any role.
    */
   searchWorkspace(query?: Query): Promise<SearchResults>;

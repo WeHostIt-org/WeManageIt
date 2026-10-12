@@ -464,6 +464,10 @@ export default function App() {
       setStackFocus({ stack: r.stackId!, service: r.name });
       return go("Compose stacks");
     }
+    if (r.kind === "website") {
+      setSiteId(r.id);
+      return go("Content");
+    }
     openResource(r as Resource);
   }
   function openTerminal(request: TerminalRequest) {

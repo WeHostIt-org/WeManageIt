@@ -25,6 +25,8 @@ type Module struct {
 	DB *pgxpool.Pool
 	// Containers lists an environment's containers for search.
 	Containers func(ctx context.Context, environmentID string) ([]map[string]any, error)
+	// Sites finds the websites a user can open, for search.
+	Sites func(ctx context.Context, u platform.User, q string, limit int) ([]Result, error)
 	// Services lists the services each saved stack declares.
 	Services func(ctx context.Context) ([]stacks.StackServices, error)
 	// Asleep reports whether an asynchronous server is between check-ins.

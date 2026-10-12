@@ -689,6 +689,18 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	resourceModule.Containers = containerModule.List
 	resourceModule.Services = stackModule.Services
+	resourceModule.Sites = func(ctx context.Context, u platform.User, q string, limit int) ([]resources.Result, error) {
+		sites, err := websiteModule.Search(ctx, u, q, limit)
+		out := make([]resources.Result, 0, len(sites))
+		for _, s := range sites {
+			where := s.Repository
+			if len(s.Domains) > 0 {
+				where = strings.Join(s.Domains, ", ")
+			}
+			out = append(out, resources.Result{Kind: "website", ID: s.ID, Name: s.Name, Context: where})
+		}
+		return out, err
+	}
 	resourceModule.Asleep = agentModule.Asleep
 	resourceModule.Backups = func(ctx context.Context) (int, int, int, error) {
 		s, err := policyModule.Status(ctx)

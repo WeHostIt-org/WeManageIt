@@ -256,6 +256,28 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
+// Search finds the sites u can open whose name, domains or repository
+// contain q, at most limit of them.
+func (m *Module) Search(ctx context.Context, u platform.User, q string, limit int) ([]Site, error) {
+	pattern := "%" + strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(q) + "%"
+	rows, err := m.DB.Query(ctx, `SELECT `+fields+`,CASE WHEN $1 THEN 'admin' ELSE mem.role END`+from+`
+ LEFT JOIN website_members mem ON mem.site_id=s.id AND mem.user_id::text=$2 WHERE ($1 OR mem.user_id IS NOT NULL)
+ AND (s.name ILIKE $3 OR r.name ILIKE $3 OR EXISTS(SELECT 1 FROM unnest(s.domains) d WHERE d ILIKE $3)) ORDER BY lower(s.name) LIMIT $4`, u.Role == "admin", u.ID, pattern, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Site{}
+	for rows.Next() {
+		var s Site
+		if err := rows.Scan(&s.ID, &s.Name, &s.Domains, &s.RepositoryID, &s.Repository, &s.Branch, &s.ContentDir, &s.AssetDirs, &s.EnvironmentID, &s.Environment, &s.Container, &s.Image, &s.Version, &s.UpdatedAt, &s.Role); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
 func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 	if s, ok := m.access(w, r, RoleEditor); ok {
 		platform.JSON(w, 200, s)

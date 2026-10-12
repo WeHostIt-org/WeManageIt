@@ -556,7 +556,7 @@ Implemented on 2026-10-09. See [CONTAINERS.md](CONTAINERS.md). Live acceptance i
 
 Implemented on 2026-10-12. A Websites area edits websites a team already runs: Git keeps the source, a WeManageIt-managed container runs the image CI builds from it, and every published change is one reviewed commit and one redeployed image. Sites keep their own framework and styling. Tested against a Git fixture served by `git http-backend`, a stand-in registry and Docker engine, and a stand-in for the Claude Messages API. Preview builds and live onboarding of WeHostIt remain under Websites workspace — remaining features.
 
-- [x] WMI-1169 — Websites is the seventh workspace area, with Content, Assets, Code (administrators), Changes, Releases, Onboarding report and Sites pages and a site picker; hash links name the page. Global search does not cover sites yet (remaining).
+- [x] WMI-1169 — Websites is the seventh workspace area, with Content, Assets, Code (administrators), Changes, Releases, Onboarding report and Sites pages and a site picker; hash links name the page. Global search finds the sites a person can open by name, domain or repository.
 - [x] WMI-1170 — Register a site from a saved Git repository with its branch, content and asset directories, server, container and image repository; versioned edits; disconnecting leaves the repository and container untouched, and a repository in use cannot be removed.
 - [x] WMI-1171 — Per-site Editor and Publisher roles; administrators manage members, connections and code. Non-members get 404 on every site route, members below the needed role 403.
 - [x] WMI-1172 — Onboarding report for the branch head: framework, build command, package manager, Dockerfile base images, CI and whether it tags images with the commit, content files, images and deployment target, stored per commit and rebuilt on request.
@@ -1551,7 +1551,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_
 
 Planned on 2026-10-12 from the [Websites design concept](design/websites/README.md) and [PRODUCT.md](../PRODUCT.md). A new Websites area lets a team edit a website they already run: Git holds the source, a WeManageIt-managed container runs the built image, and every published change is one reviewed commit and one redeployed image. Sites keep their own framework, components and styling; nothing is converted to a builder format, and WeManageIt never renders a site with its own templates. The first target is WeHostIt's public site (a Vite + React SPA built by GitLab CI). WMI-extension requirements; no upstream product parity is implied. Reuse the existing Git repositories and credentials, commits, image builds, registries, containers and Compose deployments, Jobs & Executions, approvals, workspaces and alerts rather than duplicating them.
 
-- [ ] WMI-1169 — Include sites in permission-filtered global search.
 - [ ] WMI-1186 — Redeploy Compose services, not only standalone containers, and check the site over HTTP as well as the container's health.
 
 ### Preview

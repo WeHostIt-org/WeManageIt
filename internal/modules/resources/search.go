@@ -14,7 +14,7 @@ import (
 
 // Result is one global search match.
 type Result struct {
-	// Kind is a catalog kind, "service" or "container".
+	// Kind is a catalog kind, "service", "container" or "website".
 	Kind    string `json:"kind"`
 	ID      string `json:"id"`
 	Name    string `json:"name"`
@@ -70,6 +70,12 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out.add(found)
+
+	if m.Sites != nil {
+		if found, err = m.Sites(r.Context(), platform.CurrentUser(r), q, perGroup+1); err == nil {
+			out.add(found)
+		}
+	}
 
 	if admin && m.Services != nil {
 		if stacks, err := m.Services(r.Context()); err == nil {

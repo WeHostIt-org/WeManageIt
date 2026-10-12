@@ -720,6 +720,25 @@ func TestWebsites(t *testing.T) {
 	}
 	call(outsider, "GET", "/api/websites/sites/"+site+"/releases", nil, 404)
 
+	// Search finds sites for the people who can open them.
+	var found struct {
+		Results []struct{ Kind, ID, Name, Context string }
+	}
+	json.Unmarshal(call(editor, "GET", "/api/search?q=wehostit.ORG", nil, 200), &found)
+	if len(found.Results) != 1 || found.Results[0].Kind != "website" || found.Results[0].ID != site || found.Results[0].Context != "wehostit.org, www.wehostit.org" {
+		t.Fatalf("search %+v", found)
+	}
+	json.Unmarshal(call(outsider, "GET", "/api/search?q=wehostit", nil, 200), &found)
+	for _, r := range found.Results {
+		if r.Kind == "website" {
+			t.Fatalf("outsider found %+v", r)
+		}
+	}
+	json.Unmarshal(call(admin, "GET", "/api/search?q=we_host", nil, 200), &found)
+	if len(found.Results) != 0 {
+		t.Fatalf("an underscore matched as a wildcard: %+v", found)
+	}
+
 	// The onboarding report describes the branch head and what needs
 	// attention.
 	var report struct {
