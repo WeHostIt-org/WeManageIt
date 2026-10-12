@@ -359,7 +359,18 @@ func TestImageUpdates(t *testing.T) {
 		t.Fatalf("procedure %s: %s", state, output)
 	}
 
-	// Update now deploys every service except the excluded ones.
+	// Update now deploys every service except the excluded ones, once the
+	// automatic updates the checks queued (watched for health) are done.
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(100 * time.Millisecond) {
+		var busy int
+		db.QueryRow(ctx, `SELECT count(*) FROM jobs WHERE state IN ('pending','running')`).Scan(&busy)
+		if busy == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("queued updates did not finish")
+		}
+	}
 	wait(id(call(admin, "POST", "/api/image-updates/apply", map[string]any{"kind": "stack", "target": stack}, 202)))
 	mu.Lock()
 	last := captured["compose.deploy"][len(captured["compose.deploy"])-1]
