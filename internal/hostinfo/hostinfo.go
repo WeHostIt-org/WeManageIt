@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -97,6 +98,8 @@ func Handle(root, action, p string) (any, error) {
 		return PCIDevices(root)
 	case "disks":
 		return Disks(root)
+	case "status":
+		return HostStatus(root, time.Now())
 	case "list":
 		return List(root, p)
 	case "read":
@@ -384,4 +387,84 @@ func Read(root, p string) (*File, error) {
 		return nil, &Error{400, limit}
 	}
 	return &File{Path: clean, Name: path.Base(clean), Size: int64(len(content)), Modified: info.ModTime().UTC(), Content: content}, nil
+}
+
+// Status is how long the host has run and whether it needs a restart.
+// RebootRequired comes from the distribution's own flag
+// (/run/reboot-required on Debian and Ubuntu, with the packages asking for
+// it) or from a kernel installed after the running one.
+type Status struct {
+	UptimeSeconds  float64   `json:"uptimeSeconds"`
+	BootTime       time.Time `json:"bootTime"`
+	RunningKernel  string    `json:"runningKernel"`
+	RebootRequired bool      `json:"rebootRequired"`
+	RebootReasons  []string  `json:"rebootReasons"`
+	RebootPackages []string  `json:"rebootPackages"`
+}
+
+// hostFile reads a file of the host: under root, or, for kernel files a
+// container shares with its host, the agent's own.
+func hostFile(root, p string) string {
+	if s := read(filepath.Join(root, p)); s != "" {
+		return s
+	}
+	if strings.HasPrefix(p, "/proc/") {
+		return read(p)
+	}
+	return ""
+}
+
+// HostStatus reads the host's uptime and restart needs.
+func HostStatus(root string, now time.Time) (*Status, error) {
+	s := &Status{RebootReasons: []string{}, RebootPackages: []string{}}
+	fields := strings.Fields(hostFile(root, "/proc/uptime"))
+	if len(fields) > 0 {
+		if up, err := strconv.ParseFloat(fields[0], 64); err == nil {
+			s.UptimeSeconds = up
+			s.BootTime = now.Add(-time.Duration(up * float64(time.Second))).UTC().Round(time.Second)
+		}
+	}
+	s.RunningKernel = hostFile(root, "/proc/sys/kernel/osrelease")
+	for _, flag := range []string{"/run/reboot-required", "/var/run/reboot-required"} {
+		if _, err := os.Stat(filepath.Join(root, flag)); err == nil {
+			s.RebootRequired = true
+			s.RebootReasons = append(s.RebootReasons, "The system asks for a restart ("+flag+")")
+			for _, pkg := range strings.Fields(read(filepath.Join(root, flag+".pkgs"))) {
+				if !slices.Contains(s.RebootPackages, pkg) {
+					s.RebootPackages = append(s.RebootPackages, pkg)
+				}
+			}
+			break
+		}
+	}
+	// A kernel installed after the running one waits for a restart.
+	if s.RunningKernel != "" {
+		var running, newest os.FileInfo
+		for _, dir := range []string{"/lib/modules", "/usr/lib/modules"} {
+			entries, err := os.ReadDir(filepath.Join(root, dir))
+			if err != nil {
+				continue
+			}
+			for _, e := range entries {
+				info, err := e.Info()
+				if err != nil || !e.IsDir() {
+					continue
+				}
+				if e.Name() == s.RunningKernel {
+					running = info
+				} else if newest == nil || info.ModTime().After(newest.ModTime()) {
+					newest = info
+				}
+			}
+		}
+		switch {
+		case running == nil && newest != nil:
+			s.RebootRequired = true
+			s.RebootReasons = append(s.RebootReasons, "The running kernel "+s.RunningKernel+" is no longer installed; "+newest.Name()+" is")
+		case running != nil && newest != nil && newest.ModTime().After(running.ModTime()):
+			s.RebootRequired = true
+			s.RebootReasons = append(s.RebootReasons, "Kernel "+newest.Name()+" was installed after the running "+s.RunningKernel)
+		}
+	}
+	return s, nil
 }

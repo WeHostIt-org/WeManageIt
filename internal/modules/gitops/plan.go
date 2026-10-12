@@ -11,6 +11,7 @@ import (
 	"strings"
 	"wemanageit/internal/modules/containers"
 	gitmodule "wemanageit/internal/modules/git"
+	"wemanageit/internal/modules/pangolin"
 )
 
 // Step is one planned change, in apply order. Exported fields are what administrators review;
@@ -38,6 +39,10 @@ type Step struct {
 	source  string
 	input   containers.CreateInput
 	state   string
+
+	connID    string
+	owner     string
+	blueprint pangolin.Blueprint
 }
 type SourceCommit struct {
 	Repository string `json:"repository"`
@@ -164,6 +169,8 @@ func (m *Module) build(ctx context.Context, s Sync, pins map[string]string) (pla
 			step, err = m.planDeployment(st, doc.Deployments[n.Index])
 		case "stack":
 			step, err = m.planStack(ctx, st, doc.Stacks[n.Index])
+		case "pangolin_blueprint":
+			step, err = m.planBlueprint(ctx, st, doc.Blueprints[n.Index])
 		}
 		if err != nil {
 			return nil, ws, err
@@ -450,6 +457,11 @@ func (m *Module) planOrphans(ctx context.Context, st *state) {
 		case kind == "stack":
 			step.Action = "delete"
 			step.Notes = []string{"Forgets the saved Compose definition. Running services are not torn down."}
+		case kind == "pangolin_blueprint":
+			step.Action = "release"
+			step.connID, step.owner = envID, "blueprint:"+st.sync.Name+"/"+o.Name
+			step.Environment = ""
+			step.Notes = []string{"Stops configuring these Pangolin resources from Git. Pangolin keeps them as they are."}
 		default:
 			step.Action = "release"
 			step.Notes = []string{"Stops managing this container. The container itself is left in place."}

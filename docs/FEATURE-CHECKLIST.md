@@ -4,6 +4,115 @@ Completed module checklists appear first. The remaining-features sections contai
 
 Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), [Host management](HOSTS.md), and [Monitoring](MONITORING.md). Git history retains the original comprehensive checklist.
 
+## Pangolin integration — implementation complete
+
+Implemented on 2026-10-12. See [Pangolin integration](PANGOLIN.md). Pangolin owns routing, tunnels and network access policies; WeManageIt connects through the Integration API and orchestrates workloads, backup/recovery and vulnerability workflows through its existing agents, inventory, secrets, Jobs & Executions, Procedures, GitOps, permissions, alerts and audit history. Tested against a stand-in that enforces Pangolin 1.24.0's published API contract; live verification is tracked by PANGOLIN-LIVE.
+
+### Phase 1 — connection, inventory and exposure
+
+- [x] WMI-1130 — Add Settings → Integrations → Pangolin connections with API endpoint, organization, encrypted credential reference, read-only connection test and least-privilege organization-scoped permissions; require separate explicit configuration for server-wide operations and redact credentials from logs and exports.
+- [x] WMI-1131 — Implement a versioned Pangolin Integration API adapter with compatibility checks, permission/capability discovery, actionable unsupported-operation errors, bounded retries and safe recovery from partial operations; distinguish Community, Enterprise and Cloud capabilities without assuming feature parity.
+- [x] WMI-1132 — Import sites, public/private resources, targets, domains, access configuration and available health state; persist stable external identifiers and explicit links to WeManageIt environments, hosts, containers and Compose services. Show ambiguous/unmapped targets and evidence freshness instead of guessing ownership.
+- [x] WMI-1133 — Add Networking & access to workload details, showing linked Pangolin domains, sites, targets, public/private exposure, authentication requirements, health and an Open in Pangolin link; apply existing resource permissions and retain the workload as the canonical inventory record.
+- [x] WMI-1134 — Feed Pangolin exposure evidence into WMI-1115–1116 prioritization and reporting, correlated with exact running artifacts. Account for alternate published ports and ingress paths; stale, unknown or incomplete routing evidence must not imply isolation. Clearly identify public TCP/UDP resources as lacking Pangolin authentication.
+
+### Phase 2 — publishing, site lifecycle and GitOps
+
+- [x] WMI-1135 — Publish an existing container or Compose service through Pangolin by selecting a site, target port/protocol, domain and supported access policy; provide a reviewed change plan, detect conflicts, validate target reachability and report partial provisioning failures through existing jobs. Make repeated applies idempotent and restrict cleanup to explicitly managed objects.
+- [x] WMI-1136 — Associate environments with existing or newly provisioned Pangolin sites and deploy, monitor, rotate credentials and update supported site connectors through existing agents/deployments and secret storage. Support adoption of existing connectors without replacing their configuration or exposing additional resources by default.
+- [x] WMI-1137 — Integrate Pangolin YAML blueprints and Compose container-label definitions with existing GitOps and Resource Sync workflows. Assign one configuration owner per managed object (WeManageIt/API or Git/blueprint), use stable identifiers, preview changes and detect drift; prevent competing reconcilers and route edits to the owning source.
+- [x] WMI-1138 — Add Pangolin-specific Procedure operations for target and access-policy changes with supported health checks, maintenance windows, approval rules and rollback records. Gate traffic switching on verified readiness; do not treat an initially unknown target as healthy or a successful probe as proof of stateful failover safety.
+- [x] WMI-1139 — Document and test protecting WeManageIt behind Pangolin, including external URLs, OIDC callbacks, WebSocket terminals/job streams and authenticated API/CLI access. Support a shared external OIDC provider where the Pangolin edition permits it; retain WeManageIt authorization and never infer administrator rights from proxy authentication or untrusted headers. Cross-system role mapping and grant ownership are tracked at WMI-1163–1167.
+
+### Phase 3 — remediation, recovery and operational evidence
+
+- [x] WMI-1140 — Extend WMI-1121–1123 with reviewed Pangolin access restrictions during remediation, including scope, expiry, prior policy, residual risk and restoration conditions. Coordinate restrictions with WMI-1137 configuration ownership so reconciliation cannot silently undo containment; record mitigated rather than fixed until exact-artifact rescanning and workload checks succeed.
+- [x] WMI-1141 — Extend backup/restore Procedures to recover an application to an alternate host/site, verify application data and readiness, then update its Pangolin targets with explicit rollback conditions. Preserve domain/access intent, record old/new mappings and backup IDs, and prevent premature exposure of isolated restore drills; reuse WMI-1053, WMI-1086 and WMI-1121–1123.
+- [x] WMI-1142 — Add a self-hosted Pangolin protection recipe using WMI-1049–1053 and WMI-1086: consistent database backups, required configuration/secrets/certificate state, version-aware restoration and backup-gated updates of Pangolin and associated components. Treat API inventory exports as configuration evidence, not complete disaster-recovery backups; retain a tested administrative recovery path when Pangolin or its tunnels are unavailable.
+- [x] WMI-1143 — Correlate Pangolin site/target health and supported access/admin events with existing monitoring, alerts and audit history. Use authenticated event ingestion where supported and permitted polling otherwise; detect duplicates, gaps and stale data, respect retention/redaction and expose edition limitations. Do not assume event streaming backfills historical logs or create a separate notification system.
+- [x] WMI-1144 — Add connector contract and workflow tests for supported API versions, denied permissions, capability differences, identity mappings, repeated applies, partial failures, stale exposure, configuration-owner conflicts, containment expiry and recovery rollback; reuse existing backup/CVE fixtures and job/security test infrastructure.
+
+Sources: [Integration API](https://docs.pangolin.net/manage/integration-api), [common API routes](https://docs.pangolin.net/manage/common-api-routes), [blueprints and container labels](https://docs.pangolin.net/manage/blueprints), [resource types](https://docs.pangolin.net/manage/resources/understanding-resources), [site connectors](https://docs.pangolin.net/manage/sites/install-newt), [health checks and failover](https://docs.pangolin.net/manage/resources/public/healthchecks-failover), [event streaming](https://docs.pangolin.net/manage/analytics/streaming), [OIDC](https://docs.pangolin.net/manage/identity-providers/openid-connect), [Cloud and self-hosted editions](https://docs.pangolin.net/about/pangolin-cloud-vs-self-hosted).
+
+## Backup and recovery — implementation complete
+
+Implemented on 2026-10-11. See [Server backup policies](BACKUP-POLICIES.md), [Backup administration](BACKUP-ADMINISTRATION.md), [Disaster recovery](DISASTER-RECOVERY.md), [Kubernetes protection](KUBERNETES-PROTECTION.md), [Notification recipes](NOTIFICATION-RECIPES.md) and [Upgrades](UPGRADES.md). Derived from Arkeep commit [`e00713f`](https://github.com/arkeep-io/arkeep/tree/e00713feb7b636f2110282196937b8c835d09670) (see [source coverage and reconciliation](FEATURE-RECONCILIATION.md)). Backups go to local, S3-compatible, SFTP, REST-server and rclone repositories, with tested connections, shared-value credentials, imports, append-only protection and authorized host mounts. Retention, integrity checks, reviewed restores, restore tests and recovery validation run as executions serialized per repository, with a reconciled snapshot catalog, browsing, ticketed downloads and a dashboard. Coverage, host and Proxmox inventory, pending updates and backup gates guard image, OS package and Proxmox guest updates with rollback. Bandwidth limits, rotating repository keys, Proxmox vzdump and Kubernetes CSI snapshot protection, backup alerts, a notification inbox, retried deliveries, Healthchecks.io pings, password reset by email, readiness probes, separate run retention, an installable app, agent packages for more platforms, version and update display, optional telemetry, a Helm chart and CLI commands, MFA QR codes and resets, and display names complete the category. Live acceptance is tracked by BK-LIVE, BACKUP-POLICY-LIVE, PROXMOX-LIVE, K8S-PROTECT-LIVE, HOSTPKG-LIVE, IMGUP-LIVE, NOTIFY-LIVE, AGENT-PLATFORM-LIVE and HELM-LIVE.
+
+### Repository destinations and credentials
+
+- [x] WMI-1056 — Back up to S3-compatible repositories, covering AWS S3, MinIO, Backblaze B2 and Cloudflare R2 with endpoint, bucket, prefix and credential configuration.
+- [x] WMI-1057 — Back up to SFTP repositories with password or SSH private-key authentication and a bundled client. WeManageIt must additionally verify host keys; upstream currently documents missing host-key verification.
+- [x] WMI-1058 — Support authenticated Restic REST-server repositories, including append-only destination behavior.
+- [x] WMI-1059 — Support Rclone destinations and their backend configuration, including Google Drive, OneDrive and Azure Blob, without making each provider a separate scheduler or policy engine.
+- [x] WMI-1060 — Create/edit/disable repository destinations; test connectivity and distinguish an uninitialized repository from an existing repository that needs its password before accepting a policy.
+- [x] WMI-1061 — Store repository passwords and backend credentials using the existing encrypted, write-only secret infrastructure; preserve credentials when editing masked fields and validate reuse of shared repositories.
+- [x] WMI-1062 — Import existing Restic repositories and historical snapshots without requiring their original policy or agent; retain imported provenance and repository-access credentials.
+- [x] WMI-1063 — Display deduplicated repository size, last measurement, attached-policy count and active maintenance job for each destination.
+- [x] WMI-1064 — Recognize append-only/WORM/object-lock destinations and prevent incompatible forget/prune operations; this capability flag does not itself provision provider immutability policies.
+- [x] WMI-1065 — Translate native host paths through explicitly authorized Docker-agent mounts, including Windows drive mappings; detect read-only mounts and unavailable host paths before writes.
+
+### Backup execution and snapshot lifecycle
+
+- [x] WMI-1066 — Add backup, retention, integrity-check and restore execution handlers, exposing per-destination and per-command-source results, snapshot IDs, sizes and actionable failures through existing live job logs/cancellation.
+- [x] WMI-1067 — Serialize jobs sharing a backup repository, expose waiting/busy reasons and configurable queue deadlines, and safely revalidate policy/destination changes before dispatch.
+- [x] WMI-1068 — Add explicit opt-in interrupted-backup recovery on agent reconnection, bounded retry attempts and terminal failure reporting; do not change the existing no-replay rule for deployment or restore jobs.
+- [x] WMI-1069 — Reconcile the snapshot catalog after backups and retention, and support manual/per-destination or periodic all-enabled-destination synchronization; import external snapshots and remove stale catalog records without mutating repository contents.
+- [x] WMI-1070 — List/filter/paginate snapshots by policy, destination, agent, time and import status; expose snapshot paths, tags, source host, size and originating execution.
+- [x] WMI-1071 — Remove a snapshot catalog record with explicit confirmation and audit, clearly distinguishing catalog removal from physical repository deletion/pruning (WMI-0293).
+- [x] WMI-1072 — Retain recoverable snapshot history after deleting a policy, agent or destination; request replacement credentials and another authorized agent when required.
+- [x] WMI-1073 — Add backup dashboard totals, success/failure trends, transferred-size history, recent jobs and drill-down links alongside existing infrastructure status.
+
+### Integrity, browsing and recovery
+
+- [x] WMI-1074 — Run repository integrity checks manually or on independent destination schedules, with metadata-only, sampled-data and full-data modes; record the last result, affected packs and repair guidance.
+- [x] WMI-1075 — Browse snapshot directories and metadata through an online agent with access to the repository, including an alternate agent when the original host is lost.
+- [x] WMI-1076 — Stream individual files and ZIP directory downloads through Core without staging full copies; authorize short-lived single-use download tickets and enforce snapshot path boundaries.
+- [x] WMI-1077 — Restore a complete snapshot or selected files/directories to the original location or an explicitly chosen target, on the original or a replacement agent, using reviewed restore jobs.
+- [x] WMI-1078 — Guard in-place Docker volume restores against running containers and read-only mounts; identify every skipped source and partial result, and document the stop/restore/restart workflow.
+- [x] WMI-1079 — Provide restore-test workflows using isolated target paths with cleanup and recorded outcomes. Arkeep advertises restore tests; WeManageIt acceptance must prove recovered data is readable rather than treating a restore exit code as sufficient.
+- [x] WMI-1080 — WMI-extension: validate application-level recovery with database import/startup checks, file integrity/metadata checks and measured recovery time; retain evidence tied to the exact snapshot.
+
+### Coverage and safe change orchestration
+
+- [x] WMI-1081 — Map host/container/volume backup coverage to active policies, latest successful copies and latest successful verification, clearly showing unprotected or stale resources.
+- [x] WMI-1082 — Add host uptime and reboot-pending inventory fields; reuse existing OS/kernel, hardware, container/image/digest/port and volume inventory rather than recreating it.
+- [x] WMI-1083 — Discover Proxmox VM/LXC inventory, status, storage relationships and resource usage through scoped integration credentials.
+- [x] WMI-1084 — Detect pending OS/package updates and reboot requirements by supported operating system, showing evidence and inventory freshness.
+- [x] WMI-1085 — Flag risky floating/unversioned image references alongside existing current-versus-registry-digest update detection.
+- [x] WMI-1086 — Enforce configurable warn/block pre-update backup gates based on exact resource coverage, snapshot age, required destination copies and successful verification; an unverified or unknown backup does not satisfy the gate.
+- [x] WMI-1087 — Extend existing one-click/automatic Docker updates with application-health checks and bounded rollback to the previous image/configuration; require an explicit data-restore decision when shared data has changed.
+- [x] WMI-1088 — Orchestrate reviewed OS package updates with maintenance windows, reboot handling and post-update verification through existing jobs and Procedures.
+- [x] WMI-1089 — Orchestrate Proxmox VM/LXC updates with the same backup gates, approval rules, health verification and recovery reporting.
+- [x] WMI-1090 — Apply bandwidth limits to backup, restore and repository transfers, with per-agent/policy/destination settings and visible effective limits.
+- [x] WMI-1091 — Add bring-your-own backup encryption keys with versioned rotation, access restrictions, revocation and recovery procedures; distinguish repository data keys from existing Core credential encryption.
+- [x] WMI-1092 — WMI-extension informed by Arkeep recovery guidance: provide a tested full-Core disaster-recovery runbook covering PostgreSQL, data/master.key, CA material, credentials, agent reattachment and independent repository recovery, including lost-host/lost-Core drills.
+- [x] WMI-1093 — WMI-extension: support consistent Proxmox VM/LXC backups and restores, including native backup/snapshot integration and verification; upstream currently lists VM/LXC inventory and updates as roadmap items, not a shipped VM-backup feature.
+- [x] WMI-1094 — WMI-extension: support Kubernetes workload/PVC and application-aware database recovery with explicit consistency guarantees, namespace/cluster mapping and isolated restore drills; ordinary file copies of live databases are not verified application backups.
+
+### Notifications, operations and platform gaps
+
+Use existing alert-channel items WMI-0213–0217 and WMI-0220–0225, auditing WMI-0226–0227, Prometheus WMI-1013 and deployment WMI-0670–0672; do not add a second copy of those features here.
+
+- [x] WMI-1095 — Emit backup success/failure and repository-maintenance events through shared notification channels with policy, job, destination and error context.
+- [x] WMI-1096 — Persist per-user in-app notifications with unread count, mark-read and mark-all-read; the existing monitoring-alert badge alone does not satisfy this inbox.
+- [x] WMI-1097 — Queue notification delivery with bounded exponential-backoff retries and administrator-visible pending/failed/exhausted outcomes.
+- [x] WMI-1098 — Integrate Healthchecks.io-compatible hosted/self-hosted ping URLs per policy, including test/start/success/failure/cancellation, run IDs and summaries; handle interrupted-backup recovery without falsely reporting success.
+- [x] WMI-1099 — Provide backup/CVE-specific webhook payload examples and tested recipes for Slack, Discord, n8n and Zapier through the shared outbound webhook channel.
+- [x] WMI-1100 — Add rate-limited self-service email password reset for local accounts using configured SMTP and a trusted external base URL, expiring single-use tokens and session invalidation; existing administrator CLI resets remain.
+- [x] WMI-1101 — Separate process liveness from readiness checks that verify the database and scheduler, exposing actionable health states to container/Kubernetes probes.
+- [x] WMI-1102 — Configure job-log retention separately for informational and warning/error logs, with scheduled pruning, manual prune and a documented keep-forever option.
+- [x] WMI-1103 — Package the UI as an installable PWA, preserving existing responsive desktop/mobile layouts and authentication boundaries.
+- [x] WMI-1104 — Extend backup-agent support beyond existing Linux amd64/arm64 to Windows, macOS, Linux armv7 and supported MIPS variants; package matching backup tools and document platform limits and hardware acceptance.
+- [x] WMI-1105 — Show server/agent versions and update availability, and document compatible rolling upgrades with pre-upgrade backup and readiness checks.
+- [x] WMI-1106 — Support optional anonymous deployment telemetry with an explicit user-controlled enable/disable setting and a documented, bounded payload; no backup contents, secrets or vulnerability inventories may be included.
+- [x] WMI-1107 — Publish backup administration and recovery documentation covering binary/systemd, Docker/Compose and Helm deployments; expose the same operations through the existing API/CLI instead of copying Arkeep's wire protocol.
+- [x] WMI-1108 — Add backup-specific unit/integration/browser coverage for encrypted repositories, partial multi-destination failures, retention isolation, locks, cancellation, disconnection recovery, tampered/corrupt data and authorized restores; run real-storage/platform acceptance separately.
+
+### Account administration gaps
+
+- [x] WMI-1128 — Add QR-code enrollment and administrator MFA-reset controls to the existing TOTP/recovery-code UI, with recent-authentication checks, session revocation and audit; underlying TOTP and CLI reset already exist.
+- [x] WMI-1129 — Let users edit a profile display name independently of their immutable login identity; retain existing password-change and identity-provider boundaries.
+
 ## Event and message triggers — implementation complete
 
 Implemented on 2026-10-11. See [Triggers](TRIGGERS.md). Triggers are workspace items that start an Action or Flow for each event, with the event as one argument or as the arguments. Email arrives through Core's own SMTP receiver (addresses with the trigger's token) or IMAP polling; WebSocket messages, PostgreSQL logical replication (pgoutput, with the trigger's own slot), MQTT, Kafka consumer groups, NATS, AMQP 0-9-1, SQS (signed with Signature Version 4), Google Pub/Sub, Nextcloud activity and Google Drive and Calendar changes are consumed by supervised listeners that restart with backoff, and Azure Event Grid pushes to an endpoint with its validation handshake. Acknowledging sources acknowledge only once a run is queued. Status, last error and event counts show in the UI, `wmi triggers list` and the API. Live acceptance is tracked by OPS-LIVE.
@@ -846,7 +955,7 @@ Removing a completed implementation from the backlog does not mark live deployme
 - [ ] NET-LIVE — Verify network management on real Docker engines and agents, macvlan and ipvlan networks with real parent interfaces, IPv6 networks and connecting running containers.
 - [ ] BUILD-LIVE — Run builds on real Docker engines and agent servers with Buildx multi-platform builds, BuildKit secrets and pushes to Docker Hub, GHCR and private registries, and webhook bursts from real providers.
 - [ ] CLIENT-LIVE — Publish and install the npm package, crate, Terraform provider and Ansible collection from their registries; run Terraform and Ansible against a production-like workspace with real engines and agent hosts; import real Komodo exports and Portainer instances and apply them through Resource Syncs.
-- [ ] IMGUP-LIVE — Verify scheduled checks against real registries (Docker Hub rate limits, GHCR, ECR) with multi-architecture images, automatic container and stack redeploys on real engines and upgraded agents, and notifications to real Slack, Mattermost and Discord webhooks.
+- [ ] IMGUP-LIVE — Verify scheduled checks against real registries (Docker Hub rate limits, GHCR, ECR) with multi-architecture images, automatic container and stack redeploys on real engines and upgraded agents, and notifications to real Slack, Mattermost and Discord webhooks; health-checked rollback to the previous image on real engines and agents, and held data decisions after a failed update.
 - [ ] CHK-LIVE — Verify checkouts on real Linux servers with the systemd drop-in and its sandbox, large repositories near the archive limit, long-running builds, and agents reconnecting during a transfer.
 - [ ] RO-LIVE — Verify search, paging and the summary on installations with thousands of resources and containers across many real engines and slow agents, and review the themes with screen readers and Windows high-contrast mode.
 - [ ] CONN-LIVE — Verify async agents over real intermittent links, the Kubernetes agent image in real clusters (k3s, EKS, GKE, AKS) with rotating service account tokens, and kubeconfig files from managed providers.
@@ -864,6 +973,14 @@ Removing a completed implementation from the backlog does not mark live deployme
 - [ ] WFC-LIVE — Run durable workflows in container runtimes on real local-socket, TLS and agent-managed Docker servers, and with Bun; sleeps of hours and days across Core restarts; and runs with hundreds of parallel tasks under the worker limit.
 - [ ] TRG-LIVE — Answer approval links behind a real public URL and reverse proxy, with waits of days across Core restarts; poll real external systems from Schedule checks and run their handlers; call routes and webhook endpoints from real providers (GitHub signatures, partner tokens) and stream through proxies that buffer; serve a full static site; and run all of these with container runtimes on real Docker servers and agents.
 - [ ] APP-LIVE — Build and serve apps on Linux Core with real npm packages (including private registries) behind a reverse proxy and custom TLS; Python backends on real Docker servers and agents; MySQL tables; anonymous apps on a public URL; wmi apps dev on macOS and Linux with npm-installed node_modules; and large apps near the 5 MiB source limit.
+- [ ] BK-LIVE — Verify encrypted backup/restore against real local, S3-compatible, SFTP, REST and representative Rclone repositories; exercise shared-repository retention, append-only restrictions, damaged packs, lost agents/Core, Windows paths and recoverability from the standalone backup CLI. Record RPO/RTO and application-level restore results.
+- [ ] PROXMOX-LIVE — Against a real Proxmox VE cluster with a scoped API token: inventory of VMs and LXC containers, guest updates with a second approver, snapshot, upgrade, health checks and rollback, and vzdump backups to real storage verified and restored to a new guest ID.
+- [ ] K8S-PROTECT-LIVE — In real clusters with CSI drivers (k3s with Longhorn, EKS EBS, GKE PD): snapshot plans, application quiescing, restore drills into isolated namespaces and restores of PVCs, with snapshot classes and retention.
+- [ ] HOSTPKG-LIVE — Detect and apply reviewed OS package updates on real Debian/Ubuntu, RHEL-family, Alpine and SUSE agents inside maintenance windows, including reboots through the agent and post-update verification.
+- [ ] NOTIFY-LIVE — Deliver backup and maintenance events to real Slack, Discord, n8n and Zapier endpoints from the documented recipes; ping hosted and self-hosted Healthchecks.io; send password-reset mail through real SMTP providers behind a public URL; and observe delivery retries against real outages.
+- [ ] AGENT-PLATFORM-LIVE — Install and run the packaged agent with bundled restic and rclone on real Windows (service), macOS (launchd), Linux armv7 and MIPS devices, backing up and restoring on each.
+- [ ] HELM-LIVE — Install, upgrade and roll back the Helm chart in real clusters with external PostgreSQL, persistent data and the readiness probes; restore Core from the disaster-recovery runbook on a fresh installation; check the release feed and the installable app over public TLS.
+- [ ] PANGOLIN-LIVE — Verify supported self-hosted editions and Cloud capabilities against real Pangolin deployments: site onboarding/adoption, HTTP and raw TCP/UDP exposure, private-resource access, blueprint reconciliation, proxy authentication, API/CLI/WebSocket operation, interrupted provisioning, target failover and approved CVE containment. Exercise application restoration and self-hosted Pangolin recovery while the proxy is unavailable, record edition/version limits, and cross-reference BK-LIVE, CVE-LIVE, TERM-LIVE and API-LIVE rather than duplicating their acceptance criteria.
 - [ ] OPS-LIVE — Run event triggers against real services: mail through a real MX relay and IMAP providers, RabbitMQ, Kafka, MQTT and NATS clusters, AWS SQS, Google Pub/Sub, Drive and Calendar, Azure Event Grid subscriptions and a Nextcloud server; workers on real Linux, macOS and Windows machines (GPU hosts, autoscaling through a cloud API, loss and reconnection); SSH hosts; Git sync with a real GitHub App and GitLab project access token rotation; promotion between instances over public TLS; the VS Code extension in VS Code; and MCP from Claude and other AI clients.
 - [ ] WH-LIVE — Verify live provider signatures/delivery retries through HTTPS, private repository access, agent-managed stack refresh and real Docker deployment.
 - [ ] API-LIVE — Verify HTTPS/WebSocket proxy upgrades, heartbeat/reconnect, a real external API-key client and live workload completion/cancellation.
@@ -1408,129 +1525,13 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/self_
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_hub); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/private_hub); [Edition comparison](https://www.windmill.dev/pricing).
 
-## Backup and recovery — Arkeep-derived remaining features
-
-Reviewed on 2026-10-08 against Arkeep commit [`e00713f`](https://github.com/arkeep-io/arkeep/tree/e00713feb7b636f2110282196937b8c835d09670). **AK-current** means documented or present in that source snapshot, not implemented or production-verified in WeManageIt. **AK-roadmap** means explicitly planned upstream. **WMI-extension** identifies requirements added for the requested complete backup/CVE solution. See [source coverage and reconciliation](FEATURE-RECONCILIATION.md) for the full mapping, existing capabilities reused, and upstream limitations. All boxes here remain unfinished.
-
-Use WeManageIt's existing agents, authentication, Jobs & Executions, Procedures, schedules, secret store, inventory and API. Extend these modules rather than adding parallel infrastructure. Core database backup, gzip export, local storage, retention/pruning, latest/dated restore, database copy and Procedure steps remain canonical at WMI-0287–0290, WMI-0292–0293 and WMI-0295–0297.
-
-### Repository destinations and credentials — AK-current
-
-- [ ] WMI-1056 — Back up to S3-compatible repositories, covering AWS S3, MinIO, Backblaze B2 and Cloudflare R2 with endpoint, bucket, prefix and credential configuration.
-- [ ] WMI-1057 — Back up to SFTP repositories with password or SSH private-key authentication and a bundled client. WeManageIt must additionally verify host keys; upstream currently documents missing host-key verification.
-- [ ] WMI-1058 — Support authenticated Restic REST-server repositories, including append-only destination behavior.
-- [ ] WMI-1059 — Support Rclone destinations and their backend configuration, including Google Drive, OneDrive and Azure Blob, without making each provider a separate scheduler or policy engine.
-- [ ] WMI-1060 — Create/edit/disable repository destinations; test connectivity and distinguish an uninitialized repository from an existing repository that needs its password before accepting a policy.
-- [ ] WMI-1061 — Store repository passwords and backend credentials using the existing encrypted, write-only secret infrastructure; preserve credentials when editing masked fields and validate reuse of shared repositories.
-- [ ] WMI-1062 — Import existing Restic repositories and historical snapshots without requiring their original policy or agent; retain imported provenance and repository-access credentials.
-- [ ] WMI-1063 — Display deduplicated repository size, last measurement, attached-policy count and active maintenance job for each destination.
-- [ ] WMI-1064 — Recognize append-only/WORM/object-lock destinations and prevent incompatible forget/prune operations; this capability flag does not itself provision provider immutability policies.
-- [ ] WMI-1065 — Translate native host paths through explicitly authorized Docker-agent mounts, including Windows drive mappings; detect read-only mounts and unavailable host paths before writes.
-
-### Backup execution and snapshot lifecycle — AK-current
-
-- [ ] WMI-1066 — Add backup, retention, integrity-check and restore execution handlers, exposing per-destination and per-command-source results, snapshot IDs, sizes and actionable failures through existing live job logs/cancellation.
-- [ ] WMI-1067 — Serialize jobs sharing a backup repository, expose waiting/busy reasons and configurable queue deadlines, and safely revalidate policy/destination changes before dispatch.
-- [ ] WMI-1068 — Add explicit opt-in interrupted-backup recovery on agent reconnection, bounded retry attempts and terminal failure reporting; do not change the existing no-replay rule for deployment or restore jobs.
-- [ ] WMI-1069 — Reconcile the snapshot catalog after backups and retention, and support manual/per-destination or periodic all-enabled-destination synchronization; import external snapshots and remove stale catalog records without mutating repository contents.
-- [ ] WMI-1070 — List/filter/paginate snapshots by policy, destination, agent, time and import status; expose snapshot paths, tags, source host, size and originating execution.
-- [ ] WMI-1071 — Remove a snapshot catalog record with explicit confirmation and audit, clearly distinguishing catalog removal from physical repository deletion/pruning (WMI-0293).
-- [ ] WMI-1072 — Retain recoverable snapshot history after deleting a policy, agent or destination; request replacement credentials and another authorized agent when required.
-- [ ] WMI-1073 — Add backup dashboard totals, success/failure trends, transferred-size history, recent jobs and drill-down links alongside existing infrastructure status.
-
-### Integrity, browsing and recovery — AK-current unless marked
-
-- [ ] WMI-1074 — Run repository integrity checks manually or on independent destination schedules, with metadata-only, sampled-data and full-data modes; record the last result, affected packs and repair guidance.
-- [ ] WMI-1075 — Browse snapshot directories and metadata through an online agent with access to the repository, including an alternate agent when the original host is lost.
-- [ ] WMI-1076 — Stream individual files and ZIP directory downloads through Core without staging full copies; authorize short-lived single-use download tickets and enforce snapshot path boundaries.
-- [ ] WMI-1077 — Restore a complete snapshot or selected files/directories to the original location or an explicitly chosen target, on the original or a replacement agent, using reviewed restore jobs.
-- [ ] WMI-1078 — Guard in-place Docker volume restores against running containers and read-only mounts; identify every skipped source and partial result, and document the stop/restore/restart workflow.
-- [ ] WMI-1079 — Provide restore-test workflows using isolated target paths with cleanup and recorded outcomes. Arkeep advertises restore tests; WeManageIt acceptance must prove recovered data is readable rather than treating a restore exit code as sufficient.
-- [ ] WMI-1080 — WMI-extension: validate application-level recovery with database import/startup checks, file integrity/metadata checks and measured recovery time; retain evidence tied to the exact snapshot.
-
-### Coverage and safe change orchestration — AK-roadmap unless marked
-
-- [ ] WMI-1081 — Map host/container/volume backup coverage to active policies, latest successful copies and latest successful verification, clearly showing unprotected or stale resources.
-- [ ] WMI-1082 — Add host uptime and reboot-pending inventory fields; reuse existing OS/kernel, hardware, container/image/digest/port and volume inventory rather than recreating it.
-- [ ] WMI-1083 — Discover Proxmox VM/LXC inventory, status, storage relationships and resource usage through scoped integration credentials.
-- [ ] WMI-1084 — Detect pending OS/package updates and reboot requirements by supported operating system, showing evidence and inventory freshness.
-- [ ] WMI-1085 — Flag risky floating/unversioned image references alongside existing current-versus-registry-digest update detection.
-- [ ] WMI-1086 — Enforce configurable warn/block pre-update backup gates based on exact resource coverage, snapshot age, required destination copies and successful verification; an unverified or unknown backup does not satisfy the gate.
-- [ ] WMI-1087 — Extend existing one-click/automatic Docker updates with application-health checks and bounded rollback to the previous image/configuration; require an explicit data-restore decision when shared data has changed.
-- [ ] WMI-1088 — Orchestrate reviewed OS package updates with maintenance windows, reboot handling and post-update verification through existing jobs and Procedures.
-- [ ] WMI-1089 — Orchestrate Proxmox VM/LXC updates with the same backup gates, approval rules, health verification and recovery reporting.
-- [ ] WMI-1090 — Apply bandwidth limits to backup, restore and repository transfers, with per-agent/policy/destination settings and visible effective limits.
-- [ ] WMI-1091 — Add bring-your-own backup encryption keys with versioned rotation, access restrictions, revocation and recovery procedures; distinguish repository data keys from existing Core credential encryption.
-- [ ] WMI-1092 — WMI-extension informed by Arkeep recovery guidance: provide a tested full-Core disaster-recovery runbook covering PostgreSQL, data/master.key, CA material, credentials, agent reattachment and independent repository recovery, including lost-host/lost-Core drills.
-- [ ] WMI-1093 — WMI-extension: support consistent Proxmox VM/LXC backups and restores, including native backup/snapshot integration and verification; upstream currently lists VM/LXC inventory and updates as roadmap items, not a shipped VM-backup feature.
-- [ ] WMI-1094 — WMI-extension: support Kubernetes workload/PVC and application-aware database recovery with explicit consistency guarantees, namespace/cluster mapping and isolated restore drills; ordinary file copies of live databases are not verified application backups.
-
-### Notifications, operations and platform gaps — AK-current unless marked
-
-Use existing alert-channel items WMI-0213–0217 and WMI-0220–0225, auditing WMI-0226–0227, Prometheus WMI-1013 and deployment WMI-0670–0672; do not add a second copy of those features here.
-
-- [ ] WMI-1095 — Emit backup success/failure and repository-maintenance events through shared notification channels with policy, job, destination and error context.
-- [ ] WMI-1096 — Persist per-user in-app notifications with unread count, mark-read and mark-all-read; the existing monitoring-alert badge alone does not satisfy this inbox.
-- [ ] WMI-1097 — Queue notification delivery with bounded exponential-backoff retries and administrator-visible pending/failed/exhausted outcomes.
-- [ ] WMI-1098 — Integrate Healthchecks.io-compatible hosted/self-hosted ping URLs per policy, including test/start/success/failure/cancellation, run IDs and summaries; handle interrupted-backup recovery without falsely reporting success.
-- [ ] WMI-1099 — Provide backup/CVE-specific webhook payload examples and tested recipes for Slack, Discord, n8n and Zapier through the shared outbound webhook channel.
-- [ ] WMI-1100 — Add rate-limited self-service email password reset for local accounts using configured SMTP and a trusted external base URL, expiring single-use tokens and session invalidation; existing administrator CLI resets remain.
-- [ ] WMI-1101 — Separate process liveness from readiness checks that verify the database and scheduler, exposing actionable health states to container/Kubernetes probes.
-- [ ] WMI-1102 — Configure job-log retention separately for informational and warning/error logs, with scheduled pruning, manual prune and a documented keep-forever option.
-- [ ] WMI-1103 — Package the UI as an installable PWA, preserving existing responsive desktop/mobile layouts and authentication boundaries.
-- [ ] WMI-1104 — Extend backup-agent support beyond existing Linux amd64/arm64 to Windows, macOS, Linux armv7 and supported MIPS variants; package matching backup tools and document platform limits and hardware acceptance.
-- [ ] WMI-1105 — Show server/agent versions and update availability, and document compatible rolling upgrades with pre-upgrade backup and readiness checks.
-- [ ] WMI-1106 — Support optional anonymous deployment telemetry with an explicit user-controlled enable/disable setting and a documented, bounded payload; no backup contents, secrets or vulnerability inventories may be included.
-- [ ] WMI-1107 — Publish backup administration and recovery documentation covering binary/systemd, Docker/Compose and Helm deployments; expose the same operations through the existing API/CLI instead of copying Arkeep's wire protocol.
-- [ ] WMI-1108 — Add backup-specific unit/integration/browser coverage for encrypted repositories, partial multi-destination failures, retention isolation, locks, cancellation, disconnection recovery, tampered/corrupt data and authorized restores; run real-storage/platform acceptance separately.
-
-### Account administration gaps — AK-current
-
-- [ ] WMI-1128 — Add QR-code enrollment and administrator MFA-reset controls to the existing TOTP/recovery-code UI, with recent-authentication checks, session revocation and audit; underlying TOTP and CLI reset already exist.
-- [ ] WMI-1129 — Let users edit a profile display name independently of their immutable login identity; retain existing password-change and identity-provider boundaries.
-
 ## CVE discovery, prioritization and mitigation — remaining features
 
 Arkeep's [roadmap](https://github.com/arkeep-io/arkeep/blob/e00713feb7b636f2110282196937b8c835d09670/README.md#roadmap) proposes CVE correlation and AI advice; it does not establish a shipped vulnerability scanner or remediation system. WMI-1109 and WMI-1124 carry that roadmap intent. The other items below are **WMI-extension** requirements for the complete solution requested here. A newer image digest, a successful redeploy, or this repository's CI SAST report is not proof that a managed workload's CVEs are fixed.
 
 ### Acceptance gates
 
-- [ ] BK-LIVE — Verify encrypted backup/restore against real local, S3-compatible, SFTP, REST and representative Rclone repositories; exercise shared-repository retention, append-only restrictions, damaged packs, lost agents/Core, Windows paths and recoverability from the standalone backup CLI. Record RPO/RTO and application-level restore results.
 - [ ] CVE-LIVE — Validate authorized scans and reviewed mitigation on real host/package and container ecosystems, including changed tags/digests, private registries, updates requiring reboot, restored application data and finding closure after rescanning.
-
-## Pangolin integration — remaining features
-
-Proposed integration based on Pangolin documentation reviewed on 2026-10-09; none of these items establish implemented or live-verified support. Pangolin owns routing, tunnels and network access policies. WeManageIt orchestrates workloads, backup/recovery and vulnerability workflows through its existing agents, inventory, secrets, Jobs & Executions, Procedures, schedules, GitOps, permissions and audit history. Extend those modules rather than adding parallel systems. Deliver in the order below.
-
-### Phase 1 — connection, inventory and exposure
-
-- [ ] WMI-1130 — Add Settings → Integrations → Pangolin connections with API endpoint, organization, encrypted credential reference, read-only connection test and least-privilege organization-scoped permissions; require separate explicit configuration for server-wide operations and redact credentials from logs and exports.
-- [ ] WMI-1131 — Implement a versioned Pangolin Integration API adapter with compatibility checks, permission/capability discovery, actionable unsupported-operation errors, bounded retries and safe recovery from partial operations; distinguish Community, Enterprise and Cloud capabilities without assuming feature parity.
-- [ ] WMI-1132 — Import sites, public/private resources, targets, domains, access configuration and available health state; persist stable external identifiers and explicit links to WeManageIt environments, hosts, containers and Compose services. Show ambiguous/unmapped targets and evidence freshness instead of guessing ownership.
-- [ ] WMI-1133 — Add Networking & access to workload details, showing linked Pangolin domains, sites, targets, public/private exposure, authentication requirements, health and an Open in Pangolin link; apply existing resource permissions and retain the workload as the canonical inventory record.
-- [ ] WMI-1134 — Feed Pangolin exposure evidence into WMI-1115–1116 prioritization and reporting, correlated with exact running artifacts. Account for alternate published ports and ingress paths; stale, unknown or incomplete routing evidence must not imply isolation. Clearly identify public TCP/UDP resources as lacking Pangolin authentication.
-
-### Phase 2 — publishing, site lifecycle and GitOps
-
-- [ ] WMI-1135 — Publish an existing container or Compose service through Pangolin by selecting a site, target port/protocol, domain and supported access policy; provide a reviewed change plan, detect conflicts, validate target reachability and report partial provisioning failures through existing jobs. Make repeated applies idempotent and restrict cleanup to explicitly managed objects.
-- [ ] WMI-1136 — Associate environments with existing or newly provisioned Pangolin sites and deploy, monitor, rotate credentials and update supported site connectors through existing agents/deployments and secret storage. Support adoption of existing connectors without replacing their configuration or exposing additional resources by default.
-- [ ] WMI-1137 — Integrate Pangolin YAML blueprints and Compose container-label definitions with existing GitOps and Resource Sync workflows. Assign one configuration owner per managed object (WeManageIt/API or Git/blueprint), use stable identifiers, preview changes and detect drift; prevent competing reconcilers and route edits to the owning source.
-- [ ] WMI-1138 — Add Pangolin-specific Procedure operations for target and access-policy changes with supported health checks, maintenance windows, approval rules and rollback records. Gate traffic switching on verified readiness; do not treat an initially unknown target as healthy or a successful probe as proof of stateful failover safety.
-- [ ] WMI-1139 — Document and test protecting WeManageIt behind Pangolin, including external URLs, OIDC callbacks, WebSocket terminals/job streams and authenticated API/CLI access. Support a shared external OIDC provider where the Pangolin edition permits it; retain WeManageIt authorization and never infer administrator rights from proxy authentication or untrusted headers. Cross-system role mapping and grant ownership are tracked at WMI-1163–1167.
-
-### Phase 3 — remediation, recovery and operational evidence
-
-- [ ] WMI-1140 — Extend WMI-1121–1123 with reviewed Pangolin access restrictions during remediation, including scope, expiry, prior policy, residual risk and restoration conditions. Coordinate restrictions with WMI-1137 configuration ownership so reconciliation cannot silently undo containment; record mitigated rather than fixed until exact-artifact rescanning and workload checks succeed.
-- [ ] WMI-1141 — Extend backup/restore Procedures to recover an application to an alternate host/site, verify application data and readiness, then update its Pangolin targets with explicit rollback conditions. Preserve domain/access intent, record old/new mappings and backup IDs, and prevent premature exposure of isolated restore drills; reuse WMI-1053, WMI-1086 and WMI-1121–1123.
-- [ ] WMI-1142 — Add a self-hosted Pangolin protection recipe using WMI-1049–1053 and WMI-1086: consistent database backups, required configuration/secrets/certificate state, version-aware restoration and backup-gated updates of Pangolin and associated components. Treat API inventory exports as configuration evidence, not complete disaster-recovery backups; retain a tested administrative recovery path when Pangolin or its tunnels are unavailable.
-- [ ] WMI-1143 — Correlate Pangolin site/target health and supported access/admin events with existing monitoring, alerts and audit history. Use authenticated event ingestion where supported and permitted polling otherwise; detect duplicates, gaps and stale data, respect retention/redaction and expose edition limitations. Do not assume event streaming backfills historical logs or create a separate notification system.
-- [ ] WMI-1144 — Add connector contract and workflow tests for supported API versions, denied permissions, capability differences, identity mappings, repeated applies, partial failures, stale exposure, configuration-owner conflicts, containment expiry and recovery rollback; reuse existing backup/CVE fixtures and job/security test infrastructure.
-
-### Acceptance gate
-
-- [ ] PANGOLIN-LIVE — Verify supported self-hosted editions and Cloud capabilities against real Pangolin deployments: site onboarding/adoption, HTTP and raw TCP/UDP exposure, private-resource access, blueprint reconciliation, proxy authentication, API/CLI/WebSocket operation, interrupted provisioning, target failover and approved CVE containment. Exercise application restoration and self-hosted Pangolin recovery while the proxy is unavailable, record edition/version limits, and cross-reference BK-LIVE, CVE-LIVE, TERM-LIVE and API-LIVE rather than duplicating their acceptance criteria.
-
-Sources: [Integration API](https://docs.pangolin.net/manage/integration-api), [common API routes](https://docs.pangolin.net/manage/common-api-routes), [blueprints and container labels](https://docs.pangolin.net/manage/blueprints), [resource types](https://docs.pangolin.net/manage/resources/understanding-resources), [site connectors](https://docs.pangolin.net/manage/sites/install-newt), [health checks and failover](https://docs.pangolin.net/manage/resources/public/healthchecks-failover), [event streaming](https://docs.pangolin.net/manage/analytics/streaming), [OIDC](https://docs.pangolin.net/manage/identity-providers/openid-connect), [Cloud and self-hosted editions](https://docs.pangolin.net/about/pangolin-cloud-vs-self-hosted).
 
 ## Identity, access management and Pangolin role mapping — remaining features
 

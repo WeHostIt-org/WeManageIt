@@ -48,6 +48,36 @@ For a private HTTPS CA, add `-ca /etc/wemanageit/core-ca.pem` to ExecStart in a 
 
 The service runs as root to control Docker. Socket access grants host-level control regardless of Unix account name. Agent-host Compose jobs invoke the installed `docker compose` plugin. Existing single-file, image-based Compose restrictions apply; bind paths refer to that host.
 
+## Platforms
+
+Each release has an archive per platform, `wemanageit-agent-<os>-<arch>.tar.gz`, with the agent, **restic** and **rclone** (pinned versions, checked against their publishers' checksums when packaged) and a README, plus the bare agent binary and `SHA256SUMS`. The agent uses the restic and rclone next to it, then those on `PATH`; `-restic` and `-rclone` choose others. `scripts/package-agents.sh` builds them all.
+
+| Platform | Archive | Bundled tools | Backups of paths and commands | Docker (volumes, containers, stacks) | Host management, package updates |
+|---|---|---|---|---|---|
+| Linux amd64, arm64 | `linux-amd64`, `linux-arm64` | restic, rclone | Yes | Yes | Yes |
+| Linux armv7 (Raspberry Pi 2/3, many NAS) | `linux-arm` | restic, rclone | Yes | Yes | Yes |
+| Linux MIPS, MIPS little-endian (routers) | `linux-mips`, `linux-mipsle` | restic, rclone | Yes | Where Docker runs | Yes, with apt, apk, dnf or zypper |
+| Linux MIPS64, MIPS64 little-endian | `linux-mips64`, `linux-mips64le` | restic only: rclone has no build, so rclone and SFTP repositories are unavailable | Yes | Where Docker runs | Yes |
+| macOS Intel, Apple silicon | `darwin-amd64`, `darwin-arm64` | restic, rclone | Yes | Through Docker Desktop's `/var/run/docker.sock` | No |
+| Windows x64 | `windows-amd64` | restic, rclone | Yes | No | No |
+| Windows on ARM | `windows-arm64` | rclone; restic for x64, which Windows 11 runs under emulation (restic has no ARM64 build) | Yes | No | No |
+
+The 32-bit MIPS builds use software floating point, so they run on cores without an FPU.
+
+**Limits by platform:**
+
+- **Windows:** the agent keeps its key and identity in `%ProgramData%\WeManageIt`. Docker is reached through a named pipe there, which the agent does not use, so only paths and commands are backed up. Paths are Windows paths (`C:\Data`); restic shows them as `/C/Data`. Files open for writing may be skipped and reported as incomplete; schedule backups when the applications are idle, or back up their own exports. Run it as a scheduled task at startup, as SYSTEM to read every file:
+
+  ```powershell
+  schtasks /Create /TN "WeManageIt agent" /SC ONSTART /RU SYSTEM /TR "\"C:\Program Files\WeManageIt\wemanageit-agent.exe\" -core https://core.example.org -backups"
+  ```
+
+- **macOS:** files live in `/Library/Application Support/WeManageIt`. Give the agent **Full Disk Access** (System Settings → Privacy & Security) to back up protected folders. Run it with launchd (a `LaunchDaemon` with `RunAtLoad` and `KeepAlive`).
+- **Small devices (armv7, MIPS):** restic keeps the repository's index in memory: plan on at least 256 MB of free RAM for small repositories, more for many files. Put the restic cache (next to the identity file) on writable storage, not flash that wears.
+- Terminals, image builds and checkouts need a shell and Docker as on Linux; host management, package updates and restarts are Linux only.
+
+Hardware acceptance (`AGENT-PLATFORM-LIVE`) still needs a run of the archive on a Raspberry Pi (armv7), a MIPS router or NAS, a MIPS64 board, an Intel and an Apple silicon Mac, and a Windows on ARM device: enrolment, a backup with the bundled restic, a restore, and an rclone repository where bundled. Windows x64 is tested: the packaged archive's agent enrolled with Core and backed up with its bundled restic.
+
 ## Identity lifecycle
 
 - Hosts generate distinct Ed25519 keys and send CSRs with the onboarding key. Core issues 30-day certificates. Onboarding secrets are stored only as SHA256 hashes; default tags, expiry and usage counts stay visible.
@@ -102,7 +132,7 @@ Remediation runs upgrade a server's packages only when the agent also runs with 
 
 ## Backups
 
-Backup policies are off unless the agent runs with `-backups`, and their hooks and command sources also need `-backup-commands`, because they run commands on the server. The agent image includes restic; other installs need restic 0.17 or later on PATH (or `-restic`). In a container, mount what policies back up at the same paths, including `/var/lib/docker/volumes` for volumes. With systemd, install [deploy/wemanageit-agent-backups.conf](../deploy/wemanageit-agent-backups.conf) as a drop-in. See [BACKUP-POLICIES.md](BACKUP-POLICIES.md).
+Backup policies are off unless the agent runs with `-backups`, and their hooks and command sources also need `-backup-commands`, because they run commands on the server. The agent image includes restic and rclone; other installs need restic 0.17 or later on PATH (or `-restic`), and rclone (or `-rclone`) for SFTP and rclone repositories. In a container, mount what policies back up at the same paths, including `/var/lib/docker/volumes` for volumes, or give the agent `-backup-mount host=agent[:ro]` mounts, which also cover Windows drives, and policies then name host paths. With systemd, install [deploy/wemanageit-agent-backups.conf](../deploy/wemanageit-agent-backups.conf) as a drop-in. See [BACKUP-POLICIES.md](BACKUP-POLICIES.md).
 
 ## Asynchronous agents and Kubernetes
 

@@ -116,7 +116,10 @@ The finding shows how it got there: each factor, its points, where the informati
 | Exploit likelihood | up to +20 (the EPSS probability ×20) | FIRST EPSS, with its score date and percentile |
 | Exposure | +10 if running and publishing ports, +5 if running or on a server's own packages, 0 if present but stopped, −10 if nothing uses it | The last scan |
 | Fix | +5 when a fixed version exists | The advisory |
+| Ingress | +15 if a container using it is public through [Pangolin](PANGOLIN.md) with no authentication (including raw TCP and UDP), +8 if public behind Pangolin sign-in or similar, +2 if reachable only by Pangolin clients; 0 and *Unknown* when the server's Pangolin evidence is stale, failed or ambiguous and no route is known | The Pangolin import, with its time |
 | Asset criticality | ×0.8 (low), ×1 (medium), ×1.15 (high), ×1.3 (critical) | The policy, per server; the most critical server using it counts |
+
+Ingress is matched to the exact image a container runs: a Pangolin target maps to a container (or a Compose service's containers), and the scan links that container to its image. It adds to the published-ports exposure rather than replacing it, since a workload may be reachable both ways. Stale Pangolin evidence still counts, marked as stale. No Pangolin evidence never lowers a priority, and incomplete evidence is shown as unknown, not as isolation. Findings show **Public** or **Public, no authentication**, and the list filters by ingress (`ingress=public|unauthenticated|authenticated|private`). Reports have an Ingress column. Priorities are recomputed after each Pangolin import or link change.
 
 KEV and EPSS are downloaded daily when automatic downloads are on. Offline installations upload CISA's JSON catalog and the EPSS CSV under **Policy → Exploitation data**. Until they are loaded, priorities use severity, exposure and criticality only, and the page says so.
 
@@ -165,6 +168,8 @@ An exception:
 - names an advisory, and optionally a package
 - is scoped to everywhere, a server or an image/SBOM
 - has a justification and an expiry, at most a year away
+
+A **network-access** mitigation can also **contain** a [Pangolin](PANGOLIN.md#containing-vulnerable-workloads) resource that reaches the workload: block all access, or require Pangolin sign-in (optionally for chosen roles). Approving such a mitigation applies the restriction first and records the access policy it replaces. If Pangolin refuses, the mitigation stays pending, so a finding is never *mitigated* without the control in place. The previous policy returns when the mitigation is revoked, rejected or expires, or, if chosen, as soon as rescans resolve its findings. Meanwhile WeManageIt's publishing, blueprints and Pangolin changes leave the contained resource alone. Resources configured by Compose labels cannot be contained, because the site's connector reapplies them; restrict those in the labels.
 
 A mitigated finding is not fixed. Like an accepted one it leaves the open counts and the gates, but it is counted as *mitigated, not fixed* with its residual risk in the overview and reports, it stays in the Vulnerabilities report, and only a later scan can verify it. When the mitigation expires or no longer matches, the finding goes back to investigating like an expired acceptance.
 

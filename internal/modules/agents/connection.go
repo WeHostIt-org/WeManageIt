@@ -85,6 +85,14 @@ func (m *Module) busy(id string) {
 	m.mu.Unlock()
 }
 
+// Online reports whether a server's agent is connected: not revoked, and
+// seen recently for its mode.
+func (m *Module) Online(ctx context.Context, id string) bool {
+	var online bool
+	err := m.DB.QueryRow(ctx, `SELECT NOT revoked AND last_seen>now()-CASE WHEN mode='async' THEN make_interval(secs => checkin_seconds*2+60) ELSE interval '60 seconds' END FROM agents WHERE id::text=$1`, id).Scan(&online)
+	return err == nil && online
+}
+
 // Wake asks an asynchronous agent to stay connected after its next check-in.
 func (m *Module) Wake(ctx context.Context, id string) error {
 	_, err := m.DB.Exec(ctx, `UPDATE agents SET wake=true WHERE id=$1 AND mode='async'`, id)

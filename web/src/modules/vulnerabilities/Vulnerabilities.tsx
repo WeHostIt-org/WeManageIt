@@ -138,6 +138,10 @@ function FindingDialog({
             {f.resolvedAt && <Badge tone="good">Resolved</Badge>}{" "}
             {f.disputed && <Badge>Disputed</Badge>}{" "}
             {f.overdue && <Badge tone="bad">Overdue</Badge>}
+            {f.ingress === "unauthenticated" && (
+              <Badge tone="bad">Public, no authentication</Badge>
+            )}
+            {f.ingress === "authenticated" && <Badge tone="warn">Public</Badge>}
           </p>
           {f.title && <p>{f.title}</p>}
           {f.aliases.length > 0 && (
@@ -448,6 +452,7 @@ function Findings({
     [workflow, setWorkflow] = useState(""),
     [fixable, setFixable] = useState(false),
     [kev, setKev] = useState(false),
+    [ingress, setIngress] = useState(""),
     [query, setQuery] = useState(""),
     [items, setItems] = useState<Finding[] | null>(null),
     [total, setTotal] = useState(0),
@@ -462,6 +467,7 @@ function Findings({
     if (workflow) params.set("workflow", workflow);
     if (fixable) params.set("fixable", "true");
     if (kev) params.set("kev", "true");
+    if (ingress) params.set("ingress", ingress);
     if (query.trim()) params.set("q", query.trim());
     try {
       const page = await api<{ items: Finding[]; total: number }>(
@@ -486,6 +492,7 @@ function Findings({
     workflow,
     fixable,
     kev,
+    ingress,
     query,
     version,
   ]);
@@ -569,6 +576,16 @@ function Findings({
               {label}
             </option>
           ))}
+        </select>
+        <select
+          aria-label="Ingress"
+          value={ingress}
+          onChange={(e) => setIngress(e.target.value)}
+        >
+          <option value="">Any ingress</option>
+          <option value="public">Public through Pangolin</option>
+          <option value="unauthenticated">Public without authentication</option>
+          <option value="private">Private access only</option>
         </select>
         <input
           aria-label="Search findings"
@@ -677,6 +694,12 @@ function Findings({
                         </Badge>
                       )}
                       {f.overdue && <Badge tone="bad">Overdue</Badge>}
+                      {f.ingress === "unauthenticated" && (
+                        <Badge tone="bad">Public, no authentication</Badge>
+                      )}
+                      {f.ingress === "authenticated" && (
+                        <Badge tone="warn">Public</Badge>
+                      )}
                       {f.uncertain && (
                         <span title={f.uncertain}>
                           <Badge tone="warn">Uncertain</Badge>

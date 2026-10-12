@@ -19,6 +19,11 @@
       "description": "Docker Compose stacks. Saved, and deployed when their definition changes.",
       "type": "array",
       "items": { "$ref": "#/$defs/stack" }
+    },
+    "pangolin_blueprint": {
+      "description": "Pangolin blueprints applied to a Pangolin connection. A blueprint owns the resources it declares: WeManageIt publishing and other blueprints leave them alone. Pangolin creates and updates resources by identifier and does not delete undeclared ones.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/pangolin_blueprint" }
     }
   },
   "$defs": {
@@ -30,7 +35,7 @@
       "description": "Unique within its kind. Used by `after` references."
     },
     "after": {
-      "description": "Resources that must be applied first, as `name` or `kind:name` (kind is repository, deployment or stack). Works across environments and servers.",
+      "description": "Resources that must be applied first, as `name` or `kind:name` (kind is repository, deployment, stack or pangolin_blueprint). Works across environments and servers.",
       "type": "array",
       "items": { "type": "string" },
       "uniqueItems": true
@@ -120,6 +125,30 @@
         },
         "start": { "type": "boolean", "default": true },
         "pull": { "type": "boolean", "default": true, "description": "Pull the public image before creating or replacing the container." },
+        "after": { "$ref": "#/$defs/after" }
+      }
+    },
+    "pangolin_blueprint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "connection"],
+      "oneOf": [{ "required": ["blueprint"] }, { "required": ["file"] }],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "connection": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Name of a Pangolin connection under Integrations → Pangolin."
+        },
+        "blueprint": {
+          "type": "string",
+          "maxLength": 262144,
+          "description": "Inline blueprint YAML: public-resources, private-resources, public-policies and sites keyed by identifier."
+        },
+        "file": {
+          "type": "string",
+          "description": "Repository-relative blueprint YAML file in this sync's repository."
+        },
         "after": { "$ref": "#/$defs/after" }
       }
     }

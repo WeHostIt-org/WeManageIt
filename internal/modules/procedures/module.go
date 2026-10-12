@@ -115,10 +115,16 @@ func actionKind(action string) string {
 		return "build"
 	case "database.backup":
 		return "database"
-	case "backup.run":
+	case "backup.run", "backup.restoretest":
 		return "backup-policy"
+	case "backup.verify":
+		return "backup-repository"
 	case "action.run":
 		return "action"
+	case "pangolin.change":
+		return "pangolin-change"
+	case "pangolin.recovery":
+		return "pangolin-recovery"
 	}
 	return ""
 }

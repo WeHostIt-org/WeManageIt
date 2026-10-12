@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func write(t *testing.T, root, name, content string) {
@@ -145,5 +146,44 @@ func TestFilesystemBrowsingStaysInsideRoot(t *testing.T) {
 	}
 	if _, err = Handle(root, "write", "/"); status(err) != 400 {
 		t.Fatal("unknown operations must be rejected")
+	}
+}
+
+func TestHostStatus(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, content string) {
+		os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0755)
+		os.WriteFile(filepath.Join(root, name), []byte(content), 0644)
+	}
+	now := time.Date(2026, 10, 11, 12, 0, 0, 0, time.UTC)
+	write("proc/uptime", "3600.25 7000.00\n")
+	write("proc/sys/kernel/osrelease", "6.8.0-45-generic\n")
+	os.MkdirAll(filepath.Join(root, "lib/modules/6.8.0-45-generic"), 0755)
+	s, err := HostStatus(root, now)
+	if err != nil || s.UptimeSeconds != 3600.25 || !s.BootTime.Equal(now.Add(-time.Hour)) || s.RunningKernel != "6.8.0-45-generic" || s.RebootRequired {
+		t.Fatalf("fresh %+v %v", s, err)
+	}
+	// Debian and Ubuntu flag it, with the packages that asked.
+	write("run/reboot-required", "*** System restart required ***\n")
+	write("run/reboot-required.pkgs", "linux-image-6.8.0-47-generic\nlibc6\nlibc6\n")
+	s, _ = HostStatus(root, now)
+	if !s.RebootRequired || len(s.RebootReasons) != 1 || strings.Join(s.RebootPackages, ",") != "linux-image-6.8.0-47-generic,libc6" {
+		t.Fatalf("flagged %+v", s)
+	}
+	os.Remove(filepath.Join(root, "run/reboot-required"))
+	// A newer kernel installed after the running one.
+	newer := filepath.Join(root, "lib/modules/6.8.0-47-generic")
+	os.MkdirAll(newer, 0755)
+	os.Chtimes(filepath.Join(root, "lib/modules/6.8.0-45-generic"), now.Add(-48*time.Hour), now.Add(-48*time.Hour))
+	os.Chtimes(newer, now, now)
+	s, _ = HostStatus(root, now)
+	if !s.RebootRequired || !strings.Contains(s.RebootReasons[0], "Kernel 6.8.0-47-generic was installed after the running 6.8.0-45-generic") {
+		t.Fatalf("newer kernel %+v", s)
+	}
+	// The running kernel removed.
+	os.RemoveAll(filepath.Join(root, "lib/modules/6.8.0-45-generic"))
+	s, _ = HostStatus(root, now)
+	if !s.RebootRequired || !strings.Contains(s.RebootReasons[0], "no longer installed") {
+		t.Fatalf("removed kernel %+v", s)
 	}
 }

@@ -27,6 +27,9 @@ func (m *Module) Run(ctx context.Context) {
 		tickCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		err := m.Tick(tickCtx, time.Now().UTC())
 		cancel()
+		if err == nil {
+			m.ticked.Store(time.Now().UnixNano())
+		}
 		if err != nil && ctx.Err() == nil {
 			log.Printf("Schedule polling failed: %v", err)
 		}

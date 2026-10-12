@@ -37,7 +37,11 @@ type Summary struct {
 	Schedules  *Schedules  `json:"schedules,omitempty"`
 	// Certificates counts server certificates expiring within 14 days.
 	Certificates *Certificates `json:"certificates,omitempty"`
-	GeneratedAt  time.Time     `json:"generatedAt"`
+	// Backups counts enabled backup policies, those needing attention (a
+	// last run that did not succeed, no success for 2 days, never run), and
+	// those whose last run failed.
+	Backups     *Backups  `json:"backups,omitempty"`
+	GeneratedAt time.Time `json:"generatedAt"`
 }
 
 // summary returns workspace status counts for the dashboard. Finished executions,
@@ -113,6 +117,13 @@ func (m *Module) summary(w http.ResponseWriter, r *http.Request) {
 		fail()
 		return
 	}
+	if m.Backups != nil {
+		s.Backups = &Backups{}
+		if s.Backups.Policies, s.Backups.Attention, s.Backups.Failing, err = m.Backups(ctx); err != nil {
+			fail()
+			return
+		}
+	}
 	platform.JSON(w, 200, s)
 }
 
@@ -137,4 +148,10 @@ type Schedules struct {
 // Certificates counts server certificates expiring within 14 days.
 type Certificates struct {
 	Expiring int `json:"expiring"`
+}
+
+type Backups struct {
+	Policies  int `json:"policies"`
+	Attention int `json:"attention"`
+	Failing   int `json:"failing"`
 }

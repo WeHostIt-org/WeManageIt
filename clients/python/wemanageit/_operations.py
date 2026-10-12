@@ -179,6 +179,55 @@ class Operations:
         """
         return self.call("GET", "/api/me", query, None)
 
+    def reset_person_s_second_factors(self, id: str, body: Any) -> Any:
+        """Reset a person's second factors.
+
+        Removes another person's authenticator, passkeys and recovery codes and signs them out everywhere. Needs a sign-in within five minutes and a reason (5–500 characters), recorded in the audit log; 400 for your own account.
+
+        ``POST /api/users/{id}/mfa/reset`` · requires administrator.
+        Body schema: ``MFAResetInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/users/{id}/mfa/reset", {"id": id}), None, body)
+
+    def set_person_s_email_address(self, id: str, body: Any) -> Any:
+        """Set a person's email address.
+
+        Needs a sign-in within five minutes. Empty removes it.
+
+        ``PUT /api/users/{id}/email`` · requires administrator.
+        Body schema: ``EmailInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/users/{id}/email", {"id": id}), None, body)
+
+    def read_mail_server(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the mail server.
+
+        The SMTP server account email is sent through; the password is never returned (hasPassword).
+
+        ``GET /api/authentication/mail`` · requires administrator.
+        """
+        return self.call("GET", "/api/authentication/mail", query, None)
+
+    def save_mail_server(self, body: Any) -> Any:
+        """Save the mail server.
+
+        Current version required; needs a sign-in within five minutes. security starttls, tls or none; an empty password keeps the stored one, clearPassword removes it; an empty host turns mail off.
+
+        ``PUT /api/authentication/mail`` · requires administrator.
+        Body schema: ``MailServerInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/authentication/mail", None, body)
+
+    def send_test_message(self, body: Any) -> Any:
+        """Send a test message.
+
+        502 with the SMTP error when sending fails.
+
+        ``POST /api/authentication/mail/test`` · requires administrator.
+        Body schema: ``MailTest`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/authentication/mail/test", None, body)
+
     def list_environments(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List environments.
 
@@ -494,7 +543,7 @@ class Operations:
     def read_image_update_status(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read image update status.
 
-        Settings of the scheduled check (the notification address is never returned), the latest result for every image containers use, automatic update policies and the last 50 events. state is current, available, local or error; outdated lists containers still running the old digest.
+        Each image has pinning: digest, version, floating (a tag that moves: latest, a major or minor version, a channel or codename) or untagged, with the risk and the reference pinned to the registry digest; risky counts flagged images. Settings of the scheduled check (the notification address is never returned), the latest result for every image containers use, automatic update policies, the last 50 events and data decisions (pending, then the 20 latest made) left by rollbacks after the new version could write data. state is current, available, local or error; outdated lists containers still running the old digest.
 
         ``GET /api/image-updates`` · requires any role.
         """
@@ -503,7 +552,7 @@ class Operations:
     def save_image_update_settings(self, body: Any) -> Any:
         """Save image update settings.
 
-        Current version required. intervalMinutes 15–10080. notifyUrl (http or https) receives JSON with a text summary for newly found updates; it is encrypted and never listed. clearNotify removes it.
+        Current version required. intervalMinutes 15–10080. notifyUrl (http or https) receives JSON with a text summary for newly found updates; it is encrypted and never listed. clearNotify removes it. healthSeconds 0–1800 (kept when omitted) is how long updated containers must stay healthy.
 
         ``PUT /api/image-updates/settings`` · requires administrator.
         Body schema: ``ImageUpdateSettingsInput`` in the OpenAPI contract.
@@ -541,13 +590,93 @@ class Operations:
     def update_with_fresh_images_now(self, body: Any) -> Any:
         """Update with fresh images now.
 
-        Pulls the images again and redeploys one container (with its current configuration) or stack (except excluded services).
+        Pulls the images again and redeploys one container (with its current configuration) or stack (except excluded services), then watches the containers for the health window and rolls back to the previous images when they stop running or turn unhealthy. 409 when the backup gate blocks it, with why, or while a data decision for it is pending.
 
         ``POST /api/image-updates/apply`` · requires administrator.
         Body schema: ``ImageUpdateApply`` in the OpenAPI contract.
         Returns the queued execution; see ``Client.wait_for_job``.
         """
         return self.call("POST", "/api/image-updates/apply", None, body)
+
+    def decide_about_data_after_rollback(self, id: str, body: Any) -> Any:
+        """Decide about data after a rollback.
+
+        decision keep (the data as the new version left it) or restore (from the backup before the update, done as a reviewed restore); note optional. Updates of the container or stack resume. 409 once decided.
+
+        ``POST /api/image-updates/decisions/{id}`` · requires administrator.
+        Body schema: ``ImageUpdateDecisionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/image-updates/decisions/{id}", {"id": id}), None, body)
+
+    def list_volume_protection_plans(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List volume protection plans.
+
+        The cluster's plans with their 20 latest snapshot, drill and restore runs (consistency, snapshots, evidence). verified marks a plan whose latest snapshot set passed a restore drill.
+
+        ``GET /api/environments/{id}/kubernetes/protection`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/protection", {"id": id}), query, None)
+
+    def create_volume_protection_plan(self, id: str, body: Any) -> Any:
+        """Create a volume protection plan.
+
+        Directly connected clusters only. namespace, pvcs (1–50), mode quiesce (workloads deployment/NAME or statefulset/NAME scaled to 0 while snapshots are taken) or crash, snapshotClass optional, keep 1–100, verify optional (image, command, timeoutSeconds 10–21600).
+
+        ``POST /api/environments/{id}/kubernetes/protection`` · requires administrator.
+        Body schema: ``KubernetesProtectionPlan`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/protection", {"id": id}), None, body)
+
+    def change_volume_protection_plan(self, plan: str, body: Any) -> Any:
+        """Change a volume protection plan.
+
+        Current version required.
+
+        ``PUT /api/kubernetes-protection/{plan}`` · requires administrator.
+        Body schema: ``KubernetesProtectionPlan`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/kubernetes-protection/{plan}", {"plan": plan}), None, body)
+
+    def remove_volume_protection_plan(self, plan: str) -> Any:
+        """Remove a volume protection plan.
+
+        Its snapshots stay in the cluster.
+
+        ``DELETE /api/kubernetes-protection/{plan}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/kubernetes-protection/{plan}", {"plan": plan}), None, None)
+
+    def snapshot_plan_s_claims(self, plan: str) -> Any:
+        """Snapshot a plan's claims.
+
+        CSI volume snapshots of every claim, after stopping the writers in quiesce mode (scaled back afterwards); waits until they are ready and prunes sets beyond keep.
+
+        ``POST /api/kubernetes-protection/{plan}/snapshot`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/kubernetes-protection/{plan}/snapshot", {"plan": plan}), None, None)
+
+    def run_restore_drill(self, plan: str, body: Any) -> Any:
+        """Run a restore drill.
+
+        Restores a snapshot set (sourceRun, or the latest) into an isolated namespace, runs the plan's check with the claims mounted at /restore/<claim>, keeps its output and removes the namespace. 409 without a snapshot set.
+
+        ``POST /api/kubernetes-protection/{plan}/drill`` · requires administrator.
+        Body schema: ``KubernetesRestoreRequest`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/kubernetes-protection/{plan}/drill", {"plan": plan}), None, body)
+
+    def restore_snapshot_set(self, plan: str, body: Any) -> Any:
+        """Restore a snapshot set.
+
+        Creates the claims, same names, in targetNamespace of the same cluster (created when missing); refuses claims that exist.
+
+        ``POST /api/kubernetes-protection/{plan}/restore`` · requires administrator.
+        Body schema: ``KubernetesRestoreRequest`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/kubernetes-protection/{plan}/restore", {"plan": plan}), None, body)
 
     def read_kubernetes_cluster_overview(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a Kubernetes cluster overview.
@@ -605,6 +734,624 @@ class Operations:
         ``GET /api/environments/{id}/host/devices`` · requires administrator.
         """
         return self.call("GET", self._path("/api/environments/{id}/host/devices", {"id": id}), query, None)
+
+    def list_pangolin_connections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Pangolin connections.
+
+        Pangolin organizations reached through the Integration API. API keys and CA certificates are never returned: keySaved says a key is saved, keyValue names the shared value holding it instead, privateCa says a CA is pinned. test is the last connection test.
+
+        ``GET /api/pangolin/connections`` · requires administrator.
+        """
+        return self.call("GET", "/api/pangolin/connections", query, None)
+
+    def add_pangolin_connection(self, body: Any) -> Any:
+        """Add a Pangolin connection.
+
+        url is the Integration API's https address (/v1 is added when missing); orgId the organization's ID; apiKey a write-only organization key, or keyValue a shared value holding it. keyKind root needs serverWide, the separate decision to allow server-wide operations; serverWide needs a root key. caPem trusts a private CA. dashboardUrl is used for Open in Pangolin links.
+
+        ``POST /api/pangolin/connections`` · requires administrator.
+        Body schema: ``PangolinConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/pangolin/connections", None, body)
+
+    def update_pangolin_connection(self, id: str, body: Any) -> Any:
+        """Update a Pangolin connection.
+
+        Current version required. An empty apiKey keeps the saved key; choosing keyValue drops it. Clears the last test.
+
+        ``PUT /api/pangolin/connections/{id}`` · requires administrator.
+        Body schema: ``PangolinConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/pangolin/connections/{id}", {"id": id}), None, body)
+
+    def remove_pangolin_connection(self, id: str) -> Any:
+        """Remove a Pangolin connection.
+
+        Removes it from WeManageIt; nothing changes in Pangolin.
+
+        ``DELETE /api/pangolin/connections/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/pangolin/connections/{id}", {"id": id}), None, None)
+
+    def test_pangolin_connection(self, id: str) -> Any:
+        """Test a Pangolin connection.
+
+        Reads the organization, its sites and its domains, changing nothing. Each check is ok, denied (the key lacks the permission) or failed. warning flags an organization key that can also list every organization. Errors never contain the key.
+
+        ``POST /api/pangolin/connections/{id}/test`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/pangolin/connections/{id}/test", {"id": id}), None, None)
+
+    def discover_pangolin_connection_s_capabilities(self, id: str) -> Any:
+        """Discover a Pangolin connection's capabilities.
+
+        Read-only probes: routes is public-resource or resource (older releases); edition is Cloud, Enterprise, Community or Unknown with the basis; each capability is available, denied (the key lacks the permission), unsupported (no such route in this release), edition (not licensed) or unchecked (changes, checked when used). Reads are retried up to three times on 429, 502, 503 and 504. 502 when the address serves neither resource route family.
+
+        ``POST /api/pangolin/connections/{id}/capabilities`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/pangolin/connections/{id}/capabilities", {"id": id}), None, None)
+
+    def list_pangolin_connection_s_operations(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Pangolin connection's operations.
+
+        The 50 latest multi-step changes with each recorded step. state is running, done, failed, interrupted (Core stopped mid-way) or undone.
+
+        ``GET /api/pangolin/connections/{id}/operations`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/pangolin/connections/{id}/operations", {"id": id}), query, None)
+
+    def undo_pangolin_operation(self, id: str) -> Any:
+        """Undo a Pangolin operation.
+
+        Removes what a failed or interrupted operation created, newest first; objects already gone count as removed. 409 for other states or when a removal fails.
+
+        ``POST /api/pangolin/operations/{id}/undo`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/pangolin/operations/{id}/undo", {"id": id}), None, None)
+
+    def import_pangolin_organization_s_inventory(self, id: str) -> Any:
+        """Import a Pangolin organization's inventory.
+
+        Reads sites, public resources with their targets, private resources and domains (every page), keeps them with stable Pangolin IDs, and maps targets to workloads. 502 with why when Pangolin cannot be read; the previous import is kept. Imports also run every 15 minutes.
+
+        ``POST /api/pangolin/connections/{id}/sync`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/pangolin/connections/{id}/sync", {"id": id}), None, None)
+
+    def read_pangolin_connection_s_inventory(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Pangolin connection's inventory.
+
+        The last import. stale is set when it is older than 30 minutes or missing; error is why the last import failed. Each target and private resource has a mapping: linked (an administrator chose the workload), matched (one workload on the linked server fits: a container or Compose service by name, a container address, or a published host port), ambiguous (candidates lists them) or unmapped (reason says why). Nothing maps across servers or without a site link.
+
+        ``GET /api/pangolin/connections/{id}/inventory`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/pangolin/connections/{id}/inventory", {"id": id}), query, None)
+
+    def link_pangolin_site_to_server(self, id: str, site: str, body: Any) -> Any:
+        """Link a Pangolin site to a server.
+
+        environmentId is the server the site's connector reaches; empty removes the link. Targets through the site are mapped again. 404 for a site not imported; 400 for an unknown server.
+
+        ``PUT /api/pangolin/connections/{id}/sites/{site}/link`` · requires administrator.
+        Body schema: ``PangolinSiteLink`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/pangolin/connections/{id}/sites/{site}/link", {"id": id, "site": site}), None, body)
+
+    def link_pangolin_target_to_workload(self, id: str, target: str, body: Any) -> Any:
+        """Link a Pangolin target to a workload.
+
+        Settles an ambiguous or unmapped target: kind container, service (resource is project/service) or host on environmentId. An empty environmentId removes the link.
+
+        ``PUT /api/pangolin/connections/{id}/targets/{target}/link`` · requires administrator.
+        Body schema: ``PangolinTargetLink`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/pangolin/connections/{id}/targets/{target}/link", {"id": id, "target": target}), None, body)
+
+    def read_container_s_networking_and_access(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a container's networking and access.
+
+        container names the container. Every Pangolin public or private resource whose target maps (matched or linked) to the container or its Compose service on this server, across connections with a site linked to it: address, domain, visibility, Pangolin authentication (none for raw TCP/UDP), site and its status, target health, mapping, Open in Pangolin link, and evidence freshness. unmapped counts ambiguous targets that may reach it. Readable by anyone who may read the server's containers.
+
+        ``GET /api/environments/{id}/pangolin-access`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/pangolin-access", {"id": id}), query, None)
+
+    def plan_publishing_workload_through_pangolin(self, id: str, body: Any) -> Any:
+        """Plan publishing a workload through Pangolin.
+
+        Imports Pangolin's current state, then plans publishing a container or Compose service (project/service) on environmentId: an HTTP resource on domainId and subdomain (method http or https to the target), or a raw tcp/udp proxyPort (no Pangolin authentication), through siteId, which must be linked to that server. address defaults to the container or service name. sso and roleIds set access for HTTP. steps say what changes (nothing for a repeat); conflicts block it (a domain or proxy port in use by an unmanaged resource, an unlinked site, an unverified domain, a stopped workload, a site connector sharing no Docker network with the workload, or a resource owned elsewhere); checks report the workload, port and reachability; hash fingerprints the plan.
+
+        ``POST /api/pangolin/connections/{id}/publish/plan`` · requires administrator.
+        Body schema: ``PangolinPublishInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/pangolin/connections/{id}/publish/plan", {"id": id}), None, body)
+
+    def publish_workload_through_pangolin(self, id: str, body: Any) -> Any:
+        """Publish a workload through Pangolin.
+
+        Queues pangolin.publish with the reviewed plan's hash. The execution plans again and fails without changing anything when the hash differs (Pangolin or the server changed since review) or there are conflicts. Each created object is recorded as an operation step and managed for the workload; on failure the output says what was created and the operation can be undone. Repeats change nothing.
+
+        ``POST /api/pangolin/connections/{id}/publish`` · requires administrator.
+        Body schema: ``PangolinPublishRequest`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/pangolin/connections/{id}/publish", {"id": id}), None, body)
+
+    def unpublish_workload_from_pangolin(self, id: str, body: Any) -> Any:
+        """Unpublish a workload from Pangolin.
+
+        Queues pangolin.unpublish: deletes the targets, then the resources WeManageIt created for the container or Compose service; adopted objects are released, not deleted, and objects another owner manages are refused. 404 when WeManageIt manages nothing for it.
+
+        ``POST /api/pangolin/connections/{id}/unpublish`` · requires administrator.
+        Body schema: ``PangolinUnpublishInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/pangolin/connections/{id}/unpublish", {"id": id}), None, body)
+
+    def list_objects_we_manage_it_manages_in_pangolin(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List objects WeManageIt manages in Pangolin.
+
+        Resources and targets with the workload they serve, their configuration owner (wemanageit or blueprint) and whether WeManageIt created or adopted them.
+
+        ``GET /api/pangolin/connections/{id}/managed`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/pangolin/connections/{id}/managed", {"id": id}), query, None)
+
+    def list_pangolin_site_connectors(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Pangolin site connectors.
+
+        Connectors WeManageIt deployed or adopted, with their state (deploying, running, connecting, failed or adopted), image, container, whether the container runs and whether Pangolin sees the site online. secretValue names the secret shared value holding a deployed connector's secret.
+
+        ``GET /api/pangolin/connections/{id}/connectors`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/pangolin/connections/{id}/connectors", {"id": id}), query, None)
+
+    def create_pangolin_site_with_connector(self, id: str, body: Any) -> Any:
+        """Create a Pangolin site with a connector.
+
+        Queues pangolin.site: creates a site with fresh credentials (needs the key's create-site permission and the connection's dashboard address), saves the secret as the secret shared value PANGOLIN_SITE_<siteId>_NEWT_SECRET, deploys the Newt connector (image, by default the pinned NewtImage; optional Docker network) on environmentId, links the site to it and waits for it to come online. Nothing is published through it. A failed deployment leaves an operation that can be undone.
+
+        ``POST /api/pangolin/connections/{id}/sites`` · requires administrator.
+        Body schema: ``PangolinProvisionInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/pangolin/connections/{id}/sites", {"id": id}), None, body)
+
+    def adopt_existing_pangolin_connector(self, id: str, site: str, body: Any) -> Any:
+        """Adopt an existing Pangolin connector.
+
+        Records a running Newt container on environmentId as the site's connector and links the site to that server, changing nothing in its configuration and publishing nothing. Adopted connectors are not rotated or updated by WeManageIt.
+
+        ``POST /api/pangolin/connections/{id}/sites/{site}/adopt`` · requires administrator.
+        Body schema: ``PangolinAdoptInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/pangolin/connections/{id}/sites/{site}/adopt", {"id": id, "site": site}), None, body)
+
+    def rotate_pangolin_connector_s_credentials(self, id: str, site: str, body: Any) -> Any:
+        """Rotate a Pangolin connector's credentials.
+
+        Pangolin's Integration API cannot regenerate site credentials: regenerate them in Pangolin, then send the secret (and newtId when it changed). The secret replaces the shared value and pangolin.site redeploys the connector; the previous one is kept stopped until Pangolin sees the site online, then removed. 409 for adopted connectors.
+
+        ``POST /api/pangolin/connections/{id}/sites/{site}/rotate`` · requires administrator.
+        Body schema: ``PangolinRotateInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/pangolin/connections/{id}/sites/{site}/rotate", {"id": id, "site": site}), None, body)
+
+    def update_pangolin_connector(self, id: str, site: str, body: Any) -> Any:
+        """Update a Pangolin connector.
+
+        Redeploys a deployed connector with image (a version tag or digest), keeping the previous one until the new one runs and restoring it when it does not. 409 for adopted connectors.
+
+        ``POST /api/pangolin/connections/{id}/sites/{site}/update`` · requires administrator.
+        Body schema: ``PangolinUpdateInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/pangolin/connections/{id}/sites/{site}/update", {"id": id, "site": site}), None, body)
+
+    def list_pangolin_changes(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Pangolin changes.
+
+        Reviewed target switches and access changes with their approval and the 20 latest runs (state, the recorded prior state, report, rollback).
+
+        ``GET /api/pangolin/changes`` · requires administrator.
+        """
+        return self.call("GET", "/api/pangolin/changes", query, None)
+
+    def save_pangolin_change(self, body: Any) -> Any:
+        """Save a Pangolin change.
+
+        kind switch adds a target (add, with a health check) or enables targets, waits up to readySeconds (5–3600, default 120) for every one to report healthy, then disables the disable list; kind access sets sso, roleIds or blockAccess. windows and requireWindow limit when it may run; stateful needs acknowledgeStateful. A new or edited change is pending until another administrator approves it.
+
+        ``POST /api/pangolin/changes`` · requires administrator.
+        Body schema: ``PangolinChangeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/pangolin/changes", None, body)
+
+    def edit_pangolin_change(self, id: str, body: Any) -> Any:
+        """Edit a Pangolin change.
+
+        Current version required. Editing resets the approval and makes the editor the author.
+
+        ``PUT /api/pangolin/changes/{id}`` · requires administrator.
+        Body schema: ``PangolinChangeInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/pangolin/changes/{id}", {"id": id}), None, body)
+
+    def delete_pangolin_change(self, id: str) -> Any:
+        """Delete a Pangolin change.
+
+        Removes the change and its run records; nothing changes in Pangolin.
+
+        ``DELETE /api/pangolin/changes/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/pangolin/changes/{id}", {"id": id}), None, None)
+
+    def approve_or_reject_pangolin_change(self, id: str, body: Any) -> Any:
+        """Approve or reject a Pangolin change.
+
+        approve true or false, with the change's version. 403 for the change's author: another administrator decides.
+
+        ``POST /api/pangolin/changes/{id}/decision`` · requires administrator.
+        Body schema: ``ProxmoxUpdateDecision`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/pangolin/changes/{id}/decision", {"id": id}), None, body)
+
+    def run_pangolin_change(self, id: str) -> Any:
+        """Run a Pangolin change.
+
+        Queues pangolin.change, as the Procedure action pangolin.change does. Runs refuse unapproved, edited-since-approval and out-of-window changes without changing anything. A switch records which targets were enabled, adds or enables the new ones, and only disables old ones once every new one reports healthy; unknown health is not readiness, and on timeout the previous targets are restored. Access changes are read back to verify them.
+
+        ``POST /api/pangolin/changes/{id}/run`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/pangolin/changes/{id}/run", {"id": id}), None, None)
+
+    def roll_back_pangolin_change(self, id: str) -> Any:
+        """Roll back a Pangolin change.
+
+        Restores the state recorded before the latest successful run: removes added targets and re-enables or disables targets as they were, or restores sign-in, blocking and roles. 409 when the latest run did not succeed or was already rolled back.
+
+        ``POST /api/pangolin/changes/{id}/rollback`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/pangolin/changes/{id}/rollback", {"id": id}), None, None)
+
+    def list_pangolin_containments(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Pangolin containments.
+
+        Restrictions vulnerability mitigations put on Pangolin resources: their spec, the policy they replaced (prior), state (pending, applied, released or failed), until and why they were released.
+
+        ``GET /api/pangolin/connections/{id}/containments`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/pangolin/connections/{id}/containments", {"id": id}), query, None)
+
+    def list_pangolin_recoveries(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Pangolin recoveries.
+
+        Application recoveries with their approval, state (ready, running, drilled, switched, failed or rolled-back), report and record: the backup snapshot restored, the targets before and after, and the access policy kept for rollback.
+
+        ``GET /api/pangolin/connections/{id}/recoveries`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/pangolin/connections/{id}/recoveries", {"id": id}), query, None)
+
+    def plan_pangolin_recovery(self, body: Any) -> Any:
+        """Plan a Pangolin recovery.
+
+        spec.restorePlanId and restoreDigest name a reviewed backup restore plan (Backups → restore) to the recovery server (restoreConfirm for original-location plans); container or service names the restored workload there. A drill (drill true) restores and waits for the workload to report healthy, and never touches Pangolin; a recovery also needs target, a new target through a site linked to the recovery server. readySeconds (10–3600, default 300) bounds the readiness wait. Recoveries that move traffic need another administrator's approval.
+
+        ``POST /api/pangolin/recoveries`` · requires administrator.
+        Body schema: ``PangolinRecoveryInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/pangolin/recoveries", None, body)
+
+    def approve_pangolin_recovery(self, id: str, body: Any) -> Any:
+        """Approve a Pangolin recovery.
+
+        approve true or false with the version; 403 for its author.
+
+        ``POST /api/pangolin/recoveries/{id}/decision`` · requires administrator.
+        Body schema: ``ProxmoxUpdateDecision`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/pangolin/recoveries/{id}/decision", {"id": id}), None, body)
+
+    def run_pangolin_recovery(self, id: str) -> Any:
+        """Run a Pangolin recovery.
+
+        Queues pangolin.recovery, as the Procedure action pangolin.recovery does. Drills refuse to run when Pangolin already reaches the workload. The restore plan runs (once); every container of the workload must run and report healthy through its Docker health check (no health check means readiness cannot be shown, and nothing switches); then a recovery adds the health-checked target, waits until Pangolin reports it healthy and disables the old targets, restoring them if it never is, and verifies sign-in, blocking and roles are unchanged. ?rollback=true returns traffic to the recorded targets once.
+
+        ``POST /api/pangolin/recoveries/{id}/run`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/pangolin/recoveries/{id}/run", {"id": id}), None, None)
+
+    def plan_protecting_self_hosted_pangolin(self, body: Any) -> Any:
+        """Plan protecting a self-hosted Pangolin.
+
+        Finds the Pangolin, Gerbil, Traefik and connector containers on environmentId and returns a backup policy to review and save with POST /api/backup-policies: configPath (and extraPaths) as a path source; for SQLite, docker pause/unpause hooks around the backup so the database and its write-ahead log are copied consistently (post hooks always run); for PostgreSQL, a pg_dump command source; and a docker inspect command source recording the exact images in pangolin-versions.txt. docker sets how the Docker CLI runs (sudo docker, podman). warnings flag moving image tags and, with connectionId, WeManageIt being reachable only through this Pangolin.
+
+        ``POST /api/pangolin/protection/plan`` · requires administrator.
+        Body schema: ``PangolinProtectInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/pangolin/protection/plan", None, body)
+
+    def export_pangolin_configuration_evidence(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export Pangolin configuration evidence.
+
+        The last imported inventory, marked configuration-evidence: it has no database, keys, certificates, users or secrets and cannot restore Pangolin.
+
+        ``GET /api/pangolin/connections/{id}/export`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/pangolin/connections/{id}/export", {"id": id}), query, None)
+
+    def read_pangolin_events(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Pangolin events.
+
+        The 200 latest events: health changes WeManageIt saw at imports (sites going offline or online, targets turning unhealthy or healthy; unknown health is neither), and Pangolin's access, request, connection and action events, streamed or polled. streaming, polling (available or unavailable in this edition), the last times, stale (nothing for 30 minutes), note (catching up, gaps, edition limits) and retentionDays.
+
+        ``GET /api/pangolin/connections/{id}/events`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/pangolin/connections/{id}/events", {"id": id}), query, None)
+
+    def stream_pangolin_events_to_we_manage_it(self, id: str, body: Any) -> Any:
+        """Stream Pangolin events to WeManageIt.
+
+        Creates an HTTP event streaming destination in Pangolin (where the edition has streaming) sending action, access and connection logs to url (by default the public origin; https only) + /hooks/pangolin/{id}/events with a new bearer token, kept only as a hash. 502 explains edition or permission limits.
+
+        ``POST /api/pangolin/connections/{id}/events/stream`` · requires administrator.
+        Body schema: ``PangolinStreamInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/pangolin/connections/{id}/events/stream", {"id": id}), None, body)
+
+    def set_pangolin_event_retention(self, id: str, body: Any) -> Any:
+        """Set Pangolin event retention.
+
+        Keeps events retentionDays (1–3650, default 90) and prunes older ones.
+
+        ``PUT /api/pangolin/connections/{id}/events/retention`` · requires administrator.
+        Body schema: ``PangolinRetention`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/pangolin/connections/{id}/events/retention", {"id": id}), None, body)
+
+    def list_proxmox_clusters(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Proxmox clusters.
+
+        Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.
+
+        ``GET /api/proxmox`` · requires administrator.
+        """
+        return self.call("GET", "/api/proxmox", query, None)
+
+    def add_proxmox_cluster(self, body: Any) -> Any:
+        """Add a Proxmox cluster.
+
+        url is the cluster's HTTPS address; tokenId is user@realm!name and tokenSecret its write-only secret (a read-only PVEAuditor role is enough); fingerprint pins a self-signed certificate (SHA-256).
+
+        ``POST /api/proxmox`` · requires administrator.
+        Body schema: ``ProxmoxInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/proxmox", None, body)
+
+    def update_proxmox_cluster(self, id: str, body: Any) -> Any:
+        """Update a Proxmox cluster.
+
+        Current version required. An empty tokenSecret keeps the saved one.
+
+        ``PUT /api/proxmox/{id}`` · requires administrator.
+        Body schema: ``ProxmoxInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox/{id}", {"id": id}), None, body)
+
+    def remove_proxmox_cluster(self, id: str) -> Any:
+        """Remove a Proxmox cluster.
+
+        Removes it from WeManageIt; nothing changes on the cluster.
+
+        ``DELETE /api/proxmox/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}", {"id": id}), None, None)
+
+    def discover_proxmox_cluster(self, id: str) -> Any:
+        """Discover a Proxmox cluster.
+
+        Reads nodes, virtual machines, LXC containers and storage now, with each guest's storage volumes and each storage's guests, and keeps it. 502 with why when the cluster cannot be read.
+
+        ``POST /api/proxmox/{id}/discover`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/discover", {"id": id}), None, None)
+
+    def read_proxmox_cluster_s_inventory(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox cluster's inventory.
+
+        The last discovered inventory; 404 before the first discovery.
+
+        ``GET /api/proxmox/{id}/inventory`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/inventory", {"id": id}), query, None)
+
+    def list_proxmox_backups(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Proxmox backups.
+
+        Backups on the cluster's backup storages, newest first, with Proxmox Backup Server's verification and WeManageIt's last successful verification, and WeManageIt's 50 latest backup, restore and verification records. errors lists storages that could not be read.
+
+        ``GET /api/proxmox/{id}/backups`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/backups", {"id": id}), query, None)
+
+    def back_up_proxmox_guest(self, id: str, body: Any) -> Any:
+        """Back up a Proxmox guest.
+
+        vzdump of a discovered guest to a storage that holds backups. mode snapshot (default), suspend or stop. The record's consistency says whether the QEMU guest agent froze the file systems, the guest was stopped, or the copy is crash-consistent.
+
+        ``POST /api/proxmox/{id}/backups`` · requires administrator.
+        Body schema: ``ProxmoxBackupInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/backups", {"id": id}), None, body)
+
+    def verify_proxmox_backup(self, id: str, body: Any) -> Any:
+        """Verify a Proxmox backup.
+
+        Restores the backup to a temporary guest (next free ID, unique MACs, not started) on storage, checks its configuration and disks, then removes it with its disks.
+
+        ``POST /api/proxmox/{id}/backups/verify`` · requires administrator.
+        Body schema: ``ProxmoxVerifyInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/backups/verify", {"id": id}), None, body)
+
+    def restore_proxmox_backup(self, id: str, body: Any) -> Any:
+        """Restore a Proxmox backup.
+
+        As a new guest (targetVmid, or 0 for the next free ID) on storage, or with overwrite over the original guest, which must be stopped. start starts it afterwards.
+
+        ``POST /api/proxmox/{id}/backups/restore`` · requires administrator.
+        Body schema: ``ProxmoxRestoreInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/backups/restore", {"id": id}), None, body)
+
+    def list_guest_update_plans(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List guest update plans.
+
+        The cluster's 50 latest plans with their runs and recovery reports.
+
+        ``GET /api/proxmox/{id}/update-plans`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/update-plans", {"id": id}), query, None)
+
+    def plan_guest_update(self, id: str, body: Any) -> Any:
+        """Plan a guest update.
+
+        A discovered guest (not a template). method guest-agent (virtual machines; reads the system through the QEMU guest agent) or agent (environmentId of the WeManageIt agent in the guest; needed for LXC). reboot never, if-required (default) or always; healthUrl optional http(s); rollback defaults to true. commands lists the steps; the plan waits for approval.
+
+        ``POST /api/proxmox/{id}/update-plans`` · requires administrator.
+        Body schema: ``ProxmoxUpdatePlanInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/update-plans", {"id": id}), None, body)
+
+    def approve_or_reject_guest_update_plan(self, id: str, body: Any) -> Any:
+        """Approve or reject a guest update plan.
+
+        403 when a second approver is required and you made the plan; 409 once decided.
+
+        ``POST /api/proxmox-update-plans/{id}/decision`` · requires administrator.
+        Body schema: ``ProxmoxUpdateDecision`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox-update-plans/{id}/decision", {"id": id}), None, body)
+
+    def update_guest(self, id: str, body: Any) -> Any:
+        """Update a guest.
+
+        Needs the plan's digest and approval; 409 outside required maintenance windows without override (a reason) or while the guest is updating. Takes a Proxmox snapshot, upgrades, restarts when the plan says, checks health within the health window and, on failure with rollback on, rolls back to the snapshot; the run's report records each step.
+
+        ``POST /api/proxmox-update-plans/{id}/run`` · requires administrator.
+        Body schema: ``ProxmoxUpdateRunInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox-update-plans/{id}/run", {"id": id}), None, body)
+
+    def read_guest_update_rules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read guest update rules.
+
+        ``GET /api/proxmox-updates/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/proxmox-updates/settings", query, None)
+
+    def save_guest_update_rules(self, body: Any) -> Any:
+        """Save guest update rules.
+
+        Current version required. secondApprover; windows as in remediation policies; requireWindow needs one; healthSeconds 10–3600; rebootMinutes 2–60.
+
+        ``PUT /api/proxmox-updates/settings`` · requires administrator.
+        Body schema: ``ProxmoxUpdateSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/proxmox-updates/settings", None, body)
+
+    def check_pending_package_updates(self, id: str) -> Any:
+        """Check pending package updates.
+
+        Lists the server's pending package updates with its package manager (apt, dnf, apk or zypper, recognized from /etc/os-release) from its cached package lists, read-only, with when they were refreshed (metadataAt), security updates, restart needs and the command's output as evidence; keeps the result. Needs host management on and the agent's -host-root.
+
+        ``POST /api/environments/{id}/host/updates/check`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/host/updates/check", {"id": id}), None, None)
+
+    def read_last_package_update_check(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the last package update check.
+
+        404 before the first check.
+
+        ``GET /api/environments/{id}/host/updates`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/host/updates", {"id": id}), query, None)
+
+    def list_package_update_plans(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List package update plans.
+
+        The server's 10 latest reviewed plans, newest first, with their runs and evidence. stale marks plans a newer check replaced.
+
+        ``GET /api/environments/{id}/host/update-plans`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/host/update-plans", {"id": id}), query, None)
+
+    def review_package_update_plan(self, id: str, body: Any) -> Any:
+        """Review a package update plan.
+
+        From the latest check: packages it lists as pending (empty: all), reboot never, if-required (default) or always, and an optional Procedure that verifies the server afterwards. Returns the exact commands and the digest a run needs. 409 without a successful check.
+
+        ``POST /api/environments/{id}/host/update-plans`` · requires administrator.
+        Body schema: ``HostPackagePlanInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/host/update-plans", {"id": id}), None, body)
+
+    def run_package_update_plan(self, id: str, body: Any) -> Any:
+        """Run a package update plan.
+
+        digest of the reviewed plan required. when now (202 Job; 409 outside required maintenance windows unless override gives a reason) or window (200 with the scheduled run, started when the next window opens). 409 when the plan is stale or another run of the server is scheduled or running. The run passes the backup gate, upgrades through the agent (-os-updates), restarts when the plan says and waits for a new boot time, checks again and runs the Procedure; it succeeds only when the packages are no longer pending and the Procedure succeeded.
+
+        ``POST /api/host-update-plans/{id}/run`` · requires administrator.
+        Body schema: ``HostPackageRunInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/host-update-plans/{id}/run", {"id": id}), None, body)
+
+    def cancel_scheduled_package_update(self, id: str) -> Any:
+        """Cancel a scheduled package update.
+
+        409 unless scheduled.
+
+        ``POST /api/host-update-runs/{id}/cancel`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/host-update-runs/{id}/cancel", {"id": id}), None, None)
+
+    def read_package_update_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read package update settings.
+
+        Maintenance windows, whether runs require them, minutes allowed for a restart, and whether a window is open (nextWindow is when the next starts).
+
+        ``GET /api/host-updates/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/host-updates/settings", query, None)
+
+    def save_package_update_settings(self, body: Any) -> Any:
+        """Save package update settings.
+
+        Current version required. windows as in remediation policies (at most 32); requireWindow needs one; rebootMinutes 2–120.
+
+        ``PUT /api/host-updates/settings`` · requires administrator.
+        Body schema: ``HostPackageSettingsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/host-updates/settings", None, body)
+
+    def read_host_uptime_and_restart_needs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read host uptime and restart needs.
+
+        Uptime, boot time, running kernel and whether a restart is needed (the distribution's flag with the packages that asked, or a kernel installed after the running one). Needs host management on and the agent's -host-root.
+
+        ``GET /api/environments/{id}/host/status`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/host/status", {"id": id}), query, None)
 
     def list_physical_disks(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List physical disks.
@@ -2359,6 +3106,71 @@ class Operations:
         """
         return self.call("POST", self._path("/api/jobs/{id}/cancel", {"id": id}), None, None)
 
+    def read_telemetry_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read telemetry settings.
+
+        Whether anonymous telemetry is on (off by default), the collector, when it last sent and the last report.
+
+        ``GET /api/telemetry`` · requires administrator.
+        """
+        return self.call("GET", "/api/telemetry", query, None)
+
+    def turn_telemetry_on_or_off(self, body: Any) -> Any:
+        """Turn telemetry on or off.
+
+        collector must be https. Turning it on makes a random installation ID; turning it off forgets it. Current version required.
+
+        ``PUT /api/telemetry`` · requires administrator.
+        Body schema: ``TelemetryInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/telemetry", None, body)
+
+    def preview_telemetry_report(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Preview the telemetry report.
+
+        Exactly what would be sent: the installation ID, version, OS, architecture, database major version, bucketed counts, agent platforms and features in use.
+
+        ``GET /api/telemetry/preview`` · requires administrator.
+        """
+        return self.call("GET", "/api/telemetry/preview", query, None)
+
+    def send_telemetry_report_now(self) -> Any:
+        """Send a telemetry report now.
+
+        Does nothing while telemetry is off; 502 with why when the collector refuses it.
+
+        ``POST /api/telemetry/send`` · requires administrator.
+        """
+        return self.call("POST", "/api/telemetry/send", None, None)
+
+    def read_versions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read versions.
+
+        Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown).
+
+        ``GET /api/versions`` · requires administrator.
+        """
+        return self.call("GET", "/api/versions", query, None)
+
+    def save_release_feed(self, body: Any) -> Any:
+        """Save the release feed.
+
+        feed is an https latest-release API in GitLab's or GitHub's format; autoCheck checks it daily. Current version required.
+
+        ``PUT /api/versions/settings`` · requires administrator.
+        Body schema: ``VersionSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/versions/settings", None, body)
+
+    def check_for_new_release(self) -> Any:
+        """Check for a new release.
+
+        Asks the release feed once, sending nothing about this installation; 502 with why when it fails.
+
+        ``POST /api/versions/check`` · requires administrator.
+        """
+        return self.call("POST", "/api/versions/check", None, None)
+
     def read_execution_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read execution settings.
 
@@ -2366,10 +3178,19 @@ class Operations:
         """
         return self.call("GET", "/api/jobs/settings", query, None)
 
+    def prune_run_history_now(self) -> Any:
+        """Prune run history now.
+
+        Deletes finished runs past their retention periods, as the hourly pruning does, and returns how many.
+
+        ``POST /api/jobs/prune`` · requires administrator.
+        """
+        return self.call("POST", "/api/jobs/prune", None, None)
+
     def save_execution_settings(self, body: Any) -> Any:
         """Save execution settings.
 
-        concurrency 1–32; timeoutMinutes 1–1440; retentionDays keeps run history (0 keeps it all); coreTags are the worker tags Core itself runs. Pausing prevents new dispatch.
+        concurrency 1–32; timeoutMinutes 1–1440; retentionDays keeps runs that succeeded without interruption and problemRetentionDays keeps failed, cancelled and interrupted runs, 0–3650 days each (0 keeps them forever; problemRetentionDays unset follows retentionDays); coreTags are the worker tags Core itself runs. Pausing prevents new dispatch.
 
         ``PUT /api/jobs/settings`` · requires administrator.
         Body schema: ``JobSettings`` in the OpenAPI contract.
@@ -2924,7 +3745,7 @@ class Operations:
     def add_backup_repository(self, body: Any) -> Any:
         """Add a backup repository.
 
-        url is a restic repository: an absolute path on the policy's server, or s3:, sftp:, rest:, rclone:, b2:, azure:, gs: or swift: followed by its address. password encrypts the repository and is required; restic needs it to restore. env holds backend credentials such as AWS_ACCESS_KEY_ID, given only to restic. A repository that does not exist yet is created by the first backup.
+        kind is local (config.path), s3 (config provider aws, minio, b2, r2 or other, endpoint, bucket, prefix and region, with AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in env), sftp (config host, port, user, path, hostKey as ssh-keyscan prints it, and auth key or password, with SFTP_PRIVATE_KEY or SFTP_PASSWORD in env), rest (config url, ca in PEM and appendOnly, with RESTIC_REST_USERNAME and RESTIC_REST_PASSWORD in env), rclone (config backend, path and options as key = value lines; secret options as lowercase variables in env) or restic (url as restic takes it: an absolute path on the policy's server, or s3:, sftp:, rest:, rclone:, b2:, azure:, gs: or swift: followed by its address). password encrypts the repository and is required; restic needs it to restore. env holds backend credentials such as AWS_ACCESS_KEY_ID, given only to restic. passwordSecret and sharedEnv (variable → name) take the password and variables from shared values instead. A repository that does not exist yet is created by the first backup. 409 when another repository is the same location.
 
         ``POST /api/backup-repositories`` · requires administrator.
         Body schema: ``BackupRepositoryInput`` in the OpenAPI contract.
@@ -2941,14 +3762,338 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/backup-repositories/{id}", {"id": id}), None, body)
 
+    def get_backup_repository_queue_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Get the backup repository queue settings.
+
+        deadlineSeconds bounds how long a backup, retention, check, measurement or restore waits for a repository other work holds. syncHours synchronizes every enabled repository's catalog that often (0: never); syncError says why it could not.
+
+        ``GET /api/backup-repositories/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/backup-repositories/settings", query, None)
+
+    def update_backup_repository_queue_settings(self, body: Any) -> Any:
+        """Update the backup repository queue settings.
+
+        deadlineSeconds between 5 seconds and 7 days; syncHours 0–168, run as the administrator saving it. Current version required.
+
+        ``PUT /api/backup-repositories/settings`` · requires administrator.
+        Body schema: ``BackupQueueSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/backup-repositories/settings", None, body)
+
+    def test_backup_repository(self, body: Any) -> Any:
+        """Test a backup repository.
+
+        Opens a repository from a server's agent without changing it: ready, uninitialized (the first backup creates it), wrong-password or unreachable (after at most 30 seconds). id tests a saved repository and keeps the result; repository tests one being edited, with the saved secrets of id where it leaves them empty.
+
+        ``POST /api/backup-repositories/test`` · requires administrator.
+        Body schema: ``BackupRepositoryTest`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/backup-repositories/test", None, body)
+
+    def import_repository_s_snapshots(self, id: str, body: Any) -> Any:
+        """Import a repository's snapshots.
+
+        Lists the repository's snapshots from any agent-managed server that can reach it and adds them to the snapshot catalog as imported, with who imported them; nothing in the repository changes. Importing again adds only new snapshots.
+
+        ``POST /api/backup-repositories/{id}/import`` · requires administrator.
+        Body schema: ``BackupRepositoryImport`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/backup-repositories/{id}/import", {"id": id}), None, body)
+
+    def measure_backup_repository(self, id: str, body: Any) -> Any:
+        """Measure a backup repository.
+
+        Queues backup.maintenance measuring what the repository stores (after deduplication and compression, and before compression) and its snapshot count from a server's agent, without locking it. Maintenance of one repository runs one at a time; the repository shows the last measurement and maintenance running or waiting.
+
+        ``POST /api/backup-repositories/{id}/measure`` · requires administrator.
+        Body schema: ``BackupMaintenance`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/backup-repositories/{id}/measure", {"id": id}), None, body)
+
+    def check_backup_repository_s_integrity(self, id: str, body: Any) -> Any:
+        """Check a backup repository's integrity.
+
+        Queues backup.maintenance running restic check from a server's agent: mode metadata (default), sampled (reading sample percent of the data, 1–100) or full (reading all data). The repository records the result (verify), with the packs restic named and repair guidance; the execution fails when it is damaged.
+
+        ``POST /api/backup-repositories/{id}/verify`` · requires administrator.
+        Body schema: ``BackupMaintenance`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/backup-repositories/{id}/verify", {"id": id}), None, body)
+
+    def set_backup_repository_s_check_schedule(self, id: str, body: Any) -> Any:
+        """Set a backup repository's check schedule.
+
+        Checks the repository on a cron schedule (schedule, timezone) in mode and sample from environmentId, through a managed Procedure (Repository check: name, one backup.verify step) and Schedule. An empty schedule removes them.
+
+        ``PUT /api/backup-repositories/{id}/verify-schedule`` · requires administrator.
+        Body schema: ``BackupVerifySchedule`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/backup-repositories/{id}/verify-schedule", {"id": id}), None, body)
+
+    def synchronize_backup_repository_s_catalog(self, id: str, body: Any) -> Any:
+        """Synchronize a backup repository's catalog.
+
+        Queues backup.maintenance listing the repository's snapshots from a server: snapshots not in the catalog are added as imported, records of snapshots no longer there are removed. The repository does not change.
+
+        ``POST /api/backup-repositories/{id}/sync`` · requires administrator.
+        Body schema: ``BackupMaintenance`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/backup-repositories/{id}/sync", {"id": id}), None, body)
+
+    def synchronize_every_catalog(self) -> Any:
+        """Synchronize every catalog.
+
+        Queues synchronizing the catalog of every enabled repository, from the server of a policy using it or of its last test; skipped lists those it could not, with why.
+
+        ``POST /api/backup-repositories/sync`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/backup-repositories/sync", None, None)
+
+    def restore_from_backup_repository(self, id: str, body: Any) -> Any:
+        """Restore from a backup repository.
+
+        Queues backup.restore: restores a snapshot (an ID or latest), or only a directory of it (path), into target, an empty or new absolute directory on the server, through its agent and backup mounts. Read-only, missing and non-empty targets fail before restic writes. Audited.
+
+        ``POST /api/backup-repositories/{id}/restore`` · requires administrator.
+        Body schema: ``BackupRestore`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/backup-repositories/{id}/restore", {"id": id}), None, body)
+
     def delete_backup_repository(self, id: str) -> Any:
         """Delete a backup repository.
 
-        Removes the repository from WeManageIt, not its data. 409 while a policy saves to it.
+        Removes the repository from WeManageIt, not its data. 409 while a policy saves to it. The catalog keeps its snapshots (snapshotsKept); adding a repository at the same location attaches them again.
 
         ``DELETE /api/backup-repositories/{id}`` · requires administrator.
         """
         return self.call("DELETE", self._path("/api/backup-repositories/{id}", {"id": id}), None, None)
+
+    def read_backup_dashboard(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the backup dashboard.
+
+        Totals (policies, servers, repositories, catalog snapshots, measured stored size), runs per UTC day over the last 30 days by outcome with bytes added, the 10 most recent runs with their executions, and enabled policies needing attention: last run not succeeded, no success for 2 days, or never run.
+
+        ``GET /api/backup-dashboard`` · requires administrator.
+        """
+        return self.call("GET", "/api/backup-dashboard", query, None)
+
+    def read_repository_s_keys(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a repository's keys.
+
+        Password versions (never the passwords) and the last 20 reveals. With environmentId, the restic keys the repository holds, read through that server's agent (error says why they could not be read). shared marks a password that is a shared value.
+
+        ``GET /api/backup-repositories/{id}/keys`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/backup-repositories/{id}/keys", {"id": id}), query, None)
+
+    def rotate_repository_s_key(self, id: str, body: Any) -> Any:
+        """Rotate a repository's key.
+
+        Through environmentId's agent: adds a restic key for newPassword (12–1024 characters; empty generates one), checks it opens the repository, removes the old key and makes the new password the one in use. 409 for shared-value passwords or a rotation in progress; 502 with why when the agent could not finish (the new password is kept as a failed version).
+
+        ``POST /api/backup-repositories/{id}/keys/rotate`` · requires administrator.
+        Body schema: ``BackupKeyRotation`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/backup-repositories/{id}/keys/rotate", {"id": id}), None, body)
+
+    def revoke_repository_key(self, id: str, key: str, body: Any) -> Any:
+        """Revoke a repository key.
+
+        Removes the restic key whose ID starts with key, through environmentId's agent. 409 for the key in use or one the repository does not hold.
+
+        ``POST /api/backup-repositories/{id}/keys/{key}/remove`` · requires administrator.
+        Body schema: ``BackupKeyServer`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/backup-repositories/{id}/keys/{key}/remove", {"id": id, "key": key}), None, body)
+
+    def reveal_repository_s_password(self, id: str, body: Any) -> Any:
+        """Reveal a repository's password.
+
+        For recovery without Core: the repository and the password in use. Needs a browser session signed in within five minutes and a reason (5–500 characters); each reveal is recorded and audited.
+
+        ``POST /api/backup-repositories/{id}/keys/reveal`` · requires administrator.
+        Body schema: ``BackupKeyReveal`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/backup-repositories/{id}/keys/reveal", {"id": id}), None, body)
+
+    def set_policy_s_health_check(self, id: str, body: Any) -> Any:
+        """Set a policy's health check.
+
+        url is a Healthchecks.io-compatible ping URL (http or https, without /start, /fail, /log or a query); empty removes it. Stored encrypted, never returned. Runs ping /start, /log for interruptions tried again, then success or /fail (failed, partial, cancelled), with rid set to the execution ID and a summary body.
+
+        ``PUT /api/backup-policies/{id}/healthcheck`` · requires administrator.
+        Body schema: ``BackupHealthcheckInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/backup-policies/{id}/healthcheck", {"id": id}), None, body)
+
+    def send_test_ping(self, id: str) -> Any:
+        """Send a test ping.
+
+        Sends a /log ping, which does not change the check's state; 502 with the host when it fails.
+
+        ``POST /api/backup-policies/{id}/healthcheck/test`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/backup-policies/{id}/healthcheck/test", {"id": id}), None, None)
+
+    def read_bandwidth_limits(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read bandwidth limits.
+
+        limits set for servers, policies and repositories (KiB/s; 0 is none). With environmentId, effective lists each repository's lowest upload and download limit for that server (and policyId's backups, limited to its repositories) with where each comes from.
+
+        ``GET /api/backup-limits`` · requires administrator.
+        """
+        return self.call("GET", "/api/backup-limits", query, None)
+
+    def set_bandwidth_limit(self, body: Any) -> Any:
+        """Set a bandwidth limit.
+
+        scope server, policy or repository; target its ID; uploadKiB and downloadKiB 0–10000000. Both 0 removes the limit. Agents apply them as restic's --limit-upload and --limit-download.
+
+        ``PUT /api/backup-limits`` · requires administrator.
+        Body schema: ``BackupLimit`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/backup-limits", None, body)
+
+    def read_backup_gate(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the backup gate.
+
+        mode off, warn or block; maxAgeHours, copies (repositories) and verifyDays updates require of the data they change.
+
+        ``GET /api/backup-gate`` · requires administrator.
+        """
+        return self.call("GET", "/api/backup-gate", query, None)
+
+    def update_backup_gate(self, body: Any) -> Any:
+        """Update the backup gate.
+
+        Current version required. Image updates (on request and automatic) and vulnerability fixes check it.
+
+        ``PUT /api/backup-gate`` · requires administrator.
+        Body schema: ``BackupGate`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/backup-gate", None, body)
+
+    def check_backup_gate(self, body: Any) -> Any:
+        """Check the backup gate.
+
+        The gate's verdict for updating a container (target: its name), a saved stack (its ID) or the server's packages (kind host): each piece of data it changes, with its latest copy, copies within the limit, latest passed restore test, and why it fails. An unverified or unknown backup fails.
+
+        ``POST /api/backup-gate/check`` · requires administrator.
+        Body schema: ``BackupGateInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/backup-gate/check", None, body)
+
+    def read_backup_coverage(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read backup coverage.
+
+        For each agent server: the server, its Docker volumes and containers (through their volume and bind mounts), the enabled policies covering each, the latest successful copy and passed restore test, and a status: protected, unverified (no passed restore test within verifyDays, default 30), stale (no copy within staleHours, default 48), unprotected, or stateless. totals counts them.
+
+        ``GET /api/backup-coverage`` · requires administrator.
+        """
+        return self.call("GET", "/api/backup-coverage", query, None)
+
+    def list_backup_snapshots(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List backup snapshots.
+
+        The snapshot catalog of every repository, newest first. Filters: policy, repository (IDs), host, from and to (RFC 3339; from inclusive), provenance (backup or imported). limit 1–200 (default 50); nextCursor continues the list as cursor, empty at the end. hosts lists every host in the catalog.
+
+        ``GET /api/backup-snapshots`` · requires administrator.
+        """
+        return self.call("GET", "/api/backup-snapshots", query, None)
+
+    def remove_snapshot_s_catalog_record(self, id: str, body: Any) -> Any:
+        """Remove a snapshot's catalog record.
+
+        Removes the record from WeManageIt's catalog when confirm is the snapshot's short ID (first 8 characters); audited. The snapshot stays in its repository, and synchronizing the catalog records it again while it is there. Snapshots leave repositories through retention.
+
+        ``DELETE /api/backup-snapshots/{id}`` · requires administrator.
+        Body schema: ``BackupRemoveRecord`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/backup-snapshots/{id}", {"id": id}), None, body)
+
+    def browse_backup_snapshot(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Browse a backup snapshot.
+
+        Lists the directory path (default /, as restic names snapshot paths) of a catalog snapshot through environmentId's agent, or by default the server that made it while online, else another online agent server (origin false). Entries carry type, size, mode, modification time, owner and link target; at most 5000 (truncated). 404 when the snapshot has no such directory; 409 when its repository was removed or no agent is online. The repository is not locked or changed.
+
+        ``GET /api/backup-snapshots/{id}/browse`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/backup-snapshots/{id}/browse", {"id": id}), query, None)
+
+    def issue_backup_download_ticket(self, id: str, body: Any) -> Any:
+        """Issue a backup download ticket.
+
+        Issues a ticket for path (absolute, without .. parts) in the snapshot: a file, or with archive a directory as ZIP, through environmentId's agent or the one browsing would choose. url works once, for the same user, until expiresAt (one minute).
+
+        ``POST /api/backup-snapshots/{id}/download`` · requires administrator.
+        Body schema: ``BackupDownloadInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/backup-snapshots/{id}/download", {"id": id}), None, body)
+
+    def test_restoring_backup_snapshot(self, id: str, body: Any) -> Any:
+        """Test restoring a backup snapshot.
+
+        Queues backup.restoretest: restores the snapshot (or paths of it) into a temporary directory on the server (environmentId, or as browsing chooses), has restic verify it, reads every file back against the snapshot's listing, removes the directory, and records the outcome. Fails unless the data came back intact.
+
+        ``POST /api/backup-snapshots/{id}/restore-test`` · requires administrator.
+        Body schema: ``BackupRestoreTestInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/backup-snapshots/{id}/restore-test", {"id": id}), None, body)
+
+    def list_backup_restore_tests(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List backup restore tests.
+
+        Newest first, by snapshot or policy (IDs); limit 1–200 (default 50). Each has its recovery checks (the policy's check hooks, run on the restored data) and evidence: manifest digest of every file read back and the measured recovery time.
+
+        ``GET /api/backup-restore-tests`` · requires administrator.
+        """
+        return self.call("GET", "/api/backup-restore-tests", query, None)
+
+    def download_restore_test_evidence(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Download restore test evidence.
+
+        The restore test as a JSON attachment named after the snapshot and time: the exact snapshot, files read back, problems, checks with their output, manifest digest and recovery time.
+
+        ``GET /api/backup-restore-tests/{id}/evidence`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/backup-restore-tests/{id}/evidence", {"id": id}), query, None)
+
+    def plan_backup_restore(self, body: Any) -> Any:
+        """Plan a backup restore.
+
+        Plans restoring a catalog snapshot, or paths of it, to the original location (destination original, overwrite never, if-changed, if-newer or always) or into an empty or new directory (destination directory, target) with a dry run on the server (environmentId, or as browsing chooses). Nothing is written. The plan lists what is new, overwritten and unchanged; it expires after an hour.
+
+        ``POST /api/backup-restores/plan`` · requires administrator.
+        Body schema: ``BackupRestorePlanInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/backup-restores/plan", None, body)
+
+    def read_backup_restore_plan(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a backup restore plan.
+
+        status is planned, queued, restored, incomplete, partial (some paths skipped or failed), failed or changed (the destination changed after review, nothing written). sources lists each path: planned, restored, incomplete, failed or skipped, such as in use by running containers, with why.
+
+        ``GET /api/backup-restores/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/backup-restores/{id}", {"id": id}), query, None)
+
+    def run_reviewed_backup_restore(self, id: str, body: Any) -> Any:
+        """Run a reviewed backup restore.
+
+        Queues backup.restore for the reviewed plan, once: digest must match; an original-location restore needs confirm, the snapshot's short ID. The execution plans again and restores only if nothing changed since the review. Audited.
+
+        ``POST /api/backup-restores/{id}/run`` · requires administrator.
+        Body schema: ``BackupRunPlan`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/backup-restores/{id}/run", {"id": id}), None, body)
 
     def list_backup_policies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List backup policies.
@@ -3139,7 +4284,7 @@ class Operations:
     def list_findings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List findings.
 
-        Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM.
+        Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from Pangolin evidence for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM.
 
         ``GET /api/vulnerabilities/findings`` · requires any role.
         """
@@ -3253,7 +4398,7 @@ class Operations:
     def request_exception(self, body: Any) -> Any:
         """Request an exception.
 
-        kind accept (risk accepted) or suppress (not applicable) needs an advisory, optionally a package, scoped to all, an environment or an artifact (scopeId). kind gate lets deployments to an environment or of an image (artifact) through the gate. justification up to 2000 characters; expiresAt within a year. Takes effect once an administrator approves it.
+        kind accept (risk accepted) or suppress (not applicable) needs an advisory, optionally a package, scoped to all, an environment or an artifact (scopeId). kind gate lets deployments to an environment or of an image (artifact) through the gate. justification up to 2000 characters; expiresAt within a year. Takes effect once an administrator approves it. A restrict-network mitigation may add containment {connectionId, resourceId, restriction block or sign-in, roleIds}: that Pangolin resource is restricted from approval until the mitigation ends or, with restoreWhen fixed, until rescans resolve its findings, and WeManageIt's publishing, blueprints and changes leave it alone meanwhile. Resources configured by Compose labels cannot be contained.
 
         ``POST /api/vulnerabilities/exceptions`` · requires operator or administrator.
         Body schema: ``ExceptionRequest`` in the OpenAPI contract.
@@ -3263,7 +4408,7 @@ class Operations:
     def approve_or_reject_exception(self, id: str, body: Any) -> Any:
         """Approve or reject an exception.
 
-        Approving records the matching findings' versions, fixed versions, highest severity and exploitation as the exception's snapshot; findings that later differ are no longer covered. With secondApprover in the policy, nobody approves their own request. 400 when no finding matches.
+        Approving records the matching findings' versions, fixed versions, highest severity and exploitation as the exception's snapshot; findings that later differ are no longer covered. With secondApprover in the policy, nobody approves their own request. 400 when no finding matches. Approving a mitigation with a Pangolin containment applies it first (recording the policy it replaces); 502 leaves the mitigation pending when Pangolin refuses.
 
         ``PUT /api/vulnerabilities/exceptions/{id}/decision`` · requires administrator.
         Body schema: ``ExceptionDecision`` in the OpenAPI contract.
@@ -3424,6 +4569,68 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/vulnerabilities/drafts/{id}/review", {"id": id}), None, body)
 
+    def list_alert_deliveries(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List alert deliveries.
+
+        state unsent (default: pending, failed and exhausted), pending, failed (retrying with exponential backoff from 30 seconds, doubling up to an hour), exhausted (all 8 attempts failed) or sent; newest 200, with the count of each unsent state.
+
+        ``GET /api/alert-deliveries`` · requires administrator.
+        """
+        return self.call("GET", "/api/alert-deliveries", query, None)
+
+    def retry_alert_delivery(self, id: str) -> Any:
+        """Retry an alert delivery.
+
+        A failed or exhausted delivery is sent again now with a fresh set of attempts; 409 otherwise.
+
+        ``POST /api/alert-deliveries/{id}/retry`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/alert-deliveries/{id}/retry", {"id": id}), None, None)
+
+    def read_your_notification_inbox(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your notification inbox.
+
+        Your notifications of alerts opened or resolved, newest first, with the unread count. unread=true lists only unread ones; limit 0–200 (default 30).
+
+        ``GET /api/notifications`` · requires any role.
+        """
+        return self.call("GET", "/api/notifications", query, None)
+
+    def mark_notification_read(self, id: str) -> Any:
+        """Mark a notification read.
+
+        Yours only; 404 otherwise.
+
+        ``POST /api/notifications/{id}/read`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/notifications/{id}/read", {"id": id}), None, None)
+
+    def mark_all_your_notifications_read(self) -> Any:
+        """Mark all your notifications read.
+
+        ``POST /api/notifications/read`` · requires any role.
+        """
+        return self.call("POST", "/api/notifications/read", None, None)
+
+    def read_your_notification_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your notification settings.
+
+        minLevel (default warning) and types (empty: every type) of the alerts that reach your inbox.
+
+        ``GET /api/notifications/settings`` · requires any role.
+        """
+        return self.call("GET", "/api/notifications/settings", query, None)
+
+    def save_your_notification_settings(self, body: Any) -> Any:
+        """Save your notification settings.
+
+        minLevel info, warning or critical; types from the alert types.
+
+        ``PUT /api/notifications/settings`` · requires any role.
+        Body schema: ``InboxSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/notifications/settings", None, body)
+
     def list_alerts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List alerts.
 
@@ -3529,7 +4736,7 @@ class Operations:
     def read_dashboard_summary(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the dashboard summary.
 
-        Environment, server and open alert counts for everyone. Administrators also get executions (running, queued; failed and succeeded in the last 24 hours), GitOps automations failing or waiting, enabled schedules with failed or blocked runs in the last 24 hours, and servers whose certificates expire within 14 days.
+        Environment, server and open alert counts for everyone. Administrators also get backups (enabled policies, those needing attention, those failing), executions (running, queued; failed and succeeded in the last 24 hours), GitOps automations failing or waiting, enabled schedules with failed or blocked runs in the last 24 hours, and servers whose certificates expire within 14 days.
 
         ``GET /api/summary`` · requires any role.
         """

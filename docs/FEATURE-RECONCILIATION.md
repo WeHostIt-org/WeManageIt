@@ -71,7 +71,7 @@ Primary evidence:
 - General infrastructure, backup repositories, application data pipelines and vulnerability scanning can share a backend without being the same feature. Their distinct acceptance scopes remain.
 - Upstream commercial edition names and database/framework choices are provenance, not requirements to add paywalls, replace PostgreSQL, copy Arkeep protocols or adopt its unsafe defaults.
 - Existing IDs are never renumbered or reused. Removed checkbox IDs resolve directly to canonical items or implementation documentation below. Historical scope is also available in Git history.
-- No backup or CVE item was marked implemented by this documentation change. BK-LIVE and CVE-LIVE remain separate from implementation completion.
+- This review marked no item implemented. The backup items (WMI-1049–1108, WMI-1128 and WMI-1129) were implemented afterwards and are listed as complete in the checklist; CVE items remain open. BK-LIVE and CVE-LIVE remain separate from implementation completion.
 
 ## Retired duplicate IDs
 

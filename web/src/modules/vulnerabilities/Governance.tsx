@@ -1,3 +1,7 @@
+import {
+  ContainmentFields,
+  type ContainmentSpec,
+} from "../pangolin/ContainmentFields";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Check,
@@ -66,6 +70,8 @@ export function ExceptionForm({
     [expires, setExpires] = useState(inDays(30)),
     [mitigation, setMitigation] = useState("restrict-network"),
     [residualRisk, setResidualRisk] = useState("medium"),
+    [containment, setContainment] = useState<ContainmentSpec | null>(null),
+    [restoreWhen, setRestoreWhen] = useState("expiry"),
     [error, setError] = useState("");
   const gate = kind === "gate";
   const effectiveScope = gate && scope === "all" ? "environment" : scope;
@@ -81,6 +87,11 @@ export function ExceptionForm({
         justification,
         expiresAt: new Date(expires + "T23:59:00").toISOString(),
         ...(kind === "mitigate" ? { mitigation, residualRisk } : {}),
+        ...(kind === "mitigate" &&
+        mitigation === "restrict-network" &&
+        containment
+          ? { containment, restoreWhen }
+          : {}),
       });
       onDone();
     } catch (err) {
@@ -152,6 +163,14 @@ export function ExceptionForm({
             </select>
           </Field>
         </div>
+      )}
+      {kind === "mitigate" && mitigation === "restrict-network" && (
+        <ContainmentFields
+          onChange={(spec, when) => {
+            setContainment(spec);
+            setRestoreWhen(when);
+          }}
+        />
       )}
       {!gate && (
         <div className="form-grid">
@@ -336,6 +355,18 @@ export function Exceptions({
                     {x.kind === "mitigate" && (
                       <small>
                         {x.mitigation}, residual risk {x.residualRisk}
+                      </small>
+                    )}
+                    {x.containment && (
+                      <small>
+                        Pangolin:{" "}
+                        {x.containment.restriction === "block"
+                          ? "access blocked"
+                          : "sign-in required"}{" "}
+                        on resource {x.containment.resourceId}, restored{" "}
+                        {x.restoreWhen === "fixed"
+                          ? "when fixed"
+                          : "when it ends"}
                       </small>
                     )}
                     {x.status === "approved" && x.kind !== "gate" && (

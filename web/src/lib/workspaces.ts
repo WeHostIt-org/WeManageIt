@@ -17,6 +17,7 @@ export const pageAreas = {
   Kubernetes: "Infrastructure",
   Servers: "Infrastructure",
   Hosts: "Infrastructure",
+  Proxmox: "Infrastructure",
   Monitoring: "Infrastructure",
   Containers: "Infrastructure",
   Images: "Infrastructure",
@@ -55,6 +56,7 @@ export const pageAreas = {
   "Git repositories": "Integrations",
   "Git webhooks": "Integrations",
   "Shared configuration": "Integrations",
+  Pangolin: "Integrations",
   Import: "Integrations",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";

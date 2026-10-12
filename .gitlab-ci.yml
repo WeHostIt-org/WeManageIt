@@ -86,11 +86,9 @@ agent-build:
   stage: build
   image: golang:1.26
   script:
-    - mkdir -p dist/agents
-    - flags="-s -w -X wemanageit/internal/version.Version=0.0.0-git.$CI_COMMIT_SHORT_SHA"
-    - CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="$flags" -o dist/agents/wemanageit-agent-linux-amd64 ./cmd/agent
-    - CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="$flags" -o dist/agents/wemanageit-agent-linux-arm64 ./cmd/agent
-    - cd dist/agents && sha256sum wemanageit-agent-* > SHA256SUMS
+    # Every platform, with restic and rclone at pinned, checksum-verified versions.
+    - apt-get update -qq && apt-get install -y -qq unzip bzip2 >/dev/null
+    - VERSION=0.0.0-git.$CI_COMMIT_SHORT_SHA OUT=dist/agents sh scripts/package-agents.sh
   artifacts:
     paths: [dist/agents/]
 

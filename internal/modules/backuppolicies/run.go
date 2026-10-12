@@ -28,28 +28,84 @@ func toAgent(sources []Source) []agentprotocol.BackupSource {
 	return out
 }
 
+// destination loads a repository as the agent receives it, with its
+// secrets, and whether it is enabled.
+func (m *Module) destination(ctx context.Context, id string) (agentprotocol.BackupDestination, bool, error) {
+	var name, url, password, sealed, kind, passwordSecret string
+	var config map[string]any
+	var shared map[string]string
+	var enabled bool
+	var immutability string
+	if err := m.DB.QueryRow(ctx, `SELECT name,url,password,env,kind,config,enabled,password_secret,shared_env,immutability FROM backup_repositories WHERE id::text=$1`, id).
+		Scan(&name, &url, &password, &sealed, &kind, &config, &enabled, &passwordSecret, &shared, &immutability); err != nil {
+		return agentprotocol.BackupDestination{}, false, errors.New("Could not load the repository")
+	}
+	var secret string
+	var err error
+	if passwordSecret != "" {
+		if secret, err = m.sharedValue(ctx, passwordSecret); err != nil {
+			return agentprotocol.BackupDestination{}, false, fmt.Errorf("The password of %s: %v", name, err)
+		}
+	} else if secret, err = m.Vault.Open(password); err != nil {
+		return agentprotocol.BackupDestination{}, false, fmt.Errorf("Could not decrypt the password of %s", name)
+	}
+	values, err := m.openEnv(sealed)
+	if err != nil {
+		return agentprotocol.BackupDestination{}, false, err
+	}
+	if values, err = m.resolveShared(ctx, values, shared); err != nil {
+		return agentprotocol.BackupDestination{}, false, fmt.Errorf("The variables of %s: %v", name, err)
+	}
+	// Variables and files the kind derives from its fields.
+	dest, err := resolveDestination(kind, config, url)
+	if err != nil {
+		return agentprotocol.BackupDestination{}, false, fmt.Errorf("The repository %s: %v", name, err)
+	}
+	env, files := dest.prepare(values)
+	return agentprotocol.BackupDestination{ID: id, Name: name, Repository: url, Password: secret, Env: env, Files: files,
+		Immutability: effectiveImmutability(immutability, dest)}, enabled, nil
+}
+
 // spec builds the agent's backup task with the repositories' secrets.
-func (m *Module) spec(ctx context.Context, p Policy, env map[string]string) (agentprotocol.Backup, error) {
-	spec := agentprotocol.Backup{Policy: p.ID, Name: p.Name, Host: p.Server, Sources: toAgent(p.Sources), Excludes: p.Excludes, Env: env}
+// Disabled repositories are left out and listed in skipped.
+func (m *Module) spec(ctx context.Context, p Policy, env map[string]string) (spec agentprotocol.Backup, skipped []string, err error) {
+	spec = agentprotocol.Backup{Policy: p.ID, Name: p.Name, Host: p.Server, Sources: toAgent(p.Sources), Excludes: p.Excludes, Env: env, Retention: p.Retention}
 	for _, h := range p.Hooks {
 		spec.Hooks = append(spec.Hooks, agentprotocol.BackupHook{Name: h.Name, Phase: h.Phase, Command: h.Command, Args: h.Args, Timeout: h.Timeout, OnFailure: h.OnFailure})
 	}
 	for _, d := range p.Destinations {
-		var url, password, sealed string
-		if err := m.DB.QueryRow(ctx, `SELECT url,password,env FROM backup_repositories WHERE id=$1`, d.RepositoryID).Scan(&url, &password, &sealed); err != nil {
-			return spec, fmt.Errorf("Could not load the repository %s", d.Name)
-		}
-		secret, err := m.Vault.Open(password)
+		dest, enabled, err := m.destination(ctx, d.RepositoryID)
 		if err != nil {
-			return spec, fmt.Errorf("Could not decrypt the password of %s", d.Name)
+			return spec, nil, err
 		}
-		values, err := m.openEnv(sealed)
-		if err != nil {
-			return spec, err
+		if !enabled {
+			skipped = append(skipped, d.Name)
+			continue
 		}
-		spec.Destinations = append(spec.Destinations, agentprotocol.BackupDestination{ID: d.RepositoryID, Name: d.Name, Repository: url, Password: secret, Env: values})
+		spec.Destinations = append(spec.Destinations, dest)
 	}
-	return spec, nil
+	if len(spec.Destinations) == 0 {
+		return spec, skipped, errors.New("Every repository of this policy is disabled")
+	}
+	return spec, skipped, nil
+}
+
+// check opens repositories from a server without changing them.
+func (m *Module) check(ctx context.Context, environmentID string, dests []agentprotocol.BackupDestination) ([]agentprotocol.BackupCheck, error) {
+	if m.Agent == nil {
+		return nil, errors.New("Server agents are unavailable")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	defer cancel()
+	var out bytes.Buffer
+	if err := m.agent(ctx, environmentID, "check", agentprotocol.Backup{Name: "check", Destinations: dests}, &out); err != nil {
+		return nil, err
+	}
+	checks := []agentprotocol.BackupCheck{}
+	if json.Unmarshal(out.Bytes(), &checks) != nil || len(checks) != len(dests) {
+		return nil, errors.New("The server's agent cannot check repositories; upgrade it")
+	}
+	return checks, nil
 }
 
 func (m *Module) preview(w http.ResponseWriter, r *http.Request) {
@@ -79,7 +135,7 @@ func (m *Module) preview(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	var out bytes.Buffer
-	if err = m.Agent(ctx, in.EnvironmentID, "resolve", agentprotocol.Backup{Name: "preview", Host: server, Sources: toAgent(in.Sources), Excludes: in.Excludes}, &out); err != nil {
+	if err = m.agent(ctx, in.EnvironmentID, "resolve", agentprotocol.Backup{Name: "preview", Host: server, Sources: toAgent(in.Sources), Excludes: in.Excludes}, &out); err != nil {
 		// The server's own answer; 400 so proxies pass it through.
 		platform.Error(w, 400, err.Error())
 		return
@@ -98,6 +154,8 @@ type resultCatcher struct {
 	w      io.Writer
 	buf    []byte
 	result *agentprotocol.BackupResult
+	// raw is the result line as the agent wrote it.
+	raw []byte
 }
 
 func (c *resultCatcher) Write(p []byte) (int, error) {
@@ -124,6 +182,7 @@ func (c *resultCatcher) Write(p []byte) (int, error) {
 
 func (c *resultCatcher) line(b []byte) error {
 	if rest, ok := bytes.CutPrefix(b, []byte(agentprotocol.BackupResultMarker)); ok {
+		c.raw = bytes.Clone(rest)
 		var r agentprotocol.BackupResult
 		if json.Unmarshal(rest, &r) == nil {
 			c.result = &r
@@ -167,7 +226,7 @@ func difference(a, b []string) []string {
 	return out
 }
 
-func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer) error {
+func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer) (err error) {
 	var in Execution
 	if json.Unmarshal(raw, &in) != nil {
 		return errors.New("Invalid backup execution")
@@ -176,31 +235,162 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if err != nil {
 		return errors.New("The backup policy was deleted")
 	}
-	if !p.Enabled && in.Trigger != "manual" {
-		return errors.New("The backup policy is disabled. Enable it to run it from Procedures and its schedule")
+	// The policy's health check hears of the start and the final outcome,
+	// with the execution as the run ID; only a success reports success.
+	rid := jobs.Current(ctx)
+	if rid == "" {
+		rid = platform.ID()
 	}
+	started, reported := time.Now(), false
+	defer func() {
+		if reported {
+			return
+		}
+		status, message := "failed", ""
+		if err != nil {
+			message = err.Error()
+		}
+		if ctx.Err() != nil {
+			status, message = "cancelled", "The execution was cancelled"
+		}
+		m.pingOutcome(ctx, p, rid, status, message, started, out)
+	}()
 	if m.Agent == nil {
 		return errors.New("Server agents are unavailable")
 	}
-	spec, err := m.spec(ctx, p, env)
-	if err != nil {
-		return err
-	}
-	runID := platform.ID()
 	var job any
 	if id := jobs.Current(ctx); id != "" {
 		job = id
 	}
-	if _, err = m.DB.Exec(ctx, `INSERT INTO backup_runs(id,policy_id,job_id,trigger,status) VALUES($1,$2,$3,$4,'running')`, runID, p.ID, job, in.Trigger); err != nil {
+	// Hold the policy's repositories, waiting for other work on them, then
+	// check the policy again: it may have changed or gone meanwhile.
+	start, held := time.Now(), []string{}
+	for attempt := 0; ; attempt++ {
+		missing := []string{}
+		for _, d := range p.Destinations {
+			if !slices.Contains(held, d.RepositoryID) {
+				missing = append(missing, d.RepositoryID)
+			}
+		}
+		if len(missing) == 0 {
+			break
+		}
+		if attempt > 0 {
+			fmt.Fprintln(out, "The policy's repositories changed while this run waited; holding the new ones too.")
+		}
+		if attempt == 3 {
+			return errors.New("The policy's repositories kept changing while this run waited; run it again")
+		}
+		if err := m.holdRepositories(ctx, missing, start, out); err != nil {
+			// The policy's history shows why this run did not happen.
+			_, _ = m.DB.Exec(context.WithoutCancel(ctx), `INSERT INTO backup_runs(id,policy_id,job_id,trigger,status,error,finished_at) VALUES($1,$2,$3,$4,'failed',$5,now())`,
+				platform.ID(), p.ID, job, in.Trigger, err.Error())
+			return err
+		}
+		held = append(held, missing...)
+		if p, env, err = m.Get(ctx, in.ID); err != nil {
+			return errors.New("The backup policy was deleted while this run waited")
+		}
+	}
+	if !p.Enabled && in.Trigger != "manual" {
+		return errors.New("The backup policy is disabled. Enable it to run it from Procedures and its schedule")
+	}
+	if in.Version != 0 && p.Version != in.Version {
+		fmt.Fprintf(out, "The policy changed since this run was queued (version %d, now %d); this run uses the current version.\n", in.Version, p.Version)
+	}
+	spec, skipped, err := m.spec(ctx, p, env)
+	if err != nil {
 		return err
 	}
+	outcome := runOutcome{}
+	attempts := 1
+	if p.Recovery != nil {
+		attempts += p.Recovery.Attempts
+	}
+	if perr := m.ping(ctx, p.ID, "start", rid, fmt.Sprintf("Backing up %s on %s (%s).", p.Name, p.Server, in.Trigger)); perr != nil {
+		fmt.Fprintln(out, perr)
+	}
+	for attempt := 1; ; attempt++ {
+		if outcome, err = m.runOnce(ctx, p, spec, skipped, in.Trigger, job, out); err != nil {
+			return err
+		}
+		if !outcome.interrupted || p.Recovery == nil {
+			break
+		}
+		if attempt == attempts {
+			outcome.message = fmt.Sprintf("Interrupted %d times; no more attempts. %s", attempt, outcome.message)
+			fmt.Fprintln(out, outcome.message)
+			break
+		}
+		wait := time.Duration(p.Recovery.WaitMinutes) * time.Minute
+		fmt.Fprintf(out, "%s. Waiting up to %s for %s to reconnect, then trying again (attempt %d of %d).\n", outcome.message, wait, p.Server, attempt+1, attempts)
+		// Not a failure yet, and not a success: only logged.
+		if perr := m.ping(ctx, p.ID, "log", rid, fmt.Sprintf("%s. Trying again when %s reconnects (attempt %d of %d).", outcome.message, p.Server, attempt+1, attempts)); perr != nil {
+			fmt.Fprintln(out, perr)
+		}
+		if !m.awaitOnline(ctx, p.EnvironmentID, wait) {
+			if ctx.Err() != nil {
+				return errors.New("Canceled while waiting for " + p.Server + " to reconnect")
+			}
+			outcome.message = fmt.Sprintf("%s did not reconnect within %s after the backup was interrupted; no more attempts", p.Server, wait)
+			fmt.Fprintln(out, outcome.message)
+			break
+		}
+		fmt.Fprintf(out, "%s reconnected.\n", p.Server)
+		// The next attempt uses the policy as it is now.
+		if p, env, err = m.Get(ctx, in.ID); err != nil {
+			return errors.New("The backup policy was deleted while this run waited")
+		}
+		if spec, skipped, err = m.spec(ctx, p, env); err != nil {
+			return err
+		}
+	}
+	status, message := outcome.status, outcome.message
+	if outcome.interrupted && p.Recovery != nil {
+		// The policy's history shows why no more attempts were made.
+		if _, err := m.DB.Exec(context.WithoutCancel(ctx), `UPDATE backup_runs SET error=$2 WHERE id=$1`, outcome.id, message); err != nil {
+			return err
+		}
+	}
+	reported = true
+	m.pingOutcome(ctx, p, rid, status, message, started, out)
+	m.notifyRun(ctx, p, outcome.id, status, message)
+	switch status {
+	case "succeeded":
+		fmt.Fprintln(out, "Backup complete.")
+		return nil
+	case "partial":
+		return errors.New("The backup was only partly saved: " + message)
+	}
+	if message == "" {
+		message = "The backup failed"
+	}
+	return errors.New(message)
+}
+
+// runOutcome is one attempt of a backup run: its status and message, and
+// whether the connection to the server's agent was lost during it.
+type runOutcome struct {
+	id, status, message string
+	interrupted         bool
+}
+
+// runOnce runs a policy's backup once and records the run.
+func (m *Module) runOnce(ctx context.Context, p Policy, spec agentprotocol.Backup, skipped []string, trigger string, job any, out io.Writer) (outcome runOutcome, err error) {
+	runID := platform.ID()
+	if _, err = m.DB.Exec(ctx, `INSERT INTO backup_runs(id,policy_id,job_id,trigger,status) VALUES($1,$2,$3,$4,'running')`, runID, p.ID, job, trigger); err != nil {
+		return outcome, err
+	}
 	names := []string{}
-	for _, d := range p.Destinations {
+	for _, d := range spec.Destinations {
 		names = append(names, d.Name)
 	}
 	fmt.Fprintf(out, "Policy %s: %d sources on %s to %s.\n", p.Name, len(p.Sources), p.Server, strings.Join(names, ", "))
+	if len(skipped) > 0 {
+		fmt.Fprintf(out, "Disabled repositories left out: %s.\n", strings.Join(skipped, ", "))
+	}
 	catcher := &resultCatcher{w: out}
-	agentErr := m.Agent(ctx, p.EnvironmentID, "run", spec, catcher)
+	agentErr := m.agent(ctx, p.EnvironmentID, "run", spec, catcher)
 	catcher.Flush()
 	result := catcher.result
 	status, message := "failed", ""
@@ -219,6 +409,12 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		message = agentErr.Error()
 	} else {
 		message = "The server's agent did not report a result; upgrade it"
+	}
+	// The connection was lost when the operation ended without a result
+	// while the execution itself still runs.
+	interrupted := result == nil && ctx.Err() == nil && errors.Is(agentErr, context.Canceled)
+	if interrupted {
+		status, message = "interrupted", "The connection to "+p.Server+" was lost during the backup"
 	}
 	// Compare the volumes found with the last run that found them.
 	added, removed := []string{}, []string{}
@@ -252,6 +448,26 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 				line += " (" + d.Error + ")"
 			}
 			fmt.Fprintln(out, line)
+			if r := d.Retention; r != nil {
+				switch r.Status {
+				case "applied":
+					fmt.Fprintf(out, "%s: retention kept %d snapshots and forgot %d%s.\n", d.Name, r.Kept, len(r.Forgotten), map[bool]string{true: ", pruned", false: ""}[r.Pruned])
+				case "skipped":
+					fmt.Fprintf(out, "%s: retention skipped: %s.\n", d.Name, r.Reason)
+				default:
+					fmt.Fprintf(out, "%s: retention failed: %s\n", d.Name, r.Error)
+					if status == "succeeded" {
+						status = "partial"
+					}
+					message = strings.TrimPrefix(message+"; ", "; ") + d.Name + " retention: " + r.Error
+				}
+				// Forgotten snapshots leave the catalog.
+				if len(r.Forgotten) > 0 {
+					if _, err := m.DB.Exec(context.WithoutCancel(ctx), `DELETE FROM backup_snapshots WHERE repository_id::text=$1 AND snapshot=ANY($2)`, d.ID, r.Forgotten); err != nil {
+						return outcome, err
+					}
+				}
+			}
 		}
 	}
 	resultJSON, _ := json.Marshal(result)
@@ -263,19 +479,27 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	// Record the outcome even when the execution was canceled.
 	if _, err = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE backup_runs SET status=$2,error=$3,finished_at=now(),result=$4,volumes=$5,added=$6,removed=$7 WHERE id=$1`,
 		runID, status, message, resultJSON, volumes, addedJSON, removedJSON); err != nil {
-		return err
+		return outcome, err
 	}
-	switch status {
-	case "succeeded":
-		fmt.Fprintln(out, "Backup complete.")
-		return nil
-	case "partial":
-		return errors.New("The backup was only partly saved: " + message)
+	// The catalog follows what the run and its retention changed.
+	if result != nil {
+		ours := []string{}
+		for _, d := range result.Destinations {
+			for _, s := range d.Snapshots {
+				if s.ID != "" {
+					ours = append(ours, s.ID)
+				}
+			}
+		}
+		var jobID *string
+		if id := jobs.Current(ctx); id != "" {
+			jobID = &id
+		}
+		if err := m.syncCatalog(ctx, p.EnvironmentID, spec.Destinations, ours, &runID, jobID, "", out); err != nil {
+			fmt.Fprintln(out, err)
+		}
 	}
-	if message == "" {
-		message = "The backup failed"
-	}
-	return errors.New(message)
+	return runOutcome{id: runID, status: status, message: message, interrupted: interrupted}, nil
 }
 
 func size(n int64) string {
@@ -318,4 +542,25 @@ func (m *Module) Recent(ctx context.Context, environmentID string, maxAge time.D
 	}
 	err = find()
 	return policy, name, run, at, true, err
+}
+
+// awaitOnline waits up to wait for a server's agent to be connected.
+func (m *Module) awaitOnline(ctx context.Context, id string, wait time.Duration) bool {
+	if m.Online == nil {
+		return false
+	}
+	deadline := time.Now().Add(wait)
+	for {
+		if m.Online(ctx, id) {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(pollInterval):
+		}
+	}
 }

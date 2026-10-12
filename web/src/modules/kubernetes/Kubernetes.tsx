@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
 import { Badge, Empty, ErrorBox, SectionTitle } from "../../components/ui";
+import { Protection } from "./Protection";
 import { bytes } from "../containers/Images";
 
 type Overview = {
@@ -176,6 +177,11 @@ export default function Kubernetes({
                   ))}
                 </div>
               </section>
+              <Protection
+                cluster={current.id}
+                namespaces={overview.namespaces}
+                direct={!current.endpoint.startsWith("agent://")}
+              />
             </>
           )}
         </>

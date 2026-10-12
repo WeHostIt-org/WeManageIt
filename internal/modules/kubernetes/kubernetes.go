@@ -21,6 +21,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 )
 
@@ -29,6 +30,26 @@ type Module struct {
 	Environments *environments.Module
 	// Agent performs a read-only request through an agent in the cluster.
 	Agent func(ctx context.Context, id, path string) (*http.Response, error)
+	// Jobs runs volume protection; Now and Poll are replaced in tests.
+	Jobs *jobs.Module
+	Now  func() time.Time
+	Poll time.Duration
+}
+
+// New prepares the volume protection tables.
+func New(ctx context.Context, db *pgxpool.Pool, e *environments.Module, queue *jobs.Module) (*Module, error) {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.kubernetes.schema'))`); err != nil {
+		return nil, err
+	}
+	if _, err = tx.Exec(ctx, protectionSchema); err != nil {
+		return nil, err
+	}
+	return &Module{DB: db, Environments: e, Jobs: queue}, tx.Commit(ctx)
 }
 
 type Node struct {
@@ -58,6 +79,18 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes", m.overview)
 	mux.HandleFunc("POST /api/kubeconfig/contexts", m.contexts)
 	mux.HandleFunc("POST /api/kubeconfig/import", m.importContext)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/protection", m.protection)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/protection", m.savePlan)
+	mux.HandleFunc("PUT /api/kubernetes-protection/{plan}", m.savePlan)
+	mux.HandleFunc("DELETE /api/kubernetes-protection/{plan}", m.deletePlan)
+	mux.HandleFunc("POST /api/kubernetes-protection/{plan}/snapshot", m.snapshotNow)
+	mux.HandleFunc("POST /api/kubernetes-protection/{plan}/drill", m.drill)
+	mux.HandleFunc("POST /api/kubernetes-protection/{plan}/restore", m.restore)
+	if m.Jobs != nil {
+		for _, kind := range []string{"kubernetes.snapshot", "kubernetes.drill", "kubernetes.restore"} {
+			m.Jobs.Handle(kind, m.runProtection)
+		}
+	}
 }
 
 // TLSConfig verifies the API server with the stored CA, or system roots.

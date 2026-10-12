@@ -35,6 +35,23 @@ type CLI struct {
 	ReadSecret   func(prompt string) (string, error)
 	HTTP         *http.Client
 	PollInterval time.Duration
+	// tokened is set once HTTP carries WMI_PANGOLIN_TOKEN.
+	tokened bool
+}
+
+// pangolinToken presents a Pangolin resource access token on every request,
+// so the CLI reaches a WeManageIt that Pangolin protects. It uses Pangolin's
+// token headers, leaving Authorization for WeManageIt's API key.
+type pangolinToken struct {
+	base      http.RoundTripper
+	id, token string
+}
+
+func (p pangolinToken) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("P-Access-Token-Id", p.id)
+	r.Header.Set("P-Access-Token", p.token)
+	return p.base.RoundTrip(r)
 }
 
 // New returns a CLI bound to the current process.
@@ -98,6 +115,11 @@ Resources:
   backups list
   backups create [--detach]   Take a snapshot of Core's database on Core
   backups download <snapshot|latest> [--out FILE]
+  backup-policies list | run <policy> [--detach]   Back servers up with their policies
+  repositories list | snapshots <repository> [--limit N]
+  repositories verify <repository> --server S [--mode metadata|sampled|full]
+  repositories restore <repository> --server S --target DIR [--snapshot ID] [--path DIR]
+  repositories keys <repository> --server S
   report <summary|vulnerabilities|sboms|backups|remediation> [--format md|csv|json] [--out FILE]
   report send <kind>          Send a vulnerability report to the Alerters
 
@@ -144,7 +166,8 @@ Administration (runs on Core with database access):
 List commands accept --json. Commands that queue an execution wait for it and
 stream its output unless --detach is given; the exit status is 0 only when it
 succeeds. Environment: WMI_URL, WMI_API_KEY, WMI_CA_FILE, WMI_CONFIG,
-WMI_PORTAINER_TOKEN; admin commands use DATABASE_URL or DATABASE_PASSWORD_FILE
+WMI_PORTAINER_TOKEN, WMI_PANGOLIN_TOKEN (a Pangolin access token, id.token,
+when Pangolin protects WeManageIt); admin commands use DATABASE_URL or DATABASE_PASSWORD_FILE
 and DATABASE_HOST, and DATA_DIR for the snapshot directory.
 `
 
@@ -196,6 +219,10 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.reports(ctx, args[1:])
 	case "backups", "backup":
 		err = c.backups(ctx, args[1:])
+	case "backup-policies", "backup-policy":
+		err = c.policies(ctx, args[1:])
+	case "repositories", "repository", "repos":
+		err = c.repositories(ctx, args[1:])
 	case "admin":
 		err = c.admin(ctx, args[1:])
 	case "import":
@@ -324,9 +351,29 @@ func (c *CLI) target() (config, error) {
 }
 
 func (c *CLI) client() (*http.Client, error) {
-	if c.HTTP != nil {
-		return c.HTTP, nil
+	if c.HTTP == nil {
+		built, err := c.newClient()
+		if err != nil {
+			return nil, err
+		}
+		c.HTTP = built
 	}
+	if token := c.Getenv("WMI_PANGOLIN_TOKEN"); token != "" && !c.tokened {
+		id, secret, found := strings.Cut(token, ".")
+		if !found || id == "" || secret == "" || strings.ContainsAny(token, " \r\n") {
+			return nil, errors.New("WMI_PANGOLIN_TOKEN must be a Pangolin resource access token, id.token")
+		}
+		base := c.HTTP.Transport
+		if base == nil {
+			base = http.DefaultTransport
+		}
+		c.HTTP = &http.Client{Transport: pangolinToken{base, id, secret}, Timeout: c.HTTP.Timeout, Jar: c.HTTP.Jar, CheckRedirect: c.HTTP.CheckRedirect}
+		c.tokened = true
+	}
+	return c.HTTP, nil
+}
+
+func (c *CLI) newClient() (*http.Client, error) {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	if file := c.Getenv("WMI_CA_FILE"); file != "" {
 		pem, err := os.ReadFile(file)
@@ -342,8 +389,7 @@ func (c *CLI) client() (*http.Client, error) {
 		}
 		transport.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 	}
-	c.HTTP = &http.Client{Transport: transport, Timeout: 2 * time.Minute}
-	return c.HTTP, nil
+	return &http.Client{Transport: transport, Timeout: 2 * time.Minute}, nil
 }
 
 // APIError is a non-success HTTP response.

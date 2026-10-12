@@ -218,7 +218,7 @@ func (m *Module) buildReport(ctx context.Context, kind string, sc scope) (Report
 		if kind == "summary" {
 			r.Title = "Weekly summary"
 		}
-		r.Columns = []string{"Priority", "Score", "Advisory", "Package", "Installed", "Fixed", "Severity", "Exploited", "EPSS", "SBOM", "Servers", "Workflow", "Owner", "Due", "First seen"}
+		r.Columns = []string{"Priority", "Score", "Advisory", "Package", "Installed", "Fixed", "Severity", "Exploited", "EPSS", "SBOM", "Servers", "Ingress", "Workflow", "Owner", "Due", "First seen"}
 		limit := 100000
 		if kind == "summary" {
 			limit = 25
@@ -230,7 +230,7 @@ func (m *Module) buildReport(ctx context.Context, kind string, sc scope) (Report
 		}
 		args = []any{}
 		rows, err := m.DB.Query(ctx, `SELECT f.bucket,f.priority,f.advisory,f.package,f.installed,f.fixed,f.severity,f.kev,COALESCE(f.epss,-1),a.name,
- COALESCE((SELECT string_agg(DISTINCT e.name,', ') FROM vuln_links l JOIN environments e ON e.id=l.environment_id WHERE l.artifact_id=a.id),''),
+ COALESCE((SELECT string_agg(DISTINCT e.name,', ') FROM vuln_links l JOIN environments e ON e.id=l.environment_id WHERE l.artifact_id=a.id),''),f.ingress,
  f.workflow,COALESCE(o.username,''),f.due_at,f.first_seen
  FROM vuln_findings f JOIN vuln_artifacts a ON a.id=f.artifact_id LEFT JOIN users o ON o.id=f.owner_id
  WHERE `+filter+` AND `+sc.artifactClause("a.id", arg)+` ORDER BY f.priority DESC,f.advisory LIMIT `+fmt.Sprint(limit), args...)
@@ -238,13 +238,13 @@ func (m *Module) buildReport(ctx context.Context, kind string, sc scope) (Report
 			return r, err
 		}
 		for rows.Next() {
-			var bucket, advisory, pkg, installed, fixed, severity, name, servers, workflow, owner string
+			var bucket, advisory, pkg, installed, fixed, severity, name, servers, ingress, workflow, owner string
 			var priority int
 			var kev bool
 			var epss float32
 			var due *time.Time
 			var first time.Time
-			if err = rows.Scan(&bucket, &priority, &advisory, &pkg, &installed, &fixed, &severity, &kev, &epss, &name, &servers, &workflow, &owner, &due, &first); err != nil {
+			if err = rows.Scan(&bucket, &priority, &advisory, &pkg, &installed, &fixed, &severity, &kev, &epss, &name, &servers, &ingress, &workflow, &owner, &due, &first); err != nil {
 				rows.Close()
 				return r, err
 			}
@@ -252,7 +252,7 @@ func (m *Module) buildReport(ctx context.Context, kind string, sc scope) (Report
 			if epss >= 0 {
 				e = fmt.Sprintf("%.3f", epss)
 			}
-			r.Rows = append(r.Rows, []string{bucket, fmt.Sprint(priority), advisory, pkg, installed, fixed, severity, fmt.Sprint(kev), e, redact(name), servers, workflow, owner, when(due), when(&first)})
+			r.Rows = append(r.Rows, []string{bucket, fmt.Sprint(priority), advisory, pkg, installed, fixed, severity, fmt.Sprint(kev), e, redact(name), servers, ingress, workflow, owner, when(due), when(&first)})
 		}
 		rows.Close()
 	case "sboms":

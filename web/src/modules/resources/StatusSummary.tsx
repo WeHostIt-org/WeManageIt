@@ -4,6 +4,7 @@ import {
   BellRing,
   CalendarClock,
   CheckCircle2,
+  DatabaseBackup,
   History,
   KeyRound,
   Repeat,
@@ -65,6 +66,19 @@ function cards(s: Summary): Card[] {
     page: "Image updates",
     icon: BellRing,
   });
+  if (s.backups?.policies)
+    out.push({
+      label: "Backups",
+      value: String(s.backups.attention),
+      detail: s.backups.failing
+        ? `${s.backups.failing} failing`
+        : s.backups.attention
+          ? "need attention"
+          : "All recent backups succeeded",
+      tone: s.backups.failing ? "bad" : s.backups.attention ? "warn" : "good",
+      page: "Backups",
+      icon: DatabaseBackup,
+    });
   if (s.executions)
     out.push({
       label: "Executions · 24h",

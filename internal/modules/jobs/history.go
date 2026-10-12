@@ -190,7 +190,7 @@ func (m *Module) resolve(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, j)
 }
 
-// RunRetention deletes finished executions past the retention period,
+// RunRetention deletes finished executions past their retention periods,
 // hourly, until ctx ends.
 func (m *Module) RunRetention(ctx context.Context) {
 	t := time.NewTicker(time.Hour)
@@ -209,12 +209,14 @@ func (m *Module) RunRetention(ctx context.Context) {
 	}
 }
 
-// Prune deletes finished executions older than the retention period. Rows
-// that refer to them are detached (nullable references) or deleted with
-// them.
+// Prune deletes finished executions older than their retention period:
+// informational ones (succeeded without interruption) and those with
+// warnings or errors (failed, cancelled or interrupted) each have their
+// own. Rows that refer to them are detached (nullable references) or
+// deleted with them.
 func (m *Module) Prune(ctx context.Context) (int64, error) {
 	s, err := m.Configuration(ctx)
-	if err != nil || s.RetentionDays <= 0 {
+	if err != nil || (s.RetentionDays <= 0 && s.problemDays() <= 0) {
 		return 0, err
 	}
 	tx, err := m.DB.Begin(ctx)
@@ -222,8 +224,10 @@ func (m *Module) Prune(ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `CREATE TEMP TABLE expired ON COMMIT DROP AS SELECT id FROM jobs WHERE state NOT IN ('pending','running') AND finished_at<now()-make_interval(days=>$1)
- AND NOT EXISTS(SELECT 1 FROM jobs c WHERE c.parent_id=jobs.id AND c.state IN ('pending','running')) LIMIT 5000`, s.RetentionDays); err != nil {
+	if _, err = tx.Exec(ctx, `CREATE TEMP TABLE expired ON COMMIT DROP AS SELECT id FROM jobs WHERE state NOT IN ('pending','running')
+ AND ((state='succeeded' AND NOT interrupted AND $1>0 AND finished_at<now()-make_interval(days=>$1))
+  OR ((state<>'succeeded' OR interrupted) AND $2>0 AND finished_at<now()-make_interval(days=>$2)))
+ AND NOT EXISTS(SELECT 1 FROM jobs c WHERE c.parent_id=jobs.id AND c.state IN ('pending','running')) LIMIT 5000`, s.RetentionDays, s.problemDays()); err != nil {
 		return 0, err
 	}
 	// Every foreign key to jobs: cascading ones follow on their own.

@@ -111,10 +111,18 @@ func main() {
 	go func() { defer close(alertsDone); app.Alerts.Run(workerCtx, time.Minute) }()
 	backupsDone := make(chan struct{})
 	go func() { defer close(backupsDone); app.Backups.Run(workerCtx) }()
+	catalogDone := make(chan struct{})
+	go func() { defer close(catalogDone); app.Policies.Run(workerCtx) }()
 	updatesDone := make(chan struct{})
 	go func() { defer close(updatesDone); app.Updates.Run(workerCtx, time.Minute) }()
+	versionsDone := make(chan struct{})
+	go func() { defer close(versionsDone); app.Versions.Run(workerCtx) }()
+	hostsDone := make(chan struct{})
+	go func() { defer close(hostsDone); app.Hosts.Run(workerCtx, time.Minute) }()
 	vulnsDone := make(chan struct{})
 	go func() { defer close(vulnsDone); app.Vulns.Run(workerCtx) }()
+	pangolinDone := make(chan struct{})
+	go func() { defer close(pangolinDone); app.Pangolin.Run(workerCtx) }()
 	app.Workspaces.Start(workerCtx)
 	workerDone := make(chan struct{})
 	go func() {
@@ -143,7 +151,11 @@ func main() {
 	<-terminalsDone
 	<-updatesDone
 	<-vulnsDone
+	<-pangolinDone
+	<-hostsDone
+	<-versionsDone
 	<-backupsDone
+	<-catalogDone
 	<-alertsDone
 	<-automationDone
 	<-workerDone

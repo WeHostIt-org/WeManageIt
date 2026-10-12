@@ -15,6 +15,7 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import { Deliveries } from "./Deliveries";
 
 type Delivery = {
   alerter: string;
@@ -34,6 +35,7 @@ type Alert = {
   resourceName: string;
   title: string;
   message: string;
+  details?: Record<string, string>;
   startedAt: string;
   resolvedAt: string | null;
   deliveries: Delivery[];
@@ -82,6 +84,9 @@ export const alertTypes: [string, string][] = [
   ["stack_state", "Stack unhealthy or down"],
   ["image_update", "Image update found"],
   ["vulnerability_report", "Vulnerability report"],
+  ["backup_run", "Backup run"],
+  ["backup_maintenance", "Repository maintenance"],
+  ["pangolin_health", "Pangolin sites and targets"],
 ];
 const kinds: [string, string][] = [
   ["slack", "Slack or Mattermost"],
@@ -130,7 +135,9 @@ export default function Alerts({
 }) {
   const admin = user.role === "admin",
     operator = user.role !== "viewer";
-  const [tab, setTab] = useState<"alerts" | "alerters">("alerts"),
+  const [tab, setTab] = useState<"alerts" | "alerters" | "deliveries">(
+      "alerts",
+    ),
     [state, setState] = useState<"open" | "all">("open"),
     [alerts, setAlerts] = useState<Alert[]>([]),
     [alerters, setAlerters] = useState<Alerter[]>([]),
@@ -235,9 +242,19 @@ export default function Alerts({
           >
             Alerters ({alerters.length})
           </button>
+          <button
+            role="tab"
+            aria-selected={tab === "deliveries"}
+            className={tab === "deliveries" ? "active" : ""}
+            onClick={() => setTab("deliveries")}
+          >
+            Deliveries
+          </button>
         </div>
       )}
-      {tab === "alerts" ? (
+      {tab === "deliveries" ? (
+        <Deliveries />
+      ) : tab === "alerts" ? (
         <>
           <div className="toolbar">
             <select
@@ -278,6 +295,14 @@ export default function Alerts({
                       <td>
                         <strong>{a.title}</strong>
                         {a.message && <small>{a.message}</small>}
+                        {a.details && Object.keys(a.details).length > 0 && (
+                          <small aria-label={"Details of " + a.title}>
+                            {Object.entries(a.details)
+                              .sort(([x], [y]) => x.localeCompare(y))
+                              .map(([k, v]) => `${k}: ${v}`)
+                              .join(" · ")}
+                          </small>
+                        )}
                       </td>
                       <td>
                         <Badge tone={a.resolvedAt ? "good" : tones[a.level]}>

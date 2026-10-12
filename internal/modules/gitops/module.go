@@ -13,6 +13,7 @@ import (
 	"wemanageit/internal/modules/environments"
 	gitmodule "wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/pangolin"
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/platform"
 )
@@ -32,9 +33,11 @@ type Module struct {
 	Git          *gitmodule.Module
 	Stacks       *stacks.Module
 	Containers   *containers.Module
-	open         func(context.Context, gitmodule.Source, string) (Tree, error)
-	deployStack  func(context.Context, string, string, environments.Environment, *environments.TLSCredentials, io.Writer) error
-	converge     func(context.Context, environments.Environment, *environments.TLSCredentials, containers.CreateInput, io.Writer) error
+	// Pangolin applies Pangolin blueprints.
+	Pangolin    *pangolin.Module
+	open        func(context.Context, gitmodule.Source, string) (Tree, error)
+	deployStack func(context.Context, string, string, environments.Environment, *environments.TLSCredentials, io.Writer) error
+	converge    func(context.Context, environments.Environment, *environments.TLSCredentials, containers.CreateInput, io.Writer) error
 }
 
 // Sync is a resource sync: the repository path holding TOML definitions, plus review state.

@@ -323,7 +323,7 @@ func TestDelivery(t *testing.T) {
 	var attempts int
 	var next time.Time
 	m.DB.QueryRow(ctx, `SELECT state,attempts,last_error,next_attempt FROM alert_deliveries WHERE alerter_id=$1`, flaky).Scan(&state, &attempts, &lastError, &next)
-	if state != "pending" || attempts != 1 || !strings.Contains(lastError, "HTTP 503") || time.Until(next) < 20*time.Second {
+	if state != "failed" || attempts != 1 || !strings.Contains(lastError, "HTTP 503") || time.Until(next) < 20*time.Second || time.Until(next) > 31*time.Second {
 		t.Fatalf("retry %s %d %q %v", state, attempts, lastError, next)
 	}
 	m.DB.Exec(ctx, `UPDATE alert_deliveries SET next_attempt=now() WHERE alerter_id=$1`, flaky)
@@ -336,13 +336,30 @@ func TestDelivery(t *testing.T) {
 	fail = 10
 	mu.Unlock()
 	m.ImageUpdate(ctx, env, "prod", "nginx:1", "sha256:def", []string{"web"})
-	for i := 0; i < 6; i++ {
+	waits := []time.Duration{}
+	for i := 0; i < MaxAttempts+2; i++ {
 		m.Deliver(ctx)
-		m.DB.Exec(ctx, `UPDATE alert_deliveries SET next_attempt=now() WHERE alerter_id=$1 AND state='pending'`, flaky)
+		if m.DB.QueryRow(ctx, `SELECT next_attempt FROM alert_deliveries WHERE alerter_id=$1 AND state='failed' ORDER BY id DESC LIMIT 1`, flaky).Scan(&next) == nil {
+			waits = append(waits, time.Until(next).Round(time.Second))
+		}
+		m.DB.Exec(ctx, `UPDATE alert_deliveries SET next_attempt=now() WHERE alerter_id=$1 AND state IN ('pending','failed')`, flaky)
 	}
 	m.DB.QueryRow(ctx, `SELECT state,attempts FROM alert_deliveries WHERE alerter_id=$1 ORDER BY id DESC LIMIT 1`, flaky).Scan(&state, &attempts)
-	if state != "failed" || attempts != 5 {
+	if state != "exhausted" || attempts != MaxAttempts {
 		t.Fatalf("give up %s %d", state, attempts)
+	}
+	// The waits double from 30 seconds and stop growing at an hour.
+	want := []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 16 * time.Minute, 32 * time.Minute}
+	if len(waits) != len(want) {
+		t.Fatalf("waits %v", waits)
+	}
+	for i, w := range want {
+		if d := waits[i] - w; d > 2*time.Second || d < -2*time.Second {
+			t.Fatalf("wait %d: %v, want %v", i+1, waits[i], w)
+		}
+	}
+	if backoff(9) != time.Hour || backoff(30) != time.Hour {
+		t.Fatal("backoff is not bounded")
 	}
 	// Image updates are recorded as already-resolved events.
 	var events int

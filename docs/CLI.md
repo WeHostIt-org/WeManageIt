@@ -26,6 +26,7 @@ The server and key are saved to `wemanageit/cli.json` in the user configuration 
 |---|---|
 | `WMI_URL`, `WMI_API_KEY` | Server and key, for CI without a saved configuration |
 | `WMI_CA_FILE` | PEM bundle to trust for a private certificate authority |
+| `WMI_PANGOLIN_TOKEN` | A Pangolin resource access token (`id.token`) when [Pangolin protects WeManageIt](PANGOLIN.md#running-wemanageit-behind-pangolin); sent as `P-Access-Token-Id` and `P-Access-Token` on every request, including terminals |
 | `WMI_CONFIG` | Path of the configuration file |
 
 Keys keep their limits: a key's role cannot exceed its owner's current role, and account-security, user and authentication-provider routes need a browser session. `wmi login` warns when it is given a plain-HTTP address other than localhost.
@@ -55,6 +56,23 @@ wmi vars rm REGION
 wmi backups create                          # snapshot Core's database on Core
 wmi backups list
 wmi backups download latest --out wmi.sql.gz
+```
+
+Backup policies and repositories (see [Backup administration](BACKUP-ADMINISTRATION.md#day-to-day-operations)):
+
+```sh
+wmi backup-policies list
+wmi backup-policies run nightly                     # waits and prints the output
+wmi repositories list
+wmi repositories snapshots offsite --limit 50
+wmi repositories verify offsite --server storage-01 --mode full
+wmi repositories restore offsite --server storage-01 --target /restore --path /srv/app
+wmi repositories keys offsite --server storage-01
+```
+
+Reports:
+
+```sh
 wmi report summary --format md             # also vulnerabilities, sboms, backups, remediation
 wmi report vulnerabilities --format csv --out findings.csv
 wmi report send summary                     # to the Alerters (administrators)

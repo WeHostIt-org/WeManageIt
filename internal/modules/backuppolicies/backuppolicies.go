@@ -22,25 +22,91 @@ import (
 )
 
 type Module struct {
-	DB    *pgxpool.Pool
-	Vault *platform.Vault
-	Jobs  *jobs.Module
+	// Online reports whether a server's agent is connected.
+	Online func(ctx context.Context, id string) bool
+	// Inventory lists a server's containers and volumes as Docker reports
+	// them.
+	Inventory func(ctx context.Context, id string) (containers, volumes []map[string]any, err error)
+	DB        *pgxpool.Pool
+	Vault     *platform.Vault
+	Jobs      *jobs.Module
 	// Agent runs a backup task on a server (agents.Module.Backup).
 	Agent func(ctx context.Context, id, action string, spec agentprotocol.Backup, out io.Writer) error
-	Now   func() time.Time
+	// PingClient sends health check pings; tests replace it.
+	PingClient *http.Client
+	// Notify sends backup and repository maintenance events to the shared
+	// notification channels.
+	Notify func(ctx context.Context, n Notice)
+	// RecentSignIn checks the caller signed in within minutes, for revealing
+	// repository passwords.
+	RecentSignIn func(w http.ResponseWriter, r *http.Request) bool
+	Now          func() time.Time
 }
 
 // Repository is a restic repository policies save to. Its password and
 // backend variables are write-only.
 type Repository struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	URL         string    `json:"url"`
-	HasPassword bool      `json:"hasPassword"`
-	EnvKeys     []string  `json:"envKeys"`
-	Policies    int       `json:"policies"`
-	Version     int       `json:"version"`
-	CreatedAt   time.Time `json:"createdAt"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Kind is restic (URL as restic takes it), local, or s3; Config holds
+	// the kind's fields, and URL the repository Core derives from them.
+	Kind   string         `json:"kind"`
+	Config map[string]any `json:"config"`
+	// Enabled repositories are saved to; policies leave disabled ones out.
+	Enabled bool `json:"enabled"`
+	// Immutability is append-only or object-lock when the storage refuses
+	// deletions (see Immutabilities); WeManageIt then never forgets or
+	// prunes there. An append-only REST server is append-only whatever
+	// was chosen.
+	Immutability string `json:"immutability"`
+	// Check is the last connection test.
+	Check       *RepositoryCheck `json:"check"`
+	URL         string           `json:"url"`
+	HasPassword bool             `json:"hasPassword"`
+	// PasswordSecret names a shared secret (Shared configuration) that holds
+	// the password; SharedEnv sets variables from shared values.
+	PasswordSecret string            `json:"passwordSecret"`
+	SharedEnv      map[string]string `json:"sharedEnv"`
+	// Snapshots are in the catalog; ImportedAt and ImportedBy say when the
+	// repository's history was imported.
+	Snapshots  int        `json:"snapshots"`
+	ImportedAt *time.Time `json:"importedAt"`
+	ImportedBy string     `json:"importedBy"`
+	// SyncedAt is when the catalog last matched the repository; SyncError
+	// is why the last synchronization failed.
+	SyncedAt  *time.Time `json:"syncedAt"`
+	SyncError string     `json:"syncError"`
+	// Verify is the last integrity check; VerifySchedule checks it on a
+	// schedule of its own.
+	Verify         *Verification   `json:"verify"`
+	VerifySchedule *VerifySchedule `json:"verifySchedule"`
+	// Size is the last measurement; Active is maintenance running or
+	// waiting on the repository.
+	Size      *Measurement `json:"size"`
+	Active    *ActiveJob   `json:"active"`
+	Queue     []ActiveJob  `json:"queue"`
+	EnvKeys   []string     `json:"envKeys"`
+	Policies  int          `json:"policies"`
+	Version   int          `json:"version"`
+	CreatedAt time.Time    `json:"createdAt"`
+}
+
+// RepositoryCheck is a repository's last connection test from a server:
+// ready, uninitialized (nothing there yet; the first backup creates it),
+// wrong-password or unreachable.
+type RepositoryCheck struct {
+	State   string    `json:"state"`
+	Message string    `json:"message"`
+	Server  string    `json:"server"`
+	At      time.Time `json:"at"`
+}
+
+// TestInput tests a repository from a server: a saved one by its ID, or
+// one being edited (Repository, with the saved secrets of ID when given).
+type TestInput struct {
+	EnvironmentID string           `json:"environmentId"`
+	ID            string           `json:"id"`
+	Repository    *RepositoryInput `json:"repository"`
 }
 
 // RepositoryInput creates or changes a repository. On a change, an empty
@@ -48,10 +114,19 @@ type Repository struct {
 // keeps its saved value; variables left out are removed.
 type RepositoryInput struct {
 	Name     string            `json:"name"`
+	Kind     string            `json:"kind"`
+	Config   map[string]any    `json:"config"`
 	URL      string            `json:"url"`
 	Password string            `json:"password"`
 	Env      map[string]string `json:"env"`
-	Version  int               `json:"version"`
+	// PasswordSecret takes the password from a shared secret instead;
+	// SharedEnv sets variables from shared values, by name.
+	PasswordSecret string            `json:"passwordSecret"`
+	SharedEnv      map[string]string `json:"sharedEnv"`
+	// Enabled is true when left out.
+	Enabled      *bool  `json:"enabled"`
+	Immutability string `json:"immutability"`
+	Version      int    `json:"version"`
 }
 
 // Source is something a policy backs up: path (paths), volume (volume),
@@ -102,23 +177,40 @@ type Run struct {
 
 // Policy is a backup policy. Variables are write-only: EnvKeys lists them.
 type Policy struct {
-	ID            string        `json:"id"`
-	Name          string        `json:"name"`
-	EnvironmentID string        `json:"environmentId"`
-	Server        string        `json:"server"`
-	Enabled       bool          `json:"enabled"`
-	Sources       []Source      `json:"sources"`
-	Excludes      []string      `json:"excludes"`
-	Hooks         []Hook        `json:"hooks"`
-	EnvKeys       []string      `json:"envKeys"`
-	Destinations  []Destination `json:"destinations"`
-	Schedule      string        `json:"schedule"`
-	Timezone      string        `json:"timezone"`
-	NextRun       *time.Time    `json:"nextRun"`
-	LastRun       *Run          `json:"lastRun"`
-	ProcedureID   string        `json:"procedureId"`
-	ScheduleID    string        `json:"scheduleId"`
-	Version       int           `json:"version"`
+	ID            string   `json:"id"`
+	Name          string   `json:"name"`
+	EnvironmentID string   `json:"environmentId"`
+	Server        string   `json:"server"`
+	Enabled       bool     `json:"enabled"`
+	Sources       []Source `json:"sources"`
+	Excludes      []string `json:"excludes"`
+	Hooks         []Hook   `json:"hooks"`
+	// Retention is what each run keeps of the policy's snapshots in each
+	// repository; nil keeps everything.
+	Retention *agentprotocol.BackupRetention `json:"retention"`
+	// Recovery, when set, tries a backup again after the connection to the
+	// server was lost during it; nil fails it.
+	Recovery     *Recovery     `json:"recovery"`
+	EnvKeys      []string      `json:"envKeys"`
+	Destinations []Destination `json:"destinations"`
+	Schedule     string        `json:"schedule"`
+	Timezone     string        `json:"timezone"`
+	NextRun      *time.Time    `json:"nextRun"`
+	LastRun      *Run          `json:"lastRun"`
+	ProcedureID  string        `json:"procedureId"`
+	ScheduleID   string        `json:"scheduleId"`
+	Version      int           `json:"version"`
+	// Healthcheck is the policy's Healthchecks.io-compatible ping URL.
+	Healthcheck *Healthcheck `json:"healthcheck"`
+}
+
+// Recovery tries a backup interrupted by a lost connection to its server
+// again, up to Attempts more times, each after the server reconnects
+// within WaitMinutes. Only backups are tried again: restores and other
+// executions interrupted this way, or by a Core restart, are not.
+type Recovery struct {
+	Attempts    int `json:"attempts"`
+	WaitMinutes int `json:"waitMinutes"`
 }
 
 // PolicyDetail is a policy with its recent runs, newest first.
@@ -131,17 +223,19 @@ type PolicyDetail struct {
 // rules as a repository's variables. An empty schedule runs the policy
 // only manually and from Procedures.
 type PolicyInput struct {
-	Name          string            `json:"name"`
-	EnvironmentID string            `json:"environmentId"`
-	Enabled       bool              `json:"enabled"`
-	Sources       []Source          `json:"sources"`
-	Excludes      []string          `json:"excludes"`
-	Hooks         []Hook            `json:"hooks"`
-	Env           map[string]string `json:"env"`
-	Destinations  []Destination     `json:"destinations"`
-	Schedule      string            `json:"schedule"`
-	Timezone      string            `json:"timezone"`
-	Version       int               `json:"version"`
+	Name          string                         `json:"name"`
+	EnvironmentID string                         `json:"environmentId"`
+	Enabled       bool                           `json:"enabled"`
+	Sources       []Source                       `json:"sources"`
+	Excludes      []string                       `json:"excludes"`
+	Hooks         []Hook                         `json:"hooks"`
+	Retention     *agentprotocol.BackupRetention `json:"retention"`
+	Recovery      *Recovery                      `json:"recovery"`
+	Env           map[string]string              `json:"env"`
+	Destinations  []Destination                  `json:"destinations"`
+	Schedule      string                         `json:"schedule"`
+	Timezone      string                         `json:"timezone"`
+	Version       int                            `json:"version"`
 }
 
 // PreviewInput asks a server which of these sources it can back up now.
@@ -155,6 +249,8 @@ type PreviewInput struct {
 type Execution struct {
 	ID      string `json:"id"`
 	Trigger string `json:"trigger"`
+	// Version is the policy's version when the run was queued.
+	Version int `json:"version,omitempty"`
 }
 
 var (
@@ -177,6 +273,20 @@ CREATE TABLE backup_runs(id uuid PRIMARY KEY,policy_id uuid NOT NULL REFERENCES 
  volumes jsonb,added jsonb NOT NULL DEFAULT '[]',removed jsonb NOT NULL DEFAULT '[]');
 CREATE INDEX backup_runs_policy ON backup_runs(policy_id,started_at DESC);`
 
+// schemaKinds (version 2) describes repositories by kind and fields.
+const schemaKinds = `ALTER TABLE backup_repositories ADD COLUMN kind text NOT NULL DEFAULT 'restic',ADD COLUMN config jsonb NOT NULL DEFAULT '{}';
+INSERT INTO module_migrations VALUES('backuppolicies',2);`
+
+// schemaChecks (version 3) disables repositories and keeps their last
+// connection test.
+const schemaChecks = `ALTER TABLE backup_repositories ADD COLUMN enabled boolean NOT NULL DEFAULT true,ADD COLUMN check_state text NOT NULL DEFAULT '',
+ ADD COLUMN check_message text NOT NULL DEFAULT '',ADD COLUMN check_server text NOT NULL DEFAULT '',ADD COLUMN checked_at timestamptz;
+INSERT INTO module_migrations VALUES('backuppolicies',3);`
+
+// schemaShared (version 4) takes passwords and variables from shared values.
+const schemaShared = `ALTER TABLE backup_repositories ADD COLUMN password_secret text NOT NULL DEFAULT '',ADD COLUMN shared_env jsonb NOT NULL DEFAULT '{}';
+INSERT INTO module_migrations VALUES('backuppolicies',4);`
+
 // New applies the module's schema. Procedures and schedules must exist first.
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module) (*Module, error) {
 	tx, err := db.Begin(ctx)
@@ -196,6 +306,19 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	for _, step := range []struct {
+		version int
+		sql     string
+	}{{2, schemaKinds}, {3, schemaChecks}, {4, schemaShared}, {5, schemaCatalog}, {6, schemaMeasure}, {7, schemaImmutable}, {8, schemaQueue}, {9, schemaSync}, {10, schemaDetached}, {11, schemaVerify}, {12, schemaDownloads}, {13, schemaRestorePlans}, {14, schemaRestoreSources}, {15, schemaRestoreTests}, {16, schemaRestoreEvidence}, {17, schemaGate}, {18, schemaLimits}, {19, schemaKeys}, {20, schemaHealthchecks}} {
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='backuppolicies' AND version=$1)`, step.version).Scan(&applied); err != nil {
+			return nil, err
+		}
+		if !applied {
+			if _, err = tx.Exec(ctx, step.sql); err != nil {
+				return nil, err
+			}
+		}
+	}
 	return &Module{DB: db, Vault: vault, Jobs: queue}, tx.Commit(ctx)
 }
 
@@ -208,10 +331,47 @@ func (m *Module) now() time.Time {
 
 func (m *Module) Register(mux *http.ServeMux) {
 	m.Jobs.Handle("backup.run", m.execute)
+	m.Jobs.Handle("backup.maintenance", m.maintain)
+	m.Jobs.Handle("backup.restore", m.restore)
+	m.Jobs.Handle("backup.restoretest", m.restoreTest)
 	mux.HandleFunc("GET /api/backup-repositories", m.listRepositories)
 	mux.HandleFunc("POST /api/backup-repositories", m.saveRepository)
 	mux.HandleFunc("PUT /api/backup-repositories/{id}", m.saveRepository)
 	mux.HandleFunc("DELETE /api/backup-repositories/{id}", m.removeRepository)
+	mux.HandleFunc("POST /api/backup-repositories/test", m.testRepository)
+	mux.HandleFunc("GET /api/backup-repositories/settings", m.getQueueSettings)
+	mux.HandleFunc("PUT /api/backup-repositories/settings", m.saveQueueSettings)
+	mux.HandleFunc("POST /api/backup-repositories/{id}/import", m.importRepository)
+	mux.HandleFunc("POST /api/backup-repositories/{id}/measure", m.startMaintenance("measure"))
+	mux.HandleFunc("POST /api/backup-repositories/{id}/verify", m.startMaintenance("verify"))
+	mux.HandleFunc("PUT /api/backup-repositories/{id}/verify-schedule", m.saveVerifySchedule)
+	mux.HandleFunc("POST /api/backup-repositories/{id}/sync", m.startMaintenance("sync"))
+	mux.HandleFunc("POST /api/backup-repositories/sync", m.syncAll)
+	mux.HandleFunc("POST /api/backup-repositories/{id}/restore", m.startRestore)
+	mux.HandleFunc("GET /api/backup-dashboard", m.dashboard)
+	mux.HandleFunc("GET /api/backup-coverage", m.coverage)
+	mux.HandleFunc("GET /api/backup-repositories/{id}/keys", m.listKeys)
+	mux.HandleFunc("POST /api/backup-repositories/{id}/keys/rotate", m.rotateKey)
+	mux.HandleFunc("POST /api/backup-repositories/{id}/keys/reveal", m.revealKey)
+	mux.HandleFunc("POST /api/backup-repositories/{id}/keys/{key}/remove", m.removeKey)
+	mux.HandleFunc("PUT /api/backup-policies/{id}/healthcheck", m.saveHealthcheck)
+	mux.HandleFunc("POST /api/backup-policies/{id}/healthcheck/test", m.testHealthcheck)
+	mux.HandleFunc("GET /api/backup-limits", m.listLimits)
+	mux.HandleFunc("PUT /api/backup-limits", m.saveLimit)
+	mux.HandleFunc("GET /api/backup-gate", m.getGate)
+	mux.HandleFunc("PUT /api/backup-gate", m.saveGate)
+	mux.HandleFunc("POST /api/backup-gate/check", m.checkGate)
+	mux.HandleFunc("GET /api/backup-snapshots", m.snapshotPage)
+	mux.HandleFunc("DELETE /api/backup-snapshots/{id}", m.removeSnapshot)
+	mux.HandleFunc("GET /api/backup-snapshots/{id}/browse", m.browseSnapshot)
+	mux.HandleFunc("POST /api/backup-snapshots/{id}/download", m.downloadTicket)
+	mux.HandleFunc("GET /api/backup-downloads/{token}", m.download)
+	mux.HandleFunc("POST /api/backup-snapshots/{id}/restore-test", m.startRestoreTest)
+	mux.HandleFunc("GET /api/backup-restore-tests", m.listRestoreTests)
+	mux.HandleFunc("GET /api/backup-restore-tests/{id}/evidence", m.testEvidence)
+	mux.HandleFunc("POST /api/backup-restores/plan", m.planRestore)
+	mux.HandleFunc("GET /api/backup-restores/{id}", m.getPlan)
+	mux.HandleFunc("POST /api/backup-restores/{id}/run", m.runPlan)
 	mux.HandleFunc("GET /api/backup-policies", m.listPolicies)
 	mux.HandleFunc("POST /api/backup-policies", m.savePolicy)
 	mux.HandleFunc("POST /api/backup-policies/preview", m.preview)

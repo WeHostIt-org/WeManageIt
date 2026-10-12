@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  HeartPulse,
   History,
   Pencil,
   Play,
@@ -16,6 +17,7 @@ import { JobDialog, type Job } from "../jobs/Executions";
 import type { Repository } from "./Repositories";
 import Variables, { envOf, rowsOf, type Row } from "./Variables";
 import { size } from "./format";
+import { HealthcheckDialog, type HealthcheckStatus } from "./Healthcheck";
 
 type Source = {
   name: string;
@@ -52,11 +54,37 @@ type Run = {
       status: string;
       error?: string;
       snapshots: { status: string; bytesAdded: number }[];
+      retention?: {
+        status: string;
+        reason?: string;
+        error?: string;
+        kept: number;
+        forgotten: string[];
+        pruned?: boolean;
+      };
     }[];
   };
 };
+export type Retention = {
+  last?: number;
+  hourly?: number;
+  daily?: number;
+  weekly?: number;
+  monthly?: number;
+  yearly?: number;
+  prune?: boolean;
+};
+const keeps = [
+  ["last", "Last"],
+  ["hourly", "Hourly"],
+  ["daily", "Daily"],
+  ["weekly", "Weekly"],
+  ["monthly", "Monthly"],
+  ["yearly", "Yearly"],
+] as const;
 export type Policy = {
   id: string;
+  healthcheck?: HealthcheckStatus | null;
   name: string;
   environmentId: string;
   server: string;
@@ -64,6 +92,8 @@ export type Policy = {
   sources: Source[];
   excludes: string[];
   hooks: Hook[];
+  retention: Retention | null;
+  recovery: { attempts: number; waitMinutes: number } | null;
   envKeys: string[];
   destinations: { repositoryId: string; name: string }[];
   schedule: string;
@@ -84,6 +114,7 @@ const tones: Record<string, string> = {
   succeeded: "good",
   partial: "warn",
   failed: "bad",
+  interrupted: "bad",
 };
 const kinds: Record<Source["kind"], string> = {
   path: "Files and directories",
@@ -167,7 +198,7 @@ function Editor({
   servers: Environment[];
   repositories: Repository[];
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (warnings: string[]) => void;
 }) {
   const [name, setName] = useState(policy?.name ?? ""),
     [server, setServer] = useState(
@@ -189,6 +220,12 @@ function Editor({
     [destinations, setDestinations] = useState<string[]>(
       policy?.destinations.map((d) => d.repositoryId) ??
         (repositories[0] ? [repositories[0].id] : []),
+    ),
+    [retention, setRetention] = useState<Retention>(policy?.retention ?? {}),
+    [recover, setRecover] = useState(!!policy?.recovery),
+    [attempts, setAttempts] = useState(policy?.recovery?.attempts ?? 2),
+    [waitMinutes, setWaitMinutes] = useState(
+      policy?.recovery?.waitMinutes ?? 30,
     ),
     [schedule, setSchedule] = useState(policy?.schedule ?? "0 2 * * *"),
     [timezone, setTimezone] = useState(
@@ -239,13 +276,22 @@ function Editor({
         hooks: hooks.map((h) => ({ ...h, args: lines(h.args) })),
         env: envOf(rows),
         destinations: destinations.map((repositoryId) => ({ repositoryId })),
+        retention: keeps.some(([k]) => (retention[k] ?? 0) > 0)
+          ? retention
+          : null,
+        recovery: recover ? { attempts, waitMinutes } : null,
         schedule,
         timezone,
         version: policy?.version ?? 0,
       };
-      if (policy) await api(`/backup-policies/${policy.id}`, "PUT", body);
-      else await api("/backup-policies", "POST", body);
-      onSaved();
+      const saved = policy
+        ? await api<{ warnings?: string[] }>(
+            `/backup-policies/${policy.id}`,
+            "PUT",
+            body,
+          )
+        : await api<{ warnings?: string[] }>("/backup-policies", "POST", body);
+      onSaved(saved.warnings ?? []);
     } catch (err) {
       setError(message(err));
     } finally {
@@ -325,7 +371,10 @@ function Editor({
               </Field>
             </div>
             {s.kind === "path" && (
-              <Field label="Paths" hint="Absolute paths, one per line.">
+              <Field
+                label="Paths"
+                hint="Absolute paths on the server, one per line. With backup mounts on the agent, host paths such as C:/Data too."
+              >
                 <textarea
                   className="mono"
                   rows={3}
@@ -549,6 +598,82 @@ function Editor({
           </Field>
         )}
 
+        <h3>Retention</h3>
+        <p className="muted">
+          After each run, keep this many of the policy's snapshots of each
+          source in each repository, and forget the rest. Nothing is forgotten
+          in a repository a source was not saved to, or in append-only and
+          object-locked storage. Leave every field empty to keep everything.
+        </p>
+        <div className="form-grid">
+          {keeps.map(([k, label]) => (
+            <Field key={k} label={"Keep " + label.toLowerCase()}>
+              <input
+                type="number"
+                min={0}
+                max={10000}
+                value={retention[k] ?? ""}
+                onChange={(e) =>
+                  setRetention({
+                    ...retention,
+                    [k]: e.target.value === "" ? 0 : Number(e.target.value),
+                  })
+                }
+              />
+            </Field>
+          ))}
+        </div>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={!!retention.prune}
+            onChange={(e) =>
+              setRetention({ ...retention, prune: e.target.checked })
+            }
+          />
+          Prune: remove the data only forgotten snapshots used (takes longer,
+          and locks the repository meanwhile)
+        </label>
+
+        <h3>Interruptions</h3>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={recover}
+            onChange={(e) => setRecover(e.target.checked)}
+          />
+          Try again when the connection to the server is lost during a backup
+        </label>
+        {recover && (
+          <div className="form-grid">
+            <Field label="More attempts" hint="1–5.">
+              <input
+                type="number"
+                min={1}
+                max={5}
+                value={attempts}
+                onChange={(e) => setAttempts(Number(e.target.value))}
+              />
+            </Field>
+            <Field
+              label="Minutes to wait for reconnection"
+              hint="How long each attempt waits for the connection to return."
+            >
+              <input
+                type="number"
+                min={1}
+                max={1440}
+                value={waitMinutes}
+                onChange={(e) => setWaitMinutes(Number(e.target.value))}
+              />
+            </Field>
+          </div>
+        )}
+        <p className="muted">
+          Without this, an interrupted backup fails. Restores are never tried
+          again, and neither is anything interrupted by restarting WeManageIt.
+        </p>
+
         <h3>Schedule</h3>
         <div className="form-grid">
           <Field
@@ -573,7 +698,11 @@ function Editor({
         <p className="muted">
           Commands on the server before and after the backups, such as pausing
           an application. Post hooks always run, with WMI_BACKUP_STATUS set to
-          succeeded, partial or failed. Needs -backup-commands.
+          succeeded, partial or failed. Recovery checks run only in restore
+          tests, on the restored data at WMI_RESTORE_DIR (a path such as
+          /srv/app at WMI_RESTORE_DIR/srv/app), such as importing a database
+          dump into a throwaway container; exiting 0 passes. Needs
+          -backup-commands.
         </p>
         {hooks.map((h, i) => (
           <fieldset className="backup-source" key={i}>
@@ -594,6 +723,9 @@ function Editor({
                 >
                   <option value="pre">Before the backup</option>
                   <option value="post">After the backup</option>
+                  <option value="check">
+                    On restored data, in restore tests (recovery check)
+                  </option>
                 </select>
               </Field>
             </div>
@@ -755,6 +887,15 @@ function Runs({
                           d.snapshots.reduce((n, s) => n + s.bytesAdded, 0),
                         )}{" "}
                         added
+                        {d.retention?.status === "applied" &&
+                          ", kept " +
+                            d.retention.kept +
+                            ", forgot " +
+                            d.retention.forgotten.length}
+                        {d.retention?.status === "skipped" &&
+                          ", retention skipped"}
+                        {d.retention?.status === "failed" &&
+                          ", retention failed: " + d.retention.error}
                       </small>
                     ))}
                   </td>
@@ -785,8 +926,10 @@ export default function Policies({
     [repositories, setRepositories] = useState<Repository[]>([]),
     [editing, setEditing] = useState<Policy | null | undefined>(undefined),
     [history, setHistory] = useState<Policy | null>(null),
+    [pinging, setPinging] = useState<Policy | null>(null),
     [remove, setRemove] = useState<Policy | null>(null),
     [job, setJob] = useState(""),
+    [warnings, setWarnings] = useState<string[]>([]),
     [error, setError] = useState("");
   const servers = environments.filter(
     (e) => e.kind === "docker" && e.endpoint.startsWith("agent://"),
@@ -840,6 +983,13 @@ export default function Policies({
         </button>
       </div>
       <ErrorBox error={error} />
+      {warnings.length > 0 && (
+        <div className="notice" role="status">
+          {warnings.map((w) => (
+            <p key={w}>{w}</p>
+          ))}
+        </div>
+      )}
       {policies?.length === 0 && (
         <Empty
           title="No backup policies yet"
@@ -933,6 +1083,14 @@ export default function Policies({
                       </button>
                       <button
                         className="icon-button"
+                        aria-label={"Health check of " + p.name}
+                        title="Health check pings"
+                        onClick={() => setPinging(p)}
+                      >
+                        <HeartPulse size={16} />
+                      </button>
+                      <button
+                        className="icon-button"
                         aria-label={"Edit " + p.name}
                         title="Edit"
                         onClick={() => setEditing(p)}
@@ -961,8 +1119,18 @@ export default function Policies({
           servers={servers}
           repositories={repositories}
           onClose={() => setEditing(undefined)}
-          onSaved={() => {
+          onSaved={(w) => {
             setEditing(undefined);
+            setWarnings(w);
+            void load();
+          }}
+        />
+      )}
+      {pinging && (
+        <HealthcheckDialog
+          policy={pinging}
+          onClose={() => {
+            setPinging(null);
             void load();
           }}
         />

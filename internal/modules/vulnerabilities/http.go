@@ -347,7 +347,7 @@ func (m *Module) removeArtifact(w http.ResponseWriter, r *http.Request) {
 
 const findingColumns = `f.id::text,f.advisory,f.aliases,f.package,f.ecosystem,f.purl,f.installed,f.fixed,f.status,f.severity,f.score,f.title,f.url,f.source,f.source_url,f.published,
  f.scanners,f.uncertain,f.disputed,f.dispute_note,f.first_seen,f.last_seen,f.resolved_at,a.id::text,a.kind,a.name,a.platform,a.os,
- f.priority,f.bucket,f.rationale,f.kev,f.epss,f.workflow,COALESCE(o.id::text,''),COALESCE(o.username,''),f.due_at,f.workflow_note,
+ f.priority,f.bucket,f.rationale,f.kev,f.epss,f.workflow,COALESCE(o.id::text,''),COALESCE(o.username,''),f.due_at,f.workflow_note,f.ingress,
  COALESCE(xc.id::text,''),COALESCE(xc.kind,''),xc.expires_at,COALESCE(xc.justification,''),COALESCE(xc.decided_by,'')`
 
 // findingFrom joins a finding's SBOM, owner and exception.
@@ -363,7 +363,7 @@ func scanFinding(row pgx.Row, f *Finding, extra ...any) error {
 	var exception FindingException
 	err := row.Scan(append([]any{&f.ID, &f.Advisory, &f.Aliases, &f.Package, &f.Ecosystem, &f.PURL, &f.Installed, &f.Fixed, &f.Status, &f.Severity, &f.Score, &f.Title, &f.URL, &f.Source, &f.SourceURL, &f.Published,
 		&f.Scanners, &f.Uncertain, &f.Disputed, &f.DisputeNote, &f.FirstSeen, &f.LastSeen, &f.ResolvedAt, &f.Artifact.ID, &f.Artifact.Kind, &f.Artifact.Name, &f.Artifact.Platform, &f.Artifact.OS,
-		&f.Priority, &f.Bucket, &rationale, &f.KEV, &epss, &f.Workflow, &f.Owner.ID, &f.Owner.Username, &f.DueAt, &f.WorkflowNote,
+		&f.Priority, &f.Bucket, &rationale, &f.KEV, &epss, &f.Workflow, &f.Owner.ID, &f.Owner.Username, &f.DueAt, &f.WorkflowNote, &f.Ingress,
 		&exception.ID, &exception.Kind, &exception.ExpiresAt, &exception.Justification, &exception.ApprovedBy}, extra...)...)
 	if err != nil {
 		return err
@@ -471,6 +471,16 @@ func (m *Module) findings(w http.ResponseWriter, r *http.Request) {
 	}
 	if q.Get("fixable") == "true" {
 		where = append(where, "f.fixed<>''")
+	}
+	switch v := q.Get("ingress"); v {
+	case "":
+	case "public":
+		where = append(where, "f.ingress IN ('unauthenticated','authenticated')")
+	case "unauthenticated", "authenticated", "private":
+		where = append(where, "f.ingress="+arg(v))
+	default:
+		platform.Error(w, 400, "ingress is public, unauthenticated, authenticated or private")
+		return
 	}
 	if v := strings.TrimSpace(q.Get("q")); v != "" {
 		p := arg("%" + strings.ToLower(v) + "%")

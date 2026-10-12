@@ -52,6 +52,8 @@ ALTER TABLE agents ADD COLUMN IF NOT EXISTS checkin_seconds integer NOT NULL DEF
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS snapshot text NOT NULL DEFAULT '';
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS snapshot_at timestamptz;
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS wake boolean NOT NULL DEFAULT false;
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS version text NOT NULL DEFAULT '';
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS platform text NOT NULL DEFAULT '';
 `
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {

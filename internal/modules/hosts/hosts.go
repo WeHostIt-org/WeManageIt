@@ -14,15 +14,30 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 )
 
 type Module struct {
 	DB           *pgxpool.Pool
 	Environments *environments.Module
+	// OSCheck lists a server's pending package updates through its agent.
+	OSCheck func(ctx context.Context, agent string) (agentprotocol.OSUpdateCheck, error)
+	// Reviewed package updates: Jobs runs them, OSUpdate and Reboot act
+	// through the agent, BackupGate judges the server's backups first and
+	// Procedure prepares the Procedure that verifies the server afterwards.
+	Jobs       *jobs.Module
+	OSUpdate   func(ctx context.Context, agent, family string, packages []string, out io.Writer) error
+	Reboot     func(ctx context.Context, agent string, out io.Writer) error
+	BackupGate func(ctx context.Context, environmentID, kind, target string) (passed, blocked bool, message string, err error)
+	Procedure  func(ctx context.Context, id string) (jobs.Prepared, error)
+	// Now and RebootPoll are replaced in tests.
+	Now        func() time.Time
+	RebootPoll time.Duration
 }
 
 type ManagedPlugin struct {
@@ -66,6 +81,10 @@ type Details struct {
 	Images          int        `json:"images"`
 	Plugins         Plugins    `json:"plugins"`
 	Management      Management `json:"management"`
+	// Status is the host's uptime and whether it needs a restart, read
+	// through the agent for administrators while host management is on; nil
+	// otherwise.
+	Status *hostinfo.Status `json:"status"`
 }
 type SettingsInput struct {
 	Enabled bool `json:"enabled"`
@@ -74,6 +93,10 @@ type SettingsInput struct {
 const schema = `CREATE TABLE IF NOT EXISTS host_management (
  environment_id uuid PRIMARY KEY REFERENCES environments(id) ON DELETE CASCADE,
  enabled boolean NOT NULL DEFAULT false, updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS host_update_checks (
+ environment_id uuid PRIMARY KEY REFERENCES environments(id) ON DELETE CASCADE,
+ result jsonb NOT NULL, checked_at timestamptz NOT NULL DEFAULT now()
 );`
 
 func New(ctx context.Context, db *pgxpool.Pool, e *environments.Module) (*Module, error) {
@@ -85,7 +108,7 @@ func New(ctx context.Context, db *pgxpool.Pool, e *environments.Module) (*Module
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.hosts.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema); err != nil {
+	if _, err = tx.Exec(ctx, schema+packageSchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -99,6 +122,18 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/environments/{id}/host/settings", m.settings)
 	mux.HandleFunc("GET /api/environments/{id}/host/devices", m.devices)
 	mux.HandleFunc("GET /api/environments/{id}/host/disks", m.disks)
+	mux.HandleFunc("GET /api/environments/{id}/host/status", m.status)
+	mux.HandleFunc("GET /api/environments/{id}/host/updates", m.updates)
+	mux.HandleFunc("POST /api/environments/{id}/host/updates/check", m.checkUpdates)
+	mux.HandleFunc("GET /api/environments/{id}/host/update-plans", m.plans)
+	mux.HandleFunc("POST /api/environments/{id}/host/update-plans", m.createPlan)
+	mux.HandleFunc("POST /api/host-update-plans/{id}/run", m.runPlan)
+	mux.HandleFunc("POST /api/host-update-runs/{id}/cancel", m.cancelRun)
+	mux.HandleFunc("GET /api/host-updates/settings", m.getPackageSettings)
+	mux.HandleFunc("PUT /api/host-updates/settings", m.savePackageSettings)
+	if m.Jobs != nil {
+		m.Jobs.Handle("host.packages", m.runPackages)
+	}
 	mux.HandleFunc("GET /api/environments/{id}/host/files", m.files)
 	mux.HandleFunc("GET /api/environments/{id}/host/files/content", m.content)
 }
@@ -144,6 +179,19 @@ func (m *Module) details(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	details.Management = management
+	// Uptime and restart needs come from the host itself: a host operation,
+	// so only for administrators, and only while host management is on.
+	if agent, ok := agentID(env); ok && management.Enabled && m.Environments.AgentHost != nil && platform.CurrentUser(r).Role == "admin" {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		if res, err := m.Environments.AgentHost(ctx, agent, "status", ""); err == nil {
+			var s hostinfo.Status
+			if res.StatusCode == 200 && json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&s) == nil {
+				details.Status = &s
+			}
+			res.Body.Close()
+		}
+		cancel()
+	}
 	platform.JSON(w, 200, details)
 }
 
@@ -332,6 +380,11 @@ func (m *Module) devices(w http.ResponseWriter, r *http.Request) {
 func (m *Module) disks(w http.ResponseWriter, r *http.Request) {
 	m.call(w, r, "disks", "", 30*time.Second)
 }
+
+// status reads the host's uptime and restart needs.
+func (m *Module) status(w http.ResponseWriter, r *http.Request) {
+	m.call(w, r, "status", "", 15*time.Second)
+}
 func (m *Module) path(w http.ResponseWriter, r *http.Request) (string, bool) {
 	p, err := hostinfo.CleanPath(r.URL.Query().Get("path"))
 	if err != nil {
@@ -370,3 +423,63 @@ type status struct {
 }
 
 func (s *status) WriteHeader(code int) { s.code = code; s.ResponseWriter.WriteHeader(code) }
+
+// updates returns a server's last package update check.
+func (m *Module) updates(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var raw []byte
+	err := m.DB.QueryRow(r.Context(), `SELECT result FROM host_update_checks WHERE environment_id::text=$1`, r.PathValue("id")).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		platform.Error(w, 404, "Not checked yet")
+		return
+	}
+	if err != nil {
+		platform.Error(w, 500, "Could not load the update check")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(raw)
+}
+
+// checkUpdates lists a server's pending package updates now, read-only,
+// and keeps the result. It needs host management on.
+func (m *Module) checkUpdates(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	env, _, err := m.Environments.Get(r.Context(), r.PathValue("id"))
+	if err != nil {
+		platform.Error(w, 404, "Environment unavailable")
+		return
+	}
+	agent, ok := agentID(env)
+	if !ok {
+		platform.Error(w, 400, unavailable)
+		return
+	}
+	if on, err := m.enabled(r.Context(), env.ID); err != nil || !on {
+		platform.Error(w, 403, "Host management is disabled for this environment")
+		return
+	}
+	if m.OSCheck == nil {
+		platform.Error(w, 502, "Agent transport unavailable")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
+	defer cancel()
+	res, err := m.OSCheck(ctx, agent)
+	if err != nil {
+		platform.Error(w, 502, err.Error())
+		return
+	}
+	b, _ := json.Marshal(res)
+	if _, err := m.DB.Exec(r.Context(), `INSERT INTO host_update_checks(environment_id,result,checked_at) VALUES($1,$2,now())
+ ON CONFLICT(environment_id) DO UPDATE SET result=EXCLUDED.result,checked_at=now()`, env.ID, b); err != nil {
+		platform.Error(w, 500, "Could not keep the update check")
+		return
+	}
+	platform.Audit(m.DB, r, "host.updates.check", env.ID, map[bool]string{true: "success", false: "failed"}[res.Error == ""])
+	platform.JSON(w, 200, res)
+}

@@ -2,6 +2,8 @@ export type User = {
   id: string;
   username: string;
   role: "admin" | "operator" | "viewer";
+  // The name to show; the username when empty.
+  displayName?: string;
 };
 export type Environment = {
   id: string;
@@ -57,6 +59,15 @@ export type HostDetails = {
     managed: { name: string; enabled: boolean; types: string[] }[];
   };
   management: { enabled: boolean; available: boolean; reason: string };
+  // status is read from the host while host management is on.
+  status: {
+    uptimeSeconds: number;
+    bootTime: string;
+    runningKernel: string;
+    rebootRequired: boolean;
+    rebootReasons: string[];
+    rebootPackages: string[];
+  } | null;
 };
 export type Thresholds = {
   cpuWarning: number;
@@ -267,6 +278,7 @@ export type Summary = {
   automation?: { total: number; failing: number; waiting: number };
   schedules?: { enabled: number; failed: number };
   certificates?: { expiring: number };
+  backups?: { policies: number; attention: number; failing: number };
   generatedAt: string;
 };
 export type ContainerPage = {

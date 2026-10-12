@@ -42,12 +42,20 @@ const (
 	// VulnerabilityReport is a vulnerability, SBOM, backup coverage or
 	// remediation report sent on request or every week.
 	VulnerabilityReport = "vulnerability_report"
-	Test                = "test"
+	// BackupRun is a backup policy's run: failed or partly failed (open
+	// until a run succeeds) or succeeded. BackupMaintenance is repository
+	// maintenance: integrity checks (damage stays open until a check
+	// passes), measurements and catalog syncs.
+	BackupRun         = "backup_run"
+	BackupMaintenance = "backup_maintenance"
+	// PangolinHealth is a Pangolin site offline or target unhealthy.
+	PangolinHealth = "pangolin_health"
+	Test           = "test"
 )
 
 // Types lists the alert types rules can select. Swarm alerts arrive with
 // Swarm support.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, PangolinHealth}
 
 // Kinds lists the destinations an Alerter can deliver to.
 var Kinds = []string{"slack", "discord", "telegram", "ntfy", "gotify", "apprise", "email", "webhook"}
@@ -68,23 +76,29 @@ type Event struct {
 	ResourceName string
 	Title        string
 	Message      string
+	// Details are named facts for notifications, such as the policy,
+	// execution, repository and error.
+	Details map[string]string
 }
 
 // Alert is a stored alert.
 type Alert struct {
-	ID            int64      `json:"id"`
-	Type          string     `json:"type"`
-	Level         string     `json:"level"`
-	EnvironmentID string     `json:"environmentId"`
-	Environment   string     `json:"environment"`
-	ResourceKind  string     `json:"resourceKind"`
-	ResourceID    string     `json:"resourceId"`
-	ResourceName  string     `json:"resourceName"`
-	Title         string     `json:"title"`
-	Message       string     `json:"message"`
-	StartedAt     time.Time  `json:"startedAt"`
-	ResolvedAt    *time.Time `json:"resolvedAt"`
-	Deliveries    []Delivery `json:"deliveries"`
+	ID            int64  `json:"id"`
+	Type          string `json:"type"`
+	Level         string `json:"level"`
+	EnvironmentID string `json:"environmentId"`
+	Environment   string `json:"environment"`
+	ResourceKind  string `json:"resourceKind"`
+	ResourceID    string `json:"resourceId"`
+	ResourceName  string `json:"resourceName"`
+	Title         string `json:"title"`
+	Message       string `json:"message"`
+	// Details are named facts, such as the policy, execution, repository
+	// and error of a backup.
+	Details    map[string]string `json:"details"`
+	StartedAt  time.Time         `json:"startedAt"`
+	ResolvedAt *time.Time        `json:"resolvedAt"`
+	Deliveries []Delivery        `json:"deliveries"`
 }
 
 // Delivery is one notification of an alert through an Alerter.
@@ -199,6 +213,30 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='alerts' AND version=2)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, `ALTER TABLE alerts ADD COLUMN details jsonb NOT NULL DEFAULT '{}';INSERT INTO module_migrations VALUES('alerts',2);`); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='alerts' AND version=3)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, inboxSchema); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='alerts' AND version=4)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, deliverySchema); err != nil {
+			return nil, err
+		}
+	}
 	return &Module{DB: db, Vault: vault, wake: make(chan struct{}, 1), seen: map[string]string{}, fails: map[string]int{}, started: time.Now()}, tx.Commit(ctx)
 }
 
@@ -211,6 +249,13 @@ func (m *Module) now() time.Time {
 
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/alerts", m.list)
+	mux.HandleFunc("GET /api/alert-deliveries", m.listDeliveries)
+	mux.HandleFunc("POST /api/alert-deliveries/{id}/retry", m.retryDelivery)
+	mux.HandleFunc("GET /api/notifications", m.listInbox)
+	mux.HandleFunc("POST /api/notifications/{id}/read", m.readOne)
+	mux.HandleFunc("POST /api/notifications/read", m.readAll)
+	mux.HandleFunc("GET /api/notifications/settings", m.getInboxSettings)
+	mux.HandleFunc("PUT /api/notifications/settings", m.saveInboxSettings)
 	mux.HandleFunc("POST /api/alerts/{id}/resolve", m.resolve)
 	mux.HandleFunc("GET /api/alerters", m.listAlerters)
 	mux.HandleFunc("POST /api/alerters", m.save)
@@ -295,7 +340,7 @@ func (m *Module) queue(ctx context.Context, tx pgx.Tx, id int64, e Event, event 
 			return err
 		}
 	}
-	return nil
+	return m.inbox(ctx, tx, id, e, event)
 }
 
 func valid(e Event) error {
@@ -303,6 +348,13 @@ func valid(e Event) error {
 		return fmt.Errorf("invalid alert %+v", e)
 	}
 	return nil
+}
+
+func details(e Event) map[string]string {
+	if e.Details == nil {
+		return map[string]string{}
+	}
+	return e.Details
 }
 
 func nullable(s string) any {
@@ -331,14 +383,14 @@ func (m *Module) Raise(ctx context.Context, e Event) error {
 	err = tx.QueryRow(ctx, `SELECT id,level FROM alerts WHERE key=$1 AND resolved_at IS NULL`, e.Key).Scan(&id, &current)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		err = tx.QueryRow(ctx, `INSERT INTO alerts(key,type,level,environment_id,resource_kind,resource_id,resource_name,title,message,started_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-			e.Key, e.Type, e.Level, nullable(e.EnvironmentID), e.ResourceKind, e.ResourceID, e.ResourceName, e.Title, e.Message, m.now()).Scan(&id)
+		err = tx.QueryRow(ctx, `INSERT INTO alerts(key,type,level,environment_id,resource_kind,resource_id,resource_name,title,message,started_at,details) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+			e.Key, e.Type, e.Level, nullable(e.EnvironmentID), e.ResourceKind, e.ResourceID, e.ResourceName, e.Title, e.Message, m.now(), details(e)).Scan(&id)
 		if err == nil {
 			err = m.queue(ctx, tx, id, e, "open")
 		}
 	case err != nil:
 	case current != e.Level:
-		_, err = tx.Exec(ctx, `UPDATE alerts SET level=$2,title=$3,message=$4 WHERE id=$1`, id, e.Level, e.Title, e.Message)
+		_, err = tx.Exec(ctx, `UPDATE alerts SET level=$2,title=$3,message=$4,details=$5 WHERE id=$1`, id, e.Level, e.Title, e.Message, details(e))
 		if err == nil && levels[e.Level] > levels[current] {
 			err = m.queue(ctx, tx, id, e, "open")
 		}
@@ -397,8 +449,8 @@ func (m *Module) Notify(ctx context.Context, e Event) error {
 	defer tx.Rollback(ctx)
 	var id int64
 	at := m.now()
-	if err = tx.QueryRow(ctx, `INSERT INTO alerts(key,type,level,environment_id,resource_kind,resource_id,resource_name,title,message,started_at,resolved_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10) RETURNING id`,
-		e.Key, e.Type, e.Level, nullable(e.EnvironmentID), e.ResourceKind, e.ResourceID, e.ResourceName, e.Title, e.Message, at).Scan(&id); err != nil {
+	if err = tx.QueryRow(ctx, `INSERT INTO alerts(key,type,level,environment_id,resource_kind,resource_id,resource_name,title,message,started_at,resolved_at,details) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11) RETURNING id`,
+		e.Key, e.Type, e.Level, nullable(e.EnvironmentID), e.ResourceKind, e.ResourceID, e.ResourceName, e.Title, e.Message, at, details(e)).Scan(&id); err != nil {
 		return err
 	}
 	if err = m.queue(ctx, tx, id, e, "open"); err != nil {
@@ -430,7 +482,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT a.id,a.type,a.level,COALESCE(a.environment_id::text,''),COALESCE(e.name,''),a.resource_kind,a.resource_id,a.resource_name,a.title,a.message,a.started_at,a.resolved_at,
+	rows, err := m.DB.Query(r.Context(), `SELECT a.id,a.type,a.level,COALESCE(a.environment_id::text,''),COALESCE(e.name,''),a.resource_kind,a.resource_id,a.resource_name,a.title,a.message,a.started_at,a.resolved_at,a.details,
  COALESCE((SELECT json_agg(json_build_object('alerter',x.name,'event',d.event,'state',d.state,'attempts',d.attempts,'error',d.last_error,'sentAt',d.sent_at) ORDER BY d.id)
   FROM alert_deliveries d JOIN alerters x ON x.id=d.alerter_id WHERE d.alert_id=a.id),'[]')
  FROM alerts a LEFT JOIN environments e ON e.id=a.environment_id
@@ -442,7 +494,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Alert, error) {
 		var a Alert
 		var deliveries []byte
-		err := row.Scan(&a.ID, &a.Type, &a.Level, &a.EnvironmentID, &a.Environment, &a.ResourceKind, &a.ResourceID, &a.ResourceName, &a.Title, &a.Message, &a.StartedAt, &a.ResolvedAt, &deliveries)
+		err := row.Scan(&a.ID, &a.Type, &a.Level, &a.EnvironmentID, &a.Environment, &a.ResourceKind, &a.ResourceID, &a.ResourceName, &a.Title, &a.Message, &a.StartedAt, &a.ResolvedAt, &a.Details, &deliveries)
 		if err == nil {
 			err = json.Unmarshal(deliveries, &a.Deliveries)
 		}

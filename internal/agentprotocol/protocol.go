@@ -10,8 +10,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"runtime"
 	"strconv"
 	"time"
+	"wemanageit/internal/version"
 )
 
 // Enrollment registers a server. Kind is "kubernetes" for agents running in a cluster.
@@ -72,6 +74,9 @@ func Sign(r *http.Request, body []byte, certificate string, key ed25519.PrivateK
 	r.Header.Set("X-WMI-Time", strconv.FormatInt(time.Now().Unix(), 10))
 	r.Header.Set("X-WMI-Nonce", base64.RawURLEncoding.EncodeToString(nonce))
 	r.Header.Set("X-WMI-Signature", base64.StdEncoding.EncodeToString(ed25519.Sign(key, Message(r, body))))
+	// Core shows which version runs where.
+	r.Header.Set("X-WMI-Agent-Version", version.Version)
+	r.Header.Set("X-WMI-Agent-Platform", runtime.GOOS+"/"+runtime.GOARCH)
 }
 
 // Checkin is an asynchronous agent's periodic report. Snapshot holds the raw

@@ -12,6 +12,9 @@ import {
 import { JobDialog, type Job } from "../jobs/Executions";
 import Policies from "./Policies";
 import Repositories from "./Repositories";
+import Snapshots from "./Snapshots";
+import Overview from "./Overview";
+import Coverage from "./Coverage";
 import { size } from "./format";
 
 type Snapshot = {
@@ -45,10 +48,14 @@ const triggers: Record<string, string> = {
   cli: "CLI",
 };
 
-type Tab = "policies" | "repositories" | "core";
+type Tab =
+  "overview" | "coverage" | "policies" | "repositories" | "snapshots" | "core";
 const tabs: [Tab, string][] = [
+  ["overview", "Overview"],
+  ["coverage", "Coverage"],
   ["policies", "Server backups"],
   ["repositories", "Repositories"],
+  ["snapshots", "Snapshots"],
   ["core", "Core database"],
 ];
 
@@ -59,7 +66,8 @@ export default function Backups({
 }: {
   environments: Environment[];
 }) {
-  const [tab, setTab] = useState<Tab>("policies");
+  const [tab, setTab] = useState<Tab>("overview"),
+    [snapshotPolicy, setSnapshotPolicy] = useState("");
   return (
     <>
       <SectionTitle
@@ -74,19 +82,36 @@ export default function Backups({
             role="tab"
             aria-selected={tab === id}
             className={tab === id ? "active" : ""}
-            onClick={() => setTab(id)}
+            onClick={() => {
+              setSnapshotPolicy("");
+              setTab(id);
+            }}
           >
             {label}
           </button>
         ))}
       </div>
+      {tab === "overview" && (
+        <Overview
+          onPolicies={() => setTab("policies")}
+          onRepositories={() => setTab("repositories")}
+          onSnapshots={(policy) => {
+            setSnapshotPolicy(policy);
+            setTab("snapshots");
+          }}
+        />
+      )}
+      {tab === "coverage" && <Coverage />}
       {tab === "policies" && (
         <Policies
           environments={environments}
           onRepositories={() => setTab("repositories")}
         />
       )}
-      {tab === "repositories" && <Repositories />}
+      {tab === "repositories" && <Repositories environments={environments} />}
+      {tab === "snapshots" && (
+        <Snapshots environments={environments} policy={snapshotPolicy} />
+      )}
       {tab === "core" && <CoreDatabase />}
     </>
   );

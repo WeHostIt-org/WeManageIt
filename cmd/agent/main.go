@@ -16,11 +16,12 @@ import (
 func main() {
 	hostname, _ := os.Hostname()
 	var config agent.Config
+	keyFile, identity, socket := defaultPaths()
 	flag.StringVar(&config.Core, "core", "", "Core HTTPS origin")
 	flag.StringVar(&config.Name, "name", hostname, "Unique server name at enrollment")
-	flag.StringVar(&config.KeyFile, "key-file", "/etc/wemanageit/enrollment.key", "Enrollment key file; unused after identity is saved")
-	flag.StringVar(&config.StateFile, "identity", "/var/lib/wemanageit-agent/identity.json", "Persistent private identity file")
-	flag.StringVar(&config.Socket, "socket", "/var/run/docker.sock", "Local Docker-compatible Unix socket")
+	flag.StringVar(&config.KeyFile, "key-file", keyFile, "Enrollment key file; unused after identity is saved")
+	flag.StringVar(&config.StateFile, "identity", identity, "Persistent private identity file")
+	flag.StringVar(&config.Socket, "socket", socket, "Local Docker-compatible Unix socket")
 	flag.StringVar(&config.CAFile, "ca", "", "Optional private CA PEM for Core HTTPS")
 	flag.StringVar(&config.HostRoot, "host-root", "", "Optional host filesystem root for read-only host management, such as /; disabled when empty")
 	flag.BoolVar(&config.Terminal, "terminal", false, "Allow interactive host shells from Core administrators; container terminals do not need this")
@@ -31,8 +32,14 @@ func main() {
 	flag.BoolVar(&config.Builds, "builds", false, "Allow Docker image builds from Core, including their pre-build commands, which run as this agent's user")
 	flag.BoolVar(&config.Backups, "backups", false, "Allow restic backups of paths and Docker volumes this agent can read, to repositories set in Core")
 	flag.BoolVar(&config.BackupCommands, "backup-commands", false, "Also allow backup hooks and command sources (such as database dumps), which run as this agent's user")
-	flag.StringVar(&config.Restic, "restic", "restic", "restic executable for backups")
-	flag.BoolVar(&config.OSUpdates, "os-updates", false, "Allow upgrading the host's packages from reviewed remediation plans (needs -host-root; runs apt, apk, dnf or zypper, through chroot when the host root is not /)")
+	flag.StringVar(&config.Restic, "restic", "restic", "restic executable for backups (default: the one next to this agent, then restic on PATH)")
+	flag.Func("backup-mount", "A host directory backups may reach, as host=agent (add :ro to never write there), such as /srv=/host/srv or C:\\=/host/c; repeatable. When set, policies name host paths and nothing outside these is reached", func(s string) error {
+		m, err := agent.ParseBackupMount(s)
+		config.BackupMounts = append(config.BackupMounts, m)
+		return err
+	})
+	flag.StringVar(&config.Rclone, "rclone", "", "rclone executable for rclone and SFTP repositories (default: the one next to this agent, then rclone on PATH)")
+	flag.BoolVar(&config.OSUpdates, "os-updates", false, "Allow upgrading the host's packages from reviewed remediation plans and package updates, and restarting the host after them (needs -host-root; runs apt, apk, dnf or zypper, through chroot when the host root is not /)")
 	showVersion := flag.Bool("version", false, "Print the version and exit")
 	flag.Parse()
 	if *showVersion {
