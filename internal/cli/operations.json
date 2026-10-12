@@ -2796,6 +2796,20 @@
     "Status": 200
   },
   {
+    "Name": "readWebsiteOnboardingReport",
+    "Method": "GET",
+    "Path": "/api/websites/sites/{id}/report",
+    "Title": "Read the website onboarding report",
+    "Note": "Members and administrators. Describes the head of the site's branch: framework, build command and package manager, Dockerfile base images, CI and whether it tags images with the commit, content files, schema, images and the deployment target, with findings (warn or info) such as images not tagged by commit, missing content files, placeholder text, overrides in use, duplicate record IDs and images that do not exist; content findings carry file and pointer. Stored per commit; refresh=1 rebuilds it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebsiteReport",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listWebsiteRepositoryFiles",
     "Method": "GET",
     "Path": "/api/websites/sites/{id}/code",

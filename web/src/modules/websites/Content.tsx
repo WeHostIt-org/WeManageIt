@@ -167,9 +167,12 @@ type Save = "saved" | "saving" | "unsaved" | "failed";
 export default function Content({
   site,
   onReview,
+  file: focus,
 }: {
   site: Site;
   onReview?: () => void;
+  // file is a content file to open first.
+  file?: string;
 }) {
   const [content, setContent] = useState<SiteContent | null>(null),
     [values, setValues] = useState<Record<string, unknown>>({}),
@@ -213,7 +216,11 @@ export default function Content({
       setHead(d.headCommit);
       setUpdatedBy(d.updatedBy);
       setFile((old) =>
-        c.files.some((f) => f.path === old) ? old : (c.files[0]?.path ?? ""),
+        focus && c.files.some((f) => f.path === focus)
+          ? focus
+          : c.files.some((f) => f.path === old)
+            ? old
+            : (c.files[0]?.path ?? ""),
       );
       setSave("saved");
       setConflict(false);

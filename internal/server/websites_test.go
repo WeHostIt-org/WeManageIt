@@ -720,6 +720,29 @@ func TestWebsites(t *testing.T) {
 	}
 	call(outsider, "GET", "/api/websites/sites/"+site+"/releases", nil, 404)
 
+	// The onboarding report describes the branch head and what needs
+	// attention.
+	var report struct {
+		Commit, Framework, Build, PackageManager, CI, Deployment string
+		Dockerfile, CommitTags                                   bool
+		BaseImages                                               []string
+		ContentFiles, Images                                     int
+		Findings                                                 []struct{ Severity, Title, File, Pointer string }
+	}
+	json.Unmarshal(call(editor, "GET", "/api/websites/sites/"+site+"/report", nil, 200), &report)
+	titles := []string{}
+	for _, f := range report.Findings {
+		titles = append(titles, f.Title+" "+f.File+f.Pointer)
+	}
+	if report.Commit != fixture.git("rev-parse", "HEAD") || report.Framework != "Vite" || report.Build != "vite build" || report.PackageManager != "npm" || !report.Dockerfile ||
+		strings.Join(report.BaseImages, ",") != "node:24-alpine" || report.CI != "" || report.ContentFiles != 2 || report.Images != 1 ||
+		report.Deployment != "public_website on web-01 from registry.example.com/wehostit/public_website:<commit>" ||
+		strings.Join(titles, "|") != "No CI pipeline found |Image not found games.json/games/0/image" {
+		t.Fatalf("report %+v %v", report, titles)
+	}
+	call(outsider, "GET", "/api/websites/sites/"+site+"/report", nil, 404)
+	call(editor, "GET", "/api/websites/sites/"+site+"/report?refresh=1", nil, 200)
+
 	// A publish interrupted by a restart is reported, never assumed done.
 	if _, err = db.Exec(ctx, `UPDATE website_releases SET state='publishing' WHERE id=$1`, rel.ID); err != nil {
 		t.Fatal(err)

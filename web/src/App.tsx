@@ -9,6 +9,7 @@ import {
   FileText,
   Image,
   FileCode2,
+  ClipboardCheck,
   GitPullRequest,
   Rocket,
   LayoutDashboard,
@@ -113,6 +114,7 @@ import Changes from "./modules/websites/Changes";
 import Releases from "./modules/websites/Releases";
 import Assets from "./modules/websites/Assets";
 import Code from "./modules/websites/Code";
+import SiteReport from "./modules/websites/Report";
 import Monitoring from "./modules/monitoring/Monitoring";
 import Executions from "./modules/jobs/Executions";
 import Procedures from "./modules/procedures/Procedures";
@@ -188,7 +190,9 @@ export default function App() {
     [openAction, setOpenAction] = useState(""),
     // Websites the user administers or is a member of; one is selected.
     [sites, setSites] = useState<Site[]>([]),
-    [siteId, setSiteId] = useState("");
+    [siteId, setSiteId] = useState(""),
+    // The content file to open, from the onboarding report.
+    [contentFile, setContentFile] = useState("");
   const lastPages = useRef<Partial<Record<WorkspaceArea, Page>>>({});
   useEffect(() => {
     const navigate = () => {
@@ -561,6 +565,7 @@ export default function App() {
           ...(admin ? ([["Code", FileCode2]] as [Page, typeof Server][]) : []),
           ["Changes", GitPullRequest],
           ["Releases", Rocket],
+          ["Onboarding report", ClipboardCheck],
         ] as [Page, typeof Server][])
       : []),
     ...(admin || sites.length > 0
@@ -1101,7 +1106,22 @@ export default function App() {
                 <Content
                   key={site.id}
                   site={site}
+                  file={contentFile}
                   onReview={() => go("Changes")}
+                />
+              ) : null;
+            })()}
+          {page === "Onboarding report" &&
+            (() => {
+              const site = sites.find((s) => s.id === siteId);
+              return site ? (
+                <SiteReport
+                  key={site.id}
+                  site={site}
+                  onContent={(file) => {
+                    setContentFile(file);
+                    go("Content");
+                  }}
                 />
               ) : null;
             })()}

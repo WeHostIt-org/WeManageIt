@@ -2037,6 +2037,15 @@ impl Client {
         self.call("DELETE", &crate::path("/api/websites/sites/{id}/assets/file", &[("id", id)]), &[], None).await
     }
 
+    /// Read the website onboarding report.
+    ///
+    /// Members and administrators. Describes the head of the site's branch: framework, build command and package manager, Dockerfile base images, CI and whether it tags images with the commit, content files, schema, images and the deployment target, with findings (warn or info) such as images not tagged by commit, missing content files, placeholder text, overrides in use, duplicate record IDs and images that do not exist; content findings carry file and pointer. Stored per commit; refresh=1 rebuilds it.
+    ///
+    /// `GET /api/websites/sites/{id}/report` · requires any role.
+    pub async fn read_website_onboarding_report(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/websites/sites/{id}/report", &[("id", id)]), query, None).await
+    }
+
     /// List website repository files.
     ///
     /// Administrators. Every file of the site's repository at the head of its branch (at most 5000) except the images in its asset directories, which are managed as assets, with its size and whether the draft changes it.
