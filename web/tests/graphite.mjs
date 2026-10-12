@@ -861,6 +861,39 @@ try {
     });
     stackIds[name] = saved.id;
   }
+  // Identity: an OIDC provider that reports groups, and role mappings.
+  await api("/authentication/settings", "PUT", {
+    publicURL: "https://manage.example.org",
+    registration: false,
+    approval: true,
+  });
+  const corp = await api("/authentication/providers", "POST", {
+    name: "Corp SSO",
+    kind: "oidc",
+    issuer: "https://login.example.org/realms/corp",
+    clientId: "wemanageit",
+    enabled: false,
+    directory: { groups: "groups" },
+  });
+  for (const rule of [
+    {
+      group: "7f3c2a10-platform-ops",
+      role: "operator",
+      note: "Platform operations",
+    },
+    { group: "1b9e4d22-support", role: "viewer", note: "Support desk" },
+    {
+      group: "c04aa7e1-platform-admins",
+      role: "admin",
+      allowAdmin: true,
+      note: "Break-glass group, reviewed quarterly",
+    },
+  ])
+    await api("/authentication/mappings", "POST", {
+      providerId: corp.id,
+      ...rule,
+    });
+
   // Automation: an Action with inputs and a Flow with an approval branch.
   const action = await api("/actions", "POST", {
     name: "safe-update",

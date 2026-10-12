@@ -679,6 +679,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	actionModule.PrepareFlow = flowModule.PrepareCall
 	a.RunTokens = actionModule.VerifyToken
+	a.Operations = apimodule.AuthOperations
 	resourceModule, err := resources.New(migrationCtx, db)
 	if err != nil {
 		return nil, err

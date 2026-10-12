@@ -319,6 +319,44 @@
     "Status": 200
   },
   {
+    "Name": "explainUserSAccess",
+    "Method": "GET",
+    "Path": "/api/authentication/users/{id}/access",
+    "Title": "Explain a user's access",
+    "Note": "Role and where it comes from (manual, default or a provider's role mappings, with the matched groups), linked identities with the groups they last reported, automation workspace memberships (direct or through a group), sessions, API keys (no secrets), second factors, and the operations the role may not call.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "UserAccess",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listRoleMappings",
+    "Method": "GET",
+    "Path": "/api/authentication/mappings",
+    "Title": "List role mappings",
+    "Note": "provider filters by provider ID.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RoleMapping[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "simulateRoleMappings",
+    "Method": "POST",
+    "Path": "/api/authentication/mappings/simulate",
+    "Title": "Simulate role mappings",
+    "Note": "Evaluates the saved rules, or a draft rules list, for a test subject's groups, and lists the users (from their recorded groups) whose role would change and why. Users without recorded groups are counted in unread. Changes nothing.",
+    "Access": "admin",
+    "Input": "MappingSimulation",
+    "Output": "MappingSimulationResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listEnvironments",
     "Method": "GET",
     "Path": "/api/environments",

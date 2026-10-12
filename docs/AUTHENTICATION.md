@@ -1,6 +1,6 @@
 # Authentication and enterprise sign-in
 
-Implemented scope: local accounts, GitHub OAuth, Google and generic OIDC, LDAP/Active Directory over verified LDAPS, scheduled directory synchronization, linked identities, TOTP, WebAuthn second factors, recovery codes, API keys, registration and administrator approval. These features have no licensing gate. SAML, SCIM, NTLM, group-to-role mapping and passwordless first-factor passkeys are not implemented.
+Implemented scope: local accounts, GitHub OAuth, Google and generic OIDC, LDAP/Active Directory over verified LDAPS, scheduled directory synchronization, linked identities, TOTP, WebAuthn second factors, recovery codes, API keys, registration and administrator approval. These features have no licensing gate. Role mappings from provider groups, per-user access explanations and session management are also implemented. SAML, SCIM, NTLM, workspace-scoped mappings and passwordless first-factor passkeys are not.
 
 ## Deployment and initial configuration
 
@@ -27,13 +27,47 @@ To connect another login method to an existing account, sign in and use **Linked
 
 Configure an `ldaps://` server address, trusted CA if private, read-only search bind DN/password, base DN, user filter and attributes. LDAP defaults use `uid` and `entryUUID`; AD defaults use `sAMAccountName` and binary `objectGUID`. Use an immutable unique identity attribute. Search usernames are escaped before filtering, exactly one entry must match, and the supplied password is verified by binding as that entry. End-user passwords are never stored.
 
-Enable **provision users** separately from public registration. Provisioned accounts follow the approval policy and start as viewers. Existing local accounts can explicitly link a directory login in Security and retain their role. There is no automatic role assignment from directory groups.
+Enable **provision users** separately from public registration. Provisioned accounts follow the approval policy and start as viewers. Existing local accounts can explicitly link a directory login in Security and retain their role. Directory groups can grant roles through [role mappings](#role-mappings).
 
 Manual synchronization is available on the provider. Scheduled synchronization accepts 15–1440 minutes; zero disables scheduling. The server checks schedules once per minute. The application currently supports one Core instance. A complete paged snapshot is limited to 5,000 entries. Referral responses, incomplete searches, malformed identities or transport failures abort the snapshot before account changes.
 
 Synchronization provisions new identities, updates directory metadata, and disables directory-managed accounts that disappear from the configured search or have AD's disabled-account flag. It revokes their sessions, keys and pending sign-ins. A returning directory entry does **not** automatically re-enable a disabled account; an administrator must enable it. Explicitly linked local accounts retain local access when outside the synchronization filter. A snapshot that would remove the last active administrator is rejected. Review last-sync time and errors in the provider panel.
 
 Only verified LDAPS is supported; cleartext LDAP, StartTLS and NTLM are not available. Narrow the filter deliberately: removing a managed user from the filter disables that account on the next successful synchronization.
+
+## Role mappings
+
+**Identity & access → Role mappings** grants instance roles (viewer, operator, administrator) to members of a provider's groups.
+
+1. In the provider's settings, set where its groups come from. For OIDC and Google, this is the **groups claim** in the ID token (often `groups`). For LDAP and Active Directory, it is the **group attribute** (often `memberOf`). GitHub sign-in reports no groups.
+2. Add rules. A rule names a group by the **exact value the provider reports**: a group ID, or a DN for directories. Matching is exact and case-sensitive. Prefer stable IDs over display names, which can be renamed or reused. A group *named* "Administrators" grants nothing unless a rule names it.
+3. A rule that grants **administrator** needs explicit confirmation, both in the page and in the API (`allowAdmin`).
+
+How rules apply:
+
+- **When:** at each sign-in through the provider, and at each directory synchronization. **Test and apply** runs the saved rules now, against the groups each user last reported.
+- **Highest wins:** when several rules match, the highest role applies.
+- **Ownership:** each account records where its role came from: *manual* (set by an administrator), *default* (new accounts start as viewers) or *a provider's role mappings*. A mapping raises a role only above what the account has. It changes or removes only a role it granted itself, and never lowers a manual role. When no rule matches any more, a mapped role falls back to viewer.
+- **Safety:** mappings never remove the last active administrator. Pending accounts stay pending: provisioning does not approve anyone.
+- **Test before you apply:** enter the groups a user would report to see which rules match. The same panel lists the users whose role would change, and why. Users who have not signed in since groups were configured have no recorded groups; they are evaluated at their next sign-in.
+
+Every applied change is audited with its reason. Rules can be removed at any time; the roles they granted are removed at the next sign-in, synchronization or apply.
+
+## Why someone has access
+
+**Identity & access → Users** opens a person's access:
+
+- their role and where it comes from, in words;
+- linked sign-in identities, with the groups each last reported and the rules they match;
+- automation workspace memberships, direct or through a group;
+- sessions, API keys (without secrets) and second factors;
+- the API operations their role cannot call.
+
+Changing the role there makes it **manual**, so role mappings never lower it. The person's API keys are lowered to the new role if they were higher. **Sign out everywhere** ends all their browser sessions except yours; it does not remove their API keys.
+
+## Sessions
+
+**Security → Signed-in sessions** lists the browsers signed in to your account: when each signed in and how, when it was last active (updated at most once a minute), its browser and its address. **Sign out** ends any session except the current one. Sessions still last 12 hours.
 
 ## Second factors and recovery
 

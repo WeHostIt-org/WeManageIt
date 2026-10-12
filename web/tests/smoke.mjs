@@ -1,4 +1,4 @@
-import { chromium } from "@playwright/test";
+import { chromium, expect } from "@playwright/test";
 import { generateKeyPairSync, sign, createHmac } from "node:crypto";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -23,6 +23,37 @@ const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 const password = "browser-test-password-2026";
+// Pages live in workspace areas: open the page's area when its
+// navigation is not showing.
+const areaOf = {
+  Overview: "Overview",
+  Environments: "Infrastructure",
+  Servers: "Infrastructure",
+  Containers: "Infrastructure",
+  "Compose stacks": "Infrastructure",
+  Executions: "Automation",
+  Security: "Security & access",
+  "Identity & access": "Security & access",
+  "Git repositories": "Integrations",
+};
+// Sign out lives in the account menu.
+async function signOut(p) {
+  await p.locator('summary[aria-label^="Account:"]').click();
+  await p.getByRole("button", { name: "Sign out", exact: true }).click();
+}
+async function go(p, name) {
+  const button = p
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("button", { name, exact: true });
+  if (!(await button.isVisible())) {
+    await p.getByRole("button", { name: /Workspace area:/ }).click();
+    await p
+      .getByRole("navigation", { name: "Workspace areas" })
+      .getByRole("button", { name: new RegExp("^" + areaOf[name]) })
+      .click();
+  }
+  await button.click();
+}
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
@@ -37,11 +68,7 @@ try {
       fullPage: true,
     });
   // Authentication: exercise the actual browser WebAuthn implementation.
-  const security = async () =>
-    page
-      .getByRole("navigation", { name: "Main navigation", exact: true })
-      .getByRole("button", { name: "Security", exact: true })
-      .click();
+  const security = async () => go(page, "Security");
   await security();
   await page.getByLabel("Public workspace URL", { exact: true }).fill(base);
   await page
@@ -196,6 +223,46 @@ try {
   await signup.getByLabel("Password", { exact: true }).fill(password);
   await signup.getByRole("button", { name: "Sign in", exact: true }).click();
   await signup.getByRole("heading", { name: "Operations overview" }).waitFor();
+
+  // Your own sessions, and why someone has access.
+  await expect(
+    page
+      .getByRole("region", { name: "Signed-in sessions" })
+      .getByText("This browser"),
+  ).toBeVisible();
+  await go(page, "Identity & access");
+  await page
+    .getByRole("button", { name: "Why pending-member has access" })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "pending-member" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("default for new accounts").first(),
+  ).toBeVisible();
+  await expect(page.getByText("1 signed in")).toBeVisible();
+  await page.getByLabel("Role", { exact: true }).selectOption("operator");
+  await page.getByRole("button", { name: "Change role" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Change role" })
+    .click();
+  await expect(
+    page.getByText("pending-member is now an operator."),
+  ).toBeVisible();
+  await expect(page.getByText("set by an administrator").first()).toBeVisible();
+  await page.getByRole("button", { name: "Sign out everywhere" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Sign out everywhere" })
+    .click();
+  await expect(page.getByText("Signed out 1 session.")).toBeVisible();
+  await signup.reload();
+  await signup.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Back to Identity & access" }).click();
+  await page.getByRole("tab", { name: "Role mappings" }).click();
+  await expect(page.getByText("does not report groups yet")).toBeVisible();
+  await security();
   await member
     .getByRole("button", { name: "Disable account", exact: true })
     .click();
@@ -230,7 +297,7 @@ try {
       fullPage: true,
     });
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await signOut(page);
   await page.getByLabel("Username", { exact: true }).fill("browser-admin");
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -239,7 +306,7 @@ try {
     .waitFor();
   await page.getByRole("button", { name: "Use passkey", exact: true }).click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
-  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await signOut(page);
   await page.getByLabel("Username", { exact: true }).fill("browser-admin");
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -267,10 +334,7 @@ try {
     authenticatorId: virtual.authenticatorId,
   });
   await cdp.detach();
-  await page
-    .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name: "Overview", exact: true })
-    .click();
+  await go(page, "Environments");
   await page
     .getByRole("button", { name: "Connect environment", exact: true })
     .click();
@@ -287,10 +351,7 @@ try {
   await page.getByLabel("Environment name").fill("Renamed engine");
   await page.getByRole("button", { name: "Save environment" }).click();
   await page.getByRole("heading", { name: "Renamed engine" }).waitFor();
-  await page
-    .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name: "Servers", exact: true })
-    .click();
+  await go(page, "Servers");
   await page
     .getByRole("button", { name: "Create onboarding key", exact: true })
     .click();
@@ -406,10 +467,7 @@ try {
   await page.reload();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
 
-  await page
-    .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name: "Executions", exact: true })
-    .click();
+  await go(page, "Executions");
   await page
     .locator("summary")
     .filter({ hasText: "Execution settings" })
@@ -421,10 +479,7 @@ try {
       "Execution settings saved. Running jobs keep their existing time limit.",
     )
     .waitFor();
-  await page
-    .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name: "Git repositories", exact: true })
-    .click();
+  await go(page, "Git repositories");
   await page.getByRole("button", { name: /^Accounts/ }).click();
   for (const [name, address] of [
     ["Work account", "https://git.example.org"],
@@ -567,10 +622,7 @@ try {
     await page.getByRole("button", { name: "Confirm", exact: true }).click();
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }
-  await page
-    .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name: "Containers", exact: true })
-    .click();
+  await go(page, "Containers");
   await page
     .getByRole("button", { name: "Create container", exact: true })
     .click();
@@ -739,10 +791,7 @@ try {
   await page.getByRole("button", { name: "Close dialog", exact: true }).click();
   // Leaving/reloading the page must not cancel accepted work.
   await page.reload();
-  await page
-    .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name: "Executions", exact: true })
-    .click();
+  await go(page, "Executions");
   await page.getByRole("cell", { name: "pending", exact: true }).waitFor();
   await page
     .getByRole("button", { name: "View execution", exact: true })
@@ -779,10 +828,7 @@ try {
       path: path.join(process.env.WMI_SCREENSHOT_DIR, "executions.png"),
       fullPage: true,
     });
-  await page
-    .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name: "Compose stacks", exact: true })
-    .click();
+  await go(page, "Compose stacks");
   await page.getByRole("button", { name: /browser-stack/ }).click();
   await page.getByRole("button", { name: "Forget stack" }).click();
   await page.getByRole("button", { name: "Confirm forget" }).click();

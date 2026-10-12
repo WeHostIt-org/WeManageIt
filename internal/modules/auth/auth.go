@@ -26,8 +26,11 @@ type Module struct {
 	// SendMail sends account email, such as password resets, through the
 	// configured SMTP server.
 	SendMail func(ctx context.Context, server MailServer, to, subject, body string) error
-	mu       sync.Mutex
-	attempts map[string][]time.Time
+	// Operations lists the API's operations and the access each needs, to
+	// explain what a role can do.
+	Operations func() []Operation
+	mu         sync.Mutex
+	attempts   map[string][]time.Time
 }
 type credentials struct {
 	Username   string `json:"username"`
@@ -169,6 +172,36 @@ func (m *Module) login(w http.ResponseWriter, r *http.Request) {
 	r = r.WithContext(platform.WithUser(r.Context(), u))
 	m.primary(w, r.WithContext(context.WithValue(r.Context(), epochProof{}, epoch)), u, false)
 }
+func truncate(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
+
+// clientAddress is the connecting address, for the session list.
+func clientAddress(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return ""
+	}
+	return host
+}
+
+// signInMethod names how a session began, from the sign-in route.
+func signInMethod(r *http.Request) string {
+	switch p := r.URL.Path; {
+	case strings.Contains(p, "/factor/"):
+		return "Second factor"
+	case strings.HasPrefix(p, "/auth/callback/"):
+		return "Single sign-on"
+	case strings.Contains(p, "/directory/"):
+		return "Directory"
+	case strings.HasSuffix(p, "/login"):
+		return "Password"
+	}
+	return "Account setup"
+}
 func digest(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
 func (m *Module) session(w http.ResponseWriter, r *http.Request, u platform.User) {
 	if m.issueSession(w, r, u) {
@@ -208,7 +241,7 @@ func (m *Module) issueSession(w http.ResponseWriter, r *http.Request, u platform
 		platform.Error(w, 401, "Account security changed; sign in again")
 		return false
 	}
-	_, err = tx.Exec(r.Context(), "INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,$3)", digest(token), u.ID, time.Now().Add(12*time.Hour))
+	_, err = tx.Exec(r.Context(), "INSERT INTO sessions(token_hash,user_id,expires_at,user_agent,address,method) VALUES($1,$2,$3,$4,$5,$6)", digest(token), u.ID, time.Now().Add(12*time.Hour), truncate(r.UserAgent(), 200), clientAddress(r), signInMethod(r))
 	if err != nil {
 		platform.Error(w, 500, "Session creation failed")
 		return false
@@ -240,7 +273,8 @@ func (m *Module) Protect(next http.Handler) http.Handler {
 			return
 		}
 		var u platform.User
-		err = m.DB.QueryRow(r.Context(), "SELECT u.id,u.username,u.role FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.status='active'", digest(c.Value)).Scan(&u.ID, &u.Username, &u.Role)
+		// Last activity is recorded at most once a minute.
+		err = m.DB.QueryRow(r.Context(), "WITH seen AS (UPDATE sessions SET last_seen=now() WHERE token_hash=$1 AND last_seen<now()-interval '1 minute') SELECT u.id,u.username,u.role FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.status='active'", digest(c.Value)).Scan(&u.ID, &u.Username, &u.Role)
 		if err != nil {
 			platform.Error(w, 401, "Session expired. Please sign in.")
 			return

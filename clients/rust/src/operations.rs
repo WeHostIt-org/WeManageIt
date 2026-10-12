@@ -240,6 +240,35 @@ impl Client {
         self.call("POST", "/api/authentication/mail/test", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Explain a user's access.
+    ///
+    /// Role and where it comes from (manual, default or a provider's role mappings, with the matched groups), linked identities with the groups they last reported, automation workspace memberships (direct or through a group), sessions, API keys (no secrets), second factors, and the operations the role may not call.
+    ///
+    /// `GET /api/authentication/users/{id}/access` · requires administrator.
+    pub async fn explain_user_s_access(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/authentication/users/{id}/access", &[("id", id)]), query, None).await
+    }
+
+    /// List role mappings.
+    ///
+    /// provider filters by provider ID.
+    ///
+    /// `GET /api/authentication/mappings` · requires administrator.
+    pub async fn list_role_mappings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/authentication/mappings", query, None).await
+    }
+
+    /// Simulate role mappings.
+    ///
+    /// Evaluates the saved rules, or a draft rules list, for a test subject's groups, and lists the users (from their recorded groups) whose role would change and why. Users without recorded groups are counted in unread. Changes nothing.
+    ///
+    /// `POST /api/authentication/mappings/simulate` · requires administrator.
+    ///
+    /// Body schema: `MappingSimulation` in the OpenAPI contract.
+    pub async fn simulate_role_mappings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/authentication/mappings/simulate", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List environments.
     ///
     /// Never returns TLS credentials.

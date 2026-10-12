@@ -27,6 +27,7 @@ import {
   Zap,
   PackageOpen,
   Waypoints,
+  UserCog,
   SquareTerminal,
   Package,
   Disc3,
@@ -129,6 +130,7 @@ import Terminals from "./modules/terminals/Terminals";
 import Registries from "./modules/registries/Registries";
 import Backups from "./modules/backups/Backups";
 import BackupServers from "./modules/pbs/BackupServers";
+import Identity from "./modules/auth/Identity";
 import Vulnerabilities from "./modules/vulnerabilities/Vulnerabilities";
 import Import from "./modules/imports/Import";
 import Alerts from "./modules/alerts/Alerts";
@@ -247,6 +249,7 @@ export default function App() {
         "Activity",
         "Backups",
         "Proxmox Backup Server",
+        "Identity & access",
         "Import",
         "Shared configuration",
         "Compose stacks",
@@ -801,6 +804,7 @@ export default function App() {
           ["Service logs", ScrollText],
           ["Backups", DatabaseBackup],
           ["Proxmox Backup Server", Server],
+          ["Identity & access", UserCog],
           ["Import", ImportIcon],
         ] as typeof nav)
       : []),
@@ -1205,6 +1209,7 @@ export default function App() {
               />
             )}
             {page === "Proxmox Backup Server" && admin && <BackupServers />}
+            {page === "Identity & access" && admin && <Identity />}
             {page === "Import" && admin && (
               <Import environments={environments} />
             )}

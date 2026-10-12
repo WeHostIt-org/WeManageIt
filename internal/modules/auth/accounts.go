@@ -49,7 +49,7 @@ func (m *Module) registerUser(w http.ResponseWriter, r *http.Request) {
 	if approval {
 		status = "pending"
 	}
-	if _, err = tx.Exec(r.Context(), `INSERT INTO users(id,username,password_hash,role,status) VALUES($1,$2,$3,'viewer',$4)`, platform.ID(), strings.TrimSpace(in.Username), string(hash), status); err != nil {
+	if _, err = tx.Exec(r.Context(), `INSERT INTO users(id,username,password_hash,role,status,role_source) VALUES($1,$2,$3,'viewer',$4,'default')`, platform.ID(), strings.TrimSpace(in.Username), string(hash), status); err != nil {
 		platform.Error(w, 409, "Registration could not be completed; try another username")
 		return
 	}

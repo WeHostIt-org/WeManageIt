@@ -52,6 +52,7 @@ export const pageAreas = {
   "Proxmox Backup Server": "Backup & recovery",
   Security: "Security & access",
   Vulnerabilities: "Security & access",
+  "Identity & access": "Security & access",
   API: "Integrations",
   Registries: "Integrations",
   "Git repositories": "Integrations",

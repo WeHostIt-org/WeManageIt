@@ -223,6 +223,16 @@ var catalog = []route{
 	{"POST", "/api/authentication/providers/{id}/sync", "Synchronize directory users", "", "DirectorySync", "session-admin", 200, ""},
 	{"GET", "/api/authentication/users", "List account access status", "", "AuthUser[]", "session-admin", 200, ""},
 	{"PUT", "/api/authentication/users/{id}", "Approve or disable an account", "AccountStatus", "OK", "session-admin", 200, "Recent sign-in required. Disabling revokes sessions and keys; retain an active administrator."},
+	{"PUT", "/api/authentication/users/{id}/role", "Set a user's role by hand", "RoleInput", "RoleResult", "session-admin", 200, "Recent sign-in required. The role becomes manual: role mappings never lower it. 409 when it would remove the last active administrator. The user's API keys are capped at the new role."},
+	{"GET", "/api/authentication/users/{id}/access", "Explain a user's access", "", "UserAccess", "admin", 200, "Role and where it comes from (manual, default or a provider's role mappings, with the matched groups), linked identities with the groups they last reported, automation workspace memberships (direct or through a group), sessions, API keys (no secrets), second factors, and the operations the role may not call."},
+	{"DELETE", "/api/authentication/users/{id}/sessions", "Sign a user out everywhere", "", "Revoked", "session-admin", 200, "Recent sign-in required. Keeps the caller's own session."},
+	{"GET", "/api/authentication/mappings", "List role mappings", "", "RoleMapping[]", "admin", 200, "provider filters by provider ID."},
+	{"POST", "/api/authentication/mappings", "Map a provider group to a role", "RoleMappingInput", "IDResponse", "session-admin", 200, "Recent sign-in required. group is the group's exact, stable identifier as the provider reports it (an OIDC claim value or a directory attribute value, such as a DN); names that resemble roles confer nothing. Granting admin needs allowAdmin. The provider needs its group claim or attribute set (409). Rules apply at each user's next sign-in or directory sync, or now with reconcile."},
+	{"DELETE", "/api/authentication/mappings/{id}", "Remove a role mapping", "", "OK", "session-admin", 200, "Recent sign-in required. Roles it granted are removed at the next sign-in, sync or reconcile; manual roles are never lowered."},
+	{"POST", "/api/authentication/mappings/simulate", "Simulate role mappings", "MappingSimulation", "MappingSimulationResult", "admin", 200, "Evaluates the saved rules, or a draft rules list, for a test subject's groups, and lists the users (from their recorded groups) whose role would change and why. Users without recorded groups are counted in unread. Changes nothing."},
+	{"POST", "/api/authentication/providers/{id}/reconcile", "Apply role mappings now", "", "MappingChange[]", "session-admin", 200, "Recent sign-in required. Applies the provider's saved rules to every linked user with recorded groups, in one transaction, and returns the changes. The last active administrator is kept."},
+	{"GET", "/api/me/sessions", "List your sessions", "", "Session[]", "session", 200, "Signed-in browser sessions with when they began and were last active, browser, address and sign-in method; current marks this one. Tokens are never returned."},
+	{"DELETE", "/api/me/sessions/{id}", "Sign out a session", "", "OK", "session", 200, ""},
 	{"GET", "/api/environments", "List environments", "", "Environment[]", "user", 200, "Never returns TLS credentials."},
 	{"POST", "/api/environments", "Create an environment", "EnvironmentInput", "Environment", "admin", 200, ""},
 	{"PUT", "/api/environments/{id}", "Update an environment", "EnvironmentInput", "Environment", "admin", 200, "Omit tls to retain credentials."},
@@ -940,7 +950,7 @@ func schemas() schema {
 		"Agent": fields("id name tags:strings lastSeen online:bool revoked:bool certificateExpires kind mode checkinSeconds:int snapshotAt asleep:bool"), "AgentWake": fields("ok:bool next"), "AgentInput": required(fields("name tags:strings"), "name"), "AgentKey": fields("id name tags:strings expiresAt maxUses:int uses:int revoked:bool"), "AgentKeyInput": required(fields("name tags:strings days:int maxUses:int"), "name", "days"),
 		"Stack": typed(stacks.Stack{}), "StackSource": typed(stacks.Source{}), "KubernetesNamespace": typed(kubernetes.Namespace{}), "KubernetesWorkload": typed(kubernetes.WorkloadDetail{}), "KubernetesPod": typed(kubernetes.Pod{}), "ContainerSummary": typed(containers.Summary{}), "StackConfiguration": typed(stacks.Configuration{}), "StackInput": required(fields("environmentId name definition configuration:StackConfiguration version:int import:bool"), "name", "environmentId"), "StackRun": fields("version:int services:strings"), "StackServices": fields("services:object health"), "ComposeService": typed(stacks.Service{}), "ComposeProject": typed(stacks.Project{}), "StackValue": fields("name value secret:bool version:int"), "StackValueInput": required(fields("value secret:bool version:int"), "version"),
 		"GitAccount": typed(gitmodule.Account{}), "GitAccountInput": required(fields("name address username token ca"), "name", "address"), "Repository": typed(gitmodule.Repo{}), "GitSnapshot": fields("commit content"),
-		"Action": typed(actions.Action{}), "ActionSummary": typed(actions.Summary{}), "ActionRunSummary": typed(actions.Run{}), "ActionInput": required(typed(actions.Input{}), "name", "script"), "ActionRun": required(typed(actions.RunInput{}), "version"), "ActionRuntime": typed(actions.RuntimeInfo{}), "ActionLanguage": typed(actions.Language{}),
+		"Action": typed(actions.Action{}), "ActionSummary": typed(actions.Summary{}), "ActionRunSummary": typed(actions.Run{}), "ActionInput": required(typed(actions.Input{}), "name", "script"), "ActionRun": required(typed(actions.RunInput{}), "version"), "ActionRuntime": typed(actions.RuntimeInfo{}), "RoleInput": required(fields("role"), "role"), "RoleResult": fields("role source"), "UserAccess": typed(auth.Access{}), "Revoked": fields("revoked:int"), "RoleMapping": typed(auth.RoleMapping{}), "RoleMappingInput": required(typed(auth.MappingInput{}), "providerId", "group", "role"), "MappingSimulation": required(typed(auth.SimulateInput{}), "providerId"), "MappingSimulationResult": typed(auth.Simulation{}), "MappingChange": typed(auth.Affected{}), "Session": typed(auth.SessionInfo{}), "ActionLanguage": typed(actions.Language{}),
 		"LocalImage": typed(containers.Image{}), "ImageLayer": typed(containers.Layer{}), "ImageUpdate": typed(containers.ImageUpdate{}), "ImageRemoval": fields("tag force:bool"), "ImageRemovalResult": fields("Untagged Deleted"), "ImagePrune": fields("all:bool"),
 		"ContainerRegistry": typed(registries.Registry{}), "ContainerRegistryInput": required(typed(registries.Input{}), "name", "provider", "address", "username"), "RegistryMessage": fields("message"), "RegistryRepositories": typed(registries.Repositories{}), "RegistryTags": typed(registries.Tags{}),
 		"TerminalSession": typed(terminals.Info{}), "TerminalInput": required(typed(terminals.Input{}), "environmentId", "target"), "TerminalCommand": required(typed(terminals.Command{}), "command"), "TerminalResult": typed(terminals.Result{}), "TerminalSettings": required(typed(terminals.Settings{}), "serverEnabled", "containerEnabled", "defaultShell", "idleMinutes"),
@@ -1086,4 +1096,14 @@ func schemas() schema {
 	set("WebSocketMessage", "body", schema{})
 	set("WebSocketReply", "body", schema{})
 	return s
+}
+
+// AuthOperations lists the catalog's operations and the access each
+// needs, for explaining what a role can do.
+func AuthOperations() []auth.Operation {
+	out := make([]auth.Operation, 0, len(catalog))
+	for _, r := range catalog {
+		out = append(out, auth.Operation{Method: r.method, Path: r.path, Title: r.title, Access: r.access})
+	}
+	return out
 }
