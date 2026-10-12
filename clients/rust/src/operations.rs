@@ -1068,6 +1068,15 @@ impl Client {
         self.call("POST", &crate::path("/api/pangolin/changes/{id}/rollback", &[("id", id)]), &[], None).await
     }
 
+    /// List Pangolin containments.
+    ///
+    /// Restrictions vulnerability mitigations put on Pangolin resources: their spec, the policy they replaced (prior), state (pending, applied, released or failed), until and why they were released.
+    ///
+    /// `GET /api/pangolin/connections/{id}/containments` · requires administrator.
+    pub async fn list_pangolin_containments(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pangolin/connections/{id}/containments", &[("id", id)]), query, None).await
+    }
+
     /// List Proxmox clusters.
     ///
     /// Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.
@@ -4510,7 +4519,7 @@ impl Client {
 
     /// Request an exception.
     ///
-    /// kind accept (risk accepted) or suppress (not applicable) needs an advisory, optionally a package, scoped to all, an environment or an artifact (scopeId). kind gate lets deployments to an environment or of an image (artifact) through the gate. justification up to 2000 characters; expiresAt within a year. Takes effect once an administrator approves it.
+    /// kind accept (risk accepted) or suppress (not applicable) needs an advisory, optionally a package, scoped to all, an environment or an artifact (scopeId). kind gate lets deployments to an environment or of an image (artifact) through the gate. justification up to 2000 characters; expiresAt within a year. Takes effect once an administrator approves it. A restrict-network mitigation may add containment {connectionId, resourceId, restriction block or sign-in, roleIds}: that Pangolin resource is restricted from approval until the mitigation ends or, with restoreWhen fixed, until rescans resolve its findings, and WeManageIt's publishing, blueprints and changes leave it alone meanwhile. Resources configured by Compose labels cannot be contained.
     ///
     /// `POST /api/vulnerabilities/exceptions` · requires operator or administrator.
     ///
@@ -4521,7 +4530,7 @@ impl Client {
 
     /// Approve or reject an exception.
     ///
-    /// Approving records the matching findings' versions, fixed versions, highest severity and exploitation as the exception's snapshot; findings that later differ are no longer covered. With secondApprover in the policy, nobody approves their own request. 400 when no finding matches.
+    /// Approving records the matching findings' versions, fixed versions, highest severity and exploitation as the exception's snapshot; findings that later differ are no longer covered. With secondApprover in the policy, nobody approves their own request. 400 when no finding matches. Approving a mitigation with a Pangolin containment applies it first (recording the policy it replaces); 502 leaves the mitigation pending when Pangolin refuses.
     ///
     /// `PUT /api/vulnerabilities/exceptions/{id}/decision` · requires administrator.
     ///

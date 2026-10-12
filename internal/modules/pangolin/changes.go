@@ -409,6 +409,9 @@ func (m *Module) runChange(ctx context.Context, raw json.RawMessage, out io.Writ
 			return fmt.Errorf("Outside the change's maintenance windows (%s); nothing was changed", when)
 		}
 	}
+	if id, until, contained := m.containedBy(ctx, ch.ConnectionID, ch.ResourceID); contained {
+		return errors.New("The resource is left alone: " + containedMessage(id, until))
+	}
 	fmt.Fprintf(out, "Approved by %s.\n", ch.ApprovedBy)
 	res, roles, err := m.live(ctx, c, p, ch.ResourceID)
 	if err != nil {

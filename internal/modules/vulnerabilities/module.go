@@ -59,6 +59,9 @@ type Module struct {
 	// Ingress reads how workloads are reached through ingress such as
 	// Pangolin, for priorities.
 	Ingress func(ctx context.Context) (IngressEvidence, error)
+	// Containment restricts ingress (Pangolin access) while a mitigation
+	// lasts.
+	Containment Containment
 	// AIClient calls the Claude API; nil uses http.DefaultClient.
 	AIClient *http.Client
 	// Dir holds temporary image archives and SBOMs while they are made.
@@ -382,6 +385,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	}
 	if !applied {
 		if _, err = tx.Exec(ctx, `ALTER TABLE vuln_findings ADD COLUMN ingress text NOT NULL DEFAULT '';INSERT INTO module_migrations VALUES('vulnerabilities',4);`); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='vulnerabilities' AND version=5)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, `ALTER TABLE vuln_exceptions ADD COLUMN containment jsonb,ADD COLUMN restore_when text NOT NULL DEFAULT 'expiry';INSERT INTO module_migrations VALUES('vulnerabilities',5);`); err != nil {
 			return nil, err
 		}
 	}

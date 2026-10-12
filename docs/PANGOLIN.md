@@ -136,6 +136,15 @@ A plan fails when the blueprint declares a resource another owner manages, namin
 
 Every change needs **another administrator's approval**. The author cannot approve it, and editing resets the approval. A change can be limited to **maintenance windows**: outside them a run does nothing and reports the next window. Each run records the resource's state before it (sign-in, blocking, roles, and which targets were enabled), and **Roll back** restores it. For a **stateful** workload, a healthy probe does not show its data is consistent for failover, so such changes must acknowledge that the data is replicated or restored, and each run repeats the warning.
 
+## Containing vulnerable workloads
+
+When a vulnerability cannot be fixed yet, a [network-access mitigation](VULNERABILITIES.md) can contain the Pangolin resource that reaches the workload: **block all access**, or **require Pangolin sign-in**, optionally only for chosen roles. The mitigation records its scope, expiry and residual risk, and needs another administrator's approval like any exception.
+
+- **Approval applies it.** WeManageIt reads the resource's sign-in, blocking and roles, applies the restriction and reads it back before the mitigation is approved. If Pangolin refuses, the mitigation stays pending.
+- **Nothing in WeManageIt undoes it.** While a resource is contained, publishing, unpublishing, blueprint applies (including drift correction) and Pangolin changes refuse it, saying which mitigation contains it and until when. The inventory marks it.
+- **It ends with the mitigation.** Revoked, rejected or expired mitigations restore the recorded policy. With *restore when fixed*, the policy returns once rescans resolve the mitigation's findings, after the exact running artifacts are scanned again. Until then the findings are *mitigated, not fixed*.
+- **Compose labels** can't be contained, because Pangolin's connector reapplies them; restrict those in the labels.
+
 ## Vulnerability priorities
 
 Pangolin's evidence feeds [vulnerability priorities](VULNERABILITIES.md#prioritization) for the exact images behind each route. Containers public with no authentication (raw TCP and UDP always) count most, public behind authentication next, private access least. Stale evidence still counts. A server whose Pangolin evidence is stale, failed or ambiguous is marked unknown for workloads without a known route. Missing evidence never makes a workload look isolated. Disabled or blocked resources and disabled targets do not count. Priorities follow each import and link change.
@@ -164,6 +173,7 @@ Tests run against `internal/modules/pangolin/pangolintest`, a stand-in for the I
 | `TestPangolinSites`, `TestReplaceNow` | Site provisioning, adoption, rotation and updates; connector replacement through a real agent |
 | `TestPangolinBlueprints` (`internal/modules/gitops`) | Blueprints in resource syncs, drift, ownership |
 | `TestPangolinChanges` | Target switches and access changes, approvals, windows, rollback, Procedures |
+| `TestPangolinContainment` | Mitigations that block or require sign-in, reconcilers refusing them, restoration on revoke, fix and expiry |
 | `TestBehindPangolin` | Core behind a Pangolin-like proxy that injects identity headers; WebSockets, CLI tokens, OIDC callbacks |
 
 The browser suite `web/tests/pangolin.mjs` drives the pages against the stand-in (`go build ./internal/modules/pangolin/pangolintest/standin`, named by `WMI_PANGOLIN_STANDIN`). Real Pangolin installations are covered by PANGOLIN-LIVE.

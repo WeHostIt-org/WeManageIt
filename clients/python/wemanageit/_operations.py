@@ -1017,6 +1017,15 @@ class Operations:
         """
         return self.call("POST", self._path("/api/pangolin/changes/{id}/rollback", {"id": id}), None, None)
 
+    def list_pangolin_containments(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Pangolin containments.
+
+        Restrictions vulnerability mitigations put on Pangolin resources: their spec, the policy they replaced (prior), state (pending, applied, released or failed), until and why they were released.
+
+        ``GET /api/pangolin/connections/{id}/containments`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/pangolin/connections/{id}/containments", {"id": id}), query, None)
+
     def list_proxmox_clusters(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox clusters.
 
@@ -4302,7 +4311,7 @@ class Operations:
     def request_exception(self, body: Any) -> Any:
         """Request an exception.
 
-        kind accept (risk accepted) or suppress (not applicable) needs an advisory, optionally a package, scoped to all, an environment or an artifact (scopeId). kind gate lets deployments to an environment or of an image (artifact) through the gate. justification up to 2000 characters; expiresAt within a year. Takes effect once an administrator approves it.
+        kind accept (risk accepted) or suppress (not applicable) needs an advisory, optionally a package, scoped to all, an environment or an artifact (scopeId). kind gate lets deployments to an environment or of an image (artifact) through the gate. justification up to 2000 characters; expiresAt within a year. Takes effect once an administrator approves it. A restrict-network mitigation may add containment {connectionId, resourceId, restriction block or sign-in, roleIds}: that Pangolin resource is restricted from approval until the mitigation ends or, with restoreWhen fixed, until rescans resolve its findings, and WeManageIt's publishing, blueprints and changes leave it alone meanwhile. Resources configured by Compose labels cannot be contained.
 
         ``POST /api/vulnerabilities/exceptions`` · requires operator or administrator.
         Body schema: ``ExceptionRequest`` in the OpenAPI contract.
@@ -4312,7 +4321,7 @@ class Operations:
     def approve_or_reject_exception(self, id: str, body: Any) -> Any:
         """Approve or reject an exception.
 
-        Approving records the matching findings' versions, fixed versions, highest severity and exploitation as the exception's snapshot; findings that later differ are no longer covered. With secondApprover in the policy, nobody approves their own request. 400 when no finding matches.
+        Approving records the matching findings' versions, fixed versions, highest severity and exploitation as the exception's snapshot; findings that later differ are no longer covered. With secondApprover in the policy, nobody approves their own request. 400 when no finding matches. Approving a mitigation with a Pangolin containment applies it first (recording the policy it replaces); 502 leaves the mitigation pending when Pangolin refuses.
 
         ``PUT /api/vulnerabilities/exceptions/{id}/decision`` · requires administrator.
         Body schema: ``ExceptionDecision`` in the OpenAPI contract.

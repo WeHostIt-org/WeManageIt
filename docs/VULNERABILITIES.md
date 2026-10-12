@@ -169,6 +169,8 @@ An exception:
 - is scoped to everywhere, a server or an image/SBOM
 - has a justification and an expiry, at most a year away
 
+A **network-access** mitigation can also **contain** a [Pangolin](PANGOLIN.md#containing-vulnerable-workloads) resource that reaches the workload: block all access, or require Pangolin sign-in (optionally for chosen roles). Approving such a mitigation applies the restriction first and records the access policy it replaces. If Pangolin refuses, the mitigation stays pending, so a finding is never *mitigated* without the control in place. The previous policy returns when the mitigation is revoked, rejected or expires, or, if chosen, as soon as rescans resolve its findings. Meanwhile WeManageIt's publishing, blueprints and Pangolin changes leave the contained resource alone. Resources configured by Compose labels cannot be contained, because the site's connector reapplies them; restrict those in the labels.
+
 A mitigated finding is not fixed. Like an accepted one it leaves the open counts and the gates, but it is counted as *mitigated, not fixed* with its residual risk in the overview and reports, it stays in the Vulnerabilities report, and only a later scan can verify it. When the mitigation expires or no longer matches, the finding goes back to investigating like an expired acceptance.
 
 Operators and administrators ask for exceptions; administrators approve or reject them. With *Exceptions need an approver other than the requester*, nobody approves their own.

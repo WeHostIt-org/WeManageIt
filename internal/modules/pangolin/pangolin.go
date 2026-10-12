@@ -127,7 +127,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.pangolin.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+adapterSchema+inventorySchema+publishSchema+sitesSchema+changesSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+adapterSchema+inventorySchema+publishSchema+sitesSchema+changesSchema+containmentSchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -161,6 +161,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/pangolin/connections/{id}/sites/{site}/adopt", m.adoptSite)
 	mux.HandleFunc("POST /api/pangolin/connections/{id}/sites/{site}/rotate", m.rotateSite)
 	mux.HandleFunc("POST /api/pangolin/connections/{id}/sites/{site}/update", m.updateSite)
+	mux.HandleFunc("GET /api/pangolin/connections/{id}/containments", m.containmentsList)
 	mux.HandleFunc("GET /api/pangolin/changes", m.changesList)
 	mux.HandleFunc("POST /api/pangolin/changes", m.saveChange)
 	mux.HandleFunc("PUT /api/pangolin/changes/{id}", m.saveChange)

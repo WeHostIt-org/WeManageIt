@@ -326,6 +326,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			log.Printf("Could not update vulnerability priorities after a Pangolin import: %v", err)
 		}
 	}
+	vulnModule.Containment = pangolinContainment{pangolinModule}
 	vulnModule.Ingress = func(ctx context.Context) (vulnerabilities.IngressEvidence, error) {
 		ev, err := pangolinModule.Exposure(ctx)
 		out := vulnerabilities.IngressEvidence{Workloads: map[string]vulnerabilities.Ingress{}, Incomplete: ev.Incomplete}

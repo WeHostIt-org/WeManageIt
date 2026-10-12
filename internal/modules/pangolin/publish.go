@@ -290,6 +290,9 @@ func (m *Module) PlanPublish(ctx context.Context, c *Client, conn Connection, in
 			if mine.Owner != "wemanageit" {
 				conflict("Resource " + r.Name + " is managed by " + describeOwner(mine) + "; change it there")
 			}
+			if id, until, contained := m.containedBy(ctx, conn.ID, r.ResourceID); contained {
+				conflict("Resource " + r.Name + " is left alone: " + containedMessage(id, until))
+			}
 			existing = r
 		}
 	}
@@ -740,6 +743,11 @@ func (m *Module) runUnpublish(ctx context.Context, raw json.RawMessage, out io.W
 	}
 	slices.SortFunc(order, func(a, b Managed) int { return strings.Compare(b.Kind, a.Kind) })
 	for _, x := range order {
+		if id, err := strconv.Atoi(x.ExternalID); err == nil && x.Kind == "resource" {
+			if exception, until, contained := m.containedBy(ctx, conn.ID, id); contained {
+				return errors.New("Resource " + x.ExternalID + " stays: " + containedMessage(exception, until))
+			}
+		}
 		if x.Created {
 			path := "/target/" + x.ExternalID
 			if x.Kind == "resource" {

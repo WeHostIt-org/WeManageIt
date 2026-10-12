@@ -175,6 +175,10 @@ func (m *Module) PlanBlueprint(ctx context.Context, connectionName, owner string
 			plan.Conflicts = append(plan.Conflicts, fmt.Sprintf("Resource %s is managed by %s; change it there, or stop managing it there first", key, describeOwner(x)))
 			continue
 		}
+		if id, until, contained := m.containedBy(ctx, conn.ID, r.ResourceID); contained {
+			plan.Conflicts = append(plan.Conflicts, fmt.Sprintf("Resource %s cannot be applied now: %s", key, containedMessage(id, until)))
+			continue
+		}
 		drift := func(field, live, git string) {
 			if git != "" && live != git {
 				plan.Drift = append(plan.Drift, fmt.Sprintf("%s: %s is %q in Pangolin, %q in Git", key, field, live, git))

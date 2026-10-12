@@ -353,6 +353,38 @@ try {
   await filtered;
   checks.push("findings filtered by ingress");
 
+  // A restrict-network mitigation can contain a Pangolin resource.
+  await page.getByRole("tab", { name: /^Exceptions/ }).click();
+  await page.getByRole("button", { name: "Ask for an exception" }).click();
+  const askForm = page
+    .getByRole("dialog")
+    .getByRole("form", { name: "Exception request" });
+  await askForm.getByLabel("Exception").selectOption("mitigate");
+  await askForm.getByLabel("Mitigation").selectOption("restrict-network");
+  const contain = askForm.getByRole("group", { name: "Pangolin containment" });
+  await contain
+    .getByLabel("Restrict access in Pangolin while this lasts")
+    .check();
+  await contain
+    .getByLabel("Resource")
+    .selectOption({ label: "Shop (shop.example.com)" });
+  await contain.getByLabel("Restriction").selectOption("sign-in");
+  await expect(contain.getByLabel("Roles allowed")).toContainText("Operators");
+  await contain.getByLabel("Restore access").selectOption("fixed");
+  await askForm.getByLabel("Advisory").fill("CVE-2026-0001");
+  await askForm.getByLabel("Scope").selectOption("environment");
+  await askForm.getByLabel("Server").selectOption({ label: "edge-01" });
+  await askForm
+    .getByLabel("Justification")
+    .fill("Only operators reach it until it is patched");
+  await askForm.getByRole("button", { name: "Ask for approval" }).click();
+  const exceptionsTable = page.getByRole("table", { name: "Exceptions" });
+  await expect(exceptionsTable).toContainText(
+    "Pangolin: sign-in required on resource",
+  );
+  await expect(exceptionsTable).toContainText("restored when fixed");
+  checks.push("mitigations that contain a Pangolin resource");
+
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(
     await page.evaluate(

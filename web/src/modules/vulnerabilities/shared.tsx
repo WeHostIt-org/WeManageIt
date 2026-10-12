@@ -298,6 +298,13 @@ export type Exception = {
   kind: "accept" | "suppress" | "gate" | "mitigate";
   mitigation: string;
   residualRisk: string;
+  containment?: {
+    connectionId: string;
+    resourceId: number;
+    restriction: "block" | "sign-in";
+    roleIds: number[];
+  } | null;
+  restoreWhen: string;
   advisory: string;
   package: string;
   scope: "all" | "environment" | "artifact";

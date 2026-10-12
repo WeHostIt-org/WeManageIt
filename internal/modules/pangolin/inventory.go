@@ -220,6 +220,8 @@ type ResourceView struct {
 	// ManagedBy names the configuration owner WeManageIt knows of: its own
 	// publishing, a blueprint in a resource sync, or Compose labels.
 	ManagedBy string `json:"managedBy"`
+	// ContainedBy is the vulnerability mitigation restricting it, if any.
+	ContainedBy string `json:"containedBy"`
 }
 
 type PrivateView struct {
@@ -716,6 +718,9 @@ func (m *Module) Inventory(ctx context.Context, id string) (Inventory, error) {
 		r.Authentication, r.Address, r.Mappings = r.Resource.Authentication(), r.Resource.Address(), []Mapping{}
 		if x, found := owners["resource:"+strconv.Itoa(r.ResourceID)]; found {
 			r.ManagedBy = describeOwner(x)
+		}
+		if exception, _, contained := m.containedBy(ctx, id, r.ResourceID); contained {
+			r.ContainedBy = exception
 		}
 		for _, t := range r.Targets {
 			mp := mappings["target:"+strconv.Itoa(t.TargetID)]
