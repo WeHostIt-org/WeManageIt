@@ -53,12 +53,15 @@ export default function LogViewer({
   onClose,
   services,
   service: initialService = "",
+  streams = true,
 }: {
   title: string;
   path: string;
   onClose?: () => void;
   services?: string[];
   service?: string;
+  // streams offers the stdout/stderr choice, which Kubernetes logs lack.
+  streams?: boolean;
 }) {
   const [tail, setTail] = useState(500),
     [since, setSince] = useState(""),
@@ -203,15 +206,17 @@ export default function LogViewer({
             </option>
           ))}
         </select>
-        <select
-          aria-label="Output stream"
-          value={stream}
-          onChange={(e) => setStream(e.target.value)}
-        >
-          <option value="both">stdout and stderr</option>
-          <option value="stdout">stdout only</option>
-          <option value="stderr">stderr only</option>
-        </select>
+        {streams && (
+          <select
+            aria-label="Output stream"
+            value={stream}
+            onChange={(e) => setStream(e.target.value)}
+          >
+            <option value="both">stdout and stderr</option>
+            <option value="stdout">stdout only</option>
+            <option value="stderr">stderr only</option>
+          </select>
+        )}
         <label className="check">
           <input
             type="checkbox"

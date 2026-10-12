@@ -296,6 +296,347 @@ const engine = https.createServer({ key, cert: certificate }, (req, res) => {
 });
 await new Promise((resolve) => engine.listen(0, "127.0.0.1", resolve));
 
+// A read-only Kubernetes API stand-in: two nodes, and a shop namespace with
+// a crash-looping Deployment and a Helm-managed StatefulSet.
+const kube = {
+  "/version": { gitVersion: "v1.31.2", platform: "linux/amd64" },
+  "/api/v1/nodes": {
+    items: [
+      {
+        metadata: {
+          name: "cp-1",
+          labels: { "node-role.kubernetes.io/control-plane": "" },
+        },
+        status: {
+          capacity: { cpu: "4", memory: "8Gi" },
+          conditions: [{ type: "Ready", status: "True" }],
+          nodeInfo: {
+            kubeletVersion: "v1.31.2",
+            osImage: "Ubuntu 24.04.1 LTS",
+            architecture: "amd64",
+            containerRuntimeVersion: "containerd://1.7.22",
+          },
+        },
+      },
+      {
+        metadata: {
+          name: "worker-1",
+          labels: { "node-role.kubernetes.io/worker": "" },
+        },
+        status: {
+          capacity: { cpu: "8", memory: "32Gi" },
+          conditions: [{ type: "Ready", status: "True" }],
+          nodeInfo: {
+            kubeletVersion: "v1.31.2",
+            osImage: "Ubuntu 24.04.1 LTS",
+            architecture: "amd64",
+            containerRuntimeVersion: "containerd://1.7.22",
+          },
+        },
+      },
+    ],
+  },
+  "/api/v1/namespaces": {
+    items: [
+      { metadata: { name: "default" } },
+      { metadata: { name: "kube-system" } },
+      { metadata: { name: "shop" } },
+    ],
+  },
+  "/api/v1/pods": {
+    items: [
+      { status: { phase: "Running" } },
+      { status: { phase: "Running" } },
+      { status: { phase: "Running" } },
+    ],
+  },
+  "/apis/apps/v1/namespaces/shop/deployments": {
+    items: [
+      {
+        metadata: {
+          name: "web",
+          namespace: "shop",
+          annotations: { "deployment.kubernetes.io/revision": "7" },
+          creationTimestamp: "2026-10-01T09:00:00Z",
+        },
+        spec: {
+          replicas: 2,
+          selector: { matchLabels: { app: "web" } },
+          template: {
+            spec: { containers: [{ image: "ghcr.io/example/web:2.8.1" }] },
+          },
+        },
+        status: {
+          replicas: 2,
+          readyReplicas: 1,
+          updatedReplicas: 2,
+          availableReplicas: 1,
+          conditions: [
+            {
+              type: "Available",
+              status: "False",
+              reason: "MinimumReplicasUnavailable",
+              message: "Deployment does not have minimum availability.",
+            },
+          ],
+        },
+      },
+    ],
+  },
+  "/apis/apps/v1/namespaces/shop/deployments/web": {
+    metadata: {
+      name: "web",
+      namespace: "shop",
+      annotations: { "deployment.kubernetes.io/revision": "7" },
+      creationTimestamp: "2026-10-01T09:00:00Z",
+    },
+    spec: {
+      replicas: 2,
+      selector: { matchLabels: { app: "web" } },
+      template: {
+        spec: { containers: [{ image: "ghcr.io/example/web:2.8.1" }] },
+      },
+    },
+    status: {
+      readyReplicas: 1,
+      updatedReplicas: 2,
+      availableReplicas: 1,
+      conditions: [
+        {
+          type: "Available",
+          status: "False",
+          reason: "MinimumReplicasUnavailable",
+          message: "Deployment does not have minimum availability.",
+        },
+      ],
+    },
+  },
+  "/apis/apps/v1/namespaces/shop/statefulsets": {
+    items: [
+      {
+        metadata: {
+          name: "db",
+          namespace: "shop",
+          labels: { "app.kubernetes.io/managed-by": "Helm" },
+          annotations: { "meta.helm.sh/release-name": "shop-db" },
+          creationTimestamp: "2026-09-20T09:00:00Z",
+        },
+        spec: {
+          replicas: 1,
+          selector: { matchLabels: { app: "db" } },
+          template: { spec: { containers: [{ image: "postgres:17" }] } },
+        },
+        status: {
+          readyReplicas: 1,
+          updatedReplicas: 1,
+          availableReplicas: 1,
+          currentRevision: "db-5d8",
+        },
+      },
+    ],
+  },
+  "/apis/apps/v1/namespaces/shop/daemonsets": { items: [] },
+  "/api/v1/namespaces/shop/pods": {
+    items: [
+      {
+        metadata: {
+          name: "web-7c9-abcde",
+          labels: { app: "web" },
+          ownerReferences: [
+            { kind: "ReplicaSet", name: "web-7c9", controller: true },
+          ],
+          creationTimestamp: "2026-10-12T06:00:00Z",
+        },
+        spec: {
+          nodeName: "worker-1",
+          containers: [{ name: "web", image: "ghcr.io/example/web:2.8.1" }],
+        },
+        status: {
+          phase: "Running",
+          containerStatuses: [
+            {
+              name: "web",
+              ready: true,
+              restartCount: 0,
+              state: { running: {} },
+            },
+          ],
+        },
+      },
+      {
+        metadata: {
+          name: "web-7c9-fghij",
+          labels: { app: "web" },
+          ownerReferences: [
+            { kind: "ReplicaSet", name: "web-7c9", controller: true },
+          ],
+          creationTimestamp: "2026-10-12T06:00:00Z",
+        },
+        spec: {
+          nodeName: "worker-1",
+          containers: [{ name: "web", image: "ghcr.io/example/web:2.8.1" }],
+        },
+        status: {
+          phase: "Running",
+          containerStatuses: [
+            {
+              name: "web",
+              ready: false,
+              restartCount: 4,
+              state: { waiting: { reason: "CrashLoopBackOff" } },
+              lastTerminationState: {
+                terminated: { reason: "Error", exitCode: 1 },
+              },
+            },
+          ],
+        },
+      },
+      {
+        metadata: {
+          name: "db-0",
+          labels: { app: "db" },
+          ownerReferences: [
+            { kind: "StatefulSet", name: "db", controller: true },
+          ],
+          creationTimestamp: "2026-09-20T09:00:00Z",
+        },
+        spec: {
+          nodeName: "worker-1",
+          containers: [{ name: "db", image: "postgres:17" }],
+        },
+        status: {
+          phase: "Running",
+          containerStatuses: [
+            {
+              name: "db",
+              ready: true,
+              restartCount: 0,
+              state: { running: {} },
+            },
+          ],
+        },
+      },
+    ],
+  },
+  "/api/v1/namespaces/shop/pods/web-7c9-fghij": {
+    metadata: {
+      name: "web-7c9-fghij",
+      labels: { app: "web" },
+      ownerReferences: [
+        { kind: "ReplicaSet", name: "web-7c9", controller: true },
+      ],
+      creationTimestamp: "2026-10-12T06:00:00Z",
+    },
+    spec: {
+      nodeName: "worker-1",
+      containers: [
+        {
+          name: "web",
+          image: "ghcr.io/example/web:2.8.1",
+          resources: {
+            requests: { cpu: "100m", memory: "128Mi" },
+            limits: { memory: "256Mi" },
+          },
+        },
+      ],
+    },
+    status: {
+      phase: "Running",
+      podIP: "10.42.1.17",
+      qosClass: "Burstable",
+      conditions: [
+        { type: "Ready", status: "False", reason: "ContainersNotReady" },
+        { type: "PodScheduled", status: "True" },
+      ],
+      containerStatuses: [
+        {
+          name: "web",
+          imageID: "ghcr.io/example/web@sha256:7f92aa41bd",
+          ready: false,
+          restartCount: 4,
+          state: { waiting: { reason: "CrashLoopBackOff" } },
+          lastTerminationState: {
+            terminated: { reason: "Error", exitCode: 1 },
+          },
+        },
+      ],
+    },
+  },
+  "/api/v1/namespaces/shop/services": {
+    items: [
+      {
+        metadata: { name: "web" },
+        spec: {
+          type: "ClusterIP",
+          selector: { app: "web" },
+          ports: [{ port: 80, protocol: "TCP" }],
+        },
+      },
+    ],
+  },
+  "/apis/networking.k8s.io/v1/namespaces/shop/ingresses": {
+    items: [
+      {
+        metadata: { name: "web" },
+        spec: {
+          ingressClassName: "nginx",
+          rules: [{ host: "shop.example.com" }],
+        },
+      },
+    ],
+  },
+  "/api/v1/namespaces/shop/persistentvolumeclaims": {
+    items: [
+      {
+        metadata: { name: "data-db-0" },
+        spec: { storageClassName: "longhorn" },
+        status: { phase: "Bound", capacity: { storage: "10Gi" } },
+      },
+    ],
+  },
+  "/api/v1/namespaces/shop/events": {
+    items: [
+      {
+        type: "Warning",
+        reason: "BackOff",
+        message:
+          "Back-off restarting failed container web in pod web-7c9-fghij",
+        count: 12,
+        lastTimestamp: new Date(Date.now() - 120000).toISOString(),
+      },
+    ],
+  },
+};
+const cluster = https.createServer({ key, cert: certificate }, (req, res) => {
+  const route = req.url.split("?")[0];
+  if (req.headers.authorization !== "Bearer graphite-token") {
+    res.writeHead(401);
+    return res.end('{"message":"Unauthorized"}');
+  }
+  if (route.endsWith("/log")) {
+    res.setHeader("Content-Type", "text/plain");
+    return res.end(
+      new URL(req.url, "https://x").searchParams.get("previous") === "true"
+        ? "2026-10-12T09:58:01.000000000Z panic: DATABASE_URL is not set\n"
+        : "2026-10-12T10:00:01.000000000Z starting web 2.8.1\n2026-10-12T10:00:02.000000000Z panic: DATABASE_URL is not set\n",
+    );
+  }
+  res.setHeader("Content-Type", "application/json");
+  const body =
+    kube[route] ??
+    (route.match(
+      /\/namespaces\/[a-z-]+\/(deployments|statefulsets|daemonsets|services|pods|persistentvolumeclaims|ingresses|events)$/,
+    )
+      ? { items: [] }
+      : null);
+  if (!body) {
+    res.writeHead(404);
+    return res.end('{"message":"not found"}');
+  }
+  res.end(JSON.stringify(body));
+});
+await new Promise((resolve) => cluster.listen(0, "127.0.0.1", resolve));
+
 const browser = await chromium.launch({
   headless: true,
   ...(process.env.WMI_BROWSER_EXECUTABLE
@@ -346,6 +687,13 @@ try {
     tls: { ca: certificate, certificate, key },
   });
   const edgeId = edge.id;
+  const k8s = await api("/environments", "POST", {
+    name: "cluster-east",
+    kind: "kubernetes",
+    endpoint: `https://127.0.0.1:${cluster.address().port}`,
+    tags: ["production"],
+    tls: { ca: certificate, token: "graphite-token" },
+  });
   const stackIds = {};
   for (const [name, definition] of [
     [
@@ -427,6 +775,7 @@ try {
       ...s,
       hash: s.hash
         .replaceAll("{edge}", edgeId)
+        .replaceAll("{k8s}", k8s.id)
         .replace(/\{stack:(\w+)\}/g, (_, n) => stackIds[n]),
     })),
   ].filter((s) => !only.length || only.includes(s.name));
@@ -448,6 +797,10 @@ try {
       base + "/#" + encodeURIComponent(shot.hash).replaceAll("%2F", "/"),
     );
     await p.waitForLoadState("networkidle");
+    if (shot.tab) {
+      await p.getByRole("tab", { name: shot.tab }).click();
+      await p.waitForLoadState("networkidle");
+    }
     if (shot.click) {
       await p.getByRole("button", { name: shot.click }).first().click();
       await p.waitForLoadState("networkidle");
@@ -492,5 +845,6 @@ try {
 } finally {
   await browser.close();
   engine.close();
+  cluster.close();
   server?.kill();
 }

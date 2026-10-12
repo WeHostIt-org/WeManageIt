@@ -223,9 +223,12 @@ export type JobSettings = { concurrency?: number; coreTags?: string[] | null; pa
 export type KubeContext = { auth: string; cluster: string; current: boolean; name: string; namespace: string; problem: string; server: string; user: string; };
 export type KubeconfigImport = { context?: string; kubeconfig: string; name?: string; tags?: string[]; };
 export type KubeconfigInput = { kubeconfig: string; };
+export type KubernetesNamespace = { claims: ({ capacity: string; name: string; phase: string; storageClass: string; })[] | null; ingresses: ({ class: string; hosts: string[] | null; name: string; })[] | null; name: string; pods: ({ created: string; name: string; node: string; owner: string; phase: string; ready: string; reason: string; restarts: number; })[] | null; readAt: string; services: ({ name: string; ports: string[] | null; selector: Record<string, string> | null; type: string; })[] | null; workloads: ({ available: number; created: string; desired: number; images: string[] | null; kind: string; manager: string; name: string; namespace: string; problems: string[] | null; ready: number; revision: string; selector: Record<string, string> | null; updated: number; })[] | null; };
 export type KubernetesOverview = { namespaces: string[] | null; nodes: ({ architecture: string; cpus: number; kubeletVersion: string; memory: number; name: string; osImage: string; ready: boolean; roles: string[] | null; runtime: string; })[] | null; platform: string; podTotal: number; pods: Record<string, number> | null; snapshotAt: string | null; truncated: boolean; version: string; };
+export type KubernetesPod = { conditions: ({ message: string; reason: string; status: string; type: string; })[] | null; containers: ({ image: string; imageId: string; init: boolean; lastExitCode: number | null; lastReason: string; lastState: string; limits: Record<string, string> | null; name: string; ready: boolean; reason: string; requests: Record<string, string> | null; restartCount: number; state: string; })[] | null; created: string; events: ({ count: number; last: string; message: string; reason: string; type: string; })[] | null; ip: string; name: string; namespace: string; node: string; owner: string; phase: string; qos: string; ready: string; reason: string; restarts: number; };
 export type KubernetesProtectionPlan = { createdAt?: string; createdBy?: string; environmentId?: string; id?: string; keep: number; mode: string; name: string; namespace: string; pvcs: string[] | null; runs?: ({ consistency?: string; createdAt?: string; evidence?: string; finishedAt?: string | null; id?: string; jobId?: string; kind?: string; requestedBy?: string; snapshots?: ({ pvc?: string; ready?: boolean; restoreSize?: string; snapshot?: string; storageClass?: string; })[] | null; sourceRun?: string; status?: string; targetNamespace?: string; })[] | null; snapshotClass?: string; verified?: boolean; verify?: { command?: string[] | null; image?: string; timeoutSeconds?: number; } | null; version?: number; workloads?: string[] | null; };
 export type KubernetesRestoreRequest = { sourceRun?: string; targetNamespace?: string; };
+export type KubernetesWorkload = { events: ({ count: number; last: string; message: string; reason: string; type: string; })[] | null; pods: ({ created: string; name: string; node: string; owner: string; phase: string; ready: string; reason: string; restarts: number; })[] | null; workload: { available: number; created: string; desired: number; images: string[] | null; kind: string; manager: string; name: string; namespace: string; problems: string[] | null; ready: number; revision: string; selector: Record<string, string> | null; updated: number; }; };
 export type LocalImage = { containers: number; created: string; dangling: boolean; digests: string[] | null; id: string; size: number; tags: string[] | null; };
 export type Logs = { limited: boolean; lines: number; logs: string; matched: number; };
 export type MCPMessage = Record<string, unknown>;
@@ -859,6 +862,30 @@ export interface Operations {
    * `GET /api/environments/{id}/kubernetes` · requires any role.
    */
   readKubernetesClusterOverview(id: string, query?: Query): Promise<KubernetesOverview>;
+  /**
+   * Read a Kubernetes namespace.
+   * Deployments, StatefulSets and DaemonSets with desired, ready, updated and available replicas, rollout revision, images, selector, the controller managing the manifest (Helm, Argo CD, Flux) and failing conditions; pods with readiness, restarts, node, owner and waiting reason; services, ingresses and persistent volume claims. Read-only; ingresses and claims are left out when the cluster role does not grant them.
+   * `GET /api/environments/{id}/kubernetes/namespaces/{ns}` · requires any role.
+   */
+  readKubernetesNamespace(id: string, ns: string, query?: Query): Promise<KubernetesNamespace>;
+  /**
+   * Read a Kubernetes workload.
+   * kind is Deployment, StatefulSet or DaemonSet. The workload with the pods its selector matches and its 50 most recent events.
+   * `GET /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}` · requires any role.
+   */
+  readKubernetesWorkload(id: string, ns: string, kind: string, name: string, query?: Query): Promise<KubernetesWorkload>;
+  /**
+   * Read a Kubernetes pod.
+   * Node, IP, QoS class, conditions, each container's image and image ID, readiness, restarts, current and last state with reasons and exit code, requests and limits, and recent events.
+   * `GET /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}` · requires any role.
+   */
+  readKubernetesPod(id: string, ns: string, pod: string, query?: Query): Promise<KubernetesPod>;
+  /**
+   * Read a pod container's logs.
+   * container is required. The same options as container logs: tail 1–10000 lines (default 500), since, timestamps, and q with regex, ignoreCase and invert; previous=true reads the instance before the last restart. Uses the logs role from Settings.
+   * `GET /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs` · requires any role.
+   */
+  readPodContainerSLogs(id: string, ns: string, pod: string, query?: Query): Promise<Logs>;
   /**
    * List kubeconfig contexts.
    * Parses a kubeconfig and reports each context's cluster, server and authentication, with the reason a context cannot be imported (exec plugins, file paths, disabled verification).
@@ -3755,6 +3782,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readImportPlan: ["GET","/api/imports/{id}",["id"],false],
   readItemVersion: ["GET","/api/item-versions/{id}",["id"],false],
   readKubernetesClusterOverview: ["GET","/api/environments/{id}/kubernetes",["id"],false],
+  readKubernetesNamespace: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}",["id","ns"],false],
+  readKubernetesPod: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}",["id","ns","pod"],false],
+  readKubernetesWorkload: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}",["id","ns","kind","name"],false],
   readLastPackageUpdateCheck: ["GET","/api/environments/{id}/host/updates",["id"],false],
   readMailServer: ["GET","/api/authentication/mail",[],false],
   readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
@@ -3762,6 +3792,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readPackageUpdateSettings: ["GET","/api/host-updates/settings",[],false],
   readPangolinConnectionSInventory: ["GET","/api/pangolin/connections/{id}/inventory",["id"],false],
   readPangolinEvents: ["GET","/api/pangolin/connections/{id}/events",["id"],false],
+  readPodContainerSLogs: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs",["id","ns","pod"],false],
   readProcedureChildExecutions: ["GET","/api/procedures/runs/{id}/children",["id"],false],
   readPromotion: ["GET","/api/promotions/{id}",["id"],false],
   readProxmoxClusterSInventory: ["GET","/api/proxmox/{id}/inventory",["id"],false],

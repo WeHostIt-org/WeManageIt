@@ -730,6 +730,42 @@ impl Client {
         self.call("GET", &crate::path("/api/environments/{id}/kubernetes", &[("id", id)]), query, None).await
     }
 
+    /// Read a Kubernetes namespace.
+    ///
+    /// Deployments, StatefulSets and DaemonSets with desired, ready, updated and available replicas, rollout revision, images, selector, the controller managing the manifest (Helm, Argo CD, Flux) and failing conditions; pods with readiness, restarts, node, owner and waiting reason; services, ingresses and persistent volume claims. Read-only; ingresses and claims are left out when the cluster role does not grant them.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}` · requires any role.
+    pub async fn read_kubernetes_namespace(&self, id: &str, ns: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}", &[("id", id), ("ns", ns)]), query, None).await
+    }
+
+    /// Read a Kubernetes workload.
+    ///
+    /// kind is Deployment, StatefulSet or DaemonSet. The workload with the pods its selector matches and its 50 most recent events.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}` · requires any role.
+    pub async fn read_kubernetes_workload(&self, id: &str, ns: &str, kind: &str, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}", &[("id", id), ("ns", ns), ("kind", kind), ("name", name)]), query, None).await
+    }
+
+    /// Read a Kubernetes pod.
+    ///
+    /// Node, IP, QoS class, conditions, each container's image and image ID, readiness, restarts, current and last state with reasons and exit code, requests and limits, and recent events.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}` · requires any role.
+    pub async fn read_kubernetes_pod(&self, id: &str, ns: &str, pod: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}", &[("id", id), ("ns", ns), ("pod", pod)]), query, None).await
+    }
+
+    /// Read a pod container's logs.
+    ///
+    /// container is required. The same options as container logs: tail 1–10000 lines (default 500), since, timestamps, and q with regex, ignoreCase and invert; previous=true reads the instance before the last restart. Uses the logs role from Settings.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs` · requires any role.
+    pub async fn read_pod_container_s_logs(&self, id: &str, ns: &str, pod: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs", &[("id", id), ("ns", ns), ("pod", pod)]), query, None).await
+    }
+
     /// List kubeconfig contexts.
     ///
     /// Parses a kubeconfig and reports each context's cluster, server and authentication, with the reason a context cannot be imported (exec plugins, file paths, disabled verification).

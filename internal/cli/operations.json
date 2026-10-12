@@ -1009,6 +1009,70 @@
     "Status": 200
   },
   {
+    "Name": "readKubernetesNamespace",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}",
+    "Title": "Read a Kubernetes namespace",
+    "Note": "Deployments, StatefulSets and DaemonSets with desired, ready, updated and available replicas, rollout revision, images, selector, the controller managing the manifest (Helm, Argo CD, Flux) and failing conditions; pods with readiness, restarts, node, owner and waiting reason; services, ingresses and persistent volume claims. Read-only; ingresses and claims are left out when the cluster role does not grant them.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesNamespace",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readKubernetesWorkload",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}",
+    "Title": "Read a Kubernetes workload",
+    "Note": "kind is Deployment, StatefulSet or DaemonSet. The workload with the pods its selector matches and its 50 most recent events.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesWorkload",
+    "Params": [
+      "id",
+      "ns",
+      "kind",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readKubernetesPod",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}",
+    "Title": "Read a Kubernetes pod",
+    "Note": "Node, IP, QoS class, conditions, each container's image and image ID, readiness, restarts, current and last state with reasons and exit code, requests and limits, and recent events.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesPod",
+    "Params": [
+      "id",
+      "ns",
+      "pod"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readPodContainerSLogs",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs",
+    "Title": "Read a pod container's logs",
+    "Note": "container is required. The same options as container logs: tail 1–10000 lines (default 500), since, timestamps, and q with regex, ignoreCase and invert; previous=true reads the instance before the last restart. Uses the logs role from Settings.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Logs",
+    "Params": [
+      "id",
+      "ns",
+      "pod"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listKubeconfigContexts",
     "Method": "POST",
     "Path": "/api/kubeconfig/contexts",

@@ -75,6 +75,10 @@ import {
 import ServerWorkspace from "./modules/infrastructure/ServerWorkspace";
 import StackWorkspace from "./modules/infrastructure/StackWorkspace";
 import ContainerWorkspace from "./modules/infrastructure/ContainerWorkspace";
+import {
+  WorkloadWorkspace,
+  PodWorkspace,
+} from "./modules/kubernetes/KubeDetail";
 import type { Crumb } from "./components/workspace";
 import AccountActions from "./components/AccountActions";
 import Resources from "./modules/resources/Resources";
@@ -411,7 +415,11 @@ export default function App() {
         ? environments.find((e) => e.id === detail.environment)?.name
         : detail.kind === "stack"
           ? stacks.find((s) => s.id === detail.stack)?.name
-          : detail.container;
+          : detail.kind === "container"
+            ? detail.container
+            : detail.kind === "workload"
+              ? detail.name
+              : detail.pod;
     if (title)
       recordVisit(user.id, {
         hash: detailHash({ ...detail, tab: "overview" } as Detail).slice(1),
@@ -591,6 +599,46 @@ export default function App() {
           onOpen={openDetail}
           onTerminal={openTerminal}
           onPage={(p) => go(p as Page)}
+        />
+      );
+    }
+    if (d.kind === "workload" || d.kind === "pod") {
+      const c = environments.find((e) => e.id === d.environment);
+      if (!c)
+        return (
+          <MissingResource
+            what="cluster"
+            loading={!environments.length}
+            onBack={() => history.back()}
+          />
+        );
+      const clusterCrumbs: Crumb[] = [
+        { label: "Infrastructure" },
+        { label: "Kubernetes", onClick: () => openCluster(c.id) },
+        { label: c.name, onClick: () => openCluster(c.id) },
+        { label: d.namespace },
+      ];
+      return d.kind === "workload" ? (
+        <WorkloadWorkspace
+          key={d.environment + d.namespace + d.name}
+          environment={c}
+          namespace={d.namespace}
+          kind={d.workloadKind}
+          name={d.name}
+          crumbs={[...clusterCrumbs, { label: d.name }]}
+          onOpen={openDetail}
+        />
+      ) : (
+        <PodWorkspace
+          key={d.environment + d.namespace + d.pod}
+          environment={c}
+          namespace={d.namespace}
+          pod={d.pod}
+          tab={d.tab}
+          user={user!}
+          settings={settings}
+          crumbs={[...clusterCrumbs, { label: d.pod }]}
+          onTab={detailTab}
         />
       );
     }
@@ -1065,6 +1113,7 @@ export default function App() {
                 clusters={clusters}
                 selected={cluster}
                 onSelect={setCluster}
+                onOpen={openDetail}
               />
             )}
             {page === "Monitoring" && <Monitoring admin={admin} />}
