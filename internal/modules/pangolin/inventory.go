@@ -21,6 +21,7 @@ import (
 const inventorySchema = `
 ALTER TABLE pangolin_connections ADD COLUMN IF NOT EXISTS synced_at timestamptz;
 ALTER TABLE pangolin_connections ADD COLUMN IF NOT EXISTS sync_error text NOT NULL DEFAULT '';
+ALTER TABLE pangolin_connections ADD COLUMN IF NOT EXISTS ownership_conflicts jsonb NOT NULL DEFAULT '[]';
 CREATE TABLE IF NOT EXISTS pangolin_objects(connection_id uuid NOT NULL REFERENCES pangolin_connections(id) ON DELETE CASCADE,kind text NOT NULL,external_id text NOT NULL,
  nice_id text NOT NULL DEFAULT '',name text NOT NULL DEFAULT '',data jsonb NOT NULL,synced_at timestamptz NOT NULL,PRIMARY KEY(connection_id,kind,external_id));
 CREATE TABLE IF NOT EXISTS pangolin_site_links(connection_id uuid NOT NULL REFERENCES pangolin_connections(id) ON DELETE CASCADE,site_id text NOT NULL,
@@ -46,7 +47,10 @@ type Container struct {
 	IPs []string `json:"ips"`
 	// Networks are the Docker networks it is on.
 	Networks []string `json:"networks"`
-	Ports    []Port   `json:"ports"`
+	// Labels are its pangolin.* labels, which Pangolin's connector reads
+	// as blueprint definitions.
+	Labels map[string]string `json:"labels,omitempty"`
+	Ports  []Port            `json:"ports"`
 }
 
 // Port is a container port, published on the host when Public is set.
@@ -198,6 +202,8 @@ type Inventory struct {
 	Domains   []Domain       `json:"domains"`
 	Roles     []Role         `json:"roles"`
 	Summary   map[string]int `json:"summary"`
+	// Conflicts are objects two configuration owners claim.
+	Conflicts []string `json:"conflicts"`
 }
 
 type SiteView struct {
@@ -211,6 +217,9 @@ type ResourceView struct {
 	Authentication []string  `json:"authentication"`
 	Address        string    `json:"address"`
 	Mappings       []Mapping `json:"mappings"`
+	// ManagedBy names the configuration owner WeManageIt knows of: its own
+	// publishing, a blueprint in a resource sync, or Compose labels.
+	ManagedBy string `json:"managedBy"`
 }
 
 type PrivateView struct {
@@ -531,6 +540,22 @@ func (m *Module) Map(ctx context.Context, connectionID string) error {
 	if err = tx.Commit(ctx); err != nil {
 		return err
 	}
+	// Compose labels on linked servers are a configuration owner too.
+	envs := []string{}
+	for _, env := range siteEnv {
+		if !slices.Contains(envs, env) {
+			envs = append(envs, env)
+		}
+	}
+	sort.Strings(envs)
+	conflicts, err := m.claimLabels(ctx, connectionID, inventory, envs)
+	if err != nil {
+		return err
+	}
+	raw, _ := json.Marshal(conflicts)
+	if _, err = m.DB.Exec(ctx, `UPDATE pangolin_connections SET ownership_conflicts=$2 WHERE id::text=$1`, connectionID, raw); err != nil {
+		return err
+	}
 	m.changed(ctx)
 	return nil
 }
@@ -617,9 +642,15 @@ func (m *Module) objects(ctx context.Context, connectionID, kind string) ([][]by
 
 // Inventory reads a connection's last import and mappings.
 func (m *Module) Inventory(ctx context.Context, id string) (Inventory, error) {
-	inv := Inventory{Sites: []SiteView{}, Resources: []ResourceView{}, Private: []PrivateView{}, Domains: []Domain{}, Roles: []Role{}, Summary: map[string]int{}}
-	if err := m.DB.QueryRow(ctx, `SELECT synced_at,sync_error FROM pangolin_connections WHERE id::text=$1`, id).Scan(&inv.SyncedAt, &inv.Error); err != nil {
+	inv := Inventory{Sites: []SiteView{}, Resources: []ResourceView{}, Private: []PrivateView{}, Domains: []Domain{}, Roles: []Role{}, Summary: map[string]int{}, Conflicts: []string{}}
+	var conflicts []byte
+	if err := m.DB.QueryRow(ctx, `SELECT synced_at,sync_error,ownership_conflicts FROM pangolin_connections WHERE id::text=$1`, id).Scan(&inv.SyncedAt, &inv.Error, &conflicts); err != nil {
 		return inv, errors.New("Pangolin connection not found")
+	}
+	_ = json.Unmarshal(conflicts, &inv.Conflicts)
+	owners, err := m.managed(ctx, id, "")
+	if err != nil {
+		return inv, err
 	}
 	inv.Stale = inv.SyncedAt == nil || time.Since(*inv.SyncedAt) > StaleAfter
 	names := map[string]string{}
@@ -683,6 +714,9 @@ func (m *Module) Inventory(ctx context.Context, id string) (Inventory, error) {
 			continue
 		}
 		r.Authentication, r.Address, r.Mappings = r.Resource.Authentication(), r.Resource.Address(), []Mapping{}
+		if x, found := owners["resource:"+strconv.Itoa(r.ResourceID)]; found {
+			r.ManagedBy = describeOwner(x)
+		}
 		for _, t := range r.Targets {
 			mp := mappings["target:"+strconv.Itoa(t.TargetID)]
 			mp.Target = &Target{}
@@ -893,6 +927,14 @@ func FromDocker(rows []map[string]any) []Container {
 	out := []Container{}
 	for _, d := range list {
 		c := Container{Image: d.Image, ImageID: d.ImageID, State: d.State, Service: d.Labels["com.docker.compose.service"], Project: d.Labels["com.docker.compose.project"], IPs: []string{}, Networks: []string{}, Ports: []Port{}}
+		for k, v := range d.Labels {
+			if strings.HasPrefix(k, "pangolin.") {
+				if c.Labels == nil {
+					c.Labels = map[string]string{}
+				}
+				c.Labels[k] = v
+			}
+		}
 		if len(d.Names) > 0 {
 			c.Name = strings.TrimPrefix(d.Names[0], "/")
 		}

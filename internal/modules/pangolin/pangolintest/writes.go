@@ -21,6 +21,16 @@ func num(body map[string]any, key string) (int, bool) {
 // validating bodies against the published schema's required fields.
 func (s *Server) writeRoutes() []route {
 	return []route{
+		{"GET", "/org/{orgId}/blueprints", "listBlueprints", func(v map[string]string, _ *http.Request, _ Key, _ map[string]any) answer {
+			out := []map[string]any{}
+			for i, b := range s.Blueprints {
+				out = append(out, map[string]any{"blueprintId": i + 1, "name": "API blueprint", "source": "API", "succeeded": b != ""})
+			}
+			return ok(map[string]any{"blueprints": out, "pagination": map[string]any{"total": len(out), "limit": 1000, "offset": 0}})
+		}},
+		{"PUT", "/org/{orgId}/blueprint", "applyBlueprint", func(v map[string]string, _ *http.Request, _ Key, body map[string]any) answer {
+			return s.applyBlueprint(v["orgId"], str(body, "blueprint"))
+		}},
 		{"PUT", "/org/{orgId}/site", "createSite", func(v map[string]string, _ *http.Request, _ Key, body map[string]any) answer {
 			name, kind := str(body, "name"), str(body, "type")
 			if name == "" || (kind != "newt" && kind != "wireguard" && kind != "local") {

@@ -123,6 +123,8 @@ type Server struct {
 	Unlicensed map[string]bool
 	// Fail answers the next n requests to a path with 503.
 	Fail map[string]int
+	// Blueprints are the decoded blueprints applied, in order.
+	Blueprints []string
 	// EchoKey repeats a refused key in the error, as a careless proxy
 	// might.
 	EchoKey  bool

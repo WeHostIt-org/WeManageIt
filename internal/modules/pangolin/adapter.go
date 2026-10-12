@@ -80,6 +80,7 @@ var probes = []struct{ name, label, path string }{
 	{"roles", "Read roles", "/org/{org}/roles?limit=1"},
 	{"healthChecks", "Read health checks", "/org/{org}/health-checks?limit=1"},
 	{"actionLogs", "Read the action audit log", "/org/{org}/logs/action?limit=1"},
+	{"blueprints", "Read and apply blueprints", "/org/{org}/blueprints?limit=1"},
 	// Generates site credentials without creating a site: it tells whether
 	// the key may create sites.
 	{"createSites", "Create sites", "/org/{org}/pick-site-defaults"},

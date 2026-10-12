@@ -194,6 +194,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	gitModule.Register(private, public)
 	syncModule, err := gitops.New(migrationCtx, db, vault, queue, env, gitModule, stackModule, containerModule)
+	if err == nil {
+		syncModule.Pangolin = pangolinModule
+	}
 	if err != nil {
 		return nil, err
 	}

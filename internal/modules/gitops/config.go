@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/modules/pangolin"
 	"wemanageit/internal/modules/stacks"
 )
 
@@ -18,6 +19,18 @@ type Document struct {
 	Repositories []RepositoryResource `toml:"repository,omitempty"`
 	Deployments  []DeploymentResource `toml:"deployment,omitempty"`
 	Stacks       []StackResource      `toml:"stack,omitempty"`
+	Blueprints   []BlueprintResource  `toml:"pangolin_blueprint,omitempty"`
+}
+
+// BlueprintResource is a Pangolin blueprint applied to a connection: its
+// YAML inline or in a repository file. The blueprint owns the resources it
+// declares; Pangolin creates and updates them by identifier.
+type BlueprintResource struct {
+	Name       string   `toml:"name"`
+	Connection string   `toml:"connection"`
+	Blueprint  string   `toml:"blueprint,multiline,omitempty"`
+	File       string   `toml:"file,omitempty"`
+	After      []string `toml:"after,omitempty"`
 }
 type RepositoryResource struct {
 	Name        string   `toml:"name"`
@@ -121,9 +134,15 @@ func Parse(files []File) (Document, error) {
 				return out, err
 			}
 		}
+		for _, b := range doc.Blueprints {
+			if err = unique(seen, "pangolin_blueprint", b.Name, f.Path); err != nil {
+				return out, err
+			}
+		}
 		out.Repositories = append(out.Repositories, doc.Repositories...)
 		out.Deployments = append(out.Deployments, doc.Deployments...)
 		out.Stacks = append(out.Stacks, doc.Stacks...)
+		out.Blueprints = append(out.Blueprints, doc.Blueprints...)
 	}
 	if len(seen) > maxResources {
 		return out, fmt.Errorf("A resource sync manages at most %d resources", maxResources)
@@ -169,6 +188,19 @@ func (d Document) validate() error {
 		}
 		if len(s.Compose) > 256*1024 {
 			return fmt.Errorf("stack %q: inline Compose exceeds 256 KiB", s.Name)
+		}
+	}
+	for _, b := range d.Blueprints {
+		if b.Connection == "" {
+			return fmt.Errorf("pangolin_blueprint %q: connection is required", b.Name)
+		}
+		if (b.Blueprint == "") == (b.File == "") {
+			return fmt.Errorf("pangolin_blueprint %q: set exactly one of blueprint or file", b.Name)
+		}
+		if b.Blueprint != "" {
+			if _, err := pangolin.ParseBlueprint(b.Blueprint); err != nil {
+				return fmt.Errorf("pangolin_blueprint %q: %s", b.Name, err)
+			}
 		}
 	}
 	_, err := d.Order()
@@ -240,6 +272,9 @@ func (d Document) Order() ([]Node, error) {
 	for i, s := range d.Stacks {
 		add("stack", s.Name, i)
 	}
+	for i, b := range d.Blueprints {
+		add("pangolin_blueprint", b.Name, i)
+	}
 	exists := map[string]bool{}
 	for _, n := range nodes {
 		exists[n.ID()] = true
@@ -267,6 +302,8 @@ func (d Document) Order() ([]Node, error) {
 			refs = d.Repositories[n.Index].After
 		case "deployment":
 			refs = d.Deployments[n.Index].After
+		case "pangolin_blueprint":
+			refs = d.Blueprints[n.Index].After
 		case "stack":
 			s := d.Stacks[n.Index]
 			refs = s.After

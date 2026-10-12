@@ -51,6 +51,7 @@ type Resource = {
   address: string;
   authentication: string[];
   mappings: Mapping[];
+  managedBy: string;
 };
 type Private = {
   siteResourceId: number;
@@ -70,6 +71,7 @@ export type Inventory = {
   domains: { domainId: string; baseDomain: string; verified: boolean }[];
   roles: { roleId: number; name: string; isAdmin: boolean }[];
   summary: Record<string, number>;
+  conflicts: string[];
 };
 type Environment = { id: string; name: string };
 
@@ -178,6 +180,20 @@ export function PangolinInventory({ connectionId }: { connectionId: string }) {
                   .map(([k, v]) => `${v} ${k}`)
                   .join(", ")}
           </p>
+          {inv.conflicts.length > 0 && (
+            <div
+              className="notice"
+              role="note"
+              aria-label="Ownership conflicts"
+            >
+              Two configuration owners claim the same objects; keep one:
+              <ul>
+                {inv.conflicts.map((c) => (
+                  <li key={c}>{c}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           {inv.sites.length > 0 && (
             <div className="table-wrap">
               <table aria-label="Pangolin sites">
@@ -257,6 +273,11 @@ export function PangolinInventory({ connectionId }: { connectionId: string }) {
                             {!r.enabled && " · disabled"}
                             {r.blockAccess && " · blocked"}
                           </div>
+                          {r.managedBy && (
+                            <div className="muted">
+                              Managed by {r.managedBy}
+                            </div>
+                          )}
                         </td>
                         <td>
                           {r.mode === "tcp" || r.mode === "udp" ? (

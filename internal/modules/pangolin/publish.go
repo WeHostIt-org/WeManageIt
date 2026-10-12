@@ -288,7 +288,7 @@ func (m *Module) PlanPublish(ctx context.Context, c *Client, conn Connection, in
 		mine, isManaged := managed["resource:"+strconv.Itoa(r.ResourceID)]
 		if isManaged && mine.Workload == plan.Workload {
 			if mine.Owner != "wemanageit" {
-				conflict("Resource " + r.Name + " is managed by " + mine.Owner + "; change it there")
+				conflict("Resource " + r.Name + " is managed by " + describeOwner(mine) + "; change it there")
 			}
 			existing = r
 		}
@@ -317,8 +317,12 @@ func (m *Module) PlanPublish(ctx context.Context, c *Client, conn Connection, in
 		if existing != nil && r.ResourceID == existing.ResourceID {
 			continue
 		}
+		owner := ", which WeManageIt does not manage for this workload"
+		if x, found := managed["resource:"+strconv.Itoa(r.ResourceID)]; found && x.Owner != "wemanageit" {
+			owner = ", managed by " + describeOwner(x) + "; change it there"
+		}
 		if full != "" && r.FullDomain != nil && strings.EqualFold(*r.FullDomain, full) {
-			conflict(full + " is already resource " + r.Name + ", which WeManageIt does not manage for this workload")
+			conflict(full + " is already resource " + r.Name + owner)
 		}
 		if in.Protocol != "http" && r.Kind() == in.Protocol && r.ProxyPort != nil && *r.ProxyPort == in.ProxyPort {
 			conflict(fmt.Sprintf("Proxy port %d/%s is already resource %s", in.ProxyPort, in.Protocol, r.Name))

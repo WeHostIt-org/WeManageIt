@@ -16887,6 +16887,19 @@
       "PangolinInventory": {
         "additionalProperties": false,
         "properties": {
+          "conflicts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "domains": {
             "anyOf": [
               {
@@ -17191,6 +17204,9 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "managedBy": {
+                      "type": "string"
                     },
                     "mappings": {
                       "anyOf": [

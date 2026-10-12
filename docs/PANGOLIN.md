@@ -95,10 +95,42 @@ Administrators publish a container, or its whole Compose service, from **Contain
 
 **Unpublish** (on a managed exposure) runs `pangolin.unpublish`. It deletes the targets, then the resources WeManageIt created. Objects it adopted are released, not deleted, and objects another owner manages are refused. Nothing else in Pangolin is touched.
 
+## Blueprints, labels and configuration owners
+
+Pangolin can be configured from [blueprints](https://docs.pangolin.net/manage/blueprints): YAML keyed by each resource's identifier (its `niceId`). WeManageIt treats every managed object as having exactly one **configuration owner**, so two reconcilers never undo each other:
+
+| Owner | How it configures Pangolin |
+| --- | --- |
+| WeManageIt publishing | Containers → Networking & access → Publish |
+| A blueprint in a [resource sync](GITOPS.md) | `[[pangolin_blueprint]]`, applied through the Integration API |
+| Compose labels | `pangolin.public-resources.<key>.…` labels, which the site's connector reads from the Docker socket |
+
+**Resource syncs** declare blueprints next to repositories, deployments and stacks:
+
+```toml
+[[pangolin_blueprint]]
+name = "shop"
+connection = "Edge"          # a connection under Integrations → Pangolin
+file = "pangolin/shop.yaml"  # in the sync's repository; or blueprint = """…""" inline
+after = ["stack:shop"]
+```
+
+Refreshing the sync imports Pangolin's current state and plans:
+
+- **create**: the first apply. Notes list resources Pangolin will create.
+- **update**: the blueprint changed, or Pangolin **drifted** from Git (name, mode, domain, proxy port, sign-in, targets, private destinations). Applying restores Git.
+- **unchanged**.
+
+A plan fails when the blueprint declares a resource another owner manages, naming that owner, so the change is made where the resource is configured. Applying uses `PUT /org/{org}/blueprint` (the key needs the blueprint permission; capabilities include it) and records the declared resources as owned by `blueprint:<sync>/<name>`. Pangolin creates and updates by identifier and does not delete resources a blueprint stops declaring; remove those in Pangolin. When a declaration leaves Git, the sync **retains** it, and with pruning **releases** it: the resources stop being owned by the blueprint and stay in Pangolin.
+
+**Compose labels** on linked servers are detected at each import. Resources they declare are owned by those labels (shown as *Compose labels (server/project)*), since the connector applies them continuously. When labels claim an object another owner manages, the inventory lists the conflict.
+
+**Publishing** refuses resources owned by a blueprint or labels, and a domain already used by one, with a message saying where to change it. Unpublishing never deletes them. The inventory shows each resource's owner.
+
 ## Vulnerability priorities
 
 Pangolin's evidence feeds [vulnerability priorities](VULNERABILITIES.md#prioritization) for the exact images behind each route. Containers public with no authentication (raw TCP and UDP always) count most, public behind authentication next, private access least. Stale evidence still counts. A server whose Pangolin evidence is stale, failed or ambiguous is marked unknown for workloads without a known route. Missing evidence never makes a workload look isolated. Disabled or blocked resources and disabled targets do not count. Priorities follow each import and link change.
 
 ## Verification
 
-`internal/server` `TestPangolinConnections`, `TestPangolinAdapter` and `TestPangolinInventory` and `TestPangolinWorkloadAccess` (containers listed through a real enrolled agent), and `TestPangolinVulnerabilityExposure` (scanned findings re-prioritized from imports), `TestPangolinPublish` and `TestPangolinSites` run against `internal/modules/pangolin/pangolintest`, a stand-in for the Integration API built from Pangolin 1.24.0's published OpenAPI document and route handlers. It serves the same paths and `{data, success, error, message, status}` answers, organization and root keys, and per-key permissions. The browser suite `web/tests/pangolin.mjs` drives the page against the stand-in (`go build ./internal/modules/pangolin/pangolintest/standin`, named by `WMI_PANGOLIN_STANDIN`). Real Pangolin installations are covered by PANGOLIN-LIVE.
+`internal/server` `TestPangolinConnections`, `TestPangolinAdapter` and `TestPangolinInventory` and `TestPangolinWorkloadAccess` (containers listed through a real enrolled agent), and `TestPangolinVulnerabilityExposure` (scanned findings re-prioritized from imports), `TestPangolinPublish` and `TestPangolinSites`, with `internal/modules/gitops` `TestPangolinBlueprints`, run against `internal/modules/pangolin/pangolintest`, a stand-in for the Integration API built from Pangolin 1.24.0's published OpenAPI document and route handlers. It serves the same paths and `{data, success, error, message, status}` answers, organization and root keys, and per-key permissions. The browser suite `web/tests/pangolin.mjs` drives the page against the stand-in (`go build ./internal/modules/pangolin/pangolintest/standin`, named by `WMI_PANGOLIN_STANDIN`). Real Pangolin installations are covered by PANGOLIN-LIVE.
