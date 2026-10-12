@@ -235,8 +235,38 @@ try {
     "href",
     "https://pangolin.example.com/acme/settings/resources/public/shop",
   );
+  // Publishing starts from the same dialog: the linked site, verified
+  // domains and roles are offered, and the plan is the server's (here it
+  // cannot read the server's containers, so it says so).
+  await dialog
+    .getByRole("button", { name: "Publish through Pangolin" })
+    .click();
+  dialog = page.getByRole("dialog");
+  const publish = dialog;
+  await expect(publish.getByLabel("Site", { exact: true })).toHaveValue("1");
+  await expect(publish.getByLabel("Domain", { exact: true })).toContainText(
+    "example.com",
+  );
+  await expect(publish.getByLabel("Domain", { exact: true })).toContainText(
+    "pending.example.net (unverified)",
+  );
+  await expect(publish.getByLabel("Operators")).toBeVisible();
+  await expect(publish.getByLabel("Admin")).toHaveCount(0);
+  await publish.getByLabel("Container port").fill("80");
+  await publish.getByLabel("Subdomain").fill("web");
+  await publish.getByLabel("Operators").check();
+  await publish.getByRole("button", { name: "Review plan" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Could not read the server's containers",
+  );
+  await publish.getByLabel("Protocol").selectOption("tcp");
+  await expect(publish.getByLabel("Proxy port")).toBeVisible();
+  await expect(publish.getByLabel("Require Pangolin sign-in")).toHaveCount(0);
+  // Closing it returns to Networking & access.
   await dialog.getByRole("button", { name: "Close dialog" }).click();
-  checks.push("a container's networking and access");
+  await expect(page.getByRole("list", { name: "Exposures" })).toBeVisible();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  checks.push("a container's networking and access, and the publish dialog");
 
   // Findings filter by ingress (the scoring itself is covered in Go with
   // scanned images).

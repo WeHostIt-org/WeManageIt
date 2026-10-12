@@ -261,6 +261,19 @@ func (s *Server) route(method, path string, r *http.Request, key Key, body map[s
 	return fail(404, "Not found")
 }
 
+// Except is every action but those named, for keys that lack a
+// permission.
+func (s *Server) Except(names ...string) map[string]bool {
+	out := map[string]bool{}
+	for _, rt := range append(s.routes(), s.writeRoutes()...) {
+		out[rt.action] = true
+	}
+	for _, n := range names {
+		delete(out, n)
+	}
+	return out
+}
+
 func atoi(s string) int { n, _ := strconv.Atoi(s); return n }
 
 func (s *Server) resource(id string, key Key) (*Resource, *answer) {

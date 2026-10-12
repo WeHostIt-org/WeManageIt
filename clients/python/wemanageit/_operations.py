@@ -856,6 +856,47 @@ class Operations:
         """
         return self.call("GET", self._path("/api/environments/{id}/pangolin-access", {"id": id}), query, None)
 
+    def plan_publishing_workload_through_pangolin(self, id: str, body: Any) -> Any:
+        """Plan publishing a workload through Pangolin.
+
+        Imports Pangolin's current state, then plans publishing a container or Compose service (project/service) on environmentId: an HTTP resource on domainId and subdomain (method http or https to the target), or a raw tcp/udp proxyPort (no Pangolin authentication), through siteId, which must be linked to that server. address defaults to the container or service name. sso and roleIds set access for HTTP. steps say what changes (nothing for a repeat); conflicts block it (a domain or proxy port in use by an unmanaged resource, an unlinked site, an unverified domain, a stopped workload, a site connector sharing no Docker network with the workload, or a resource owned elsewhere); checks report the workload, port and reachability; hash fingerprints the plan.
+
+        ``POST /api/pangolin/connections/{id}/publish/plan`` · requires administrator.
+        Body schema: ``PangolinPublishInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/pangolin/connections/{id}/publish/plan", {"id": id}), None, body)
+
+    def publish_workload_through_pangolin(self, id: str, body: Any) -> Any:
+        """Publish a workload through Pangolin.
+
+        Queues pangolin.publish with the reviewed plan's hash. The execution plans again and fails without changing anything when the hash differs (Pangolin or the server changed since review) or there are conflicts. Each created object is recorded as an operation step and managed for the workload; on failure the output says what was created and the operation can be undone. Repeats change nothing.
+
+        ``POST /api/pangolin/connections/{id}/publish`` · requires administrator.
+        Body schema: ``PangolinPublishRequest`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/pangolin/connections/{id}/publish", {"id": id}), None, body)
+
+    def unpublish_workload_from_pangolin(self, id: str, body: Any) -> Any:
+        """Unpublish a workload from Pangolin.
+
+        Queues pangolin.unpublish: deletes the targets, then the resources WeManageIt created for the container or Compose service; adopted objects are released, not deleted, and objects another owner manages are refused. 404 when WeManageIt manages nothing for it.
+
+        ``POST /api/pangolin/connections/{id}/unpublish`` · requires administrator.
+        Body schema: ``PangolinUnpublishInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/pangolin/connections/{id}/unpublish", {"id": id}), None, body)
+
+    def list_objects_we_manage_it_manages_in_pangolin(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List objects WeManageIt manages in Pangolin.
+
+        Resources and targets with the workload they serve, their configuration owner (wemanageit or blueprint) and whether WeManageIt created or adopted them.
+
+        ``GET /api/pangolin/connections/{id}/managed`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/pangolin/connections/{id}/managed", {"id": id}), query, None)
+
     def list_proxmox_clusters(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox clusters.
 

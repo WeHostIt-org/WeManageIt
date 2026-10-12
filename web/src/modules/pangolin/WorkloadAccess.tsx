@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, Send } from "lucide-react";
+import { Publish } from "./Publish";
 import { api, message } from "../../lib/api";
 import { Badge, ErrorBox, Modal } from "../../components/ui";
 
@@ -22,6 +23,8 @@ type Exposure = {
   mapping: string;
   via: string;
   openUrl: string;
+  managed: string;
+  owner: string;
   syncedAt: string | null;
   stale: boolean;
 };
@@ -51,24 +54,70 @@ const healthTone = (h: string) =>
 export function WorkloadAccess({
   environmentId,
   container,
+  admin,
   onClose,
 }: {
   environmentId: string;
   container: string;
+  admin: boolean;
   onClose: () => void;
 }) {
   const [access, setAccess] = useState<Access | null>(null),
+    [publishing, setPublishing] = useState(false),
+    [notice, setNotice] = useState(""),
     [error, setError] = useState("");
-  useEffect(() => {
+  function load() {
     void api<Access>(
       `/environments/${environmentId}/pangolin-access?container=${encodeURIComponent(container)}`,
     )
       .then(setAccess)
       .catch((e) => setError(message(e)));
-  }, [environmentId, container]);
+  }
+  useEffect(load, [environmentId, container]);
+  async function unpublish(x: Exposure) {
+    // The managed workload is server/container/name or
+    // server/service/project/service.
+    const [, kind, ...rest] = x.managed.split("/");
+    if (
+      !confirm(
+        `Remove ${x.name} from Pangolin? Only what WeManageIt created is removed.`,
+      )
+    )
+      return;
+    try {
+      const job = await api<{ id: string }>(
+        `/pangolin/connections/${x.connectionId}/unpublish`,
+        "POST",
+        { environmentId, [kind]: rest.join("/") },
+      );
+      setNotice("Unpublishing as execution " + job.id.slice(0, 8));
+      setTimeout(load, 2000);
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  if (publishing)
+    return (
+      <Publish
+        environmentId={environmentId}
+        container={container}
+        service={access?.service ?? ""}
+        onClose={() => setPublishing(false)}
+        onDone={load}
+      />
+    );
   return (
     <Modal title={container + " · networking & access"} onClose={onClose} wide>
       <ErrorBox error={error} />
+      {notice && <p role="status">{notice}</p>}
+      {admin && (
+        <div className="toolbar">
+          <button onClick={() => setPublishing(true)}>
+            <Send size={16} />
+            Publish through Pangolin
+          </button>
+        </div>
+      )}
       {access && (
         <div aria-label="Networking and access">
           {access.connections.length === 0 ? (
@@ -142,6 +191,20 @@ export function WorkloadAccess({
                     <a href={x.openUrl} target="_blank" rel="noreferrer">
                       <ExternalLink size={14} /> Open in Pangolin
                     </a>
+                  )}
+                  {x.managed && (
+                    <div className="muted">
+                      Managed by{" "}
+                      {x.owner === "wemanageit" ? "WeManageIt" : x.owner}
+                      {admin && x.owner === "wemanageit" && (
+                        <>
+                          {" "}
+                          <button onClick={() => void unpublish(x)}>
+                            Unpublish
+                          </button>
+                        </>
+                      )}
+                    </div>
                   )}
                 </li>
               ))}

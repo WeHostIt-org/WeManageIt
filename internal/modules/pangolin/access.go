@@ -49,14 +49,18 @@ type Exposure struct {
 	Authentication []string `json:"authentication"`
 	// Unauthenticated is set for raw TCP/UDP resources, which Pangolin
 	// cannot put behind its sign-in.
-	Unauthenticated bool       `json:"unauthenticated"`
-	Blocked         bool       `json:"blocked"`
-	Health          string     `json:"health"`
-	Mapping         string     `json:"mapping"`
-	Via             string     `json:"via"`
-	OpenURL         string     `json:"openUrl"`
-	SyncedAt        *time.Time `json:"syncedAt"`
-	Stale           bool       `json:"stale"`
+	Unauthenticated bool   `json:"unauthenticated"`
+	Blocked         bool   `json:"blocked"`
+	Health          string `json:"health"`
+	Mapping         string `json:"mapping"`
+	Via             string `json:"via"`
+	OpenURL         string `json:"openUrl"`
+	// Managed names the workload WeManageIt published this resource for,
+	// and Owner who owns its configuration.
+	Managed  string     `json:"managed"`
+	Owner    string     `json:"owner"`
+	SyncedAt *time.Time `json:"syncedAt"`
+	Stale    bool       `json:"stale"`
 }
 
 // WorkloadAccess finds what reaches a container (and its Compose service)
@@ -85,6 +89,7 @@ func (m *Module) WorkloadAccess(ctx context.Context, environmentID, container, s
 		if err != nil {
 			continue
 		}
+		mine, _ := m.managed(ctx, conn.ID, "")
 		sites := map[int]SiteView{}
 		for _, s := range inv.Sites {
 			sites[s.SiteID] = s
@@ -120,6 +125,9 @@ func (m *Module) WorkloadAccess(ctx context.Context, environmentID, container, s
 				}
 				if r.FullDomain != nil {
 					e.Domain = *r.FullDomain
+				}
+				if x, found := mine["resource:"+strconv.Itoa(r.ResourceID)]; found {
+					e.Managed, e.Owner = x.Workload, x.Owner
 				}
 				switch {
 				case mp.Target.HealthStatus != nil && *mp.Target.HealthStatus != "":

@@ -122,6 +122,13 @@ type PrivateResource struct {
 	Enabled        *bool   `json:"enabled"`
 }
 
+// Role is an organization role resources can be limited to.
+type Role struct {
+	RoleID  int    `json:"roleId"`
+	Name    string `json:"name"`
+	IsAdmin bool   `json:"isAdmin"`
+}
+
 // Domain is a domain the organization publishes on.
 type Domain struct {
 	DomainID   string `json:"domainId"`
@@ -189,6 +196,7 @@ type Inventory struct {
 	Resources []ResourceView `json:"resources"`
 	Private   []PrivateView  `json:"private"`
 	Domains   []Domain       `json:"domains"`
+	Roles     []Role         `json:"roles"`
 	Summary   map[string]int `json:"summary"`
 }
 
@@ -276,7 +284,7 @@ func (c *Client) list(ctx context.Context, path, key string, paged string, into 
 
 // Fetch reads the organization's sites, public resources and their
 // targets, private resources and domains.
-func (c *Client) Fetch(ctx context.Context, conn Connection, p Profile) (sites []Site, resources []Resource, private []PrivateResource, domains []Domain, err error) {
+func (c *Client) Fetch(ctx context.Context, conn Connection, p Profile) (sites []Site, resources []Resource, private []PrivateResource, domains []Domain, roles []Role, err error) {
 	org := "/org/" + url.PathEscape(conn.OrgID)
 	if err = c.list(ctx, org+"/sites", "sites", "page", &sites); err != nil {
 		return
@@ -301,7 +309,14 @@ func (c *Client) Fetch(ctx context.Context, conn Connection, p Profile) (sites [
 			return
 		}
 	}
-	err = c.list(ctx, org+"/domains", "domains", "offset", &domains)
+	if err = c.list(ctx, org+"/domains", "domains", "offset", &domains); err != nil {
+		return
+	}
+	// Roles are for choosing access; a key that may not read them still
+	// imports everything else.
+	if rerr := c.list(ctx, org+"/roles", "roles", "offset", &roles); rerr != nil && !isStatus(rerr, 403) && !isStatus(rerr, 404) {
+		err = rerr
+	}
 	return
 }
 
@@ -324,7 +339,7 @@ func (m *Module) sync(ctx context.Context, c *Client, conn Connection) error {
 	if err != nil {
 		return err
 	}
-	sites, resources, private, domains, err := c.Fetch(ctx, conn, p)
+	sites, resources, private, domains, roles, err := c.Fetch(ctx, conn, p)
 	if err != nil {
 		return err
 	}
@@ -354,6 +369,11 @@ func (m *Module) sync(ctx context.Context, c *Client, conn Connection) error {
 	}
 	for _, r := range private {
 		if err = put("private", r.SiteResourceID, r.NiceID, r.Name, r); err != nil {
+			return err
+		}
+	}
+	for _, r := range roles {
+		if err = put("role", r.RoleID, "", r.Name, r); err != nil {
 			return err
 		}
 	}
@@ -597,7 +617,7 @@ func (m *Module) objects(ctx context.Context, connectionID, kind string) ([][]by
 
 // Inventory reads a connection's last import and mappings.
 func (m *Module) Inventory(ctx context.Context, id string) (Inventory, error) {
-	inv := Inventory{Sites: []SiteView{}, Resources: []ResourceView{}, Private: []PrivateView{}, Domains: []Domain{}, Summary: map[string]int{}}
+	inv := Inventory{Sites: []SiteView{}, Resources: []ResourceView{}, Private: []PrivateView{}, Domains: []Domain{}, Roles: []Role{}, Summary: map[string]int{}}
 	if err := m.DB.QueryRow(ctx, `SELECT synced_at,sync_error FROM pangolin_connections WHERE id::text=$1`, id).Scan(&inv.SyncedAt, &inv.Error); err != nil {
 		return inv, errors.New("Pangolin connection not found")
 	}
@@ -682,6 +702,16 @@ func (m *Module) Inventory(ctx context.Context, id string) (Inventory, error) {
 			p.Mapping = mappings["private:"+strconv.Itoa(p.SiteResourceID)]
 			inv.Summary[p.Mapping.State]++
 			inv.Private = append(inv.Private, p)
+		}
+	}
+	roles, err := m.objects(ctx, id, "role")
+	if err != nil {
+		return inv, err
+	}
+	for _, raw := range roles {
+		var r Role
+		if json.Unmarshal(raw, &r) == nil {
+			inv.Roles = append(inv.Roles, r)
 		}
 	}
 	domains, err := m.objects(ctx, id, "domain")

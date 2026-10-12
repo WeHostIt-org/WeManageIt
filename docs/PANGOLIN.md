@@ -64,10 +64,30 @@ Every container row on **Containers** has **Networking & access**. It lists each
 
 The container stays WeManageIt's inventory record; this is Pangolin's evidence about it, with each connection's import time. Stale or failed imports, and ambiguous targets that may reach the container, are flagged: an empty list is never proof that the workload is unreachable. Anyone who may read the server's containers may read this.
 
+## Publishing workloads
+
+Administrators publish a container, or its whole Compose service, from **Containers → Networking & access → Publish through Pangolin**:
+
+- **Site**: one linked to this server, so traffic reaches the right place.
+- **HTTP on a domain** (a verified domain and optional subdomain; the site reaches the target over http or https), or a **raw TCP or UDP port** on Pangolin's proxy. Raw ports have no Pangolin authentication, and the plan warns about that.
+- **Access** for HTTP: require Pangolin sign-in, optionally limited to roles (the organization's admin role cannot be assigned).
+- **Target address**: by default the container or service name, which the site's connector resolves when it shares a Docker network with the workload.
+
+**Review plan** first imports Pangolin's current state, then lists the steps (create or update the resource and target, set access), checks and conflicts:
+
+- **Workload**: it is running.
+- **Port**: the image declares it or it is published. Otherwise it is *unverified*, and Pangolin's health check will tell.
+- **Reachability**: the site's connector container (`fosrl/newt`) shares a Docker network with the workload. If it shares none, that is a conflict. A chosen address, or a connector that does not run in Docker on the server, is *unverified*.
+- **Conflicts** block the plan: the domain or proxy port is used by a resource WeManageIt does not manage for this workload, the site is not linked to this server, the domain is unverified, the workload is stopped or missing, or another configuration owner manages the resource.
+
+**Apply plan** runs a `pangolin.publish` execution. It plans again and stops without changing anything if the result differs from what was reviewed. Each created object is recorded as an operation step and **managed** for the workload. If a step fails, for example because the key may not create targets, the execution says which objects exist, and the operation can be undone. Applying the same plan again changes nothing. Changing access, the port or the target updates the managed objects in place.
+
+**Unpublish** (on a managed exposure) runs `pangolin.unpublish`. It deletes the targets, then the resources WeManageIt created. Objects it adopted are released, not deleted, and objects another owner manages are refused. Nothing else in Pangolin is touched.
+
 ## Vulnerability priorities
 
 Pangolin's evidence feeds [vulnerability priorities](VULNERABILITIES.md#prioritization) for the exact images behind each route. Containers public with no authentication (raw TCP and UDP always) count most, public behind authentication next, private access least. Stale evidence still counts. A server whose Pangolin evidence is stale, failed or ambiguous is marked unknown for workloads without a known route. Missing evidence never makes a workload look isolated. Disabled or blocked resources and disabled targets do not count. Priorities follow each import and link change.
 
 ## Verification
 
-`internal/server` `TestPangolinConnections`, `TestPangolinAdapter` and `TestPangolinInventory` and `TestPangolinWorkloadAccess` (containers listed through a real enrolled agent), and `TestPangolinVulnerabilityExposure` (scanned findings re-prioritized from imports) run against `internal/modules/pangolin/pangolintest`, a stand-in for the Integration API built from Pangolin 1.24.0's published OpenAPI document and route handlers. It serves the same paths and `{data, success, error, message, status}` answers, organization and root keys, and per-key permissions. The browser suite `web/tests/pangolin.mjs` drives the page against the stand-in (`go build ./internal/modules/pangolin/pangolintest/standin`, named by `WMI_PANGOLIN_STANDIN`). Real Pangolin installations are covered by PANGOLIN-LIVE.
+`internal/server` `TestPangolinConnections`, `TestPangolinAdapter` and `TestPangolinInventory` and `TestPangolinWorkloadAccess` (containers listed through a real enrolled agent), and `TestPangolinVulnerabilityExposure` (scanned findings re-prioritized from imports), and `TestPangolinPublish` run against `internal/modules/pangolin/pangolintest`, a stand-in for the Integration API built from Pangolin 1.24.0's published OpenAPI document and route handlers. It serves the same paths and `{data, success, error, message, status}` answers, organization and root keys, and per-key permissions. The browser suite `web/tests/pangolin.mjs` drives the page against the stand-in (`go build ./internal/modules/pangolin/pangolintest/standin`, named by `WMI_PANGOLIN_STANDIN`). Real Pangolin installations are covered by PANGOLIN-LIVE.

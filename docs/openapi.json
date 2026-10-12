@@ -3162,231 +3162,225 @@
       "ArtifactDetail": {
         "additionalProperties": false,
         "properties": {
-          "Artifact": {
-            "additionalProperties": false,
-            "properties": {
-              "components": {
-                "type": "integer"
+          "components": {
+            "type": "integer"
+          },
+          "coverage": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "digests": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               },
-              "coverage": {
-                "type": "string"
-              },
-              "createdAt": {
-                "format": "date-time",
-                "type": "string"
-              },
-              "digests": {
-                "anyOf": [
-                  {
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "ecosystems": {
-                "anyOf": [
-                  {
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "format": {
-                "type": "string"
-              },
-              "generator": {
-                "type": "string"
-              },
-              "id": {
-                "type": "string"
-              },
-              "identity": {
-                "type": "string"
-              },
-              "kind": {
-                "type": "string"
-              },
-              "lastScan": {
-                "anyOf": [
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "adapter": {
-                        "type": "string"
-                      },
-                      "at": {
-                        "format": "date-time",
-                        "type": "string"
-                      },
-                      "db": {
-                        "anyOf": [
-                          {
-                            "additionalProperties": false,
-                            "properties": {
-                              "downloadedAt": {
-                                "anyOf": [
-                                  {
-                                    "format": "date-time",
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "nextUpdate": {
-                                "anyOf": [
-                                  {
-                                    "format": "date-time",
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "source": {
-                                "type": "string"
-                              },
-                              "updatedAt": {
-                                "anyOf": [
-                                  {
-                                    "format": "date-time",
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "version": {
-                                "type": "string"
-                              }
-                            },
-                            "type": "object"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "error": {
-                        "type": "string"
-                      },
-                      "findings": {
-                        "type": "integer"
-                      },
-                      "id": {
-                        "type": "string"
-                      },
-                      "jobId": {
-                        "type": "string"
-                      },
-                      "new": {
-                        "type": "integer"
-                      },
-                      "resolved": {
-                        "type": "integer"
-                      },
-                      "scanner": {
-                        "type": "string"
-                      },
-                      "scannerVersion": {
-                        "type": "string"
-                      },
-                      "status": {
-                        "type": "string"
-                      }
-                    },
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "name": {
-                "type": "string"
-              },
-              "notes": {
-                "anyOf": [
-                  {
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "open": {
-                "anyOf": [
-                  {
-                    "additionalProperties": {
-                      "type": "integer"
-                    },
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "os": {
-                "type": "string"
-              },
-              "platform": {
-                "type": "string"
-              },
-              "resources": {
-                "anyOf": [
-                  {
-                    "items": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "environment": {
-                          "type": "string"
-                        },
-                        "environmentId": {
-                          "type": "string"
-                        },
-                        "kind": {
-                          "type": "string"
-                        },
-                        "name": {
-                          "type": "string"
-                        },
-                        "reference": {
-                          "type": "string"
-                        },
-                        "seenAt": {
-                          "format": "date-time",
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
+              {
+                "type": "null"
               }
-            },
-            "type": "object"
+            ]
+          },
+          "ecosystems": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "format": {
+            "type": "string"
+          },
+          "generator": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "identity": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "lastScan": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "adapter": {
+                    "type": "string"
+                  },
+                  "at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "db": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "downloadedAt": {
+                            "anyOf": [
+                              {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "nextUpdate": {
+                            "anyOf": [
+                              {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "updatedAt": {
+                            "anyOf": [
+                              {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "version": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "error": {
+                    "type": "string"
+                  },
+                  "findings": {
+                    "type": "integer"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "jobId": {
+                    "type": "string"
+                  },
+                  "new": {
+                    "type": "integer"
+                  },
+                  "resolved": {
+                    "type": "integer"
+                  },
+                  "scanner": {
+                    "type": "string"
+                  },
+                  "scannerVersion": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "open": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "os": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "resources": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "environment": {
+                      "type": "string"
+                    },
+                    "environmentId": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "reference": {
+                      "type": "string"
+                    },
+                    "seenAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "scans": {
             "anyOf": [
@@ -4365,94 +4359,69 @@
       "BackupListing": {
         "additionalProperties": false,
         "properties": {
-          "BackupListing": {
-            "additionalProperties": false,
-            "properties": {
-              "entries": {
-                "anyOf": [
-                  {
-                    "items": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "gid": {
-                          "type": "integer"
-                        },
-                        "group": {
-                          "type": "string"
-                        },
-                        "link": {
-                          "type": "string"
-                        },
-                        "modTime": {
-                          "type": "string"
-                        },
-                        "mode": {
-                          "type": "string"
-                        },
-                        "name": {
-                          "type": "string"
-                        },
-                        "path": {
-                          "type": "string"
-                        },
-                        "size": {
-                          "type": "integer"
-                        },
-                        "type": {
-                          "type": "string"
-                        },
-                        "uid": {
-                          "type": "integer"
-                        },
-                        "user": {
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
+          "entries": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "gid": {
+                      "type": "integer"
                     },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "error": {
-                "type": "string"
-              },
-              "host": {
-                "type": "string"
-              },
-              "id": {
-                "type": "string"
-              },
-              "missing": {
-                "type": "boolean"
-              },
-              "paths": {
-                "anyOf": [
-                  {
-                    "items": {
+                    "group": {
                       "type": "string"
                     },
-                    "type": "array"
+                    "link": {
+                      "type": "string"
+                    },
+                    "modTime": {
+                      "type": "string"
+                    },
+                    "mode": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "size": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "uid": {
+                      "type": "integer"
+                    },
+                    "user": {
+                      "type": "string"
+                    }
                   },
-                  {
-                    "type": "null"
-                  }
-                ]
+                  "type": "object"
+                },
+                "type": "array"
               },
-              "time": {
-                "type": "string"
-              },
-              "truncated": {
-                "type": "boolean"
+              {
+                "type": "null"
               }
-            },
-            "type": "object"
+            ]
           },
           "environmentId": {
             "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "missing": {
+            "type": "boolean"
           },
           "origin": {
             "type": "boolean"
@@ -4460,8 +4429,27 @@
           "path": {
             "type": "string"
           },
+          "paths": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "server": {
             "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -5162,583 +5150,489 @@
       "BackupPolicyDetail": {
         "additionalProperties": false,
         "properties": {
-          "Policy": {
-            "additionalProperties": false,
-            "properties": {
-              "destinations": {
-                "anyOf": [
-                  {
-                    "items": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "name": {
-                          "type": "string"
-                        },
-                        "repositoryId": {
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "enabled": {
-                "type": "boolean"
-              },
-              "envKeys": {
-                "anyOf": [
-                  {
-                    "items": {
+          "destinations": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
                       "type": "string"
                     },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "environmentId": {
-                "type": "string"
-              },
-              "excludes": {
-                "anyOf": [
-                  {
-                    "items": {
+                    "repositoryId": {
                       "type": "string"
-                    },
-                    "type": "array"
+                    }
                   },
-                  {
-                    "type": "null"
-                  }
-                ]
+                  "type": "object"
+                },
+                "type": "array"
               },
-              "healthcheck": {
-                "anyOf": [
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "configured": {
-                        "type": "boolean"
-                      },
-                      "host": {
-                        "type": "string"
-                      },
-                      "lastError": {
-                        "type": "string"
-                      },
-                      "lastEvent": {
-                        "type": "string"
-                      },
-                      "lastPingAt": {
-                        "anyOf": [
-                          {
-                            "format": "date-time",
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      }
-                    },
-                    "type": "object"
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "envKeys": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "environmentId": {
+            "type": "string"
+          },
+          "excludes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "healthcheck": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "configured": {
+                    "type": "boolean"
                   },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "hooks": {
-                "anyOf": [
-                  {
-                    "items": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "args": {
-                          "anyOf": [
-                            {
-                              "items": {
-                                "type": "string"
-                              },
-                              "type": "array"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "command": {
-                          "type": "string"
-                        },
-                        "name": {
-                          "type": "string"
-                        },
-                        "onFailure": {
-                          "type": "string"
-                        },
-                        "phase": {
-                          "type": "string"
-                        },
-                        "timeout": {
-                          "type": "integer"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "type": "array"
+                  "host": {
+                    "type": "string"
                   },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "id": {
-                "type": "string"
-              },
-              "lastRun": {
-                "anyOf": [
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "added": {
-                        "anyOf": [
-                          {
-                            "items": {
-                              "type": "string"
-                            },
-                            "type": "array"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "error": {
-                        "type": "string"
-                      },
-                      "finishedAt": {
-                        "anyOf": [
-                          {
-                            "format": "date-time",
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "id": {
-                        "type": "string"
-                      },
-                      "jobId": {
-                        "type": "string"
-                      },
-                      "removed": {
-                        "anyOf": [
-                          {
-                            "items": {
-                              "type": "string"
-                            },
-                            "type": "array"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "result": {
-                        "anyOf": [
-                          {
-                            "additionalProperties": false,
-                            "properties": {
-                              "destinations": {
-                                "anyOf": [
-                                  {
-                                    "items": {
-                                      "additionalProperties": false,
-                                      "properties": {
-                                        "error": {
-                                          "type": "string"
-                                        },
-                                        "id": {
-                                          "type": "string"
-                                        },
-                                        "initialized": {
-                                          "type": "boolean"
-                                        },
-                                        "name": {
-                                          "type": "string"
-                                        },
-                                        "retention": {
-                                          "anyOf": [
-                                            {
-                                              "additionalProperties": false,
-                                              "properties": {
-                                                "error": {
-                                                  "type": "string"
-                                                },
-                                                "forgotten": {
-                                                  "anyOf": [
-                                                    {
-                                                      "items": {
-                                                        "type": "string"
-                                                      },
-                                                      "type": "array"
-                                                    },
-                                                    {
-                                                      "type": "null"
-                                                    }
-                                                  ]
-                                                },
-                                                "kept": {
-                                                  "type": "integer"
-                                                },
-                                                "pruned": {
-                                                  "type": "boolean"
-                                                },
-                                                "reason": {
-                                                  "type": "string"
-                                                },
-                                                "status": {
-                                                  "type": "string"
-                                                }
-                                              },
-                                              "type": "object"
-                                            },
-                                            {
-                                              "type": "null"
-                                            }
-                                          ]
-                                        },
-                                        "snapshots": {
-                                          "anyOf": [
-                                            {
-                                              "items": {
-                                                "additionalProperties": false,
-                                                "properties": {
-                                                  "bytes": {
-                                                    "type": "integer"
-                                                  },
-                                                  "bytesAdded": {
-                                                    "type": "integer"
-                                                  },
-                                                  "error": {
-                                                    "type": "string"
-                                                  },
-                                                  "files": {
-                                                    "type": "integer"
-                                                  },
-                                                  "filesChanged": {
-                                                    "type": "integer"
-                                                  },
-                                                  "filesNew": {
-                                                    "type": "integer"
-                                                  },
-                                                  "id": {
-                                                    "type": "string"
-                                                  },
-                                                  "seconds": {
-                                                    "type": "number"
-                                                  },
-                                                  "source": {
-                                                    "type": "string"
-                                                  },
-                                                  "status": {
-                                                    "type": "string"
-                                                  },
-                                                  "target": {
-                                                    "type": "string"
-                                                  }
-                                                },
-                                                "type": "object"
-                                              },
-                                              "type": "array"
-                                            },
-                                            {
-                                              "type": "null"
-                                            }
-                                          ]
-                                        },
-                                        "status": {
-                                          "type": "string"
-                                        }
-                                      },
-                                      "type": "object"
-                                    },
-                                    "type": "array"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "error": {
-                                "type": "string"
-                              },
-                              "hooks": {
-                                "anyOf": [
-                                  {
-                                    "items": {
-                                      "additionalProperties": false,
-                                      "properties": {
-                                        "error": {
-                                          "type": "string"
-                                        },
-                                        "exitCode": {
-                                          "type": "integer"
-                                        },
-                                        "name": {
-                                          "type": "string"
-                                        },
-                                        "phase": {
-                                          "type": "string"
-                                        },
-                                        "seconds": {
-                                          "type": "number"
-                                        },
-                                        "status": {
-                                          "type": "string"
-                                        }
-                                      },
-                                      "type": "object"
-                                    },
-                                    "type": "array"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "items": {
-                                "anyOf": [
-                                  {
-                                    "items": {
-                                      "additionalProperties": false,
-                                      "properties": {
-                                        "kind": {
-                                          "type": "string"
-                                        },
-                                        "path": {
-                                          "type": "string"
-                                        },
-                                        "protected": {
-                                          "type": "boolean"
-                                        },
-                                        "reason": {
-                                          "type": "string"
-                                        },
-                                        "source": {
-                                          "type": "string"
-                                        },
-                                        "target": {
-                                          "type": "string"
-                                        }
-                                      },
-                                      "type": "object"
-                                    },
-                                    "type": "array"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "status": {
-                                "type": "string"
-                              }
-                            },
-                            "type": "object"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "startedAt": {
+                  "lastError": {
+                    "type": "string"
+                  },
+                  "lastEvent": {
+                    "type": "string"
+                  },
+                  "lastPingAt": {
+                    "anyOf": [
+                      {
                         "format": "date-time",
                         "type": "string"
                       },
-                      "status": {
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hooks": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "args": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "command": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "onFailure": {
+                      "type": "string"
+                    },
+                    "phase": {
+                      "type": "string"
+                    },
+                    "timeout": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastRun": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "added": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "error": {
+                    "type": "string"
+                  },
+                  "finishedAt": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
                         "type": "string"
                       },
-                      "trigger": {
-                        "type": "string"
+                      {
+                        "type": "null"
                       }
-                    },
-                    "type": "object"
+                    ]
                   },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "name": {
-                "type": "string"
-              },
-              "nextRun": {
-                "anyOf": [
-                  {
+                  "id": {
+                    "type": "string"
+                  },
+                  "jobId": {
+                    "type": "string"
+                  },
+                  "removed": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "result": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "destinations": {
+                            "anyOf": [
+                              {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "error": {
+                                      "type": "string"
+                                    },
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "initialized": {
+                                      "type": "boolean"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "retention": {
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "error": {
+                                              "type": "string"
+                                            },
+                                            "forgotten": {
+                                              "anyOf": [
+                                                {
+                                                  "items": {
+                                                    "type": "string"
+                                                  },
+                                                  "type": "array"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "kept": {
+                                              "type": "integer"
+                                            },
+                                            "pruned": {
+                                              "type": "boolean"
+                                            },
+                                            "reason": {
+                                              "type": "string"
+                                            },
+                                            "status": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "type": "object"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "snapshots": {
+                                      "anyOf": [
+                                        {
+                                          "items": {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "bytes": {
+                                                "type": "integer"
+                                              },
+                                              "bytesAdded": {
+                                                "type": "integer"
+                                              },
+                                              "error": {
+                                                "type": "string"
+                                              },
+                                              "files": {
+                                                "type": "integer"
+                                              },
+                                              "filesChanged": {
+                                                "type": "integer"
+                                              },
+                                              "filesNew": {
+                                                "type": "integer"
+                                              },
+                                              "id": {
+                                                "type": "string"
+                                              },
+                                              "seconds": {
+                                                "type": "number"
+                                              },
+                                              "source": {
+                                                "type": "string"
+                                              },
+                                              "status": {
+                                                "type": "string"
+                                              },
+                                              "target": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "type": "object"
+                                          },
+                                          "type": "array"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "status": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "error": {
+                            "type": "string"
+                          },
+                          "hooks": {
+                            "anyOf": [
+                              {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "error": {
+                                      "type": "string"
+                                    },
+                                    "exitCode": {
+                                      "type": "integer"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "phase": {
+                                      "type": "string"
+                                    },
+                                    "seconds": {
+                                      "type": "number"
+                                    },
+                                    "status": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "items": {
+                            "anyOf": [
+                              {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string"
+                                    },
+                                    "path": {
+                                      "type": "string"
+                                    },
+                                    "protected": {
+                                      "type": "boolean"
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    },
+                                    "source": {
+                                      "type": "string"
+                                    },
+                                    "target": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "startedAt": {
                     "format": "date-time",
                     "type": "string"
                   },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "procedureId": {
-                "type": "string"
-              },
-              "recovery": {
-                "anyOf": [
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "attempts": {
-                        "type": "integer"
-                      },
-                      "waitMinutes": {
-                        "type": "integer"
-                      }
-                    },
-                    "type": "object"
+                  "status": {
+                    "type": "string"
                   },
-                  {
-                    "type": "null"
+                  "trigger": {
+                    "type": "string"
                   }
-                ]
+                },
+                "type": "object"
               },
-              "retention": {
-                "anyOf": [
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "daily": {
-                        "type": "integer"
-                      },
-                      "hourly": {
-                        "type": "integer"
-                      },
-                      "last": {
-                        "type": "integer"
-                      },
-                      "monthly": {
-                        "type": "integer"
-                      },
-                      "prune": {
-                        "type": "boolean"
-                      },
-                      "weekly": {
-                        "type": "integer"
-                      },
-                      "yearly": {
-                        "type": "integer"
-                      }
-                    },
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "schedule": {
-                "type": "string"
-              },
-              "scheduleId": {
-                "type": "string"
-              },
-              "server": {
-                "type": "string"
-              },
-              "sources": {
-                "anyOf": [
-                  {
-                    "items": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "args": {
-                          "anyOf": [
-                            {
-                              "items": {
-                                "type": "string"
-                              },
-                              "type": "array"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "command": {
-                          "type": "string"
-                        },
-                        "filename": {
-                          "type": "string"
-                        },
-                        "kind": {
-                          "type": "string"
-                        },
-                        "name": {
-                          "type": "string"
-                        },
-                        "paths": {
-                          "anyOf": [
-                            {
-                              "items": {
-                                "type": "string"
-                              },
-                              "type": "array"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "skip": {
-                          "anyOf": [
-                            {
-                              "items": {
-                                "type": "string"
-                              },
-                              "type": "array"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "timeout": {
-                          "type": "integer"
-                        },
-                        "volume": {
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "timezone": {
-                "type": "string"
-              },
-              "version": {
-                "type": "integer"
+              {
+                "type": "null"
               }
-            },
-            "type": "object"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "nextRun": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "procedureId": {
+            "type": "string"
+          },
+          "recovery": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "attempts": {
+                    "type": "integer"
+                  },
+                  "waitMinutes": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retention": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "daily": {
+                    "type": "integer"
+                  },
+                  "hourly": {
+                    "type": "integer"
+                  },
+                  "last": {
+                    "type": "integer"
+                  },
+                  "monthly": {
+                    "type": "integer"
+                  },
+                  "prune": {
+                    "type": "boolean"
+                  },
+                  "weekly": {
+                    "type": "integer"
+                  },
+                  "yearly": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "runs": {
             "anyOf": [
@@ -6019,6 +5913,94 @@
                 "type": "null"
               }
             ]
+          },
+          "schedule": {
+            "type": "string"
+          },
+          "scheduleId": {
+            "type": "string"
+          },
+          "server": {
+            "type": "string"
+          },
+          "sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "args": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "command": {
+                      "type": "string"
+                    },
+                    "filename": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "paths": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "skip": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "timeout": {
+                      "type": "integer"
+                    },
+                    "volume": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
           }
         },
         "type": "object"
@@ -9523,303 +9505,75 @@
       "FindingDetail": {
         "additionalProperties": false,
         "properties": {
-          "Finding": {
+          "advisory": {
+            "type": "string"
+          },
+          "aliases": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "artifact": {
             "additionalProperties": false,
             "properties": {
-              "advisory": {
-                "type": "string"
-              },
-              "aliases": {
-                "anyOf": [
-                  {
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "artifact": {
-                "additionalProperties": false,
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  },
-                  "kind": {
-                    "type": "string"
-                  },
-                  "name": {
-                    "type": "string"
-                  },
-                  "os": {
-                    "type": "string"
-                  },
-                  "platform": {
-                    "type": "string"
-                  }
-                },
-                "type": "object"
-              },
-              "bucket": {
-                "type": "string"
-              },
-              "disputeNote": {
-                "type": "string"
-              },
-              "disputed": {
-                "type": "boolean"
-              },
-              "dueAt": {
-                "anyOf": [
-                  {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "ecosystem": {
-                "type": "string"
-              },
-              "epss": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "exception": {
-                "anyOf": [
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "approvedBy": {
-                        "type": "string"
-                      },
-                      "expiresAt": {
-                        "anyOf": [
-                          {
-                            "format": "date-time",
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "id": {
-                        "type": "string"
-                      },
-                      "justification": {
-                        "type": "string"
-                      },
-                      "kind": {
-                        "type": "string"
-                      }
-                    },
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "firstSeen": {
-                "format": "date-time",
-                "type": "string"
-              },
-              "fixed": {
-                "type": "string"
-              },
               "id": {
                 "type": "string"
               },
-              "ingress": {
+              "kind": {
                 "type": "string"
               },
-              "installed": {
+              "name": {
                 "type": "string"
               },
-              "kev": {
-                "type": "boolean"
-              },
-              "lastSeen": {
-                "format": "date-time",
+              "os": {
                 "type": "string"
               },
-              "overdue": {
-                "type": "boolean"
-              },
-              "owner": {
-                "additionalProperties": false,
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  },
-                  "username": {
-                    "type": "string"
-                  }
-                },
-                "type": "object"
-              },
-              "package": {
-                "type": "string"
-              },
-              "priority": {
-                "type": "integer"
-              },
-              "published": {
-                "anyOf": [
-                  {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "purl": {
-                "type": "string"
-              },
-              "rationale": {
-                "anyOf": [
-                  {
-                    "items": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "asOf": {
-                          "anyOf": [
-                            {
-                              "format": "date-time",
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "detail": {
-                          "type": "string"
-                        },
-                        "factor": {
-                          "type": "string"
-                        },
-                        "points": {
-                          "type": "number"
-                        },
-                        "source": {
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "resolvedAt": {
-                "anyOf": [
-                  {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "resources": {
-                "anyOf": [
-                  {
-                    "items": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "environment": {
-                          "type": "string"
-                        },
-                        "environmentId": {
-                          "type": "string"
-                        },
-                        "kind": {
-                          "type": "string"
-                        },
-                        "name": {
-                          "type": "string"
-                        },
-                        "reference": {
-                          "type": "string"
-                        },
-                        "seenAt": {
-                          "format": "date-time",
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "scanners": {
-                "anyOf": [
-                  {
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "score": {
-                "type": "number"
-              },
-              "severity": {
-                "type": "string"
-              },
-              "source": {
-                "type": "string"
-              },
-              "sourceUrl": {
-                "type": "string"
-              },
-              "status": {
-                "type": "string"
-              },
-              "title": {
-                "type": "string"
-              },
-              "uncertain": {
-                "type": "string"
-              },
-              "url": {
-                "type": "string"
-              },
-              "workflow": {
-                "type": "string"
-              },
-              "workflowNote": {
+              "platform": {
                 "type": "string"
               }
             },
             "type": "object"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "disputeNote": {
+            "type": "string"
+          },
+          "disputed": {
+            "type": "boolean"
+          },
+          "dueAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ecosystem": {
+            "type": "string"
+          },
+          "epss": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "events": {
             "anyOf": [
@@ -9939,6 +9693,228 @@
                 "type": "null"
               }
             ]
+          },
+          "exception": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "approvedBy": {
+                    "type": "string"
+                  },
+                  "expiresAt": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "justification": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "firstSeen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fixed": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ingress": {
+            "type": "string"
+          },
+          "installed": {
+            "type": "string"
+          },
+          "kev": {
+            "type": "boolean"
+          },
+          "lastSeen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "owner": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "username": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "package": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "integer"
+          },
+          "published": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "purl": {
+            "type": "string"
+          },
+          "rationale": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "asOf": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "factor": {
+                      "type": "string"
+                    },
+                    "points": {
+                      "type": "number"
+                    },
+                    "source": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolvedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resources": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "environment": {
+                      "type": "string"
+                    },
+                    "environmentId": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "reference": {
+                      "type": "string"
+                    },
+                    "seenAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scanners": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "score": {
+            "type": "number"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "sourceUrl": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "uncertain": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "workflow": {
+            "type": "string"
+          },
+          "workflowNote": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -11035,44 +11011,12 @@
       "FlowRun": {
         "additionalProperties": false,
         "properties": {
-          "RunInfo": {
-            "additionalProperties": false,
-            "properties": {
-              "actor": {
-                "type": "string"
-              },
-              "createdAt": {
-                "format": "date-time",
-                "type": "string"
-              },
-              "finishedAt": {
-                "anyOf": [
-                  {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "jobId": {
-                "type": "string"
-              },
-              "skipped": {
-                "type": "boolean"
-              },
-              "state": {
-                "type": "string"
-              },
-              "test": {
-                "type": "boolean"
-              },
-              "version": {
-                "type": "integer"
-              }
-            },
-            "type": "object"
+          "actor": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
           },
           "currentJob": {
             "type": "string"
@@ -11220,10 +11164,30 @@
             ]
           },
           "earlyResult": {},
+          "finishedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "flowId": {
             "type": "string"
           },
+          "jobId": {
+            "type": "string"
+          },
           "result": {},
+          "skipped": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string"
+          },
           "steps": {
             "anyOf": [
               {
@@ -11292,6 +11256,12 @@
                 "type": "null"
               }
             ]
+          },
+          "test": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer"
           }
         },
         "type": "object"
@@ -14679,173 +14649,167 @@
       "JobDetails": {
         "additionalProperties": false,
         "properties": {
-          "Job": {
-            "additionalProperties": false,
-            "properties": {
-              "actor": {
-                "type": "string"
-              },
-              "cancelRequested": {
-                "type": "boolean"
-              },
-              "createdAt": {
+          "actor": {
+            "type": "string"
+          },
+          "cancelRequested": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "finishedAt": {
+            "anyOf": [
+              {
                 "format": "date-time",
                 "type": "string"
               },
-              "finishedAt": {
-                "anyOf": [
-                  {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "id": {
-                "type": "string"
-              },
-              "interrupted": {
-                "type": "boolean"
-              },
-              "kind": {
-                "type": "string"
-              },
-              "label": {
-                "type": "string"
-              },
-              "output": {
-                "type": "string"
-              },
-              "parentId": {
-                "type": "string"
-              },
-              "peakMemory": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "priority": {
-                "type": "integer"
-              },
-              "progress": {
-                "anyOf": [
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "data": {
-                        "anyOf": [
-                          {
-                            "additionalProperties": {},
-                            "type": "object"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "events": {
-                        "type": "integer"
-                      },
-                      "message": {
-                        "type": "string"
-                      },
-                      "percent": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      }
-                    },
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "remote": {
-                "type": "boolean"
-              },
-              "resolution": {
-                "type": "string"
-              },
-              "resolvedAt": {
-                "anyOf": [
-                  {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "resolvedBy": {
-                "type": "string"
-              },
-              "resource": {
-                "type": "string"
-              },
-              "runAfter": {
-                "anyOf": [
-                  {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "scrubbed": {
-                "type": "boolean"
-              },
-              "sequence": {
-                "type": "integer"
-              },
-              "stageIndex": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "startedAt": {
-                "anyOf": [
-                  {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "state": {
-                "type": "string"
-              },
-              "tag": {
-                "type": "string"
+              {
+                "type": "null"
               }
-            },
-            "type": "object"
+            ]
+          },
+          "id": {
+            "type": "string"
           },
           "inputs": {},
-          "result": {}
+          "interrupted": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "output": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": "string"
+          },
+          "peakMemory": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "priority": {
+            "type": "integer"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "data": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": {},
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "events": {
+                    "type": "integer"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "percent": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "remote": {
+            "type": "boolean"
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "resolvedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolvedBy": {
+            "type": "string"
+          },
+          "resource": {
+            "type": "string"
+          },
+          "result": {},
+          "runAfter": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scrubbed": {
+            "type": "boolean"
+          },
+          "sequence": {
+            "type": "integer"
+          },
+          "stageIndex": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "startedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "tag": {
+            "type": "string"
+          }
         },
         "type": "object"
       },
@@ -15476,22 +15440,16 @@
       "Me": {
         "additionalProperties": false,
         "properties": {
-          "User": {
-            "additionalProperties": false,
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "role": {
-                "type": "string"
-              },
-              "username": {
-                "type": "string"
-              }
-            },
-            "type": "object"
-          },
           "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "username": {
             "type": "string"
           }
         },
@@ -16548,6 +16506,9 @@
                     "health": {
                       "type": "string"
                     },
+                    "managed": {
+                      "type": "string"
+                    },
                     "mapping": {
                       "type": "string"
                     },
@@ -16558,6 +16519,9 @@
                       "type": "string"
                     },
                     "openUrl": {
+                      "type": "string"
+                    },
+                    "owner": {
                       "type": "string"
                     },
                     "site": {
@@ -16866,55 +16830,28 @@
                 "items": {
                   "additionalProperties": false,
                   "properties": {
-                    "PrivateResource": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "alias": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "destination": {
+                    "alias": {
+                      "anyOf": [
+                        {
                           "type": "string"
                         },
-                        "enabled": {
-                          "anyOf": [
-                            {
-                              "type": "boolean"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "mode": {
-                          "type": "string"
-                        },
-                        "name": {
-                          "type": "string"
-                        },
-                        "niceId": {
-                          "type": "string"
-                        },
-                        "siteId": {
-                          "type": "integer"
-                        },
-                        "siteResourceId": {
-                          "type": "integer"
-                        },
-                        "tcpPortRangeString": {
-                          "type": "string"
-                        },
-                        "udpPortRangeString": {
-                          "type": "string"
+                        {
+                          "type": "null"
                         }
-                      },
-                      "type": "object"
+                      ]
+                    },
+                    "destination": {
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "mapping": {
                       "additionalProperties": false,
@@ -17051,6 +16988,27 @@
                         }
                       },
                       "type": "object"
+                    },
+                    "mode": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "niceId": {
+                      "type": "string"
+                    },
+                    "siteId": {
+                      "type": "integer"
+                    },
+                    "siteResourceId": {
+                      "type": "integer"
+                    },
+                    "tcpPortRangeString": {
+                      "type": "string"
+                    },
+                    "udpPortRangeString": {
+                      "type": "string"
                     }
                   },
                   "type": "object"
@@ -17068,196 +17026,6 @@
                 "items": {
                   "additionalProperties": false,
                   "properties": {
-                    "Resource": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "blockAccess": {
-                          "type": "boolean"
-                        },
-                        "domainId": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "enabled": {
-                          "type": "boolean"
-                        },
-                        "fullDomain": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "headerAuthId": {
-                          "anyOf": [
-                            {
-                              "type": "integer"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "health": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "http": {
-                          "anyOf": [
-                            {
-                              "type": "boolean"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "mode": {
-                          "type": "string"
-                        },
-                        "name": {
-                          "type": "string"
-                        },
-                        "niceId": {
-                          "type": "string"
-                        },
-                        "passwordId": {
-                          "anyOf": [
-                            {
-                              "type": "integer"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "pincodeId": {
-                          "anyOf": [
-                            {
-                              "type": "integer"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "protocol": {
-                          "type": "string"
-                        },
-                        "proxyPort": {
-                          "anyOf": [
-                            {
-                              "type": "integer"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "resourceId": {
-                          "type": "integer"
-                        },
-                        "ssl": {
-                          "type": "boolean"
-                        },
-                        "sso": {
-                          "type": "boolean"
-                        },
-                        "targets": {
-                          "anyOf": [
-                            {
-                              "items": {
-                                "additionalProperties": false,
-                                "properties": {
-                                  "enabled": {
-                                    "type": "boolean"
-                                  },
-                                  "hcEnabled": {
-                                    "anyOf": [
-                                      {
-                                        "type": "boolean"
-                                      },
-                                      {
-                                        "type": "null"
-                                      }
-                                    ]
-                                  },
-                                  "healthStatus": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string"
-                                      },
-                                      {
-                                        "type": "null"
-                                      }
-                                    ]
-                                  },
-                                  "ip": {
-                                    "type": "string"
-                                  },
-                                  "method": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string"
-                                      },
-                                      {
-                                        "type": "null"
-                                      }
-                                    ]
-                                  },
-                                  "mode": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string"
-                                      },
-                                      {
-                                        "type": "null"
-                                      }
-                                    ]
-                                  },
-                                  "port": {
-                                    "type": "integer"
-                                  },
-                                  "resourceId": {
-                                    "type": "integer"
-                                  },
-                                  "siteId": {
-                                    "type": "integer"
-                                  },
-                                  "targetId": {
-                                    "type": "integer"
-                                  }
-                                },
-                                "type": "object"
-                              },
-                              "type": "array"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "whitelist": {
-                          "type": "boolean"
-                        }
-                      },
-                      "type": "object"
-                    },
                     "address": {
                       "type": "string"
                     },
@@ -17268,6 +17036,62 @@
                             "type": "string"
                           },
                           "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "blockAccess": {
+                      "type": "boolean"
+                    },
+                    "domainId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "fullDomain": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "headerAuthId": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "health": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "http": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
                         },
                         {
                           "type": "null"
@@ -17419,6 +17243,159 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "mode": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "niceId": {
+                      "type": "string"
+                    },
+                    "passwordId": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "pincodeId": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "protocol": {
+                      "type": "string"
+                    },
+                    "proxyPort": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "resourceId": {
+                      "type": "integer"
+                    },
+                    "ssl": {
+                      "type": "boolean"
+                    },
+                    "sso": {
+                      "type": "boolean"
+                    },
+                    "targets": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "enabled": {
+                                "type": "boolean"
+                              },
+                              "hcEnabled": {
+                                "anyOf": [
+                                  {
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "healthStatus": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "ip": {
+                                "type": "string"
+                              },
+                              "method": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "mode": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "port": {
+                                "type": "integer"
+                              },
+                              "resourceId": {
+                                "type": "integer"
+                              },
+                              "siteId": {
+                                "type": "integer"
+                              },
+                              "targetId": {
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "whitelist": {
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "roles": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "isAdmin": {
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "roleId": {
+                      "type": "integer"
                     }
                   },
                   "type": "object"
@@ -17436,40 +17413,34 @@
                 "items": {
                   "additionalProperties": false,
                   "properties": {
-                    "Site": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "address": {
-                          "type": "string"
-                        },
-                        "name": {
-                          "type": "string"
-                        },
-                        "newtVersion": {
-                          "type": "string"
-                        },
-                        "niceId": {
-                          "type": "string"
-                        },
-                        "online": {
-                          "type": "boolean"
-                        },
-                        "siteId": {
-                          "type": "integer"
-                        },
-                        "status": {
-                          "type": "string"
-                        },
-                        "type": {
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
+                    "address": {
+                      "type": "string"
                     },
                     "environmentId": {
                       "type": "string"
                     },
                     "environmentName": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "newtVersion": {
+                      "type": "string"
+                    },
+                    "niceId": {
+                      "type": "string"
+                    },
+                    "online": {
+                      "type": "boolean"
+                    },
+                    "siteId": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "type": {
                       "type": "string"
                     }
                   },
@@ -17508,6 +17479,27 @@
                 "type": "null"
               }
             ]
+          }
+        },
+        "type": "object"
+      },
+      "PangolinManaged": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "type": "boolean"
+          },
+          "externalId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "workload": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -17589,6 +17581,100 @@
         },
         "type": "object"
       },
+      "PangolinPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "boolean"
+          },
+          "checks": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "conflicts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hash": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "resourceId": {
+            "type": "integer"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target": {
+            "type": "string"
+          },
+          "targetId": {
+            "type": "integer"
+          },
+          "warnings": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "workload": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PangolinProfile": {
         "additionalProperties": false,
         "properties": {
@@ -17637,6 +17723,136 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "PangolinPublishInput": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "container": {
+            "type": "string"
+          },
+          "domainId": {
+            "type": "string"
+          },
+          "environmentId": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "proxyPort": {
+            "type": "integer"
+          },
+          "roleIds": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "service": {
+            "type": "string"
+          },
+          "siteId": {
+            "type": "integer"
+          },
+          "sso": {
+            "type": "boolean"
+          },
+          "subdomain": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "environmentId",
+          "port",
+          "siteId"
+        ],
+        "type": "object"
+      },
+      "PangolinPublishRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "container": {
+            "type": "string"
+          },
+          "domainId": {
+            "type": "string"
+          },
+          "environmentId": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "proxyPort": {
+            "type": "integer"
+          },
+          "roleIds": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "service": {
+            "type": "string"
+          },
+          "siteId": {
+            "type": "integer"
+          },
+          "sso": {
+            "type": "boolean"
+          },
+          "subdomain": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "environmentId",
+          "port",
+          "siteId",
+          "hash"
+        ],
         "type": "object"
       },
       "PangolinSiteLink": {
@@ -17705,6 +17921,24 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "PangolinUnpublishInput": {
+        "additionalProperties": false,
+        "properties": {
+          "container": {
+            "type": "string"
+          },
+          "environmentId": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "environmentId"
+        ],
         "type": "object"
       },
       "PasskeyFinish": {
@@ -24987,86 +25221,6 @@
       "WorkspaceItemDetail": {
         "additionalProperties": false,
         "properties": {
-          "Item": {
-            "additionalProperties": false,
-            "properties": {
-              "description": {
-                "type": "string"
-              },
-              "detail": {
-                "type": "string"
-              },
-              "folder": {
-                "type": "string"
-              },
-              "folderId": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "id": {
-                "type": "string"
-              },
-              "kind": {
-                "type": "string"
-              },
-              "lastRun": {
-                "anyOf": [
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "actor": {
-                        "type": "string"
-                      },
-                      "at": {
-                        "format": "date-time",
-                        "type": "string"
-                      },
-                      "id": {
-                        "type": "string"
-                      },
-                      "state": {
-                        "type": "string"
-                      }
-                    },
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "name": {
-                "type": "string"
-              },
-              "tags": {
-                "anyOf": [
-                  {
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "updatedAt": {
-                "format": "date-time",
-                "type": "string"
-              },
-              "updatedBy": {
-                "type": "string"
-              }
-            },
-            "type": "object"
-          },
           "arguments": {
             "anyOf": [
               {
@@ -25078,7 +25232,61 @@
               }
             ]
           },
+          "description": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
           "flow": {},
+          "folder": {
+            "type": "string"
+          },
+          "folderId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "lastRun": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "actor": {
+                    "type": "string"
+                  },
+                  "at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
           "runs": {
             "anyOf": [
               {
@@ -25156,6 +25364,26 @@
             "type": "string"
           },
           "stages": {},
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string"
+          },
           "version": {
             "type": "integer"
           },
@@ -72605,6 +72833,141 @@
         "x-access": "admin"
       }
     },
+    "/api/pangolin/connections/{id}/managed": {
+      "get": {
+        "description": "Resources and targets with the workload they serve, their configuration owner (wemanageit or blueprint) and whether WeManageIt created or adopted them.",
+        "operationId": "get_api_pangolin_connections_id_managed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PangolinManaged"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List objects WeManageIt manages in Pangolin",
+        "tags": [
+          "pangolin"
+        ],
+        "x-access": "admin"
+      }
+    },
     "/api/pangolin/connections/{id}/operations": {
       "get": {
         "description": "The 50 latest multi-step changes with each recorded step. state is running, done, failed, interrupted (Core stopped mid-way) or undone.",
@@ -72734,6 +73097,318 @@
           }
         ],
         "summary": "List a Pangolin connection's operations",
+        "tags": [
+          "pangolin"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/pangolin/connections/{id}/publish": {
+      "post": {
+        "description": "Queues pangolin.publish with the reviewed plan's hash. The execution plans again and fails without changing anything when the hash differs (Pangolin or the server changed since review) or there are conflicts. Each created object is recorded as an operation step and managed for the workload; on failure the output says what was created and the operation can be undone. Repeats change nothing.",
+        "operationId": "post_api_pangolin_connections_id_publish",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PangolinPublishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Accepted, not completed. Poll Location or subscribe to the job; never blindly retry.",
+            "headers": {
+              "Location": {
+                "description": "Job status URL",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Publish a workload through Pangolin",
+        "tags": [
+          "pangolin"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/pangolin/connections/{id}/publish/plan": {
+      "post": {
+        "description": "Imports Pangolin's current state, then plans publishing a container or Compose service (project/service) on environmentId: an HTTP resource on domainId and subdomain (method http or https to the target), or a raw tcp/udp proxyPort (no Pangolin authentication), through siteId, which must be linked to that server. address defaults to the container or service name. sso and roleIds set access for HTTP. steps say what changes (nothing for a repeat); conflicts block it (a domain or proxy port in use by an unmanaged resource, an unlinked site, an unverified domain, a stopped workload, a site connector sharing no Docker network with the workload, or a resource owned elsewhere); checks report the workload, port and reachability; hash fingerprints the plan.",
+        "operationId": "post_api_pangolin_connections_id_publish_plan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PangolinPublishInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PangolinPlan"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Plan publishing a workload through Pangolin",
         "tags": [
           "pangolin"
         ],
@@ -73340,6 +74015,166 @@
           }
         ],
         "summary": "Test a Pangolin connection",
+        "tags": [
+          "pangolin"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/pangolin/connections/{id}/unpublish": {
+      "post": {
+        "description": "Queues pangolin.unpublish: deletes the targets, then the resources WeManageIt created for the container or Compose service; adopted objects are released, not deleted, and objects another owner manages are refused. 404 when WeManageIt manages nothing for it.",
+        "operationId": "post_api_pangolin_connections_id_unpublish",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PangolinUnpublishInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Accepted, not completed. Poll Location or subscribe to the job; never blindly retry.",
+            "headers": {
+              "Location": {
+                "description": "Job status URL",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Unpublish a workload from Pangolin",
         "tags": [
           "pangolin"
         ],

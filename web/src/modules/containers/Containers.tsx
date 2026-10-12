@@ -602,6 +602,7 @@ export default function Containers({
         <WorkloadAccess
           environmentId={selected}
           container={access}
+          admin={admin}
           onClose={() => setAccess("")}
         />
       )}

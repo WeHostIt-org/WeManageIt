@@ -316,6 +316,8 @@ func (m *Module) Undo(ctx context.Context, id string) (Operation, error) {
 			continue
 		}
 		step.Undone = true
+		// What is gone is no longer managed.
+		_, _ = m.DB.Exec(ctx, `DELETE FROM pangolin_managed WHERE connection_id::text=$1 AND kind=$2 AND external_id=$3`, op.ConnectionID, step.Object, step.ID)
 	}
 	raw, _ := json.Marshal(op.Steps)
 	op.State = "undone"

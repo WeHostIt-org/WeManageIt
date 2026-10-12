@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/sharedvalues"
 )
@@ -31,6 +32,8 @@ const schema = `CREATE TABLE IF NOT EXISTS pangolin_connections(id uuid PRIMARY 
 type Module struct {
 	DB    *pgxpool.Pool
 	Vault *platform.Vault
+	// Jobs runs publishing as executions.
+	Jobs *jobs.Module
 	// Environments finds servers, so workload views check they exist.
 	Environments *environments.Module
 	// Containers lists a server's containers, to map targets to them.
@@ -110,7 +113,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.pangolin.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+adapterSchema+inventorySchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+adapterSchema+inventorySchema+publishSchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -135,6 +138,14 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/pangolin/connections/{id}/sites/{site}/link", m.linkSite)
 	mux.HandleFunc("PUT /api/pangolin/connections/{id}/targets/{target}/link", m.linkTarget)
 	mux.HandleFunc("GET /api/environments/{id}/pangolin-access", m.workloadAccess)
+	mux.HandleFunc("POST /api/pangolin/connections/{id}/publish/plan", m.planPublish)
+	mux.HandleFunc("POST /api/pangolin/connections/{id}/publish", m.publish)
+	mux.HandleFunc("POST /api/pangolin/connections/{id}/unpublish", m.unpublish)
+	mux.HandleFunc("GET /api/pangolin/connections/{id}/managed", m.managedList)
+	if m.Jobs != nil {
+		m.Jobs.Handle("pangolin.publish", m.runPublish)
+		m.Jobs.Handle("pangolin.unpublish", m.runUnpublish)
+	}
 }
 
 const connectionColumns = `id::text,name,url,dashboard_url,org_id,key_kind,key_value,api_key<>'',server_wide,ca_pem<>'',version,tested_at,test,last_error,profile`

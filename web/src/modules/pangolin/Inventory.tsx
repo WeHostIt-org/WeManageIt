@@ -62,6 +62,7 @@ export type Inventory = {
   resources: Resource[];
   private: Private[];
   domains: { domainId: string; baseDomain: string; verified: boolean }[];
+  roles: { roleId: number; name: string; isAdmin: boolean }[];
   summary: Record<string, number>;
 };
 type Environment = { id: string; name: string };
