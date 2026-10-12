@@ -75,6 +75,13 @@ func Operations() []Operation {
 	return out
 }
 
+// OperationsJSON is the catalog the wmi CLI embeds, so the CLI does not link
+// every server module to list and call operations.
+func OperationsJSON() string {
+	b, _ := json.MarshalIndent(Operations(), "", "  ")
+	return string(b) + "\n"
+}
+
 // typeExpr makes unlisted properties optional for request bodies (input) only.
 func typeExpr(s any, input bool) string {
 	m, ok := s.(schema)

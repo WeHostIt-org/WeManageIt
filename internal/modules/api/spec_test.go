@@ -123,6 +123,7 @@ func TestClientsFresh(t *testing.T) {
 		"../../../clients/typescript/src/generated.ts":      NodeClient(),
 		"../../../clients/rust/src/operations.rs":           RustClient(),
 		"../../../clients/python/wemanageit/_operations.py": PythonClient(),
+		"../../cli/operations.json":                         OperationsJSON(),
 	} {
 		got, err := os.ReadFile(path)
 		if err != nil || string(got) != want {

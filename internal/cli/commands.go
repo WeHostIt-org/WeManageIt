@@ -12,19 +12,17 @@ import (
 	"sort"
 	"strings"
 	"time"
-
-	"wemanageit/internal/modules/api"
 )
 
 // Operations come from the same catalog as the OpenAPI contract and the
 // Actions client, so names match wmi.<name>() in scripts.
-func findOperation(name string) (api.Operation, bool) {
-	for _, op := range api.Operations() {
+func findOperation(name string) (operation, bool) {
+	for _, op := range operations {
 		if strings.EqualFold(op.Name, name) {
 			return op, true
 		}
 	}
-	return api.Operation{}, false
+	return operation{}, false
 }
 
 func (c *CLI) ops(args []string) error {
@@ -60,7 +58,7 @@ func (c *CLI) ops(args []string) error {
 		filter = strings.ToLower(args[0])
 	}
 	rows := [][]string{}
-	for _, op := range api.Operations() {
+	for _, op := range operations {
 		text := strings.ToLower(op.Name + " " + op.Path + " " + op.Title)
 		if filter == "" || strings.Contains(text, filter) {
 			rows = append(rows, []string{op.Name, op.Method, op.Path, op.Access})

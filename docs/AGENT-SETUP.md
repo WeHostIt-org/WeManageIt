@@ -25,7 +25,7 @@ Differences from the systemd service:
    # Use GOARCH=arm64 for ARM64 Linux.
    ```
 
-   The GitLab `agent-build` job also produces both binaries and SHA256 checksums. To run the agent as a container instead, see [Docker container](#docker-container). Install the matching binary at `/usr/local/bin/wemanageit-agent`, mode 0755.
+   The GitLab `agent-build` job also produces the agent binary for every supported platform and SHA256 checksums. To run the agent as a container instead, see [Docker container](#docker-container). Install the matching binary at `/usr/local/bin/wemanageit-agent`, mode 0755.
 3. In **Servers → Create onboarding key**, choose default tags, expiry (1–365 days) and maximum enrolments (0 means unlimited). The secret appears once. Place it in `/etc/wemanageit/enrollment.key`, owned by the service user, mode 0600. Do not pass secrets on the command line.
 4. Create `/etc/wemanageit/agent.env`, mode 0600:
 
@@ -50,7 +50,7 @@ The service runs as root to control Docker. Socket access grants host-level cont
 
 ## Platforms
 
-Each release has an archive per platform, `wemanageit-agent-<os>-<arch>.tar.gz`, with the agent, **restic** and **rclone** (pinned versions, checked against their publishers' checksums when packaged) and a README, plus the bare agent binary and `SHA256SUMS`. The agent uses the restic and rclone next to it, then those on `PATH`; `-restic` and `-rclone` choose others. `scripts/package-agents.sh` builds them all.
+`scripts/package-agents.sh` builds an archive per platform, `wemanageit-agent-<os>-<arch>.tar.gz`, with the agent, **restic** and **rclone** (pinned versions, checked against their publishers' checksums when packaged) and a README, plus the bare agent binary and `SHA256SUMS`. The agent uses the restic and rclone next to it, then those on `PATH`; `-restic` and `-rclone` choose others. The GitLab `agent-build` job builds the archives too but keeps only the bare binaries and `SHA256SUMS`, because the archives exceed the artifact size limit.
 
 | Platform | Archive | Bundled tools | Backups of paths and commands | Docker (volumes, containers, stacks) | Host management, package updates |
 |---|---|---|---|---|---|
