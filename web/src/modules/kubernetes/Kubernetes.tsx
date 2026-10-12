@@ -244,7 +244,7 @@ export default function Kubernetes({
       )}
       {overview && (
         <MetricStrip
-          label={`${current.name} summary`}
+          label="Cluster summary"
           items={[
             {
               label: "Version",
@@ -286,7 +286,7 @@ export default function Kubernetes({
           <>
             <Panel title="Nodes" flush meta={`${overview.nodes.length} total`}>
               <div className="table-scroll" tabIndex={0} aria-label="Nodes">
-                <table>
+                <table aria-label="Nodes">
                   <thead>
                     <tr>
                       <th scope="col">Node</th>
