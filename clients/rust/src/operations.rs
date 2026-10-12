@@ -1138,6 +1138,37 @@ impl Client {
         self.call("GET", &crate::path("/api/pangolin/connections/{id}/export", &[("id", id)]), query, None).await
     }
 
+    /// Read Pangolin events.
+    ///
+    /// The 200 latest events: health changes WeManageIt saw at imports (sites going offline or online, targets turning unhealthy or healthy; unknown health is neither), and Pangolin's access, request, connection and action events, streamed or polled. streaming, polling (available or unavailable in this edition), the last times, stale (nothing for 30 minutes), note (catching up, gaps, edition limits) and retentionDays.
+    ///
+    /// `GET /api/pangolin/connections/{id}/events` · requires administrator.
+    pub async fn read_pangolin_events(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pangolin/connections/{id}/events", &[("id", id)]), query, None).await
+    }
+
+    /// Stream Pangolin events to WeManageIt.
+    ///
+    /// Creates an HTTP event streaming destination in Pangolin (where the edition has streaming) sending action, access and connection logs to url (by default the public origin; https only) + /hooks/pangolin/{id}/events with a new bearer token, kept only as a hash. 502 explains edition or permission limits.
+    ///
+    /// `POST /api/pangolin/connections/{id}/events/stream` · requires administrator.
+    ///
+    /// Body schema: `PangolinStreamInput` in the OpenAPI contract.
+    pub async fn stream_pangolin_events_to_we_manage_it<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/connections/{id}/events/stream", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Set Pangolin event retention.
+    ///
+    /// Keeps events retentionDays (1–3650, default 90) and prunes older ones.
+    ///
+    /// `PUT /api/pangolin/connections/{id}/events/retention` · requires administrator.
+    ///
+    /// Body schema: `PangolinRetention` in the OpenAPI contract.
+    pub async fn set_pangolin_event_retention<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/pangolin/connections/{id}/events/retention", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List Proxmox clusters.
     ///
     /// Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.

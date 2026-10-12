@@ -171,6 +171,18 @@ With the [backup gate](BACKUP-POLICIES.md) on, image updates of the Pangolin con
 
 **Export evidence** downloads what the Integration API shows. It is configuration evidence, not a backup: it has no database, keys, certificates, users or secrets.
 
+## Health, events and audit
+
+**Health** is followed at every import (every 15 minutes, and on demand). When a site goes offline or an enabled target's health check turns unhealthy, WeManageIt records a health event and raises a **Pangolin sites and targets** alert through your [Alerters](ALERTS.md), resolving it when the site or target recovers. A target with *unknown* health has shown nothing, so it neither raises nor resolves an alert. There is no separate notification system.
+
+**Events** are Pangolin's access, request, connection and administrative (action) logs, kept beside WeManageIt's own history:
+
+- **Streaming** (where your edition has Pangolin's event streaming): **Stream events here** creates an HTTP destination in Pangolin that sends action, access and connection logs to `/hooks/pangolin/<connection>/events`. Requests carry a bearer token WeManageIt keeps only as a hash. Pangolin's JSON array, NDJSON and single-event formats are accepted, and replayed events are recognized as duplicates.
+- **Polling** (where the key may read the action log): each import reads the log since the last one. Pangolin returns it newest first, so when one poll cannot read everything, the older unread events stay **pending** and the next polls read back through them before the cursor moves on. Nothing is skipped, and the page says it is *catching up*.
+- Administrative actions are also written to WeManageIt's **audit log**, attributed to `pangolin:<actor>` with the outcome *external*.
+- Credential-like fields (passwords, tokens, keys, cookies, PIN codes) are redacted before anything is kept. Events are kept 90 days by default (1–3650), then pruned.
+- Without a recent stream or poll, events are marked **stale**. On an edition without the action log or streaming, the page says so, and health is still followed. Streaming starts from when it is set up; it does not backfill history.
+
 ## Vulnerability priorities
 
 Pangolin's evidence feeds [vulnerability priorities](VULNERABILITIES.md#prioritization) for the exact images behind each route. Containers public with no authentication (raw TCP and UDP always) count most, public behind authentication next, private access least. Stale evidence still counts. A server whose Pangolin evidence is stale, failed or ambiguous is marked unknown for workloads without a known route. Missing evidence never makes a workload look isolated. Disabled or blocked resources and disabled targets do not count. Priorities follow each import and link change.
@@ -201,6 +213,7 @@ Tests run against `internal/modules/pangolin/pangolintest`, a stand-in for the I
 | `TestPangolinChanges` | Target switches and access changes, approvals, windows, rollback, Procedures |
 | `TestPangolinRecovery` | Drills and recoveries from a real restic backup through a real agent, isolation, readiness, switching, rollback |
 | `TestPangolinProtection` | The recipe run by a real agent with real restic: pause, versions, unpause; the backup gate before and after a verified backup; evidence export; the recovery-path warning |
+| `TestPangolinEvents` | Health alerts raised and resolved, unknown health, polled and streamed events, catching up without misses, deduplication, redaction, audit, retention, edition limits, staleness |
 | `TestPangolinContainment` | Mitigations that block or require sign-in, reconcilers refusing them, restoration on revoke, fix and expiry |
 | `TestBehindPangolin` | Core behind a Pangolin-like proxy that injects identity headers; WebSockets, CLI tokens, OIDC callbacks |
 

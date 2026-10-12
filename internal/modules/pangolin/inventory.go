@@ -403,7 +403,11 @@ func (m *Module) sync(ctx context.Context, c *Client, conn Connection) error {
 	if err = tx.Commit(ctx); err != nil {
 		return err
 	}
-	return m.Map(ctx, conn.ID)
+	if err = m.Map(ctx, conn.ID); err != nil {
+		return err
+	}
+	// Health changes since the last import become events and alerts.
+	return m.health(ctx, conn)
 }
 
 // Map matches each target and private resource to a workload in the
@@ -781,6 +785,8 @@ func (m *Module) syncNow(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 502, "Could not import from Pangolin: "+err.Error())
 		return
 	}
+	// Events are best effort: a failed poll is recorded on the connection.
+	_ = m.FollowEvents(ctx, r.PathValue("id"))
 	platform.Audit(m.DB, r, "pangolin.sync", r.PathValue("id"), "success")
 	platform.JSON(w, 200, inv)
 }
@@ -906,7 +912,9 @@ func (m *Module) Run(ctx context.Context) {
 			}
 			for _, c := range conns {
 				sctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-				_, _ = m.Sync(sctx, c.ID)
+				if _, err := m.Sync(sctx, c.ID); err == nil {
+					_ = m.FollowEvents(sctx, c.ID)
+				}
 				cancel()
 			}
 		}

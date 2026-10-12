@@ -150,6 +150,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	pangolinModule.Environments = env
 	pangolinModule.Jobs = queue
 	pangolinModule.Register(private)
+	pangolinModule.RegisterPublic(public)
 	containerModule := &containers.Module{DB: db, Environments: env, Jobs: queue, RegistryAuth: registryModule.EngineAuth, RemoteDigest: registryModule.RemoteDigest}
 	containerModule.Register(private)
 	pangolinModule.Deploy = containerModule.ReplaceNow
@@ -327,6 +328,16 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 	}
 	vulnModule.Containment = pangolinContainment{pangolinModule}
+	pangolinModule.Alert = func(ctx context.Context, key, environmentID, title, message string, raise bool) error {
+		if !raise {
+			return alertModule.Resolve(ctx, key, message)
+		}
+		e := alerts.Event{Key: key, Type: alerts.PangolinHealth, Level: "warning", Title: title, Message: message, ResourceKind: "environment", ResourceID: environmentID, EnvironmentID: environmentID}
+		if environmentID == "" {
+			e.ResourceKind = ""
+		}
+		return alertModule.Raise(ctx, e)
+	}
 	pangolinModule.RestorePlan = func(ctx context.Context, id string) (pangolin.RestorePlan, error) {
 		p, err := policyModule.Plan(ctx, id)
 		return pangolin.RestorePlan{ID: p.ID, EnvironmentID: p.EnvironmentID, Snapshot: p.Snapshot, Status: p.Status}, err

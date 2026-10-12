@@ -1084,6 +1084,35 @@ class Operations:
         """
         return self.call("GET", self._path("/api/pangolin/connections/{id}/export", {"id": id}), query, None)
 
+    def read_pangolin_events(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Pangolin events.
+
+        The 200 latest events: health changes WeManageIt saw at imports (sites going offline or online, targets turning unhealthy or healthy; unknown health is neither), and Pangolin's access, request, connection and action events, streamed or polled. streaming, polling (available or unavailable in this edition), the last times, stale (nothing for 30 minutes), note (catching up, gaps, edition limits) and retentionDays.
+
+        ``GET /api/pangolin/connections/{id}/events`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/pangolin/connections/{id}/events", {"id": id}), query, None)
+
+    def stream_pangolin_events_to_we_manage_it(self, id: str, body: Any) -> Any:
+        """Stream Pangolin events to WeManageIt.
+
+        Creates an HTTP event streaming destination in Pangolin (where the edition has streaming) sending action, access and connection logs to url (by default the public origin; https only) + /hooks/pangolin/{id}/events with a new bearer token, kept only as a hash. 502 explains edition or permission limits.
+
+        ``POST /api/pangolin/connections/{id}/events/stream`` · requires administrator.
+        Body schema: ``PangolinStreamInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/pangolin/connections/{id}/events/stream", {"id": id}), None, body)
+
+    def set_pangolin_event_retention(self, id: str, body: Any) -> Any:
+        """Set Pangolin event retention.
+
+        Keeps events retentionDays (1–3650, default 90) and prunes older ones.
+
+        ``PUT /api/pangolin/connections/{id}/events/retention`` · requires administrator.
+        Body schema: ``PangolinRetention`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/pangolin/connections/{id}/events/retention", {"id": id}), None, body)
+
     def list_proxmox_clusters(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox clusters.
 

@@ -249,6 +249,29 @@ try {
   await expect(changes.getByRole("button", { name: "Run now" })).toHaveCount(0);
   checks.push("changes awaiting a second approver");
 
+  // Health changes and events, and streaming them here.
+  const events = page.getByRole("region", { name: "Pangolin events" });
+  await expect(
+    events.getByRole("table", { name: "Pangolin event list" }),
+  ).toContainText("site:2 offline");
+  // Pangolin streams over https, to the public origin.
+  await events.getByRole("button", { name: "Stream events here" }).click();
+  await expect(events.getByRole("alert")).toContainText(
+    "set the public origin",
+  );
+  const settings = await request("/authentication/settings");
+  await context.request.fetch(base + "/api/authentication/settings", {
+    method: "PUT",
+    data: { ...settings, publicUrl: "https://manage.example.com" },
+    headers: { "X-WMI-Request": "1" },
+  });
+  await events.getByRole("button", { name: "Stream events here" }).click();
+  await expect(events.getByRole("status")).toContainText(
+    "Pangolin now streams events here.",
+  );
+  await expect(events.getByLabel("Event sources")).toContainText("Streamed");
+  checks.push("health events and event streaming");
+
   // Protecting the self-hosted installation, and evidence that is not a
   // backup.
   const selfHosted = page.getByRole("region", { name: "Self-hosted Pangolin" });

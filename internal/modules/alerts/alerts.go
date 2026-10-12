@@ -48,12 +48,14 @@ const (
 	// passes), measurements and catalog syncs.
 	BackupRun         = "backup_run"
 	BackupMaintenance = "backup_maintenance"
-	Test              = "test"
+	// PangolinHealth is a Pangolin site offline or target unhealthy.
+	PangolinHealth = "pangolin_health"
+	Test           = "test"
 )
 
 // Types lists the alert types rules can select. Swarm alerts arrive with
 // Swarm support.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, PangolinHealth}
 
 // Kinds lists the destinations an Alerter can deliver to.
 var Kinds = []string{"slack", "discord", "telegram", "ntfy", "gotify", "apprise", "email", "webhook"}

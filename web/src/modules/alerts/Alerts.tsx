@@ -86,6 +86,7 @@ export const alertTypes: [string, string][] = [
   ["vulnerability_report", "Vulnerability report"],
   ["backup_run", "Backup run"],
   ["backup_maintenance", "Repository maintenance"],
+  ["pangolin_health", "Pangolin sites and targets"],
 ];
 const kinds: [string, string][] = [
   ["slack", "Slack or Mattermost"],

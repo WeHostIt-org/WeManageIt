@@ -52,6 +52,10 @@ type Module struct {
 	// for recoveries.
 	RestorePlan func(ctx context.Context, id string) (RestorePlan, error)
 	Restore     func(ctx context.Context, id, digest, confirm string, out io.Writer) (RestorePlan, error)
+	// EventPage and EventPages bound how much one poll reads (1000 x 20).
+	EventPage, EventPages int
+	// Alert raises (raise) or resolves a health alert through Alerters.
+	Alert func(ctx context.Context, key, environmentID, title, message string, raise bool) error
 	// Now and Poll are replaced in tests: the clock for maintenance windows
 	// and how often readiness is polled (2 seconds).
 	Now  func() time.Time
@@ -131,7 +135,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.pangolin.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+adapterSchema+inventorySchema+publishSchema+sitesSchema+changesSchema+containmentSchema+recoverySchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+adapterSchema+inventorySchema+publishSchema+sitesSchema+changesSchema+containmentSchema+recoverySchema+eventsSchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -172,6 +176,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/pangolin/recoveries/{id}/run", m.runRecoveryNow)
 	mux.HandleFunc("POST /api/pangolin/protection/plan", m.planProtection)
 	mux.HandleFunc("GET /api/pangolin/connections/{id}/export", m.export)
+	mux.HandleFunc("GET /api/pangolin/connections/{id}/events", m.eventsStatus)
+	mux.HandleFunc("POST /api/pangolin/connections/{id}/events/stream", m.enableStream)
+	mux.HandleFunc("PUT /api/pangolin/connections/{id}/events/retention", m.saveRetention)
 	mux.HandleFunc("GET /api/pangolin/changes", m.changesList)
 	mux.HandleFunc("POST /api/pangolin/changes", m.saveChange)
 	mux.HandleFunc("PUT /api/pangolin/changes/{id}", m.saveChange)
@@ -403,6 +410,12 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.Audit(m.DB, r, "pangolin.connection.delete", r.PathValue("id"), "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// RegisterPublic adds the routes Pangolin calls: streamed events,
+// authenticated by each stream's token.
+func (m *Module) RegisterPublic(public *http.ServeMux) {
+	public.HandleFunc("POST /hooks/pangolin/{id}/events", m.ingest)
 }
 
 // test reads the organization and its lists, changing nothing, and keeps
