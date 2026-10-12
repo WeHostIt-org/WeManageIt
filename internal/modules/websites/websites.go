@@ -31,6 +31,10 @@ type Module struct {
 	Deployer Deployer
 	// running counts publishes in progress, for Wait.
 	running sync.WaitGroup
+	// Vault seals the Claude API key; AIClient calls the Claude API, nil
+	// using http.DefaultClient.
+	Vault    *platform.Vault
+	AIClient *http.Client
 }
 
 // Wait blocks until publishes in progress finish.
@@ -98,7 +102,7 @@ const draftSchema = `CREATE TABLE website_drafts(site_id uuid PRIMARY KEY REFERE
  requested_by uuid REFERENCES users(id) ON DELETE SET NULL,approved_by uuid REFERENCES users(id) ON DELETE SET NULL);`
 
 // migrations are applied in order; each runs once.
-var migrations = []string{schema, draftSchema, releaseSchema, deploySchema, assetSchema, codeSchema, reportSchema}
+var migrations = []string{schema, draftSchema, releaseSchema, deploySchema, assetSchema, codeSchema, reportSchema, extractionSchema}
 
 func New(ctx context.Context, db *pgxpool.Pool, g *git.Module) (*Module, error) {
 	tx, err := db.Begin(ctx)
@@ -155,6 +159,11 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/websites/sites/{id}/code/file", m.codeFile)
 	mux.HandleFunc("PUT /api/websites/sites/{id}/code/file", m.putCode)
 	mux.HandleFunc("DELETE /api/websites/sites/{id}/code/file", m.removeCode)
+	mux.HandleFunc("GET /api/websites/sites/{id}/extractions", m.extractions)
+	mux.HandleFunc("POST /api/websites/sites/{id}/extractions", m.startExtraction)
+	mux.HandleFunc("POST /api/websites/sites/{id}/extractions/{extraction}/apply", m.applyExtraction)
+	mux.HandleFunc("GET /api/websites/settings", m.settings)
+	mux.HandleFunc("PUT /api/websites/settings", m.saveSettings)
 }
 
 const fields = `s.id,s.name,s.domains,s.repository_id,r.name,s.branch,s.content_dir,s.asset_dirs,COALESCE(s.environment_id::text,''),COALESCE(e.name,''),

@@ -397,6 +397,7 @@ export type WebhookInput = { action: string; enabled?: boolean; name: string; pl
 export type WebhookSecret = { path: string; secret: string; version: number; };
 export type WebhookToken = { createdAt: string; createdBy: string; expiresAt: string | null; id: string; lastUsed: string | null; name: string; scopes: string[] | null; token: string; workspaceId: string; };
 export type WebhookTokenInput = { expiresAt?: string | null; name: string; scopes: string[] | null; workspaceId?: string; };
+export type WebsiteAISettings = { apiKey?: string; baseUrl?: string; clearKey?: boolean; enabled?: boolean; hasKey?: boolean; model?: string; };
 export type WebsiteAssets = { assets: ({ draft: boolean; path: string; references: ({ file: string; pointer: string; })[] | null; size: number; url: string; })[] | null; commit: string; };
 export type WebsiteCodeInput = { content: string; };
 export type WebsiteCodeSource = { content: boolean; draft: string | null; exists: boolean; live: string; path: string; };
@@ -404,6 +405,8 @@ export type WebsiteCodeTree = { commit: string; files: ({ draft: boolean; path: 
 export type WebsiteContent = { branch: string; commit: string; files: ({ error: string; label: string; path: string; schema: Record<string, unknown>; source: string; value: unknown; })[] | null; schema: boolean; };
 export type WebsiteDraft = { approvedBy: string; assets: ({ new: boolean; path: string; sha256: string; size: number; })[] | null; baseCommit: string; changes: ({ after: unknown; before: unknown; changed: boolean; op: string; path: string; pointer: string; })[] | null; code: ({ new: boolean; path: string; sha256: string; size: number; })[] | null; files: ({ path: string; source: string; value: unknown; })[] | null; headCommit: string; operations: ({ base: unknown; op: string; path: string; pointer: string; value: unknown; })[] | null; requestedBy: string; reviewNote: string; reviewState: string; updatedAt: string | null; updatedBy: string; version: number; };
 export type WebsiteDraftInput = { baseCommit: string; operations: WebsiteOperation[]; version: number; };
+export type WebsiteExtraction = { appliedAt: string | null; appliedBy: string; commit: string; createdAt: string; createdBy: string; error: string; files: ({ content: string; new: boolean; path: string; reason: string; })[] | null; id: string; model: string; omitted: string[] | null; rejected: ({ path: string; reason: string; })[] | null; sent: string[] | null; state: string; summary: string; };
+export type WebsiteExtractionStarted = { extraction: string; };
 export type WebsiteImage = string;
 export type WebsiteImageFile = string;
 export type WebsiteMember = { role: string; userId: string; username?: string; };
@@ -1691,6 +1694,36 @@ export interface Operations {
    * `DELETE /api/websites/sites/{id}/code/file` · requires administrator.
    */
   discardWebsiteFileChange(id: string): Promise<WebsiteDraft>;
+  /**
+   * List content extraction proposals.
+   * Administrators. The 20 latest proposals, newest first. state is running, ready, failed or applied. files are the proposed files with their complete new text, the reason for each and whether it is new; sent lists the files Claude read, omitted those left out to stay within the request's size, and rejected the proposed files that were not kept and why.
+   * `GET /api/websites/sites/{id}/extractions` · requires administrator.
+   */
+  listContentExtractionProposals(id: string, query?: Query): Promise<WebsiteExtraction[]>;
+  /**
+   * Propose content files with AI.
+   * Administrators. Starts a proposal in the background: the site's source files at the head of its branch (pages and components first, at most 120 files and 700 KiB; images, dependencies and build output are never sent) go to the Claude API with instructions to move hardcoded text, prices, links and image references into JSON files in the content directory without changing what the site shows, keeping discrepancies as fields ending in Override. Only files that were sent can change and new files are only created in the content directory; package.json never changes. Nothing changes until the proposal is added to the draft. 400 when extraction is off or has no API key; 409 while a proposal for the site is being written. A proposal interrupted by a restart fails.
+   * `POST /api/websites/sites/{id}/extractions` · requires administrator.
+   */
+  proposeContentFilesWithAI(id: string): Promise<Job>;
+  /**
+   * Add a proposal to the website draft.
+   * Administrators. Adds a ready proposal's files to the draft as code changes, to be reviewed and published like any other change. The draft must start from the commit the proposal read (409 otherwise: publish or discard the draft, or propose again), and content files the draft changes in Content's forms cannot be replaced (409). A proposal is added once.
+   * `POST /api/websites/sites/{id}/extractions/{extraction}/apply` · requires administrator.
+   */
+  addProposalToWebsiteDraft(id: string, extraction: string): Promise<WebsiteDraft>;
+  /**
+   * Read Websites settings.
+   * Content extraction through the Claude API: whether it is on, the model, the API address and whether an API key is set. The key is never returned.
+   * `GET /api/websites/settings` · requires administrator.
+   */
+  readWebsitesSettings(query?: Query): Promise<WebsiteAISettings>;
+  /**
+   * Update Websites settings.
+   * enabled, model (default claude-opus-5-5) and baseUrl (default https://api.anthropic.com, http or https). apiKey sets the key, which is stored encrypted and never returned; clearKey removes it; hasKey is ignored.
+   * `PUT /api/websites/settings` · requires administrator.
+   */
+  updateWebsitesSettings(body: WebsiteAISettings): Promise<WebsiteAISettings>;
   /**
    * Replace website members.
    * members is the full list of userId and role (editor or publisher); username is ignored.
@@ -3593,6 +3626,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
   addOrReplaceWebsiteImage: ["PUT","/api/websites/sites/{id}/assets/file",["id"],true],
   addPangolinConnection: ["POST","/api/pangolin/connections",[],true],
+  addProposalToWebsiteDraft: ["POST","/api/websites/sites/{id}/extractions/{extraction}/apply",["id","extraction"],false],
   addProxmoxCluster: ["POST","/api/proxmox",[],true],
   addRemoteInstance: ["POST","/api/remote-instances",[],true],
   adoptExistingPangolinConnector: ["POST","/api/pangolin/connections/{id}/sites/{site}/adopt",["id","site"],true],
@@ -3755,6 +3789,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listCITests: ["GET","/api/ci-tests",[],false],
   listCheckouts: ["GET","/api/checkouts",[],false],
   listContainerRegistries: ["GET","/api/registries",[],false],
+  listContentExtractionProposals: ["GET","/api/websites/sites/{id}/extractions",["id"],false],
   listDatabaseBackups: ["GET","/api/backups",[],false],
   listDependencyCaches: ["GET","/api/action-dependencies/caches",[],false],
   listDependencySets: ["GET","/api/action-dependency-sets",[],false],
@@ -3857,6 +3892,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewPromotion: ["POST","/api/promotions/preview",[],true],
   previewScheduleOccurrences: ["POST","/api/schedules/preview",[],true],
   previewTelemetryReport: ["GET","/api/telemetry/preview",[],false],
+  proposeContentFilesWithAI: ["POST","/api/websites/sites/{id}/extractions",["id"],false],
   pruneRunHistoryNow: ["POST","/api/jobs/prune",[],false],
   publishWebsiteDraft: ["POST","/api/websites/sites/{id}/publish",["id"],true],
   publishWorkloadThroughPangolin: ["POST","/api/pangolin/connections/{id}/publish",["id"],true],
@@ -3952,6 +3988,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWebsiteImage: ["GET","/api/websites/sites/{id}/assets/file",["id"],false],
   readWebsiteOnboardingReport: ["GET","/api/websites/sites/{id}/report",["id"],false],
   readWebsiteRepositoryFile: ["GET","/api/websites/sites/{id}/code/file",["id"],false],
+  readWebsitesSettings: ["GET","/api/websites/settings",[],false],
   readWorkerGroupSEvents: ["GET","/api/worker-groups/{name}/events",["name"],false],
   readWorkflowRun: ["GET","/api/workflow-runs/{id}",["id"],false],
   readWorkspace: ["GET","/api/workspaces/{id}",["id"],false],
@@ -4112,6 +4149,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateSchedule: ["PUT","/api/schedules/{id}",["id"],true],
   updateServerNameAndTags: ["PUT","/api/agents/{id}",["id"],true],
   updateWebsite: ["PUT","/api/websites/sites/{id}",["id"],true],
+  updateWebsitesSettings: ["PUT","/api/websites/settings",[],true],
   updateWithFreshImagesNow: ["POST","/api/image-updates/apply",[],true],
   updateWorkerGroup: ["PUT","/api/worker-groups/{name}",["name"],true],
   updateWorkspace: ["PUT","/api/workspaces/{id}",["id"],true],

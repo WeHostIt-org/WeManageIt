@@ -5,6 +5,7 @@ import { ErrorBox } from "../../components/ui";
 import type { Site } from "./Sites";
 import type { SiteContent } from "./Content";
 import { describe } from "./Changes";
+import { ExtractionPanel } from "./Extraction";
 
 type Finding = {
   severity: "warn" | "info";
@@ -36,9 +37,11 @@ type SiteReport = {
 export default function Report({
   site,
   onContent,
+  onChanges,
 }: {
   site: Site;
   onContent: (file: string) => void;
+  onChanges: () => void;
 }) {
   const [report, setReport] = useState<SiteReport | null>(null),
     [content, setContent] = useState<SiteContent | null>(null),
@@ -214,6 +217,9 @@ export default function Report({
             </dl>
           </aside>
         </div>
+      )}
+      {site.role === "admin" && (
+        <ExtractionPanel site={site} onChanges={onChanges} />
       )}
     </>
   );

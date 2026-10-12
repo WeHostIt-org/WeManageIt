@@ -117,7 +117,7 @@ func TestWebsites(t *testing.T) {
 		t.Skip("TEST_DATABASE_URL required")
 	}
 	fixture := newSiteFixture(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
 	rootDB, err := platform.OpenDatabase(ctx, raw)
 	if err != nil {
@@ -742,6 +742,161 @@ func TestWebsites(t *testing.T) {
 	}
 	call(outsider, "GET", "/api/websites/sites/"+site+"/report", nil, 404)
 	call(editor, "GET", "/api/websites/sites/"+site+"/report?refresh=1", nil, 200)
+
+	// Content extraction: Claude proposes content files from the source,
+	// within limits, and an administrator adds the proposal to the draft.
+	proposal := map[string]any{
+		"summary": "Moved the home page text into home.json. The ARK card shows 17.99 while its plans start higher; kept as homePriceOverride.",
+		"files": []map[string]string{
+			{"path": "src/content/games.json", "content": strings.Replace(fixtureGames, "\"homePrice\"", "\"homePriceOverride\"", 1), "reason": "Name the card price as an override"},
+			{"path": "src/content/home.json", "content": "{\n  \"title\": \"Game servers\"\n}\n", "reason": "Home page text"},
+			{"path": "src/pages/Home.tsx", "content": "export {}", "reason": "Not sent"},
+			{"path": "package.json", "content": "{}", "reason": "Read-only"},
+			{"path": "src/content/bad.json", "content": "not json", "reason": "Invalid"},
+			{"path": "Dockerfile", "content": "FROM scratch", "reason": "Not sent"},
+		},
+	}
+	var claudeMu sync.Mutex
+	claudeStop, claudeRequests := "end_turn", 0
+	var claudeBody map[string]any
+	claudeSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		claudeMu.Lock()
+		defer claudeMu.Unlock()
+		claudeRequests++
+		if r.URL.Path != "/v1/messages" || r.Header.Get("x-api-key") != "test-key" || r.Header.Get("anthropic-version") == "" || r.Header.Get("anthropic-beta") != "server-side-fallback-2026-07-01" {
+			w.WriteHeader(401)
+			w.Write([]byte(`{"type":"error","error":{"type":"authentication_error","message":"bad request headers"}}`))
+			return
+		}
+		claudeBody = nil
+		json.NewDecoder(r.Body).Decode(&claudeBody)
+		answer, _ := json.Marshal(proposal)
+		half := len(answer) / 2
+		w.Header().Set("Content-Type", "text/event-stream")
+		event := func(kind string, v any) {
+			b, _ := json.Marshal(v)
+			io.WriteString(w, "event: "+kind+"\ndata: "+string(b)+"\n\n")
+		}
+		event("message_start", map[string]any{"type": "message_start", "message": map[string]any{"id": "msg_1", "content": []any{}}})
+		event("content_block_start", map[string]any{"type": "content_block_start", "index": 0, "content_block": map[string]any{"type": "thinking", "thinking": ""}})
+		event("content_block_delta", map[string]any{"type": "content_block_delta", "index": 0, "delta": map[string]any{"type": "thinking_delta", "thinking": "ignored"}})
+		event("content_block_stop", map[string]any{"type": "content_block_stop", "index": 0})
+		event("content_block_start", map[string]any{"type": "content_block_start", "index": 1, "content_block": map[string]any{"type": "text", "text": ""}})
+		event("content_block_delta", map[string]any{"type": "content_block_delta", "index": 1, "delta": map[string]any{"type": "text_delta", "text": string(answer[:half])}})
+		event("content_block_delta", map[string]any{"type": "content_block_delta", "index": 1, "delta": map[string]any{"type": "text_delta", "text": string(answer[half:])}})
+		event("content_block_stop", map[string]any{"type": "content_block_stop", "index": 1})
+		event("message_delta", map[string]any{"type": "message_delta", "delta": map[string]any{"stop_reason": claudeStop}})
+		event("message_stop", map[string]any{"type": "message_stop"})
+	}))
+	defer claudeSrv.Close()
+	type extractionView struct {
+		ID, Commit, State, Summary, Error, AppliedBy string
+		Files                                        []struct {
+			Path, Content, Reason string
+			New                   bool
+		}
+		Sent, Omitted []string
+		Rejected      []struct{ Path, Reason string }
+	}
+	extractions := "/api/websites/sites/" + site + "/extractions"
+	waitExtraction := func(id string) extractionView {
+		t.Helper()
+		for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+			var list []extractionView
+			json.Unmarshal(call(admin, "GET", extractions, nil, 200), &list)
+			for _, e := range list {
+				if e.ID == id && e.State != "running" {
+					return e
+				}
+			}
+		}
+		t.Fatalf("extraction did not finish: %s", call(admin, "GET", extractions, nil, 200))
+		return extractionView{}
+	}
+	var ai struct {
+		Enabled, HasKey bool
+		Model, BaseURL  string
+	}
+	call(editor, "GET", "/api/websites/settings", nil, 403)
+	json.Unmarshal(call(admin, "GET", "/api/websites/settings", nil, 200), &ai)
+	if ai.Enabled || ai.HasKey || ai.Model != "claude-opus-5-5" || ai.BaseURL != "https://api.anthropic.com" {
+		t.Fatalf("default AI settings %+v", ai)
+	}
+	call(admin, "POST", extractions, nil, 400)
+	call(admin, "PUT", "/api/websites/settings", map[string]any{"enabled": true, "baseUrl": "file:///etc", "apiKey": "test-key"}, 400)
+	saved := call(admin, "PUT", "/api/websites/settings", map[string]any{"enabled": true, "baseUrl": claudeSrv.URL + "/", "apiKey": "test-key"}, 200)
+	json.Unmarshal(saved, &ai)
+	if !ai.Enabled || !ai.HasKey || ai.BaseURL != claudeSrv.URL || bytes.Contains(saved, []byte("test-key")) {
+		t.Fatalf("saved AI settings %s", saved)
+	}
+	var sealedKey string
+	db.QueryRow(ctx, `SELECT ai_key FROM website_settings`).Scan(&sealedKey)
+	if sealedKey == "" || strings.Contains(sealedKey, "test-key") {
+		t.Fatal("the API key is not sealed")
+	}
+	call(editor, "POST", extractions, nil, 403)
+	call(outsider, "POST", extractions, nil, 404)
+	var started struct{ Extraction string }
+	json.Unmarshal(call(admin, "POST", extractions, nil, 202), &started)
+	ex := waitExtraction(started.Extraction)
+	rejected := []string{}
+	for _, r := range ex.Rejected {
+		rejected = append(rejected, r.Path)
+	}
+	if ex.State != "ready" || ex.Commit != fixture.git("rev-parse", "HEAD") || !strings.Contains(ex.Summary, "homePriceOverride") || len(ex.Files) != 2 ||
+		ex.Files[0].Path != "src/content/games.json" || ex.Files[0].New || ex.Files[1].Path != "src/content/home.json" || !ex.Files[1].New ||
+		strings.Join(rejected, ",") != "src/pages/Home.tsx,package.json,src/content/bad.json,Dockerfile" ||
+		strings.Join(ex.Sent, ",") != "README.md,package.json,src/content/games.json,src/content/pages/about.json" || len(ex.Omitted) != 0 {
+		t.Fatalf("extraction %+v", ex)
+	}
+	claudeMu.Lock()
+	prompt, _ := json.Marshal(claudeBody)
+	messages, _ := claudeBody["messages"].([]any)
+	claudeMu.Unlock()
+	userText := ""
+	if len(messages) == 1 {
+		userText, _ = messages[0].(map[string]any)["content"].(string)
+	}
+	if claudeBody["stream"] != true || claudeBody["model"] != "claude-opus-5-5" || claudeBody["fallbacks"] != "default" || !bytes.Contains(prompt, []byte("json_schema")) ||
+		!strings.Contains(userText, `<file path="src/content/games.json">`) || strings.Contains(userText, `<file path="public/`) || !strings.Contains(userText, "public/images/games/arkevolved.png\n") {
+		t.Fatalf("Claude request %s", prompt)
+	}
+	// The draft started before the branch moved, so it cannot take the
+	// proposal until it is discarded.
+	apply := extractions + "/" + ex.ID + "/apply"
+	call(publisher, "POST", apply, nil, 403)
+	call(admin, "POST", apply, nil, 409)
+	call(editor, "DELETE", "/api/websites/sites/"+site+"/draft", nil, 200)
+	json.Unmarshal(call(admin, "POST", apply, nil, 200), &codeDraft)
+	if len(codeDraft.Code) != 2 || codeDraft.Code[0].Path != "src/content/games.json" || codeDraft.Code[0].New || !codeDraft.Code[1].New {
+		t.Fatalf("draft with the proposal %+v", codeDraft)
+	}
+	call(admin, "POST", apply, nil, 409)
+	json.Unmarshal(call(admin, "GET", codeFile+"src/content/home.json", nil, 200), &source)
+	if source.Exists || source.Draft == nil || !strings.Contains(*source.Draft, "Game servers") {
+		t.Fatalf("proposed file %+v", source)
+	}
+	// A proposal cut off by the output limit fails with what to do next.
+	claudeMu.Lock()
+	claudeStop = "max_tokens"
+	claudeMu.Unlock()
+	json.Unmarshal(call(admin, "POST", extractions, nil, 202), &started)
+	if ex = waitExtraction(started.Extraction); ex.State != "failed" || !strings.Contains(ex.Error, "longer than one answer allows") || len(ex.Files) != 0 {
+		t.Fatalf("cut-off extraction %+v", ex)
+	}
+	// A proposal interrupted by a restart is marked failed.
+	if _, err = db.Exec(ctx, `UPDATE website_extractions SET state='running' WHERE id=$1`, ex.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = websites.New(ctx, db, nil); err != nil {
+		t.Fatal(err)
+	}
+	if ex = waitExtraction(ex.ID); ex.State != "failed" || !strings.Contains(ex.Error, "Propose again") {
+		t.Fatalf("interrupted extraction %+v", ex)
+	}
+	if claudeRequests != 2 {
+		t.Fatalf("Claude requests %d", claudeRequests)
+	}
 
 	// A publish interrupted by a restart is reported, never assumed done.
 	if _, err = db.Exec(ctx, `UPDATE website_releases SET state='publishing' WHERE id=$1`, rel.ID); err != nil {

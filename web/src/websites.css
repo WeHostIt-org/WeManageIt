@@ -830,3 +830,97 @@
 .finding-list li + li {
   margin-top: 0.3rem;
 }
+
+/* Content extraction */
+.extraction,
+.ai-settings {
+  margin-top: 16px;
+}
+.extraction .panel-heading p {
+  max-width: 68ch;
+  margin: 4px 0 0;
+}
+.extraction-running {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--secondary);
+}
+.extraction-running .spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--edge);
+  border-top-color: var(--cyan);
+  border-radius: 50%;
+  animation: extraction-spin 0.9s linear infinite;
+}
+@keyframes extraction-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .extraction-running .spinner {
+    animation: none;
+  }
+}
+.extraction-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+.extraction-summary p {
+  max-width: 72ch;
+  margin: 0 0 8px;
+}
+.extraction-files {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  border-top: 1px solid var(--edge);
+}
+.extraction-files > li {
+  border-bottom: 1px solid var(--edge);
+}
+.extraction-file {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: 10px;
+  padding: 10px 0;
+}
+.extraction-file > svg {
+  margin-top: 2px;
+  color: var(--secondary);
+}
+.extraction-file .badge {
+  margin-left: 8px;
+}
+.extraction-file .mono-inline {
+  overflow-wrap: anywhere;
+}
+.extraction-diff {
+  height: 420px;
+  margin-bottom: 12px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  overflow: hidden;
+}
+@media (max-width: 640px) {
+  .extraction .panel-heading {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .extraction-file {
+    grid-template-columns: auto 1fr;
+  }
+  .extraction-file .text-button {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .extraction-diff {
+    height: 320px;
+  }
+}

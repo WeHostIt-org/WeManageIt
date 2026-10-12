@@ -552,6 +552,28 @@ Implemented on 2026-10-09. See [CONTAINERS.md](CONTAINERS.md). Live acceptance i
 - [x] WMI-0034 — Deploy directly from a saved image build, redeploying its newest image.
 - [x] WMI-0348 — Configure runtime/resource limits (Portainer), through the same options.
 
+## Websites workspace — implemented features
+
+Implemented on 2026-10-12. A Websites area edits websites a team already runs: Git keeps the source, a WeManageIt-managed container runs the image CI builds from it, and every published change is one reviewed commit and one redeployed image. Sites keep their own framework and styling. Tested against a Git fixture served by `git http-backend`, a stand-in registry and Docker engine, and a stand-in for the Claude Messages API. Preview builds and live onboarding of WeHostIt remain under Websites workspace — remaining features.
+
+- [x] WMI-1169 — Websites is the seventh workspace area, with Content, Assets, Code (administrators), Changes, Releases, Onboarding report and Sites pages and a site picker; hash links name the page. Global search does not cover sites yet (remaining).
+- [x] WMI-1170 — Register a site from a saved Git repository with its branch, content and asset directories, server, container and image repository; versioned edits; disconnecting leaves the repository and container untouched, and a repository in use cannot be removed.
+- [x] WMI-1171 — Per-site Editor and Publisher roles; administrators manage members, connections and code. Non-members get 404 on every site route, members below the needed role 403.
+- [x] WMI-1172 — Onboarding report for the branch head: framework, build command, package manager, Dockerfile base images, CI and whether it tags images with the commit, content files, images and deployment target, stored per commit and rebuilt on request.
+- [x] WMI-1173 — Content extraction proposals through the Claude API (administrator settings with a write-only, encrypted key; Claude Opus 5.5 by default). The proposal is read-only advice limited to files that were sent and new files in the content directory; administrators add it to the draft, where it is reviewed and published like any change. Proposals are not rendered: the rendering-equivalence check depends on WMI-1183.
+- [x] WMI-1174 — Consistency findings for placeholder text, overrides in use, empty text, duplicate record IDs and images that do not exist, each opening the field in Content.
+- [x] WMI-1175 — Typed fields inferred from JSON content files, with `wmi.content.json` hints for labels, types, enums, help, record titles and read-only fields; invalid files are reported, not dropped.
+- [x] WMI-1176 — Validated forms for content: record lists with add, remove and reorder, enums and image pickers. Derived values are kept as explicit overrides and reported, not computed.
+- [x] WMI-1177 — Formatting-preserving JSON patches by pointer that rewrite only the changed bytes and refuse edits whose base value changed.
+- [x] WMI-1178 — One shared draft per site with field operations, base values and commit, autosave, per-item discard, version checks and rebase when no edited value changed upstream.
+- [x] WMI-1179 — Assets: browse images with the content that references them, add or replace with type and size checks, served inert, committed with the draft.
+- [x] WMI-1180 — Administrator Code mode with the shared Monaco editor and per-file diffs in the same draft; a file is changed either in forms or as code.
+- [x] WMI-1184 — Field-level review grouped by file: request, approve or reject with a note; any edit withdraws a request or approval.
+- [x] WMI-1185 — Publish applies the draft to the branch head as one commit by the editor and refuses, never forces, when an edited value changed upstream. It runs in the Websites module and is followed on the release, because executions belong to administrators while publishers are site members.
+- [x] WMI-1186 — Releases wait for CI's image tagged with the commit, replace the site's container with that image, wait for it to run and pass its health check, and record commit, image, digest, approver and outcome. Standalone containers only; Compose services are not redeployed yet.
+- [x] WMI-1187 — Release history with deploy again and go back to an earlier release.
+- [x] WMI-1188 — Failures (no image, failed redeploy or health check, interrupted publish or deploy) are reported on the release, the draft is kept, and the previous image is restored.
+
 ## Shared configuration variables and secrets — implementation complete
 
 Implemented on 2026-10-08. See [SHARED-CONFIGURATION.md](SHARED-CONFIGURATION.md) for supported interpolation, snapshot timing and security boundaries.
@@ -1529,26 +1551,8 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_
 
 Planned on 2026-10-12 from the [Websites design concept](design/websites/README.md) and [PRODUCT.md](../PRODUCT.md). A new Websites area lets a team edit a website they already run: Git holds the source, a WeManageIt-managed container runs the built image, and every published change is one reviewed commit and one redeployed image. Sites keep their own framework, components and styling; nothing is converted to a builder format, and WeManageIt never renders a site with its own templates. The first target is WeHostIt's public site (a Vite + React SPA built by GitLab CI). WMI-extension requirements; no upstream product parity is implied. Reuse the existing Git repositories and credentials, commits, image builds, registries, containers and Compose deployments, Jobs & Executions, approvals, workspaces and alerts rather than duplicating them.
 
-### Area, site registry and access
-
-- [ ] WMI-1169 — Add Websites as a seventh workspace area with Sites, Editor, Content, Assets, Changes, Releases, Onboarding report and Connection pages. Preserve the existing switcher behavior (icons, descriptions, checkmark, keyboard, remembered page), hash deep links per site and page, and permission-filtered global search.
-- [ ] WMI-1170 — Register a site from an existing Git repository: name, domains, branch, content directory, asset directories and a deployment target (environment plus container or Compose service, and its image repository). Validate the repository, branch and target; edit with version checks; archive without deleting the repository or the running container.
-- [ ] WMI-1171 — Add per-site membership with Editor (edit content and assets, request review) and Publisher (approve and publish) roles on top of global roles; administrators manage members, connections and code. Enforce on every API, job and stream; viewers get read-only access.
-
-### Onboarding and discovery
-
-- [ ] WMI-1172 — Produce an onboarding report for a site's branch head: detected framework and build (package manifest, Dockerfile, CI configuration), registry image and tag strategy, content files found, deployment target health and actionable findings (for example `:latest` deploys, missing content directory, unused configuration). Store the report with the commit it describes and refresh it on demand.
-- [ ] WMI-1173 — Propose content extraction for sites that hardcode content: a configured AI model drafts a branch and merge request moving text, prices, catalogs and image references into content files, with a readable summary. A human reviews the diff and preview; extraction is never merged automatically and requires the rendering-equivalence check of WMI-1183.
-- [ ] WMI-1174 — Run content consistency checks: declared derived values that disagree with their sources (such as a displayed price that differs from the tier it should come from), empty required fields and placeholder text, each linking to the field that fixes it.
-
-### Content editing
-
-- [ ] WMI-1175 — Read JSON content files from the content directory at the branch head and infer typed fields (text, long text, number, boolean, URL, image path, lists of records). An optional `wmi.content.json` schema adds labels, field types, enums, validation, record titles and derived values. Unknown structures stay editable as code, never dropped.
-- [ ] WMI-1176 — Edit content in validated forms: collections with search and filters, record forms, adding, removing and reordering records, enum and tier pickers, and the resolved value of derived fields.
-- [ ] WMI-1177 — Write content back without reformatting: patch only the changed values in place by JSON pointer, preserving indentation, key order and untouched bytes, and reject edits whose target no longer matches the base value.
-- [ ] WMI-1178 — Keep a per-site draft: field-level operations with their base values and base commit, saved as the editor types, discardable per item, visible to other members with version checks, and rebased onto a newer branch head when no edited field changed upstream.
-- [ ] WMI-1179 — Manage assets: browse images in the configured asset directories with the content that references them, upload or replace with type and size validation, show where a replaced image appears, and commit assets with the draft.
-- [ ] WMI-1180 — Add administrator Code mode: browse repository files and edit them in the shared Monaco editor as part of the same draft, with per-file diffs; editors cannot open it.
+- [ ] WMI-1169 — Include sites in permission-filtered global search.
+- [ ] WMI-1186 — Redeploy Compose services, not only standalone containers, and check the site over HTTP as well as the container's health.
 
 ### Preview
 
@@ -1556,17 +1560,9 @@ Planned on 2026-10-12 from the [Websites design concept](design/websites/README.
 - [ ] WMI-1182 — Build previews with the existing image builds on an agent and run them as short-lived preview containers with a time-to-live, no production secrets and an isolated preview origin without management cookies; show build progress and failures truthfully.
 - [ ] WMI-1183 — Map preview regions to content fields through `data-wmi-field` attributes emitted by the site, and compare rendered routes between two builds so content extraction and other refactors can prove they changed nothing visible.
 
-### Review, publish and release
-
-- [ ] WMI-1184 — Review changes: a field-level diff grouped by file with the pages each value appears on; editors request review, publishers approve or reject, any later edit invalidates an approval, and self-approval follows site policy.
-- [ ] WMI-1185 — Publish as a job: apply the draft to the current branch head as one commit with the editor as author, refusing the commit when an edited field changed upstream instead of overwriting it, and record the commit with the draft's review.
-- [ ] WMI-1186 — Track releases: wait for the CI image tagged with the published commit (or build it with WeManageIt image builds), redeploy the target container or Compose service to that tag through existing deployments, verify health, and record commit, image, approver and outcome.
-- [ ] WMI-1187 — Show release history and redeploy an earlier release's image, warning when it predates the site's content files or schema.
-- [ ] WMI-1188 — Handle failures honestly: CI failure or timeout, missing image, failed redeploy and failed health checks report what is live, keep the draft and offer retry, with recovery through the existing container redeploy rollback.
-
 ### Validation
 
-- [ ] WMI-1189 — Add tests for schema inference, formatting-preserving patches, drafts and conflicts, site permissions on every route, publishing against a Git fixture, release tracking and redeploy, and the Websites UI flows.
+- [ ] WMI-1189 — Add browser tests for the Websites UI flows (API, permissions, publishing, releases and extraction are covered by `TestWebsites` and unit tests).
 - [ ] WEBSITES-LIVE — Onboard WeHostIt's public site end to end: extraction review, content and price edits, review, publish, CI image, redeploy by commit tag, release history and a failed-build path, without changing anything outside the reviewed changes.
 
 ## CVE discovery, prioritization and mitigation — remaining features

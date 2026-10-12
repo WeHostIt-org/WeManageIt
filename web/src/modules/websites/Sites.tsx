@@ -9,6 +9,7 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import { AISettingsPanel } from "./Extraction";
 
 export type SiteRole = "admin" | "publisher" | "editor";
 export type Site = {
@@ -585,6 +586,7 @@ export default function Sites({
           <Members site={site} admin={admin} />
         </div>
       )}
+      {admin && <AISettingsPanel />}
       {editing && (
         <SiteForm
           site={editing}

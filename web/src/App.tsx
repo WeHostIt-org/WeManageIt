@@ -1122,6 +1122,7 @@ export default function App() {
                     setContentFile(file);
                     go("Content");
                   }}
+                  onChanges={() => go("Changes")}
                 />
               ) : null;
             })()}

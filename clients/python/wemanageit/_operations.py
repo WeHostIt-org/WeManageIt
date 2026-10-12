@@ -1991,6 +1991,53 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/websites/sites/{id}/code/file", {"id": id}), None, None)
 
+    def list_content_extraction_proposals(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List content extraction proposals.
+
+        Administrators. The 20 latest proposals, newest first. state is running, ready, failed or applied. files are the proposed files with their complete new text, the reason for each and whether it is new; sent lists the files Claude read, omitted those left out to stay within the request's size, and rejected the proposed files that were not kept and why.
+
+        ``GET /api/websites/sites/{id}/extractions`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/websites/sites/{id}/extractions", {"id": id}), query, None)
+
+    def propose_content_files_with_a_i(self, id: str) -> Any:
+        """Propose content files with AI.
+
+        Administrators. Starts a proposal in the background: the site's source files at the head of its branch (pages and components first, at most 120 files and 700 KiB; images, dependencies and build output are never sent) go to the Claude API with instructions to move hardcoded text, prices, links and image references into JSON files in the content directory without changing what the site shows, keeping discrepancies as fields ending in Override. Only files that were sent can change and new files are only created in the content directory; package.json never changes. Nothing changes until the proposal is added to the draft. 400 when extraction is off or has no API key; 409 while a proposal for the site is being written. A proposal interrupted by a restart fails.
+
+        ``POST /api/websites/sites/{id}/extractions`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/websites/sites/{id}/extractions", {"id": id}), None, None)
+
+    def add_proposal_to_website_draft(self, id: str, extraction: str) -> Any:
+        """Add a proposal to the website draft.
+
+        Administrators. Adds a ready proposal's files to the draft as code changes, to be reviewed and published like any other change. The draft must start from the commit the proposal read (409 otherwise: publish or discard the draft, or propose again), and content files the draft changes in Content's forms cannot be replaced (409). A proposal is added once.
+
+        ``POST /api/websites/sites/{id}/extractions/{extraction}/apply`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/websites/sites/{id}/extractions/{extraction}/apply", {"id": id, "extraction": extraction}), None, None)
+
+    def read_websites_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Websites settings.
+
+        Content extraction through the Claude API: whether it is on, the model, the API address and whether an API key is set. The key is never returned.
+
+        ``GET /api/websites/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/websites/settings", query, None)
+
+    def update_websites_settings(self, body: Any) -> Any:
+        """Update Websites settings.
+
+        enabled, model (default claude-opus-5-5) and baseUrl (default https://api.anthropic.com, http or https). apiKey sets the key, which is stored encrypted and never returned; clearKey removes it; hasKey is ignored.
+
+        ``PUT /api/websites/settings`` · requires administrator.
+        Body schema: ``WebsiteAISettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/websites/settings", None, body)
+
     def replace_website_members(self, id: str, body: Any) -> Any:
         """Replace website members.
 

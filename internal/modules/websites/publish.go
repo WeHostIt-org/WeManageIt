@@ -260,6 +260,9 @@ func interrupted(ctx context.Context, db interface {
  error='WeManageIt stopped while publishing. Check the branch history to see whether the commit was made before publishing again.' WHERE state='publishing'`); err != nil {
 		return err
 	}
+	if _, err := db.Exec(ctx, `UPDATE website_extractions SET state='failed',error='WeManageIt stopped while the proposal was being written. Propose again.' WHERE state='running'`); err != nil {
+		return err
+	}
 	_, err := db.Exec(ctx, `UPDATE website_drafts SET review_state='editing',approved_by=NULL,review_note='Publishing was interrupted; check the branch history before publishing again.' WHERE review_state='publishing'`)
 	return err
 }

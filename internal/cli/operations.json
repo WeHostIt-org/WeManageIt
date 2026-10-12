@@ -2866,6 +2866,73 @@
     "Status": 200
   },
   {
+    "Name": "listContentExtractionProposals",
+    "Method": "GET",
+    "Path": "/api/websites/sites/{id}/extractions",
+    "Title": "List content extraction proposals",
+    "Note": "Administrators. The 20 latest proposals, newest first. state is running, ready, failed or applied. files are the proposed files with their complete new text, the reason for each and whether it is new; sent lists the files Claude read, omitted those left out to stay within the request's size, and rejected the proposed files that were not kept and why.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "WebsiteExtraction[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "proposeContentFilesWithAI",
+    "Method": "POST",
+    "Path": "/api/websites/sites/{id}/extractions",
+    "Title": "Propose content files with AI",
+    "Note": "Administrators. Starts a proposal in the background: the site's source files at the head of its branch (pages and components first, at most 120 files and 700 KiB; images, dependencies and build output are never sent) go to the Claude API with instructions to move hardcoded text, prices, links and image references into JSON files in the content directory without changing what the site shows, keeping discrepancies as fields ending in Override. Only files that were sent can change and new files are only created in the content directory; package.json never changes. Nothing changes until the proposal is added to the draft. 400 when extraction is off or has no API key; 409 while a proposal for the site is being written. A proposal interrupted by a restart fails.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "WebsiteExtractionStarted",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "addProposalToWebsiteDraft",
+    "Method": "POST",
+    "Path": "/api/websites/sites/{id}/extractions/{extraction}/apply",
+    "Title": "Add a proposal to the website draft",
+    "Note": "Administrators. Adds a ready proposal's files to the draft as code changes, to be reviewed and published like any other change. The draft must start from the commit the proposal read (409 otherwise: publish or discard the draft, or propose again), and content files the draft changes in Content's forms cannot be replaced (409). A proposal is added once.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "WebsiteDraft",
+    "Params": [
+      "id",
+      "extraction"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWebsitesSettings",
+    "Method": "GET",
+    "Path": "/api/websites/settings",
+    "Title": "Read Websites settings",
+    "Note": "Content extraction through the Claude API: whether it is on, the model, the API address and whether an API key is set. The key is never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "WebsiteAISettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateWebsitesSettings",
+    "Method": "PUT",
+    "Path": "/api/websites/settings",
+    "Title": "Update Websites settings",
+    "Note": "enabled, model (default claude-opus-5-5) and baseUrl (default https://api.anthropic.com, http or https). apiKey sets the key, which is stored encrypted and never returned; clearKey removes it; hasKey is ignored.",
+    "Access": "admin",
+    "Input": "WebsiteAISettings",
+    "Output": "WebsiteAISettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "replaceWebsiteMembers",
     "Method": "PUT",
     "Path": "/api/websites/sites/{id}/members",
