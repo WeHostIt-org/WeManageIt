@@ -54,6 +54,17 @@ Stopped containers never match. When one workload fits, the target is **matched*
 
 Each public resource shows its address (domain, or raw TCP/UDP proxy port) and what Pangolin asks of visitors: Pangolin sign-in, password, PIN code, email allow list or header authentication. Raw TCP and UDP resources have no Pangolin authentication.
 
+## Sites and connectors
+
+A site is how Pangolin reaches a server: a connector (Newt) running there. Under **Inventory**, each site shows its connector:
+
+- **Create site** (needs the key's create-site permission and the connection's dashboard address, which connectors connect to): Pangolin creates the site with fresh credentials. The secret is saved as the secret shared value `PANGOLIN_SITE_<id>_NEWT_SECRET`. The connector is deployed on the chosen server as `pangolin-newt-<site>` with `PANGOLIN_ENDPOINT`, `NEWT_ID` and the secret bound from that value, restarting unless stopped, optionally on a Docker network. Its image defaults to a pinned Newt release (`fosrl/newt:1.17.0`). The site is linked to the server, and WeManageIt waits up to two minutes for Pangolin to see it online. **Nothing is published through a new site.** If the connector cannot be deployed, the site creation is an operation that can be undone.
+- **Adopt connector**: records a Newt container already running on the linked server as the site's connector, as it is. WeManageIt does not change, rotate or update an adopted connector, and publishes nothing.
+- **Rotate credentials**: Pangolin's Integration API cannot regenerate a site's credentials, so regenerate them on the site's Credentials page in Pangolin and enter the new secret (and Newt ID, if it changed). The secret replaces the shared value, and the connector is redeployed with it.
+- **Update**: redeploys the connector with another image, given by version tag or digest.
+
+Redeployments replace the connector the way container edits do. The previous container is stopped and kept as a backup until the new one runs, and restored if it does not. Once Pangolin sees the site online again, the backup is removed, since a connector keeps no data and the backup would still hold the old credentials. Each connector shows its state (deploying, running, connecting, failed or adopted), image, whether its container runs and whether Pangolin sees the site online.
+
 ## Networking & access on workloads
 
 Every container row on **Containers** has **Networking & access**. It lists each Pangolin resource that reaches the container, directly or through its Compose service, on servers a site is linked to:
@@ -90,4 +101,4 @@ Pangolin's evidence feeds [vulnerability priorities](VULNERABILITIES.md#prioriti
 
 ## Verification
 
-`internal/server` `TestPangolinConnections`, `TestPangolinAdapter` and `TestPangolinInventory` and `TestPangolinWorkloadAccess` (containers listed through a real enrolled agent), and `TestPangolinVulnerabilityExposure` (scanned findings re-prioritized from imports), and `TestPangolinPublish` run against `internal/modules/pangolin/pangolintest`, a stand-in for the Integration API built from Pangolin 1.24.0's published OpenAPI document and route handlers. It serves the same paths and `{data, success, error, message, status}` answers, organization and root keys, and per-key permissions. The browser suite `web/tests/pangolin.mjs` drives the page against the stand-in (`go build ./internal/modules/pangolin/pangolintest/standin`, named by `WMI_PANGOLIN_STANDIN`). Real Pangolin installations are covered by PANGOLIN-LIVE.
+`internal/server` `TestPangolinConnections`, `TestPangolinAdapter` and `TestPangolinInventory` and `TestPangolinWorkloadAccess` (containers listed through a real enrolled agent), and `TestPangolinVulnerabilityExposure` (scanned findings re-prioritized from imports), `TestPangolinPublish` and `TestPangolinSites` run against `internal/modules/pangolin/pangolintest`, a stand-in for the Integration API built from Pangolin 1.24.0's published OpenAPI document and route handlers. It serves the same paths and `{data, success, error, message, status}` answers, organization and root keys, and per-key permissions. The browser suite `web/tests/pangolin.mjs` drives the page against the stand-in (`go build ./internal/modules/pangolin/pangolintest/standin`, named by `WMI_PANGOLIN_STANDIN`). Real Pangolin installations are covered by PANGOLIN-LIVE.

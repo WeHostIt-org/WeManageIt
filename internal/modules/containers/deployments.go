@@ -44,6 +44,8 @@ type containerExecution struct {
 	Original    *inspection
 	Revision    string
 	Config      map[string]any
+	// Suffix names the staged replacement and backup; random when empty.
+	Suffix string `json:",omitempty"`
 }
 
 func containerResource(endpoint string) string {
@@ -500,7 +502,10 @@ func runContainer(ctx context.Context, e *Engine, in containerExecution, out io.
 		return nil
 	}
 	old := in.Original
-	suffix := strings.ReplaceAll(platform.ID(), "-", "")[:12]
+	suffix := in.Suffix
+	if suffix == "" {
+		suffix = strings.ReplaceAll(platform.ID(), "-", "")[:12]
+	}
 	staged := "wmi-new-" + suffix
 	backup := "wmi-backup-" + suffix
 	fmt.Fprintf(out, "Original: %s (%s). Replacement staging name: %s. Backup name: %s.\n", name, old.ID, staged, backup)
@@ -650,4 +655,90 @@ func (m *Module) CreateNow(ctx context.Context, environmentID string, in CreateI
 		}
 	}
 	return id, nil
+}
+
+// ReplaceNow deploys in under its name straight away: created when no
+// container has the name, otherwise replaced the way edits are, with the
+// original kept as a stopped backup (named in the result) once the
+// replacement runs, and restored when it does not. Bound secrets stay out
+// of the output.
+func (m *Module) ReplaceNow(ctx context.Context, environmentID string, in CreateInput, out io.Writer) (backup string, result error) {
+	resolved, err := m.resolveInput(ctx, in)
+	if err != nil {
+		return "", err
+	}
+	config, err := BuildConfig(resolved)
+	if err != nil {
+		return "", err
+	}
+	redactor := sharedvalues.NewRedactor(out, boundValues(in, stringsValue(config["Env"])))
+	out = redactor
+	defer redactor.Finish(&result)
+	env, tls, err := m.Environments.Get(ctx, environmentID)
+	if err != nil {
+		return "", errors.New("Environment unavailable")
+	}
+	v, _ := m.locks.LoadOrStore(containerResource(env.Endpoint), make(chan struct{}, 1))
+	lock := v.(chan struct{})
+	select {
+	case lock <- struct{}{}:
+		defer func() { <-lock }()
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+	e, err := NewEngine(ctx, env, tls, m.agentTransport())
+	if err != nil {
+		return "", err
+	}
+	defer e.Close()
+	if in.Pull {
+		pull, _ := json.Marshal(imageExecution{in.Image, env, tls})
+		if err = m.executePull(ctx, pull, out); err != nil {
+			return "", err
+		}
+	}
+	if m.Gate != nil {
+		if err = m.Gate(ctx, env, in.Name, in.Image, out); err != nil {
+			return "", err
+		}
+	}
+	current, err := inspectContainer(ctx, e, url.PathEscape(in.Name))
+	var engineErr *EngineError
+	if errors.As(err, &engineErr) && engineErr.Status == http.StatusNotFound {
+		current, err = nil, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	suffix := strings.ReplaceAll(platform.ID(), "-", "")[:12]
+	if err = runContainer(ctx, e, containerExecution{Input: in, Original: current, Config: config, Suffix: suffix}, out); err != nil {
+		return "", err
+	}
+	if current != nil {
+		backup = "wmi-backup-" + suffix
+	}
+	return backup, nil
+}
+
+// RemoveNow removes a stopped container, keeping its volumes.
+func (m *Module) RemoveNow(ctx context.Context, environmentID, name string) error {
+	env, tls, err := m.Environments.Get(ctx, environmentID)
+	if err != nil {
+		return errors.New("Environment unavailable")
+	}
+	v, _ := m.locks.LoadOrStore(containerResource(env.Endpoint), make(chan struct{}, 1))
+	lock := v.(chan struct{})
+	select {
+	case lock <- struct{}{}:
+		defer func() { <-lock }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	e, err := NewEngine(ctx, env, tls, m.agentTransport())
+	if err != nil {
+		return err
+	}
+	defer e.Close()
+	_, err = e.Call(ctx, "DELETE", "/containers/"+url.PathEscape(name)+"?force=false&v=false", nil)
+	return err
 }

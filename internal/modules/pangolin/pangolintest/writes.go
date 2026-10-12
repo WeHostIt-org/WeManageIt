@@ -21,6 +21,36 @@ func num(body map[string]any, key string) (int, bool) {
 // validating bodies against the published schema's required fields.
 func (s *Server) writeRoutes() []route {
 	return []route{
+		{"PUT", "/org/{orgId}/site", "createSite", func(v map[string]string, _ *http.Request, _ Key, body map[string]any) answer {
+			name, kind := str(body, "name"), str(body, "type")
+			if name == "" || (kind != "newt" && kind != "wireguard" && kind != "local") {
+				return fail(400, "name and type are required")
+			}
+			if kind == "newt" && (str(body, "newtId") == "" || str(body, "secret") == "") {
+				return fail(400, "newtId and secret are required for a newt site")
+			}
+			site := &Site{SiteID: s.ID(), Name: name, Type: kind, Address: str(body, "address"), Status: "approved", Org: v["orgId"], NewtID: str(body, "newtId"), Secret: str(body, "secret")}
+			site.NiceID = strings.ToLower(strings.ReplaceAll(name, " ", "-"))
+			s.Sites = append(s.Sites, site)
+			return created(map[string]any{"siteId": site.SiteID, "niceId": site.NiceID, "name": site.Name, "type": site.Type, "online": false, "address": site.Address, "newtId": site.NewtID})
+		}},
+		{"GET", "/site/{siteId}", "getSite", func(v map[string]string, _ *http.Request, key Key, _ map[string]any) answer {
+			for _, site := range s.Sites {
+				if site.SiteID == atoi(v["siteId"]) && s.orgAccess(key, site.Org) {
+					return ok(site)
+				}
+			}
+			return fail(404, "Site not found")
+		}},
+		{"DELETE", "/site/{siteId}", "deleteSite", func(v map[string]string, _ *http.Request, key Key, _ map[string]any) answer {
+			for i, site := range s.Sites {
+				if site.SiteID == atoi(v["siteId"]) && s.orgAccess(key, site.Org) {
+					s.Sites = append(s.Sites[:i], s.Sites[i+1:]...)
+					return ok(nil)
+				}
+			}
+			return fail(404, "Site not found")
+		}},
 		{"PUT", "/org/{orgId}/public-resource", "createResource", func(v map[string]string, _ *http.Request, _ Key, body map[string]any) answer {
 			name := str(body, "name")
 			if name == "" || len(name) > 255 {

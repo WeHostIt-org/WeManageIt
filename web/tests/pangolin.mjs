@@ -188,6 +188,48 @@ try {
   await expect(page.getByLabel("Freshness")).toContainText("Imported");
   checks.push("inventory import, site links, access and target links");
 
+  // Creating a site: the connector cannot be deployed to this server's
+  // unreachable Docker, so the execution fails and its operation undoes
+  // the site Pangolin created.
+  await inventory.getByRole("button", { name: "Create site" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Site name").fill("Branch office");
+  await dialog.getByLabel("Server").selectOption({ label: "edge-01" });
+  await dialog.getByRole("button", { name: "Create site" }).click();
+  await expect(inventory.getByRole("status")).toContainText(
+    "Creating site Branch office as execution",
+  );
+  const operations = page.getByRole("region", { name: "Operations" });
+  for (let i = 0; i < 40; i++) {
+    await page.reload();
+    if (
+      (await operations.count()) &&
+      (await operations.getByText("failed").count())
+    )
+      break;
+    await page.waitForTimeout(500);
+  }
+  await expect(operations).toContainText("provision-site Branch office");
+  await expect(operations).toContainText("create site");
+  page.once("dialog", (d) => d.accept());
+  await operations.getByRole("button", { name: "Undo" }).click();
+  await expect(operations).toContainText("undone");
+  await expect(operations).toContainText("(removed)");
+  await page.getByRole("button", { name: "Import now" }).click();
+  await expect(sites).not.toContainText("Branch office");
+  // Adopting reads the server's containers, which this one cannot list.
+  await sites
+    .getByRole("button", { name: "Adopt connector for Home lab" })
+    .click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Container").fill("newt");
+  await dialog.getByRole("button", { name: "Adopt" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Could not read the server's containers",
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  checks.push("site creation undone after a failed deployment, adoption");
+
   // The container's Networking & access, from its row on Containers. The
   // server's Docker socket is not reachable here, so the list is a fixture;
   // the access evidence is the real server's.

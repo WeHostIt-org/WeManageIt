@@ -43,6 +43,8 @@ type backupFixture struct {
 	vols   []map[string]string
 	// containers are the running containers Docker reports.
 	containers []any
+	// docker, when set, answers every Docker API request instead.
+	docker http.HandlerFunc
 	// agent is the running agent's configuration and stop function.
 	agentConfig agent.Config
 	stopAgent   func()
@@ -90,6 +92,11 @@ func newBackupFixture(t *testing.T, configure ...func(*agent.Config)) *backupFix
 	}
 	docker := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
+		if override := f.docker; override != nil {
+			f.mu.Unlock()
+			override(w, r)
+			return
+		}
 		defer f.mu.Unlock()
 		if strings.HasSuffix(r.URL.Path, "/version") {
 			json.NewEncoder(w).Encode(map[string]string{"ApiVersion": "1.45"})

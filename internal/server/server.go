@@ -152,6 +152,8 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	pangolinModule.Register(private)
 	containerModule := &containers.Module{DB: db, Environments: env, Jobs: queue, RegistryAuth: registryModule.EngineAuth, RemoteDigest: registryModule.RemoteDigest}
 	containerModule.Register(private)
+	pangolinModule.Deploy = containerModule.ReplaceNow
+	pangolinModule.Remove = containerModule.RemoveNow
 	pangolinModule.Containers = func(ctx context.Context, id string) ([]pangolin.Container, error) {
 		rows, err := containerModule.List(ctx, id)
 		if err != nil {

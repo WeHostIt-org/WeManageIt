@@ -941,6 +941,62 @@ impl Client {
         self.call("GET", &crate::path("/api/pangolin/connections/{id}/managed", &[("id", id)]), query, None).await
     }
 
+    /// List Pangolin site connectors.
+    ///
+    /// Connectors WeManageIt deployed or adopted, with their state (deploying, running, connecting, failed or adopted), image, container, whether the container runs and whether Pangolin sees the site online. secretValue names the secret shared value holding a deployed connector's secret.
+    ///
+    /// `GET /api/pangolin/connections/{id}/connectors` · requires administrator.
+    pub async fn list_pangolin_site_connectors(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pangolin/connections/{id}/connectors", &[("id", id)]), query, None).await
+    }
+
+    /// Create a Pangolin site with a connector.
+    ///
+    /// Queues pangolin.site: creates a site with fresh credentials (needs the key's create-site permission and the connection's dashboard address), saves the secret as the secret shared value PANGOLIN_SITE_<siteId>_NEWT_SECRET, deploys the Newt connector (image, by default the pinned NewtImage; optional Docker network) on environmentId, links the site to it and waits for it to come online. Nothing is published through it. A failed deployment leaves an operation that can be undone.
+    ///
+    /// `POST /api/pangolin/connections/{id}/sites` · requires administrator.
+    ///
+    /// Body schema: `PangolinProvisionInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn create_pangolin_site_with_connector<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/connections/{id}/sites", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Adopt an existing Pangolin connector.
+    ///
+    /// Records a running Newt container on environmentId as the site's connector and links the site to that server, changing nothing in its configuration and publishing nothing. Adopted connectors are not rotated or updated by WeManageIt.
+    ///
+    /// `POST /api/pangolin/connections/{id}/sites/{site}/adopt` · requires administrator.
+    ///
+    /// Body schema: `PangolinAdoptInput` in the OpenAPI contract.
+    pub async fn adopt_existing_pangolin_connector<B: Serialize + ?Sized>(&self, id: &str, site: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/connections/{id}/sites/{site}/adopt", &[("id", id), ("site", site)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Rotate a Pangolin connector's credentials.
+    ///
+    /// Pangolin's Integration API cannot regenerate site credentials: regenerate them in Pangolin, then send the secret (and newtId when it changed). The secret replaces the shared value and pangolin.site redeploys the connector; the previous one is kept stopped until Pangolin sees the site online, then removed. 409 for adopted connectors.
+    ///
+    /// `POST /api/pangolin/connections/{id}/sites/{site}/rotate` · requires administrator.
+    ///
+    /// Body schema: `PangolinRotateInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn rotate_pangolin_connector_s_credentials<B: Serialize + ?Sized>(&self, id: &str, site: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/connections/{id}/sites/{site}/rotate", &[("id", id), ("site", site)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a Pangolin connector.
+    ///
+    /// Redeploys a deployed connector with image (a version tag or digest), keeping the previous one until the new one runs and restoring it when it does not. 409 for adopted connectors.
+    ///
+    /// `POST /api/pangolin/connections/{id}/sites/{site}/update` · requires administrator.
+    ///
+    /// Body schema: `PangolinUpdateInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn update_pangolin_connector<B: Serialize + ?Sized>(&self, id: &str, site: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/connections/{id}/sites/{site}/update", &[("id", id), ("site", site)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List Proxmox clusters.
     ///
     /// Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.

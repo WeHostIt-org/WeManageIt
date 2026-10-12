@@ -254,19 +254,24 @@ export type OpenAPI = Record<string, unknown>;
 export type OpenFlow = { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; };
 export type PCIDevice = { address: string; class: string; className: string; deviceId: string; deviceName: string; driver: string; vendorId: string; vendorName: string; };
 export type PangolinAccess = { connections: ({ error: string; id: string; name: string; stale: boolean; syncedAt: string | null; })[] | null; exposures: ({ address: string; authentication: string[] | null; blocked: boolean; connection: string; connectionId: string; domain: string; enabled: boolean; health: string; managed: string; mapping: string; mode: string; name: string; openUrl: string; owner: string; site: string; siteOnline: boolean | null; stale: boolean; syncedAt: string | null; target: string; unauthenticated: boolean; via: string; visibility: string; })[] | null; service: string; unmapped: number; workload: string; };
+export type PangolinAdoptInput = { container: string; environmentId: string; };
 export type PangolinConnection = { dashboardUrl: string; error: string; id: string; keyKind: string; keySaved: boolean; keyValue: string; name: string; orgId: string; privateCa: boolean; profile: { api: string; at: string; capabilities: ({ detail: string; label: string; name: string; state: string; })[] | null; edition: string; editionBasis: string; routes: string; } | null; serverWide: boolean; test: { at: string; checks: ({ detail: string; name: string; state: string; })[] | null; ok: boolean; org: string; warning: string; } | null; testedAt: string | null; url: string; version: number; };
 export type PangolinConnectionInput = { apiKey?: string; caPem?: string; clearCa?: boolean; dashboardUrl?: string; keyKind?: string; keyValue?: string; name: string; orgId: string; serverWide?: boolean; url: string; version?: number; };
+export type PangolinConnector = { adopted: boolean; container: string; deployedAt: string | null; detail: string; environmentId: string; image: string; newtId: string; online: boolean | null; rotatedAt: string | null; running: boolean | null; secretValue: string; siteId: string; state: string; version: string; };
 export type PangolinInventory = { domains: ({ baseDomain: string; domainId: string; type: string; verified: boolean; })[] | null; error: string; private: ({ alias: string | null; destination: string; enabled: boolean | null; mapping: { candidates: ({ kind: string; resource: string; via: string; })[] | null; environmentId: string; environmentName: string; evaluatedAt: string; kind: string; objectId: string; objectKind: string; reason: string; resource: string; siteId: string; state: string; target: { enabled: boolean; hcEnabled: boolean | null; healthStatus: string | null; ip: string; method: string | null; mode: string | null; port: number; resourceId: number; siteId: number; targetId: number; } | null; via: string; }; mode: string; name: string; niceId: string; siteId: number; siteResourceId: number; tcpPortRangeString: string; udpPortRangeString: string; })[] | null; resources: ({ address: string; authentication: string[] | null; blockAccess: boolean; domainId: string | null; enabled: boolean; fullDomain: string | null; headerAuthId: number | null; health: string | null; http: boolean | null; mappings: ({ candidates: ({ kind: string; resource: string; via: string; })[] | null; environmentId: string; environmentName: string; evaluatedAt: string; kind: string; objectId: string; objectKind: string; reason: string; resource: string; siteId: string; state: string; target: { enabled: boolean; hcEnabled: boolean | null; healthStatus: string | null; ip: string; method: string | null; mode: string | null; port: number; resourceId: number; siteId: number; targetId: number; } | null; via: string; })[] | null; mode: string; name: string; niceId: string; passwordId: number | null; pincodeId: number | null; protocol: string; proxyPort: number | null; resourceId: number; ssl: boolean; sso: boolean; targets: ({ enabled: boolean; hcEnabled: boolean | null; healthStatus: string | null; ip: string; method: string | null; mode: string | null; port: number; resourceId: number; siteId: number; targetId: number; })[] | null; whitelist: boolean; })[] | null; roles: ({ isAdmin: boolean; name: string; roleId: number; })[] | null; sites: ({ address: string; environmentId: string; environmentName: string; name: string; newtVersion: string; niceId: string; online: boolean; siteId: number; status: string; type: string; })[] | null; stale: boolean; summary: Record<string, number> | null; syncedAt: string | null; };
 export type PangolinManaged = { created: boolean; externalId: string; kind: string; owner: string; workload: string; };
 export type PangolinOperation = { actor: string; connectionId: string; error: string; finishedAt: string | null; id: string; kind: string; startedAt: string; state: string; steps: ({ action: string; at: string; id: string; object: string; undo: string; undone: boolean; })[] | null; subject: string; };
 export type PangolinPlan = { address: string; changes: boolean; checks: ({ detail: string; name: string; state: string; })[] | null; conflicts: string[] | null; hash: string; ok: boolean; resourceId: number; steps: string[] | null; target: string; targetId: number; warnings: string[] | null; workload: string; };
 export type PangolinProfile = { api: string; at: string; capabilities: ({ detail: string; label: string; name: string; state: string; })[] | null; edition: string; editionBasis: string; routes: string; };
+export type PangolinProvisionInput = { environmentId: string; image?: string; name: string; network?: string; };
 export type PangolinPublishInput = { address?: string; container?: string; domainId?: string; environmentId: string; method?: string; name?: string; port: number; protocol?: string; proxyPort?: number; roleIds?: number[] | null; service?: string; siteId: number; sso?: boolean; subdomain?: string; };
 export type PangolinPublishRequest = { address?: string; container?: string; domainId?: string; environmentId: string; hash: string; method?: string; name?: string; port: number; protocol?: string; proxyPort?: number; roleIds?: number[] | null; service?: string; siteId: number; sso?: boolean; subdomain?: string; };
+export type PangolinRotateInput = { newtId?: string; secret: string; };
 export type PangolinSiteLink = { environmentId?: string; };
 export type PangolinTargetLink = { environmentId?: string; kind?: string; resource?: string; };
 export type PangolinTest = { at: string; checks: ({ detail: string; name: string; state: string; })[] | null; ok: boolean; org: string; warning: string; };
 export type PangolinUnpublishInput = { container?: string; environmentId: string; service?: string; };
+export type PangolinUpdateInput = { image: string; };
 export type PasskeyFinish = { clientExtensionResults?: Record<string, unknown>; id: string; rawId: string; response: Record<string, unknown>; type: "public-key"; };
 export type PasskeyOptions = { challenge: string; options: Record<string, unknown>; };
 export type Password = { current?: string; password: string; };
@@ -966,6 +971,36 @@ export interface Operations {
    * `GET /api/pangolin/connections/{id}/managed` · requires administrator.
    */
   listObjectsWeManageItManagesInPangolin(id: string, query?: Query): Promise<PangolinManaged[]>;
+  /**
+   * List Pangolin site connectors.
+   * Connectors WeManageIt deployed or adopted, with their state (deploying, running, connecting, failed or adopted), image, container, whether the container runs and whether Pangolin sees the site online. secretValue names the secret shared value holding a deployed connector's secret.
+   * `GET /api/pangolin/connections/{id}/connectors` · requires administrator.
+   */
+  listPangolinSiteConnectors(id: string, query?: Query): Promise<PangolinConnector[]>;
+  /**
+   * Create a Pangolin site with a connector.
+   * Queues pangolin.site: creates a site with fresh credentials (needs the key's create-site permission and the connection's dashboard address), saves the secret as the secret shared value PANGOLIN_SITE_<siteId>_NEWT_SECRET, deploys the Newt connector (image, by default the pinned NewtImage; optional Docker network) on environmentId, links the site to it and waits for it to come online. Nothing is published through it. A failed deployment leaves an operation that can be undone.
+   * `POST /api/pangolin/connections/{id}/sites` · requires administrator.
+   */
+  createPangolinSiteWithConnector(id: string, body: PangolinProvisionInput): Promise<Job>;
+  /**
+   * Adopt an existing Pangolin connector.
+   * Records a running Newt container on environmentId as the site's connector and links the site to that server, changing nothing in its configuration and publishing nothing. Adopted connectors are not rotated or updated by WeManageIt.
+   * `POST /api/pangolin/connections/{id}/sites/{site}/adopt` · requires administrator.
+   */
+  adoptExistingPangolinConnector(id: string, site: string, body: PangolinAdoptInput): Promise<PangolinConnector[]>;
+  /**
+   * Rotate a Pangolin connector's credentials.
+   * Pangolin's Integration API cannot regenerate site credentials: regenerate them in Pangolin, then send the secret (and newtId when it changed). The secret replaces the shared value and pangolin.site redeploys the connector; the previous one is kept stopped until Pangolin sees the site online, then removed. 409 for adopted connectors.
+   * `POST /api/pangolin/connections/{id}/sites/{site}/rotate` · requires administrator.
+   */
+  rotatePangolinConnectorSCredentials(id: string, site: string, body: PangolinRotateInput): Promise<Job>;
+  /**
+   * Update a Pangolin connector.
+   * Redeploys a deployed connector with image (a version tag or digest), keeping the previous one until the new one runs and restoring it when it does not. 409 for adopted connectors.
+   * `POST /api/pangolin/connections/{id}/sites/{site}/update` · requires administrator.
+   */
+  updatePangolinConnector(id: string, site: string, body: PangolinUpdateInput): Promise<Job>;
   /**
    * List Proxmox clusters.
    * Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.
@@ -3276,6 +3311,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addPangolinConnection: ["POST","/api/pangolin/connections",[],true],
   addProxmoxCluster: ["POST","/api/proxmox",[],true],
   addRemoteInstance: ["POST","/api/remote-instances",[],true],
+  adoptExistingPangolinConnector: ["POST","/api/pangolin/connections/{id}/sites/{site}/adopt",["id","site"],true],
   applyImport: ["POST","/api/imports/{id}/apply",["id"],true],
   applyPromotion: ["POST","/api/promotions/{id}/apply",["id"],false],
   applyReviewedResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/apply",["id"],true],
@@ -3331,6 +3367,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createOnboardingKey: ["POST","/api/agent-keys",[],true],
   createOrImportStack: ["POST","/api/stacks",[],true],
   createOrUpdateSharedValue: ["PUT","/api/stack-values/{name}",["name"],true],
+  createPangolinSiteWithConnector: ["POST","/api/pangolin/connections/{id}/sites",["id"],true],
   createProcedure: ["POST","/api/procedures",[],true],
   createResourceSync: ["POST","/api/gitops/syncs",[],true],
   createSchedule: ["POST","/api/schedules",[],true],
@@ -3458,6 +3495,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listPackageUpdatePlans: ["GET","/api/environments/{id}/host/update-plans",["id"],false],
   listPangolinConnectionSOperations: ["GET","/api/pangolin/connections/{id}/operations",["id"],false],
   listPangolinConnections: ["GET","/api/pangolin/connections",[],false],
+  listPangolinSiteConnectors: ["GET","/api/pangolin/connections/{id}/connectors",["id"],false],
   listPhysicalDisks: ["GET","/api/environments/{id}/host/disks",["id"],false],
   listProcedureTargets: ["GET","/api/procedures/targets",[],false],
   listProcedures: ["GET","/api/procedures",[],false],
@@ -3650,6 +3688,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   revokeWebhookToken: ["DELETE","/api/webhook-tokens/{id}",["id"],false],
   revokeWorkspaceInvitation: ["DELETE","/api/workspaces/{id}/invitations/{invitation}",["id","invitation"],false],
   rotateGitWebhookSecret: ["POST","/api/git/repositories/{id}/webhook-secret",["id"],false],
+  rotatePangolinConnectorSCredentials: ["POST","/api/pangolin/connections/{id}/sites/{site}/rotate",["id","site"],true],
   rotateProcedureWebhookSecret: ["POST","/api/procedures/{id}/webhook-secret",["id"],false],
   rotateRepositorySKey: ["POST","/api/backup-repositories/{id}/keys/rotate",["id"],true],
   rotateRouteSSigningSecret: ["POST","/api/http-routes/{id}/secret",["id"],false],
@@ -3741,6 +3780,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateHTTPRoute: ["PUT","/api/http-routes/{id}",["id"],true],
   updateImageBuild: ["PUT","/api/builds/{id}",["id"],true],
   updatePangolinConnection: ["PUT","/api/pangolin/connections/{id}",["id"],true],
+  updatePangolinConnector: ["POST","/api/pangolin/connections/{id}/sites/{site}/update",["id","site"],true],
   updateProcedure: ["PUT","/api/procedures/{id}",["id"],true],
   updateProxmoxCluster: ["PUT","/api/proxmox/{id}",["id"],true],
   updateResourceDetails: ["PUT","/api/resources/{kind}/{id}",["kind","id"],true],

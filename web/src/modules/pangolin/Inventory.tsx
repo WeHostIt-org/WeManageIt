@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link2, RefreshCw } from "lucide-react";
+import { Link2, Plus, RefreshCw } from "lucide-react";
+import {
+  ConnectorCell,
+  ProvisionSite,
+  SiteAction,
+  type Connector,
+} from "./Sites";
 import { api, message } from "../../lib/api";
 import { Badge, ErrorBox, Field, Modal } from "../../components/ui";
 
@@ -86,6 +92,13 @@ export function PangolinInventory({ connectionId }: { connectionId: string }) {
   const [inv, setInv] = useState<Inventory | null>(null),
     [envs, setEnvs] = useState<Environment[]>([]),
     [linking, setLinking] = useState<Mapping | null>(null),
+    [connectors, setConnectors] = useState<Connector[]>([]),
+    [provisioning, setProvisioning] = useState(false),
+    [siteAction, setSiteAction] = useState<{
+      site: Site;
+      action: "rotate" | "update" | "adopt";
+    } | null>(null),
+    [note, setNote] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   useEffect(() => {
@@ -96,7 +109,13 @@ export function PangolinInventory({ connectionId }: { connectionId: string }) {
     void api<Environment[]>("/environments")
       .then(setEnvs)
       .catch(() => {});
+    loadConnectors();
   }, [connectionId]);
+  function loadConnectors() {
+    void api<Connector[]>(`/pangolin/connections/${connectionId}/connectors`)
+      .then(setConnectors)
+      .catch(() => {});
+  }
   async function sync() {
     setBusy(true);
     try {
@@ -138,8 +157,13 @@ export function PangolinInventory({ connectionId }: { connectionId: string }) {
           <RefreshCw size={16} />
           {busy ? "Importing…" : "Import now"}
         </button>
+        <button onClick={() => setProvisioning(true)}>
+          <Plus size={16} />
+          Create site
+        </button>
       </div>
       <ErrorBox error={error} />
+      {note && <p role="status">{note}</p>}
       {inv && (
         <>
           <p className="muted" aria-label="Freshness">
@@ -176,6 +200,18 @@ export function PangolinInventory({ connectionId }: { connectionId: string }) {
                       <td>
                         {s.type}
                         {s.newtVersion && " " + s.newtVersion}
+                        <div>
+                          <ConnectorCell
+                            connector={connectors.find(
+                              (c) => c.siteId === String(s.siteId),
+                            )}
+                            siteName={s.name}
+                            canAdopt={!!s.environmentId}
+                            onAction={(action) =>
+                              setSiteAction({ site: s, action })
+                            }
+                          />
+                        </div>
                       </td>
                       <td>
                         <select
@@ -288,6 +324,32 @@ export function PangolinInventory({ connectionId }: { connectionId: string }) {
             </p>
           )}
         </>
+      )}
+      {provisioning && (
+        <ProvisionSite
+          connectionId={connectionId}
+          envs={envs}
+          onClose={() => setProvisioning(false)}
+          onQueued={(n) => {
+            setProvisioning(false);
+            setNote(n);
+          }}
+        />
+      )}
+      {siteAction && (
+        <SiteAction
+          connectionId={connectionId}
+          siteId={String(siteAction.site.siteId)}
+          siteName={siteAction.site.name}
+          action={siteAction.action}
+          environmentId={siteAction.site.environmentId}
+          onClose={() => setSiteAction(null)}
+          onQueued={(n) => {
+            setSiteAction(null);
+            setNote(n);
+            loadConnectors();
+          }}
+        />
       )}
       {linking && (
         <LinkTarget

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -18,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
@@ -40,6 +42,14 @@ type Module struct {
 	Containers func(ctx context.Context, environmentID string) ([]Container, error)
 	// Changed is told when imports or links change exposure evidence.
 	Changed func(ctx context.Context)
+	// Deploy creates a connector container on a server, or replaces the
+	// one named the same, restoring it when the replacement fails; a
+	// replaced one is kept stopped as backup. Remove removes a stopped
+	// container.
+	Deploy func(ctx context.Context, environmentID string, in containers.CreateInput, out io.Writer) (backup string, err error)
+	Remove func(ctx context.Context, environmentID, name string) error
+	// OnlineWait is how long a new connector has to come online (2 minutes).
+	OnlineWait time.Duration
 	// SyncEvery is how often inventories are imported (15 minutes).
 	SyncEvery time.Duration
 }
@@ -113,7 +123,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.pangolin.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+adapterSchema+inventorySchema+publishSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+adapterSchema+inventorySchema+publishSchema+sitesSchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -142,7 +152,13 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/pangolin/connections/{id}/publish", m.publish)
 	mux.HandleFunc("POST /api/pangolin/connections/{id}/unpublish", m.unpublish)
 	mux.HandleFunc("GET /api/pangolin/connections/{id}/managed", m.managedList)
+	mux.HandleFunc("GET /api/pangolin/connections/{id}/connectors", m.connectorsList)
+	mux.HandleFunc("POST /api/pangolin/connections/{id}/sites", m.provisionSite)
+	mux.HandleFunc("POST /api/pangolin/connections/{id}/sites/{site}/adopt", m.adoptSite)
+	mux.HandleFunc("POST /api/pangolin/connections/{id}/sites/{site}/rotate", m.rotateSite)
+	mux.HandleFunc("POST /api/pangolin/connections/{id}/sites/{site}/update", m.updateSite)
 	if m.Jobs != nil {
+		m.Jobs.Handle("pangolin.site", m.runSite)
 		m.Jobs.Handle("pangolin.publish", m.runPublish)
 		m.Jobs.Handle("pangolin.unpublish", m.runUnpublish)
 	}

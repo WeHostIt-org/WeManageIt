@@ -144,6 +144,32 @@ func (s *Server) ID() int {
 	return s.next
 }
 
+// Connect marks the site with a Newt ID and secret online, as a connector
+// presenting them would; it reports whether one matched.
+func (s *Server) Connect(newtID, secret string) bool {
+	s.Lock()
+	defer s.Unlock()
+	for _, site := range s.Sites {
+		if site.NewtID == newtID && site.Secret == secret {
+			site.Online = true
+			return true
+		}
+	}
+	return false
+}
+
+// Rekey gives a site new credentials and takes it offline, as Pangolin's
+// dashboard does when credentials are regenerated.
+func (s *Server) Rekey(siteID int, newtID, secret string) {
+	s.Lock()
+	defer s.Unlock()
+	for _, site := range s.Sites {
+		if site.SiteID == siteID {
+			site.NewtID, site.Secret, site.Online = newtID, secret, false
+		}
+	}
+}
+
 // Lock and Unlock guard direct changes to the stand-in's state.
 func (s *Server) Lock()   { s.mu.Lock() }
 func (s *Server) Unlock() { s.mu.Unlock() }
