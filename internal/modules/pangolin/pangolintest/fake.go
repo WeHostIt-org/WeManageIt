@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -142,6 +143,8 @@ type Server struct {
 	// event streaming destinations created.
 	ActionLog    []ActionLogEntry
 	Destinations []map[string]any
+	// Violations are requests that broke Pangolin's published contract.
+	Violations []string
 	// Blueprints are the decoded blueprints applied, in order.
 	Blueprints []string
 	// EchoKey repeats a refused key in the error, as a careless proxy
@@ -157,6 +160,22 @@ func New() *Server {
 	s := &Server{Keys: map[string]Key{"org-key": {Org: "acme"}}, Orgs: map[string]string{"acme": "Acme"}, Unlicensed: map[string]bool{}, Fail: map[string]int{}, Healthy: map[string]bool{}, Unhealthy: map[string]bool{}, next: 100}
 	s.Server = httptest.NewTLSServer(http.HandlerFunc(s.serve))
 	return s
+}
+
+// Contract fails a test whose requests broke Pangolin's published
+// contract, even where WeManageIt tolerated the error.
+func (s *Server) Contract(t interface {
+	Helper()
+	Errorf(string, ...any)
+	Cleanup(func())
+}) {
+	t.Cleanup(func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, v := range s.Violations {
+			t.Errorf("contract: %s", v)
+		}
+	})
 }
 
 // ID hands out the next object ID.
@@ -242,10 +261,19 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		write(fail(401, msg))
 		return
 	}
-	var body map[string]any
+	var raw []byte
 	if r.Body != nil {
-		_ = json.NewDecoder(r.Body).Decode(&body)
+		raw, _ = io.ReadAll(r.Body)
 	}
+	// Requests must keep to Pangolin's published contract, which Pangolin
+	// enforces with validation errors.
+	if problem := checkContract(r.Method, path, r.URL.Query(), raw); problem != "" {
+		s.Violations = append(s.Violations, r.Method+" "+path+": "+problem)
+		write(fail(400, "Validation error: "+problem))
+		return
+	}
+	var body map[string]any
+	_ = json.Unmarshal(raw, &body)
 	write(s.route(r.Method, path, r, key, body))
 }
 

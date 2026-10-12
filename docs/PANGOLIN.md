@@ -201,6 +201,8 @@ Pangolin can publish WeManageIt itself as an HTTP resource. Pangolin decides who
 
 Tests run against `internal/modules/pangolin/pangolintest`, a stand-in for the Integration API built from Pangolin 1.24.0's published OpenAPI document and route handlers. It serves the same paths and `{data, success, error, message, status}` answers, organization and root keys, per-key permissions, older `/resource`-only releases, unlicensed features, blueprints and target health checks.
 
+**Contract.** The stand-in enforces Pangolin 1.24.0's published OpenAPI document (`pangolintest/openapi-1.24.0.json`, pruned to the routes WeManageIt uses) on every request, as Pangolin's validation does. The route and method must exist, query parameters must be declared, and bodies must match their schemas: required fields, unknown fields, types, enums, bounds and patterns, through `anyOf` and `allOf`. Violations answer 400, and every Pangolin test fails if any request broke the contract, even where WeManageIt tolerated the error. This caught that target updates must send the whole target, that resource updates take no mode, and that roles page by `pageSize`.
+
 | Test | Covers |
 | --- | --- |
 | `TestPangolinConnections` | Connections, keys, CAs, read-only tests, redaction |
@@ -215,6 +217,8 @@ Tests run against `internal/modules/pangolin/pangolintest`, a stand-in for the I
 | `TestPangolinProtection` | The recipe run by a real agent with real restic: pause, versions, unpause; the backup gate before and after a verified backup; evidence export; the recovery-path warning |
 | `TestPangolinEvents` | Health alerts raised and resolved, unknown health, polled and streamed events, catching up without misses, deduplication, redaction, audit, retention, edition limits, staleness |
 | `TestPangolinContainment` | Mitigations that block or require sign-in, reconcilers refusing them, restoration on revoke, fix and expiry |
+| `TestPangolinOlderRelease` | Inventory, publishing, access changes, rollback and unpublishing against a /resource-only release with the older request fields |
+| `internal/modules/pangolin` unit tests, `pangolintest` `TestContract` | Workload matching, Docker container parsing, label keys, component images, blueprints, redaction, refusal classification, API addresses; the contract checker |
 | `TestBehindPangolin` | Core behind a Pangolin-like proxy that injects identity headers; WebSockets, CLI tokens, OIDC callbacks |
 
 The browser suite `web/tests/pangolin.mjs` drives the pages against the stand-in (`go build ./internal/modules/pangolin/pangolintest/standin`, named by `WMI_PANGOLIN_STANDIN`). Real Pangolin installations are covered by PANGOLIN-LIVE.

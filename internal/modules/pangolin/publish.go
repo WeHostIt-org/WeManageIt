@@ -540,7 +540,14 @@ func (m *Module) apply(ctx context.Context, c *Client, conn Connection, p Profil
 		}
 		fmt.Fprintf(out, "Created resource %d (%s).\n", resourceID, created.FullDomain)
 	} else if plan.updRes {
-		if err := c.Do(ctx, "POST", fmt.Sprintf("/%s/%d", res, resourceID), plan.resource, nil); err != nil {
+		// Updates take the resource's settings, not its mode.
+		update := map[string]any{}
+		for _, k := range []string{"name", "domainId", "subdomain", "proxyPort"} {
+			if v, set := plan.resource[k]; set {
+				update[k] = v
+			}
+		}
+		if err := c.Do(ctx, "POST", fmt.Sprintf("/%s/%d", res, resourceID), update, nil); err != nil {
 			return Explain("Updating the resource", err)
 		}
 		_ = op.Record(ctx, Step{Action: "update", Object: "resource", ID: strconv.Itoa(resourceID)})

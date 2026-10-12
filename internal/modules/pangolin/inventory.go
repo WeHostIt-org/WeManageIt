@@ -328,7 +328,7 @@ func (c *Client) Fetch(ctx context.Context, conn Connection, p Profile) (sites [
 	}
 	// Roles are for choosing access; a key that may not read them still
 	// imports everything else.
-	if rerr := c.list(ctx, org+"/roles", "roles", "offset", &roles); rerr != nil && !isStatus(rerr, 403) && !isStatus(rerr, 404) {
+	if rerr := c.list(ctx, org+"/roles", "roles", "page", &roles); rerr != nil && !isStatus(rerr, 403) && !isStatus(rerr, 404) {
 		err = rerr
 	}
 	return

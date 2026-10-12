@@ -52,6 +52,7 @@ func TestPangolinBlueprints(t *testing.T) {
 
 	p := pangolintest.New()
 	defer p.Close()
+	p.Contract(t)
 	p.Lock()
 	p.Sites = []*pangolintest.Site{{SiteID: 1, NiceID: "home", Name: "Home", Type: "newt", Online: true, Org: "acme"}}
 	p.Domains = []*pangolintest.Domain{{DomainID: "d1", BaseDomain: "example.com", Verified: true, Org: "acme"}}

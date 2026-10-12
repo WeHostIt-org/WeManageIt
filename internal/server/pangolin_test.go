@@ -22,6 +22,7 @@ func TestPangolinConnections(t *testing.T) {
 	f := newBackupFixture(t)
 	p := pangolintest.New()
 	defer p.Close()
+	p.Contract(t)
 	p.Keys["limited"] = pangolintest.Key{Org: "acme", Actions: map[string]bool{"getOrg": true}}
 	p.Keys["root-key"] = pangolintest.Key{Root: true}
 	p.Orgs["other"] = "Other"

@@ -520,7 +520,7 @@ func (m *Module) applySwitch(ctx context.Context, c *Client, p Profile, ch Chang
 		if _, known := prior.Enabled[id]; !known {
 			return fmt.Errorf("Target %d is not on this resource", id)
 		}
-		if err := c.Do(ctx, "POST", fmt.Sprintf("/target/%d", id), map[string]any{"enabled": true, "hcEnabled": true}, nil); err != nil {
+		if err := m.setTarget(ctx, c, p, ch.ResourceID, id, true, true); err != nil {
 			return Explain("Enabling the target", err)
 		}
 		waiting = append(waiting, id)
@@ -553,7 +553,7 @@ func (m *Module) applySwitch(ctx context.Context, c *Client, p Profile, ch Chang
 				states = append(states, fmt.Sprintf("%d %s", id, health[id]))
 			}
 			note("Not ready after %s (%s); unknown is not healthy. Restoring the previous targets.", limit, strings.Join(states, ", "))
-			if err := m.restoreTargets(context.WithoutCancel(ctx), c, *prior, note); err != nil {
+			if err := m.restoreTargets(context.WithoutCancel(ctx), c, p, ch.ResourceID, *prior, note); err != nil {
 				return fmt.Errorf("The new targets were not ready, and restoring failed: %w", err)
 			}
 			return errors.New("The new targets never reported healthy; traffic was not switched")
@@ -565,9 +565,9 @@ func (m *Module) applySwitch(ctx context.Context, c *Client, p Profile, ch Chang
 	}
 	note("Ready: %v report healthy.", waiting)
 	for _, id := range ch.Spec.Disable {
-		if err := c.Do(ctx, "POST", fmt.Sprintf("/target/%d", id), map[string]any{"enabled": false}, nil); err != nil {
+		if err := m.setTarget(ctx, c, p, ch.ResourceID, id, false, false); err != nil {
 			note("Could not disable target %d: %v. Restoring the previous targets.", id, err)
-			if rerr := m.restoreTargets(context.WithoutCancel(ctx), c, *prior, note); rerr != nil {
+			if rerr := m.restoreTargets(context.WithoutCancel(ctx), c, p, ch.ResourceID, *prior, note); rerr != nil {
 				return fmt.Errorf("Disabling target %d failed, and restoring failed: %w", id, rerr)
 			}
 			return Explain("Disabling the old target", err)
@@ -575,6 +575,30 @@ func (m *Module) applySwitch(ctx context.Context, c *Client, p Profile, ch Chang
 		note("Disabled target %d.", id)
 	}
 	return nil
+}
+
+// setTarget enables or disables a target. Pangolin's update takes the
+// whole target, so it is read first and sent back with the change; a
+// target that is gone answers 404.
+func (m *Module) setTarget(ctx context.Context, c *Client, p Profile, resourceID, targetID int, enabled, healthCheck bool) error {
+	var targets []Target
+	if err := c.list(ctx, fmt.Sprintf("/%s/%d/targets", p.Resources(), resourceID), "targets", "offset", &targets); err != nil {
+		return err
+	}
+	for _, t := range targets {
+		if t.TargetID != targetID {
+			continue
+		}
+		body := map[string]any{"siteId": t.SiteID, "ip": t.IP, "port": t.Port, "enabled": enabled}
+		if t.Method != nil {
+			body["method"] = *t.Method
+		}
+		if healthCheck {
+			body["hcEnabled"] = true
+		}
+		return c.Do(ctx, "POST", fmt.Sprintf("/target/%d", targetID), body, nil)
+	}
+	return &APIError{Status: 404, Path: fmt.Sprintf("/target/%d", targetID), Message: "Target not found"}
 }
 
 func (m *Module) pollEvery() time.Duration {
@@ -593,7 +617,7 @@ func (m *Module) now() time.Time {
 
 // restoreTargets returns targets to their recorded state: added ones
 // removed, the rest enabled or disabled as they were.
-func (m *Module) restoreTargets(ctx context.Context, c *Client, prior Prior, note func(string, ...any)) error {
+func (m *Module) restoreTargets(ctx context.Context, c *Client, p Profile, resourceID int, prior Prior, note func(string, ...any)) error {
 	for _, id := range prior.Added {
 		if err := c.Do(ctx, "DELETE", fmt.Sprintf("/target/%d", id), nil, nil); err != nil && !isStatus(err, 404) {
 			return err
@@ -606,7 +630,7 @@ func (m *Module) restoreTargets(ctx context.Context, c *Client, prior Prior, not
 	}
 	slices.Sort(ids)
 	for _, id := range ids {
-		if err := c.Do(ctx, "POST", fmt.Sprintf("/target/%d", id), map[string]any{"enabled": prior.Enabled[id]}, nil); err != nil && !isStatus(err, 404) {
+		if err := m.setTarget(ctx, c, p, resourceID, id, prior.Enabled[id], false); err != nil && !isStatus(err, 404) {
 			return err
 		}
 	}
@@ -642,7 +666,7 @@ func (m *Module) rollback(ctx context.Context, c *Client, p Profile, ch Change, 
 			return Explain("Restoring roles", err)
 		}
 		note("Access restored: sign-in %v, blocked %v, roles %v.", prior.SSO, prior.BlockAccess, roles)
-	} else if err := m.restoreTargets(ctx, c, prior, note); err != nil {
+	} else if err := m.restoreTargets(ctx, c, p, ch.ResourceID, prior, note); err != nil {
 		return err
 	}
 	_, err := m.DB.Exec(ctx, `UPDATE pangolin_change_runs SET rolled_back_at=now() WHERE id::text=$1`, runID)

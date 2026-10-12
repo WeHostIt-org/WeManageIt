@@ -118,6 +118,7 @@ func ingressFactor(x cveFinding) string {
 // linkPangolin connects the Pangolin stand-in and links its site to shop.
 func (f *cveFixture) linkPangolin() {
 	f.t.Helper()
+	f.p.Contract(f.t)
 	f.conn = idFrom(f.call("POST", "/api/pangolin/connections", map[string]any{"name": "Edge", "url": f.p.API(), "orgId": "acme", "apiKey": "org-key", "caPem": f.p.CA()}, 200))
 	f.call("POST", "/api/pangolin/connections/"+f.conn+"/sync", nil, 200)
 	f.call("PUT", "/api/pangolin/connections/"+f.conn+"/sites/1/link", map[string]string{"environmentId": f.shop}, 200)

@@ -29,6 +29,7 @@ func (p pangolinProfile) state(name string) string {
 // newPangolinConnection adds a connection to a stand-in with a key and
 // returns its ID.
 func newPangolinConnection(f *backupFixture, p *pangolintest.Server, name, key string, extra map[string]any) string {
+	p.Contract(f.t)
 	body := map[string]any{"name": name, "url": p.API(), "orgId": "acme", "apiKey": key, "caPem": p.CA(), "dashboardUrl": "https://pangolin.example.com"}
 	for k, v := range extra {
 		body[k] = v

@@ -330,7 +330,7 @@ func (m *Module) runRecovery(ctx context.Context, raw json.RawMessage, out io.Wr
 		if x.Record == nil {
 			return errors.New("Nothing was recorded to roll back")
 		}
-		if err := m.restoreTargets(ctx, c, x.Record.Prior, note); err != nil {
+		if err := m.restoreTargets(ctx, c, p, x.ResourceID, x.Record.Prior, note); err != nil {
 			return err
 		}
 		_, err = m.DB.Exec(ctx, `UPDATE pangolin_recoveries SET rolled_back_at=now(),state='rolled-back' WHERE id::text=$1`, x.ID)
@@ -420,7 +420,7 @@ func (m *Module) runRecovery(ctx context.Context, raw json.RawMessage, out io.Wr
 	// sign-in, blocking and roles unchanged.
 	after, afterRoles, err := m.live(ctx, c, p, x.ResourceID)
 	if err != nil || after.SSO != res.SSO || after.BlockAccess != res.BlockAccess || !slices.Equal(afterRoles, roles) {
-		_ = m.restoreTargets(context.WithoutCancel(ctx), c, record.Prior, note)
+		_ = m.restoreTargets(context.WithoutCancel(ctx), c, p, x.ResourceID, record.Prior, note)
 		return fail(errors.New("The resource's access changed during the switch; the previous targets were restored"))
 	}
 	record.Seconds = time.Since(start).Seconds()
