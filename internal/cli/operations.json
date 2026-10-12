@@ -2533,6 +2533,100 @@
     "Status": 200
   },
   {
+    "Name": "listWebsites",
+    "Method": "GET",
+    "Path": "/api/websites/sites",
+    "Title": "List websites",
+    "Note": "Administrators see every site; others see the sites they are members of. role is the caller's: admin, publisher or editor.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebsiteSite[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "connectWebsite",
+    "Method": "POST",
+    "Path": "/api/websites/sites",
+    "Title": "Connect a website",
+    "Note": "repositoryId is a saved Git repository; branch defaults to the repository's. contentDir holds the site's content files (default src/content); assetDirs its images (default public). environmentId, container (a container or Compose service) and image (the repository CI pushes, tagged by commit, without a tag) describe where the site runs. Connecting changes nothing in the repository or the running site.",
+    "Access": "admin",
+    "Input": "WebsiteSiteInput",
+    "Output": "IDVersion",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWebsite",
+    "Method": "GET",
+    "Path": "/api/websites/sites/{id}",
+    "Title": "Read a website",
+    "Note": "Members and administrators; others receive 404.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebsiteSite",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateWebsite",
+    "Method": "PUT",
+    "Path": "/api/websites/sites/{id}",
+    "Title": "Update a website",
+    "Note": "Current version required; 409 when the site changed.",
+    "Access": "admin",
+    "Input": "WebsiteSiteInput",
+    "Output": "IDVersion",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "disconnectWebsite",
+    "Method": "DELETE",
+    "Path": "/api/websites/sites/{id}",
+    "Title": "Disconnect a website",
+    "Note": "Removes the site and its members from WeManageIt. The repository and the running container are left as they are.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWebsiteMembers",
+    "Method": "GET",
+    "Path": "/api/websites/sites/{id}/members",
+    "Title": "List website members",
+    "Note": "Members and administrators. Editors edit content and assets and request review; publishers also approve and publish. Administrators hold every permission on every site.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebsiteMember[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "replaceWebsiteMembers",
+    "Method": "PUT",
+    "Path": "/api/websites/sites/{id}/members",
+    "Title": "Replace website members",
+    "Note": "members is the full list of userId and role (editor or publisher); username is ignored.",
+    "Access": "admin",
+    "Input": "WebsiteMembersInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "queueCheckoutOperation",
     "Method": "POST",
     "Path": "/api/checkouts/{id}/{action}",

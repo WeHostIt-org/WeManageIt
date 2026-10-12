@@ -1850,6 +1850,75 @@ impl Client {
         self.call("DELETE", &crate::path("/api/checkouts/{id}", &[("id", id)]), &[], None).await
     }
 
+    /// List websites.
+    ///
+    /// Administrators see every site; others see the sites they are members of. role is the caller's: admin, publisher or editor.
+    ///
+    /// `GET /api/websites/sites` · requires any role.
+    pub async fn list_websites(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/websites/sites", query, None).await
+    }
+
+    /// Connect a website.
+    ///
+    /// repositoryId is a saved Git repository; branch defaults to the repository's. contentDir holds the site's content files (default src/content); assetDirs its images (default public). environmentId, container (a container or Compose service) and image (the repository CI pushes, tagged by commit, without a tag) describe where the site runs. Connecting changes nothing in the repository or the running site.
+    ///
+    /// `POST /api/websites/sites` · requires administrator.
+    ///
+    /// Body schema: `WebsiteSiteInput` in the OpenAPI contract.
+    pub async fn connect_website<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/websites/sites", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a website.
+    ///
+    /// Members and administrators; others receive 404.
+    ///
+    /// `GET /api/websites/sites/{id}` · requires any role.
+    pub async fn read_website(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/websites/sites/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update a website.
+    ///
+    /// Current version required; 409 when the site changed.
+    ///
+    /// `PUT /api/websites/sites/{id}` · requires administrator.
+    ///
+    /// Body schema: `WebsiteSiteInput` in the OpenAPI contract.
+    pub async fn update_website<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/websites/sites/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Disconnect a website.
+    ///
+    /// Removes the site and its members from WeManageIt. The repository and the running container are left as they are.
+    ///
+    /// `DELETE /api/websites/sites/{id}` · requires administrator.
+    pub async fn disconnect_website(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/websites/sites/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List website members.
+    ///
+    /// Members and administrators. Editors edit content and assets and request review; publishers also approve and publish. Administrators hold every permission on every site.
+    ///
+    /// `GET /api/websites/sites/{id}/members` · requires any role.
+    pub async fn list_website_members(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/websites/sites/{id}/members", &[("id", id)]), query, None).await
+    }
+
+    /// Replace website members.
+    ///
+    /// members is the full list of userId and role (editor or publisher); username is ignored.
+    ///
+    /// `PUT /api/websites/sites/{id}/members` · requires administrator.
+    ///
+    /// Body schema: `WebsiteMembersInput` in the OpenAPI contract.
+    pub async fn replace_website_members<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/websites/sites/{id}/members", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Queue a checkout operation.
     ///
     /// pull fetches the repository's branch or pinned commit in Core, sends it to the server and runs the on-clone script the first time or the on-pull script after. run runs command (or the saved command) in the checkout. remove deletes the checkout from the server. Scripts run as the agent's user.

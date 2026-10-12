@@ -55,6 +55,7 @@ import (
 	"wemanageit/internal/modules/versions"
 	"wemanageit/internal/modules/vulnerabilities"
 	"wemanageit/internal/modules/webhooks"
+	"wemanageit/internal/modules/websites"
 	"wemanageit/internal/modules/workers"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
@@ -285,6 +286,11 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	checkoutModule.Agent = agentModule.Checkout
 	checkoutModule.Register(private)
+	websiteModule, err := websites.New(migrationCtx, db, gitModule)
+	if err != nil {
+		return nil, err
+	}
+	websiteModule.Register(private)
 	buildModule, err := builds.New(migrationCtx, db, vault, queue, gitModule, env)
 	if err != nil {
 		return nil, err

@@ -397,6 +397,10 @@ export type WebhookInput = { action: string; enabled?: boolean; name: string; pl
 export type WebhookSecret = { path: string; secret: string; version: number; };
 export type WebhookToken = { createdAt: string; createdBy: string; expiresAt: string | null; id: string; lastUsed: string | null; name: string; scopes: string[] | null; token: string; workspaceId: string; };
 export type WebhookTokenInput = { expiresAt?: string | null; name: string; scopes: string[] | null; workspaceId?: string; };
+export type WebsiteMember = { role: string; userId: string; username?: string; };
+export type WebsiteMembersInput = { members: WebsiteMember[]; };
+export type WebsiteSite = { assetDirs: string[] | null; branch: string; container: string; contentDir: string; domains: string[] | null; environment: string; environmentId: string; id: string; image: string; name: string; repository: string; repositoryId: string; role: string; updatedAt: string; version: number; };
+export type WebsiteSiteInput = { assetDirs?: string[]; branch?: string; container?: string; contentDir?: string; domains?: string[]; environmentId?: string; image?: string; name: string; repositoryId: string; version?: number; };
 export type WorkerEvent = { at: string; id: number; kind: string; message: string; };
 export type WorkerGroup = { autoscale?: { actionId?: string; cooldownSeconds?: number; enabled?: boolean; max?: number; min?: number; }; concurrency?: number; createdAt?: string; dedicated?: string; description?: string; hasToken?: boolean; initScript?: string; name?: string; pending?: number; periodicMinutes?: number; periodicScript?: string; running?: number; tags?: string[] | null; version?: number; workers?: ({ alive?: boolean; arch?: string; hostname?: string; id?: string; lastSeen?: string; name?: string; os?: string; running?: number; runtimes?: string[] | null; startedAt?: string; version?: string; })[] | null; };
 export type WorkerToken = { token: string; };
@@ -1527,6 +1531,48 @@ export interface Operations {
    * `DELETE /api/checkouts/{id}` · requires administrator.
    */
   deleteCheckout(id: string): Promise<OK>;
+  /**
+   * List websites.
+   * Administrators see every site; others see the sites they are members of. role is the caller's: admin, publisher or editor.
+   * `GET /api/websites/sites` · requires any role.
+   */
+  listWebsites(query?: Query): Promise<WebsiteSite[]>;
+  /**
+   * Connect a website.
+   * repositoryId is a saved Git repository; branch defaults to the repository's. contentDir holds the site's content files (default src/content); assetDirs its images (default public). environmentId, container (a container or Compose service) and image (the repository CI pushes, tagged by commit, without a tag) describe where the site runs. Connecting changes nothing in the repository or the running site.
+   * `POST /api/websites/sites` · requires administrator.
+   */
+  connectWebsite(body: WebsiteSiteInput): Promise<IDVersion>;
+  /**
+   * Read a website.
+   * Members and administrators; others receive 404.
+   * `GET /api/websites/sites/{id}` · requires any role.
+   */
+  readWebsite(id: string, query?: Query): Promise<WebsiteSite>;
+  /**
+   * Update a website.
+   * Current version required; 409 when the site changed.
+   * `PUT /api/websites/sites/{id}` · requires administrator.
+   */
+  updateWebsite(id: string, body: WebsiteSiteInput): Promise<IDVersion>;
+  /**
+   * Disconnect a website.
+   * Removes the site and its members from WeManageIt. The repository and the running container are left as they are.
+   * `DELETE /api/websites/sites/{id}` · requires administrator.
+   */
+  disconnectWebsite(id: string): Promise<OK>;
+  /**
+   * List website members.
+   * Members and administrators. Editors edit content and assets and request review; publishers also approve and publish. Administrators hold every permission on every site.
+   * `GET /api/websites/sites/{id}/members` · requires any role.
+   */
+  listWebsiteMembers(id: string, query?: Query): Promise<WebsiteMember[]>;
+  /**
+   * Replace website members.
+   * members is the full list of userId and role (editor or publisher); username is ignored.
+   * `PUT /api/websites/sites/{id}/members` · requires administrator.
+   */
+  replaceWebsiteMembers(id: string, body: WebsiteMembersInput): Promise<OK>;
   /**
    * Queue a checkout operation.
    * pull fetches the repository's branch or pinned commit in Core, sends it to the server and runs the on-clone script the first time or the on-pull script after. run runs command (or the saved command) in the checkout. remove deletes the checkout from the server. Scripts run as the agent's user.
@@ -3460,6 +3506,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   compareForkWithItsParent: ["GET","/api/workspaces/{id}/fork",["id"],false],
   compareItemVersion: ["GET","/api/item-versions/{id}/diff",["id"],false],
   connectOrDisconnectContainer: ["POST","/api/environments/{id}/networks/{network}/{action}",["id","network","action"],true],
+  connectWebsite: ["POST","/api/websites/sites",[],true],
   createAction: ["POST","/api/actions",[],true],
   createAlerter: ["POST","/api/alerters",[],true],
   createApp: ["POST","/api/apps",[],true],
@@ -3527,6 +3574,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deployDraft: ["POST","/api/actions/{id}/deploy",["id"],true],
   deployWorkspaceFromGitNow: ["POST","/api/workspaces/{id}/git/pull",["id"],false],
   discardDraft: ["DELETE","/api/actions/{id}/draft",["id"],false],
+  disconnectWebsite: ["DELETE","/api/websites/sites/{id}",["id"],false],
   discoverComposeProjects: ["GET","/api/environments/{id}/compose-projects",["id"],false],
   discoverPangolinConnectionSCapabilities: ["POST","/api/pangolin/connections/{id}/capabilities",["id"],false],
   discoverProxmoxCluster: ["POST","/api/proxmox/{id}/discover",["id"],false],
@@ -3644,6 +3692,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
   listVolumeProtectionPlans: ["GET","/api/environments/{id}/kubernetes/protection",["id"],false],
   listWebhookTokens: ["GET","/api/webhook-tokens",[],false],
+  listWebsiteMembers: ["GET","/api/websites/sites/{id}/members",["id"],false],
+  listWebsites: ["GET","/api/websites/sites",[],false],
   listWorkerGroups: ["GET","/api/worker-groups",[],false],
   listWorkflowRuns: ["GET","/api/actions/{id}/workflow-runs",["id"],false],
   listWorkspaceItems: ["GET","/api/workspaces/{id}/items",["id"],false],
@@ -3761,6 +3811,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readVersions: ["GET","/api/versions",[],false],
   readVulnerabilityPolicy: ["GET","/api/vulnerabilities/policy",[],false],
   readWebhookDeliveries: ["GET","/api/webhooks/{id}/deliveries",["id"],false],
+  readWebsite: ["GET","/api/websites/sites/{id}",["id"],false],
   readWorkerGroupSEvents: ["GET","/api/worker-groups/{name}/events",["name"],false],
   readWorkflowRun: ["GET","/api/workflow-runs/{id}",["id"],false],
   readWorkspace: ["GET","/api/workspaces/{id}",["id"],false],
@@ -3789,6 +3840,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeVolumeProtectionPlan: ["DELETE","/api/kubernetes-protection/{plan}",["plan"],false],
   removeWorkspaceMember: ["DELETE","/api/workspaces/{id}/members/{user}",["id","user"],false],
   replaceStaticRouteSFiles: ["PUT","/api/http-routes/{id}/files",["id"],true],
+  replaceWebsiteMembers: ["PUT","/api/websites/sites/{id}/members",["id"],true],
   requestException: ["POST","/api/vulnerabilities/exceptions",[],true],
   requestPromotion: ["POST","/api/promotions",[],true],
   resetPersonSSecondFactors: ["POST","/api/users/{id}/mfa/reset",["id"],true],
@@ -3917,6 +3969,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateResourceSync: ["PUT","/api/gitops/syncs/{id}",["id"],true],
   updateSchedule: ["PUT","/api/schedules/{id}",["id"],true],
   updateServerNameAndTags: ["PUT","/api/agents/{id}",["id"],true],
+  updateWebsite: ["PUT","/api/websites/sites/{id}",["id"],true],
   updateWithFreshImagesNow: ["POST","/api/image-updates/apply",[],true],
   updateWorkerGroup: ["PUT","/api/worker-groups/{name}",["name"],true],
   updateWorkspace: ["PUT","/api/workspaces/{id}",["id"],true],

@@ -48,6 +48,7 @@ import (
 	"wemanageit/internal/modules/versions"
 	"wemanageit/internal/modules/vulnerabilities"
 	"wemanageit/internal/modules/webhooks"
+	"wemanageit/internal/modules/websites"
 	"wemanageit/internal/modules/workers"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
@@ -384,6 +385,13 @@ var catalog = []route{
 	{"POST", "/api/checkouts", "Create a checkout", "CheckoutInput", "IDVersion", "admin", 200, "name is the directory under the agent's -checkouts directory. environmentId must be a server running the agent. Scripts up to 64 KiB; up to 64 variables (not WMI_*). Saving does not clone."},
 	{"PUT", "/api/checkouts/{id}", "Update a checkout", "CheckoutInput", "IDVersion", "admin", 200, "Current version required. Changing the name or server leaves the old copy in place and clones afresh on the next pull."},
 	{"DELETE", "/api/checkouts/{id}", "Delete a checkout", "", "OK", "admin", 200, "Files stay on the server; queue remove first to delete them."},
+	{"GET", "/api/websites/sites", "List websites", "", "WebsiteSite[]", "user", 200, "Administrators see every site; others see the sites they are members of. role is the caller's: admin, publisher or editor."},
+	{"POST", "/api/websites/sites", "Connect a website", "WebsiteSiteInput", "IDVersion", "admin", 200, "repositoryId is a saved Git repository; branch defaults to the repository's. contentDir holds the site's content files (default src/content); assetDirs its images (default public). environmentId, container (a container or Compose service) and image (the repository CI pushes, tagged by commit, without a tag) describe where the site runs. Connecting changes nothing in the repository or the running site."},
+	{"GET", "/api/websites/sites/{id}", "Read a website", "", "WebsiteSite", "user", 200, "Members and administrators; others receive 404."},
+	{"PUT", "/api/websites/sites/{id}", "Update a website", "WebsiteSiteInput", "IDVersion", "admin", 200, "Current version required; 409 when the site changed."},
+	{"DELETE", "/api/websites/sites/{id}", "Disconnect a website", "", "OK", "admin", 200, "Removes the site and its members from WeManageIt. The repository and the running container are left as they are."},
+	{"GET", "/api/websites/sites/{id}/members", "List website members", "", "WebsiteMember[]", "user", 200, "Members and administrators. Editors edit content and assets and request review; publishers also approve and publish. Administrators hold every permission on every site."},
+	{"PUT", "/api/websites/sites/{id}/members", "Replace website members", "WebsiteMembersInput", "OK", "admin", 200, "members is the full list of userId and role (editor or publisher); username is ignored."},
 	{"POST", "/api/checkouts/{id}/{action}", "Queue a checkout operation", "CheckoutRun", "Job", "admin", 202, "pull fetches the repository's branch or pinned commit in Core, sends it to the server and runs the on-clone script the first time or the on-pull script after. run runs command (or the saved command) in the checkout. remove deletes the checkout from the server. Scripts run as the agent's user."},
 	{"GET", "/api/builds", "List image builds", "", "ImageBuild[]", "admin", 200, "Builds with their source, settings, last commit, images and build number. Secret values are never returned; secretNames lists them."},
 	{"POST", "/api/builds", "Create an image build", "ImageBuildInput", "IDVersion", "admin", 200, "source git (repositoryId, optional branch and full commit overrides, context and dockerfile in the repository), inline (dockerfileContent) or host (an absolute context on a server running the agent, or on Core with the local socket). builder buildx or docker. tags may use {number}, {commit}, {branch} and {date}. push uses matching registry credentials. Saving does not build."},
@@ -924,6 +932,7 @@ func schemas() schema {
 		"DockerNetwork": typed(containers.Network{}), "NetworkInput": required(typed(containers.NetworkInput{}), "name"), "NetworkCreated": fields("id warning"), "NetworkPrune": fields("removed:strings"), "NetworkConnection": required(typed(containers.NetworkConnection{}), "container"),
 		"DockerVolume": typed(containers.Volume{}), "VolumeInput": required(typed(containers.VolumeInput{}), "name"), "VolumePruneInput": fields("all:bool"), "VolumePrune": fields("removed:strings spaceReclaimed:int"), "VolumeAttachment": required(typed(containers.VolumeAttachment{}), "container", "target"),
 		"ImageBuild": typed(builds.Build{}), "ImageBuildInput": required(fields("name environmentId source repositoryId branch commit context dockerfile dockerfileContent builder args:object secrets:object labels:object flags:strings preBuild image tags:strings push:bool version:int"), "name", "environmentId", "source", "image"),
+		"WebsiteSite": typed(websites.Site{}), "WebsiteSiteInput": required(fields("name domains:strings repositoryId branch contentDir assetDirs:strings environmentId container image version:int"), "name", "repositoryId"), "WebsiteMember": required(typed(websites.Member{}), "userId", "role"), "WebsiteMembersInput": required(schema{"type": "object", "properties": schema{"members": array(ref("WebsiteMember"))}, "additionalProperties": false}, "members"),
 		"Checkout": typed(checkouts.Checkout{}), "CheckoutInput": required(fields("name repositoryId environmentId onClone onPull command env:object version:int"), "name", "repositoryId", "environmentId"), "CheckoutRun": fields("command"),
 		"Procedure": typed(procedures.Procedure{}), "ProcedureTarget": typed(procedures.Target{}), "Schedule": typed(schedules.Schedule{}), "ScheduleInput": required(fields("name procedureId flowId actionId kind expression timezone runAt missedPolicy enabled:bool args:object primary:bool checkActionId errorHandlerId recoveryHandlerId version:int"), "name", "missedPolicy"),
 		"App": typed(apps.App{}), "AppInput": required(typed(apps.Input{}), "name", "path"), "AppSettings": typed(apps.AppSettings{}),

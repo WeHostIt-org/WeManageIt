@@ -1765,6 +1765,72 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/checkouts/{id}", {"id": id}), None, None)
 
+    def list_websites(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List websites.
+
+        Administrators see every site; others see the sites they are members of. role is the caller's: admin, publisher or editor.
+
+        ``GET /api/websites/sites`` · requires any role.
+        """
+        return self.call("GET", "/api/websites/sites", query, None)
+
+    def connect_website(self, body: Any) -> Any:
+        """Connect a website.
+
+        repositoryId is a saved Git repository; branch defaults to the repository's. contentDir holds the site's content files (default src/content); assetDirs its images (default public). environmentId, container (a container or Compose service) and image (the repository CI pushes, tagged by commit, without a tag) describe where the site runs. Connecting changes nothing in the repository or the running site.
+
+        ``POST /api/websites/sites`` · requires administrator.
+        Body schema: ``WebsiteSiteInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/websites/sites", None, body)
+
+    def read_website(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a website.
+
+        Members and administrators; others receive 404.
+
+        ``GET /api/websites/sites/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/websites/sites/{id}", {"id": id}), query, None)
+
+    def update_website(self, id: str, body: Any) -> Any:
+        """Update a website.
+
+        Current version required; 409 when the site changed.
+
+        ``PUT /api/websites/sites/{id}`` · requires administrator.
+        Body schema: ``WebsiteSiteInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/websites/sites/{id}", {"id": id}), None, body)
+
+    def disconnect_website(self, id: str) -> Any:
+        """Disconnect a website.
+
+        Removes the site and its members from WeManageIt. The repository and the running container are left as they are.
+
+        ``DELETE /api/websites/sites/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/websites/sites/{id}", {"id": id}), None, None)
+
+    def list_website_members(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List website members.
+
+        Members and administrators. Editors edit content and assets and request review; publishers also approve and publish. Administrators hold every permission on every site.
+
+        ``GET /api/websites/sites/{id}/members`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/websites/sites/{id}/members", {"id": id}), query, None)
+
+    def replace_website_members(self, id: str, body: Any) -> Any:
+        """Replace website members.
+
+        members is the full list of userId and role (editor or publisher); username is ignored.
+
+        ``PUT /api/websites/sites/{id}/members`` · requires administrator.
+        Body schema: ``WebsiteMembersInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/websites/sites/{id}/members", {"id": id}), None, body)
+
     def queue_checkout_operation(self, id: str, action: str, body: Any = None) -> Any:
         """Queue a checkout operation.
 

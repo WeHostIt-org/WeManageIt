@@ -102,6 +102,7 @@ import Servers from "./modules/agents/Servers";
 import Hosts from "./modules/hosts/Hosts";
 import Proxmox from "./modules/proxmox/Proxmox";
 import Pangolin from "./modules/pangolin/Pangolin";
+import Sites, { type Site } from "./modules/websites/Sites";
 import Monitoring from "./modules/monitoring/Monitoring";
 import Executions from "./modules/jobs/Executions";
 import Procedures from "./modules/procedures/Procedures";
@@ -174,7 +175,10 @@ export default function App() {
     [invitations, setInvitations] = useState<Invitation[]>([]),
     [workspaceId, setWorkspaceId] = useState(""),
     [homeFolder, setHomeFolder] = useState<string>(),
-    [openAction, setOpenAction] = useState("");
+    [openAction, setOpenAction] = useState(""),
+    // Websites the user administers or is a member of; one is selected.
+    [sites, setSites] = useState<Site[]>([]),
+    [siteId, setSiteId] = useState("");
   const lastPages = useRef<Partial<Record<WorkspaceArea, Page>>>({});
   useEffect(() => {
     const navigate = () => {
@@ -317,6 +321,41 @@ export default function App() {
     const timer = setInterval(refresh, settings.refreshSeconds * 1000);
     return () => clearInterval(timer);
   }, [user?.id, settings.refreshSeconds]);
+  const siteKey = (id: string) => "wmi.website." + id;
+  async function loadSites(prefer?: string) {
+    if (!user) return;
+    try {
+      const list = await api<Site[]>("/websites/sites");
+      let stored = "";
+      try {
+        stored = localStorage.getItem(siteKey(user.id)) ?? "";
+      } catch {
+        /* Storage can be unavailable; fall back to the first site. */
+      }
+      setSites(list);
+      setSiteId(
+        (old) =>
+          [prefer, old, stored].find(
+            (id) => id && list.some((s) => s.id === id),
+          ) ??
+          list[0]?.id ??
+          "",
+      );
+    } catch {
+      setSites([]);
+    }
+  }
+  useEffect(() => {
+    void loadSites();
+  }, [user?.id]);
+  useEffect(() => {
+    if (!user || !siteId) return;
+    try {
+      localStorage.setItem(siteKey(user.id), siteId);
+    } catch {
+      /* Remembering the site is a convenience. */
+    }
+  }, [siteId]);
   const workspaceKey = (id: string) => "wmi.automationWorkspace." + id;
   async function loadWorkspaces(prefer?: string) {
     if (!user) return;
@@ -504,6 +543,10 @@ export default function App() {
           ["Git webhooks", GitBranch] as [Page, typeof Server],
         ]
       : []),
+    // Administrators and members of a site work in Websites.
+    ...(admin || sites.length > 0
+      ? [["Sites", Globe] as [Page, typeof Server]]
+      : []),
     // Members of a workspace, or people invited to one, read it here.
     ...(!admin && (automation.length > 0 || invitations.length > 0)
       ? [["Workspace home", LayoutGrid] as [Page, typeof Server]]
@@ -572,6 +615,22 @@ export default function App() {
               {automation.map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {area === "Websites" && sites.length > 0 && (
+          <label className="workspace-select">
+            <span>Website</span>
+            <select
+              aria-label="Website"
+              value={siteId}
+              onChange={(e) => setSiteId(e.target.value)}
+            >
+              {sites.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
                 </option>
               ))}
             </select>
@@ -1016,6 +1075,15 @@ export default function App() {
           )}
           {page === "Proxmox" && admin && <Proxmox />}
           {page === "Pangolin" && admin && <Pangolin />}
+          {page === "Sites" && (admin || sites.length > 0) && (
+            <Sites
+              user={user}
+              sites={sites}
+              siteId={siteId}
+              onSelect={setSiteId}
+              onChanged={(select) => void loadSites(select)}
+            />
+          )}
           {page === "Hosts" && (
             <Hosts
               environments={docker}
