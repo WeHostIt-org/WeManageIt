@@ -847,6 +847,15 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/pangolin/connections/{id}/targets/{target}/link", {"id": id, "target": target}), None, body)
 
+    def read_container_s_networking_and_access(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a container's networking and access.
+
+        container names the container. Every Pangolin public or private resource whose target maps (matched or linked) to the container or its Compose service on this server, across connections with a site linked to it: address, domain, visibility, Pangolin authentication (none for raw TCP/UDP), site and its status, target health, mapping, Open in Pangolin link, and evidence freshness. unmapped counts ambiguous targets that may reach it. Readable by anyone who may read the server's containers.
+
+        ``GET /api/environments/{id}/pangolin-access`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/pangolin-access", {"id": id}), query, None)
+
     def list_proxmox_clusters(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox clusters.
 

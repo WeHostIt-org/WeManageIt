@@ -54,6 +54,16 @@ Stopped containers never match. When one workload fits, the target is **matched*
 
 Each public resource shows its address (domain, or raw TCP/UDP proxy port) and what Pangolin asks of visitors: Pangolin sign-in, password, PIN code, email allow list or header authentication. Raw TCP and UDP resources have no Pangolin authentication.
 
+## Networking & access on workloads
+
+Every container row on **Containers** has **Networking & access**. It lists each Pangolin resource that reaches the container, directly or through its Compose service, on servers a site is linked to:
+
+- **Public** resources: the domain or raw TCP/UDP proxy port; what Pangolin asks of visitors, **Open to anyone** when nothing, or **No Pangolin authentication** for raw TCP and UDP; whether the resource is disabled or blocked.
+- **Private** resources: reachable by Pangolin clients given access.
+- The target and the site it goes through, whether the site is online, the target's health check state, how the mapping was made, and **Open in Pangolin** when the connection has a dashboard address.
+
+The container stays WeManageIt's inventory record; this is Pangolin's evidence about it, with each connection's import time. Stale or failed imports, and ambiguous targets that may reach the container, are flagged: an empty list is never proof that the workload is unreachable. Anyone who may read the server's containers may read this.
+
 ## Verification
 
-`internal/server` `TestPangolinConnections`, `TestPangolinAdapter` and `TestPangolinInventory` (containers listed through a real enrolled agent) run against `internal/modules/pangolin/pangolintest`, a stand-in for the Integration API built from Pangolin 1.24.0's published OpenAPI document and route handlers. It serves the same paths and `{data, success, error, message, status}` answers, organization and root keys, and per-key permissions. The browser suite `web/tests/pangolin.mjs` drives the page against the stand-in (`go build ./internal/modules/pangolin/pangolintest/standin`, named by `WMI_PANGOLIN_STANDIN`). Real Pangolin installations are covered by PANGOLIN-LIVE.
+`internal/server` `TestPangolinConnections`, `TestPangolinAdapter` and `TestPangolinInventory` and `TestPangolinWorkloadAccess` (containers listed through a real enrolled agent) run against `internal/modules/pangolin/pangolintest`, a stand-in for the Integration API built from Pangolin 1.24.0's published OpenAPI document and route handlers. It serves the same paths and `{data, success, error, message, status}` answers, organization and root keys, and per-key permissions. The browser suite `web/tests/pangolin.mjs` drives the page against the stand-in (`go build ./internal/modules/pangolin/pangolintest/standin`, named by `WMI_PANGOLIN_STANDIN`). Real Pangolin installations are covered by PANGOLIN-LIVE.

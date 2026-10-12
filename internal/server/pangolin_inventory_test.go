@@ -40,14 +40,11 @@ func pangolinResource(inv pangolin.Inventory, name string) pangolin.ResourceView
 	return pangolin.ResourceView{}
 }
 
-// TestPangolinInventory imports sites, resources, targets, private
-// resources and domains, maps targets to containers and Compose services on
-// the server a site is linked to, and shows ambiguous and unmapped targets
-// instead of guessing.
-func TestPangolinInventory(t *testing.T) {
-	f := newBackupFixture(t)
+// pangolinShop gives the fixture's server a shop of containers and the
+// stand-in resources, targets and private resources that reach them.
+func pangolinShop(f *backupFixture) *pangolintest.Server {
 	p := pangolintest.New()
-	defer p.Close()
+	f.t.Cleanup(p.Close)
 	shop := map[string]string{"shop_default": ""}
 	f.mu.Lock()
 	f.containers = []any{
@@ -89,6 +86,16 @@ func TestPangolinInventory(t *testing.T) {
 		{SiteResourceID: 83, SiteID: 1, NiceID: "host", Name: "Host", Mode: "host", Destination: "127.0.0.1", TCPPortRangeString: "22", Enabled: true, Org: "acme"},
 	}
 	p.Unlock()
+	return p
+}
+
+// TestPangolinInventory imports sites, resources, targets, private
+// resources and domains, maps targets to containers and Compose services on
+// the server a site is linked to, and shows ambiguous and unmapped targets
+// instead of guessing.
+func TestPangolinInventory(t *testing.T) {
+	f := newBackupFixture(t)
+	p := pangolinShop(f)
 
 	id := newPangolinConnection(f, p, "Edge", "org-key", nil)
 	var inv pangolin.Inventory

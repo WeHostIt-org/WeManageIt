@@ -12,6 +12,7 @@ import {
   RotateCw,
   ScrollText,
   Code2,
+  Globe,
   Trash2,
   Pause,
   RefreshCw,
@@ -20,6 +21,7 @@ import {
   Eye,
   ArrowRightLeft,
 } from "lucide-react";
+import { WorkloadAccess } from "../pangolin/WorkloadAccess";
 import {
   api,
   message,
@@ -79,6 +81,7 @@ export default function Containers({
     [loading, setLoading] = useState(false),
     [filter, setFilter] = useState("all"),
     [create, setCreate] = useState(false),
+    [access, setAccess] = useState(""),
     [inspect, setInspect] = useState<{
       title: string;
       text: string;
@@ -484,6 +487,16 @@ export default function Containers({
                             <Terminal size={16} />
                           </button>
                         )}
+                        <button
+                          className="icon-button"
+                          title="Networking & access"
+                          aria-label="Networking & access"
+                          onClick={() =>
+                            setAccess(c.Names?.[0]?.replace(/^\//, "") || c.Id)
+                          }
+                        >
+                          <Globe size={16} />
+                        </button>
                         {canInspect && (
                           <button
                             className="icon-button"
@@ -583,6 +596,13 @@ export default function Containers({
             setEditing(null);
             setJobId(id);
           }}
+        />
+      )}
+      {access && (
+        <WorkloadAccess
+          environmentId={selected}
+          container={access}
+          onClose={() => setAccess("")}
         />
       )}
       {inspect && (

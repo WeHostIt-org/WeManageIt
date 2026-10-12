@@ -888,6 +888,15 @@ impl Client {
         self.call("PUT", &crate::path("/api/pangolin/connections/{id}/targets/{target}/link", &[("id", id), ("target", target)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read a container's networking and access.
+    ///
+    /// container names the container. Every Pangolin public or private resource whose target maps (matched or linked) to the container or its Compose service on this server, across connections with a site linked to it: address, domain, visibility, Pangolin authentication (none for raw TCP/UDP), site and its status, target health, mapping, Open in Pangolin link, and evidence freshness. unmapped counts ambiguous targets that may reach it. Readable by anyone who may read the server's containers.
+    ///
+    /// `GET /api/environments/{id}/pangolin-access` · requires any role.
+    pub async fn read_container_s_networking_and_access(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/pangolin-access", &[("id", id)]), query, None).await
+    }
+
     /// List Proxmox clusters.
     ///
     /// Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.

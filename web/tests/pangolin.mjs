@@ -175,18 +175,68 @@ try {
     .getByRole("button", { name: /Link target/ })
     .click();
   dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Kind").selectOption("service");
-  await dialog.getByLabel("Workload").fill("shop/web");
+  await dialog.getByLabel("Kind").selectOption("container");
+  await dialog.getByLabel("Workload").fill("shop-web-1");
   await dialog.getByRole("button", { name: "Link", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(resources.getByRole("row", { name: /Shop/ })).toContainText(
-    "edge-01 / shop/web",
+    "edge-01 / shop-web-1",
   );
   await expect(
     page.getByRole("table", { name: "Pangolin private resources" }),
   ).toContainText("10.20.0.0/24");
   await expect(page.getByLabel("Freshness")).toContainText("Imported");
   checks.push("inventory import, site links, access and target links");
+
+  // The container's Networking & access, from its row on Containers. The
+  // server's Docker socket is not reachable here, so the list is a fixture;
+  // the access evidence is the real server's.
+  await page.route("**/api/environments/*/containers/page?*", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            Id: "c".repeat(64),
+            Names: ["/shop-web-1"],
+            Image: "shop/web:2",
+            State: "running",
+            Status: "Up",
+            Ports: [],
+            Labels: {},
+          },
+        ],
+        total: 1,
+        offset: 0,
+        limit: 50,
+        states: { running: 1 },
+      },
+    }),
+  );
+  await page.getByRole("button", { name: /Workspace area:/ }).click();
+  await page
+    .getByRole("navigation", { name: "Workspace areas" })
+    .getByRole("button", { name: /^Infrastructure/ })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("button", { name: "Containers", exact: true })
+    .click();
+  await page.getByLabel("Environment").selectOption({ label: "edge-01" });
+  await page.getByRole("button", { name: "Networking & access" }).click();
+  dialog = page.getByRole("dialog");
+  const exposures = dialog.getByRole("list", { name: "Exposures" });
+  await expect(exposures).toContainText("Shop");
+  await expect(exposures).toContainText("shop.example.com");
+  await expect(exposures).toContainText("Requires Pangolin sign-in");
+  await expect(exposures).toContainText("via site Home lab (online)");
+  await expect(
+    dialog.getByRole("link", { name: "Open in Pangolin" }),
+  ).toHaveAttribute(
+    "href",
+    "https://pangolin.example.com/acme/settings/resources/public/shop",
+  );
+  await dialog.getByRole("button", { name: "Close dialog" }).click();
+  checks.push("a container's networking and access");
 
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(

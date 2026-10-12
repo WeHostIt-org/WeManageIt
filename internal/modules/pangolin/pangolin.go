@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/sharedvalues"
 )
@@ -30,6 +31,8 @@ const schema = `CREATE TABLE IF NOT EXISTS pangolin_connections(id uuid PRIMARY 
 type Module struct {
 	DB    *pgxpool.Pool
 	Vault *platform.Vault
+	// Environments finds servers, so workload views check they exist.
+	Environments *environments.Module
 	// Containers lists a server's containers, to map targets to them.
 	Containers func(ctx context.Context, environmentID string) ([]Container, error)
 	// SyncEvery is how often inventories are imported (15 minutes).
@@ -129,6 +132,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/pangolin/connections/{id}/inventory", m.inventory)
 	mux.HandleFunc("PUT /api/pangolin/connections/{id}/sites/{site}/link", m.linkSite)
 	mux.HandleFunc("PUT /api/pangolin/connections/{id}/targets/{target}/link", m.linkTarget)
+	mux.HandleFunc("GET /api/environments/{id}/pangolin-access", m.workloadAccess)
 }
 
 const connectionColumns = `id::text,name,url,dashboard_url,org_id,key_kind,key_value,api_key<>'',server_wide,ca_pem<>'',version,tested_at,test,last_error,profile`
