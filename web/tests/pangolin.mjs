@@ -249,6 +249,29 @@ try {
   await expect(changes.getByRole("button", { name: "Run now" })).toHaveCount(0);
   checks.push("changes awaiting a second approver");
 
+  // Protecting the self-hosted installation, and evidence that is not a
+  // backup.
+  const selfHosted = page.getByRole("region", { name: "Self-hosted Pangolin" });
+  const evidenceHref = await selfHosted
+    .getByRole("link", { name: "Export evidence" })
+    .getAttribute("href");
+  const evidence = await (
+    await context.request.get(base + evidenceHref)
+  ).json();
+  assert.equal(evidence.kind, "configuration-evidence");
+  assert.match(evidence.note, /It is not a backup/);
+  await selfHosted
+    .getByRole("button", { name: "Protect this Pangolin" })
+    .click();
+  dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Config directory")).toHaveValue(
+    "/opt/pangolin/config",
+  );
+  await dialog.getByRole("button", { name: "Review recipe" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  checks.push("protection recipe and evidence export");
+
   // The container's Networking & access, from its row on Containers. The
   // server's Docker socket is not reachable here, so the list is a fixture;
   // the access evidence is the real server's.

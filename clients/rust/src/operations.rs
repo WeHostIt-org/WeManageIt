@@ -1118,6 +1118,26 @@ impl Client {
         self.call("POST", &crate::path("/api/pangolin/recoveries/{id}/run", &[("id", id)]), &[], None).await
     }
 
+    /// Plan protecting a self-hosted Pangolin.
+    ///
+    /// Finds the Pangolin, Gerbil, Traefik and connector containers on environmentId and returns a backup policy to review and save with POST /api/backup-policies: configPath (and extraPaths) as a path source; for SQLite, docker pause/unpause hooks around the backup so the database and its write-ahead log are copied consistently (post hooks always run); for PostgreSQL, a pg_dump command source; and a docker inspect command source recording the exact images in pangolin-versions.txt. docker sets how the Docker CLI runs (sudo docker, podman). warnings flag moving image tags and, with connectionId, WeManageIt being reachable only through this Pangolin.
+    ///
+    /// `POST /api/pangolin/protection/plan` · requires administrator.
+    ///
+    /// Body schema: `PangolinProtectInput` in the OpenAPI contract.
+    pub async fn plan_protecting_self_hosted_pangolin<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/pangolin/protection/plan", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Export Pangolin configuration evidence.
+    ///
+    /// The last imported inventory, marked configuration-evidence: it has no database, keys, certificates, users or secrets and cannot restore Pangolin.
+    ///
+    /// `GET /api/pangolin/connections/{id}/export` · requires administrator.
+    pub async fn export_pangolin_configuration_evidence(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pangolin/connections/{id}/export", &[("id", id)]), query, None).await
+    }
+
     /// List Proxmox clusters.
     ///
     /// Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.

@@ -1065,6 +1065,25 @@ class Operations:
         """
         return self.call("POST", self._path("/api/pangolin/recoveries/{id}/run", {"id": id}), None, None)
 
+    def plan_protecting_self_hosted_pangolin(self, body: Any) -> Any:
+        """Plan protecting a self-hosted Pangolin.
+
+        Finds the Pangolin, Gerbil, Traefik and connector containers on environmentId and returns a backup policy to review and save with POST /api/backup-policies: configPath (and extraPaths) as a path source; for SQLite, docker pause/unpause hooks around the backup so the database and its write-ahead log are copied consistently (post hooks always run); for PostgreSQL, a pg_dump command source; and a docker inspect command source recording the exact images in pangolin-versions.txt. docker sets how the Docker CLI runs (sudo docker, podman). warnings flag moving image tags and, with connectionId, WeManageIt being reachable only through this Pangolin.
+
+        ``POST /api/pangolin/protection/plan`` · requires administrator.
+        Body schema: ``PangolinProtectInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/pangolin/protection/plan", None, body)
+
+    def export_pangolin_configuration_evidence(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export Pangolin configuration evidence.
+
+        The last imported inventory, marked configuration-evidence: it has no database, keys, certificates, users or secrets and cannot restore Pangolin.
+
+        ``GET /api/pangolin/connections/{id}/export`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/pangolin/connections/{id}/export", {"id": id}), query, None)
+
     def list_proxmox_clusters(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox clusters.
 

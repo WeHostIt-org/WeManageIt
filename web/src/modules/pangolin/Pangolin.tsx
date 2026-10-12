@@ -18,6 +18,7 @@ import {
 } from "../../components/ui";
 import { PangolinInventory } from "./Inventory";
 import { PangolinRecoveries } from "./Recoveries";
+import { ProtectPangolin } from "./Protect";
 
 export type Check = { name: string; state: string; detail: string };
 export type TestResult = {
@@ -275,6 +276,7 @@ export default function Pangolin() {
       )}
       {current && <PangolinInventory connectionId={current.id} />}
       {current && <PangolinRecoveries connectionId={current.id} />}
+      {current && <ProtectPangolin connectionId={current.id} />}
       {current && <Operations connectionId={current.id} />}
       {editing !== undefined && (
         <Editor

@@ -170,6 +170,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/pangolin/recoveries", m.saveRecovery)
 	mux.HandleFunc("POST /api/pangolin/recoveries/{id}/decision", m.decideRecovery)
 	mux.HandleFunc("POST /api/pangolin/recoveries/{id}/run", m.runRecoveryNow)
+	mux.HandleFunc("POST /api/pangolin/protection/plan", m.planProtection)
+	mux.HandleFunc("GET /api/pangolin/connections/{id}/export", m.export)
 	mux.HandleFunc("GET /api/pangolin/changes", m.changesList)
 	mux.HandleFunc("POST /api/pangolin/changes", m.saveChange)
 	mux.HandleFunc("PUT /api/pangolin/changes/{id}", m.saveChange)

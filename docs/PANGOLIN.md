@@ -156,6 +156,21 @@ A **recovery** brings an application back on another server from its backup, the
 
 A **drill** does steps 1 and 2 only, to prove the backup brings the application back. Drills must stay isolated: a drill refuses to run, before restoring anything, if any Pangolin target already reaches its workload, and checks again afterwards. They never add targets.
 
+## Protecting a self-hosted Pangolin
+
+**Protect this Pangolin** (or `POST /api/pangolin/protection/plan`) writes a backup recipe for the installation itself. Point it at the server it runs on and the host directory mounted at `/app/config`, which holds `config.yml`, the SQLite database, keys and Traefik's certificates. It finds the Pangolin, Gerbil, Traefik and connector containers and their images, then proposes a [backup policy](BACKUP-POLICIES.md) to review and save:
+
+- **Config directory** (and any extra paths) as a path source.
+- **A consistent database**: for SQLite, `docker pause` before and `docker unpause` after the backup, so the database and its write-ahead log are copied while Pangolin cannot write. Tunnels keep running, and post hooks run even when a backup fails. For PostgreSQL, a `pg_dump` command source.
+- **Versions**: a `docker inspect` command source that saves the exact images in `pangolin-versions.txt` in every backup. Pinned versions matter, so the recipe warns about moving tags such as `latest`.
+- How the Docker CLI runs can be changed (`sudo docker`, `podman`).
+
+With the [backup gate](BACKUP-POLICIES.md) on, image updates of the Pangolin containers wait until the config directory has a recent backup with a passed restore test.
+
+**Restoring**: on the replacement server, restore the config directory (and the database dump), start the **same image versions** listed in `pangolin-versions.txt`, check sign-in and sites, then upgrade. Pangolin migrates its database forward when it starts, never back. Keep a way to reach WeManageIt that does not go through this Pangolin, such as a LAN address, VPN or SSH tunnel, since you will need WeManageIt while Pangolin is down. The recipe warns when WeManageIt's public address is a resource of this Pangolin. Agents connect to Core outbound and keep working.
+
+**Export evidence** downloads what the Integration API shows. It is configuration evidence, not a backup: it has no database, keys, certificates, users or secrets.
+
 ## Vulnerability priorities
 
 Pangolin's evidence feeds [vulnerability priorities](VULNERABILITIES.md#prioritization) for the exact images behind each route. Containers public with no authentication (raw TCP and UDP always) count most, public behind authentication next, private access least. Stale evidence still counts. A server whose Pangolin evidence is stale, failed or ambiguous is marked unknown for workloads without a known route. Missing evidence never makes a workload look isolated. Disabled or blocked resources and disabled targets do not count. Priorities follow each import and link change.
@@ -185,6 +200,7 @@ Tests run against `internal/modules/pangolin/pangolintest`, a stand-in for the I
 | `TestPangolinBlueprints` (`internal/modules/gitops`) | Blueprints in resource syncs, drift, ownership |
 | `TestPangolinChanges` | Target switches and access changes, approvals, windows, rollback, Procedures |
 | `TestPangolinRecovery` | Drills and recoveries from a real restic backup through a real agent, isolation, readiness, switching, rollback |
+| `TestPangolinProtection` | The recipe run by a real agent with real restic: pause, versions, unpause; the backup gate before and after a verified backup; evidence export; the recovery-path warning |
 | `TestPangolinContainment` | Mitigations that block or require sign-in, reconcilers refusing them, restoration on revoke, fix and expiry |
 | `TestBehindPangolin` | Core behind a Pangolin-like proxy that injects identity headers; WebSockets, CLI tokens, OIDC callbacks |
 
