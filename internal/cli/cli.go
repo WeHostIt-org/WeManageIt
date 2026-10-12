@@ -98,6 +98,11 @@ Resources:
   backups list
   backups create [--detach]   Take a snapshot of Core's database on Core
   backups download <snapshot|latest> [--out FILE]
+  backup-policies list | run <policy> [--detach]   Back servers up with their policies
+  repositories list | snapshots <repository> [--limit N]
+  repositories verify <repository> --server S [--mode metadata|sampled|full]
+  repositories restore <repository> --server S --target DIR [--snapshot ID] [--path DIR]
+  repositories keys <repository> --server S
   report <summary|vulnerabilities|sboms|backups|remediation> [--format md|csv|json] [--out FILE]
   report send <kind>          Send a vulnerability report to the Alerters
 
@@ -196,6 +201,10 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.reports(ctx, args[1:])
 	case "backups", "backup":
 		err = c.backups(ctx, args[1:])
+	case "backup-policies", "backup-policy":
+		err = c.policies(ctx, args[1:])
+	case "repositories", "repository", "repos":
+		err = c.repositories(ctx, args[1:])
 	case "admin":
 		err = c.admin(ctx, args[1:])
 	case "import":

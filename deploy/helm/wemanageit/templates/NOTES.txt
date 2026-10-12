@@ -1,0 +1,11 @@
+WeManageIt Core is starting ({{ include "wemanageit.name" . }}).
+
+1. Find the first-run setup token in its log:
+   kubectl logs deploy/{{ include "wemanageit.name" . }} | grep -i "setup token"
+2. Open it{{ if .Values.ingress.enabled }} at https://{{ .Values.ingress.host }}{{ else }} with: kubectl port-forward svc/{{ include "wemanageit.name" . }} 8080{{ end }}, and create the administrator.
+3. Copy master.key off the cluster and keep it with your database backups:
+   kubectl cp <core pod>:/data/master.key ./master.key
+{{- if .Values.backupAgent.enabled }}
+4. The backup agents enrol each node as a server with the key in the {{ .Values.backupAgent.enrollmentSecret }} Secret; give that key as many uses as nodes.
+{{- end }}
+See docs/BACKUP-ADMINISTRATION.md.

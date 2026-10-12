@@ -55,6 +55,23 @@ wmi vars rm REGION
 wmi backups create                          # snapshot Core's database on Core
 wmi backups list
 wmi backups download latest --out wmi.sql.gz
+```
+
+Backup policies and repositories (see [Backup administration](BACKUP-ADMINISTRATION.md#day-to-day-operations)):
+
+```sh
+wmi backup-policies list
+wmi backup-policies run nightly                     # waits and prints the output
+wmi repositories list
+wmi repositories snapshots offsite --limit 50
+wmi repositories verify offsite --server storage-01 --mode full
+wmi repositories restore offsite --server storage-01 --target /restore --path /srv/app
+wmi repositories keys offsite --server storage-01
+```
+
+Reports:
+
+```sh
 wmi report summary --format md             # also vulnerabilities, sboms, backups, remediation
 wmi report vulnerabilities --format csv --out findings.csv
 wmi report send summary                     # to the Alerters (administrators)
