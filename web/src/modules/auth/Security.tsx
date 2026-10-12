@@ -10,6 +10,7 @@ import {
 import { passkey } from "./passkeys";
 import Providers from "./Providers";
 import { AccountEmail } from "./AccountEmail";
+import { QRCode } from "./QRCode";
 type Info = {
   localPassword: boolean;
   totp: boolean;
@@ -381,9 +382,11 @@ export default function Security({ user }: { user: User }) {
         >
           <ErrorBox error={error} />
           <p>
-            Add a time-based account named WeManageIt in your authenticator app,
-            using this setup key. Enter its current code to enable protection.
+            Scan this code with your authenticator app, or add a time-based
+            account named WeManageIt with the setup key below. Then enter its
+            current code to enable protection.
           </p>
+          <QRCode value={totp.uri} label="Authenticator QR code" />
           <Field label="Authenticator setup key">
             <input readOnly value={totp.secret} />
           </Field>

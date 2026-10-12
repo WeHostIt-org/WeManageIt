@@ -2639,6 +2639,46 @@ try {
   );
   await expect(telemetryReport).toContainText('"counts"');
   await expect(telemetryReport).not.toContainText("backup-admin");
+  // Second factors: an administrator resets someone's, with a reason.
+  let mfaReset = null;
+  await page.route(/\/api\/users$/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const res = await route.fetch();
+    const list = await res.json();
+    list.push({
+      id: "u-lost",
+      username: "lost-phone",
+      role: "operator",
+      email: "",
+      mfa: mfaReset === null,
+    });
+    return json(route, list);
+  });
+  await page.route(/\/api\/users\/u-lost\/mfa\/reset$/, (route) => {
+    mfaReset = route.request().postDataJSON();
+    return json(route, { username: "lost-phone", removed: 3 });
+  });
+  await page.reload();
+  await page
+    .getByRole("navigation", { name: "Administration" })
+    .getByRole("button", { name: "Settings" })
+    .click();
+  await page.getByRole("button", { name: "Reset second factors" }).click();
+  const resetDialog = page.getByRole("dialog");
+  await expect(resetDialog).toContainText("signs them out everywhere");
+  await resetDialog
+    .getByLabel("Reason")
+    .fill("Phone lost; confirmed by video call");
+  await resetDialog
+    .getByRole("button", { name: "Reset second factors" })
+    .click();
+  await expect(
+    page.getByText("Second factors of lost-phone removed"),
+  ).toBeVisible();
+  assert.deepEqual(mfaReset, { reason: "Phone lost; confirmed by video call" });
+  await expect(
+    page.getByRole("button", { name: "Reset second factors" }),
+  ).toHaveCount(0);
   const mailPanel = page.getByRole("region", { name: "Mail server" });
   await mailPanel.getByLabel("SMTP host").fill("127.0.0.1");
   await mailPanel.getByLabel("Port").fill("2525");
@@ -2732,6 +2772,38 @@ try {
   await pwa.setOffline(false);
   await pwa.close();
 
+  // Authenticator setup shows a QR code of the setup address.
+  await page.route(/\/api\/me\/totp\/begin$/, (route) =>
+    json(route, {
+      challenge: "c",
+      secret: "JBSWY3DPEHPK3PXP",
+      uri: "otpauth://totp/WeManageIt:backup-admin?secret=JBSWY3DPEHPK3PXP&issuer=WeManageIt",
+    }),
+  );
+  await page.locator('summary[aria-label^="Account:"]').click();
+  await page.getByRole("button", { name: "Account & security" }).click();
+  await page.getByRole("button", { name: "Set up authenticator" }).click();
+  const qr = page
+    .getByRole("dialog")
+    .getByRole("img", { name: "Authenticator QR code" });
+  await expect(qr).toBeVisible();
+  assert.ok(
+    (await qr.getAttribute("src")).startsWith("data:image/png;base64,"),
+  );
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Close dialog" })
+    .click();
+  await page.getByRole("button", { name: /Workspace area:/ }).click();
+  await page
+    .getByRole("navigation", { name: "Workspace areas" })
+    .getByRole("button", { name: /^Backup & recovery/ })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("button", { name: "Backups", exact: true })
+    .click();
+
   // The Core database tab keeps its snapshots.
   await page.getByRole("tab", { name: "Core database" }).click();
   await expect(page.getByRole("button", { name: "Back up now" })).toBeVisible();
@@ -2746,7 +2818,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, health check pings, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, backup alert details, the notification inbox and alert deliveries, password reset forms and mail settings, run retention by severity, versions and update availability, telemetry off by default with its preview, the installable app and its service worker, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, health check pings, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, backup alert details, the notification inbox and alert deliveries, password reset forms and mail settings, run retention by severity, versions and update availability, telemetry off by default with its preview, MFA reset and authenticator QR codes, the installable app and its service worker, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

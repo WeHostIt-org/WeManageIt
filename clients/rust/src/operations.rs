@@ -187,6 +187,17 @@ impl Client {
         self.call("GET", "/api/me", query, None).await
     }
 
+    /// Reset a person's second factors.
+    ///
+    /// Removes another person's authenticator, passkeys and recovery codes and signs them out everywhere. Needs a sign-in within five minutes and a reason (5–500 characters), recorded in the audit log; 400 for your own account.
+    ///
+    /// `POST /api/users/{id}/mfa/reset` · requires administrator.
+    ///
+    /// Body schema: `MFAResetInput` in the OpenAPI contract.
+    pub async fn reset_person_s_second_factors<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/users/{id}/mfa/reset", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Set a person's email address.
     ///
     /// Needs a sign-in within five minutes. Empty removes it.

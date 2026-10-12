@@ -179,6 +179,16 @@ class Operations:
         """
         return self.call("GET", "/api/me", query, None)
 
+    def reset_person_s_second_factors(self, id: str, body: Any) -> Any:
+        """Reset a person's second factors.
+
+        Removes another person's authenticator, passkeys and recovery codes and signs them out everywhere. Needs a sign-in within five minutes and a reason (5–500 characters), recorded in the audit log; 400 for your own account.
+
+        ``POST /api/users/{id}/mfa/reset`` · requires administrator.
+        Body schema: ``MFAResetInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/users/{id}/mfa/reset", {"id": id}), None, body)
+
     def set_person_s_email_address(self, id: str, body: Any) -> Any:
         """Set a person's email address.
 

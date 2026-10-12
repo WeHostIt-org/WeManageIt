@@ -12,6 +12,7 @@ import { SectionTitle, Field, ErrorBox, Badge } from "../../components/ui";
 import { MailServer } from "./MailServer";
 import { Versions } from "./Versions";
 import { Telemetry } from "./Telemetry";
+import { ResetMFA } from "./ResetMFA";
 export default function Settings({
   settings,
   onSaved,
@@ -25,7 +26,8 @@ export default function Settings({
     [users, setUsers] = useState<User[]>([]),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [resetting, setResetting] = useState<User | null>(null);
   const admin = user.role === "admin";
   async function loadUsers() {
     try {
@@ -237,6 +239,18 @@ export default function Settings({
                 <div key={u.id}>
                   <strong>{u.username}</strong>
                   <Badge>{u.role}</Badge>
+                  {(u as { mfa?: boolean }).mfa && (
+                    <Badge tone="good">MFA</Badge>
+                  )}
+                  {(u as { mfa?: boolean }).mfa && u.id !== user.id && (
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => setResetting(u)}
+                    >
+                      Reset second factors
+                    </button>
+                  )}
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -326,6 +340,17 @@ export default function Settings({
           </form>
         </section>
       </div>
+      {resetting && (
+        <ResetMFA
+          user={resetting}
+          onClose={() => setResetting(null)}
+          onDone={(m) => {
+            setResetting(null);
+            setNotice(m);
+            void loadUsers();
+          }}
+        />
+      )}
     </>
   );
 }

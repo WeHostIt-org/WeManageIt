@@ -227,6 +227,8 @@ export type KubernetesRestoreRequest = { sourceRun?: string; targetNamespace?: s
 export type LocalImage = { containers: number; created: string; dangling: boolean; digests: string[] | null; id: string; size: number; tags: string[] | null; };
 export type Logs = { limited: boolean; lines: number; logs: string; matched: number; };
 export type MCPMessage = Record<string, unknown>;
+export type MFAReset = { removed: number; username: string; };
+export type MFAResetInput = { reason: string; };
 export type MailServer = { configured: boolean; from: string; hasPassword: boolean; host: string; password: string; port: number; security: string; username: string; version: number; };
 export type MailServerInput = { clearPassword?: boolean; from?: string; host?: string; password?: string; port?: number; security?: string; username?: string; version: number; };
 export type MailTest = { to: string; };
@@ -501,6 +503,12 @@ export interface Operations {
    * `GET /api/me` · requires any role.
    */
   readCurrentIdentity(query?: Query): Promise<User>;
+  /**
+   * Reset a person's second factors.
+   * Removes another person's authenticator, passkeys and recovery codes and signs them out everywhere. Needs a sign-in within five minutes and a reason (5–500 characters), recorded in the audit log; 400 for your own account.
+   * `POST /api/users/{id}/mfa/reset` · requires administrator.
+   */
+  resetPersonSSecondFactors(id: string, body: MFAResetInput): Promise<MFAReset>;
   /**
    * Set a person's email address.
    * Needs a sign-in within five minutes. Empty removes it.
@@ -3490,6 +3498,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   replaceStaticRouteSFiles: ["PUT","/api/http-routes/{id}/files",["id"],true],
   requestException: ["POST","/api/vulnerabilities/exceptions",[],true],
   requestPromotion: ["POST","/api/promotions",[],true],
+  resetPersonSSecondFactors: ["POST","/api/users/{id}/mfa/reset",["id"],true],
   resolveAlert: ["POST","/api/alerts/{id}/resolve",["id"],false],
   restartFlowRunFromStep: ["POST","/api/flow-runs/{job}/restart",["job"],true],
   restoreDeletedItem: ["POST","/api/workspaces/{id}/trash/{entry}/restore",["id","entry"],false],

@@ -19,7 +19,7 @@ func (m *Module) users(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), "SELECT id,username,role,email FROM users ORDER BY username")
+	rows, err := m.DB.Query(r.Context(), `SELECT u.id,u.username,u.role,u.email,EXISTS(SELECT 1 FROM auth_totp t WHERE t.user_id=u.id) OR EXISTS(SELECT 1 FROM auth_passkeys p WHERE p.user_id=u.id) FROM users u ORDER BY u.username`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load users")
 		return
@@ -28,11 +28,13 @@ func (m *Module) users(w http.ResponseWriter, r *http.Request) {
 	type listed struct {
 		platform.User
 		Email string `json:"email"`
+		// MFA says the person has an authenticator or passkey.
+		MFA bool `json:"mfa"`
 	}
 	out := []listed{}
 	for rows.Next() {
 		var u listed
-		if rows.Scan(&u.ID, &u.Username, &u.Role, &u.Email) != nil {
+		if rows.Scan(&u.ID, &u.Username, &u.Role, &u.Email, &u.MFA) != nil {
 			platform.Error(w, 500, "Could not read users")
 			return
 		}

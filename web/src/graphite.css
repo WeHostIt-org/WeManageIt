@@ -557,3 +557,9 @@ td {
   border: 0;
   padding: 8px 4px;
 }
+.qr-code {
+  display: block;
+  margin: 8px auto 12px;
+  background: #fff;
+  border-radius: 8px;
+}

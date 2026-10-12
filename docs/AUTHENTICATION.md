@@ -37,7 +37,15 @@ Only verified LDAPS is supported; cleartext LDAP, StartTLS and NTLM are not avai
 
 In Security, enroll an authenticator by entering the displayed secret into an authenticator app and confirming its six-digit code. TOTP uses 30-second steps and rejects reused codes. Passkeys require a compatible browser and authenticator with user verification (PIN/biometric/security key). They are a second step after password, directory or federated sign-in.
 
-Save the eight one-time recovery codes outside the workspace. Each replaces a second factor after successful primary authentication. Enrolling a factor or replacing codes invalidates the previous recovery-code set. A failed second-factor attempt consumes the challenge: restart sign-in. Password changes revoke all sessions; factor changes invalidate other sessions and pending sign-ins. There is no administrator MFA-reset UI in this module yet.
+Save the eight one-time recovery codes outside the workspace. Each replaces a second factor after successful primary authentication. Enrolling a factor or replacing codes invalidates the previous recovery-code set. A failed second-factor attempt consumes the challenge: restart sign-in. Password changes revoke all sessions; factor changes invalidate other sessions and pending sign-ins.
+
+### Setting up an authenticator
+
+**Account & security → Set up authenticator** shows a **QR code** to scan with an authenticator app, drawn in the browser from the setup address (the secret never leaves the page), along with the setup key to type in and a link that opens an authenticator on the same device. Enter the app's current code to finish. Setting up needs a sign-in within the last five minutes.
+
+### Resetting someone's second factors
+
+When someone loses their authenticator and recovery codes, an administrator who signed in within five minutes opens **Settings → People** (people with second factors show **MFA**) and chooses **Reset second factors**, with a reason such as how they confirmed who asked. This removes the person's authenticator, passkeys and recovery codes, signs them out of every session and cancels pending sign-ins; they sign in with their password alone and set up again. The reset and its reason are recorded in Activity. Administrators change their own factors under Account & security, not here; `wmi admin reset-password <user> --remove-mfa` remains for when no administrator can sign in.
 
 ## Password reset by email
 
