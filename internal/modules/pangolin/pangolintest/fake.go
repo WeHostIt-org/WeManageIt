@@ -123,6 +123,9 @@ type Server struct {
 	Unlicensed map[string]bool
 	// Fail answers the next n requests to a path with 503.
 	Fail map[string]int
+	// Healthy and Unhealthy decide what health checks report for target
+	// addresses; others stay unknown, as before a first check.
+	Healthy, Unhealthy map[string]bool
 	// Blueprints are the decoded blueprints applied, in order.
 	Blueprints []string
 	// EchoKey repeats a refused key in the error, as a careless proxy
@@ -135,7 +138,7 @@ type Server struct {
 // New starts a stand-in over TLS with one organization, "acme", and an
 // organization key "org-key" allowed everything.
 func New() *Server {
-	s := &Server{Keys: map[string]Key{"org-key": {Org: "acme"}}, Orgs: map[string]string{"acme": "Acme"}, Unlicensed: map[string]bool{}, Fail: map[string]int{}, next: 100}
+	s := &Server{Keys: map[string]Key{"org-key": {Org: "acme"}}, Orgs: map[string]string{"acme": "Acme"}, Unlicensed: map[string]bool{}, Fail: map[string]int{}, Healthy: map[string]bool{}, Unhealthy: map[string]bool{}, next: 100}
 	s.Server = httptest.NewTLSServer(http.HandlerFunc(s.serve))
 	return s
 }
@@ -376,6 +379,13 @@ func (s *Server) routes() []route {
 			sort.Slice(out, func(i, j int) bool { return out[i].ResourceID < out[j].ResourceID })
 			return ok(map[string]any{"resources": out, "pagination": map[string]any{"total": len(out), "pageSize": 1000, "page": 1}})
 		}},
+		{"GET", "/public-resource/{resourceId}", "getResource", func(v map[string]string, _ *http.Request, key Key, _ map[string]any) answer {
+			res, bad := s.resource(v["resourceId"], key)
+			if bad != nil {
+				return *bad
+			}
+			return ok(res)
+		}},
 		{"GET", "/public-resource/{resourceId}/targets", "listTargets", func(v map[string]string, _ *http.Request, key Key, _ map[string]any) answer {
 			res, bad := s.resource(v["resourceId"], key)
 			if bad != nil {
@@ -384,6 +394,11 @@ func (s *Server) routes() []route {
 			out := []*Target{}
 			for _, t := range s.Targets {
 				if t.ResourceID == res.ResourceID {
+					if t.HCEnabled && t.Enabled && s.Healthy[t.IP] {
+						t.HealthStatus = "healthy"
+					} else if t.HCEnabled && t.Enabled && s.Unhealthy[t.IP] {
+						t.HealthStatus = "unhealthy"
+					}
 					out = append(out, t)
 				}
 			}

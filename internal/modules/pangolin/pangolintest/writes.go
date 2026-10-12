@@ -188,6 +188,12 @@ func (s *Server) writeRoutes() []route {
 			if b, ok := body["enabled"].(bool); ok {
 				t.Enabled = b
 			}
+			if b, ok := body["hcEnabled"].(bool); ok {
+				t.HCEnabled = b
+			}
+			if p := str(body, "hcPath"); p != "" {
+				t.HCPath = ptr(p)
+			}
 			s.Targets = append(s.Targets, t)
 			return created(t)
 		}},
@@ -211,6 +217,9 @@ func (s *Server) writeRoutes() []route {
 					}
 					if b, ok := body["enabled"].(bool); ok {
 						t.Enabled = b
+					}
+					if b, ok := body["hcEnabled"].(bool); ok {
+						t.HCEnabled = b
 					}
 					return ok(t)
 				}

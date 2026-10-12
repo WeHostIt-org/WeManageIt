@@ -230,6 +230,25 @@ try {
   await dialog.getByRole("button", { name: "Cancel" }).click();
   checks.push("site creation undone after a failed deployment, adoption");
 
+  // A change waits for another administrator's approval.
+  const changes = page.getByRole("region", { name: "Changes" });
+  await changes.getByRole("button", { name: "New change" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("Open shop");
+  await dialog.getByLabel("Resource").selectOption({ label: "Shop" });
+  await dialog.getByLabel("Kind").selectOption("access");
+  await dialog.getByLabel("Pangolin sign-in").selectOption("off");
+  await dialog.getByRole("button", { name: "Save for approval" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(changes).toContainText("Open shop");
+  await expect(changes).toContainText("pending");
+  await changes.getByRole("button", { name: "Approve" }).click();
+  await expect(changes.getByRole("alert")).toContainText(
+    "Another administrator must approve a change you wrote",
+  );
+  await expect(changes.getByRole("button", { name: "Run now" })).toHaveCount(0);
+  checks.push("changes awaiting a second approver");
+
   // The container's Networking & access, from its row on Containers. The
   // server's Docker socket is not reachable here, so the list is a fixture;
   // the access evidence is the real server's.

@@ -356,6 +356,8 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return policyModule.PrepareProcedureRestoreTest(ctx, id)
 		case action == "vulnerability.scan":
 			return vulnModule.PrepareProcedure(ctx, id)
+		case action == "pangolin.change":
+			return pangolinModule.PrepareChange(ctx, id)
 		default:
 			return containerModule.PrepareProcedurePull(ctx, id, image)
 		}
@@ -385,6 +387,13 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return nil, err
 		}
 		policies = append(policies, repositories...)
+		changes, err := pangolinModule.Changes(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, ch := range changes {
+			policies = append(policies, procedures.Target{ID: ch.ID, Name: ch.Name, Kind: "pangolin-change", Tags: []string{}})
+		}
 		// Actions, with their Resources tags for tag filters.
 		rows, err := db.Query(ctx, `SELECT a.id::text,a.name,'action',COALESCE(md.tags,'{}') FROM actions a
  LEFT JOIN resource_metadata md ON md.kind='action' AND md.id=a.id::text ORDER BY a.name`)

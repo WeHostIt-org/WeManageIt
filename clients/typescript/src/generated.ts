@@ -255,6 +255,8 @@ export type OpenFlow = { description: string; schema: Record<string, unknown> | 
 export type PCIDevice = { address: string; class: string; className: string; deviceId: string; deviceName: string; driver: string; vendorId: string; vendorName: string; };
 export type PangolinAccess = { connections: ({ error: string; id: string; name: string; stale: boolean; syncedAt: string | null; })[] | null; exposures: ({ address: string; authentication: string[] | null; blocked: boolean; connection: string; connectionId: string; domain: string; enabled: boolean; health: string; managed: string; mapping: string; mode: string; name: string; openUrl: string; owner: string; site: string; siteOnline: boolean | null; stale: boolean; syncedAt: string | null; target: string; unauthenticated: boolean; via: string; visibility: string; })[] | null; service: string; unmapped: number; workload: string; };
 export type PangolinAdoptInput = { container: string; environmentId: string; };
+export type PangolinChange = { approval: string; approvedAt: string | null; approvedBy: string; connectionId: string; createdBy: string; id: string; kind: string; name: string; resourceId: number; runs: ({ actor: string; finishedAt: string | null; id: string; prior: { added: number[] | null; blockAccess: boolean; enabled: Record<string, boolean> | null; roleIds: number[] | null; sso: boolean; }; report: string[] | null; rolledBackAt: string | null; startedAt: string; state: string; })[] | null; spec: { acknowledgeStateful: boolean; add: { healthPath: string; ip: string; method: string; port: number; siteId: number; } | null; blockAccess: boolean | null; disable: number[] | null; enable: number[] | null; readySeconds: number; requireWindow: boolean; roleIds: number[] | null | null; sso: boolean | null; stateful: boolean; windows: ({ days: number[] | null; end: string; name: string; start: string; timezone: string; })[] | null; }; version: number; };
+export type PangolinChangeInput = { approval?: string; approvedAt?: string | null; approvedBy?: string; connectionId: string; createdBy?: string; id?: string; kind: string; name: string; resourceId: number; runs?: ({ actor?: string; finishedAt?: string | null; id?: string; prior?: { added?: number[] | null; blockAccess?: boolean; enabled?: Record<string, boolean> | null; roleIds?: number[] | null; sso?: boolean; }; report?: string[] | null; rolledBackAt?: string | null; startedAt?: string; state?: string; })[] | null; spec: { acknowledgeStateful?: boolean; add?: { healthPath?: string; ip?: string; method?: string; port?: number; siteId?: number; } | null; blockAccess?: boolean | null; disable?: number[] | null; enable?: number[] | null; readySeconds?: number; requireWindow?: boolean; roleIds?: number[] | null | null; sso?: boolean | null; stateful?: boolean; windows?: ({ days?: number[] | null; end?: string; name?: string; start?: string; timezone?: string; })[] | null; }; version?: number; };
 export type PangolinConnection = { dashboardUrl: string; error: string; id: string; keyKind: string; keySaved: boolean; keyValue: string; name: string; orgId: string; privateCa: boolean; profile: { api: string; at: string; capabilities: ({ detail: string; label: string; name: string; state: string; })[] | null; edition: string; editionBasis: string; routes: string; } | null; serverWide: boolean; test: { at: string; checks: ({ detail: string; name: string; state: string; })[] | null; ok: boolean; org: string; warning: string; } | null; testedAt: string | null; url: string; version: number; };
 export type PangolinConnectionInput = { apiKey?: string; caPem?: string; clearCa?: boolean; dashboardUrl?: string; keyKind?: string; keyValue?: string; name: string; orgId: string; serverWide?: boolean; url: string; version?: number; };
 export type PangolinConnector = { adopted: boolean; container: string; deployedAt: string | null; detail: string; environmentId: string; image: string; newtId: string; online: boolean | null; rotatedAt: string | null; running: boolean | null; secretValue: string; siteId: string; state: string; version: string; };
@@ -1001,6 +1003,48 @@ export interface Operations {
    * `POST /api/pangolin/connections/{id}/sites/{site}/update` · requires administrator.
    */
   updatePangolinConnector(id: string, site: string, body: PangolinUpdateInput): Promise<Job>;
+  /**
+   * List Pangolin changes.
+   * Reviewed target switches and access changes with their approval and the 20 latest runs (state, the recorded prior state, report, rollback).
+   * `GET /api/pangolin/changes` · requires administrator.
+   */
+  listPangolinChanges(query?: Query): Promise<PangolinChange[]>;
+  /**
+   * Save a Pangolin change.
+   * kind switch adds a target (add, with a health check) or enables targets, waits up to readySeconds (5–3600, default 120) for every one to report healthy, then disables the disable list; kind access sets sso, roleIds or blockAccess. windows and requireWindow limit when it may run; stateful needs acknowledgeStateful. A new or edited change is pending until another administrator approves it.
+   * `POST /api/pangolin/changes` · requires administrator.
+   */
+  savePangolinChange(body: PangolinChangeInput): Promise<PangolinChange>;
+  /**
+   * Edit a Pangolin change.
+   * Current version required. Editing resets the approval and makes the editor the author.
+   * `PUT /api/pangolin/changes/{id}` · requires administrator.
+   */
+  editPangolinChange(id: string, body: PangolinChangeInput): Promise<PangolinChange>;
+  /**
+   * Delete a Pangolin change.
+   * Removes the change and its run records; nothing changes in Pangolin.
+   * `DELETE /api/pangolin/changes/{id}` · requires administrator.
+   */
+  deletePangolinChange(id: string): Promise<OK>;
+  /**
+   * Approve or reject a Pangolin change.
+   * approve true or false, with the change's version. 403 for the change's author: another administrator decides.
+   * `POST /api/pangolin/changes/{id}/decision` · requires administrator.
+   */
+  approveOrRejectPangolinChange(id: string, body: ProxmoxUpdateDecision): Promise<PangolinChange>;
+  /**
+   * Run a Pangolin change.
+   * Queues pangolin.change, as the Procedure action pangolin.change does. Runs refuse unapproved, edited-since-approval and out-of-window changes without changing anything. A switch records which targets were enabled, adds or enables the new ones, and only disables old ones once every new one reports healthy; unknown health is not readiness, and on timeout the previous targets are restored. Access changes are read back to verify them.
+   * `POST /api/pangolin/changes/{id}/run` · requires administrator.
+   */
+  runPangolinChange(id: string): Promise<Job>;
+  /**
+   * Roll back a Pangolin change.
+   * Restores the state recorded before the latest successful run: removes added targets and re-enables or disables targets as they were, or restores sign-in, blocking and roles. 409 when the latest run did not succeed or was already rolled back.
+   * `POST /api/pangolin/changes/{id}/rollback` · requires administrator.
+   */
+  rollBackPangolinChange(id: string): Promise<Job>;
   /**
    * List Proxmox clusters.
    * Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.
@@ -3318,6 +3362,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   approve: ["POST","/api/approvals/{id}/approve",["id"],true],
   approveOrRejectException: ["PUT","/api/vulnerabilities/exceptions/{id}/decision",["id"],true],
   approveOrRejectGuestUpdatePlan: ["POST","/api/proxmox-update-plans/{id}/decision",["id"],true],
+  approveOrRejectPangolinChange: ["POST","/api/pangolin/changes/{id}/decision",["id"],true],
   askForAIDraft: ["POST","/api/vulnerabilities/drafts",[],true],
   associateCITest: ["PUT","/api/ci-tests",[],true],
   attachVolumeToContainer: ["POST","/api/environments/{id}/volumes/{volume}/attach",["id","volume"],true],
@@ -3398,6 +3443,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteImageBuild: ["DELETE","/api/builds/{id}",["id"],false],
   deleteImport: ["DELETE","/api/imports/{id}",["id"],false],
   deleteItemForGood: ["DELETE","/api/workspaces/{id}/trash/{entry}",["id","entry"],false],
+  deletePangolinChange: ["DELETE","/api/pangolin/changes/{id}",["id"],false],
   deleteProcedure: ["DELETE","/api/procedures/{id}",["id"],true],
   deleteRemediationPlan: ["DELETE","/api/vulnerabilities/plans/{id}",["id"],false],
   deleteResourceSync: ["DELETE","/api/gitops/syncs/{id}",["id"],false],
@@ -3419,6 +3465,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   downloadOpenAPISpecification: ["GET","/api/openapi.json",[],false],
   downloadRestoreTestEvidence: ["GET","/api/backup-restore-tests/{id}/evidence",["id"],false],
   downloadSBOM: ["GET","/api/vulnerabilities/artifacts/{id}/sbom",["id"],false],
+  editPangolinChange: ["PUT","/api/pangolin/changes/{id}",["id"],true],
   enableOrDisableHostManagement: ["PUT","/api/environments/{id}/host/settings",["id"],true],
   exportDeclarativeConfiguration: ["GET","/api/gitops/export",[],false],
   exportFlow: ["GET","/api/flows/{id}/openflow",["id"],false],
@@ -3493,6 +3540,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listObjectsWeManageItManagesInPangolin: ["GET","/api/pangolin/connections/{id}/managed",["id"],false],
   listOnboardingKeyMetadata: ["GET","/api/agent-keys",[],false],
   listPackageUpdatePlans: ["GET","/api/environments/{id}/host/update-plans",["id"],false],
+  listPangolinChanges: ["GET","/api/pangolin/changes",[],false],
   listPangolinConnectionSOperations: ["GET","/api/pangolin/connections/{id}/operations",["id"],false],
   listPangolinConnections: ["GET","/api/pangolin/connections",[],false],
   listPangolinSiteConnectors: ["GET","/api/pangolin/connections/{id}/connectors",["id"],false],
@@ -3687,6 +3735,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   revokeServerIdentity: ["POST","/api/agents/{id}/revoke",["id"],false],
   revokeWebhookToken: ["DELETE","/api/webhook-tokens/{id}",["id"],false],
   revokeWorkspaceInvitation: ["DELETE","/api/workspaces/{id}/invitations/{invitation}",["id","invitation"],false],
+  rollBackPangolinChange: ["POST","/api/pangolin/changes/{id}/rollback",["id"],false],
   rotateGitWebhookSecret: ["POST","/api/git/repositories/{id}/webhook-secret",["id"],false],
   rotatePangolinConnectorSCredentials: ["POST","/api/pangolin/connections/{id}/sites/{site}/rotate",["id","site"],true],
   rotateProcedureWebhookSecret: ["POST","/api/procedures/{id}/webhook-secret",["id"],false],
@@ -3703,6 +3752,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runFlowAndWaitForItsResult: ["POST","/api/flows/{id}/call",["id"],true],
   runGitOpsAutomationNow: ["POST","/api/gitops/automations/{kind}/{id}/run",["kind","id"],false],
   runPackageUpdatePlan: ["POST","/api/host-update-plans/{id}/run",["id"],true],
+  runPangolinChange: ["POST","/api/pangolin/changes/{id}/run",["id"],false],
   runRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/runs",["id"],true],
   runRestoreDrill: ["POST","/api/kubernetes-protection/{plan}/drill",["plan"],true],
   runReviewedBackupRestore: ["POST","/api/backup-restores/{id}/run",["id"],true],
@@ -3716,6 +3766,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveMailServer: ["PUT","/api/authentication/mail",[],true],
   saveMonitoringSettings: ["PUT","/api/monitoring/settings",[],true],
   savePackageUpdateSettings: ["PUT","/api/host-updates/settings",[],true],
+  savePangolinChange: ["POST","/api/pangolin/changes",[],true],
   saveReleaseFeed: ["PUT","/api/versions/settings",[],true],
   saveServerAlertThresholds: ["PUT","/api/monitoring/{id}/thresholds",["id"],true],
   saveServiceLogSettings: ["PUT","/api/service-logs/settings",[],true],

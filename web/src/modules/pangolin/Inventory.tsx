@@ -6,6 +6,7 @@ import {
   SiteAction,
   type Connector,
 } from "./Sites";
+import { PangolinChanges } from "./Changes";
 import { api, message } from "../../lib/api";
 import { Badge, ErrorBox, Field, Modal } from "../../components/ui";
 
@@ -345,6 +346,12 @@ export function PangolinInventory({ connectionId }: { connectionId: string }) {
             </p>
           )}
         </>
+      )}
+      {inv && (
+        <PangolinChanges
+          connectionId={connectionId}
+          resources={inv.resources}
+        />
       )}
       {provisioning && (
         <ProvisionSite

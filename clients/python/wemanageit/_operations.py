@@ -949,6 +949,74 @@ class Operations:
         """
         return self.call("POST", self._path("/api/pangolin/connections/{id}/sites/{site}/update", {"id": id, "site": site}), None, body)
 
+    def list_pangolin_changes(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Pangolin changes.
+
+        Reviewed target switches and access changes with their approval and the 20 latest runs (state, the recorded prior state, report, rollback).
+
+        ``GET /api/pangolin/changes`` · requires administrator.
+        """
+        return self.call("GET", "/api/pangolin/changes", query, None)
+
+    def save_pangolin_change(self, body: Any) -> Any:
+        """Save a Pangolin change.
+
+        kind switch adds a target (add, with a health check) or enables targets, waits up to readySeconds (5–3600, default 120) for every one to report healthy, then disables the disable list; kind access sets sso, roleIds or blockAccess. windows and requireWindow limit when it may run; stateful needs acknowledgeStateful. A new or edited change is pending until another administrator approves it.
+
+        ``POST /api/pangolin/changes`` · requires administrator.
+        Body schema: ``PangolinChangeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/pangolin/changes", None, body)
+
+    def edit_pangolin_change(self, id: str, body: Any) -> Any:
+        """Edit a Pangolin change.
+
+        Current version required. Editing resets the approval and makes the editor the author.
+
+        ``PUT /api/pangolin/changes/{id}`` · requires administrator.
+        Body schema: ``PangolinChangeInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/pangolin/changes/{id}", {"id": id}), None, body)
+
+    def delete_pangolin_change(self, id: str) -> Any:
+        """Delete a Pangolin change.
+
+        Removes the change and its run records; nothing changes in Pangolin.
+
+        ``DELETE /api/pangolin/changes/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/pangolin/changes/{id}", {"id": id}), None, None)
+
+    def approve_or_reject_pangolin_change(self, id: str, body: Any) -> Any:
+        """Approve or reject a Pangolin change.
+
+        approve true or false, with the change's version. 403 for the change's author: another administrator decides.
+
+        ``POST /api/pangolin/changes/{id}/decision`` · requires administrator.
+        Body schema: ``ProxmoxUpdateDecision`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/pangolin/changes/{id}/decision", {"id": id}), None, body)
+
+    def run_pangolin_change(self, id: str) -> Any:
+        """Run a Pangolin change.
+
+        Queues pangolin.change, as the Procedure action pangolin.change does. Runs refuse unapproved, edited-since-approval and out-of-window changes without changing anything. A switch records which targets were enabled, adds or enables the new ones, and only disables old ones once every new one reports healthy; unknown health is not readiness, and on timeout the previous targets are restored. Access changes are read back to verify them.
+
+        ``POST /api/pangolin/changes/{id}/run`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/pangolin/changes/{id}/run", {"id": id}), None, None)
+
+    def roll_back_pangolin_change(self, id: str) -> Any:
+        """Roll back a Pangolin change.
+
+        Restores the state recorded before the latest successful run: removes added targets and re-enables or disables targets as they were, or restores sign-in, blocking and roles. 409 when the latest run did not succeed or was already rolled back.
+
+        ``POST /api/pangolin/changes/{id}/rollback`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/pangolin/changes/{id}/rollback", {"id": id}), None, None)
+
     def list_proxmox_clusters(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox clusters.
 
