@@ -81,6 +81,7 @@ export type BackupPolicyDetail = { destinations: ({ name: string; repositoryId: 
 export type BackupPolicyInput = { destinations: ({ name?: string; repositoryId?: string; })[] | null; enabled?: boolean; env?: Record<string, string> | null; environmentId: string; excludes?: string[] | null; hooks?: ({ args?: string[] | null; command?: string; name?: string; onFailure?: string; phase?: string; timeout?: number; })[] | null; name: string; recovery?: { attempts?: number; waitMinutes?: number; } | null; retention?: { daily?: number; hourly?: number; last?: number; monthly?: number; prune?: boolean; weekly?: number; yearly?: number; } | null; schedule?: string; sources: ({ args?: string[] | null; command?: string; filename?: string; kind?: string; name?: string; paths?: string[] | null; skip?: string[] | null; timeout?: number; volume?: string; })[] | null; timezone?: string; version?: number; };
 export type BackupPreviewInput = { environmentId: string; excludes?: string[] | null; sources: ({ args?: string[] | null; command?: string; filename?: string; kind?: string; name?: string; paths?: string[] | null; skip?: string[] | null; timeout?: number; volume?: string; })[] | null; };
 export type BackupQueueSettings = { deadlineSeconds: number; syncError?: string; syncHours?: number; version: number; };
+export type BackupRecoveryPoints = { generatedAt: string; policies: ({ copies: ({ immutability: string; kind: string; latest: string | null; repository: string; repositoryId: string; snapshots: number; verifiedAt: string | null; verifyStatus: string; })[] | null; enabled: boolean; id: string; lastError: string; lastRunAt: string | null; lastStatus: string; name: string; nextRun: string | null; schedule: string; server: string; testStatus: string; tested: string | null; })[] | null; };
 export type BackupRemoveRecord = { confirm: string; };
 export type BackupRepository = { active: { id: string; label: string; reason: string; state: string; } | null; check: { at: string; message: string; server: string; state: string; } | null; config: Record<string, unknown> | null; createdAt: string; enabled: boolean; envKeys: string[] | null; hasPassword: boolean; id: string; immutability: string; importedAt: string | null; importedBy: string; kind: string; name: string; passwordSecret: string; policies: number; queue: ({ id: string; label: string; reason: string; state: string; })[] | null; sharedEnv: Record<string, string> | null; size: { at: string; bytes: number; server: string; snapshots: number; uncompressed: number; } | null; snapshots: number; syncError: string; syncedAt: string | null; url: string; verify: { at: string; guidance: string[] | null; message: string; mode: string; packs: string[] | null; server: string; status: string; } | null; verifySchedule: { environmentId: string; mode: string; nextRun: string | null; sample: number; schedule: string; timezone: string; } | null; version: number; };
 export type BackupRepositoryCheck = { at: string; message: string; server: string; state: string; };
@@ -2910,6 +2911,12 @@ export interface Operations {
    */
   readBackupDashboard(query?: Query): Promise<BackupDashboard>;
   /**
+   * Read each policy's recovery points.
+   * Per policy: server, schedule and next run, the last run's status and error, the last restore test, and for each destination repository in order the newest snapshot, the snapshot count, the repository's immutability and its last integrity check. Each copy has its own freshness; integrity checks do not prove an application restores.
+   * `GET /api/backup-recovery-points` · requires administrator.
+   */
+  readEachPolicySRecoveryPoints(query?: Query): Promise<BackupRecoveryPoints>;
+  /**
    * Read a repository's keys.
    * Password versions (never the passwords) and the last 20 reveals. With environmentId, the restic keys the repository holds, read through that server's agent (error says why they could not be read). shared marks a password that is a shared value.
    * `GET /api/backup-repositories/{id}/keys` · requires administrator.
@@ -3763,6 +3770,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readDependencySettings: ["GET","/api/action-dependencies/settings",[],false],
   readDeployedVersion: ["GET","/api/actions/{id}/versions/{version}",["id","version"],false],
   readDockerEngineHealth: ["GET","/api/environments/{id}/health",["id"],false],
+  readEachPolicySRecoveryPoints: ["GET","/api/backup-recovery-points",[],false],
   readEditableContainerDefinition: ["GET","/api/environments/{id}/containers/{container}/definition",["id","container"],false],
   readEngineHostDetails: ["GET","/api/environments/{id}/host",["id"],false],
   readEventTrigger: ["GET","/api/triggers/{id}",["id"],false],

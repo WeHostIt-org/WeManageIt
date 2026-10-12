@@ -4125,6 +4125,15 @@ impl Client {
         self.call("GET", "/api/backup-dashboard", query, None).await
     }
 
+    /// Read each policy's recovery points.
+    ///
+    /// Per policy: server, schedule and next run, the last run's status and error, the last restore test, and for each destination repository in order the newest snapshot, the snapshot count, the repository's immutability and its last integrity check. Each copy has its own freshness; integrity checks do not prove an application restores.
+    ///
+    /// `GET /api/backup-recovery-points` · requires administrator.
+    pub async fn read_each_policy_s_recovery_points(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/backup-recovery-points", query, None).await
+    }
+
     /// Read a repository's keys.
     ///
     /// Password versions (never the passwords) and the last 20 reveals. With environmentId, the restic keys the repository holds, read through that server's agent (error says why they could not be read). shared marks a password that is a shared value.

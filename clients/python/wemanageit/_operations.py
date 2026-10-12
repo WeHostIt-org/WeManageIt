@@ -3937,6 +3937,15 @@ class Operations:
         """
         return self.call("GET", "/api/backup-dashboard", query, None)
 
+    def read_each_policy_s_recovery_points(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read each policy's recovery points.
+
+        Per policy: server, schedule and next run, the last run's status and error, the last restore test, and for each destination repository in order the newest snapshot, the snapshot count, the repository's immutability and its last integrity check. Each copy has its own freshness; integrity checks do not prove an application restores.
+
+        ``GET /api/backup-recovery-points`` · requires administrator.
+        """
+        return self.call("GET", "/api/backup-recovery-points", query, None)
+
     def read_repository_s_keys(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a repository's keys.
 

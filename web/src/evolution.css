@@ -758,3 +758,116 @@ td {
   width: auto;
   flex: 0 1 auto;
 }
+
+/* Sectioned editors: an index beside full-width sections; the action bar
+   stays reachable without covering the focused field. */
+.sectioned {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.section-index {
+  position: sticky;
+  top: 1rem;
+}
+.section-index ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.section-index a {
+  display: block;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  color: var(--secondary);
+  text-decoration: none;
+}
+.section-index a:hover {
+  background: var(--panel-raised);
+  color: var(--foreground);
+}
+.sectioned-form {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+.form-section {
+  scroll-margin-top: 1rem;
+}
+.form-section h3 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1rem;
+}
+.form-section .rpanel-body > h3:first-child {
+  margin-top: 0;
+}
+.sectioned-form :is(input, select, textarea, button, summary) {
+  scroll-margin-bottom: 5.5rem;
+}
+.sticky-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: 0;
+  padding: 0.875rem var(--panel-pad);
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+@media (max-width: 900px) {
+  .sectioned {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .section-index {
+    position: static;
+  }
+  .section-index ol {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
+.copy-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.625rem;
+  min-width: 16rem;
+}
+.copy-list li {
+  display: grid;
+  gap: 0.125rem;
+}
+.copy-list small {
+  color: var(--secondary);
+}
+.trend-succeeded {
+  fill: var(--status-good);
+}
+.trend-partial {
+  fill: var(--status-warn);
+}
+.trend-failed {
+  fill: var(--status-bad);
+}
+.trend-key::before {
+  content: "";
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.375rem;
+  border-radius: 2px;
+  vertical-align: -0.1em;
+}
+.trend-key.succeeded::before {
+  background: var(--status-good);
+}
+.trend-key.partial::before {
+  background: var(--status-warn);
+}
+.trend-key.failed::before {
+  background: var(--status-bad);
+}

@@ -5645,6 +5645,18 @@
     "Status": 200
   },
   {
+    "Name": "readEachPolicySRecoveryPoints",
+    "Method": "GET",
+    "Path": "/api/backup-recovery-points",
+    "Title": "Read each policy's recovery points",
+    "Note": "Per policy: server, schedule and next run, the last run's status and error, the last restore test, and for each destination repository in order the newest snapshot, the snapshot count, the repository's immutability and its last integrity check. Each copy has its own freshness; integrity checks do not prove an application restores.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "BackupRecoveryPoints",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readRepositorySKeys",
     "Method": "GET",
     "Path": "/api/backup-repositories/{id}/keys",
