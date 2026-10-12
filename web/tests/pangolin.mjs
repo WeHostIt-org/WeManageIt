@@ -66,6 +66,14 @@ const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 const checks = [];
+async function request(route, method = "GET", data) {
+  const r = await context.request.fetch(base + "/api" + route, {
+    method,
+    data,
+    headers: { "X-WMI-Request": "1" },
+  });
+  return r.json();
+}
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
@@ -136,6 +144,49 @@ try {
   await page.getByRole("button", { name: "Check capabilities" }).click();
   await expect(caps).toContainText("Read the action audit log");
   checks.push("capabilities and edition");
+
+  // The inventory: sites linked to servers, resources with their access and
+  // each target's workload, settled by hand when it cannot be matched.
+  await request("/environments", "POST", {
+    name: "edge-01",
+    endpoint: "unix:///var/run/docker.sock",
+    tags: [],
+  });
+  await page.reload();
+  const inventory = page.getByRole("region", { name: "Inventory" });
+  await inventory.getByRole("button", { name: "Import now" }).click();
+  const sites = page.getByRole("table", { name: "Pangolin sites" });
+  await expect(sites).toContainText("Home lab");
+  await expect(sites).toContainText("offline");
+  const resources = page.getByRole("table", { name: "Pangolin resources" });
+  await expect(resources.getByRole("row", { name: /Shop/ })).toContainText(
+    "Pangolin sign-in",
+  );
+  await expect(resources.getByRole("row", { name: /Postgres/ })).toContainText(
+    "No Pangolin authentication",
+  );
+  await expect(resources).toContainText("Its site is not linked to a server");
+  await sites.getByLabel("Server for site Home lab").selectOption("edge-01");
+  await expect(resources.getByRole("row", { name: /Shop/ })).toContainText(
+    "Could not read the server's containers",
+  );
+  await resources
+    .getByRole("row", { name: /Shop/ })
+    .getByRole("button", { name: /Link target/ })
+    .click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Kind").selectOption("service");
+  await dialog.getByLabel("Workload").fill("shop/web");
+  await dialog.getByRole("button", { name: "Link", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(resources.getByRole("row", { name: /Shop/ })).toContainText(
+    "edge-01 / shop/web",
+  );
+  await expect(
+    page.getByRole("table", { name: "Pangolin private resources" }),
+  ).toContainText("10.20.0.0/24");
+  await expect(page.getByLabel("Freshness")).toContainText("Imported");
+  checks.push("inventory import, site links, access and target links");
 
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(

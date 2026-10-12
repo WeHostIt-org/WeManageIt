@@ -848,6 +848,46 @@ impl Client {
         self.call("POST", &crate::path("/api/pangolin/operations/{id}/undo", &[("id", id)]), &[], None).await
     }
 
+    /// Import a Pangolin organization's inventory.
+    ///
+    /// Reads sites, public resources with their targets, private resources and domains (every page), keeps them with stable Pangolin IDs, and maps targets to workloads. 502 with why when Pangolin cannot be read; the previous import is kept. Imports also run every 15 minutes.
+    ///
+    /// `POST /api/pangolin/connections/{id}/sync` · requires administrator.
+    pub async fn import_pangolin_organization_s_inventory(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/connections/{id}/sync", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a Pangolin connection's inventory.
+    ///
+    /// The last import. stale is set when it is older than 30 minutes or missing; error is why the last import failed. Each target and private resource has a mapping: linked (an administrator chose the workload), matched (one workload on the linked server fits: a container or Compose service by name, a container address, or a published host port), ambiguous (candidates lists them) or unmapped (reason says why). Nothing maps across servers or without a site link.
+    ///
+    /// `GET /api/pangolin/connections/{id}/inventory` · requires administrator.
+    pub async fn read_pangolin_connection_s_inventory(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pangolin/connections/{id}/inventory", &[("id", id)]), query, None).await
+    }
+
+    /// Link a Pangolin site to a server.
+    ///
+    /// environmentId is the server the site's connector reaches; empty removes the link. Targets through the site are mapped again. 404 for a site not imported; 400 for an unknown server.
+    ///
+    /// `PUT /api/pangolin/connections/{id}/sites/{site}/link` · requires administrator.
+    ///
+    /// Body schema: `PangolinSiteLink` in the OpenAPI contract.
+    pub async fn link_pangolin_site_to_server<B: Serialize + ?Sized>(&self, id: &str, site: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/pangolin/connections/{id}/sites/{site}/link", &[("id", id), ("site", site)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Link a Pangolin target to a workload.
+    ///
+    /// Settles an ambiguous or unmapped target: kind container, service (resource is project/service) or host on environmentId. An empty environmentId removes the link.
+    ///
+    /// `PUT /api/pangolin/connections/{id}/targets/{target}/link` · requires administrator.
+    ///
+    /// Body schema: `PangolinTargetLink` in the OpenAPI contract.
+    pub async fn link_pangolin_target_to_workload<B: Serialize + ?Sized>(&self, id: &str, target: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/pangolin/connections/{id}/targets/{target}/link", &[("id", id), ("target", target)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List Proxmox clusters.
     ///
     /// Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.

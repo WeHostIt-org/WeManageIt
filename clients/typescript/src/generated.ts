@@ -255,8 +255,11 @@ export type OpenFlow = { description: string; schema: Record<string, unknown> | 
 export type PCIDevice = { address: string; class: string; className: string; deviceId: string; deviceName: string; driver: string; vendorId: string; vendorName: string; };
 export type PangolinConnection = { dashboardUrl: string; error: string; id: string; keyKind: string; keySaved: boolean; keyValue: string; name: string; orgId: string; privateCa: boolean; profile: { api: string; at: string; capabilities: ({ detail: string; label: string; name: string; state: string; })[] | null; edition: string; editionBasis: string; routes: string; } | null; serverWide: boolean; test: { at: string; checks: ({ detail: string; name: string; state: string; })[] | null; ok: boolean; org: string; warning: string; } | null; testedAt: string | null; url: string; version: number; };
 export type PangolinConnectionInput = { apiKey?: string; caPem?: string; clearCa?: boolean; dashboardUrl?: string; keyKind?: string; keyValue?: string; name: string; orgId: string; serverWide?: boolean; url: string; version?: number; };
+export type PangolinInventory = { domains: ({ baseDomain: string; domainId: string; type: string; verified: boolean; })[] | null; error: string; private: ({ PrivateResource: { alias: string | null; destination: string; enabled: boolean | null; mode: string; name: string; niceId: string; siteId: number; siteResourceId: number; tcpPortRangeString: string; udpPortRangeString: string; }; mapping: { candidates: ({ kind: string; resource: string; via: string; })[] | null; environmentId: string; environmentName: string; evaluatedAt: string; kind: string; objectId: string; objectKind: string; reason: string; resource: string; siteId: string; state: string; target: { enabled: boolean; hcEnabled: boolean | null; healthStatus: string | null; ip: string; method: string | null; mode: string | null; port: number; resourceId: number; siteId: number; targetId: number; } | null; via: string; }; })[] | null; resources: ({ Resource: { blockAccess: boolean; domainId: string | null; enabled: boolean; fullDomain: string | null; headerAuthId: number | null; health: string | null; http: boolean | null; mode: string; name: string; niceId: string; passwordId: number | null; pincodeId: number | null; protocol: string; proxyPort: number | null; resourceId: number; ssl: boolean; sso: boolean; targets: ({ enabled: boolean; hcEnabled: boolean | null; healthStatus: string | null; ip: string; method: string | null; mode: string | null; port: number; resourceId: number; siteId: number; targetId: number; })[] | null; whitelist: boolean; }; address: string; authentication: string[] | null; mappings: ({ candidates: ({ kind: string; resource: string; via: string; })[] | null; environmentId: string; environmentName: string; evaluatedAt: string; kind: string; objectId: string; objectKind: string; reason: string; resource: string; siteId: string; state: string; target: { enabled: boolean; hcEnabled: boolean | null; healthStatus: string | null; ip: string; method: string | null; mode: string | null; port: number; resourceId: number; siteId: number; targetId: number; } | null; via: string; })[] | null; })[] | null; sites: ({ Site: { address: string; name: string; newtVersion: string; niceId: string; online: boolean; siteId: number; status: string; type: string; }; environmentId: string; environmentName: string; })[] | null; stale: boolean; summary: Record<string, number> | null; syncedAt: string | null; };
 export type PangolinOperation = { actor: string; connectionId: string; error: string; finishedAt: string | null; id: string; kind: string; startedAt: string; state: string; steps: ({ action: string; at: string; id: string; object: string; undo: string; undone: boolean; })[] | null; subject: string; };
 export type PangolinProfile = { api: string; at: string; capabilities: ({ detail: string; label: string; name: string; state: string; })[] | null; edition: string; editionBasis: string; routes: string; };
+export type PangolinSiteLink = { environmentId?: string; };
+export type PangolinTargetLink = { environmentId?: string; kind?: string; resource?: string; };
 export type PangolinTest = { at: string; checks: ({ detail: string; name: string; state: string; })[] | null; ok: boolean; org: string; warning: string; };
 export type PasskeyFinish = { clientExtensionResults?: Record<string, unknown>; id: string; rawId: string; response: Record<string, unknown>; type: "public-key"; };
 export type PasskeyOptions = { challenge: string; options: Record<string, unknown>; };
@@ -903,6 +906,30 @@ export interface Operations {
    * `POST /api/pangolin/operations/{id}/undo` · requires administrator.
    */
   undoPangolinOperation(id: string): Promise<PangolinOperation>;
+  /**
+   * Import a Pangolin organization's inventory.
+   * Reads sites, public resources with their targets, private resources and domains (every page), keeps them with stable Pangolin IDs, and maps targets to workloads. 502 with why when Pangolin cannot be read; the previous import is kept. Imports also run every 15 minutes.
+   * `POST /api/pangolin/connections/{id}/sync` · requires administrator.
+   */
+  importPangolinOrganizationSInventory(id: string): Promise<PangolinInventory>;
+  /**
+   * Read a Pangolin connection's inventory.
+   * The last import. stale is set when it is older than 30 minutes or missing; error is why the last import failed. Each target and private resource has a mapping: linked (an administrator chose the workload), matched (one workload on the linked server fits: a container or Compose service by name, a container address, or a published host port), ambiguous (candidates lists them) or unmapped (reason says why). Nothing maps across servers or without a site link.
+   * `GET /api/pangolin/connections/{id}/inventory` · requires administrator.
+   */
+  readPangolinConnectionSInventory(id: string, query?: Query): Promise<PangolinInventory>;
+  /**
+   * Link a Pangolin site to a server.
+   * environmentId is the server the site's connector reaches; empty removes the link. Targets through the site are mapped again. 404 for a site not imported; 400 for an unknown server.
+   * `PUT /api/pangolin/connections/{id}/sites/{site}/link` · requires administrator.
+   */
+  linkPangolinSiteToServer(id: string, site: string, body: PangolinSiteLink): Promise<PangolinInventory>;
+  /**
+   * Link a Pangolin target to a workload.
+   * Settles an ambiguous or unmapped target: kind container, service (resource is project/service) or host on environmentId. An empty environmentId removes the link.
+   * `PUT /api/pangolin/connections/{id}/targets/{target}/link` · requires administrator.
+   */
+  linkPangolinTargetToWorkload(id: string, target: string, body: PangolinTargetLink): Promise<PangolinInventory>;
   /**
    * List Proxmox clusters.
    * Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.
@@ -3331,6 +3358,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   getBackupRepositoryQueueSettings: ["GET","/api/backup-repositories/settings",[],false],
   importDefinitionsIntoWorkspace: ["POST","/api/workspaces/{id}/definitions",["id"],true],
   importKubeconfigContext: ["POST","/api/kubeconfig/import",[],true],
+  importPangolinOrganizationSInventory: ["POST","/api/pangolin/connections/{id}/sync",["id"],false],
   importRepositorySSnapshots: ["POST","/api/backup-repositories/{id}/import",["id"],true],
   importSBOM: ["POST","/api/vulnerabilities/sboms",[],true],
   inspectContainer: ["GET","/api/environments/{id}/containers/{container}/inspect",["id","container"],false],
@@ -3340,6 +3368,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   inviteAccountToWorkspace: ["POST","/api/workspaces/{id}/invitations",["id"],true],
   issueBackupDownloadTicket: ["POST","/api/backup-snapshots/{id}/download",["id"],true],
   issueWorkerGroupToken: ["POST","/api/worker-groups/{name}/token",["name"],false],
+  linkPangolinSiteToServer: ["PUT","/api/pangolin/connections/{id}/sites/{site}/link",["id","site"],true],
+  linkPangolinTargetToWorkload: ["PUT","/api/pangolin/connections/{id}/targets/{target}/link",["id","target"],true],
   listAIDrafts: ["GET","/api/vulnerabilities/drafts",[],false],
   listActionRuns: ["GET","/api/actions/{id}/runs",["id"],false],
   listActions: ["GET","/api/actions",[],false],
@@ -3507,6 +3537,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
   readOpenFlowDocument: ["POST","/api/flows/openflow",[],true],
   readPackageUpdateSettings: ["GET","/api/host-updates/settings",[],false],
+  readPangolinConnectionSInventory: ["GET","/api/pangolin/connections/{id}/inventory",["id"],false],
   readProcedureChildExecutions: ["GET","/api/procedures/runs/{id}/children",["id"],false],
   readPromotion: ["GET","/api/promotions/{id}",["id"],false],
   readProxmoxClusterSInventory: ["GET","/api/proxmox/{id}/inventory",["id"],false],

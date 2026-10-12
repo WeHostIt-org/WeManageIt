@@ -37,6 +37,23 @@ The **edition** is inferred from what the server serves, never assumed: Pangolin
 
 **Retries**: reads (and deletions) that cannot connect or get 429, 502, 503 or 504 are tried up to three times with doubling waits. Creating or changing objects is never retried blindly. Instead, changes of several steps are recorded as **operations**: each created object is recorded as soon as it exists. A failed operation, or one interrupted by a Core restart, can be **undone**, which removes what it created, newest first. Objects already gone count as removed. Operations are listed under the connection with their steps.
 
+## Inventory
+
+**Import** reads every page of the organization's sites, public resources and their targets, private resources and domains. WeManageIt keeps them under Pangolin's stable IDs. Imports also run every 15 minutes. An import older than 30 minutes is shown as **stale**. A failed import keeps the previous one and shows why.
+
+Mapping never guesses ownership. A site is **linked** by an administrator to the server its connector reaches. Each target through a linked site is then matched against that server's containers only:
+
+| Target | Matches |
+| --- | --- |
+| A container's name | That container |
+| A Compose service's name | The service (project/service), covering its replicas |
+| A container's address on a Docker network | That container |
+| `localhost`, `127.0.0.1`, `host.docker.internal` or the Docker bridge gateway, and a port | The container publishing that host port |
+
+Stopped containers never match. When one workload fits, the target is **matched**. When several fit, it is **ambiguous**, with the candidates listed. When none fits, or the site is not linked, it is **unmapped**, with the reason. An administrator can settle any target by **linking** it to a container, a Compose service or the host. Private resources map the same way. Network (CIDR) resources map to the network they reach through the site, and host addresses to the server itself.
+
+Each public resource shows its address (domain, or raw TCP/UDP proxy port) and what Pangolin asks of visitors: Pangolin sign-in, password, PIN code, email allow list or header authentication. Raw TCP and UDP resources have no Pangolin authentication.
+
 ## Verification
 
-`internal/server` `TestPangolinConnections` and `TestPangolinAdapter` run against `internal/modules/pangolin/pangolintest`, a stand-in for the Integration API built from Pangolin 1.24.0's published OpenAPI document and route handlers. It serves the same paths and `{data, success, error, message, status}` answers, organization and root keys, and per-key permissions. The browser suite `web/tests/pangolin.mjs` drives the page against the stand-in (`go build ./internal/modules/pangolin/pangolintest/standin`, named by `WMI_PANGOLIN_STANDIN`). Real Pangolin installations are covered by PANGOLIN-LIVE.
+`internal/server` `TestPangolinConnections`, `TestPangolinAdapter` and `TestPangolinInventory` (containers listed through a real enrolled agent) run against `internal/modules/pangolin/pangolintest`, a stand-in for the Integration API built from Pangolin 1.24.0's published OpenAPI document and route handlers. It serves the same paths and `{data, success, error, message, status}` answers, organization and root keys, and per-key permissions. The browser suite `web/tests/pangolin.mjs` drives the page against the stand-in (`go build ./internal/modules/pangolin/pangolintest/standin`, named by `WMI_PANGOLIN_STANDIN`). Real Pangolin installations are covered by PANGOLIN-LIVE.

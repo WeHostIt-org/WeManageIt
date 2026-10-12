@@ -16,6 +16,7 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import { PangolinInventory } from "./Inventory";
 
 export type Check = { name: string; state: string; detail: string };
 export type TestResult = {
@@ -271,6 +272,7 @@ export default function Pangolin() {
           )}
         </section>
       )}
+      {current && <PangolinInventory connectionId={current.id} />}
       {current && <Operations connectionId={current.id} />}
       {editing !== undefined && (
         <Editor

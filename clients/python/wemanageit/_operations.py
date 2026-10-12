@@ -809,6 +809,44 @@ class Operations:
         """
         return self.call("POST", self._path("/api/pangolin/operations/{id}/undo", {"id": id}), None, None)
 
+    def import_pangolin_organization_s_inventory(self, id: str) -> Any:
+        """Import a Pangolin organization's inventory.
+
+        Reads sites, public resources with their targets, private resources and domains (every page), keeps them with stable Pangolin IDs, and maps targets to workloads. 502 with why when Pangolin cannot be read; the previous import is kept. Imports also run every 15 minutes.
+
+        ``POST /api/pangolin/connections/{id}/sync`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/pangolin/connections/{id}/sync", {"id": id}), None, None)
+
+    def read_pangolin_connection_s_inventory(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Pangolin connection's inventory.
+
+        The last import. stale is set when it is older than 30 minutes or missing; error is why the last import failed. Each target and private resource has a mapping: linked (an administrator chose the workload), matched (one workload on the linked server fits: a container or Compose service by name, a container address, or a published host port), ambiguous (candidates lists them) or unmapped (reason says why). Nothing maps across servers or without a site link.
+
+        ``GET /api/pangolin/connections/{id}/inventory`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/pangolin/connections/{id}/inventory", {"id": id}), query, None)
+
+    def link_pangolin_site_to_server(self, id: str, site: str, body: Any) -> Any:
+        """Link a Pangolin site to a server.
+
+        environmentId is the server the site's connector reaches; empty removes the link. Targets through the site are mapped again. 404 for a site not imported; 400 for an unknown server.
+
+        ``PUT /api/pangolin/connections/{id}/sites/{site}/link`` · requires administrator.
+        Body schema: ``PangolinSiteLink`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/pangolin/connections/{id}/sites/{site}/link", {"id": id, "site": site}), None, body)
+
+    def link_pangolin_target_to_workload(self, id: str, target: str, body: Any) -> Any:
+        """Link a Pangolin target to a workload.
+
+        Settles an ambiguous or unmapped target: kind container, service (resource is project/service) or host on environmentId. An empty environmentId removes the link.
+
+        ``PUT /api/pangolin/connections/{id}/targets/{target}/link`` · requires administrator.
+        Body schema: ``PangolinTargetLink`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/pangolin/connections/{id}/targets/{target}/link", {"id": id, "target": target}), None, body)
+
     def list_proxmox_clusters(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox clusters.
 
