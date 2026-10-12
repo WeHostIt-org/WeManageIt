@@ -363,6 +363,15 @@ impl Client {
         self.call("GET", &crate::path("/api/environments/{id}/containers/{container}/inspect", &[("id", id), ("container", container)]), query, None).await
     }
 
+    /// Read a container's runtime identity.
+    ///
+    /// Image and image ID, state, health, start and exit, restart count and policy, CPU and memory limits, Compose project and service, ports, networks and mounts, with a CPU and memory sample when running (usage is absent when the engine gives none). No environment values, command line or other labels. Bind-mount host paths are for administrators.
+    ///
+    /// `GET /api/environments/{id}/containers/{container}/summary` · requires any role.
+    pub async fn read_container_s_runtime_identity(&self, id: &str, container: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/containers/{container}/summary", &[("id", id), ("container", container)]), query, None).await
+    }
+
     /// Run a command in a container.
     ///
     /// Runs once without a terminal, like docker exec, as a container.exec execution with streamed output. shell=true runs command with /bin/sh -c; otherwise args, or command split on spaces, run directly. A non-zero exit status fails the execution; cancelling stops following but may leave the command running. 403 when container terminals are disabled; 409 when the container is not running.
@@ -1459,7 +1468,7 @@ impl Client {
 
     /// Read historical server metrics.
     ///
-    /// Query range: 1h, 6h, 24h (default), 7d or 30d. Percentages are averaged per bucket of about 300 per range.
+    /// Query range: 1h, 6h, 24h (default), 7d or 30d; environment limits it to one server. Percentages are averaged per bucket of about 300 per range.
     ///
     /// `GET /api/monitoring/history` · requires any role.
     pub async fn read_historical_server_metrics(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -1626,6 +1635,15 @@ impl Client {
     /// `GET /api/stacks/{id}/services` · requires administrator.
     pub async fn read_stack_services_and_health(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/stacks/{id}/services", &[("id", id)]), query, None).await
+    }
+
+    /// Read where a stack's definition comes from.
+    ///
+    /// mode is editor (edited in WeManageIt) or host (files on the server). owner names the Resource Sync or Git repository deployment that manages the Compose project, with its repository, branch and path, whether a Git-only automation locks manual saves, and for syncs the last applied commit and whether the saved definition has drifted from what the sync applied.
+    ///
+    /// `GET /api/stacks/{id}/source` · requires administrator.
+    pub async fn read_where_stack_s_definition_comes_from(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/stacks/{id}/source", &[("id", id)]), query, None).await
     }
 
     /// Read Compose service logs.

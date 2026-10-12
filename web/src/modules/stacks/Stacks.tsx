@@ -56,13 +56,20 @@ type Project = { name: string; services: number; containers: number };
 export default function Stacks({
   environments,
   onTerminal,
-  focus,
+  focus: requested,
+  only,
+  onOpen,
 }: {
   environments: Environment[];
   onTerminal: (request: TerminalRequest) => void;
   // focus opens a stack (from search), optionally filtering to a service.
   focus?: { stack: string; service?: string };
+  // only edits one stack, on its own page: no list or page title.
+  only?: string;
+  // onOpen opens a saved stack's own page.
+  onOpen?: (id: string) => void;
 }) {
+  const focus = only ? { stack: only } : requested;
   const [stacks, setStacks] = useState<Stack[]>([]),
     [query, setQuery] = useState(focus?.service ?? ""),
     [describing, setDescribing] = useState<Resource | null>(null),
@@ -317,87 +324,100 @@ export default function Stacks({
           onSaved={() => void reload()}
         />
       )}
-      <SectionTitle
-        eyebrow="APPLICATIONS"
-        title="Compose stacks"
-        description="A definition, a few services, and a home on your infrastructure."
-        action={
-          <div className="stack-top-actions">
-            <button onClick={() => setShared(true)}>Shared values</button>
-            <button
-              disabled={dirty || busy || !env}
-              onClick={() => void discover()}
-            >
-              Import project
-            </button>
-            <button
-              className="primary"
-              disabled={dirty || busy}
-              onClick={() => choose()}
-            >
-              <Plus size={18} />
-              New stack
-            </button>
-          </div>
-        }
-      />
+      {!only && (
+        <SectionTitle
+          eyebrow="APPLICATIONS"
+          title="Compose stacks"
+          description="A definition, a few services, and a home on your infrastructure."
+          action={
+            <div className="stack-top-actions">
+              <button onClick={() => setShared(true)}>Shared values</button>
+              <button
+                disabled={dirty || busy || !env}
+                onClick={() => void discover()}
+              >
+                Import project
+              </button>
+              <button
+                className="primary"
+                disabled={dirty || busy}
+                onClick={() => choose()}
+              >
+                <Plus size={18} />
+                New stack
+              </button>
+            </div>
+          }
+        />
+      )}
       {environments.length === 0 ? (
         <Empty title="An environment comes first">
           Connect a Docker engine before creating a stack.
         </Empty>
       ) : (
-        <div className="stack-layout">
-          <aside className="stack-list">
-            <div className="eyebrow">
-              SAVED STACKS <span>{stacks.length}</span>
-            </div>
-            <div className="search">
-              <Search size={16} />
-              <input
-                aria-label="Search stacks and services"
-                placeholder="Stack, service or image…"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </div>
-            {listed.map(({ stack: s, services: found }) => (
-              <button
-                disabled={dirty || busy}
-                className={
-                  selected === s.id ? "stack-item active" : "stack-item"
-                }
-                key={s.id}
-                onClick={() => choose(s)}
-              >
-                <Layers3 size={19} />
-                <span>
-                  <strong>{s.name}</strong>
-                  <small>
-                    {environments.find((e) => e.id === s.environmentId)?.name ||
-                      "Unknown environment"}
-                  </small>
-                  {found.map((v) => (
-                    <small className="service-match" key={v.name}>
-                      {v.name} · {v.image || (v.build ? "built" : "no image")}
+        <div className={only ? "stack-layout single" : "stack-layout"}>
+          {!only && (
+            <aside className="stack-list">
+              <div className="eyebrow">
+                SAVED STACKS <span>{stacks.length}</span>
+              </div>
+              <div className="search">
+                <Search size={16} />
+                <input
+                  aria-label="Search stacks and services"
+                  placeholder="Stack, service or image…"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </div>
+              {listed.map(({ stack: s, services: found }) => (
+                <button
+                  disabled={dirty || busy}
+                  className={
+                    selected === s.id ? "stack-item active" : "stack-item"
+                  }
+                  key={s.id}
+                  onClick={() => choose(s)}
+                >
+                  <Layers3 size={19} />
+                  <span>
+                    <strong>{s.name}</strong>
+                    <small>
+                      {environments.find((e) => e.id === s.environmentId)
+                        ?.name || "Unknown environment"}
                     </small>
-                  ))}
-                </span>
-              </button>
-            ))}
-            {stacks.length === 0 && (
-              <p className="muted">Saved definitions will appear here.</p>
-            )}
-            {stacks.length > 0 && listed.length === 0 && (
-              <p className="muted">No stack or service matches.</p>
-            )}
-            {dirty && (
-              <p className="notice">
-                Save your changes before switching stacks.
-              </p>
-            )}
-          </aside>
+                    {found.map((v) => (
+                      <small className="service-match" key={v.name}>
+                        {v.name} · {v.image || (v.build ? "built" : "no image")}
+                      </small>
+                    ))}
+                  </span>
+                </button>
+              ))}
+              {stacks.length === 0 && (
+                <p className="muted">Saved definitions will appear here.</p>
+              )}
+              {stacks.length > 0 && listed.length === 0 && (
+                <p className="muted">No stack or service matches.</p>
+              )}
+              {dirty && (
+                <p className="notice">
+                  Save your changes before switching stacks.
+                </p>
+              )}
+            </aside>
+          )}
           <section className="editor-panel">
             <ErrorBox error={error} />
+            {selected && onOpen && !only && (
+              <button
+                type="button"
+                className="text-button open-stack"
+                onClick={() => onOpen(selected)}
+              >
+                Open {name}'s page
+              </button>
+            )}
             {selected && (
               <Details
                 resource={details[selected]}

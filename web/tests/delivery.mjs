@@ -86,7 +86,9 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-delivery-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "Operations overview", exact: true })
+    .waitFor();
   const prod = await call("POST", "/api/workspaces", { name: "Production" });
   const dev = "00000000-0000-4000-8000-000000000001";
   const greet = await call("POST", "/api/actions", {

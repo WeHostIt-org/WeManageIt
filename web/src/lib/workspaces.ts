@@ -75,3 +75,43 @@ export function pageFromLocation(): Page {
   }
   return "Overview";
 }
+
+// Resource pages have their own links: #server/<environment>/<tab>,
+// #stack/<stack>/<tab> and #container/<environment>/<name>/<tab>. Their list
+// page stays open underneath, so Back returns to it as it was.
+export type Detail =
+  | { kind: "server"; environment: string; tab: string }
+  | { kind: "stack"; stack: string; tab: string }
+  | { kind: "container"; environment: string; container: string; tab: string };
+
+export const detailParents: Record<Detail["kind"], Page> = {
+  server: "Environments",
+  stack: "Compose stacks",
+  container: "Containers",
+};
+
+export function detailFromLocation(): Detail | null {
+  let parts: string[];
+  try {
+    parts = location.hash.slice(1).split("/").map(decodeURIComponent);
+  } catch {
+    return null;
+  }
+  const [kind, a, b, c] = parts;
+  if (kind === "server" && a)
+    return { kind, environment: a, tab: b || "overview" };
+  if (kind === "stack" && a) return { kind, stack: a, tab: b || "overview" };
+  if (kind === "container" && a && b)
+    return { kind, environment: a, container: b, tab: c || "overview" };
+  return null;
+}
+
+export function detailHash(d: Detail) {
+  const parts =
+    d.kind === "server"
+      ? [d.kind, d.environment, d.tab]
+      : d.kind === "stack"
+        ? [d.kind, d.stack, d.tab]
+        : [d.kind, d.environment, d.container, d.tab];
+  return "#" + parts.map(encodeURIComponent).join("/");
+}

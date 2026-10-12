@@ -29,9 +29,7 @@ try {
   await page.getByLabel("Username", { exact: true }).fill("browser-admin");
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page
-    .getByRole("heading", { name: "Operations overview" })
-    .waitFor();
+  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   assert.equal(await page.getByText("Every fleet starts with one").count(), 1);
   if (process.env.WMI_SCREENSHOT_DIR)
     await page.screenshot({
@@ -197,9 +195,7 @@ try {
   await signup.getByLabel("Username", { exact: true }).fill("pending-member");
   await signup.getByLabel("Password", { exact: true }).fill(password);
   await signup.getByRole("button", { name: "Sign in", exact: true }).click();
-  await signup
-    .getByRole("heading", { name: "Operations overview" })
-    .waitFor();
+  await signup.getByRole("heading", { name: "Operations overview" }).waitFor();
   await member
     .getByRole("button", { name: "Disable account", exact: true })
     .click();
@@ -242,9 +238,7 @@ try {
     .getByRole("heading", { name: "Verify your sign-in", exact: true })
     .waitFor();
   await page.getByRole("button", { name: "Use passkey", exact: true }).click();
-  await page
-    .getByRole("heading", { name: "Operations overview" })
-    .waitFor();
+  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await page.getByLabel("Username", { exact: true }).fill("browser-admin");
   await page.getByLabel("Password", { exact: true }).fill(password);
@@ -253,9 +247,7 @@ try {
     .getByLabel("Authenticator or recovery code", { exact: true })
     .fill(recovery[0]);
   await page.getByRole("button", { name: "Verify code", exact: true }).click();
-  await page
-    .getByRole("heading", { name: "Operations overview" })
-    .waitFor();
+  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   await security();
   await page
     .getByRole("button", { name: "Remove authenticator", exact: true })
@@ -412,9 +404,7 @@ try {
     assert.equal(removed.status(), 200);
   }
   await page.reload();
-  await page
-    .getByRole("heading", { name: "Operations overview" })
-    .waitFor();
+  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
 
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
@@ -681,6 +671,10 @@ try {
     .getByRole("button", { name: "Refresh containers", exact: true })
     .click();
   await page
+    .getByRole("button", { name: /^More actions for / })
+    .first()
+    .click();
+  await page
     .getByRole("button", { name: "Edit / redeploy", exact: true })
     .click();
   assert.equal(
@@ -847,9 +841,7 @@ try {
   await page.getByLabel("Username", { exact: true }).fill("browser-viewer");
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page
-    .getByRole("heading", { name: "Operations overview" })
-    .waitFor();
+  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   await page.setViewportSize({ width: 1440, height: 1000 });
   assert.equal(
     await page

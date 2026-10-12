@@ -75,7 +75,9 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-vuln-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "Operations overview", exact: true })
+    .waitFor();
 
   // Without Trivy, the page says so instead of showing zero findings.
   await openVulnerabilities();

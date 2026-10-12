@@ -208,6 +208,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	automationModule.Register(private)
 	stackModule.Guard = automationModule.Locked
+	stackModule.Owner = automationModule.StackOwner
 	containerModule.Guard = automationModule.Locked
 	gitModule.Guard = automationModule.Locked
 	updateModule, err := updates.New(migrationCtx, db, vault, queue)

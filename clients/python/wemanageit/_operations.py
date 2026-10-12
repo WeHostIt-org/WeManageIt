@@ -347,6 +347,15 @@ class Operations:
         """
         return self.call("GET", self._path("/api/environments/{id}/containers/{container}/inspect", {"id": id, "container": container}), query, None)
 
+    def read_container_s_runtime_identity(self, id: str, container: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a container's runtime identity.
+
+        Image and image ID, state, health, start and exit, restart count and policy, CPU and memory limits, Compose project and service, ports, networks and mounts, with a CPU and memory sample when running (usage is absent when the engine gives none). No environment values, command line or other labels. Bind-mount host paths are for administrators.
+
+        ``GET /api/environments/{id}/containers/{container}/summary`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/containers/{container}/summary", {"id": id, "container": container}), query, None)
+
     def run_command_in_container(self, id: str, container: str, body: Any) -> Any:
         """Run a command in a container.
 
@@ -1392,7 +1401,7 @@ class Operations:
     def read_historical_server_metrics(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read historical server metrics.
 
-        Query range: 1h, 6h, 24h (default), 7d or 30d. Percentages are averaged per bucket of about 300 per range.
+        Query range: 1h, 6h, 24h (default), 7d or 30d; environment limits it to one server. Percentages are averaged per bucket of about 300 per range.
 
         ``GET /api/monitoring/history`` · requires any role.
         """
@@ -1552,6 +1561,15 @@ class Operations:
         ``GET /api/stacks/{id}/services`` · requires administrator.
         """
         return self.call("GET", self._path("/api/stacks/{id}/services", {"id": id}), query, None)
+
+    def read_where_stack_s_definition_comes_from(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read where a stack's definition comes from.
+
+        mode is editor (edited in WeManageIt) or host (files on the server). owner names the Resource Sync or Git repository deployment that manages the Compose project, with its repository, branch and path, whether a Git-only automation locks manual saves, and for syncs the last applied commit and whether the saved definition has drifted from what the sync applied.
+
+        ``GET /api/stacks/{id}/source`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/stacks/{id}/source", {"id": id}), query, None)
 
     def read_compose_service_logs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Compose service logs.

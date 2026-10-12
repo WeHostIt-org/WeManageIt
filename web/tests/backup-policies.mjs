@@ -76,7 +76,9 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-backup-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "Operations overview", exact: true })
+    .waitFor();
   // An agent-managed server in the environment list.
   const storage = {
     id: "22222222-3333-4444-8555-666666666666",

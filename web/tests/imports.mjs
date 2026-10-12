@@ -119,7 +119,9 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-import-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "Operations overview", exact: true })
+    .waitFor();
   const env = await request("/environments", "POST", {
     name: "edge-01",
     endpoint: "unix:///var/run/docker.sock",

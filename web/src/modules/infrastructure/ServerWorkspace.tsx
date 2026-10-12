@@ -1,0 +1,562 @@
+import { useEffect, useMemo, useState } from "react";
+import { RefreshCw, SquareTerminal } from "lucide-react";
+import {
+  api,
+  message,
+  type Container,
+  type Environment,
+  type Health,
+  type HostDetails,
+  type MetricHistory,
+  type MonitoredServer,
+  type Settings,
+  type Stack,
+  type TerminalRequest,
+  type User,
+} from "../../lib/api";
+import type { Detail } from "../../lib/workspaces";
+import {
+  Ago,
+  Facts,
+  MetricStrip,
+  Panel,
+  ResourceHeader,
+  Status,
+  Tabs,
+  bytes,
+  type Crumb,
+} from "../../components/workspace";
+import LineChart from "../../components/LineChart";
+import Containers from "../containers/Containers";
+import Networks from "../containers/Networks";
+import Volumes from "../containers/Volumes";
+import Images from "../containers/Images";
+import Hosts from "../hosts/Hosts";
+
+// Workload groups a server's containers by Compose project; a container
+// outside any project is its own workload.
+type Workload = {
+  name: string;
+  project?: string;
+  stack?: Stack;
+  containers: Container[];
+};
+
+const nameOf = (c: Container) =>
+  c.Names[0]?.replace(/^\//, "") || c.Id.slice(0, 12);
+
+export function workloads(
+  containers: Container[],
+  stacks: Stack[],
+  environment: string,
+) {
+  const out = new Map<string, Workload>();
+  for (const c of containers) {
+    const project = c.Labels?.["com.docker.compose.project"];
+    const key = project ? "p:" + project : "c:" + nameOf(c);
+    const w = out.get(key) ?? {
+      name: project || nameOf(c),
+      project,
+      stack: project
+        ? stacks.find(
+            (s) => s.environmentId === environment && s.name === project,
+          )
+        : undefined,
+      containers: [],
+    };
+    w.containers.push(c);
+    out.set(key, w);
+  }
+  // Saved stacks with nothing running still belong to the server.
+  for (const s of stacks.filter((s) => s.environmentId === environment))
+    if (!out.has("p:" + s.name))
+      out.set("p:" + s.name, {
+        name: s.name,
+        project: s.name,
+        stack: s,
+        containers: [],
+      });
+  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export default function ServerWorkspace({
+  environment,
+  health,
+  failure,
+  checkedAt,
+  tab,
+  user,
+  settings,
+  environments,
+  refreshSeconds,
+  crumbs,
+  onTab,
+  onOpen,
+  onTerminal,
+  onRefresh,
+}: {
+  environment: Environment;
+  health?: Health;
+  failure?: string;
+  checkedAt?: number;
+  tab: string;
+  user: User;
+  settings: Settings;
+  environments: Environment[];
+  refreshSeconds: number;
+  crumbs: Crumb[];
+  onTab: (tab: string) => void;
+  onOpen: (detail: Detail) => void;
+  onTerminal: (request: TerminalRequest) => void;
+  onRefresh: () => void;
+}) {
+  const id = environment.id,
+    admin = user.role === "admin",
+    agent = environment.endpoint.startsWith("agent://");
+  const [containers, setContainers] = useState<Container[] | null>(null),
+    [containerError, setContainerError] = useState(""),
+    [stacks, setStacks] = useState<Stack[]>([]),
+    [monitored, setMonitored] = useState<MonitoredServer | null>(null),
+    [history, setHistory] = useState<MetricHistory | null>(null),
+    [host, setHost] = useState<HostDetails | null>(null),
+    [selected, setSelected] = useState(id),
+    [search, setSearch] = useState("");
+  useEffect(() => {
+    let live = true;
+    const load = () => {
+      api<Container[]>(`/environments/${id}/containers`)
+        .then((c) => live && (setContainers(c), setContainerError("")))
+        .catch(
+          (e) => live && (setContainers(null), setContainerError(message(e))),
+        );
+      if (admin)
+        api<Stack[]>("/stacks")
+          .then((s) => live && setStacks(s))
+          .catch(() => {});
+      api<MonitoredServer[]>("/monitoring")
+        .then(
+          (list) =>
+            live &&
+            setMonitored(list.find((m) => m.environmentId === id) ?? null),
+        )
+        .catch(() => {});
+      api<MetricHistory>(
+        `/monitoring/history?range=1h&environment=${encodeURIComponent(id)}`,
+      )
+        .then((h) => live && setHistory(h))
+        .catch(() => {});
+    };
+    load();
+    api<HostDetails>(`/environments/${id}/host`)
+      .then((h) => live && setHost(h))
+      .catch(() => {});
+    const timer = setInterval(load, refreshSeconds * 1000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [id, refreshSeconds, admin]);
+
+  const groups = useMemo(
+    () => workloads(containers ?? [], stacks, id),
+    [containers, stacks, id],
+  );
+  const latest = monitored?.supported ? monitored.latest : null;
+  const series = history?.series.find((s) => s.environmentId === id);
+  const running = containers?.filter((c) => c.State === "running").length ?? 0;
+  const connection = failure
+    ? "unreachable"
+    : health
+      ? "connected"
+      : "checking";
+  const kind = agent ? "Agent · Docker" : "Docker";
+  const metrics = [
+    {
+      label: "CPU",
+      value: latest ? `${latest.cpu.toFixed(0)}%` : "Unknown",
+      detail: health
+        ? `${health.cpus} logical cores`
+        : agent
+          ? "Waiting for the agent"
+          : "Engine not reporting",
+    },
+    {
+      label: "Memory",
+      value: latest
+        ? `${bytes(latest.memoryUsed)} / ${bytes(latest.memoryTotal)}`
+        : health
+          ? `${bytes(health.memory)} total`
+          : "Unknown",
+      detail: latest
+        ? `${Math.round((latest.memoryUsed / latest.memoryTotal) * 100)}% used`
+        : "Usage needs an agent-managed server",
+    },
+    {
+      label: "Storage",
+      value: latest
+        ? `${bytes(latest.diskUsed)} / ${bytes(latest.diskTotal)}`
+        : "Unknown",
+      detail: latest
+        ? `${Math.round((latest.diskUsed / latest.diskTotal) * 100)}% used`
+        : "Usage needs an agent-managed server",
+    },
+    {
+      label: "Workloads",
+      value: containers ? `${containers.length} containers` : "Unknown",
+      detail: containers
+        ? `${groups.filter((g) => g.project).length} Compose projects · ${running} running`
+        : failure
+          ? "Engine unreachable"
+          : "Loading",
+    },
+  ];
+  const tabs = [
+    { id: "overview", label: "Overview" },
+    { id: "containers", label: "Containers", badge: containers?.length },
+    { id: "networks", label: "Networking" },
+    { id: "volumes", label: "Storage" },
+    { id: "images", label: "Images" },
+    { id: "host", label: "Host" },
+  ];
+  return (
+    <div className="workspace-page">
+      <ResourceHeader
+        crumbs={crumbs}
+        title={environment.name}
+        kind={kind}
+        meta={
+          <>
+            {environment.tags.length
+              ? environment.tags.join(" · ") + " · "
+              : ""}
+            <Status
+              tone={
+                connection === "connected"
+                  ? "good"
+                  : connection === "unreachable"
+                    ? "bad"
+                    : "unknown"
+              }
+            >
+              {connection === "connected"
+                ? agent
+                  ? "Agent connected"
+                  : "Engine connected"
+                : connection === "unreachable"
+                  ? "Unreachable"
+                  : "Checking"}
+            </Status>
+            {checkedAt && (
+              <>
+                {" · "}
+                <Ago at={checkedAt} prefix="checked " />
+              </>
+            )}
+            {latest && (
+              <>
+                {" · telemetry "}
+                <Ago at={latest.at} />
+              </>
+            )}
+          </>
+        }
+        actions={
+          <>
+            {admin && agent && (
+              <button
+                type="button"
+                onClick={() =>
+                  onTerminal({
+                    environmentId: id,
+                    target: "server",
+                    name: environment.name,
+                  })
+                }
+              >
+                <SquareTerminal size={17} aria-hidden="true" />
+                Open host terminal
+              </button>
+            )}
+            <button type="button" onClick={onRefresh}>
+              <RefreshCw size={17} aria-hidden="true" />
+              Refresh
+            </button>
+          </>
+        }
+      />
+      {failure && (
+        <p className="inline-error" role="alert">
+          The engine could not be reached: {failure}. Containers may still be
+          running; the last known state is not shown as stopped.
+        </p>
+      )}
+      <MetricStrip label={`${environment.name} summary`} items={metrics} />
+      <Tabs
+        label={`${environment.name} sections`}
+        tabs={tabs}
+        active={tab}
+        onChange={onTab}
+      >
+        {tab === "overview" && (
+          <>
+            <div className="workspace-columns">
+              <Panel
+                title="Resource use"
+                meta={
+                  series
+                    ? `Last hour · ${Math.round((history?.bucketSeconds ?? 60) / 60)}-minute averages`
+                    : undefined
+                }
+              >
+                {monitored?.supported && series ? (
+                  <LineChart
+                    label={`${environment.name} CPU and memory, last hour`}
+                    series={[
+                      {
+                        label: "CPU",
+                        points: series.points.map((p) => ({
+                          at: p.at,
+                          value: p.cpu,
+                        })),
+                      },
+                      {
+                        label: "Memory",
+                        points: series.points.map((p) => ({
+                          at: p.at,
+                          value: p.memory,
+                        })),
+                      },
+                    ]}
+                  />
+                ) : (
+                  <p className="panel-text">
+                    {agent
+                      ? monitored?.lastError
+                        ? `Metrics could not be collected: ${monitored.lastError}`
+                        : "No samples in the last hour yet. The agent reports on the monitoring interval."
+                      : "CPU, memory and disk history come from agent-managed servers. This engine is connected directly, so only its capacity is known."}
+                  </p>
+                )}
+              </Panel>
+              <Panel title="Server facts">
+                <Facts
+                  items={[
+                    ["Address", <code key="a">{environment.endpoint}</code>],
+                    [
+                      "Runtime",
+                      health ? `Docker ${health.version}` : "Unknown",
+                    ],
+                    [
+                      "Operating system",
+                      host?.operatingSystem || health?.os || "Unknown",
+                    ],
+                    [
+                      "Capacity",
+                      health
+                        ? `${health.cpus} cores · ${bytes(health.memory)}`
+                        : "Unknown",
+                    ],
+                    [
+                      "Connection",
+                      agent
+                        ? environment.connection?.mode === "async"
+                          ? `Agent, checks in every ${environment.connection.checkinSeconds}s`
+                          : "Agent, live"
+                        : environment.hasTLS
+                          ? "Mutual TLS"
+                          : "Local socket",
+                    ],
+                    [
+                      "Uptime",
+                      host?.status
+                        ? `${Math.round(host.status.uptimeSeconds / 86400)} days`
+                        : undefined,
+                    ],
+                    [
+                      "Restart needed",
+                      host?.status
+                        ? host.status.rebootRequired
+                          ? "Yes"
+                          : "No"
+                        : undefined,
+                    ],
+                  ]}
+                />
+              </Panel>
+            </div>
+            <Panel
+              title="Workloads"
+              meta={containers ? `${groups.length} on this server` : undefined}
+              flush
+            >
+              {containerError ? (
+                <p className="panel-note" role="alert">
+                  <Status tone="unknown">
+                    Inventory unavailable: {containerError}
+                  </Status>
+                </p>
+              ) : containers === null ? (
+                <p className="panel-note">Loading workloads…</p>
+              ) : groups.length === 0 ? (
+                <p className="panel-note">
+                  No containers or saved stacks on this server yet.
+                </p>
+              ) : (
+                <div
+                  className="table-scroll"
+                  tabIndex={0}
+                  aria-label="Workloads"
+                >
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">Workload</th>
+                        <th scope="col">State</th>
+                        <th scope="col">Images</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {groups.map((g) => {
+                        const up = g.containers.filter(
+                          (c) => c.State === "running",
+                        ).length;
+                        const unhealthy = g.containers.filter((c) =>
+                          c.Status.includes("unhealthy"),
+                        ).length;
+                        const single = !g.project && g.containers[0];
+                        return (
+                          <tr key={(g.project ? "p:" : "c:") + g.name}>
+                            <th scope="row">
+                              <button
+                                type="button"
+                                className="row-link"
+                                onClick={() =>
+                                  single
+                                    ? onOpen({
+                                        kind: "container",
+                                        environment: id,
+                                        container: g.name,
+                                        tab: "overview",
+                                      })
+                                    : g.stack
+                                      ? onOpen({
+                                          kind: "stack",
+                                          stack: g.stack.id,
+                                          tab: "overview",
+                                        })
+                                      : onOpen({
+                                          kind: "container",
+                                          environment: id,
+                                          container: nameOf(g.containers[0]),
+                                          tab: "overview",
+                                        })
+                                }
+                              >
+                                {g.name}
+                              </button>
+                              <small className="row-detail">
+                                {g.project
+                                  ? g.stack
+                                    ? `Compose stack · ${g.containers.length} container${g.containers.length === 1 ? "" : "s"}`
+                                    : "Compose project, not saved in WeManageIt"
+                                  : "Container"}
+                              </small>
+                            </th>
+                            <td>
+                              {g.containers.length === 0 ? (
+                                <Status tone="neutral">Not running</Status>
+                              ) : unhealthy ? (
+                                <Status tone="warn">
+                                  {unhealthy} unhealthy
+                                </Status>
+                              ) : up === g.containers.length ? (
+                                <Status tone="good">{up} running</Status>
+                              ) : (
+                                <Status tone={up ? "warn" : "neutral"}>
+                                  {up} of {g.containers.length} running
+                                </Status>
+                              )}
+                            </td>
+                            <td className="mono-cell">
+                              {[
+                                ...new Set(g.containers.map((c) => c.Image)),
+                              ].join(", ") || "—"}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Panel>
+          </>
+        )}
+        {tab === "containers" && (
+          <div className="scoped-module">
+            <Containers
+              environments={[environment]}
+              selected={id}
+              onSelect={() => {}}
+              user={user}
+              refreshSeconds={refreshSeconds}
+              settings={settings}
+              onTerminal={onTerminal}
+              search={search}
+              onSearch={setSearch}
+              scoped
+              onOpen={(environmentId, container) =>
+                onOpen({
+                  kind: "container",
+                  environment: environmentId,
+                  container,
+                  tab: "overview",
+                })
+              }
+            />
+          </div>
+        )}
+        {tab === "networks" && (
+          <div className="scoped-module">
+            <Networks
+              environments={[environment]}
+              selected={id}
+              onSelect={setSelected}
+              user={user}
+            />
+          </div>
+        )}
+        {tab === "volumes" && (
+          <div className="scoped-module">
+            <Volumes
+              environments={[environment]}
+              selected={id}
+              onSelect={setSelected}
+              user={user}
+            />
+          </div>
+        )}
+        {tab === "images" && (
+          <div className="scoped-module">
+            <Images
+              environments={[environment]}
+              selected={id}
+              onSelect={setSelected}
+              user={user}
+            />
+          </div>
+        )}
+        {tab === "host" && (
+          <div className="scoped-module">
+            <Hosts
+              environments={environments.filter((e) => e.id === id)}
+              selected={selected}
+              onSelect={setSelected}
+              admin={admin}
+            />
+          </div>
+        )}
+      </Tabs>
+    </div>
+  );
+}

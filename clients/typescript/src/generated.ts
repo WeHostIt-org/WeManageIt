@@ -115,6 +115,7 @@ export type ContainerPage = { items: Record<string, unknown>; limit: number; off
 export type ContainerRegistry = { address: string; environmentIds: string[] | null; hasCA: boolean; hasSecret: boolean; id: string; name: string; provider: "dockerhub" | "ghcr" | "quay" | "gitlab" | "google" | "azure" | "ecr" | "custom"; secretFile: string; updatedAt: string; updatedBy: string; username: string; version: number; };
 export type ContainerRegistryInput = { address: string; ca?: string; environmentIds?: string[] | null; name: string; provider: "dockerhub" | "ghcr" | "quay" | "gitlab" | "google" | "azure" | "ecr" | "custom"; secret?: string; secretFile?: string; username: string; version?: number; };
 export type ContainerReplacement = { args?: string[] | null; bindings?: Record<string, string> | null; build?: string; command?: string[] | null; confirm: true; env?: string[] | null; image: string; labels?: Record<string, string> | null; mounts?: ({ readOnly?: boolean; source?: string; target?: string; type?: string; })[] | null; name: string; network?: string; ports?: ({ bind?: string; container?: number; host?: number; protocol?: string; })[] | null; pull?: boolean; restart?: string; revision: string; start?: boolean; };
+export type ContainerSummary = { cpuLimit: number; created: string; error: string; exitCode: number; finishedAt: string | null; health: string; id: string; image: string; imageId: string; memoryLimit: number; mounts: ({ destination: string; name: string; readOnly: boolean; source: string; type: string; })[] | null; name: string; networks: ({ ip: string; name: string; })[] | null; ports: ({ hostIp: string; private: number; protocol: string; public: number; })[] | null; project: string; restartCount: number; restartPolicy: string; service: string; startedAt: string | null; state: string; status: string; usage: { at: string; cpu: number; memoryLimit: number; memoryUsed: number; } | null; };
 export type CreateUser = { password: string; role: "viewer" | "operator" | "admin"; username: string; };
 export type Credentials = { password: string; username: string; };
 export type DatabaseArchive = string;
@@ -357,6 +358,7 @@ export type StackConfiguration = { arguments: Record<string, string[] | null> | 
 export type StackInput = { configuration?: StackConfiguration; definition?: string; environmentId: string; import?: boolean; name: string; version?: number; };
 export type StackRun = { services?: string[]; version?: number; };
 export type StackServices = { health: string; services: ComposeService[]; };
+export type StackSource = { files: string[] | null; hostFiles: string[] | null; mode: string; owner: { appliedAt: string | null; appliedCommit: string; branch: string; drift: boolean; gitOnly: boolean; id: string; kind: string; name: string; path: string; repository: string; url: string; } | null; updated: string; version: number; };
 export type StackValue = { name: string; secret: boolean; value: string; version: number; };
 export type StackValueInput = { secret?: boolean; value?: string; version: number; };
 export type Summary = { alerts: { critical: number; open: number; }; automation: { failing: number; total: number; waiting: number; } | null; backups: { attention: number; failing: number; policies: number; } | null; certificates: { expiring: number; } | null; environments: { docker: number; kubernetes: number; total: number; }; executions: { failed: number; queued: number; running: number; succeeded: number; } | null; generatedAt: string; imageUpdates: { containers: number; images: number; }; schedules: { enabled: number; failed: number; } | null; servers: { asleep: number; offline: number; online: number; revoked: number; total: number; }; };
@@ -642,6 +644,12 @@ export interface Operations {
    * `GET /api/environments/{id}/containers/{container}/inspect` · requires any role.
    */
   inspectContainer(id: string, container: string, query?: Query): Promise<DockerObject>;
+  /**
+   * Read a container's runtime identity.
+   * Image and image ID, state, health, start and exit, restart count and policy, CPU and memory limits, Compose project and service, ports, networks and mounts, with a CPU and memory sample when running (usage is absent when the engine gives none). No environment values, command line or other labels. Bind-mount host paths are for administrators.
+   * `GET /api/environments/{id}/containers/{container}/summary` · requires any role.
+   */
+  readContainerSRuntimeIdentity(id: string, container: string, query?: Query): Promise<ContainerSummary>;
   /**
    * Run a command in a container.
    * Runs once without a terminal, like docker exec, as a container.exec execution with streamed output. shell=true runs command with /bin/sh -c; otherwise args, or command split on spaces, run directly. A non-zero exit status fails the execution; cancelling stops following but may leave the command running. 403 when container terminals are disabled; 409 when the container is not running.
@@ -1290,7 +1298,7 @@ export interface Operations {
   readServerMonitoringStatus(query?: Query): Promise<MonitoredServer[]>;
   /**
    * Read historical server metrics.
-   * Query range: 1h, 6h, 24h (default), 7d or 30d. Percentages are averaged per bucket of about 300 per range.
+   * Query range: 1h, 6h, 24h (default), 7d or 30d; environment limits it to one server. Percentages are averaged per bucket of about 300 per range.
    * `GET /api/monitoring/history` · requires any role.
    */
   readHistoricalServerMetrics(query?: Query): Promise<MetricHistory>;
@@ -1393,6 +1401,12 @@ export interface Operations {
    * `GET /api/stacks/{id}/services` · requires administrator.
    */
   readStackServicesAndHealth(id: string, query?: Query): Promise<StackServices>;
+  /**
+   * Read where a stack's definition comes from.
+   * mode is editor (edited in WeManageIt) or host (files on the server). owner names the Resource Sync or Git repository deployment that manages the Compose project, with its repository, branch and path, whether a Git-only automation locks manual saves, and for syncs the last applied commit and whether the saved definition has drifted from what the sync applied.
+   * `GET /api/stacks/{id}/source` · requires administrator.
+   */
+  readWhereStackSDefinitionComesFrom(id: string, query?: Query): Promise<StackSource>;
   /**
    * Read Compose service logs.
    * Merges the logs of the stack's containers, or of one service, in time order like docker compose logs; each line starts with the container name and the newest tail lines are kept. Takes the container log query parameters; readable by the role chosen in Settings.
@@ -3715,6 +3729,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readCodebase: ["GET","/api/action-codebases/{hash}",["hash"],false],
   readComposeServiceLogs: ["GET","/api/stacks/{id}/logs",["id"],false],
   readContainerSNetworkingAndAccess: ["GET","/api/environments/{id}/pangolin-access",["id"],false],
+  readContainerSRuntimeIdentity: ["GET","/api/environments/{id}/containers/{container}/summary",["id","container"],false],
   readCurrentIdentity: ["GET","/api/me",[],false],
   readDashboardSummary: ["GET","/api/summary",[],false],
   readDependencyLock: ["GET","/api/action-dependencies/locks/{key}",["key"],false],
@@ -3769,6 +3784,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readVulnerabilityPolicy: ["GET","/api/vulnerabilities/policy",[],false],
   readWebhookDeliveries: ["GET","/api/webhooks/{id}/deliveries",["id"],false],
   readWhatNeedsAttention: ["GET","/api/attention",[],false],
+  readWhereStackSDefinitionComesFrom: ["GET","/api/stacks/{id}/source",["id"],false],
   readWorkerGroupSEvents: ["GET","/api/worker-groups/{name}/events",["name"],false],
   readWorkflowRun: ["GET","/api/workflow-runs/{id}",["id"],false],
   readWorkspace: ["GET","/api/workspaces/{id}",["id"],false],

@@ -70,6 +70,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/environments/{id}/containers/{container}/{action}", m.action)
 	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/logs", m.logs)
 	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/inspect", m.inspect)
+	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/summary", m.summary)
 	mux.HandleFunc("POST /api/environments/{id}/containers/{container}/exec", m.runCommand)
 }
 func (m *Module) engine(w http.ResponseWriter, r *http.Request) *Engine {

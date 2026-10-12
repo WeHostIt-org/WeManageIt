@@ -503,6 +503,21 @@
     "Status": 200
   },
   {
+    "Name": "readContainerSRuntimeIdentity",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/containers/{container}/summary",
+    "Title": "Read a container's runtime identity",
+    "Note": "Image and image ID, state, health, start and exit, restart count and policy, CPU and memory limits, Compose project and service, ports, networks and mounts, with a CPU and memory sample when running (usage is absent when the engine gives none). No environment values, command line or other labels. Bind-mount host paths are for administrators.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ContainerSummary",
+    "Params": [
+      "id",
+      "container"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "runCommandInContainer",
     "Method": "POST",
     "Path": "/api/environments/{id}/containers/{container}/exec",
@@ -1995,7 +2010,7 @@
     "Method": "GET",
     "Path": "/api/monitoring/history",
     "Title": "Read historical server metrics",
-    "Note": "Query range: 1h, 6h, 24h (default), 7d or 30d. Percentages are averaged per bucket of about 300 per range.",
+    "Note": "Query range: 1h, 6h, 24h (default), 7d or 30d; environment limits it to one server. Percentages are averaged per bucket of about 300 per range.",
     "Access": "user",
     "Input": "",
     "Output": "MetricHistory",
@@ -2220,6 +2235,20 @@
     "Access": "admin",
     "Input": "",
     "Output": "StackServices",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWhereStackSDefinitionComesFrom",
+    "Method": "GET",
+    "Path": "/api/stacks/{id}/source",
+    "Title": "Read where a stack's definition comes from",
+    "Note": "mode is editor (edited in WeManageIt) or host (files on the server). owner names the Resource Sync or Git repository deployment that manages the Compose project, with its repository, branch and path, whether a Git-only automation locks manual saves, and for syncs the last applied commit and whether the saved definition has drifted from what the sync applied.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "StackSource",
     "Params": [
       "id"
     ],

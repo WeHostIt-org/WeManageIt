@@ -346,6 +346,7 @@ try {
     tls: { ca: certificate, certificate, key },
   });
   const edgeId = edge.id;
+  const stackIds = {};
   for (const [name, definition] of [
     [
       "commerce",
@@ -355,11 +356,17 @@ try {
       "observability",
       "services:\n  prometheus:\n    image: prom/prometheus:v3.1.0\n  grafana:\n    image: grafana/grafana:11.4.0\n",
     ],
-  ])
-    await api("/stacks", "POST", { environmentId: edgeId, name, definition });
+  ]) {
+    const saved = await api("/stacks", "POST", {
+      environmentId: edgeId,
+      name,
+      definition,
+    });
+    stackIds[name] = saved.id;
+  }
   fs.writeFileSync(
     path.join(out, "fixture.json"),
-    JSON.stringify({ edgeId }, null, 2),
+    JSON.stringify({ edgeId, stackIds }, null, 2),
   );
 
   const appearance = (a = {}) => ({
@@ -418,7 +425,9 @@ try {
     },
     ...JSON.parse(process.env.GRAPHITE_EXTRA || "[]").map((s) => ({
       ...s,
-      hash: s.hash.replaceAll("{edge}", edgeId),
+      hash: s.hash
+        .replaceAll("{edge}", edgeId)
+        .replace(/\{stack:(\w+)\}/g, (_, n) => stackIds[n]),
     })),
   ].filter((s) => !only.length || only.includes(s.name));
 
@@ -439,6 +448,10 @@ try {
       base + "/#" + encodeURIComponent(shot.hash).replaceAll("%2F", "/"),
     );
     await p.waitForLoadState("networkidle");
+    if (shot.click) {
+      await p.getByRole("button", { name: shot.click }).first().click();
+      await p.waitForLoadState("networkidle");
+    }
     await p.waitForTimeout(600);
     const overflow = await p.evaluate(
       () =>

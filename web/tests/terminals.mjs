@@ -172,9 +172,7 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-terminals-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page
-    .getByRole("heading", { name: "Operations overview" })
-    .waitFor();
+  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   const env = await request("/environments", "POST", {
     name: "Terminal fixture",
     endpoint: `https://127.0.0.1:${engine.address().port}`,
@@ -194,12 +192,18 @@ try {
   );
   await page.reload();
 
+  await page.getByRole("button", { name: /Workspace area:/ }).click();
+  await page.getByRole("button", { name: /^Infrastructure/ }).click();
   // Open a container terminal from the Containers page.
   await navigation()
     .getByRole("button", { name: "Containers", exact: true })
     .click();
+  await page
+    .getByRole("button", { name: /^More actions for / })
+    .first()
+    .click();
   await page.getByRole("button", { name: "Open terminal" }).click();
-  await expect(page.getByRole("heading", { name: "Terminals." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Terminals" })).toBeVisible();
   await expect(page.getByRole("status")).toHaveText("Connected", {
     timeout: 20000,
   });
@@ -299,6 +303,10 @@ try {
   await expect(sessions).toContainText("No open terminals.");
   await navigation()
     .getByRole("button", { name: "Containers", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: /^More actions for / })
+    .first()
     .click();
   await page.getByRole("button", { name: "Open terminal" }).click();
   await expect(page.getByRole("alert")).toContainText(

@@ -95,7 +95,9 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-operations-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "Operations overview", exact: true })
+    .waitFor();
 
   // Backups: a manual snapshot, retention, download and delete.
   await area("Backup & recovery");
@@ -376,7 +378,10 @@ try {
     .getByRole("button", { name: "Containers", exact: true })
     .click();
   await page.getByLabel("Environment").selectOption(id);
-  await page.getByRole("button", { name: "View logs" }).click();
+  await page
+    .getByRole("button", { name: /^Logs of / })
+    .first()
+    .click();
   const logs = page.getByRole("dialog");
   await expect(logs.locator("pre")).toContainText("ERROR disk full");
   await logs.getByLabel("Search logs").fill("error");
@@ -389,7 +394,11 @@ try {
   assert.equal(logQueries.at(-1).q, "error");
   assert.equal(logQueries.at(-1).ignoreCase, "true");
   await logs.getByRole("button", { name: "Close dialog" }).click();
-  await page.getByRole("button", { name: "Inspect container" }).click();
+  await page
+    .getByRole("button", { name: /^More actions for / })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Inspect", exact: true }).click();
   const inspect = page.getByRole("dialog");
   await expect(inspect).toContainText("Environment values are masked");
   await expect(inspect.locator("pre")).toContainText("PASSWORD=••••••");
@@ -397,6 +406,10 @@ try {
   await expect(inspect.locator("pre")).toContainText("PASSWORD=hunter2");
   assert.equal(revealed, true);
   await inspect.getByRole("button", { name: "Close dialog" }).click();
+  await page
+    .getByRole("button", { name: /^More actions for / })
+    .first()
+    .click();
   await page.getByRole("button", { name: "Run a command" }).click();
   const runDialog = page.getByRole("dialog");
   await runDialog
