@@ -3384,6 +3384,18 @@
     "Status": 200
   },
   {
+    "Name": "readWindmillScriptsForImporting",
+    "Method": "POST",
+    "Path": "/api/actions/import/windmill",
+    "Title": "Read Windmill scripts for importing",
+    "Note": "files are the contents of a wmill sync pull folder (paths relative to it) or single scripts. Each script's code is paired with its .script.yaml, its language mapped to a runtime and its schema to inputs; warnings list what to change, such as Windmill client calls. Nothing is saved: create each script with POST /api/actions. Flows, resources, variables and other files are listed as skipped with the reason.",
+    "Access": "admin",
+    "Input": "ActionWindmillImportInput",
+    "Output": "ActionWindmillImport",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "saveDraft",
     "Method": "PUT",
     "Path": "/api/actions/{id}/draft",

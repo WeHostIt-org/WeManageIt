@@ -2,9 +2,36 @@
 
 **Actions** are automation scripts. By default they are TypeScript that Core runs with [Deno](https://deno.com), with a WeManageIt API client that is already authenticated for the run and helpers for running commands and waiting on executions. Actions can also be written in other languages, which run in short-lived containers on a Docker server, or as SQL that Core runs against a database. See [Runtimes](#runtimes). Source product names identify requirements; this is not Komodo API compatibility.
 
+## The Scripts workspace
+
+Actions are edited in **Automation → Scripts** (administrators only), a Windmill-style workspace. The page, its links and the API still call them Actions.
+
+- **Script list** on the left: the workspace's scripts grouped by folder, with each script's language and last run, and a filter. **New script** (+) and **Import from Windmill** sit above it. Folders open and close and stay that way in this browser.
+- **Editor** in the middle, with tabs: **Code**, **Inputs** (the form built from `main`), **Dependencies**, **Settings** (name, folder, description, where it runs, default arguments and schedules) and **Versions** (compare and history). The status bar shows the runtime, who is editing with you, the cursor position and the editor's problems; select the problems to jump to the first one.
+- **Test inputs** on the right: the generated form for the draft, **Test draft**, and where and as whom the test runs. Required inputs are checked before anything is saved or run.
+- **Results** below: the selected run's log and result side by side, its **Timing** (queue wait, start, finish, duration, worker tag, peak memory) and **History** (runs and workflow runs). A running log follows new output until you scroll up; **Resume live output** follows it again. **Cancel** stops an active run, and **Execution details** opens the full execution.
+- The header shows the path, language and state (not saved, unsaved changes, saved draft or deployed), with **Compare**, **Run deployed**, **Save draft**, **Test draft** and **Deploy**. More actions: duplicate, copy in another language, discard the draft, move to the trash.
+- **Ctrl+S** (Cmd+S) saves and **Ctrl+Enter** (Cmd+Enter) tests the draft, in the editor or anywhere on the page.
+- The list, test inputs and results resize with the handles between them (drag, or focus a handle and use the arrow keys; Shift moves further). Sizes are remembered in this browser. Below 1100px wide the list opens over the editor from the button beside the tabs; on phones the list, code, test inputs and results are separate views.
+
+**New script** asks for the name, folder, description and runtime, with the runtime's fields. A saved script keeps its runtime (see [Runtimes](#runtimes)): **Copy in another language** (in Settings or the header's more menu) starts a new script with the same inputs and default arguments and leaves the original unchanged; **Duplicate** copies it in the same language. Code is not converted between languages. The runtime choice shows what that runtime supports, and **Compare languages** shows them all.
+
+## Importing from Windmill
+
+**Import from Windmill** reads the folder that `wmill sync pull` writes, or single script files, and creates the scripts it finds:
+
+- Each script's code is paired with its `.script.yaml` (or `.script.json`): the summary and description become the description, the language picks the runtime, and the schema becomes the inputs, keeping descriptions, defaults, choices, required inputs and order. Without metadata the language comes from the file name (`.py`, `.ts`, `.deno.ts`, `.pg.sql` and so on).
+- Languages map to runtimes: Python, Deno, Bun (and Windmill's native TypeScript), Go, Bash, PowerShell, PHP, Rust, C#, Java, Ruby, Nushell, DuckDB, Ansible, and PostgreSQL, MySQL, BigQuery, Snowflake, SQL Server and Oracle as SQL. GraphQL is not supported.
+- Scripts in `f/<folder>/` go into folders of the same name, created when missing. Scripts from a user's space (`u/<user>/`) have no folder. Names come from the last part of the path; a repeated name gets its folder as a prefix.
+- Imports of other Windmill scripts (`from f.shared.helpers import x`, `import … from "/f/shared/helpers.ts"`) are rewritten to import them by name, which is how [shared modules](#shared-modules) work here.
+- The review lists what needs attention before a script runs here: calls to the Windmill client (`wmill.getVariable`, `getResource` and so on), resource and file inputs, `$var:` and `$res:` defaults, worker tags, and entry points that differ (Go, Rust, C#, Java, Ansible). One Docker server is chosen for container scripts and one connection secret for SQL scripts; change them per script in Settings.
+- Flows, apps, resources, variables, schedules and lockfiles are listed as not imported, with what to do instead. Flows import under **Flows** as OpenFlow.
+
+Imported scripts are created as version 1 with the message "Imported from Windmill <path>". Nothing runs until you test or run them.
+
 ## Writing Actions
 
-Open **Actions** (administrators only) and choose **New Action**. The browser editor is Monaco with the TypeScript language service:
+The browser editor is Monaco with the TypeScript language service:
 
 - `wmi.` autocompletes every API operation that a bearer credential may call, with parameter and response types.
 - Hovering an operation shows its documentation, method, path and required role. These come from the same catalog as the [OpenAPI contract](openapi.json), so new endpoints appear automatically.
@@ -75,9 +102,8 @@ A form preview shows the generated form as you edit.
 
 Editing a saved Action changes its **draft**. Runs, schedules and Procedure steps keep using the **deployed version** until you deploy.
 
-- **One shared draft per Action.** Everyone editing the Action works on the same draft. The status line shows the deployed version, who saved the draft and when, and whether you have unsaved changes. **Save draft** stores it, and **Discard draft** returns to the deployed version.
-- **Test draft** sits in the **Test inputs** panel beside the editor: fill in the generated form and test the draft without deploying. Unsaved changes are saved as the draft first. The panel names who the test runs as and where. **Test draft** stays disabled until required inputs are filled. The run then appears below the editor with its state, timing, logs and result. The logs follow new output until you scroll up to read them; **Resume live** returns to the end. Test runs are labelled "draft test" in the run list.
-- **Settings** holds the name, description and where the Action runs. **Hide the Actions list** gives the editor the full width; your browser remembers the choice.
+- **One shared draft per Action.** Everyone editing the Action works on the same draft. The header shows the deployed version, who saved the draft and when, and whether you have unsaved changes. **Save draft** stores it, and **Discard draft** returns to the deployed version.
+- **Test draft** saves the editor's contents as the draft and runs it with the test inputs, without deploying; the log and result appear below the editor. Test runs are labelled "draft test" in the history.
 - **Compare** shows a side-by-side diff of the draft against the deployed version, or against any earlier version.
 - **Deploy** asks for an optional message and creates version N+1. The version history lists each version with its message, who deployed it and when.
 - **Stale drafts.** If someone deployed after your draft started, deploying returns 409 ("started from version N") instead of overwriting their work.
@@ -433,6 +459,7 @@ See the [OpenAPI contract](openapi.json): `GET/POST /api/actions`, `GET/PUT/DELE
 Authoring:
 
 - `POST /api/actions/infer`: reads a script's parameters and merges them into a schema.
+- `POST /api/actions/import/windmill`: reads the files of a `wmill sync pull` folder (`files`: paths and contents) and returns the scripts as Action definitions with warnings, and the files it skipped. Nothing is saved.
 - `PUT/DELETE /api/actions/{id}/draft`: saves or discards the shared draft.
 - `POST /api/actions/{id}/test`: runs the draft.
 - `POST /api/actions/{id}/deploy`: takes `version` and `message`.

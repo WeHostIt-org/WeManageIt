@@ -92,6 +92,10 @@ export default function CodeEditor({
   language = "typescript",
   workflow,
   path,
+  onDiagnostics,
+  onCursor,
+  shortcuts,
+  jump,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -105,14 +109,27 @@ export default function CodeEditor({
   workflow?: string;
   // path is an app file's path; its model is shared with syncModels.
   path?: string;
+  // Problems the language service reports, for a status bar.
+  onDiagnostics?: (d: {
+    errors: number;
+    warnings: number;
+    first?: number;
+  }) => void;
+  onCursor?: (line: number, column: number) => void;
+  // Editor keybindings: Ctrl/Cmd+S saves, Ctrl/Cmd+Enter runs.
+  shortcuts?: { save?: () => void; run?: () => void };
+  // A new object moves the cursor to its line.
+  jump?: { line: number };
 }) {
   const host = useRef<HTMLDivElement>(null),
     editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null),
     latest = useRef(onChange),
     events = useRef(collaboration),
-    shared = useRef(false);
+    shared = useRef(false),
+    hooks = useRef({ onDiagnostics, onCursor, shortcuts });
   latest.current = onChange;
   events.current = collaboration;
+  hooks.current = { onDiagnostics, onCursor, shortcuts };
   useEffect(() => {
     declarationsLib?.dispose();
     declarationsLib = ts.typescriptDefaults.addExtraLib(
@@ -150,8 +167,43 @@ export default function CodeEditor({
     const subscription = model.onDidChangeContent(() =>
       latest.current(model.getValue()),
     );
+    const report = () => {
+      const markers = monaco.editor.getModelMarkers({ resource: model.uri });
+      const errors = markers.filter(
+        (m) => m.severity === monaco.MarkerSeverity.Error,
+      );
+      hooks.current.onDiagnostics?.({
+        errors: errors.length,
+        warnings: markers.filter(
+          (m) => m.severity === monaco.MarkerSeverity.Warning,
+        ).length,
+        first: (errors[0] ?? markers[0])?.startLineNumber,
+      });
+    };
+    const markers = monaco.editor.onDidChangeMarkers((uris) => {
+      if (uris.some((u) => u.toString() === model.uri.toString())) report();
+    });
+    const cursor = instance.onDidChangeCursorPosition((e) =>
+      hooks.current.onCursor?.(e.position.lineNumber, e.position.column),
+    );
+    const save = instance.addAction({
+      id: "wmi.save",
+      label: "Save draft",
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
+      run: () => hooks.current.shortcuts?.save?.(),
+    });
+    const run = instance.addAction({
+      id: "wmi.run",
+      label: "Test",
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],
+      run: () => hooks.current.shortcuts?.run?.(),
+    });
     editor.current = instance;
     return () => {
+      markers.dispose();
+      cursor.dispose();
+      save.dispose();
+      run.dispose();
       subscription.dispose();
       instance.dispose();
       if (!existing) model.dispose();
@@ -186,6 +238,13 @@ export default function CodeEditor({
     if (!shared.current && model && model.getValue() !== value)
       model.setValue(value);
   }, [value]);
+  // jump moves the cursor to a line, such as the first problem.
+  useEffect(() => {
+    if (!jump || !editor.current) return;
+    editor.current.revealLineInCenter(jump.line);
+    editor.current.setPosition({ lineNumber: jump.line, column: 1 });
+    editor.current.focus();
+  }, [jump]);
   const actionId = collaboration?.actionId;
   useEffect(() => {
     if (!actionId || !editor.current) return;

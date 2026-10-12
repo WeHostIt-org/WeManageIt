@@ -62,11 +62,6 @@ async function post(path, data, method = "POST") {
   return res.json();
 }
 const runs = () => page.getByRole("region", { name: "Recent runs" });
-async function finish() {
-  const progress = page.locator("dialog", { hasText: "Execution progress" });
-  await expect(progress).toContainText(/succeeded/i, { timeout: 60000 });
-  await progress.getByRole("button", { name: "Close dialog" }).click();
-}
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
@@ -96,9 +91,12 @@ try {
     .click();
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name: "Actions", exact: true })
+    .getByRole("button", { name: "Scripts", exact: true })
     .click();
-  const list = page.getByRole("complementary", { name: "Actions" });
+  const list = page.getByRole("navigation", { name: "Scripts" });
+  const results = page.getByRole("region", { name: "Test results" });
+  const state = (text, timeout = 60000) =>
+    expect(results.getByRole("status")).toContainText(text, { timeout });
   await list.getByRole("button", { name: /probe/ }).click();
   await expect(page.getByLabel("Draft status")).toContainText(
     "Deployed version 1 · no draft",
@@ -116,8 +114,8 @@ try {
   await expect(preview.getByLabel("port")).toHaveValue("22");
   await expect(preview.getByLabel("mode")).toHaveValue('"safe"');
   await shot("inputs");
-  await expect(page.getByLabel("Draft status")).toContainText(
-    "unsaved changes",
+  await expect(page.locator(".studio-heading .badge")).toHaveText(
+    "Unsaved changes",
   );
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByText("Draft saved.")).toBeVisible();
@@ -125,36 +123,30 @@ try {
     "draft saved by au-admin",
   );
 
-  // Test the draft through the inspector's generated form; the drawer
-  // follows the run.
-  const inspector = page.getByRole("complementary", { name: "Test inputs" });
-  await expect(inspector).toContainText("The saved draft");
-  await expect(inspector).toContainText("Required: host");
-  await expect(
-    inspector.getByRole("button", { name: "Test draft" }),
-  ).toBeDisabled();
+  // Test the draft with the generated form beside the editor; required
+  // inputs are checked before anything runs.
+  const inputs = page.getByRole("complementary", { name: "Test inputs" });
+  await inputs.getByRole("button", { name: /Test draft/ }).click();
+  await expect(inputs.getByRole("alert")).toHaveText(
+    "Fill in host before testing.",
+  );
   await shot("test-form");
-  await inspector.getByLabel("Server host *").fill("web1");
-  await inspector.getByLabel("port").fill("2222");
-  await inspector.getByRole("button", { name: "Test draft" }).click();
-  const drawer = page.getByRole("region", { name: "Draft test" });
-  await expect(drawer).toContainText("succeeded", { timeout: 60000 });
-  await expect(
-    drawer.getByRole("table", { name: "Result table" }),
-  ).toContainText("web1");
-  await expect(runs()).toContainText("draft test");
-  await runs().getByRole("button", { name: "View result" }).first().click();
-  const result = page.locator("dialog", { hasText: "Result of a draft test" });
-  const table = result.getByRole("table", { name: "Result table" });
+  await inputs.getByLabel("Server host *").fill("web1");
+  await inputs.getByLabel("port").fill("2222");
+  // Ctrl+Enter tests from anywhere in the workspace.
+  await page.keyboard.press("Control+Enter");
+  await state("Test succeeded");
+  const table = results.getByRole("table", { name: "Result table" });
   await expect(table).toContainText("host");
   await expect(table).toContainText("web1");
   await expect(table).toContainText("2222");
   await expect(table).toContainText("safe");
   await shot("result-table");
-  await result.getByRole("button", { name: "Close dialog" }).click();
+  await results.getByRole("tab", { name: /History/ }).click();
+  await expect(runs()).toContainText("draft test");
 
   // Compare, then deploy with a message.
-  await page.getByRole("tab", { name: "Compare" }).click();
+  await page.getByRole("button", { name: "Compare", exact: true }).click();
   await expect(page.getByTestId("action-diff")).toBeVisible();
   await page.getByRole("button", { name: "Deploy", exact: true }).click();
   await page.getByLabel("Deploy message").fill("Label the host");
@@ -163,7 +155,7 @@ try {
   await expect(page.getByLabel("Draft status")).toContainText(
     "Deployed version 2 · no draft",
   );
-  await page.getByRole("tab", { name: "Compare" }).click();
+  await page.getByRole("tab", { name: "Versions" }).click();
   await expect(
     page.getByRole("list", { name: "Version history" }),
   ).toContainText("Version 2 Label the host");
@@ -178,8 +170,10 @@ try {
     /"host": "web2"/,
   );
   await runDialog.getByRole("button", { name: "Run", exact: true }).click();
-  await finish();
-  await expect(runs()).toContainText("version 2");
+  await state("Run of version 2 succeeded");
+  await expect(
+    results.getByRole("table", { name: "Result table" }),
+  ).toContainText("web2");
 
   // HTML results render sandboxed: no scripts, no access to the app.
   await list.getByRole("button", { name: /report/ }).click();
@@ -188,26 +182,22 @@ try {
     .locator("dialog", { hasText: "Run report" })
     .getByRole("button", { name: "Run", exact: true })
     .click();
-  await finish();
-  await runs().getByRole("button", { name: "View result" }).first().click();
-  const frame = page.locator("iframe.result-html");
+  await state("Run of version 1 succeeded");
+  const frame = results.locator("iframe.result-html");
   await expect(frame).toHaveAttribute("sandbox", "");
   await expect(frame.contentFrame().locator("#t")).toHaveText("Weekly");
   assert.notEqual(await page.title(), "pwned");
   await shot("result-html");
-  await page
-    .locator("dialog", { hasText: "Result of version 1" })
-    .getByRole("button", { name: "Close dialog" })
-    .click();
 
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("tab", { name: "Scripts" }).click();
   await list.getByRole("button", { name: /probe/ }).click();
-  await page.getByRole("tab", { name: /Inputs/ }).click();
+  await page.getByRole("tab", { name: "Inputs (3)" }).click();
   assert.ok(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth + 1,
     ),
-    "Actions overflows on mobile",
+    "Scripts overflows on mobile",
   );
   assert.deepEqual(
     errors.filter((e) => !e.includes("Blocked script execution")),

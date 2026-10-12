@@ -967,7 +967,7 @@ export default function App() {
               }}
             >
               <Icon size={19} />
-              {label}
+              {label === "Actions" ? "Scripts" : label}
               {label === "Environments" && (
                 <span className="nav-count">{environments.length}</span>
               )}

@@ -116,25 +116,27 @@ try {
   );
 
   // An Action created while the workspace is selected belongs to it.
-  await nav(page, "Actions").click();
-  await page.getByRole("button", { name: "New Action" }).click();
-  await page.getByLabel("Name", { exact: true }).fill("rotate-logs");
-  await page.getByLabel("Description").fill("Rotates old logs");
+  await nav(page, "Scripts").click();
+  await page.getByRole("button", { name: "New script" }).first().click();
+  const create = page.locator("dialog", { hasText: "New script" });
+  await create.getByLabel("Name", { exact: true }).fill("rotate-logs");
+  await create.getByLabel("Description").fill("Rotates old logs");
+  await create.getByRole("button", { name: "Create script" }).click();
   await page.getByTestId("action-editor").locator(".view-lines").waitFor();
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Action saved.")).toBeVisible();
+  await expect(page.getByText("Script saved as version 1.")).toBeVisible();
   await page
     .getByLabel("Automation workspace")
     .selectOption({ label: "Default" });
   await expect(
-    page.getByRole("complementary", { name: "Actions" }),
+    page.getByRole("navigation", { name: "Scripts" }),
   ).not.toContainText("rotate-logs");
   await page
     .getByLabel("Automation workspace")
     .selectOption({ label: "Platform Operations" });
-  await expect(
-    page.getByRole("complementary", { name: "Actions" }),
-  ).toContainText("rotate-logs");
+  await expect(page.getByRole("navigation", { name: "Scripts" })).toContainText(
+    "rotate-logs",
+  );
 
   // A folder, then filing the Action in it from its details.
   await nav(page, "Folders").click();
@@ -200,7 +202,7 @@ try {
   ).toHaveCount(0);
   await expect(viewerDialog.getByLabel("Folder")).toHaveCount(0);
   await viewerDialog.getByRole("button", { name: "Close dialog" }).click();
-  await expect(nav(viewer.page, "Actions")).toHaveCount(0);
+  await expect(nav(viewer.page, "Scripts")).toHaveCount(0);
   await nav(viewer.page, "Workspace settings").click();
   await expect(
     viewer.page.getByLabel("Workspace name", { exact: true }),
@@ -217,14 +219,14 @@ try {
   await partner.page
     .getByLabel("Automation workspace")
     .selectOption({ label: "Platform Operations" });
-  await nav(partner.page, "Actions").click();
+  await nav(partner.page, "Scripts").click();
   await partner.page
-    .getByRole("complementary", { name: "Actions" })
+    .getByRole("navigation", { name: "Scripts" })
     .getByRole("button", { name: /rotate-logs/ })
     .click();
-  await nav(page, "Actions").click();
+  await nav(page, "Scripts").click();
   await page
-    .getByRole("complementary", { name: "Actions" })
+    .getByRole("navigation", { name: "Scripts" })
     .getByRole("button", { name: /rotate-logs/ })
     .click();
   await expect(page.locator(".collab-status")).toContainText(

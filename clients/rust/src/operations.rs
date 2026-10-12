@@ -2456,6 +2456,17 @@ impl Client {
         self.call("POST", "/api/actions/infer", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read Windmill scripts for importing.
+    ///
+    /// files are the contents of a wmill sync pull folder (paths relative to it) or single scripts. Each script's code is paired with its .script.yaml, its language mapped to a runtime and its schema to inputs; warnings list what to change, such as Windmill client calls. Nothing is saved: create each script with POST /api/actions. Flows, resources, variables and other files are listed as skipped with the reason.
+    ///
+    /// `POST /api/actions/import/windmill` · requires administrator.
+    ///
+    /// Body schema: `ActionWindmillImportInput` in the OpenAPI contract.
+    pub async fn read_windmill_scripts_for_importing<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/actions/import/windmill", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Save the draft.
     ///
     /// The shared draft; runs keep using the deployed version. version is the deployed version the draft starts from.

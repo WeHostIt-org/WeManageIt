@@ -172,9 +172,9 @@ try {
     assert.ok(i < 120, "the lock was not resolved");
     await page.waitForTimeout(500);
   }
-  await nav("Actions");
+  await nav("Scripts");
   await page
-    .getByRole("complementary", { name: "Actions" })
+    .getByRole("navigation", { name: "Scripts" })
     .getByRole("button", { name: /durations/ })
     .click();
   await page.getByRole("tab", { name: "Dependencies" }).click();
@@ -203,8 +203,8 @@ try {
   });
   await expect(deps).toContainText("1 files");
   await expect(deps).toContainText("lib/fmt.ts");
-  await expect(page.getByLabel("Draft status")).toContainText(
-    "unsaved changes",
+  await expect(page.locator(".studio-heading .badge")).toHaveText(
+    "Unsaved changes",
   );
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByText("Draft saved.")).toBeVisible();
@@ -217,22 +217,18 @@ try {
     .locator("dialog", { hasText: "Run durations" })
     .getByRole("button", { name: "Run", exact: true })
     .click();
-  await finish();
-  await page
-    .getByRole("region", { name: "Recent runs" })
-    .getByRole("button", { name: "View result" })
-    .first()
-    .click();
-  await expect(
-    page.locator("dialog", { hasText: "Result of version 2" }),
-  ).toContainText("ms=7200000");
-  await page
-    .locator("dialog", { hasText: "Result of version 2" })
-    .getByRole("button", { name: "Close dialog" })
-    .click();
+  const results = page.getByRole("region", { name: "Test results" });
+  await expect(results.getByRole("status")).toContainText(
+    "Run of version 2 succeeded",
+    { timeout: 90000 },
+  );
+  await expect(results.getByRole("region", { name: "Result" })).toContainText(
+    "ms=7200000",
+  );
 
   // Phone layout.
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("tab", { name: "Code" }).first().click();
   await page.getByRole("tab", { name: "Dependencies" }).click();
   for (const where of ["Action dependencies tab", "Dependencies page"]) {
     if (where === "Dependencies page") {

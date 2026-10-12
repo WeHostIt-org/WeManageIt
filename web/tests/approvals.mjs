@@ -188,7 +188,12 @@ try {
     "Ship release 1.2?: approved by release-lead",
   );
 
-  // The workflow finishes with the response.
+  // The workflow finishes with the response; its run is in the results
+  // drawer's history.
+  await page
+    .getByRole("region", { name: "Test results" })
+    .getByRole("tab", { name: /History/ })
+    .click();
   await page
     .getByRole("region", { name: "Workflow runs" })
     .getByRole("button", { name: "Open run" })
