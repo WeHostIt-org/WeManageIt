@@ -1,6 +1,6 @@
 // Command clients regenerates the TypeScript, Rust and Python client
-// libraries from the API catalog, and the VS Code extension's schemas of
-// definition files. Run it from the repository root after changing routes.
+// libraries and the wmi CLI's operation catalog from the API catalog, and
+// the VS Code extension's schemas of definition files. Run it from the repository root after changing routes.
 package main
 
 import (
@@ -16,6 +16,7 @@ func main() {
 		"clients/typescript/src/generated.ts":      api.NodeClient(),
 		"clients/rust/src/operations.rs":           api.RustClient(),
 		"clients/python/wemanageit/_operations.py": api.PythonClient(),
+		"internal/cli/operations.json":             api.OperationsJSON(),
 	}
 	for name, body := range definitions.EditorSchemas() {
 		files["clients/vscode/schemas/"+name] = string(body)
