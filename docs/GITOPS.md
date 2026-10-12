@@ -52,6 +52,12 @@ services:
   agent:
     image: busybox:1.37
 """
+
+[[pangolin_blueprint]]
+name = "shop"
+connection = "Edge"                             # a Pangolin connection's name
+file = "pangolin/shop.yaml"                     # in the sync's repository, or blueprint = """…"""
+after = ["stack:web"]
 ```
 
 Decoding is strict: unknown keys, duplicate names (within a kind, across all files), invalid container settings and unresolved references fail the plan with the file and resource named. Names are case-sensitive; `kind:name` references disambiguate a name used by more than one kind.
@@ -64,6 +70,7 @@ Decoding is strict: unknown keys, duplicate names (within a kind, across all fil
 |---|---|---|
 | `repository` | Saves the Git repository configuration (version-checked). Saving clears its previous snapshot, as an edit in the UI does. Webhook secrets are still generated in the UI. | Never. A repository's own Sync/Deploy actions are unchanged. |
 | `stack` | Deploys first, then saves the Compose definition for that environment/project. A failed deployment leaves the saved definition unchanged, so the next plan shows it again. | The definition differs from the saved one, or is new, and `deploy` is not `false`. Uses `docker compose up -d --remove-orphans`. |
+| `pangolin_blueprint` | Applies the [Pangolin blueprint](PANGOLIN.md#blueprints-labels-and-configuration-owners) through the Integration API and records the resources it declares as owned by it. Pangolin creates and updates resources by identifier and never deletes undeclared ones. A plan fails when the blueprint declares a resource that WeManageIt publishing or Compose labels manage. | The blueprint differs from the one this sync last applied, or Pangolin drifted from it. |
 | `deployment` | Creates the container, or replaces an existing container with that name using the staged replacement of [Container deployments](CONTAINERS.md): the old container is kept stopped as a backup, unmanaged settings and volumes are preserved, and handled failures attempt recovery. | The declaration differs from the one this sync last applied, or this sync has not applied it yet. |
 
 Resources are applied in dependency order. `after` lists resources that must finish first; a stack reading a file from a declared repository implicitly runs after that repository. Cycles and self-references are rejected. Without dependencies, the order is repositories, deployments, then stacks, in declaration order. Steps run one at a time and the apply stops at the first failure, reporting what completed.
@@ -84,7 +91,7 @@ A resource applied by a sync is owned by that sync. A second sync declaring the 
 When a declaration is removed from Git:
 
 - **Pruning off (default):** the plan shows `retain`; nothing changes and the sync keeps ownership.
-- **Pruning on:** repositories are forgotten (`delete`); saved stack definitions are forgotten (`delete`) — **running services are not torn down**; deployments are released — **the container is left in place**. Resources already removed outside the sync are `release`d.
+- **Pruning on:** repositories are forgotten (`delete`); saved stack definitions are forgotten (`delete`) — **running services are not torn down**; deployments are released — **the container is left in place**; Pangolin blueprints are released — **their resources stay in Pangolin**, no longer owned by the blueprint. Resources already removed outside the sync are `release`d.
 
 Forgetting a sync removes only the sync and its ownership records. A Git repository used by a sync cannot be deleted until the sync is forgotten.
 

@@ -14,6 +14,7 @@
 | Vulnerability report | info | An administrator sends a vulnerability report, or the weekly report is due (see [Vulnerabilities](VULNERABILITIES.md#reports)) | One-time event |
 | Backup run | critical when a [backup policy](BACKUP-POLICIES.md)'s run fails; warning when it is only partly saved | The run finishes (after its reconnection attempts) | The policy's next run succeeds. Each successful run is also an info event |
 | Repository maintenance | critical when an integrity check finds a repository damaged; warning when maintenance fails | The check or maintenance finishes | An integrity check passes. Finished checks, measurements and catalog syncs are info events |
+| Pangolin sites and targets | warning when a [Pangolin](PANGOLIN.md#health-events-and-audit) site goes offline or an enabled target's health check turns unhealthy | The Pangolin import that sees it | The site is online or the target healthy again; unknown health resolves nothing |
 
 Core checks every Docker environment once a minute, four at a time. Containers and stacks alert only on a change from a good state. A container that was already stopped when Core started is not reported; one that stops while Core watches is. Unreachable servers are always reported, but after Core restarts, agents first get a full check-in window to reconnect. Compose containers are covered by their stack, and the stopped backups that container redeploys keep (`wmi-backup-…`) are ignored.
 

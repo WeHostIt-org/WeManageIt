@@ -417,3 +417,43 @@ func (m *Module) executePlan(ctx context.Context, in Restore, dest agentprotocol
 	}
 	return errors.New("Not restored: " + res.Error)
 }
+
+// RunPlanNow runs a reviewed restore plan within the caller's execution,
+// as Pangolin recoveries do: the same checks as running it by hand, and
+// the plan runs once.
+func (m *Module) RunPlanNow(ctx context.Context, id, digest, confirm string, out io.Writer) (RestorePlan, error) {
+	p, _, repositoryID, err := m.loadPlan(ctx, id)
+	if err != nil {
+		return p, errors.New("Restore plan not found")
+	}
+	switch {
+	case p.Status != "planned":
+		return p, errors.New("This restore plan already ran; plan the restore again")
+	case time.Now().After(p.ExpiresAt):
+		return p, errors.New("This restore plan expired; plan the restore again")
+	case digest != p.Digest:
+		return p, errors.New("This is not the restore plan that was reviewed; review it again")
+	case p.Confirm != "" && confirm != p.Confirm:
+		return p, errors.New("Restoring over the original location needs its confirmation " + p.Confirm)
+	}
+	tag, err := m.DB.Exec(ctx, `UPDATE backup_restore_plans SET status='queued' WHERE id::text=$1 AND status='planned'`, p.ID)
+	if err != nil || tag.RowsAffected() != 1 {
+		return p, errors.New("This restore plan already ran; plan the restore again")
+	}
+	raw, _ := json.Marshal(Restore{RepositoryID: repositoryID, PlanID: p.ID, Digest: p.Digest, RestoreInput: RestoreInput{EnvironmentID: p.EnvironmentID, Snapshot: p.Snapshot}})
+	err = m.restore(ctx, raw, out)
+	done, _, _, lerr := m.loadPlan(ctx, id)
+	if lerr == nil {
+		p = done
+	}
+	return p, err
+}
+
+// Plan reads a restore plan.
+func (m *Module) Plan(ctx context.Context, id string) (RestorePlan, error) {
+	p, _, _, err := m.loadPlan(ctx, id)
+	if err != nil {
+		return p, errors.New("Restore plan not found")
+	}
+	return p, nil
+}

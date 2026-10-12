@@ -39,6 +39,7 @@ import (
 	"wemanageit/internal/modules/mcp"
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
+	"wemanageit/internal/modules/pangolin"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/proxmox"
 	"wemanageit/internal/modules/registries"
@@ -82,6 +83,7 @@ type App struct {
 	Kubernetes *kubernetes.Module
 	Versions   *versions.Module
 	Proxmox    *proxmox.Module
+	Pangolin   *pangolin.Module
 	Workspaces *workspaces.Module
 	Flows      *flows.Module
 	// ServiceLogs keeps Core's and workers' logs; Workers supervises
@@ -141,8 +143,25 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	proxmoxModule.Jobs = queue
 	proxmoxModule.Register(private)
+	pangolinModule, err := pangolin.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	pangolinModule.Environments = env
+	pangolinModule.Jobs = queue
+	pangolinModule.Register(private)
+	pangolinModule.RegisterPublic(public)
 	containerModule := &containers.Module{DB: db, Environments: env, Jobs: queue, RegistryAuth: registryModule.EngineAuth, RemoteDigest: registryModule.RemoteDigest}
 	containerModule.Register(private)
+	pangolinModule.Deploy = containerModule.ReplaceNow
+	pangolinModule.Remove = containerModule.RemoveNow
+	pangolinModule.Containers = func(ctx context.Context, id string) ([]pangolin.Container, error) {
+		rows, err := containerModule.List(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		return pangolin.FromDocker(rows), nil
+	}
 	hostModule, err := hosts.New(migrationCtx, db, env)
 	if err != nil {
 		return nil, err
@@ -176,6 +195,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	gitModule.Register(private, public)
 	syncModule, err := gitops.New(migrationCtx, db, vault, queue, env, gitModule, stackModule, containerModule)
+	if err == nil {
+		syncModule.Pangolin = pangolinModule
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -300,6 +322,38 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	containerModule.Gate = vulnModule.GateImage
 	buildModule.Gate = vulnModule.GateBuild
 	vulnModule.Register(private)
+	pangolinModule.Changed = func(ctx context.Context) {
+		if err := vulnModule.Reprioritize(context.WithoutCancel(ctx)); err != nil {
+			log.Printf("Could not update vulnerability priorities after a Pangolin import: %v", err)
+		}
+	}
+	vulnModule.Containment = pangolinContainment{pangolinModule}
+	pangolinModule.Alert = func(ctx context.Context, key, environmentID, title, message string, raise bool) error {
+		if !raise {
+			return alertModule.Resolve(ctx, key, message)
+		}
+		e := alerts.Event{Key: key, Type: alerts.PangolinHealth, Level: "warning", Title: title, Message: message, ResourceKind: "environment", ResourceID: environmentID, EnvironmentID: environmentID}
+		if environmentID == "" {
+			e.ResourceKind = ""
+		}
+		return alertModule.Raise(ctx, e)
+	}
+	pangolinModule.RestorePlan = func(ctx context.Context, id string) (pangolin.RestorePlan, error) {
+		p, err := policyModule.Plan(ctx, id)
+		return pangolin.RestorePlan{ID: p.ID, EnvironmentID: p.EnvironmentID, Snapshot: p.Snapshot, Status: p.Status}, err
+	}
+	pangolinModule.Restore = func(ctx context.Context, id, digest, confirm string, out io.Writer) (pangolin.RestorePlan, error) {
+		p, err := policyModule.RunPlanNow(ctx, id, digest, confirm, out)
+		return pangolin.RestorePlan{ID: p.ID, EnvironmentID: p.EnvironmentID, Snapshot: p.Snapshot, Status: p.Status}, err
+	}
+	vulnModule.Ingress = func(ctx context.Context) (vulnerabilities.IngressEvidence, error) {
+		ev, err := pangolinModule.Exposure(ctx)
+		out := vulnerabilities.IngressEvidence{Workloads: map[string]vulnerabilities.Ingress{}, Incomplete: ev.Incomplete}
+		for k, in := range ev.Workloads {
+			out.Workloads[k] = vulnerabilities.Ingress{Level: in.Level, Detail: in.Detail, Source: in.Source, AsOf: in.AsOf, Stale: in.Stale}
+		}
+		return out, err
+	}
 	procedureModule, err := procedures.New(migrationCtx, db, vault, queue, func(ctx context.Context, action, id, image string) (jobs.Prepared, error) {
 		switch {
 		case strings.HasPrefix(action, "git."):
@@ -322,6 +376,10 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return policyModule.PrepareProcedureRestoreTest(ctx, id)
 		case action == "vulnerability.scan":
 			return vulnModule.PrepareProcedure(ctx, id)
+		case action == "pangolin.change":
+			return pangolinModule.PrepareChange(ctx, id)
+		case action == "pangolin.recovery":
+			return pangolinModule.PrepareRecovery(ctx, id)
 		default:
 			return containerModule.PrepareProcedurePull(ctx, id, image)
 		}
@@ -351,6 +409,25 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return nil, err
 		}
 		policies = append(policies, repositories...)
+		changes, err := pangolinModule.Changes(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, ch := range changes {
+			policies = append(policies, procedures.Target{ID: ch.ID, Name: ch.Name, Kind: "pangolin-change", Tags: []string{}})
+		}
+		recoveryRows, err := db.Query(ctx, `SELECT id::text,name FROM pangolin_recoveries ORDER BY name`)
+		if err != nil {
+			return nil, err
+		}
+		for recoveryRows.Next() {
+			var t procedures.Target
+			if recoveryRows.Scan(&t.ID, &t.Name) == nil {
+				t.Kind, t.Tags = "pangolin-recovery", []string{}
+				policies = append(policies, t)
+			}
+		}
+		recoveryRows.Close()
 		// Actions, with their Resources tags for tag filters.
 		rows, err := db.Query(ctx, `SELECT a.id::text,a.name,'action',COALESCE(md.tags,'{}') FROM actions a
  LEFT JOIN resource_metadata md ON md.kind='action' AND md.id=a.id::text ORDER BY a.name`)
@@ -744,7 +821,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Kubernetes: kubernetesModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Pangolin: pangolinModule, Kubernetes: kubernetesModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -65,6 +65,12 @@ const actions = [
     "backup-repository",
   ],
   ["vulnerability.scan", "Scan for vulnerabilities", "environment"],
+  ["pangolin.change", "Run an approved Pangolin change", "pangolin-change"],
+  [
+    "pangolin.recovery",
+    "Recover an application and move its Pangolin route",
+    "pangolin-recovery",
+  ],
   ["action.run", "Run an Action", "action"],
 ];
 // ArgumentsField edits an Action step's inputs as JSON; each Action checks

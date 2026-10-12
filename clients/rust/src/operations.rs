@@ -772,6 +772,403 @@ impl Client {
         self.call("GET", &crate::path("/api/environments/{id}/host/devices", &[("id", id)]), query, None).await
     }
 
+    /// List Pangolin connections.
+    ///
+    /// Pangolin organizations reached through the Integration API. API keys and CA certificates are never returned: keySaved says a key is saved, keyValue names the shared value holding it instead, privateCa says a CA is pinned. test is the last connection test.
+    ///
+    /// `GET /api/pangolin/connections` · requires administrator.
+    pub async fn list_pangolin_connections(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/pangolin/connections", query, None).await
+    }
+
+    /// Add a Pangolin connection.
+    ///
+    /// url is the Integration API's https address (/v1 is added when missing); orgId the organization's ID; apiKey a write-only organization key, or keyValue a shared value holding it. keyKind root needs serverWide, the separate decision to allow server-wide operations; serverWide needs a root key. caPem trusts a private CA. dashboardUrl is used for Open in Pangolin links.
+    ///
+    /// `POST /api/pangolin/connections` · requires administrator.
+    ///
+    /// Body schema: `PangolinConnectionInput` in the OpenAPI contract.
+    pub async fn add_pangolin_connection<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/pangolin/connections", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a Pangolin connection.
+    ///
+    /// Current version required. An empty apiKey keeps the saved key; choosing keyValue drops it. Clears the last test.
+    ///
+    /// `PUT /api/pangolin/connections/{id}` · requires administrator.
+    ///
+    /// Body schema: `PangolinConnectionInput` in the OpenAPI contract.
+    pub async fn update_pangolin_connection<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/pangolin/connections/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Pangolin connection.
+    ///
+    /// Removes it from WeManageIt; nothing changes in Pangolin.
+    ///
+    /// `DELETE /api/pangolin/connections/{id}` · requires administrator.
+    pub async fn remove_pangolin_connection(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/pangolin/connections/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Test a Pangolin connection.
+    ///
+    /// Reads the organization, its sites and its domains, changing nothing. Each check is ok, denied (the key lacks the permission) or failed. warning flags an organization key that can also list every organization. Errors never contain the key.
+    ///
+    /// `POST /api/pangolin/connections/{id}/test` · requires administrator.
+    pub async fn test_pangolin_connection(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/connections/{id}/test", &[("id", id)]), &[], None).await
+    }
+
+    /// Discover a Pangolin connection's capabilities.
+    ///
+    /// Read-only probes: routes is public-resource or resource (older releases); edition is Cloud, Enterprise, Community or Unknown with the basis; each capability is available, denied (the key lacks the permission), unsupported (no such route in this release), edition (not licensed) or unchecked (changes, checked when used). Reads are retried up to three times on 429, 502, 503 and 504. 502 when the address serves neither resource route family.
+    ///
+    /// `POST /api/pangolin/connections/{id}/capabilities` · requires administrator.
+    pub async fn discover_pangolin_connection_s_capabilities(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/connections/{id}/capabilities", &[("id", id)]), &[], None).await
+    }
+
+    /// List a Pangolin connection's operations.
+    ///
+    /// The 50 latest multi-step changes with each recorded step. state is running, done, failed, interrupted (Core stopped mid-way) or undone.
+    ///
+    /// `GET /api/pangolin/connections/{id}/operations` · requires administrator.
+    pub async fn list_pangolin_connection_s_operations(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pangolin/connections/{id}/operations", &[("id", id)]), query, None).await
+    }
+
+    /// Undo a Pangolin operation.
+    ///
+    /// Removes what a failed or interrupted operation created, newest first; objects already gone count as removed. 409 for other states or when a removal fails.
+    ///
+    /// `POST /api/pangolin/operations/{id}/undo` · requires administrator.
+    pub async fn undo_pangolin_operation(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/operations/{id}/undo", &[("id", id)]), &[], None).await
+    }
+
+    /// Import a Pangolin organization's inventory.
+    ///
+    /// Reads sites, public resources with their targets, private resources and domains (every page), keeps them with stable Pangolin IDs, and maps targets to workloads. 502 with why when Pangolin cannot be read; the previous import is kept. Imports also run every 15 minutes.
+    ///
+    /// `POST /api/pangolin/connections/{id}/sync` · requires administrator.
+    pub async fn import_pangolin_organization_s_inventory(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/connections/{id}/sync", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a Pangolin connection's inventory.
+    ///
+    /// The last import. stale is set when it is older than 30 minutes or missing; error is why the last import failed. Each target and private resource has a mapping: linked (an administrator chose the workload), matched (one workload on the linked server fits: a container or Compose service by name, a container address, or a published host port), ambiguous (candidates lists them) or unmapped (reason says why). Nothing maps across servers or without a site link.
+    ///
+    /// `GET /api/pangolin/connections/{id}/inventory` · requires administrator.
+    pub async fn read_pangolin_connection_s_inventory(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pangolin/connections/{id}/inventory", &[("id", id)]), query, None).await
+    }
+
+    /// Link a Pangolin site to a server.
+    ///
+    /// environmentId is the server the site's connector reaches; empty removes the link. Targets through the site are mapped again. 404 for a site not imported; 400 for an unknown server.
+    ///
+    /// `PUT /api/pangolin/connections/{id}/sites/{site}/link` · requires administrator.
+    ///
+    /// Body schema: `PangolinSiteLink` in the OpenAPI contract.
+    pub async fn link_pangolin_site_to_server<B: Serialize + ?Sized>(&self, id: &str, site: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/pangolin/connections/{id}/sites/{site}/link", &[("id", id), ("site", site)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Link a Pangolin target to a workload.
+    ///
+    /// Settles an ambiguous or unmapped target: kind container, service (resource is project/service) or host on environmentId. An empty environmentId removes the link.
+    ///
+    /// `PUT /api/pangolin/connections/{id}/targets/{target}/link` · requires administrator.
+    ///
+    /// Body schema: `PangolinTargetLink` in the OpenAPI contract.
+    pub async fn link_pangolin_target_to_workload<B: Serialize + ?Sized>(&self, id: &str, target: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/pangolin/connections/{id}/targets/{target}/link", &[("id", id), ("target", target)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a container's networking and access.
+    ///
+    /// container names the container. Every Pangolin public or private resource whose target maps (matched or linked) to the container or its Compose service on this server, across connections with a site linked to it: address, domain, visibility, Pangolin authentication (none for raw TCP/UDP), site and its status, target health, mapping, Open in Pangolin link, and evidence freshness. unmapped counts ambiguous targets that may reach it. Readable by anyone who may read the server's containers.
+    ///
+    /// `GET /api/environments/{id}/pangolin-access` · requires any role.
+    pub async fn read_container_s_networking_and_access(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/pangolin-access", &[("id", id)]), query, None).await
+    }
+
+    /// Plan publishing a workload through Pangolin.
+    ///
+    /// Imports Pangolin's current state, then plans publishing a container or Compose service (project/service) on environmentId: an HTTP resource on domainId and subdomain (method http or https to the target), or a raw tcp/udp proxyPort (no Pangolin authentication), through siteId, which must be linked to that server. address defaults to the container or service name. sso and roleIds set access for HTTP. steps say what changes (nothing for a repeat); conflicts block it (a domain or proxy port in use by an unmanaged resource, an unlinked site, an unverified domain, a stopped workload, a site connector sharing no Docker network with the workload, or a resource owned elsewhere); checks report the workload, port and reachability; hash fingerprints the plan.
+    ///
+    /// `POST /api/pangolin/connections/{id}/publish/plan` · requires administrator.
+    ///
+    /// Body schema: `PangolinPublishInput` in the OpenAPI contract.
+    pub async fn plan_publishing_workload_through_pangolin<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/connections/{id}/publish/plan", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Publish a workload through Pangolin.
+    ///
+    /// Queues pangolin.publish with the reviewed plan's hash. The execution plans again and fails without changing anything when the hash differs (Pangolin or the server changed since review) or there are conflicts. Each created object is recorded as an operation step and managed for the workload; on failure the output says what was created and the operation can be undone. Repeats change nothing.
+    ///
+    /// `POST /api/pangolin/connections/{id}/publish` · requires administrator.
+    ///
+    /// Body schema: `PangolinPublishRequest` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn publish_workload_through_pangolin<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/connections/{id}/publish", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Unpublish a workload from Pangolin.
+    ///
+    /// Queues pangolin.unpublish: deletes the targets, then the resources WeManageIt created for the container or Compose service; adopted objects are released, not deleted, and objects another owner manages are refused. 404 when WeManageIt manages nothing for it.
+    ///
+    /// `POST /api/pangolin/connections/{id}/unpublish` · requires administrator.
+    ///
+    /// Body schema: `PangolinUnpublishInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn unpublish_workload_from_pangolin<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/connections/{id}/unpublish", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List objects WeManageIt manages in Pangolin.
+    ///
+    /// Resources and targets with the workload they serve, their configuration owner (wemanageit or blueprint) and whether WeManageIt created or adopted them.
+    ///
+    /// `GET /api/pangolin/connections/{id}/managed` · requires administrator.
+    pub async fn list_objects_we_manage_it_manages_in_pangolin(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pangolin/connections/{id}/managed", &[("id", id)]), query, None).await
+    }
+
+    /// List Pangolin site connectors.
+    ///
+    /// Connectors WeManageIt deployed or adopted, with their state (deploying, running, connecting, failed or adopted), image, container, whether the container runs and whether Pangolin sees the site online. secretValue names the secret shared value holding a deployed connector's secret.
+    ///
+    /// `GET /api/pangolin/connections/{id}/connectors` · requires administrator.
+    pub async fn list_pangolin_site_connectors(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pangolin/connections/{id}/connectors", &[("id", id)]), query, None).await
+    }
+
+    /// Create a Pangolin site with a connector.
+    ///
+    /// Queues pangolin.site: creates a site with fresh credentials (needs the key's create-site permission and the connection's dashboard address), saves the secret as the secret shared value PANGOLIN_SITE_<siteId>_NEWT_SECRET, deploys the Newt connector (image, by default the pinned NewtImage; optional Docker network) on environmentId, links the site to it and waits for it to come online. Nothing is published through it. A failed deployment leaves an operation that can be undone.
+    ///
+    /// `POST /api/pangolin/connections/{id}/sites` · requires administrator.
+    ///
+    /// Body schema: `PangolinProvisionInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn create_pangolin_site_with_connector<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/connections/{id}/sites", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Adopt an existing Pangolin connector.
+    ///
+    /// Records a running Newt container on environmentId as the site's connector and links the site to that server, changing nothing in its configuration and publishing nothing. Adopted connectors are not rotated or updated by WeManageIt.
+    ///
+    /// `POST /api/pangolin/connections/{id}/sites/{site}/adopt` · requires administrator.
+    ///
+    /// Body schema: `PangolinAdoptInput` in the OpenAPI contract.
+    pub async fn adopt_existing_pangolin_connector<B: Serialize + ?Sized>(&self, id: &str, site: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/connections/{id}/sites/{site}/adopt", &[("id", id), ("site", site)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Rotate a Pangolin connector's credentials.
+    ///
+    /// Pangolin's Integration API cannot regenerate site credentials: regenerate them in Pangolin, then send the secret (and newtId when it changed). The secret replaces the shared value and pangolin.site redeploys the connector; the previous one is kept stopped until Pangolin sees the site online, then removed. 409 for adopted connectors.
+    ///
+    /// `POST /api/pangolin/connections/{id}/sites/{site}/rotate` · requires administrator.
+    ///
+    /// Body schema: `PangolinRotateInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn rotate_pangolin_connector_s_credentials<B: Serialize + ?Sized>(&self, id: &str, site: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/connections/{id}/sites/{site}/rotate", &[("id", id), ("site", site)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a Pangolin connector.
+    ///
+    /// Redeploys a deployed connector with image (a version tag or digest), keeping the previous one until the new one runs and restoring it when it does not. 409 for adopted connectors.
+    ///
+    /// `POST /api/pangolin/connections/{id}/sites/{site}/update` · requires administrator.
+    ///
+    /// Body schema: `PangolinUpdateInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn update_pangolin_connector<B: Serialize + ?Sized>(&self, id: &str, site: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/connections/{id}/sites/{site}/update", &[("id", id), ("site", site)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Pangolin changes.
+    ///
+    /// Reviewed target switches and access changes with their approval and the 20 latest runs (state, the recorded prior state, report, rollback).
+    ///
+    /// `GET /api/pangolin/changes` · requires administrator.
+    pub async fn list_pangolin_changes(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/pangolin/changes", query, None).await
+    }
+
+    /// Save a Pangolin change.
+    ///
+    /// kind switch adds a target (add, with a health check) or enables targets, waits up to readySeconds (5–3600, default 120) for every one to report healthy, then disables the disable list; kind access sets sso, roleIds or blockAccess. windows and requireWindow limit when it may run; stateful needs acknowledgeStateful. A new or edited change is pending until another administrator approves it.
+    ///
+    /// `POST /api/pangolin/changes` · requires administrator.
+    ///
+    /// Body schema: `PangolinChangeInput` in the OpenAPI contract.
+    pub async fn save_pangolin_change<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/pangolin/changes", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Edit a Pangolin change.
+    ///
+    /// Current version required. Editing resets the approval and makes the editor the author.
+    ///
+    /// `PUT /api/pangolin/changes/{id}` · requires administrator.
+    ///
+    /// Body schema: `PangolinChangeInput` in the OpenAPI contract.
+    pub async fn edit_pangolin_change<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/pangolin/changes/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a Pangolin change.
+    ///
+    /// Removes the change and its run records; nothing changes in Pangolin.
+    ///
+    /// `DELETE /api/pangolin/changes/{id}` · requires administrator.
+    pub async fn delete_pangolin_change(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/pangolin/changes/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Approve or reject a Pangolin change.
+    ///
+    /// approve true or false, with the change's version. 403 for the change's author: another administrator decides.
+    ///
+    /// `POST /api/pangolin/changes/{id}/decision` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxUpdateDecision` in the OpenAPI contract.
+    pub async fn approve_or_reject_pangolin_change<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/changes/{id}/decision", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Run a Pangolin change.
+    ///
+    /// Queues pangolin.change, as the Procedure action pangolin.change does. Runs refuse unapproved, edited-since-approval and out-of-window changes without changing anything. A switch records which targets were enabled, adds or enables the new ones, and only disables old ones once every new one reports healthy; unknown health is not readiness, and on timeout the previous targets are restored. Access changes are read back to verify them.
+    ///
+    /// `POST /api/pangolin/changes/{id}/run` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_pangolin_change(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/changes/{id}/run", &[("id", id)]), &[], None).await
+    }
+
+    /// Roll back a Pangolin change.
+    ///
+    /// Restores the state recorded before the latest successful run: removes added targets and re-enables or disables targets as they were, or restores sign-in, blocking and roles. 409 when the latest run did not succeed or was already rolled back.
+    ///
+    /// `POST /api/pangolin/changes/{id}/rollback` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn roll_back_pangolin_change(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/changes/{id}/rollback", &[("id", id)]), &[], None).await
+    }
+
+    /// List Pangolin containments.
+    ///
+    /// Restrictions vulnerability mitigations put on Pangolin resources: their spec, the policy they replaced (prior), state (pending, applied, released or failed), until and why they were released.
+    ///
+    /// `GET /api/pangolin/connections/{id}/containments` · requires administrator.
+    pub async fn list_pangolin_containments(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pangolin/connections/{id}/containments", &[("id", id)]), query, None).await
+    }
+
+    /// List Pangolin recoveries.
+    ///
+    /// Application recoveries with their approval, state (ready, running, drilled, switched, failed or rolled-back), report and record: the backup snapshot restored, the targets before and after, and the access policy kept for rollback.
+    ///
+    /// `GET /api/pangolin/connections/{id}/recoveries` · requires administrator.
+    pub async fn list_pangolin_recoveries(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pangolin/connections/{id}/recoveries", &[("id", id)]), query, None).await
+    }
+
+    /// Plan a Pangolin recovery.
+    ///
+    /// spec.restorePlanId and restoreDigest name a reviewed backup restore plan (Backups → restore) to the recovery server (restoreConfirm for original-location plans); container or service names the restored workload there. A drill (drill true) restores and waits for the workload to report healthy, and never touches Pangolin; a recovery also needs target, a new target through a site linked to the recovery server. readySeconds (10–3600, default 300) bounds the readiness wait. Recoveries that move traffic need another administrator's approval.
+    ///
+    /// `POST /api/pangolin/recoveries` · requires administrator.
+    ///
+    /// Body schema: `PangolinRecoveryInput` in the OpenAPI contract.
+    pub async fn plan_pangolin_recovery<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/pangolin/recoveries", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Approve a Pangolin recovery.
+    ///
+    /// approve true or false with the version; 403 for its author.
+    ///
+    /// `POST /api/pangolin/recoveries/{id}/decision` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxUpdateDecision` in the OpenAPI contract.
+    pub async fn approve_pangolin_recovery<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/recoveries/{id}/decision", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Run a Pangolin recovery.
+    ///
+    /// Queues pangolin.recovery, as the Procedure action pangolin.recovery does. Drills refuse to run when Pangolin already reaches the workload. The restore plan runs (once); every container of the workload must run and report healthy through its Docker health check (no health check means readiness cannot be shown, and nothing switches); then a recovery adds the health-checked target, waits until Pangolin reports it healthy and disables the old targets, restoring them if it never is, and verifies sign-in, blocking and roles are unchanged. ?rollback=true returns traffic to the recorded targets once.
+    ///
+    /// `POST /api/pangolin/recoveries/{id}/run` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_pangolin_recovery(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/recoveries/{id}/run", &[("id", id)]), &[], None).await
+    }
+
+    /// Plan protecting a self-hosted Pangolin.
+    ///
+    /// Finds the Pangolin, Gerbil, Traefik and connector containers on environmentId and returns a backup policy to review and save with POST /api/backup-policies: configPath (and extraPaths) as a path source; for SQLite, docker pause/unpause hooks around the backup so the database and its write-ahead log are copied consistently (post hooks always run); for PostgreSQL, a pg_dump command source; and a docker inspect command source recording the exact images in pangolin-versions.txt. docker sets how the Docker CLI runs (sudo docker, podman). warnings flag moving image tags and, with connectionId, WeManageIt being reachable only through this Pangolin.
+    ///
+    /// `POST /api/pangolin/protection/plan` · requires administrator.
+    ///
+    /// Body schema: `PangolinProtectInput` in the OpenAPI contract.
+    pub async fn plan_protecting_self_hosted_pangolin<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/pangolin/protection/plan", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Export Pangolin configuration evidence.
+    ///
+    /// The last imported inventory, marked configuration-evidence: it has no database, keys, certificates, users or secrets and cannot restore Pangolin.
+    ///
+    /// `GET /api/pangolin/connections/{id}/export` · requires administrator.
+    pub async fn export_pangolin_configuration_evidence(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pangolin/connections/{id}/export", &[("id", id)]), query, None).await
+    }
+
+    /// Read Pangolin events.
+    ///
+    /// The 200 latest events: health changes WeManageIt saw at imports (sites going offline or online, targets turning unhealthy or healthy; unknown health is neither), and Pangolin's access, request, connection and action events, streamed or polled. streaming, polling (available or unavailable in this edition), the last times, stale (nothing for 30 minutes), note (catching up, gaps, edition limits) and retentionDays.
+    ///
+    /// `GET /api/pangolin/connections/{id}/events` · requires administrator.
+    pub async fn read_pangolin_events(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pangolin/connections/{id}/events", &[("id", id)]), query, None).await
+    }
+
+    /// Stream Pangolin events to WeManageIt.
+    ///
+    /// Creates an HTTP event streaming destination in Pangolin (where the edition has streaming) sending action, access and connection logs to url (by default the public origin; https only) + /hooks/pangolin/{id}/events with a new bearer token, kept only as a hash. 502 explains edition or permission limits.
+    ///
+    /// `POST /api/pangolin/connections/{id}/events/stream` · requires administrator.
+    ///
+    /// Body schema: `PangolinStreamInput` in the OpenAPI contract.
+    pub async fn stream_pangolin_events_to_we_manage_it<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/connections/{id}/events/stream", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Set Pangolin event retention.
+    ///
+    /// Keeps events retentionDays (1–3650, default 90) and prunes older ones.
+    ///
+    /// `PUT /api/pangolin/connections/{id}/events/retention` · requires administrator.
+    ///
+    /// Body schema: `PangolinRetention` in the OpenAPI contract.
+    pub async fn set_pangolin_event_retention<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/pangolin/connections/{id}/events/retention", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List Proxmox clusters.
     ///
     /// Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.
@@ -4096,7 +4493,7 @@ impl Client {
 
     /// List findings.
     ///
-    /// Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM.
+    /// Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from Pangolin evidence for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM.
     ///
     /// `GET /api/vulnerabilities/findings` · requires any role.
     pub async fn list_findings(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -4214,7 +4611,7 @@ impl Client {
 
     /// Request an exception.
     ///
-    /// kind accept (risk accepted) or suppress (not applicable) needs an advisory, optionally a package, scoped to all, an environment or an artifact (scopeId). kind gate lets deployments to an environment or of an image (artifact) through the gate. justification up to 2000 characters; expiresAt within a year. Takes effect once an administrator approves it.
+    /// kind accept (risk accepted) or suppress (not applicable) needs an advisory, optionally a package, scoped to all, an environment or an artifact (scopeId). kind gate lets deployments to an environment or of an image (artifact) through the gate. justification up to 2000 characters; expiresAt within a year. Takes effect once an administrator approves it. A restrict-network mitigation may add containment {connectionId, resourceId, restriction block or sign-in, roleIds}: that Pangolin resource is restricted from approval until the mitigation ends or, with restoreWhen fixed, until rescans resolve its findings, and WeManageIt's publishing, blueprints and changes leave it alone meanwhile. Resources configured by Compose labels cannot be contained.
     ///
     /// `POST /api/vulnerabilities/exceptions` · requires operator or administrator.
     ///
@@ -4225,7 +4622,7 @@ impl Client {
 
     /// Approve or reject an exception.
     ///
-    /// Approving records the matching findings' versions, fixed versions, highest severity and exploitation as the exception's snapshot; findings that later differ are no longer covered. With secondApprover in the policy, nobody approves their own request. 400 when no finding matches.
+    /// Approving records the matching findings' versions, fixed versions, highest severity and exploitation as the exception's snapshot; findings that later differ are no longer covered. With secondApprover in the policy, nobody approves their own request. 400 when no finding matches. Approving a mitigation with a Pangolin containment applies it first (recording the policy it replaces); 502 leaves the mitigation pending when Pangolin refuses.
     ///
     /// `PUT /api/vulnerabilities/exceptions/{id}/decision` · requires administrator.
     ///

@@ -123,6 +123,7 @@ export type Finding = {
   owner: { id: string; username: string };
   dueAt: string | null;
   overdue: boolean;
+  ingress: "" | "unauthenticated" | "authenticated" | "private";
   exception: {
     id: string;
     kind: "accept" | "suppress" | "mitigate";
@@ -297,6 +298,13 @@ export type Exception = {
   kind: "accept" | "suppress" | "gate" | "mitigate";
   mitigation: string;
   residualRisk: string;
+  containment?: {
+    connectionId: string;
+    resourceId: number;
+    restriction: "block" | "sign-in";
+    roleIds: number[];
+  } | null;
+  restoreWhen: string;
   advisory: string;
   package: string;
   scope: "all" | "environment" | "artifact";

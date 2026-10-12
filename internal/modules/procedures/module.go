@@ -121,6 +121,10 @@ func actionKind(action string) string {
 		return "backup-repository"
 	case "action.run":
 		return "action"
+	case "pangolin.change":
+		return "pangolin-change"
+	case "pangolin.recovery":
+		return "pangolin-recovery"
 	}
 	return ""
 }
