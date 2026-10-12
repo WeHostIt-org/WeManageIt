@@ -41,7 +41,7 @@ type File struct {
 	Value  json.RawMessage `json:"value"`
 	// Source is the file's exact text.
 	Source string `json:"source"`
-	Error  string          `json:"error,omitempty"`
+	Error  string `json:"error,omitempty"`
 }
 
 // Content is a site's content files at the head of its branch.

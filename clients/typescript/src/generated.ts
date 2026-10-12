@@ -398,12 +398,16 @@ export type WebhookSecret = { path: string; secret: string; version: number; };
 export type WebhookToken = { createdAt: string; createdBy: string; expiresAt: string | null; id: string; lastUsed: string | null; name: string; scopes: string[] | null; token: string; workspaceId: string; };
 export type WebhookTokenInput = { expiresAt?: string | null; name: string; scopes: string[] | null; workspaceId?: string; };
 export type WebsiteContent = { branch: string; commit: string; files: ({ error: string; label: string; path: string; schema: Record<string, unknown>; source: string; value: unknown; })[] | null; schema: boolean; };
-export type WebsiteDraft = { baseCommit: string; changes: ({ after: unknown; before: unknown; changed: boolean; op: string; path: string; pointer: string; })[] | null; files: ({ path: string; source: string; value: unknown; })[] | null; headCommit: string; operations: ({ base: unknown; op: string; path: string; pointer: string; value: unknown; })[] | null; updatedAt: string | null; updatedBy: string; version: number; };
+export type WebsiteDraft = { approvedBy: string; baseCommit: string; changes: ({ after: unknown; before: unknown; changed: boolean; op: string; path: string; pointer: string; })[] | null; files: ({ path: string; source: string; value: unknown; })[] | null; headCommit: string; operations: ({ base: unknown; op: string; path: string; pointer: string; value: unknown; })[] | null; requestedBy: string; reviewNote: string; reviewState: string; updatedAt: string | null; updatedBy: string; version: number; };
 export type WebsiteDraftInput = { baseCommit: string; operations: WebsiteOperation[]; version: number; };
 export type WebsiteMember = { role: string; userId: string; username?: string; };
 export type WebsiteMembersInput = { members: WebsiteMember[]; };
 export type WebsiteOperation = { base?: unknown; op: string; path: string; pointer: string; value?: unknown; };
+export type WebsitePublishInput = { message: string; version: number; };
+export type WebsitePublished = { release: string; };
 export type WebsiteRebaseInput = { version: number; };
+export type WebsiteRelease = { approvedBy: string; author: string; changes: ({ after: unknown; before: unknown; changed: boolean; op: string; path: string; pointer: string; })[] | null; commit: string; createdAt: string; error: string; id: string; image: string; log: string; message: string; state: string; updatedAt: string; };
+export type WebsiteReviewInput = { action: string; note?: string; version: number; };
 export type WebsiteSite = { assetDirs: string[] | null; branch: string; container: string; contentDir: string; domains: string[] | null; environment: string; environmentId: string; id: string; image: string; name: string; repository: string; repositoryId: string; role: string; updatedAt: string; version: number; };
 export type WebsiteSiteInput = { assetDirs?: string[]; branch?: string; container?: string; contentDir?: string; domains?: string[]; environmentId?: string; image?: string; name: string; repositoryId: string; version?: number; };
 export type WorkerEvent = { at: string; id: number; kind: string; message: string; };
@@ -1602,6 +1606,24 @@ export interface Operations {
    * `POST /api/websites/sites/{id}/draft/rebase` · requires any role.
    */
   moveDraftToBranchHead(id: string, body: WebsiteRebaseInput): Promise<WebsiteDraft>;
+  /**
+   * Review the website draft.
+   * action request (members, with an optional note), approve or reject (publishers and administrators; reject needs a note saying what to change) or withdraw. version is the draft version reviewed; 409 when the draft changed since, when nobody asked for a review, or when it is already waiting, approved or being published. Editing the draft afterwards withdraws a request or approval.
+   * `POST /api/websites/sites/{id}/draft/review` · requires any role.
+   */
+  reviewWebsiteDraft(id: string, body: WebsiteReviewInput): Promise<WebsiteDraft>;
+  /**
+   * Publish the website draft.
+   * Publishers and administrators. Starts publishing in the background: the draft at version is applied to the current head of the site's branch and the changed content files are committed as one commit with message, authored by the caller; follow it on the release. A draft nobody approved is published as approved by the caller. The commit is refused, never forced, when an edited value changed upstream; the release then records the failure and the draft can be edited again. The draft cannot be edited while publishing; it is removed once committed. Returns the release ID. A publish interrupted by a restart fails with a note to check the branch history.
+   * `POST /api/websites/sites/{id}/publish` · requires any role.
+   */
+  publishWebsiteDraft(id: string, body: WebsitePublishInput): Promise<Job>;
+  /**
+   * List website releases.
+   * Members and administrators. The 100 latest releases, newest first: state (publishing, committed or failed), commit, message, author, approver, the changes published and any error, with the log of what publishing did.
+   * `GET /api/websites/sites/{id}/releases` · requires any role.
+   */
+  listWebsiteReleases(id: string, query?: Query): Promise<WebsiteRelease[]>;
   /**
    * Replace website members.
    * members is the full list of userId and role (editor or publisher); username is ignored.
@@ -3729,6 +3751,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listVolumeProtectionPlans: ["GET","/api/environments/{id}/kubernetes/protection",["id"],false],
   listWebhookTokens: ["GET","/api/webhook-tokens",[],false],
   listWebsiteMembers: ["GET","/api/websites/sites/{id}/members",["id"],false],
+  listWebsiteReleases: ["GET","/api/websites/sites/{id}/releases",["id"],false],
   listWebsites: ["GET","/api/websites/sites",[],false],
   listWorkerGroups: ["GET","/api/worker-groups",[],false],
   listWorkflowRuns: ["GET","/api/actions/{id}/workflow-runs",["id"],false],
@@ -3761,6 +3784,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewScheduleOccurrences: ["POST","/api/schedules/preview",[],true],
   previewTelemetryReport: ["GET","/api/telemetry/preview",[],false],
   pruneRunHistoryNow: ["POST","/api/jobs/prune",[],false],
+  publishWebsiteDraft: ["POST","/api/websites/sites/{id}/publish",["id"],true],
   publishWorkloadThroughPangolin: ["POST","/api/pangolin/connections/{id}/publish",["id"],true],
   putItemInFolder: ["PUT","/api/workspaces/{id}/items/{kind}/{item}/folder",["id","kind","item"],true],
   queueCheckoutOperation: ["POST","/api/checkouts/{id}/{action}",["id","action"],true],
@@ -3895,6 +3919,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   reviewPackageUpdatePlan: ["POST","/api/environments/{id}/host/update-plans",["id"],true],
   reviewPromotion: ["POST","/api/promotions/{id}/review",["id"],true],
   reviewRemediationPlan: ["PUT","/api/vulnerabilities/plans/{id}/review",["id"],true],
+  reviewWebsiteDraft: ["POST","/api/websites/sites/{id}/draft/review",["id"],true],
   revokeException: ["DELETE","/api/vulnerabilities/exceptions/{id}",["id"],false],
   revokeOnboardingKey: ["DELETE","/api/agent-keys/{id}",["id"],false],
   revokeRepositoryKey: ["POST","/api/backup-repositories/{id}/keys/{key}/remove",["id","key"],true],

@@ -2683,6 +2683,48 @@
     "Status": 200
   },
   {
+    "Name": "reviewWebsiteDraft",
+    "Method": "POST",
+    "Path": "/api/websites/sites/{id}/draft/review",
+    "Title": "Review the website draft",
+    "Note": "action request (members, with an optional note), approve or reject (publishers and administrators; reject needs a note saying what to change) or withdraw. version is the draft version reviewed; 409 when the draft changed since, when nobody asked for a review, or when it is already waiting, approved or being published. Editing the draft afterwards withdraws a request or approval.",
+    "Access": "user",
+    "Input": "WebsiteReviewInput",
+    "Output": "WebsiteDraft",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "publishWebsiteDraft",
+    "Method": "POST",
+    "Path": "/api/websites/sites/{id}/publish",
+    "Title": "Publish the website draft",
+    "Note": "Publishers and administrators. Starts publishing in the background: the draft at version is applied to the current head of the site's branch and the changed content files are committed as one commit with message, authored by the caller; follow it on the release. A draft nobody approved is published as approved by the caller. The commit is refused, never forced, when an edited value changed upstream; the release then records the failure and the draft can be edited again. The draft cannot be edited while publishing; it is removed once committed. Returns the release ID. A publish interrupted by a restart fails with a note to check the branch history.",
+    "Access": "user",
+    "Input": "WebsitePublishInput",
+    "Output": "WebsitePublished",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listWebsiteReleases",
+    "Method": "GET",
+    "Path": "/api/websites/sites/{id}/releases",
+    "Title": "List website releases",
+    "Note": "Members and administrators. The 100 latest releases, newest first: state (publishing, committed or failed), commit, message, author, approver, the changes published and any error, with the log of what publishing did.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebsiteRelease[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "replaceWebsiteMembers",
     "Method": "PUT",
     "Path": "/api/websites/sites/{id}/members",

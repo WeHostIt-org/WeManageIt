@@ -34,6 +34,13 @@ type Draft struct {
 	Operations []Operation `json:"operations"`
 	UpdatedBy  string      `json:"updatedBy"`
 	UpdatedAt  *time.Time  `json:"updatedAt"`
+	// ReviewState is editing, review (requested), approved or publishing.
+	ReviewState string `json:"reviewState"`
+	RequestedBy string `json:"requestedBy"`
+	ApprovedBy  string `json:"approvedBy"`
+	// ReviewNote is the requester's or reviewer's note, or why
+	// publishing failed.
+	ReviewNote string `json:"reviewNote"`
 	// Files are the changed content files with the draft applied.
 	Files   []DraftFile `json:"files"`
 	Changes []Change    `json:"changes"`
@@ -223,9 +230,10 @@ func fillBases(files map[string][]byte, ops []Operation) {
 }
 
 func (m *Module) loadDraft(ctx context.Context, s Site) (Draft, error) {
-	d := Draft{Operations: []Operation{}, Files: []DraftFile{}, Changes: []Change{}}
+	d := Draft{Operations: []Operation{}, Files: []DraftFile{}, Changes: []Change{}, ReviewState: "editing"}
 	var ops []byte
-	err := m.DB.QueryRow(ctx, `SELECT d.base_commit,d.operations,d.version,COALESCE(u.username,''),d.updated_at FROM website_drafts d LEFT JOIN users u ON u.id=d.updated_by WHERE d.site_id=$1`, s.ID).Scan(&d.BaseCommit, &ops, &d.Version, &d.UpdatedBy, &d.UpdatedAt)
+	err := m.DB.QueryRow(ctx, `SELECT d.base_commit,d.operations,d.version,COALESCE(u.username,''),d.updated_at,d.review_state,COALESCE(q.username,''),COALESCE(a.username,''),d.review_note
+ FROM website_drafts d LEFT JOIN users u ON u.id=d.updated_by LEFT JOIN users q ON q.id=d.requested_by LEFT JOIN users a ON a.id=d.approved_by WHERE d.site_id=$1`, s.ID).Scan(&d.BaseCommit, &ops, &d.Version, &d.UpdatedBy, &d.UpdatedAt, &d.ReviewState, &d.RequestedBy, &d.ApprovedBy, &d.ReviewNote)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return d, err
 	}
@@ -328,6 +336,10 @@ func (m *Module) saveDraft(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	if current, err := m.loadDraft(r.Context(), s); err == nil && current.ReviewState == "publishing" {
+		platform.Error(w, 409, "These changes are being published; edit again once publishing finishes")
+		return
+	}
 	if !commitPattern(in.BaseCommit) {
 		platform.Error(w, 400, "baseCommit is the commit the draft starts from")
 		return
@@ -363,7 +375,7 @@ func (m *Module) writeDraft(w http.ResponseWriter, r *http.Request, s Site, vers
 	} else {
 		var res interface{ RowsAffected() int64 }
 		res, err = m.DB.Exec(r.Context(), `UPDATE website_drafts SET base_commit=$2,operations=$3,updated_by=$4,updated_at=now(),version=version+1,
- review_state='editing',requested_by=NULL,approved_by=NULL WHERE site_id=$1 AND version=$5`, s.ID, base, raw, user, version)
+ review_state='editing',requested_by=NULL,approved_by=NULL,review_note='' WHERE site_id=$1 AND version=$5 AND review_state<>'publishing'`, s.ID, base, raw, user, version)
 		if err == nil {
 			n = res.RowsAffected()
 		}
@@ -396,7 +408,7 @@ func (m *Module) discardDraft(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, err := m.DB.Exec(r.Context(), `DELETE FROM website_drafts WHERE site_id=$1`, s.ID); err != nil {
+	if _, err := m.DB.Exec(r.Context(), `DELETE FROM website_drafts WHERE site_id=$1 AND review_state<>'publishing'`, s.ID); err != nil {
 		platform.Error(w, 500, "Could not discard the draft")
 		return
 	}
@@ -420,6 +432,10 @@ func (m *Module) rebase(w http.ResponseWriter, r *http.Request) {
 	d, err := m.loadDraft(r.Context(), s)
 	if err != nil || d.Version == 0 {
 		platform.Error(w, 404, "There is no draft to update")
+		return
+	}
+	if d.ReviewState == "publishing" {
+		platform.Error(w, 409, "These changes are being published")
 		return
 	}
 	head, files, err := m.files(r.Context(), s, "")

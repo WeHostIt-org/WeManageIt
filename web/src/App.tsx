@@ -7,6 +7,8 @@ import {
   AppWindow,
   Globe,
   FileText,
+  GitPullRequest,
+  Rocket,
   LayoutDashboard,
   LayoutGrid,
   FolderTree,
@@ -105,6 +107,8 @@ import Proxmox from "./modules/proxmox/Proxmox";
 import Pangolin from "./modules/pangolin/Pangolin";
 import Sites, { type Site } from "./modules/websites/Sites";
 import Content from "./modules/websites/Content";
+import Changes from "./modules/websites/Changes";
+import Releases from "./modules/websites/Releases";
 import Monitoring from "./modules/monitoring/Monitoring";
 import Executions from "./modules/jobs/Executions";
 import Procedures from "./modules/procedures/Procedures";
@@ -547,7 +551,11 @@ export default function App() {
       : []),
     // Administrators and members of a site work in Websites.
     ...(sites.length > 0
-      ? [["Content", FileText] as [Page, typeof Server]]
+      ? ([
+          ["Content", FileText],
+          ["Changes", GitPullRequest],
+          ["Releases", Rocket],
+        ] as [Page, typeof Server][])
       : []),
     ...(admin || sites.length > 0
       ? [["Sites", Globe] as [Page, typeof Server]]
@@ -1083,7 +1091,28 @@ export default function App() {
           {page === "Content" &&
             (() => {
               const site = sites.find((s) => s.id === siteId);
-              return site ? <Content key={site.id} site={site} /> : null;
+              return site ? (
+                <Content
+                  key={site.id}
+                  site={site}
+                  onReview={() => go("Changes")}
+                />
+              ) : null;
+            })()}
+          {(page === "Changes" || page === "Releases") &&
+            (() => {
+              const site = sites.find((s) => s.id === siteId);
+              if (!site) return null;
+              return page === "Changes" ? (
+                <Changes
+                  key={site.id}
+                  site={site}
+                  onEdit={() => go("Content")}
+                  onReleases={() => go("Releases")}
+                />
+              ) : (
+                <Releases key={site.id} site={site} />
+              );
             })()}
           {page === "Sites" && (admin || sites.length > 0) && (
             <Sites

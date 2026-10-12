@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -25,15 +26,20 @@ type Module struct {
 	DB    *pgxpool.Pool
 	Git   *git.Module
 	cache contentCache
+	// running counts publishes in progress, for Wait.
+	running sync.WaitGroup
 }
+
+// Wait blocks until publishes in progress finish.
+func (m *Module) Wait() { m.running.Wait() }
 
 // Site is a website connected to WeManageIt.
 type Site struct {
-	ID           string    `json:"id"`
-	Name         string    `json:"name"`
-	Domains      []string  `json:"domains"`
-	RepositoryID string    `json:"repositoryId"`
-	Repository   string    `json:"repository"`
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	Domains      []string `json:"domains"`
+	RepositoryID string   `json:"repositoryId"`
+	Repository   string   `json:"repository"`
 	// Branch is the branch editors publish to; empty uses the repository's.
 	Branch        string   `json:"branch"`
 	ContentDir    string   `json:"contentDir"`
@@ -89,7 +95,7 @@ const draftSchema = `CREATE TABLE website_drafts(site_id uuid PRIMARY KEY REFERE
  requested_by uuid REFERENCES users(id) ON DELETE SET NULL,approved_by uuid REFERENCES users(id) ON DELETE SET NULL);`
 
 // migrations are applied in order; each runs once.
-var migrations = []string{schema, draftSchema}
+var migrations = []string{schema, draftSchema, releaseSchema}
 
 func New(ctx context.Context, db *pgxpool.Pool, g *git.Module) (*Module, error) {
 	tx, err := db.Begin(ctx)
@@ -114,6 +120,9 @@ func New(ctx context.Context, db *pgxpool.Pool, g *git.Module) (*Module, error) 
 			}
 		}
 	}
+	if err = interrupted(ctx, tx); err != nil {
+		return nil, err
+	}
 	return &Module{DB: db, Git: g}, tx.Commit(ctx)
 }
 
@@ -130,6 +139,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/websites/sites/{id}/draft", m.saveDraft)
 	mux.HandleFunc("DELETE /api/websites/sites/{id}/draft", m.discardDraft)
 	mux.HandleFunc("POST /api/websites/sites/{id}/draft/rebase", m.rebase)
+	mux.HandleFunc("POST /api/websites/sites/{id}/draft/review", m.review)
+	mux.HandleFunc("POST /api/websites/sites/{id}/publish", m.publish)
+	mux.HandleFunc("GET /api/websites/sites/{id}/releases", m.releases)
 }
 
 const fields = `s.id,s.name,s.domains,s.repository_id,r.name,s.branch,s.content_dir,s.asset_dirs,COALESCE(s.environment_id::text,''),COALESCE(e.name,''),

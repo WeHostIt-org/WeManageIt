@@ -61,6 +61,8 @@ export const pageAreas = {
   Import: "Integrations",
   Sites: "Websites",
   Content: "Websites",
+  Changes: "Websites",
+  Releases: "Websites",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
 export function pageFromLocation(): Page {

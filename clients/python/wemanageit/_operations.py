@@ -1868,6 +1868,36 @@ class Operations:
         """
         return self.call("POST", self._path("/api/websites/sites/{id}/draft/rebase", {"id": id}), None, body)
 
+    def review_website_draft(self, id: str, body: Any) -> Any:
+        """Review the website draft.
+
+        action request (members, with an optional note), approve or reject (publishers and administrators; reject needs a note saying what to change) or withdraw. version is the draft version reviewed; 409 when the draft changed since, when nobody asked for a review, or when it is already waiting, approved or being published. Editing the draft afterwards withdraws a request or approval.
+
+        ``POST /api/websites/sites/{id}/draft/review`` · requires any role.
+        Body schema: ``WebsiteReviewInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/websites/sites/{id}/draft/review", {"id": id}), None, body)
+
+    def publish_website_draft(self, id: str, body: Any) -> Any:
+        """Publish the website draft.
+
+        Publishers and administrators. Starts publishing in the background: the draft at version is applied to the current head of the site's branch and the changed content files are committed as one commit with message, authored by the caller; follow it on the release. A draft nobody approved is published as approved by the caller. The commit is refused, never forced, when an edited value changed upstream; the release then records the failure and the draft can be edited again. The draft cannot be edited while publishing; it is removed once committed. Returns the release ID. A publish interrupted by a restart fails with a note to check the branch history.
+
+        ``POST /api/websites/sites/{id}/publish`` · requires any role.
+        Body schema: ``WebsitePublishInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/websites/sites/{id}/publish", {"id": id}), None, body)
+
+    def list_website_releases(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List website releases.
+
+        Members and administrators. The 100 latest releases, newest first: state (publishing, committed or failed), commit, message, author, approver, the changes published and any error, with the log of what publishing did.
+
+        ``GET /api/websites/sites/{id}/releases`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/websites/sites/{id}/releases", {"id": id}), query, None)
+
     def replace_website_members(self, id: str, body: Any) -> Any:
         """Replace website members.
 

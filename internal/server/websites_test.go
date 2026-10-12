@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"wemanageit/internal/modules/websites"
 	"wemanageit/internal/platform"
 )
 
@@ -82,10 +83,10 @@ func newSiteFixture(t *testing.T) *siteFixture {
 	git("config", "user.name", "Site")
 	git("config", "user.email", "site@example.invalid")
 	files := map[string]string{
-		"package.json":                    `{"name":"site","scripts":{"build":"vite build"},"devDependencies":{"vite":"6.3.5"}}` + "\n",
-		"Dockerfile":                      "FROM node:22-alpine AS build\nRUN npm run build\n",
-		"src/content/games.json":          fixtureGames,
-		"src/content/pages/about.json":    `{"title": "About WeHostIt", "story": ""}` + "\n",
+		"package.json":                       `{"name":"site","scripts":{"build":"vite build"},"devDependencies":{"vite":"6.3.5"}}` + "\n",
+		"Dockerfile":                         "FROM node:22-alpine AS build\nRUN npm run build\n",
+		"src/content/games.json":             fixtureGames,
+		"src/content/pages/about.json":       `{"title": "About WeHostIt", "story": ""}` + "\n",
 		"public/images/games/arkevolved.png": "png",
 	}
 	for name, body := range files {
@@ -370,6 +371,134 @@ func TestWebsites(t *testing.T) {
 	json.Unmarshal(call(editor, "GET", "/api/websites/sites/"+site+"/draft", nil, 200), &draft)
 	if draft.Version != 0 || len(draft.Changes) != 0 || draft.BaseCommit != fixture.git("rev-parse", "HEAD") {
 		t.Fatalf("discarded %+v", draft)
+	}
+
+	// Review: editors ask, publishers approve or send back, and any edit
+	// withdraws an approval.
+	type reviewView struct {
+		Version                                         int
+		ReviewState, RequestedBy, ApprovedBy, ReviewNote string
+	}
+	var review reviewView
+	head = fixture.git("rev-parse", "HEAD")
+	save := func(version int, ops []map[string]any) int {
+		var d reviewView
+		json.Unmarshal(call(editor, "PUT", "/api/websites/sites/"+site+"/draft", map[string]any{"version": version, "baseCommit": head, "operations": ops}, 200), &d)
+		return d.Version
+	}
+	rename := []map[string]any{{"op": "set", "path": "games.json", "pointer": "/games/0/name", "value": "Minecraft: Java Edition"}}
+	version := save(0, rename)
+	call(editor, "POST", "/api/websites/sites/"+site+"/publish", map[string]any{"version": version, "message": "Rename Minecraft"}, 403)
+	call(editor, "POST", "/api/websites/sites/"+site+"/draft/review", map[string]any{"version": version, "action": "approve"}, 403)
+	call(publisher, "POST", "/api/websites/sites/"+site+"/draft/review", map[string]any{"version": version, "action": "approve"}, 409)
+	call(editor, "POST", "/api/websites/sites/"+site+"/draft/review", map[string]any{"version": version + 1, "action": "request"}, 409)
+	json.Unmarshal(call(editor, "POST", "/api/websites/sites/"+site+"/draft/review", map[string]any{"version": version, "action": "request", "note": "New edition name"}, 200), &review)
+	if review.ReviewState != "review" || review.RequestedBy != "site-editor" || review.ReviewNote != "New edition name" {
+		t.Fatalf("requested %+v", review)
+	}
+	call(publisher, "POST", "/api/websites/sites/"+site+"/draft/review", map[string]any{"version": version, "action": "reject"}, 400)
+	json.Unmarshal(call(publisher, "POST", "/api/websites/sites/"+site+"/draft/review", map[string]any{"version": version, "action": "reject", "note": "Use the official name"}, 200), &review)
+	if review.ReviewState != "editing" || review.ReviewNote != "Use the official name" {
+		t.Fatalf("rejected %+v", review)
+	}
+	call(editor, "POST", "/api/websites/sites/"+site+"/draft/review", map[string]any{"version": version, "action": "request"}, 200)
+	json.Unmarshal(call(publisher, "POST", "/api/websites/sites/"+site+"/draft/review", map[string]any{"version": version, "action": "approve"}, 200), &review)
+	if review.ReviewState != "approved" || review.ApprovedBy != "site-publisher" {
+		t.Fatalf("approved %+v", review)
+	}
+	rename[0]["value"] = "Minecraft: Java & Bedrock"
+	version = save(version, rename)
+	json.Unmarshal(call(editor, "GET", "/api/websites/sites/"+site+"/draft", nil, 200), &review)
+	if review.ReviewState != "editing" || review.ApprovedBy != "" {
+		t.Fatalf("edited after approval %+v", review)
+	}
+	call(editor, "POST", "/api/websites/sites/"+site+"/draft/review", map[string]any{"version": version, "action": "request"}, 200)
+	call(publisher, "POST", "/api/websites/sites/"+site+"/draft/review", map[string]any{"version": version, "action": "approve"}, 200)
+
+	// Publishing commits the draft to the branch as one commit.
+	type releaseView struct {
+		ID, State, Commit, Message, Author, ApprovedBy, Error string
+		Changes                                              []struct{ Path, Pointer string }
+	}
+	var queued struct{ Release string }
+	waitRelease := func(id string) releaseView {
+		t.Helper()
+		for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+			var list []releaseView
+			json.Unmarshal(call(editor, "GET", "/api/websites/sites/"+site+"/releases", nil, 200), &list)
+			for _, rel := range list {
+				if rel.ID == id && rel.State != "publishing" {
+					return rel
+				}
+			}
+		}
+		t.Fatalf("release did not finish: %s", call(admin, "GET", "/api/websites/sites/"+site+"/releases", nil, 200))
+		return releaseView{}
+	}
+	call(publisher, "POST", "/api/websites/sites/"+site+"/publish", map[string]any{"version": version, "message": ""}, 400)
+	call(publisher, "POST", "/api/websites/sites/"+site+"/publish", map[string]any{"version": version - 1, "message": "Rename Minecraft"}, 409)
+	json.Unmarshal(call(publisher, "POST", "/api/websites/sites/"+site+"/publish", map[string]any{"version": version, "message": "Rename Minecraft"}, 202), &queued)
+	call(publisher, "POST", "/api/websites/sites/"+site+"/publish", map[string]any{"version": version, "message": "Again"}, 409)
+	rel := waitRelease(queued.Release)
+	if rel.State != "committed" || rel.Author != "site-publisher" || rel.ApprovedBy != "site-publisher" || len(rel.Changes) != 1 || rel.Changes[0].Pointer != "/games/0/name" {
+		t.Fatalf("release %+v", rel)
+	}
+	fixture.git("pull", "--ff-only", "origin", "main")
+	if got := fixture.git("rev-parse", "HEAD"); got != rel.Commit {
+		t.Fatalf("branch at %s, release %s", got, rel.Commit)
+	}
+	if got := fixture.git("log", "-1", "--format=%an|%s"); got != "site-publisher|Rename Minecraft" {
+		t.Fatalf("commit %s", got)
+	}
+	published, _ := os.ReadFile(filepath.Join(fixture.source, "src/content/games.json"))
+	if want := strings.Replace(strings.Replace(fixtureGames, "ARK: Survival Evolved", "ARK: Evolved", 1), `"name": "Minecraft"`, `"name": "Minecraft: Java & Bedrock"`, 1); string(published) != want {
+		t.Fatalf("published games.json:\n%s", published)
+	}
+	if fixture.git("diff", "--stat", "HEAD~1", "HEAD") != "src/content/games.json | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)" {
+		t.Fatalf("diff %s", fixture.git("diff", "--stat", "HEAD~1", "HEAD"))
+	}
+	json.Unmarshal(call(editor, "GET", "/api/websites/sites/"+site+"/draft", nil, 200), &review)
+	if review.Version != 0 {
+		t.Fatalf("draft after publish %+v", review)
+	}
+
+	// A value changed upstream after the draft was made is not
+	// overwritten: the release fails and the draft is editable again.
+	head = rel.Commit
+	version = save(0, []map[string]any{{"op": "set", "path": "games.json", "pointer": "/games/1/name", "value": "ARK"}})
+	os.WriteFile(filepath.Join(fixture.source, "src/content/games.json"), []byte(strings.Replace(string(published), "ARK: Evolved", "ARK: Survival Evolved", 1)), 0600)
+	fixture.git("commit", "-am", "Restore the ARK name")
+	fixture.git("push", "origin", "main")
+	json.Unmarshal(call(admin, "POST", "/api/websites/sites/"+site+"/publish", map[string]any{"version": version, "message": "Shorten ARK"}, 202), &queued)
+	rel = waitRelease(queued.Release)
+	if rel.State != "failed" || rel.Commit != "" || !strings.Contains(rel.Error, "changed since it was edited") || rel.ApprovedBy != "site-admin" {
+		t.Fatalf("conflicting release %+v", rel)
+	}
+	if fixture.git("ls-remote", "origin", "main") != fixture.git("rev-parse", "HEAD")+"\trefs/heads/main" {
+		t.Fatal("branch moved after a refused publish")
+	}
+	json.Unmarshal(call(editor, "GET", "/api/websites/sites/"+site+"/draft", nil, 200), &review)
+	if review.ReviewState != "editing" || !strings.HasPrefix(review.ReviewNote, "Publishing failed:") || review.Version != version {
+		t.Fatalf("draft after failure %+v", review)
+	}
+	call(outsider, "GET", "/api/websites/sites/"+site+"/releases", nil, 404)
+
+	// A publish interrupted by a restart is reported, never assumed done.
+	if _, err = db.Exec(ctx, `UPDATE website_releases SET state='publishing' WHERE id=$1`, rel.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, `UPDATE website_drafts SET review_state='publishing'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = websites.New(ctx, db, nil); err != nil {
+		t.Fatal(err)
+	}
+	if rel = waitRelease(rel.ID); rel.State != "failed" || !strings.Contains(rel.Error, "Check the branch history") {
+		t.Fatalf("interrupted %+v", rel)
+	}
+	json.Unmarshal(call(editor, "GET", "/api/websites/sites/"+site+"/draft", nil, 200), &review)
+	if review.ReviewState != "editing" || !strings.Contains(review.ReviewNote, "interrupted") {
+		t.Fatalf("draft after restart %+v", review)
 	}
 
 	// Only administrators change connections, with version checks.
