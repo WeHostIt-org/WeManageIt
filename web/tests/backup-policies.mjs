@@ -2782,6 +2782,21 @@ try {
   );
   await page.locator('summary[aria-label^="Account:"]').click();
   await page.getByRole("button", { name: "Account & security" }).click();
+  // A display name, shown instead of the unchanged username.
+  const profile = page.getByRole("region", { name: "Profile" });
+  await expect(profile).toContainText(
+    "You sign in as backup-admin, which does not change.",
+  );
+  await profile.getByLabel("Display name").fill("Backup Admin");
+  await profile.getByRole("button", { name: "Save name" }).click();
+  await expect(profile.getByRole("status")).toHaveText(
+    "Name saved; it shows after you reload.",
+  );
+  await page.reload();
+  await page.locator('summary[aria-label^="Account:"]').click();
+  await expect(page.locator(".account-identity")).toContainText("Backup Admin");
+  await expect(page.locator(".account-identity")).toContainText("backup-admin");
+  await page.getByRole("button", { name: "Account & security" }).click();
   await page.getByRole("button", { name: "Set up authenticator" }).click();
   const qr = page
     .getByRole("dialog")
@@ -2818,7 +2833,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, health check pings, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, backup alert details, the notification inbox and alert deliveries, password reset forms and mail settings, run retention by severity, versions and update availability, telemetry off by default with its preview, MFA reset and authenticator QR codes, the installable app and its service worker, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
+    "Backup policy browser checks passed: repository with write-only secrets, policy editor with paths, volumes, a command, exclusions, schedule, hook and variables, source check, policy list, history, run now, health check pings, bandwidth limits, key rotation, revocation and reveal, snapshot catalog, coverage and update gate, overview with drill-downs, workspace status card, host uptime, restart and package updates with reviewed plans and runs, Proxmox discovery, guest backups with verification and restores, and guest updates with approval and recovery reports, floating image tags, Kubernetes volume protection with drills, backup alert details, the notification inbox and alert deliveries, password reset forms and mail settings, run retention by severity, versions and update availability, telemetry off by default with its preview, MFA reset, authenticator QR codes and display names, the installable app and its service worker, update health window and data decisions after rollbacks, Core database tab and mobile layout.",
   );
 } finally {
   await browser.close();

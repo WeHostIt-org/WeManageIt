@@ -48,7 +48,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, setupToke
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.auth.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+resetSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {

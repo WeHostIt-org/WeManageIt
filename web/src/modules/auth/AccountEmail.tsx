@@ -4,6 +4,8 @@ import { ErrorBox, Field } from "../../components/ui";
 
 type Account = {
   username: string;
+  displayName: string;
+  nameManaged: boolean;
   email: string;
   role: string;
   local: boolean;
@@ -39,9 +41,47 @@ export function AccountEmail() {
       setBusy(false);
     }
   }
+  async function saveName(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const displayName = String(
+      new FormData(e.currentTarget).get("displayName") ?? "",
+    );
+    setBusy(true);
+    try {
+      const r = await api<{ displayName: string }>("/me/profile", "PUT", {
+        displayName,
+      });
+      setAccount((a) => (a ? { ...a, displayName: r.displayName } : a));
+      setNotice("Name saved; it shows after you reload.");
+      setError("");
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
   if (!account) return <ErrorBox error={error} />;
   return (
-    <section className="panel" aria-label="Email">
+    <section className="panel" aria-label="Profile">
+      <h3>Name</h3>
+      <p>
+        You sign in as <strong>{account.username}</strong>, which does not
+        change.
+        {account.nameManaged
+          ? " Your directory sets the name shown for you."
+          : " Choose the name shown for you."}
+      </p>
+      <form onSubmit={saveName}>
+        <Field label="Display name" hint="Leave empty to show your username.">
+          <input
+            name="displayName"
+            maxLength={80}
+            defaultValue={account.displayName}
+            disabled={account.nameManaged}
+          />
+        </Field>
+        <button disabled={busy || account.nameManaged}>Save name</button>
+      </form>
       <h3>Email</h3>
       <p>
         {account.email

@@ -308,8 +308,11 @@ func (m *Module) confirmReset(w http.ResponseWriter, r *http.Request) {
 // Account is the signed-in person's own account details.
 type Account struct {
 	Username string `json:"username"`
-	Email    string `json:"email"`
-	Role     string `json:"role"`
+	// DisplayName is the name to show; NameManaged says a directory sets it.
+	DisplayName string `json:"displayName"`
+	NameManaged bool   `json:"nameManaged"`
+	Email       string `json:"email"`
+	Role        string `json:"role"`
 	// Local says the account signs in with a password WeManageIt keeps,
 	// which a reset email can replace.
 	Local bool `json:"local"`
@@ -323,6 +326,7 @@ func (m *Module) account(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Account not found")
 		return
 	}
+	a.DisplayName, a.NameManaged = m.displayName(r, u.ID)
 	platform.JSON(w, 200, a)
 }
 

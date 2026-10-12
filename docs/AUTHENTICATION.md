@@ -47,6 +47,10 @@ Save the eight one-time recovery codes outside the workspace. Each replaces a se
 
 When someone loses their authenticator and recovery codes, an administrator who signed in within five minutes opens **Settings → People** (people with second factors show **MFA**) and chooses **Reset second factors**, with a reason such as how they confirmed who asked. This removes the person's authenticator, passkeys and recovery codes, signs them out of every session and cancels pending sign-ins; they sign in with their password alone and set up again. The reset and its reason are recorded in Activity. Administrators change their own factors under Account & security, not here; `wmi admin reset-password <user> --remove-mfa` remains for when no administrator can sign in.
 
+## Display names
+
+Everyone can choose a **display name** under **Account & security → Profile**, shown in the account menu and to administrators in Settings → People. It never changes the **username**, which stays the login identity for passwords, API keys, the audit log and linked identity providers. Up to 80 characters on one line; empty shows the username. Accounts managed by LDAP or Active Directory show the name from the directory and cannot change it here. Changes are recorded in Activity.
+
 ## Password reset by email
 
 People with a local account reset a forgotten password themselves (**Forgot your password?** on the sign-in page) once three things are set:

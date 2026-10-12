@@ -1,0 +1,70 @@
+package auth
+
+import (
+	"net/http"
+	"strings"
+	"unicode"
+
+	"wemanageit/internal/platform"
+)
+
+const profileSchema = `
+ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name text NOT NULL DEFAULT '';
+`
+
+// Me is the signed-in person: the login identity, which never changes
+// here, and the name to show.
+type Me struct {
+	platform.User
+	// DisplayName is the name to show: chosen by the person, or their
+	// directory's name for accounts a directory manages; empty shows the
+	// username.
+	DisplayName string `json:"displayName"`
+}
+
+// displayName reads a person's name to show.
+func (m *Module) displayName(r *http.Request, id string) (name string, managed bool) {
+	var own, directory *string
+	_ = m.DB.QueryRow(r.Context(), `SELECT u.display_name,d.directory_name FROM users u LEFT JOIN auth_directory_users d ON d.user_id=u.id WHERE u.id::text=$1`, id).Scan(&own, &directory)
+	if directory != nil {
+		return *directory, true
+	}
+	if own != nil {
+		return *own, false
+	}
+	return "", false
+}
+
+func (m *Module) me(w http.ResponseWriter, r *http.Request) {
+	u := platform.CurrentUser(r)
+	name, _ := m.displayName(r, u.ID)
+	platform.JSON(w, 200, Me{User: u, DisplayName: name})
+}
+
+// setProfile changes the signed-in person's display name. The username
+// they sign in with stays; directory accounts take their name from the
+// directory.
+func (m *Module) setProfile(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		DisplayName string `json:"displayName"`
+	}
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	in.DisplayName = strings.TrimSpace(in.DisplayName)
+	if len([]rune(in.DisplayName)) > 80 || strings.IndexFunc(in.DisplayName, unicode.IsControl) >= 0 {
+		platform.Error(w, 400, "Use a name of up to 80 characters on one line")
+		return
+	}
+	u := platform.CurrentUser(r)
+	if _, managed := m.displayName(r, u.ID); managed {
+		platform.Error(w, 409, "Your directory sets your name; change it there")
+		return
+	}
+	if _, err := m.DB.Exec(r.Context(), `UPDATE users SET display_name=$2 WHERE id::text=$1`, u.ID, in.DisplayName); err != nil {
+		platform.Error(w, 500, "Could not save your name")
+		return
+	}
+	platform.Audit(m.DB, r, "user.profile", u.ID, "success")
+	platform.JSON(w, 200, Me{User: u, DisplayName: in.DisplayName})
+}

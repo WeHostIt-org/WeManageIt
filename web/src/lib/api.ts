@@ -2,6 +2,8 @@ export type User = {
   id: string;
   username: string;
   role: "admin" | "operator" | "viewer";
+  // The name to show; the username when empty.
+  displayName?: string;
 };
 export type Environment = {
   id: string;

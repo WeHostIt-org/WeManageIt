@@ -238,6 +238,9 @@ export default function Settings({
               {users.map((u) => (
                 <div key={u.id}>
                   <strong>{u.username}</strong>
+                  {(u as { displayName?: string }).displayName && (
+                    <small>{(u as { displayName?: string }).displayName}</small>
+                  )}
                   <Badge>{u.role}</Badge>
                   {(u as { mfa?: boolean }).mfa && (
                     <Badge tone="good">MFA</Badge>

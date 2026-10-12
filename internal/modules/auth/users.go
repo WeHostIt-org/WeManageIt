@@ -10,7 +10,8 @@ import (
 )
 
 func (m *Module) RegisterUsers(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/me", func(w http.ResponseWriter, r *http.Request) { platform.JSON(w, 200, platform.CurrentUser(r)) })
+	mux.HandleFunc("GET /api/me", m.me)
+	mux.HandleFunc("PUT /api/me/profile", m.setProfile)
 	mux.HandleFunc("GET /api/users", m.users)
 	mux.HandleFunc("POST /api/users", m.createUser)
 	mux.HandleFunc("POST /api/me/password", m.password)
@@ -19,7 +20,7 @@ func (m *Module) users(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT u.id,u.username,u.role,u.email,EXISTS(SELECT 1 FROM auth_totp t WHERE t.user_id=u.id) OR EXISTS(SELECT 1 FROM auth_passkeys p WHERE p.user_id=u.id) FROM users u ORDER BY u.username`)
+	rows, err := m.DB.Query(r.Context(), `SELECT u.id,u.username,u.role,u.email,COALESCE((SELECT d.directory_name FROM auth_directory_users d WHERE d.user_id=u.id),u.display_name),EXISTS(SELECT 1 FROM auth_totp t WHERE t.user_id=u.id) OR EXISTS(SELECT 1 FROM auth_passkeys p WHERE p.user_id=u.id) FROM users u ORDER BY u.username`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load users")
 		return
@@ -27,14 +28,15 @@ func (m *Module) users(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	type listed struct {
 		platform.User
-		Email string `json:"email"`
+		Email       string `json:"email"`
+		DisplayName string `json:"displayName"`
 		// MFA says the person has an authenticator or passkey.
 		MFA bool `json:"mfa"`
 	}
 	out := []listed{}
 	for rows.Next() {
 		var u listed
-		if rows.Scan(&u.ID, &u.Username, &u.Role, &u.Email, &u.MFA) != nil {
+		if rows.Scan(&u.ID, &u.Username, &u.Role, &u.Email, &u.DisplayName, &u.MFA) != nil {
 			platform.Error(w, 500, "Could not read users")
 			return
 		}

@@ -60,8 +60,11 @@ export default function AccountActions({
         </summary>
         <div className="account-popover">
           <div className="account-identity">
-            <strong>{user.username}</strong>
-            <small>{user.role}</small>
+            <strong>{user.displayName || user.username}</strong>
+            <small>
+              {user.displayName ? user.username + " · " : ""}
+              {user.role}
+            </small>
           </div>
           <button onClick={() => close(onSecurity)}>
             <ShieldCheck size={17} />
