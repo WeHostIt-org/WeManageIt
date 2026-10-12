@@ -456,9 +456,9 @@ try {
 
   // Mobile layout of the new pages, opened from their workspace areas.
   const desktop = page.viewportSize();
-  for (const [target, where] of [
-    ["Alerts", "Overview"],
-    ["Backups", "Backup & recovery"],
+  for (const [target, where, heading] of [
+    ["Alerts", "Overview", "Alerts"],
+    ["Backups", "Backup & recovery", "Backup operations"],
   ]) {
     await page.setViewportSize(desktop);
     await area(where);
@@ -466,7 +466,7 @@ try {
       .getByRole("button", { name: target, exact: true })
       .click();
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("heading", { name: target, exact: true }).waitFor();
+    await page.getByRole("heading", { name: heading, exact: true }).waitFor();
     assert.ok(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth + 1,

@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowLeft, LogOut, Plus, Trash2 } from "lucide-react";
+import { LogOut, Plus, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal, SectionTitle } from "../../components/ui";
 import {
   Ago,
+  Breadcrumbs,
   Facts,
   Panel,
   Status,
@@ -199,7 +200,7 @@ export default function Identity() {
             {!users ? (
               <p className="panel-note">Loading…</p>
             ) : (
-              <div className="table-wrap">
+              <div className="table-scroll">
                 <table>
                   <caption className="sr-only">Accounts</caption>
                   <thead>
@@ -290,15 +291,13 @@ function UserAccess({
   }
   return (
     <>
-      <button
-        type="button"
-        className="text-button back-link"
-        aria-label="Back to Identity & access"
-        onClick={onBack}
-      >
-        <ArrowLeft size={16} aria-hidden="true" />
-        Identity & access
-      </button>
+      <Breadcrumbs
+        items={[
+          { label: "Security & access" },
+          { label: "Identity & access", onClick: onBack },
+          { label: a?.username ?? "User" },
+        ]}
+      />
       <ErrorBox error={error} />
       {!a ? (
         <p>Loading…</p>
@@ -419,6 +418,7 @@ function UserAccess({
           </div>
           <Panel
             title="Sessions"
+            flush
             meta={`${a.sessions.length} signed in`}
             action={
               a.sessions.length > 0 ? (
@@ -531,9 +531,9 @@ export function SessionList({
   sessions: Session[];
   onRevoke?: (s: Session) => void;
 }) {
-  if (sessions.length === 0) return <p className="muted">No sessions.</p>;
+  if (sessions.length === 0) return <p className="panel-note">No sessions.</p>;
   return (
-    <div className="table-wrap">
+    <div className="table-scroll">
       <table>
         <caption className="sr-only">Sessions</caption>
         <thead>
@@ -606,6 +606,7 @@ function Mappings({
     [groups, setGroups] = useState(""),
     [sim, setSim] = useState<Simulation | null>(null),
     [applied, setApplied] = useState<Affected[] | null>(null),
+    [removing, setRemoving] = useState<Mapping | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const provider = providers.find((p) => p.id === providerId);
@@ -663,6 +664,36 @@ function Mappings({
       onChanged();
     });
   }
+  const confirmRemove = removing && (
+    <Modal
+      title={`Remove the rule for ${removing.group}?`}
+      onClose={() => setRemoving(null)}
+    >
+      <p>
+        Roles this rule granted are removed at each user's next sign-in or
+        directory sync, or when you apply the rules. Roles set by hand stay.
+      </p>
+      <div className="form-actions">
+        <button type="button" onClick={() => setRemoving(null)}>
+          Cancel
+        </button>
+        <button
+          className="danger"
+          disabled={busy}
+          onClick={() =>
+            void act(async () => {
+              await api("/authentication/mappings/" + removing.id, "DELETE");
+              setRemoving(null);
+              setSim(null);
+              await load();
+            })
+          }
+        >
+          Remove rule
+        </button>
+      </div>
+    </Modal>
+  );
   if (ready.length === 0)
     return (
       <Panel title="Role mappings">
@@ -674,6 +705,7 @@ function Mappings({
     );
   return (
     <div className="identity-mappings">
+      {confirmRemove}
       <ErrorBox error={error} />
       <Field label="Provider">
         <select
@@ -710,7 +742,7 @@ function Mappings({
             No rules: {provider?.name} grants no roles.
           </p>
         ) : (
-          <div className="table-wrap">
+          <div className="table-scroll">
             <table>
               <caption className="sr-only">Role mappings</caption>
               <thead>
@@ -737,19 +769,9 @@ function Mappings({
                     <td>
                       <button
                         type="button"
-                        className="text-button"
                         disabled={busy}
                         aria-label={`Remove the rule for ${r.group}`}
-                        onClick={() =>
-                          void act(async () => {
-                            await api(
-                              "/authentication/mappings/" + r.id,
-                              "DELETE",
-                            );
-                            setSim(null);
-                            await load();
-                          })
-                        }
+                        onClick={() => setRemoving(r)}
                       >
                         <Trash2 size={16} aria-hidden="true" />
                         Remove

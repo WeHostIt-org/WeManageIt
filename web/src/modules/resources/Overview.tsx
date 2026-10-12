@@ -71,6 +71,17 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 // Overview puts what needs action first, then where you were, then the
 // estate's health. Every number comes from a real source; sources that
 // cannot be read say so instead of reading as zero.
+// failureSummary turns an engine error into one readable line.
+function failureSummary(error: string) {
+  if (/connection refused|actively refused|connectex/i.test(error))
+    return "Connection refused";
+  if (/timeout|deadline exceeded/i.test(error)) return "Timed out";
+  if (/no such host|lookup/i.test(error)) return "Host not found";
+  if (/x509|certificate|tls/i.test(error)) return "TLS certificate problem";
+  if (/forbidden|unauthori[sz]ed|401|403/i.test(error)) return "Access denied";
+  return error.length > 80 ? error.slice(0, 77) + "…" : error;
+}
+
 export default function Overview({
   user,
   environments,
@@ -115,6 +126,12 @@ export default function Overview({
     return () => clearInterval(timer);
   }, [refreshSeconds]);
 
+  // Engines the browser could not reach are attention items too: the
+  // queue never reads clear while one is down.
+  const offline = environments.filter(
+    (e) => e.kind !== "kubernetes" && failures[e.id],
+  );
+  const open = (attention?.items.length ?? 0) + offline.length;
   const connected = environments.filter((e) => health[e.id]).length,
     unreachable = environments.filter((e) => failures[e.id]).length,
     running = Object.values(health).reduce((n, h) => n + h.running, 0),
@@ -151,10 +168,14 @@ export default function Overview({
     summary?.backups
       ? {
           label: "Backups",
-          value: `${summary.backups.policies} ${summary.backups.policies === 1 ? "policy" : "policies"}`,
-          detail: summary.backups.attention
-            ? `${summary.backups.attention} need attention`
-            : "Recent runs succeeded",
+          value: summary.backups.policies
+            ? `${summary.backups.policies} ${summary.backups.policies === 1 ? "policy" : "policies"}`
+            : "None",
+          detail: !summary.backups.policies
+            ? "Nothing is protected yet"
+            : summary.backups.attention
+              ? `${summary.backups.attention} need attention`
+              : "No policy needs attention",
         }
       : {
           label: "Servers",
@@ -169,10 +190,11 @@ export default function Overview({
         },
     {
       label: "Needs attention",
-      value: attention ? String(attention.items.length) : "…",
+      value: attention ? String(open) : "…",
       detail: attention
         ? [
             critical ? `${critical} critical` : "",
+            offline.length ? `${offline.length} unreachable` : "",
             approvals ? `${approvals} awaiting your answer` : "",
           ]
             .filter(Boolean)
@@ -226,7 +248,7 @@ export default function Overview({
         >
           {!attention ? (
             <p className="panel-note">Loading what needs attention…</p>
-          ) : attention.items.length === 0 ? (
+          ) : open === 0 ? (
             <div className="quiet-state">
               <Status tone="good">No issues requiring attention</Status>
               <p>
@@ -240,6 +262,28 @@ export default function Overview({
             </div>
           ) : (
             <ul className="attention-list">
+              {offline.map((e) => (
+                <li key={"offline-" + e.id}>
+                  <Server size={19} aria-hidden="true" />
+                  <div>
+                    <strong>{e.name} is unreachable</strong>
+                    <span title={failures[e.id]}>
+                      {failureSummary(failures[e.id])}
+                    </span>
+                    <small>
+                      <Status tone="bad">Engine not responding</Status>
+                    </small>
+                  </div>
+                  <button
+                    type="button"
+                    className="text-button"
+                    aria-label={`Review: ${e.name} is unreachable`}
+                    onClick={() => onEnvironment(e)}
+                  >
+                    Review <ArrowRight size={15} />
+                  </button>
+                </li>
+              ))}
               {attention.items.slice(0, 12).map((i) => {
                 const Icon =
                   sourceIcons[i.source] ?? alertIcons[i.page] ?? Siren;
@@ -336,9 +380,9 @@ export default function Overview({
               <thead>
                 <tr>
                   <th scope="col">Resource</th>
-                  <th scope="col">Runtime</th>
                   <th scope="col">State</th>
                   <th scope="col">Workloads</th>
+                  <th scope="col">Runtime</th>
                   <th scope="col">Tags</th>
                 </tr>
               </thead>
@@ -364,9 +408,19 @@ export default function Overview({
                           {e.name}
                         </button>
                         {failures[e.id] && (
-                          <small className="row-detail">{failures[e.id]}</small>
+                          <small className="row-detail" title={failures[e.id]}>
+                            {failureSummary(failures[e.id])}
+                          </small>
                         )}
                       </th>
+                      <td>
+                        <Status tone={tone}>{state}</Status>
+                      </td>
+                      <td>
+                        {h
+                          ? `${h.running} running of ${h.containers}`
+                          : "Unknown"}
+                      </td>
                       <td>
                         {e.kind === "kubernetes"
                           ? "Kubernetes"
@@ -375,14 +429,6 @@ export default function Overview({
                             : e.endpoint.startsWith("agent://")
                               ? "Agent"
                               : "Docker"}
-                      </td>
-                      <td>
-                        <Status tone={tone}>{state}</Status>
-                      </td>
-                      <td>
-                        {h
-                          ? `${h.running} running of ${h.containers}`
-                          : "Unknown"}
                       </td>
                       <td>{e.tags.join(", ") || "—"}</td>
                     </tr>

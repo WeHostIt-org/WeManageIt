@@ -577,6 +577,14 @@ export default function App() {
           onOpen={openDetail}
           onTerminal={openTerminal}
           onRefresh={refresh}
+          onFindings={(f) => {
+            setFindingFocus(f);
+            go("Vulnerabilities");
+          }}
+          onBackups={(server) => {
+            setBackupServer(server);
+            go("Backups");
+          }}
         />
       );
     }

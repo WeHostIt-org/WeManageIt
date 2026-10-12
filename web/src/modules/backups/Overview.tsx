@@ -113,6 +113,9 @@ function verifyState(c: Copy): [Tone, string] {
 
 // Overview shows what can be recovered and how fresh each copy is, then
 // what needs attention, the last 30 days and recent runs.
+// overdue: a scheduled run more than two minutes late.
+const overdue = (at: string) => new Date(at).getTime() < Date.now() - 120_000;
+
 export default function Overview({
   onPolicies,
   onSnapshots,
@@ -171,6 +174,13 @@ export default function Overview({
     }),
     { succeeded: 0, partial: 0, failed: 0, bytes: 0 },
   );
+  const late = (points ?? []).filter(
+    (p) =>
+      p.enabled &&
+      p.nextRun &&
+      overdue(p.nextRun) &&
+      !d.attention.some((a) => a.policyId === p.id),
+  );
   return (
     <>
       <ErrorBox error={error} />
@@ -210,9 +220,33 @@ export default function Overview({
           },
         ]}
       />
-      {d.attention.length > 0 && (
-        <Panel title="Needs attention" flush meta={`${d.attention.length}`}>
+      {d.attention.length + late.length > 0 && (
+        <Panel
+          title="Needs attention"
+          flush
+          meta={`${d.attention.length + late.length}`}
+        >
           <ul className="attention-list">
+            {late.map((p) => (
+              <li key={"late-" + p.id}>
+                <span />
+                <div>
+                  <strong>{p.name}</strong>
+                  <span>on {p.server}</span>
+                  <small>
+                    <Status tone="warn">Scheduled run is overdue</Status>
+                    {p.nextRun && <Ago at={p.nextRun} prefix="due " />}
+                  </small>
+                </div>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={onPolicies}
+                >
+                  Open policies
+                </button>
+              </li>
+            ))}
             {d.attention.map((a) => (
               <li key={a.policyId}>
                 <span />
@@ -342,7 +376,11 @@ export default function Overview({
                       </ul>
                     </td>
                     <td>
-                      {p.nextRun ? (
+                      {p.nextRun && overdue(p.nextRun) ? (
+                        <Status tone="warn">
+                          Overdue · due <Ago at={p.nextRun} />
+                        </Status>
+                      ) : p.nextRun ? (
                         <Ago at={p.nextRun} />
                       ) : p.schedule ? (
                         "Schedule paused"

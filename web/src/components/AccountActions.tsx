@@ -49,7 +49,7 @@ export default function AccountActions({
     <div className="header-actions">
       <NotificationInbox refreshSeconds={refreshSeconds} onAlerts={onAlerts} />
       {user.role === "admin" && onAdd && (
-        <button className="primary header-add" onClick={onAdd}>
+        <button className="header-add" onClick={onAdd}>
           <Plus size={18} />
           <span>Add environment</span>
         </button>

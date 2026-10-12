@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { RefreshCw, SquareTerminal } from "lucide-react";
+import type { FindingFocus } from "../vulnerabilities/Vulnerabilities";
 import {
   api,
   message,
@@ -94,7 +95,11 @@ export default function ServerWorkspace({
   onOpen,
   onTerminal,
   onRefresh,
+  onFindings,
+  onBackups,
 }: {
+  onFindings: (focus: FindingFocus) => void;
+  onBackups: (server: string) => void;
   environment: Environment;
   health?: Health;
   failure?: string;
@@ -384,6 +389,38 @@ export default function ServerWorkspace({
                 />
               </Panel>
             </div>
+            <Panel title="Operational context">
+              <ul className="context-links">
+                <li>
+                  <button
+                    type="button"
+                    className="row-link"
+                    onClick={() => onBackups(environment.name)}
+                  >
+                    Recovery points
+                  </button>
+                  <span>
+                    Backup policies and copies for {environment.name}, with
+                    their freshness and restore tests
+                  </span>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    className="row-link"
+                    onClick={() =>
+                      onFindings({
+                        environment: environment.id,
+                        label: `server ${environment.name}`,
+                      })
+                    }
+                  >
+                    Vulnerabilities
+                  </button>
+                  <span>Findings in images running on {environment.name}</span>
+                </li>
+              </ul>
+            </Panel>
             <Panel
               title="Workloads"
               meta={containers ? `${groups.length} on this server` : undefined}

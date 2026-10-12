@@ -259,7 +259,10 @@ try {
   await expect(page.getByText("Signed out 1 session.")).toBeVisible();
   await signup.reload();
   await signup.getByRole("button", { name: "Sign in", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Back to Identity & access" }).click();
+  await page
+    .getByRole("navigation", { name: "Breadcrumb" })
+    .getByRole("button", { name: "Identity & access" })
+    .click();
   await page.getByRole("tab", { name: "Role mappings" }).click();
   await expect(page.getByText("does not report groups yet")).toBeVisible();
   await security();

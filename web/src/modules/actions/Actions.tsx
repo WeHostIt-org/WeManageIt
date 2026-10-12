@@ -667,7 +667,7 @@ export default function Actions({
         description="Scripts in TypeScript and other languages, with generated input forms, drafts, tests and results."
         action={
           <button
-            className="primary"
+            className={draft ? undefined : "primary"}
             onClick={() => {
               const e = { ...blank };
               setDraft(e);

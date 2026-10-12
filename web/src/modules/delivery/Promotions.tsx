@@ -68,7 +68,7 @@ const statusTone: Record<string, string> = {
   open: "warn",
   applied: "good",
   failed: "bad",
-  partial: "bad",
+  partial: "warn",
   closed: "neutral",
   applying: "warn",
 };
@@ -83,7 +83,7 @@ function Stages({ p }: { p: Promotion }) {
     applying: ["neutral", "Applying now"],
     applied: ["good", "Applied"],
     partial: [
-      "bad",
+      "warn",
       "Partly applied: some items failed, so the target mixes old and new versions",
     ],
     failed: ["bad", "Failed: nothing was applied"],
@@ -152,24 +152,14 @@ function Changes({ changes, tests }: { changes?: Change[]; tests?: Test[] }) {
         return (
           <details key={c.kind + "/" + c.name} className="panel">
             <summary>
-              <Badge
-                tone={
-                  c.op === "create"
-                    ? "good"
-                    : c.op === "delete"
-                      ? "bad"
-                      : c.op === "unchanged"
-                        ? "neutral"
-                        : "warn"
-                }
-              >
-                {c.op}
-              </Badge>{" "}
+              <span className="kind-tag">{c.op}</span>{" "}
               {kindLabels[c.kind] ?? c.kind} <strong>{c.name}</strong>
               {t && t.state !== "none" && (
                 <>
                   {" "}
-                  <Badge tone={testTone(t.state)}>tests {t.state}</Badge>
+                  <Status tone={testTone(t.state) as Tone}>
+                    Tests {t.state}
+                  </Status>
                 </>
               )}
               {c.error && <span className="error-text"> {c.error}</span>}
@@ -234,7 +224,7 @@ function PromotionDialog({
       <p className="muted">
         Requested by {p.createdBy} on {new Date(p.createdAt).toLocaleString()}
         {p.message ? " · " + p.message : ""} ·{" "}
-        <Badge tone={statusTone[p.status]}>{p.status}</Badge>
+        <Status tone={statusTone[p.status] as Tone}>{p.status}</Status>
       </p>
       <Stages p={p} />
       {p.status === "open" && p.gates.length > 0 && (
@@ -256,9 +246,9 @@ function PromotionDialog({
           <h3>Reviews</h3>
           {p.reviews.map((r) => (
             <p key={r.reviewer}>
-              <Badge tone={r.approve ? "good" : "bad"}>
+              <Status tone={r.approve ? "good" : "bad"}>
                 {r.approve ? "approved" : "rejected"}
-              </Badge>{" "}
+              </Status>{" "}
               {r.reviewer}
               {r.comment ? ": " + r.comment : ""}{" "}
               <small>{new Date(r.at).toLocaleString()}</small>
@@ -720,7 +710,9 @@ export default function Promotions({
                 </td>
                 <td>{p.items.map((i) => i.name).join(", ")}</td>
                 <td>
-                  <Badge tone={statusTone[p.status]}>{p.status}</Badge>
+                  <Status tone={statusTone[p.status] as Tone}>
+                    {p.status}
+                  </Status>
                 </td>
                 <td>
                   {p.createdBy}{" "}

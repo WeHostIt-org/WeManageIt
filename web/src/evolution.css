@@ -1326,3 +1326,31 @@ tbody th[scope="row"] {
 .table-wrap {
   position: relative;
 }
+
+/* Status keeps its icon gap inside lists that set spans to block. */
+span.status-text {
+  display: inline-flex;
+}
+.attention-list span.status-text {
+  margin-top: 0;
+}
+.table-scroll {
+  position: relative;
+}
+/* The editor gets the width: Test inputs move under it until the shell
+   has room for both. */
+.action-shell {
+  container-type: inline-size;
+}
+.action-work {
+  grid-template-columns: minmax(560px, 1fr) minmax(16rem, 20rem);
+}
+@container (max-width: 1000px) {
+  .action-work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .action-inspector form {
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    align-items: start;
+  }
+}
