@@ -4742,6 +4742,15 @@ class Operations:
         """
         return self.call("GET", "/api/summary", query, None)
 
+    def read_what_needs_attention(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read what needs attention.
+
+        The dashboard's attention queue: open warning and critical alerts, approvals the caller may answer, and the caller's actionable vulnerabilities (P1 and P2, known exploited, overdue); administrators also get failed executions in the last 24 hours and server certificates expiring within 14 days. Critical items first, then newest. Each item names the page and resource where it is handled. unavailable lists sources that could not be read.
+
+        ``GET /api/attention`` · requires any role.
+        """
+        return self.call("GET", "/api/attention", query, None)
+
     def download_open_a_p_i_specification(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Download the OpenAPI specification.
 

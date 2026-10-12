@@ -148,7 +148,7 @@ try {
     .fill("browser-registries-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "A little more in control." })
+    .getByRole("heading", { name: "Operations overview" })
     .waitFor();
   assert.equal(
     (

@@ -79,6 +79,9 @@ export default function WorkspaceSwitcher({
         }
       }}
     >
+      <span className="workspace-label" aria-hidden="true">
+        Workspace area
+      </span>
       <button
         ref={trigger}
         className="workspace-trigger"

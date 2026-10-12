@@ -277,7 +277,7 @@ try {
     .fill("browser-hosts-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "A little more in control." })
+    .getByRole("heading", { name: "Operations overview" })
     .waitFor();
   const environment = await api("/environments", "POST", {
     name: "Direct fixture",

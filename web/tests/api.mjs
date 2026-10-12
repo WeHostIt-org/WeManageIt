@@ -76,7 +76,7 @@ try {
     .fill("browser-api-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "A little more in control." })
+    .getByRole("heading", { name: "Operations overview" })
     .waitFor();
   await api("/jobs/settings", "PUT", {
     concurrency: 2,

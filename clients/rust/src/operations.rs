@@ -4967,6 +4967,15 @@ impl Client {
         self.call("GET", "/api/summary", query, None).await
     }
 
+    /// Read what needs attention.
+    ///
+    /// The dashboard's attention queue: open warning and critical alerts, approvals the caller may answer, and the caller's actionable vulnerabilities (P1 and P2, known exploited, overdue); administrators also get failed executions in the last 24 hours and server certificates expiring within 14 days. Critical items first, then newest. Each item names the page and resource where it is handled. unavailable lists sources that could not be read.
+    ///
+    /// `GET /api/attention` · requires any role.
+    pub async fn read_what_needs_attention(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/attention", query, None).await
+    }
+
     /// Download the OpenAPI specification.
     ///
     /// OpenAPI 3.1.0 contract for this checkout's management HTTP API. Agent transport and signed provider webhooks are separate protocols documented in AGENT-SETUP.md, GIT.md and PROCEDURES.md.

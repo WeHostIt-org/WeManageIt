@@ -1,0 +1,300 @@
+// Building blocks for resource workspaces: a breadcrumb trail, a header
+// with identity and freshness, a metric strip, keyboard-operable tabs,
+// panels, fact lists and status text that never relies on colour alone.
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  CircleHelp,
+  MinusCircle,
+  XCircle,
+} from "lucide-react";
+
+export type Crumb = { label: string; onClick?: () => void };
+
+export function Breadcrumbs({ items }: { items: Crumb[] }) {
+  return (
+    <nav aria-label="Breadcrumb" className="crumbs">
+      <ol>
+        {items.map((c, i) => (
+          <li key={i}>
+            {c.onClick && i < items.length - 1 ? (
+              <button type="button" className="crumb-link" onClick={c.onClick}>
+                {c.label}
+              </button>
+            ) : (
+              <span aria-current={i === items.length - 1 ? "page" : undefined}>
+                {c.label}
+              </span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+// ResourceHeader names a resource: where it sits, what it is, how fresh
+// the information is, and what can be done to it.
+export function ResourceHeader({
+  crumbs,
+  title,
+  kind,
+  meta,
+  actions,
+}: {
+  crumbs?: Crumb[];
+  title: string;
+  kind?: string;
+  meta?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <header className="resource-head">
+      {crumbs && crumbs.length > 0 && <Breadcrumbs items={crumbs} />}
+      <div className="resource-head-row">
+        <div className="resource-identity">
+          <div className="resource-title">
+            <h1>{title}</h1>
+            {kind && <span className="kind-tag">{kind}</span>}
+          </div>
+          {meta && <p className="resource-meta">{meta}</p>}
+        </div>
+        {actions && <div className="resource-actions">{actions}</div>}
+      </div>
+    </header>
+  );
+}
+
+export type Metric = {
+  label: string;
+  value: ReactNode;
+  detail?: ReactNode;
+};
+
+// MetricStrip shows a few key measurements divided by rules. Values that
+// are not known must be passed as "Unknown", never as zero.
+export function MetricStrip({
+  items,
+  label,
+}: {
+  items: Metric[];
+  label: string;
+}) {
+  return (
+    <dl className="metric-strip" aria-label={label}>
+      {items.map((m) => (
+        <div key={m.label}>
+          <dt>{m.label}</dt>
+          <dd>
+            <strong>{m.value}</strong>
+            {m.detail && <span>{m.detail}</span>}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export type Tab = { id: string; label: string; badge?: ReactNode };
+
+// Tabs follow the ARIA tabs pattern: arrow keys, Home and End move between
+// tabs and select them; only the selected tab is in the Tab order.
+export function Tabs({
+  label,
+  tabs,
+  active,
+  onChange,
+  children,
+}: {
+  label: string;
+  tabs: Tab[];
+  active: string;
+  onChange: (id: string) => void;
+  children: ReactNode;
+}) {
+  const base = useId();
+  const list = useRef<HTMLDivElement>(null);
+  const move = (e: KeyboardEvent, index: number) => {
+    const next =
+      e.key === "ArrowRight"
+        ? (index + 1) % tabs.length
+        : e.key === "ArrowLeft"
+          ? (index - 1 + tabs.length) % tabs.length
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? tabs.length - 1
+              : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    onChange(tabs[next].id);
+    list.current
+      ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+      [next]?.focus();
+  };
+  return (
+    <div className="tabs">
+      <div className="tab-list" role="tablist" aria-label={label} ref={list}>
+        {tabs.map((t, i) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            id={`${base}-${t.id}`}
+            aria-selected={t.id === active}
+            aria-controls={`${base}-panel`}
+            tabIndex={t.id === active ? 0 : -1}
+            onClick={() => onChange(t.id)}
+            onKeyDown={(e) => move(e, i)}
+          >
+            {t.label}
+            {t.badge !== undefined && (
+              <span className="tab-badge">{t.badge}</span>
+            )}
+          </button>
+        ))}
+      </div>
+      <div
+        className="tab-panel"
+        role="tabpanel"
+        id={`${base}-panel`}
+        aria-labelledby={`${base}-${active}`}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function Panel({
+  title,
+  meta,
+  action,
+  children,
+  className = "",
+  flush = false,
+}: {
+  title: string;
+  meta?: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  flush?: boolean;
+}) {
+  const id = useId();
+  return (
+    <section className={"rpanel " + className} aria-labelledby={id}>
+      <header>
+        <h2 id={id}>{title}</h2>
+        {(meta || action) && (
+          <div className="rpanel-aside">
+            {meta && <span className="rpanel-meta">{meta}</span>}
+            {action}
+          </div>
+        )}
+      </header>
+      <div className={flush ? "rpanel-body flush" : "rpanel-body"}>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+export function Facts({ items }: { items: [string, ReactNode | undefined][] }) {
+  return (
+    <dl className="facts">
+      {items
+        .filter(([, v]) => v !== undefined)
+        .map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v === "" ? "—" : v}</dd>
+          </div>
+        ))}
+    </dl>
+  );
+}
+
+export type Tone = "good" | "warn" | "bad" | "neutral" | "unknown";
+const toneIcons = {
+  good: CheckCircle2,
+  warn: AlertTriangle,
+  bad: XCircle,
+  neutral: MinusCircle,
+  unknown: CircleHelp,
+};
+
+// Status pairs a state's words with an icon so it reads without colour.
+export function Status({
+  tone,
+  children,
+}: {
+  tone: Tone;
+  children: ReactNode;
+}) {
+  const Icon = toneIcons[tone];
+  return (
+    <span className={"status-text " + tone}>
+      <Icon size={16} aria-hidden="true" />
+      {children}
+    </span>
+  );
+}
+
+// ago describes how long ago a moment was, in words.
+export function ago(at: string | number | Date, now = Date.now()) {
+  const seconds = Math.max(
+    0,
+    Math.round((now - new Date(at).getTime()) / 1000),
+  );
+  if (seconds < 45) return seconds <= 1 ? "just now" : `${seconds} seconds ago`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60)
+    return minutes === 1 ? "1 minute ago" : `${minutes} minutes ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return hours === 1 ? "1 hour ago" : `${hours} hours ago`;
+  const days = Math.round(hours / 24);
+  return `${days} days ago`;
+}
+
+// Ago shows a relative time that stays current, with the exact time on
+// hover and for assistive technology.
+export function Ago({
+  at,
+  prefix = "",
+}: {
+  at: string | number | Date;
+  prefix?: string;
+}) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 15000);
+    return () => clearInterval(t);
+  }, []);
+  const d = new Date(at);
+  return (
+    <time dateTime={d.toISOString()} title={d.toLocaleString()}>
+      {prefix}
+      {ago(d)}
+    </time>
+  );
+}
+
+export function bytes(n: number) {
+  if (!Number.isFinite(n) || n < 0) return "Unknown";
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) {
+    n /= 1024;
+    i++;
+  }
+  return `${n >= 10 || i === 0 ? Math.round(n) : n.toFixed(1)} ${units[i]}`;
+}

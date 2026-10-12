@@ -7,6 +7,7 @@ import "./graphite.css";
 import "./reading.css";
 import "./workspaces.css";
 import "./automation-workspaces.css";
+import "./evolution.css";
 import { applyAppearance } from "./lib/theme";
 import { ApprovalPage } from "./modules/approvals/Approvals";
 import AppHost from "./modules/apps/AppHost";

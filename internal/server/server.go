@@ -712,6 +712,20 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	approvalModule.Register(private, public)
 	actionModule.Approvals, flowModule.Approvals = approvalModule, approvalModule
+	resourceModule.Approvals = func(ctx context.Context, u platform.User) ([]resources.WaitingApproval, error) {
+		list, err := approvalModule.Visible(ctx, u, "", "", "")
+		out := []resources.WaitingApproval{}
+		for _, a := range list {
+			if a.CanRespond {
+				out = append(out, resources.WaitingApproval{ID: a.ID, Title: a.Title, Source: a.SourceName, WorkspaceID: a.WorkspaceID, Created: a.CreatedAt, Expires: a.ExpiresAt})
+			}
+		}
+		return out, err
+	}
+	resourceModule.Vulnerabilities = func(ctx context.Context, u platform.User) (resources.VulnerabilityCounts, error) {
+		c, err := vulnModule.Attention(ctx, u)
+		return resources.VulnerabilityCounts{P1: c.P1, P2: c.P2, Exploited: c.Exploited, Overdue: c.Overdue}, err
+	}
 	// HTTP routes, webhook endpoints and run streams.
 	routeModule, err := routes.New(migrationCtx, db, vault, queue)
 	if err != nil {

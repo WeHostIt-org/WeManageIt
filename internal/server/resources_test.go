@@ -276,6 +276,32 @@ func TestResourceOrganization(t *testing.T) {
 		t.Fatalf("admin summary %+v", s)
 	}
 
+	// Attention: critical before warning, informational alerts left to
+	// their pages, each item pointing at where it is handled.
+	if _, err = db.Exec(ctx, `INSERT INTO alerts(key,type,level,environment_id,resource_kind,resource_id,resource_name,title,started_at) VALUES
+ ('stack:a','stack_state','warning',$1,'stack','s1','shop','Stack shop is partly down',now()),
+ ('update:a','image_update','info',$1,'image','i1','nginx','Update for nginx',now())`, env); err != nil {
+		t.Fatal(err)
+	}
+	type attention struct {
+		Items []struct {
+			Source, Level, Title, Page, EnvironmentID, ResourceKind, ResourceID string
+		}
+		Unavailable []string
+	}
+	var a attention
+	json.Unmarshal(call(viewer, "GET", "/api/attention", nil, 200), &a)
+	if len(a.Items) != 2 || len(a.Unavailable) != 0 || a.Items[0].Level != "critical" || a.Items[0].Page != "Monitoring" || a.Items[0].EnvironmentID != env ||
+		a.Items[1].Page != "Compose stacks" || a.Items[1].ResourceID != "s1" {
+		t.Fatalf("viewer attention %+v", a)
+	}
+	json.Unmarshal(call(admin, "GET", "/api/attention", nil, 200), &a)
+	for _, i := range a.Items {
+		if i.Level != "critical" && i.Level != "warning" {
+			t.Fatalf("informational item %+v", i)
+		}
+	}
+
 	// Paged activity.
 	var activity []struct{ ID int64 }
 	json.Unmarshal(call(admin, "GET", "/api/audit", nil, 200), &activity)

@@ -6736,6 +6736,18 @@
     "Status": 200
   },
   {
+    "Name": "readWhatNeedsAttention",
+    "Method": "GET",
+    "Path": "/api/attention",
+    "Title": "Read what needs attention",
+    "Note": "The dashboard's attention queue: open warning and critical alerts, approvals the caller may answer, and the caller's actionable vulnerabilities (P1 and P2, known exploited, overdue); administrators also get failed executions in the last 24 hours and server certificates expiring within 14 days. Critical items first, then newest. Each item names the page and resource where it is handled. unavailable lists sources that could not be read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Attention",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "downloadOpenAPISpecification",
     "Method": "GET",
     "Path": "/api/openapi.json",

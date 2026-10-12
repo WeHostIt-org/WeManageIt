@@ -16,13 +16,9 @@ import {
   Layers3,
   Settings as SettingsIcon,
   History,
-  ChevronRight,
-  ArrowUpRight,
   Plus,
-  RefreshCw,
   ShieldCheck,
   ShieldAlert,
-  Activity,
   Menu,
   X,
   Code2,
@@ -76,8 +72,9 @@ import Resources from "./modules/resources/Resources";
 import GlobalSearch, {
   type Destination,
 } from "./modules/resources/GlobalSearch";
-import StatusSummary from "./modules/resources/StatusSummary";
-import { Brand, Badge, SectionTitle, Empty, ErrorBox } from "./components/ui";
+import Overview from "./modules/resources/Overview";
+import { recordVisit } from "./lib/recent";
+import { Brand, SectionTitle, ErrorBox } from "./components/ui";
 import Security from "./modules/auth/Security";
 import Auth from "./modules/auth/Auth";
 import Environments, {
@@ -357,6 +354,14 @@ export default function App() {
       /* Remembering the workspace is a convenience. */
     }
   }, [workspaceId]);
+  useEffect(() => {
+    if (user && page !== "Overview")
+      recordVisit(user.id, {
+        hash: page,
+        title: page,
+        kind: page === "Settings" ? "Settings" : pageAreas[page],
+      });
+  }, [user?.id, page]);
   function go(p: Page) {
     setPage(p);
     if (p !== "Settings") {
@@ -453,10 +458,7 @@ export default function App() {
     );
   const docker = environments.filter((e) => e.kind !== "kubernetes"),
     clusters = environments.filter((e) => e.kind === "kubernetes");
-  const admin = user.role === "admin",
-    connected = Object.keys(health).length,
-    running = Object.values(health).reduce((n, h) => n + h.running, 0),
-    total = Object.values(health).reduce((n, h) => n + h.containers, 0);
+  const admin = user.role === "admin";
   const nav: [Page, typeof Server][] = [
     ["Overview", LayoutDashboard],
     ["Resources", Tags],
@@ -651,196 +653,34 @@ export default function App() {
         <main>
           <ErrorBox error={error} />
           {page === "Overview" && (
-            <>
-              <SectionTitle
-                eyebrow="THE BIG PICTURE"
-                title="Overview"
-                description="Your infrastructure at a glance."
-                action={
-                  <button
-                    className="icon-button"
-                    aria-label="Refresh workspace"
-                    disabled={refreshing}
-                    onClick={refresh}
-                  >
-                    <RefreshCw size={18} className={refreshing ? "spin" : ""} />
-                  </button>
-                }
-              />
-              {(environments.length === 0 ||
-                Object.keys(failures).length > 0) && (
-                <section className="welcome-strip">
-                  <div className="welcome-mark">
-                    <Activity size={27} />
-                  </div>
-                  <div>
-                    <strong>
-                      {environments.length === 0
-                        ? "Let’s give your infrastructure a home."
-                        : Object.keys(failures).length
-                          ? "A connection needs your attention."
-                          : connected === environments.length
-                            ? "Your connected engines are reporting in."
-                            : "Getting a read on your infrastructure."}
-                    </strong>
-                    <p>
-                      {environments.length === 0
-                        ? "Connect your first Docker engine. We’ll take it from there."
-                        : Object.keys(failures).length
-                          ? "Open Environments to review connection details."
-                          : "Manage your workloads, check their status, and keep moving."}
-                    </p>
-                  </div>
-                  <span className="strip-label">YOUR WORKSPACE</span>
-                </section>
-              )}
-              <section className="stats-grid">
-                <article>
-                  <span>Environments</span>
-                  <Server size={20} />
-                  <strong>
-                    {environments.length.toString().padStart(2, "0")}
-                  </strong>
-                  <small>
-                    {connected} connected
-                    {Object.keys(failures).length
-                      ? ` · ${Object.keys(failures).length} unreachable`
-                      : ""}
-                  </small>
-                </article>
-                <article>
-                  <span>Running containers</span>
-                  <Box size={20} />
-                  <strong>{running.toString().padStart(2, "0")}</strong>
-                  <small>Across connected engines</small>
-                </article>
-                <article>
-                  <span>Other containers</span>
-                  <Layers3 size={20} />
-                  <strong>
-                    {Math.max(0, total - running)
-                      .toString()
-                      .padStart(2, "0")}
-                  </strong>
-                  <small>Stopped, paused, or created</small>
-                </article>
-                <article className="accent-stat">
-                  <span>Your access</span>
-                  <ShieldCheck size={20} />
-                  <strong className="role-stat">
-                    {user.role === "admin"
-                      ? "Admin"
-                      : user.role === "operator"
-                        ? "Operator"
-                        : "Viewer"}
-                  </strong>
-                  <small>Workspace-wide role</small>
-                </article>
-              </section>
-              <StatusSummary
-                refreshSeconds={settings.refreshSeconds}
-                onOpen={(p) => go(p as Page)}
-              />
-              <div className="overview-columns">
-                <section className="panel fleet-panel">
-                  <div className="panel-heading">
-                    <h2>
-                      Your environments <span>{environments.length}</span>
-                    </h2>
-                    <button
-                      className="text-button"
-                      onClick={() => go("Environments")}
-                    >
-                      View all
-                      <ArrowUpRight size={16} />
-                    </button>
-                  </div>
-                  {environments.length === 0 ? (
-                    <Empty
-                      title="Every fleet starts with one"
-                      action={
-                        admin && (
-                          <button onClick={() => setConnect(true)}>
-                            Connect your first engine
-                            <ArrowUpRight size={16} />
-                          </button>
-                        )
-                      }
-                    >
-                      Add a local or remote Docker engine to start managing your
-                      containers.
-                    </Empty>
-                  ) : (
-                    environments.slice(0, 6).map((e) => (
-                      <button
-                        className="fleet-row"
-                        key={e.id}
-                        onClick={() => containers(e.id)}
-                      >
-                        <span className="tile-icon">
-                          <Server size={20} />
-                        </span>
-                        <div>
-                          <strong>{e.name}</strong>
-                          <small>
-                            {e.tags.join(" · ") || "Docker environment"}
-                          </small>
-                        </div>
-                        <Badge
-                          tone={
-                            health[e.id]
-                              ? "good"
-                              : failures[e.id]
-                                ? "bad"
-                                : "neutral"
-                          }
-                        >
-                          {health[e.id]
-                            ? "Connected"
-                            : failures[e.id]
-                              ? "Unreachable"
-                              : "Checking"}
-                        </Badge>
-                        <ChevronRight size={17} />
-                      </button>
-                    ))
-                  )}
-                </section>
-                <aside className="getting-started">
-                  <div className="eyebrow">A GOOD PLACE TO START</div>
-                  <h2>
-                    From connection
-                    <br />
-                    to confidence.
-                  </h2>
-                  <p>A few small steps to make this workspace your own.</p>
-                  <button onClick={() => go("Environments")}>
-                    <span>01</span>
-                    <div>
-                      <strong>Connect an environment</strong>
-                      <small>Bring your Docker engines together</small>
-                    </div>
-                    <ArrowUpRight size={16} />
-                  </button>
-                  <button onClick={() => go("Containers")}>
-                    <span>02</span>
-                    <div>
-                      <strong>Get to know your workloads</strong>
-                      <small>Containers, status, and logs</small>
-                    </div>
-                    <ArrowUpRight size={16} />
-                  </button>
-                  <button onClick={() => go("Settings")}>
-                    <span>03</span>
-                    <div>
-                      <strong>Make room for your team</strong>
-                      <small>People and clear access boundaries</small>
-                    </div>
-                    <ArrowUpRight size={16} />
-                  </button>
-                </aside>
-              </div>
-            </>
+            <Overview
+              user={user}
+              environments={environments}
+              health={health}
+              failures={failures}
+              refreshing={refreshing}
+              refreshSeconds={settings.refreshSeconds}
+              onRefresh={refresh}
+              onConnect={admin ? () => setConnect(true) : undefined}
+              onEnvironment={(e) =>
+                e.kind === "kubernetes" ? openCluster(e.id) : containers(e.id)
+              }
+              onVisit={(v) => {
+                location.hash = v.hash;
+              }}
+              onAttention={(i) => {
+                if (i.page === "Containers" && i.environmentId) {
+                  setSelected(i.environmentId);
+                  setContainerQuery(i.resourceName ?? "");
+                } else if (i.page === "Compose stacks" && i.resourceId)
+                  setStackFocus({ stack: i.resourceId });
+                go(
+                  allNav.some(([p]) => p === i.page)
+                    ? (i.page as Page)
+                    : "Alerts",
+                );
+              }}
+            />
           )}
           {page === "Resources" && (
             <Resources admin={admin} onOpen={openResource} />
