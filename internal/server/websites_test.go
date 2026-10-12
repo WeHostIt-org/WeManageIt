@@ -545,6 +545,95 @@ func TestWebsites(t *testing.T) {
 		t.Fatalf("redeployed %+v", rel)
 	}
 
+	// Images: listed with the content naming them, served inert, and
+	// replaced or added through the draft.
+	binary := func(c *http.Client, method, path string, body []byte, want int) ([]byte, http.Header) {
+		t.Helper()
+		req, _ := http.NewRequestWithContext(ctx, method, srv.URL+path, bytes.NewReader(body))
+		req.Header.Set("X-WMI-Request", "1")
+		req.Header.Set("Content-Type", "image/png")
+		res, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		data, _ := io.ReadAll(res.Body)
+		if res.StatusCode != want {
+			t.Fatalf("%s %s: %d %s", method, path, res.StatusCode, data)
+		}
+		return data, res.Header
+	}
+	var assets struct {
+		Commit string
+		Assets []struct {
+			Path, URL  string
+			Size       int
+			Draft      bool
+			References []struct{ File, Pointer string }
+		}
+	}
+	json.Unmarshal(call(editor, "GET", "/api/websites/sites/"+site+"/assets", nil, 200), &assets)
+	if len(assets.Assets) != 1 || assets.Assets[0].URL != "/images/games/arkevolved.png" || assets.Assets[0].Size != 3 || len(assets.Assets[0].References) != 1 || assets.Assets[0].References[0].Pointer != "/games/1/image" {
+		t.Fatalf("assets %+v", assets)
+	}
+	ark := "/api/websites/sites/" + site + "/assets/file?path=public/images/games/arkevolved.png"
+	body, header := binary(editor, "GET", ark, nil, 200)
+	if string(body) != "png" || header.Get("Content-Type") != "image/png" || !strings.Contains(header.Get("Content-Security-Policy"), "sandbox") {
+		t.Fatalf("image %q %v", body, header)
+	}
+	binary(outsider, "GET", ark, nil, 404)
+	binary(editor, "GET", "/api/websites/sites/"+site+"/assets/file?path=src/content/games.json", nil, 400)
+	png := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{7}, 64)...)
+	binary(editor, "PUT", ark, []byte("<script>alert(1)</script>"), 400)
+	binary(editor, "PUT", "/api/websites/sites/"+site+"/assets/file?path=src/evil.png", png, 400)
+	binary(editor, "PUT", "/api/websites/sites/"+site+"/assets/file?path=public/../evil.png", png, 400)
+	binary(outsider, "PUT", ark, png, 404)
+	binary(editor, "PUT", ark, png, 200)
+	valheim := "/api/websites/sites/" + site + "/assets/file?path=public/images/games/valheim.png"
+	body, _ = binary(editor, "PUT", valheim, png, 200)
+	var withImages struct {
+		Version int
+		Assets  []struct {
+			Path string
+			New  bool
+			Size int
+		}
+	}
+	json.Unmarshal(body, &withImages)
+	if len(withImages.Assets) != 2 || withImages.Assets[0].Path != "public/images/games/arkevolved.png" || withImages.Assets[0].New || !withImages.Assets[1].New || withImages.Assets[1].Size != len(png) {
+		t.Fatalf("draft images %+v", withImages)
+	}
+	if body, _ = binary(editor, "GET", ark+"&draft=1", nil, 200); !bytes.Equal(body, png) {
+		t.Fatal("draft image not served")
+	}
+	binary(editor, "DELETE", valheim, nil, 200)
+	binary(editor, "DELETE", valheim, nil, 404)
+	json.Unmarshal(call(editor, "GET", "/api/websites/sites/"+site+"/draft", nil, 200), &withImages)
+	json.Unmarshal(call(publisher, "POST", "/api/websites/sites/"+site+"/publish", map[string]any{"version": withImages.Version, "message": "New ARK artwork"}, 202), &queued)
+	if rel = waitRelease(queued.Release); rel.State != "live" || len(rel.Changes) != 1 || rel.Changes[0].Path != "public/images/games/arkevolved.png" {
+		t.Fatalf("image release %+v", rel)
+	}
+	fixture.git("pull", "--ff-only", "origin", "main")
+	if got, _ := os.ReadFile(filepath.Join(fixture.source, "public/images/games/arkevolved.png")); !bytes.Equal(got, png) {
+		t.Fatalf("published image %q", got)
+	}
+	if got := fixture.git("diff", "--name-only", "HEAD~1", "HEAD"); got != "public/images/games/arkevolved.png" {
+		t.Fatalf("image commit changed %s", got)
+	}
+	// An image changed on the branch after the draft replaced it is not
+	// overwritten.
+	binary(editor, "PUT", ark, append(png, 1), 200)
+	os.WriteFile(filepath.Join(fixture.source, "public/images/games/arkevolved.png"), append(png, 2), 0600)
+	fixture.git("commit", "-am", "Designer's artwork")
+	fixture.git("push", "origin", "main")
+	json.Unmarshal(call(editor, "GET", "/api/websites/sites/"+site+"/draft", nil, 200), &withImages)
+	json.Unmarshal(call(publisher, "POST", "/api/websites/sites/"+site+"/publish", map[string]any{"version": withImages.Version, "message": "Older artwork"}, 202), &queued)
+	if rel = waitRelease(queued.Release); rel.State != "failed" || !strings.Contains(rel.Error, "image changed on the branch") {
+		t.Fatalf("image conflict %+v", rel)
+	}
+	call(editor, "DELETE", "/api/websites/sites/"+site+"/draft", nil, 200)
+	rel.Commit = fixture.git("rev-parse", "HEAD")
+
 	// A value changed upstream after the draft was made is not
 	// overwritten: the release fails and the draft is editable again.
 	head = rel.Commit

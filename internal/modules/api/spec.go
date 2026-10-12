@@ -403,6 +403,10 @@ var catalog = []route{
 	{"POST", "/api/websites/sites/{id}/publish", "Publish the website draft", "WebsitePublishInput", "WebsitePublished", "user", 202, "Publishers and administrators. Starts publishing in the background: the draft at version is applied to the current head of the site's branch and the changed content files are committed as one commit with message, authored by the caller; follow it on the release. A draft nobody approved is published as approved by the caller. The commit is refused, never forced, when an edited value changed upstream; the release then records the failure and the draft can be edited again. The draft cannot be edited while publishing; it is removed once committed. Returns the release ID. A publish interrupted by a restart fails with a note to check the branch history."},
 	{"GET", "/api/websites/sites/{id}/releases", "List website releases", "", "WebsiteRelease[]", "user", 200, "Members and administrators. The 100 latest releases, newest first: state, commit, message, author, approver, the changes published, any error and the log of what publishing and deploying did. States: publishing, committed (no deployment target), waiting (for CI's image tagged with the commit: its 8- or 7-character short SHA or the full SHA), deploying, live (image and digest running, since deployedAt), replaced (by a later live release) and failed."},
 	{"POST", "/api/websites/sites/{id}/releases/{release}/deploy", "Deploy a website release", "", "WebsitePublished", "user", 202, "Publishers and administrators. Deploys a committed release again: to retry a failed deployment or to go back to an earlier release. Waits up to 45 minutes for the image tagged with the release's commit, replaces the site's container with its configuration and that image (the previous one is kept until the new one runs), waits up to 90 seconds for it to run and pass its health check, and otherwise goes back to the image that ran before. 409 without a server, container and image, or while another release of the site is publishing or deploying."},
+	{"GET", "/api/websites/sites/{id}/assets", "List website images", "", "WebsiteAssets", "user", 200, "Members and administrators. Images (PNG, JPEG, GIF, WebP, AVIF, ICO, SVG) in the site's asset directories at the head of its branch, with their size, the URL the site serves them at (the asset directory is not part of it: public/images/a.png is /images/a.png), whether the draft replaces or adds them, and the content values that name them."},
+	{"GET", "/api/websites/sites/{id}/assets/file", "Read a website image", "", "WebsiteImageFile", "user", 200, "Members and administrators. path is the image's repository path; draft=1 serves the draft's replacement when there is one. Images are served inert (a sandboxing Content-Security-Policy and nosniff), so an SVG opened directly runs nothing."},
+	{"PUT", "/api/websites/sites/{id}/assets/file", "Add or replace a website image", "WebsiteImage", "WebsiteDraft", "user", 200, "Editors, publishers and administrators. The body is the image, up to 8 MiB, at path in one of the site's asset directories; its bytes must match its extension. The image joins the draft (starting one at the branch head when needed) and is committed when the draft is published, refused when the file changed on the branch since. At most 50 images per draft. Withdraws a review request or approval."},
+	{"DELETE", "/api/websites/sites/{id}/assets/file", "Keep a website image as it is", "", "WebsiteDraft", "user", 200, "Editors, publishers and administrators. Removes path's replacement from the draft. 404 when the draft does not change it."},
 	{"PUT", "/api/websites/sites/{id}/members", "Replace website members", "WebsiteMembersInput", "OK", "admin", 200, "members is the full list of userId and role (editor or publisher); username is ignored."},
 	{"POST", "/api/checkouts/{id}/{action}", "Queue a checkout operation", "CheckoutRun", "Job", "admin", 202, "pull fetches the repository's branch or pinned commit in Core, sends it to the server and runs the on-clone script the first time or the on-pull script after. run runs command (or the saved command) in the checkout. remove deletes the checkout from the server. Scripts run as the agent's user."},
 	{"GET", "/api/builds", "List image builds", "", "ImageBuild[]", "admin", 200, "Builds with their source, settings, last commit, images and build number. Secret values are never returned; secretNames lists them."},
@@ -789,6 +793,12 @@ func Specification() schema {
 		if r.path == "/api/registries/{id}/tags" {
 			params = append(params, schema{"name": "repository", "in": "query", "required": true, "schema": schema{"type": "string", "maxLength": 255}, "description": "Repository path, such as team/app."})
 		}
+		if r.path == "/api/websites/sites/{id}/assets/file" {
+			params = append(params, schema{"name": "path", "in": "query", "required": true, "schema": schema{"type": "string", "maxLength": 1024}, "description": "The image's repository path, such as public/images/games/arkevolved.png."})
+			if r.method == "GET" {
+				params = append(params, schema{"name": "draft", "in": "query", "schema": schema{"type": "string", "enum": []string{"1"}}, "description": "1 serves the draft's replacement when there is one."})
+			}
+		}
 		if r.path == "/api/audit" {
 			params = append(params, schema{"name": "before", "in": "query", "schema": schema{"type": "integer", "minimum": 1}})
 		}
@@ -855,6 +865,9 @@ func Specification() schema {
 			if r.input == "DatabaseArchive" || r.input == "CodebaseArchive" {
 				op["requestBody"] = schema{"required": true, "content": schema{"application/gzip": schema{"schema": ref(r.input)}}}
 			}
+			if r.input == "WebsiteImage" {
+				op["requestBody"] = schema{"required": true, "content": schema{"image/*": schema{"schema": ref(r.input)}}}
+			}
 			if r.input == "IntelFile" {
 				op["requestBody"] = schema{"required": true, "content": schema{"application/octet-stream": schema{"schema": ref(r.input)}}}
 			}
@@ -870,6 +883,9 @@ func Specification() schema {
 			success := schema{"description": "Success", "content": schema{"application/json": schema{"schema": out}}}
 			if r.output == "EventStream" {
 				success["content"] = schema{"text/event-stream": schema{"schema": schema{"type": "string"}}}
+			}
+			if r.output == "WebsiteImageFile" {
+				success["content"] = schema{"image/*": schema{"schema": ref(r.output)}}
 			}
 			if r.output == "File" {
 				success["content"] = schema{"application/gzip": schema{"schema": schema{"type": "string", "contentMediaType": "application/gzip"}}}
@@ -944,7 +960,7 @@ func schemas() schema {
 		"DockerNetwork": typed(containers.Network{}), "NetworkInput": required(typed(containers.NetworkInput{}), "name"), "NetworkCreated": fields("id warning"), "NetworkPrune": fields("removed:strings"), "NetworkConnection": required(typed(containers.NetworkConnection{}), "container"),
 		"DockerVolume": typed(containers.Volume{}), "VolumeInput": required(typed(containers.VolumeInput{}), "name"), "VolumePruneInput": fields("all:bool"), "VolumePrune": fields("removed:strings spaceReclaimed:int"), "VolumeAttachment": required(typed(containers.VolumeAttachment{}), "container", "target"),
 		"ImageBuild": typed(builds.Build{}), "ImageBuildInput": required(fields("name environmentId source repositoryId branch commit context dockerfile dockerfileContent builder args:object secrets:object labels:object flags:strings preBuild image tags:strings push:bool version:int"), "name", "environmentId", "source", "image"),
-		"WebsiteSite": typed(websites.Site{}), "WebsiteSiteInput": required(fields("name domains:strings repositoryId branch contentDir assetDirs:strings environmentId container image version:int"), "name", "repositoryId"), "WebsiteContent": typed(websites.Content{}), "WebsiteDraft": typed(websites.Draft{}), "WebsiteOperation": required(typed(websites.Operation{}), "op", "path", "pointer"),
+		"WebsiteSite": typed(websites.Site{}), "WebsiteSiteInput": required(fields("name domains:strings repositoryId branch contentDir assetDirs:strings environmentId container image version:int"), "name", "repositoryId"), "WebsiteContent": typed(websites.Content{}), "WebsiteAssets": typed(websites.Assets{}), "WebsiteImage": schema{"type": "string", "contentMediaType": "image/*"}, "WebsiteImageFile": schema{"type": "string", "contentMediaType": "image/*"}, "WebsiteDraft": typed(websites.Draft{}), "WebsiteOperation": required(typed(websites.Operation{}), "op", "path", "pointer"),
 		"WebsiteDraftInput": required(schema{"type": "object", "properties": schema{"version": schema{"type": "integer"}, "baseCommit": schema{"type": "string"}, "operations": array(ref("WebsiteOperation"))}, "additionalProperties": false}, "version", "baseCommit", "operations"), "WebsiteRebaseInput": required(fields("version:int"), "version"), "WebsiteReviewInput": required(fields("version:int action note"), "version", "action"),
 		"WebsitePublishInput": required(fields("version:int message"), "version", "message"), "WebsitePublished": fields("release"), "WebsiteRelease": typed(websites.Release{}), "WebsiteMember": required(typed(websites.Member{}), "userId", "role"), "WebsiteMembersInput": required(schema{"type": "object", "properties": schema{"members": array(ref("WebsiteMember"))}, "additionalProperties": false}, "members"),
 		"Checkout": typed(checkouts.Checkout{}), "CheckoutInput": required(fields("name repositoryId environmentId onClone onPull command env:object version:int"), "name", "repositoryId", "environmentId"), "CheckoutRun": fields("command"),

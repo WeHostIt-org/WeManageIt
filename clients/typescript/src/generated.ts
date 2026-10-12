@@ -397,9 +397,12 @@ export type WebhookInput = { action: string; enabled?: boolean; name: string; pl
 export type WebhookSecret = { path: string; secret: string; version: number; };
 export type WebhookToken = { createdAt: string; createdBy: string; expiresAt: string | null; id: string; lastUsed: string | null; name: string; scopes: string[] | null; token: string; workspaceId: string; };
 export type WebhookTokenInput = { expiresAt?: string | null; name: string; scopes: string[] | null; workspaceId?: string; };
+export type WebsiteAssets = { assets: ({ draft: boolean; path: string; references: ({ file: string; pointer: string; })[] | null; size: number; url: string; })[] | null; commit: string; };
 export type WebsiteContent = { branch: string; commit: string; files: ({ error: string; label: string; path: string; schema: Record<string, unknown>; source: string; value: unknown; })[] | null; schema: boolean; };
-export type WebsiteDraft = { approvedBy: string; baseCommit: string; changes: ({ after: unknown; before: unknown; changed: boolean; op: string; path: string; pointer: string; })[] | null; files: ({ path: string; source: string; value: unknown; })[] | null; headCommit: string; operations: ({ base: unknown; op: string; path: string; pointer: string; value: unknown; })[] | null; requestedBy: string; reviewNote: string; reviewState: string; updatedAt: string | null; updatedBy: string; version: number; };
+export type WebsiteDraft = { approvedBy: string; assets: ({ new: boolean; path: string; sha256: string; size: number; })[] | null; baseCommit: string; changes: ({ after: unknown; before: unknown; changed: boolean; op: string; path: string; pointer: string; })[] | null; files: ({ path: string; source: string; value: unknown; })[] | null; headCommit: string; operations: ({ base: unknown; op: string; path: string; pointer: string; value: unknown; })[] | null; requestedBy: string; reviewNote: string; reviewState: string; updatedAt: string | null; updatedBy: string; version: number; };
 export type WebsiteDraftInput = { baseCommit: string; operations: WebsiteOperation[]; version: number; };
+export type WebsiteImage = string;
+export type WebsiteImageFile = string;
 export type WebsiteMember = { role: string; userId: string; username?: string; };
 export type WebsiteMembersInput = { members: WebsiteMember[]; };
 export type WebsiteOperation = { base?: unknown; op: string; path: string; pointer: string; value?: unknown; };
@@ -1630,6 +1633,30 @@ export interface Operations {
    * `POST /api/websites/sites/{id}/releases/{release}/deploy` · requires any role.
    */
   deployWebsiteRelease(id: string, release: string): Promise<Job>;
+  /**
+   * List website images.
+   * Members and administrators. Images (PNG, JPEG, GIF, WebP, AVIF, ICO, SVG) in the site's asset directories at the head of its branch, with their size, the URL the site serves them at (the asset directory is not part of it: public/images/a.png is /images/a.png), whether the draft replaces or adds them, and the content values that name them.
+   * `GET /api/websites/sites/{id}/assets` · requires any role.
+   */
+  listWebsiteImages(id: string, query?: Query): Promise<WebsiteAssets>;
+  /**
+   * Read a website image.
+   * Members and administrators. path is the image's repository path; draft=1 serves the draft's replacement when there is one. Images are served inert (a sandboxing Content-Security-Policy and nosniff), so an SVG opened directly runs nothing.
+   * `GET /api/websites/sites/{id}/assets/file` · requires any role.
+   */
+  readWebsiteImage(id: string, query?: Query): Promise<WebsiteImageFile>;
+  /**
+   * Add or replace a website image.
+   * Editors, publishers and administrators. The body is the image, up to 8 MiB, at path in one of the site's asset directories; its bytes must match its extension. The image joins the draft (starting one at the branch head when needed) and is committed when the draft is published, refused when the file changed on the branch since. At most 50 images per draft. Withdraws a review request or approval.
+   * `PUT /api/websites/sites/{id}/assets/file` · requires any role.
+   */
+  addOrReplaceWebsiteImage(id: string, body: WebsiteImage): Promise<WebsiteDraft>;
+  /**
+   * Keep a website image as it is.
+   * Editors, publishers and administrators. Removes path's replacement from the draft. 404 when the draft does not change it.
+   * `DELETE /api/websites/sites/{id}/assets/file` · requires any role.
+   */
+  keepWebsiteImageAsItIs(id: string): Promise<WebsiteDraft>;
   /**
    * Replace website members.
    * members is the full list of userId and role (editor or publisher); username is ignored.
@@ -3530,6 +3557,7 @@ export interface Operations {
 export const routes: Record<keyof Operations, [string, string, string[], boolean]> = {
   acceptWorkspaceInvitation: ["POST","/api/invitations/{invitation}/accept",["invitation"],false],
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
+  addOrReplaceWebsiteImage: ["PUT","/api/websites/sites/{id}/assets/file",["id"],true],
   addPangolinConnection: ["POST","/api/pangolin/connections",[],true],
   addProxmoxCluster: ["POST","/api/proxmox",[],true],
   addRemoteInstance: ["POST","/api/remote-instances",[],true],
@@ -3672,6 +3700,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   inviteAccountToWorkspace: ["POST","/api/workspaces/{id}/invitations",["id"],true],
   issueBackupDownloadTicket: ["POST","/api/backup-snapshots/{id}/download",["id"],true],
   issueWorkerGroupToken: ["POST","/api/worker-groups/{name}/token",["name"],false],
+  keepWebsiteImageAsItIs: ["DELETE","/api/websites/sites/{id}/assets/file",["id"],false],
   linkPangolinSiteToServer: ["PUT","/api/pangolin/connections/{id}/sites/{site}/link",["id","site"],true],
   linkPangolinTargetToWorkload: ["PUT","/api/pangolin/connections/{id}/targets/{target}/link",["id","target"],true],
   listAIDrafts: ["GET","/api/vulnerabilities/drafts",[],false],
@@ -3757,6 +3786,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
   listVolumeProtectionPlans: ["GET","/api/environments/{id}/kubernetes/protection",["id"],false],
   listWebhookTokens: ["GET","/api/webhook-tokens",[],false],
+  listWebsiteImages: ["GET","/api/websites/sites/{id}/assets",["id"],false],
   listWebsiteMembers: ["GET","/api/websites/sites/{id}/members",["id"],false],
   listWebsiteReleases: ["GET","/api/websites/sites/{id}/releases",["id"],false],
   listWebsites: ["GET","/api/websites/sites",[],false],
@@ -3882,6 +3912,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWebsite: ["GET","/api/websites/sites/{id}",["id"],false],
   readWebsiteContent: ["GET","/api/websites/sites/{id}/content",["id"],false],
   readWebsiteDraft: ["GET","/api/websites/sites/{id}/draft",["id"],false],
+  readWebsiteImage: ["GET","/api/websites/sites/{id}/assets/file",["id"],false],
   readWorkerGroupSEvents: ["GET","/api/worker-groups/{name}/events",["name"],false],
   readWorkflowRun: ["GET","/api/workflow-runs/{id}",["id"],false],
   readWorkspace: ["GET","/api/workspaces/{id}",["id"],false],

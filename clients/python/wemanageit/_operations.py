@@ -1908,6 +1908,43 @@ class Operations:
         """
         return self.call("POST", self._path("/api/websites/sites/{id}/releases/{release}/deploy", {"id": id, "release": release}), None, None)
 
+    def list_website_images(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List website images.
+
+        Members and administrators. Images (PNG, JPEG, GIF, WebP, AVIF, ICO, SVG) in the site's asset directories at the head of its branch, with their size, the URL the site serves them at (the asset directory is not part of it: public/images/a.png is /images/a.png), whether the draft replaces or adds them, and the content values that name them.
+
+        ``GET /api/websites/sites/{id}/assets`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/websites/sites/{id}/assets", {"id": id}), query, None)
+
+    def read_website_image(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a website image.
+
+        Members and administrators. path is the image's repository path; draft=1 serves the draft's replacement when there is one. Images are served inert (a sandboxing Content-Security-Policy and nosniff), so an SVG opened directly runs nothing.
+
+        ``GET /api/websites/sites/{id}/assets/file`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/websites/sites/{id}/assets/file", {"id": id}), query, None)
+
+    def add_or_replace_website_image(self, id: str, body: Any) -> Any:
+        """Add or replace a website image.
+
+        Editors, publishers and administrators. The body is the image, up to 8 MiB, at path in one of the site's asset directories; its bytes must match its extension. The image joins the draft (starting one at the branch head when needed) and is committed when the draft is published, refused when the file changed on the branch since. At most 50 images per draft. Withdraws a review request or approval.
+
+        ``PUT /api/websites/sites/{id}/assets/file`` · requires any role.
+        Body schema: ``WebsiteImage`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/websites/sites/{id}/assets/file", {"id": id}), None, body)
+
+    def keep_website_image_as_it_is(self, id: str) -> Any:
+        """Keep a website image as it is.
+
+        Editors, publishers and administrators. Removes path's replacement from the draft. 404 when the draft does not change it.
+
+        ``DELETE /api/websites/sites/{id}/assets/file`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/websites/sites/{id}/assets/file", {"id": id}), None, None)
+
     def replace_website_members(self, id: str, body: Any) -> Any:
         """Replace website members.
 

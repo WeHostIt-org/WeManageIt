@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -11,6 +18,18 @@ import {
 import { api, message } from "../../lib/api";
 import { Empty, ErrorBox, Modal } from "../../components/ui";
 import type { Site } from "./Sites";
+import {
+  imageSource,
+  type Asset,
+  type DraftAsset,
+  type SiteAssets,
+} from "./Assets";
+
+// Images lets image fields show and choose the site's images.
+const Images = createContext<{ site: Site | null; assets: Asset[] }>({
+  site: null,
+  assets: [],
+});
 
 export type FieldSchema = {
   key: string;
@@ -57,7 +76,7 @@ export type Operation = {
 export type Change = {
   path: string;
   pointer: string;
-  op: Operation["op"];
+  op: Operation["op"] | "image";
   before: unknown;
   after: unknown;
   changed: boolean;
@@ -71,6 +90,7 @@ export type Draft = {
   updatedAt: string | null;
   files: { path: string; source: string; value: unknown }[];
   changes: Change[];
+  assets?: DraftAsset[];
 };
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
@@ -167,6 +187,13 @@ export default function Content({
     latest = useRef({ ops, version, base });
   latest.current = { ops, version, base };
 
+  const [images, setImages] = useState<Asset[]>([]);
+  useEffect(() => {
+    // Images load after the form; fields work without them.
+    api<SiteAssets>(`/websites/sites/${site.id}/assets`)
+      .then((a) => setImages(a.assets))
+      .catch(() => setImages([]));
+  }, [site.id]);
   async function load() {
     setLoading(true);
     try {
@@ -315,161 +342,163 @@ export default function Content({
     failed: "Not saved",
   }[save];
   return (
-    <div className="content-editor">
-      <ContentHeader
-        site={site}
-        meta={
-          <>
-            Draft on{" "}
-            <code>
-              {content.branch} @ {base.slice(0, 7)}
-            </code>
-            {" · "}
-            {total
-              ? `${total} unpublished change${total > 1 ? "s" : ""}`
-              : "no changes"}
-            {updatedBy && total ? ` · last edit by ${updatedBy}` : ""}
-            {total > 0 && " · "}
-            {(total > 0 || save !== "saved") && (
-              <span
-                role="status"
-                className={
-                  save === "failed" ? "save-state failed" : "save-state"
-                }
-              >
-                {status}
-              </span>
-            )}
-          </>
-        }
-        actions={
-          <>
-            <button
-              disabled={!total || save === "saving"}
-              onClick={() => setConfirm(true)}
-            >
-              <RotateCcw size={18} />
-              Discard draft
-            </button>
-            {onReview && (
-              <button
-                className="primary"
-                disabled={!total || save !== "saved"}
-                onClick={onReview}
-              >
-                Review {total || ""} change{total === 1 ? "" : "s"}
-              </button>
-            )}
-          </>
-        }
-      />
-      <ErrorBox error={error} />
-      {conflict && (
-        <div className="notice notice-row">
-          <span>
-            Someone else saved this draft while you were editing. Reload to see
-            their changes, then make yours again.
-          </span>
-          <button onClick={() => void load()}>Reload</button>
-        </div>
-      )}
-      {total > 0 && head && base && head !== base && !conflict && (
-        <div className="notice notice-row">
-          <span>
-            The site changed since this draft started ({base.slice(0, 7)} →{" "}
-            {head.slice(0, 7)}). Move the draft to the latest version before
-            publishing.
-          </span>
-          <button onClick={() => void rebase()}>Update draft</button>
-        </div>
-      )}
-      {content.files.length === 0 ? (
-        <Empty title="No content files">
-          {`No JSON files in ${site.contentDir} on ${content.branch}. Check the content directory in the site's connection, or move the site's content into files first.`}
-        </Empty>
-      ) : (
-        <div className="content-layout">
-          <nav className="content-files panel" aria-label="Content files">
-            {content.files.map((f) => (
-              <button
-                key={f.path}
-                aria-current={f.path === file ? "true" : undefined}
-                onClick={() => setFile(f.path)}
-              >
-                <FileJson size={18} />
-                <span>
-                  <strong>{f.label}</strong>
-                  <small>{f.path}</small>
+    <Images.Provider value={{ site, assets: images }}>
+      <div className="content-editor">
+        <ContentHeader
+          site={site}
+          meta={
+            <>
+              Draft on{" "}
+              <code>
+                {content.branch} @ {base.slice(0, 7)}
+              </code>
+              {" · "}
+              {total
+                ? `${total} unpublished change${total > 1 ? "s" : ""}`
+                : "no changes"}
+              {updatedBy && total ? ` · last edit by ${updatedBy}` : ""}
+              {total > 0 && " · "}
+              {(total > 0 || save !== "saved") && (
+                <span
+                  role="status"
+                  className={
+                    save === "failed" ? "save-state failed" : "save-state"
+                  }
+                >
+                  {status}
                 </span>
-                {changedPaths[f.path] ? (
-                  <span
-                    className="nav-count"
-                    aria-label={`${changedPaths[f.path]} changes`}
-                  >
-                    {changedPaths[f.path]}
-                  </span>
-                ) : null}
-              </button>
-            ))}
-          </nav>
-          {current && (
-            <section
-              className="panel content-form"
-              aria-labelledby="content-file"
-            >
-              <div className="panel-heading">
-                <h2 id="content-file">{current.label}</h2>
-                <code className="muted">
-                  {site.contentDir}/{current.path}
-                </code>
-                {changedPaths[current.path] ? (
-                  <button
-                    className="text-button"
-                    onClick={() => void discardFile(current.path)}
-                  >
-                    <RotateCcw size={16} />
-                    Discard changes to this file
-                  </button>
-                ) : null}
-              </div>
-              {current.error ? (
-                <p className="error" role="alert">
-                  {current.error}. Fix the file in the repository or edit it as
-                  code.
-                </p>
-              ) : (
-                <FieldEditor
-                  field={current.schema}
-                  pointer=""
-                  value={values[current.path]}
-                  live={live[current.path]}
-                  changed={ops
-                    .filter((o) => o.path === current.path)
-                    .map((o) => o.pointer)}
-                  onChange={(o) => change({ ...o, path: current.path })}
-                  root
-                />
               )}
-            </section>
-          )}
-        </div>
-      )}
-      {confirm && (
-        <Modal title="Discard the draft?" onClose={() => setConfirm(false)}>
-          <p>
-            All {total} unpublished change{total === 1 ? "" : "s"} on{" "}
-            {site.name} are removed for everyone working on the site. The live
-            site is not affected.
-          </p>
-          <div className="form-actions">
-            <button onClick={() => setConfirm(false)}>Keep editing</button>
-            <button className="danger" onClick={() => void discardAll()}>
-              Discard draft
-            </button>
+            </>
+          }
+          actions={
+            <>
+              <button
+                disabled={!total || save === "saving"}
+                onClick={() => setConfirm(true)}
+              >
+                <RotateCcw size={18} />
+                Discard draft
+              </button>
+              {onReview && (
+                <button
+                  className="primary"
+                  disabled={!total || save !== "saved"}
+                  onClick={onReview}
+                >
+                  Review {total || ""} change{total === 1 ? "" : "s"}
+                </button>
+              )}
+            </>
+          }
+        />
+        <ErrorBox error={error} />
+        {conflict && (
+          <div className="notice notice-row">
+            <span>
+              Someone else saved this draft while you were editing. Reload to
+              see their changes, then make yours again.
+            </span>
+            <button onClick={() => void load()}>Reload</button>
           </div>
-        </Modal>
-      )}
-    </div>
+        )}
+        {total > 0 && head && base && head !== base && !conflict && (
+          <div className="notice notice-row">
+            <span>
+              The site changed since this draft started ({base.slice(0, 7)} →{" "}
+              {head.slice(0, 7)}). Move the draft to the latest version before
+              publishing.
+            </span>
+            <button onClick={() => void rebase()}>Update draft</button>
+          </div>
+        )}
+        {content.files.length === 0 ? (
+          <Empty title="No content files">
+            {`No JSON files in ${site.contentDir} on ${content.branch}. Check the content directory in the site's connection, or move the site's content into files first.`}
+          </Empty>
+        ) : (
+          <div className="content-layout">
+            <nav className="content-files panel" aria-label="Content files">
+              {content.files.map((f) => (
+                <button
+                  key={f.path}
+                  aria-current={f.path === file ? "true" : undefined}
+                  onClick={() => setFile(f.path)}
+                >
+                  <FileJson size={18} />
+                  <span>
+                    <strong>{f.label}</strong>
+                    <small>{f.path}</small>
+                  </span>
+                  {changedPaths[f.path] ? (
+                    <span
+                      className="nav-count"
+                      aria-label={`${changedPaths[f.path]} changes`}
+                    >
+                      {changedPaths[f.path]}
+                    </span>
+                  ) : null}
+                </button>
+              ))}
+            </nav>
+            {current && (
+              <section
+                className="panel content-form"
+                aria-labelledby="content-file"
+              >
+                <div className="panel-heading">
+                  <h2 id="content-file">{current.label}</h2>
+                  <code className="muted">
+                    {site.contentDir}/{current.path}
+                  </code>
+                  {changedPaths[current.path] ? (
+                    <button
+                      className="text-button"
+                      onClick={() => void discardFile(current.path)}
+                    >
+                      <RotateCcw size={16} />
+                      Discard changes to this file
+                    </button>
+                  ) : null}
+                </div>
+                {current.error ? (
+                  <p className="error" role="alert">
+                    {current.error}. Fix the file in the repository or edit it
+                    as code.
+                  </p>
+                ) : (
+                  <FieldEditor
+                    field={current.schema}
+                    pointer=""
+                    value={values[current.path]}
+                    live={live[current.path]}
+                    changed={ops
+                      .filter((o) => o.path === current.path)
+                      .map((o) => o.pointer)}
+                    onChange={(o) => change({ ...o, path: current.path })}
+                    root
+                  />
+                )}
+              </section>
+            )}
+          </div>
+        )}
+        {confirm && (
+          <Modal title="Discard the draft?" onClose={() => setConfirm(false)}>
+            <p>
+              All {total} unpublished change{total === 1 ? "" : "s"} on{" "}
+              {site.name} are removed for everyone working on the site. The live
+              site is not affected.
+            </p>
+            <div className="form-actions">
+              <button onClick={() => setConfirm(false)}>Keep editing</button>
+              <button className="danger" onClick={() => void discardAll()}>
+                Discard draft
+              </button>
+            </div>
+          </Modal>
+        )}
+      </div>
+    </Images.Provider>
   );
 }
 
@@ -646,13 +675,21 @@ function Scalar({
         />
       );
       break;
+    case "image":
+      input = (
+        <ImageInput
+          id={id}
+          value={String(value ?? "")}
+          readOnly={field.readOnly}
+          onChange={set}
+        />
+      );
+      break;
     default:
       input = (
         <input
           id={id}
-          className={
-            field.type === "image" || field.type === "url" ? "mono" : ""
-          }
+          className={field.type === "url" ? "mono" : ""}
           value={String(value ?? "")}
           disabled={field.readOnly}
           onChange={(e) => set(e.target.value)}
@@ -878,5 +915,90 @@ function RecordList(props: EditorProps) {
         )}
       </ul>
     </section>
+  );
+}
+
+// ImageInput shows the image a field names and lets editors pick another
+// of the site's images or type a path.
+function ImageInput({
+  id,
+  value,
+  readOnly,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  readOnly?: boolean;
+  onChange: (v: string) => void;
+}) {
+  const { site, assets } = useContext(Images);
+  const [picking, setPicking] = useState(false),
+    [query, setQuery] = useState("");
+  const current = assets.find((a) => a.url === value || a.path === value);
+  return (
+    <div className="image-input">
+      {site && current ? (
+        <img src={imageSource(site, current.path, current.draft)} alt="" />
+      ) : (
+        <span className="image-missing" aria-hidden="true" />
+      )}
+      <div className="image-input-fields">
+        <input
+          id={id}
+          className="mono"
+          value={value}
+          disabled={readOnly}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        {!readOnly && assets.length > 0 && (
+          <button type="button" onClick={() => setPicking(true)}>
+            Choose image
+          </button>
+        )}
+        {value && !current && assets.length > 0 && (
+          <small className="muted">Not one of the site's images.</small>
+        )}
+      </div>
+      {picking && site && (
+        <Modal title="Choose an image" onClose={() => setPicking(false)} wide>
+          <label className="content-search">
+            <Search size={16} />
+            <span className="sr-only">Find images</span>
+            <input
+              type="search"
+              autoFocus
+              placeholder="Find images"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <div className="asset-grid picker-grid">
+            {assets
+              .filter((a) => a.path.toLowerCase().includes(query.toLowerCase()))
+              .map((a) => (
+                <button
+                  key={a.path}
+                  className="asset-card"
+                  aria-pressed={a === current}
+                  onClick={() => {
+                    onChange(a.url);
+                    setPicking(false);
+                  }}
+                >
+                  <img
+                    src={imageSource(site, a.path, a.draft)}
+                    alt=""
+                    loading="lazy"
+                  />
+                  <span>
+                    <strong>{a.path.split("/").pop()}</strong>
+                    <small>{a.url}</small>
+                  </span>
+                </button>
+              ))}
+          </div>
+        </Modal>
+      )}
+    </div>
   );
 }

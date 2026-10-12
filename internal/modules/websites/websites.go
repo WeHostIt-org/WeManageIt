@@ -26,6 +26,7 @@ type Module struct {
 	DB    *pgxpool.Pool
 	Git   *git.Module
 	cache contentCache
+	trees treeCache
 	// Deployer runs releases on the site's container.
 	Deployer Deployer
 	// running counts publishes in progress, for Wait.
@@ -97,7 +98,7 @@ const draftSchema = `CREATE TABLE website_drafts(site_id uuid PRIMARY KEY REFERE
  requested_by uuid REFERENCES users(id) ON DELETE SET NULL,approved_by uuid REFERENCES users(id) ON DELETE SET NULL);`
 
 // migrations are applied in order; each runs once.
-var migrations = []string{schema, draftSchema, releaseSchema, deploySchema}
+var migrations = []string{schema, draftSchema, releaseSchema, deploySchema, assetSchema}
 
 func New(ctx context.Context, db *pgxpool.Pool, g *git.Module) (*Module, error) {
 	tx, err := db.Begin(ctx)
@@ -145,6 +146,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/websites/sites/{id}/publish", m.publish)
 	mux.HandleFunc("GET /api/websites/sites/{id}/releases", m.releases)
 	mux.HandleFunc("POST /api/websites/sites/{id}/releases/{release}/deploy", m.redeploy)
+	mux.HandleFunc("GET /api/websites/sites/{id}/assets", m.assets)
+	mux.HandleFunc("GET /api/websites/sites/{id}/assets/file", m.assetFile)
+	mux.HandleFunc("PUT /api/websites/sites/{id}/assets/file", m.putAsset)
+	mux.HandleFunc("DELETE /api/websites/sites/{id}/assets/file", m.removeAsset)
 }
 
 const fields = `s.id,s.name,s.domains,s.repository_id,r.name,s.branch,s.content_dir,s.asset_dirs,COALESCE(s.environment_id::text,''),COALESCE(e.name,''),

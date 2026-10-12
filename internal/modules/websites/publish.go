@@ -77,7 +77,7 @@ func (m *Module) review(w http.ResponseWriter, r *http.Request) {
 	}
 	u := platform.CurrentUser(r)
 	d, err := m.loadDraft(r.Context(), s)
-	if err != nil || d.Version == 0 || len(d.Operations) == 0 {
+	if err != nil || d.Version == 0 || d.empty() {
 		platform.Error(w, 404, "There are no changes to review")
 		return
 	}
@@ -161,7 +161,7 @@ func (m *Module) publish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, err := m.loadDraft(r.Context(), s)
-	if err != nil || d.Version == 0 || len(d.Operations) == 0 {
+	if err != nil || d.Version == 0 || d.empty() {
 		platform.Error(w, 404, "There are no changes to publish")
 		return
 	}
@@ -181,7 +181,12 @@ func (m *Module) publish(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 502, "Could not read the site's content: "+err.Error())
 		return
 	}
-	changes, _ := json.Marshal(d.Changes)
+	all := append([]Change{}, d.Changes...)
+	for _, a := range d.Assets {
+		after, _ := json.Marshal(map[string]any{"sha256": a.SHA256, "size": a.Size})
+		all = append(all, Change{Path: a.Path, Op: "image", Before: json.RawMessage("null"), After: after, Changed: true})
+	}
+	changes, _ := json.Marshal(all)
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {
 		platform.Error(w, 500, "Could not publish")
@@ -289,10 +294,18 @@ func (m *Module) runPublish(ctx context.Context, in publishJob, out io.Writer) (
 			}
 			return err
 		}
+		images, _, err := m.assetWrites(ctx, s, head)
+		if err != nil {
+			return err
+		}
 		write := map[string][]byte{}
 		for name, body := range changed {
 			write[path.Join(s.ContentDir, name)] = body
 			fmt.Fprintf(out, "  %s\n", path.Join(s.ContentDir, name))
+		}
+		for name, body := range images {
+			write[name] = body
+			fmt.Fprintf(out, "  %s (image, %d bytes)\n", name, len(body))
 		}
 		commit, made, err := git.Commit(ctx, r, c, nil, write, in.Message, in.Author, "")
 		if errors.Is(err, git.ErrMoved) && attempt < commitRetries {

@@ -1999,6 +1999,44 @@ impl Client {
         self.call("POST", &crate::path("/api/websites/sites/{id}/releases/{release}/deploy", &[("id", id), ("release", release)]), &[], None).await
     }
 
+    /// List website images.
+    ///
+    /// Members and administrators. Images (PNG, JPEG, GIF, WebP, AVIF, ICO, SVG) in the site's asset directories at the head of its branch, with their size, the URL the site serves them at (the asset directory is not part of it: public/images/a.png is /images/a.png), whether the draft replaces or adds them, and the content values that name them.
+    ///
+    /// `GET /api/websites/sites/{id}/assets` · requires any role.
+    pub async fn list_website_images(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/websites/sites/{id}/assets", &[("id", id)]), query, None).await
+    }
+
+    /// Read a website image.
+    ///
+    /// Members and administrators. path is the image's repository path; draft=1 serves the draft's replacement when there is one. Images are served inert (a sandboxing Content-Security-Policy and nosniff), so an SVG opened directly runs nothing.
+    ///
+    /// `GET /api/websites/sites/{id}/assets/file` · requires any role.
+    pub async fn read_website_image(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/websites/sites/{id}/assets/file", &[("id", id)]), query, None).await
+    }
+
+    /// Add or replace a website image.
+    ///
+    /// Editors, publishers and administrators. The body is the image, up to 8 MiB, at path in one of the site's asset directories; its bytes must match its extension. The image joins the draft (starting one at the branch head when needed) and is committed when the draft is published, refused when the file changed on the branch since. At most 50 images per draft. Withdraws a review request or approval.
+    ///
+    /// `PUT /api/websites/sites/{id}/assets/file` · requires any role.
+    ///
+    /// Body schema: `WebsiteImage` in the OpenAPI contract.
+    pub async fn add_or_replace_website_image<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/websites/sites/{id}/assets/file", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Keep a website image as it is.
+    ///
+    /// Editors, publishers and administrators. Removes path's replacement from the draft. 404 when the draft does not change it.
+    ///
+    /// `DELETE /api/websites/sites/{id}/assets/file` · requires any role.
+    pub async fn keep_website_image_as_it_is(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/websites/sites/{id}/assets/file", &[("id", id)]), &[], None).await
+    }
+
     /// Replace website members.
     ///
     /// members is the full list of userId and role (editor or publisher); username is ignored.

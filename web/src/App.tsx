@@ -7,6 +7,7 @@ import {
   AppWindow,
   Globe,
   FileText,
+  Image,
   GitPullRequest,
   Rocket,
   LayoutDashboard,
@@ -109,6 +110,7 @@ import Sites, { type Site } from "./modules/websites/Sites";
 import Content from "./modules/websites/Content";
 import Changes from "./modules/websites/Changes";
 import Releases from "./modules/websites/Releases";
+import Assets from "./modules/websites/Assets";
 import Monitoring from "./modules/monitoring/Monitoring";
 import Executions from "./modules/jobs/Executions";
 import Procedures from "./modules/procedures/Procedures";
@@ -553,6 +555,7 @@ export default function App() {
     ...(sites.length > 0
       ? ([
           ["Content", FileText],
+          ["Assets", Image],
           ["Changes", GitPullRequest],
           ["Releases", Rocket],
         ] as [Page, typeof Server][])
@@ -1098,6 +1101,11 @@ export default function App() {
                   onReview={() => go("Changes")}
                 />
               ) : null;
+            })()}
+          {page === "Assets" &&
+            (() => {
+              const site = sites.find((s) => s.id === siteId);
+              return site ? <Assets key={site.id} site={site} /> : null;
             })()}
           {(page === "Changes" || page === "Releases") &&
             (() => {

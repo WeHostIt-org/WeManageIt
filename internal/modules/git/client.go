@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"wemanageit/internal/platform"
@@ -221,6 +222,52 @@ func (t *Tree) Read(file string) (string, error) {
 		return "", fmt.Errorf("%s must be a regular file, not a symlink, directory or submodule", file)
 	}
 	return t.run(MaxFile, "show", t.commit+":"+file)
+}
+
+// ReadBytes returns a regular file's content, binary or not, up to limit
+// bytes; larger files are an error.
+func (t *Tree) ReadBytes(file string, limit int) ([]byte, error) {
+	if !ValidPath(file) {
+		return nil, errors.New("Use a repository-relative path without traversal")
+	}
+	mode, err := t.run(1024, "ls-tree", t.commit, "--", file)
+	if err != nil {
+		return nil, err
+	}
+	if !strings.HasPrefix(mode, "100644 blob ") && !strings.HasPrefix(mode, "100755 blob ") {
+		return nil, fmt.Errorf("%s must be a regular file, not a symlink, directory or submodule", file)
+	}
+	body, err := t.run(limit, "cat-file", "blob", t.commit+":"+file)
+	return []byte(body), err
+}
+
+// Sizes returns the regular files at or below a repository-relative path
+// with their sizes in bytes.
+func (t *Tree) Sizes(dir string) (map[string]int64, error) {
+	args := []string{"ls-tree", "-r", "-l", "-z", "--full-tree", t.commit}
+	if dir != "" && dir != "." {
+		if !ValidPath(dir) {
+			return nil, errors.New("Use a repository-relative path without traversal")
+		}
+		args = append(args, "--", dir)
+	}
+	listing, err := t.run(4<<20, args...)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]int64{}
+	for _, entry := range strings.Split(listing, "\x00") {
+		meta, name, found := strings.Cut(entry, "\t")
+		fields := strings.Fields(meta)
+		if !found || len(fields) != 4 || (fields[0] != "100644" && fields[0] != "100755") || fields[1] != "blob" {
+			continue
+		}
+		size, err := strconv.ParseInt(fields[3], 10, 64)
+		if err == nil {
+			out[name] = size
+		}
+	}
+	return out, nil
 }
 
 // List returns regular files at or below a repository-relative path ("" or "." is the root).

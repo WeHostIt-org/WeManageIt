@@ -3,6 +3,7 @@ import { CheckCircle2, GitCommitHorizontal, XCircle } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { Badge, Empty, ErrorBox, Field } from "../../components/ui";
 import type { Site } from "./Sites";
+import { imageSource, sizeLabel } from "./Assets";
 import {
   getAt,
   type Change,
@@ -87,7 +88,12 @@ export const show = (v: unknown) =>
       ? v || "empty"
       : JSON.stringify(v, null, 1);
 
-const opLabels = { set: "Changed", insert: "Added", remove: "Removed" };
+const opLabels = {
+  set: "Changed",
+  insert: "Added",
+  remove: "Removed",
+  image: "Image",
+};
 
 export function ChangeList({
   changes,
@@ -98,9 +104,29 @@ export function ChangeList({
   content: SiteContent | null;
   values?: Record<string, unknown>;
 }) {
-  const files = [...new Set(changes.map((c) => c.path))];
+  const images = changes.filter((c) => c.op === "image");
+  const files = [
+    ...new Set(changes.filter((c) => c.op !== "image").map((c) => c.path)),
+  ];
   return (
     <>
+      {images.length > 0 && (
+        <div className="change-file">
+          <h3>Images</h3>
+          <ul>
+            {images.map((c) => (
+              <li key={c.path}>
+                <div className="change-head">
+                  <strong className="mono-inline">{c.path}</strong>
+                  <span className="tag-changed">
+                    {c.before === null ? "Added" : "Replaced"}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {files.map((path) => {
         const file = content?.files.find((f) => f.path === path);
         return (
@@ -217,6 +243,8 @@ export default function Changes({
     return out;
   }, [draft]);
   const changes = draft?.changes ?? [];
+  const images = draft?.assets ?? [];
+  const total = changes.length + images.length;
   const suggested = useMemo(() => {
     if (!content || !changes.length) return "";
     const names = [
@@ -291,7 +319,7 @@ export default function Changes({
       {header}
       <ErrorBox error={error} />
       {release && <ReleaseResult release={release} onReleases={onReleases} />}
-      {changes.length === 0 ? (
+      {total === 0 ? (
         !release && (
           <Empty
             title="No changes in the draft"
@@ -306,12 +334,44 @@ export default function Changes({
           <section className="panel" aria-labelledby="draft-changes">
             <div className="panel-heading">
               <h2 id="draft-changes">
-                {changes.length} change{changes.length === 1 ? "" : "s"}
+                {total} change{total === 1 ? "" : "s"}
               </h2>
               <button className="text-button" onClick={onEdit}>
                 Edit in Content
               </button>
             </div>
+            {images.length > 0 && (
+              <div className="change-file">
+                <h3>Images</h3>
+                <ul>
+                  {images.map((a) => (
+                    <li key={a.path}>
+                      <div className="change-head">
+                        <strong className="mono-inline">{a.path}</strong>
+                        <span className="tag-changed">
+                          {a.new ? "Added" : "Replaced"}
+                        </span>
+                      </div>
+                      <div className="change-images">
+                        {!a.new && (
+                          <figure>
+                            <img src={imageSource(site, a.path)} alt="" />
+                            <figcaption>Live</figcaption>
+                          </figure>
+                        )}
+                        <figure>
+                          <img
+                            src={imageSource(site, a.path, true, a.sha256)}
+                            alt=""
+                          />
+                          <figcaption>Draft · {sizeLabel(a.size)}</figcaption>
+                        </figure>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <ChangeList changes={changes} content={content} values={values} />
           </section>
           <aside className="panel publish-panel" aria-labelledby="publish">
