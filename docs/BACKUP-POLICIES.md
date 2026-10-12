@@ -506,6 +506,25 @@ Live acceptance on real servers and storage backends is tracked as BACKUP-POLICY
 
 ## Verification
 
+### Coverage of backup risks
+
+Each risk has a test that runs real restic through a real agent (`internal/server` and `internal/agent`), unless noted:
+
+| Risk | Test |
+|---|---|
+| Repositories are encrypted: no plaintext in repository files, a wrong password opens nothing | `TestBackupSafety`; `TestBackupKeyRotation` (old and revoked keys stop working) |
+| One repository failing while others succeed (partial multi-destination results) | `TestBackupRun` (one of two repositories rejects the password: the run is partial, each repository's result kept) |
+| Retention isolation: one policy's retention never forgets another policy's snapshots in a shared repository | `TestBackupSafety` |
+| Locks: work on a repository runs one at a time, waits, and gives up at its deadline | `TestBackupRepositoryQueue` |
+| Cancellation: a cancelled backup stops and frees its repository for the next run | `TestBackupSafety` |
+| Disconnection recovery: a backup interrupted by a lost agent is tried again, and health checks never report success early | `TestBackupInterruptedRecovery` |
+| Tampered or corrupt data: modified packs fail a full check, deleted packs fail a check with the repair steps | `TestBackupSafety`, `TestBackupRecoveryHandlers` |
+| Authorized restores: only administrators restore, plan restores, browse, download, reveal or list keys, or run policies | `TestBackupSafety`; reviewed restores' digest checks in `TestBackupReviewedRestore` |
+| Restores that actually work | `TestBackupRecoveryHandlers`, `TestBackupReviewedRestore`, restore tests in `TestBackupRestoreTests`, and the full-Core drill `TestDisasterRecoveryDrill` |
+
+Real storage backends (S3, B2, SFTP, REST, rclone remotes, object lock) and agent platforms beyond the development machine are accepted separately: `BK-LIVE`, `BACKUP-POLICY-LIVE` and `AGENT-PLATFORM-LIVE`.
+
+
 - `internal/agent` `TestBackupRun` uses real restic against two local repositories, one of which rejects the password. It covers:
   - paths with an exclusion
   - every volume from a Docker volume list, with one left out and one not visible
