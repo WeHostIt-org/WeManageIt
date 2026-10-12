@@ -185,4 +185,4 @@ The screen contracts, measurements, stages and acceptance criteria above are WeM
 
 ## 13. Interactive design evidence
 
-The [design library](design/README.md) contains the [Automation studio prototype](design/automation/automation-studio.html), its script/flow/promotion screenshots, and the earlier navigation and reading concepts. These are illustrative screen studies, not shipped functionality or proof of acceptance. Use the screen contracts and accessibility requirements above when implementing behavior that the preview simplifies.
+The [design library](design/README.md) contains the [Graphite evolution prototype](design/graphite-evolution/index.html), whose script, flow and promotion screens extend this plan. The earlier Automation studio prototype is in Git history. These are illustrative screen studies, not shipped functionality or proof of acceptance. Use the screen contracts and accessibility requirements above when implementing behavior that the preview simplifies.
