@@ -20,7 +20,7 @@ Jobs use a PostgreSQL queue, a partial unique index to exclude overlapping pendi
 4. **Swarm and Kubernetes:** cluster adapters, Swarm services/tasks/secrets/configs, kubeconfig enrollment, Kubernetes workloads, namespaces, RBAC, ConfigMaps/secrets, storage/networking, metrics and Helm.
 5. **Fleet and governance:** edge/offline queues, device configuration, change windows, catalog policies, quotas/admission integration, fleet reconciliation, audit export, disaster recovery, migration tooling and documented deployment alternatives.
 
-Every original requirement remains in REQUIREMENTS.md and FEATURE-CHECKLIST.md. Advanced features must have working implementations and tests before being described as supported. Provider-specific offerings such as paid support contracts are not software parity criteria.
+Every requirement and its status is tracked in [FEATURE-CHECKLIST.md](FEATURE-CHECKLIST.md). Advanced features must have working implementations and tests before being described as supported. Provider-specific offerings such as paid support contracts are not software parity criteria.
 
 ## Before production
 
