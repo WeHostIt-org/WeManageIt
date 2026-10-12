@@ -64,6 +64,18 @@ async function request(route, method = "GET", data, ctx = context) {
 }
 const navigation = (p = page) =>
   p.getByRole("navigation", { name: "Main navigation", exact: true });
+// Actions is in the Automation area; open the area first if needed.
+async function openAutomation(name, p = page) {
+  const button = navigation(p).getByRole("button", { name, exact: true });
+  if (!(await button.isVisible())) {
+    await p.getByRole("button", { name: /Workspace area:/ }).click();
+    await p
+      .getByRole("navigation", { name: "Workspace areas" })
+      .getByRole("button", { name: /^Automation/ })
+      .click();
+  }
+  await button.click();
+}
 const editor = () => page.getByTestId("action-editor");
 // Monaco groups tokens into spans; hover just inside the method name.
 async function hoverListEnvironments() {
@@ -99,9 +111,7 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-actions-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page
-    .getByRole("heading", { name: "A little more in control." })
-    .waitFor();
+  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
   assert.equal(
     (
       await request("/environments", "POST", {
@@ -123,9 +133,7 @@ try {
     201,
   );
   await page.reload();
-  await navigation()
-    .getByRole("button", { name: "Actions", exact: true })
-    .click();
+  await openAutomation("Actions");
   await expect(page.getByText("Deno is not available on Core")).toHaveCount(0);
   await page.getByRole("button", { name: "New Action" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Inventory report");
@@ -166,6 +174,7 @@ try {
   await expect(editor().locator(".squiggly-error")).toHaveCount(0, {
     timeout: 20000,
   });
+  await page.getByRole("tab", { name: /Inputs/ }).click();
   await page
     .getByLabel("Default arguments (JSON)")
     .fill('{"target":"default"}');
@@ -186,11 +195,9 @@ try {
   }
 
   // Run with arguments and read captured output.
-  await page.getByRole("button", { name: "Save and run" }).click();
+  await page.getByRole("button", { name: "Run deployed" }).click();
   const runDialog = page.locator("dialog", { hasText: "Run Inventory report" });
-  await runDialog
-    .getByLabel("Arguments for this run (JSON)")
-    .fill('{"target":"browser"}');
+  await runDialog.getByLabel("Arguments (JSON)").fill('{"target":"browser"}');
   await runDialog.getByRole("button", { name: "Run", exact: true }).click();
   const progress = page.locator("dialog", { hasText: "Execution progress" });
   await expect(progress).toContainText("Found 1 environments", {
@@ -220,11 +227,9 @@ try {
   });
   assert.equal(long.status, 200);
   await page.reload();
-  await navigation()
-    .getByRole("button", { name: "Actions", exact: true })
-    .click();
+  await openAutomation("Actions");
   await page.getByRole("button", { name: /Long wait/ }).click();
-  await page.getByRole("button", { name: "Save and run" }).click();
+  await page.getByRole("button", { name: "Run deployed" }).click();
   await page
     .locator("dialog", { hasText: "Run Long wait" })
     .getByRole("button", { name: "Run", exact: true })

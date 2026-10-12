@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"regexp"
 	"strings"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 )
 
@@ -18,13 +20,19 @@ type Step struct {
 	Targets []string `json:"targets"`
 	Tags    []string `json:"tags"`
 	Image   string   `json:"image,omitempty"`
+	// Arguments are an action.run step's inputs for its Actions.
+	Arguments map[string]any `json:"arguments,omitempty"`
 }
 type Stage struct {
 	Name  string `json:"name"`
 	Steps []Step `json:"steps"`
 }
 type Procedure struct {
-	ID          string  `json:"id"`
+	ID string `json:"id"`
+	// WorkspaceID places a new Procedure (the default workspace when empty);
+	// moving one goes through the workspace API.
+	WorkspaceID string  `json:"workspaceId"`
+	FolderID    *string `json:"folderId"`
 	Name        string  `json:"name"`
 	Description string  `json:"description"`
 	Version     int     `json:"version"`
@@ -46,6 +54,12 @@ type Module struct {
 	Prepare Preparer
 	// Targets adds targets owned by other modules, such as checkouts.
 	Targets func(context.Context) ([]Target, error)
+	// PrepareAction prepares an action.run step: the Action's deployed
+	// version with the step's arguments.
+	PrepareAction func(ctx context.Context, id string, arguments map[string]any) (jobs.Prepared, error)
+	// Trash snapshots an item into its workspace's trash before it is
+	// deleted; nil deletes outright.
+	Trash func(ctx context.Context, tx pgx.Tx, kind, id, actor string) error
 }
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -70,6 +84,17 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	// Version 2: workspaces. The workspaces module adds their constraints.
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='procedures' AND version=2)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, `ALTER TABLE procedures ADD COLUMN workspace_id uuid NOT NULL DEFAULT '`+workspaces.DefaultID+`',
+ ADD COLUMN folder_id uuid,ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now();
+ INSERT INTO module_migrations VALUES('procedures',2);`); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -90,8 +115,16 @@ func actionKind(action string) string {
 		return "build"
 	case "database.backup":
 		return "database"
-	case "backup.run":
+	case "backup.run", "backup.restoretest":
 		return "backup-policy"
+	case "backup.verify":
+		return "backup-repository"
+	case "action.run":
+		return "action"
+	case "pangolin.change":
+		return "pangolin-change"
+	case "pangolin.recovery":
+		return "pangolin-recovery"
 	}
 	return ""
 }
@@ -133,6 +166,12 @@ func validate(p Procedure) error {
 				}
 			} else if a.Image != "" {
 				return errors.New("Only image pulls accept an image reference")
+			}
+			if a.Action != "action.run" && len(a.Arguments) > 0 {
+				return errors.New("Only Action steps accept arguments")
+			}
+			if b, _ := json.Marshal(a.Arguments); len(b) > 16<<10 {
+				return errors.New("Action step arguments must be 16 KiB or less")
 			}
 		}
 	}
@@ -226,7 +265,16 @@ func (m *Module) buildPlan(ctx context.Context, p Procedure) (plan, error) {
 				if total > 64 {
 					return out, errors.New("Expanded procedure exceeds 64 operations; narrow the tag filters")
 				}
-				prepared, err := m.Prepare(ctx, step.Action, id, step.Image)
+				var prepared jobs.Prepared
+				var err error
+				if step.Action == "action.run" {
+					if m.PrepareAction == nil {
+						return out, errors.New("Action steps are unavailable")
+					}
+					prepared, err = m.PrepareAction(ctx, id, step.Arguments)
+				} else {
+					prepared, err = m.Prepare(ctx, step.Action, id, step.Image)
+				}
 				if err != nil {
 					return out, fmt.Errorf("Stage %s: %w", s.Name, err)
 				}

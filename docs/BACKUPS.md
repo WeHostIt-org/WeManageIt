@@ -9,7 +9,7 @@ A snapshot is a gzip-compressed SQL script of Core's schema: sequences and table
 - A snapshot is read in one repeatable-read transaction, so it is consistent while Core keeps working.
 - The last line records the table and row counts and the Core version. A cut or damaged file is refused before anything changes.
 - Only the objects Core creates are covered: tables, sequences, constraints and indexes. If the schema contains views, functions, triggers, custom types or generated columns, the backup fails and names the object, rather than leaving it out of the snapshot.
-- Credentials stay encrypted in the snapshot. Reading them on another installation needs `master.key` from Core's data directory (`/data` in the Docker image). Keep a copy of that file somewhere safe, separate from the snapshots.
+- Credentials stay encrypted in the snapshot. Reading them on another installation needs `master.key` from Core's data directory (`/data` in the Docker image). Keep a copy of that file somewhere safe, separate from the snapshots. [Disaster recovery](DISASTER-RECOVERY.md) lists everything to keep and how to rebuild Core.
 
 Snapshots are stored in `$DATA_DIR/backups` (`/data/backups` in the image), named after their UTC time, such as `wemanageit-20261009-030000.sql.gz`, with a small `.json` file describing each one. A snapshot appears under its final name only once complete.
 

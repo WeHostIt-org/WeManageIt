@@ -1,0 +1,81 @@
+{{- if .Values.backupAgent.enabled }}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ include "wemanageit.name" . }}-backup-agent
+  labels: {{- include "wemanageit.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: wemanageit
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: backup-agent
+  template:
+    metadata:
+      labels:
+        {{- include "wemanageit.labels" . | nindent 8 }}
+        app.kubernetes.io/component: backup-agent
+    spec:
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: agent
+          image: {{ .Values.image.agent }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          args:
+            - -core={{ .Values.backupAgent.core }}
+            - -name=$(NODE_NAME)
+            - -key-file=/etc/wemanageit/enrollment.key
+            - -identity=/var/lib/wemanageit-agent/identity.json
+            - -backups
+            {{- if .Values.backupAgent.commands }}
+            - -backup-commands
+            {{- end }}
+            {{- range .Values.backupAgent.paths }}
+            - -backup-mount={{ . }}=/host{{ . }}:ro
+            {{- end }}
+          volumeMounts:
+            - name: enrollment
+              mountPath: /etc/wemanageit
+              readOnly: true
+            - name: identity
+              mountPath: /var/lib/wemanageit-agent
+            {{- range $i, $p := .Values.backupAgent.paths }}
+            - name: host-{{ $i }}
+              mountPath: /host{{ $p }}
+              readOnly: true
+            {{- end }}
+          {{- with .Values.backupAgent.resources }}
+          resources: {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: enrollment
+          secret:
+            secretName: {{ .Values.backupAgent.enrollmentSecret }}
+            defaultMode: 0400
+        - name: identity
+          hostPath:
+            path: {{ .Values.backupAgent.identityPath }}
+            type: DirectoryOrCreate
+        {{- range $i, $p := .Values.backupAgent.paths }}
+        - name: host-{{ $i }}
+          hostPath:
+            path: {{ $p }}
+            type: Directory
+        {{- end }}
+      {{- with .Values.backupAgent.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.backupAgent.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

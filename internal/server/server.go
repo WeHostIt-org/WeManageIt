@@ -6,6 +6,7 @@ import (
 	"errors"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -17,6 +18,8 @@ import (
 	"wemanageit/internal/modules/agents"
 	"wemanageit/internal/modules/alerts"
 	apimodule "wemanageit/internal/modules/api"
+	"wemanageit/internal/modules/approvals"
+	"wemanageit/internal/modules/apps"
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/automation"
 	"wemanageit/internal/modules/backuppolicies"
@@ -24,25 +27,36 @@ import (
 	"wemanageit/internal/modules/builds"
 	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/modules/delivery"
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/flows"
 	gitmodule "wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/gitops"
 	"wemanageit/internal/modules/hosts"
 	"wemanageit/internal/modules/imports"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/kubernetes"
+	"wemanageit/internal/modules/mcp"
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
+	"wemanageit/internal/modules/pangolin"
 	"wemanageit/internal/modules/procedures"
+	"wemanageit/internal/modules/proxmox"
 	"wemanageit/internal/modules/registries"
 	"wemanageit/internal/modules/resources"
+	"wemanageit/internal/modules/routes"
 	"wemanageit/internal/modules/schedules"
+	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/modules/terminals"
+	"wemanageit/internal/modules/triggers"
 	"wemanageit/internal/modules/updates"
+	"wemanageit/internal/modules/versions"
 	"wemanageit/internal/modules/vulnerabilities"
 	"wemanageit/internal/modules/webhooks"
+	"wemanageit/internal/modules/workers"
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/version"
 	"wemanageit/internal/vulnscan"
@@ -65,6 +79,21 @@ type App struct {
 	Moves      *moves.Module
 	Policies   *backuppolicies.Module
 	Vulns      *vulnerabilities.Module
+	Hosts      *hosts.Module
+	Kubernetes *kubernetes.Module
+	Versions   *versions.Module
+	Proxmox    *proxmox.Module
+	Pangolin   *pangolin.Module
+	Workspaces *workspaces.Module
+	Flows      *flows.Module
+	// ServiceLogs keeps Core's and workers' logs; Workers supervises
+	// remote workers.
+	ServiceLogs *servicelogs.Module
+	Workers     *workers.Module
+	// Triggers start runs from events and messages.
+	Triggers *triggers.Module
+	// Delivery versions, synchronizes, forks and promotes definitions.
+	Delivery *delivery.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -95,7 +124,11 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	env.AgentHost = agentModule.Host
 	env.AgentStats = agentModule.Stats
 	env.AgentAsleep = agentModule.Asleep
-	kubernetesModule := &kubernetes.Module{DB: db, Environments: env, Agent: agentModule.Kubernetes}
+	kubernetesModule, err := kubernetes.New(migrationCtx, db, env, queue)
+	if err != nil {
+		return nil, err
+	}
+	kubernetesModule.Agent = agentModule.Kubernetes
 	kubernetesModule.Register(private)
 	env.KubernetesHealth = kubernetesModule.Health
 	env.Register(private)
@@ -104,12 +137,39 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	registryModule.Register(private)
+	proxmoxModule, err := proxmox.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	proxmoxModule.Jobs = queue
+	proxmoxModule.Register(private)
+	pangolinModule, err := pangolin.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	pangolinModule.Environments = env
+	pangolinModule.Jobs = queue
+	pangolinModule.Register(private)
+	pangolinModule.RegisterPublic(public)
 	containerModule := &containers.Module{DB: db, Environments: env, Jobs: queue, RegistryAuth: registryModule.EngineAuth, RemoteDigest: registryModule.RemoteDigest}
 	containerModule.Register(private)
+	pangolinModule.Deploy = containerModule.ReplaceNow
+	pangolinModule.Remove = containerModule.RemoveNow
+	pangolinModule.Containers = func(ctx context.Context, id string) ([]pangolin.Container, error) {
+		rows, err := containerModule.List(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		return pangolin.FromDocker(rows), nil
+	}
 	hostModule, err := hosts.New(migrationCtx, db, env)
 	if err != nil {
 		return nil, err
 	}
+	hostModule.OSCheck = agentModule.OSCheck
+	hostModule.Jobs = queue
+	hostModule.OSUpdate = agentModule.OSUpdate
+	hostModule.Reboot = agentModule.Reboot
 	hostModule.Register(private)
 	monitorModule, err := monitoring.New(migrationCtx, db, env)
 	if err != nil {
@@ -135,6 +195,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	gitModule.Register(private, public)
 	syncModule, err := gitops.New(migrationCtx, db, vault, queue, env, gitModule, stackModule, containerModule)
+	if err == nil {
+		syncModule.Pangolin = pangolinModule
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -163,6 +226,21 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	updateModule.RemoteDigest = registryModule.RemoteDigest
 	updateModule.UpdateContainer = containerModule.PrepareUpdate
 	updateModule.UpdateStack = stackModule.PrepareUpdate
+	updateModule.States = func(ctx context.Context, id string, names []string) ([]updates.ContainerState, error) {
+		list, err := containerModule.States(ctx, id, names)
+		out := make([]updates.ContainerState, len(list))
+		for i, s := range list {
+			out[i] = updates.ContainerState(s)
+		}
+		return out, err
+	}
+	updateModule.TagImage = containerModule.TagImage
+	updateModule.Redeploy = func(ctx context.Context, id, kind, target string, services []string) (jobs.Prepared, error) {
+		if kind == "stack" {
+			return stackModule.PrepareRedeploy(ctx, target, services)
+		}
+		return containerModule.PrepareRedeploy(ctx, id, target, false)
+	}
 	updateModule.Services = func(ctx context.Context, id string) ([]string, error) {
 		all, err := stackModule.Services(ctx)
 		for _, s := range all {
@@ -182,6 +260,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	alertModule.Register(private)
+	a.SendMail = func(ctx context.Context, s auth.MailServer, to, subject, body string) error {
+		return alertModule.SendMail(ctx, alerts.Destination{Host: s.Host, Port: s.Port, Security: s.Security, Username: s.Username, Password: s.Password, From: s.From, To: []string{to}}, subject, body)
+	}
 	alertModule.Watch = alerts.Sources{Containers: containerModule.List, Stacks: func(ctx context.Context, id string, rows []map[string]any) ([]alerts.StackHealth, error) {
 		list, err := stackModule.Health(ctx, id, rows)
 		out := make([]alerts.StackHealth, len(list))
@@ -241,6 +322,38 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	containerModule.Gate = vulnModule.GateImage
 	buildModule.Gate = vulnModule.GateBuild
 	vulnModule.Register(private)
+	pangolinModule.Changed = func(ctx context.Context) {
+		if err := vulnModule.Reprioritize(context.WithoutCancel(ctx)); err != nil {
+			log.Printf("Could not update vulnerability priorities after a Pangolin import: %v", err)
+		}
+	}
+	vulnModule.Containment = pangolinContainment{pangolinModule}
+	pangolinModule.Alert = func(ctx context.Context, key, environmentID, title, message string, raise bool) error {
+		if !raise {
+			return alertModule.Resolve(ctx, key, message)
+		}
+		e := alerts.Event{Key: key, Type: alerts.PangolinHealth, Level: "warning", Title: title, Message: message, ResourceKind: "environment", ResourceID: environmentID, EnvironmentID: environmentID}
+		if environmentID == "" {
+			e.ResourceKind = ""
+		}
+		return alertModule.Raise(ctx, e)
+	}
+	pangolinModule.RestorePlan = func(ctx context.Context, id string) (pangolin.RestorePlan, error) {
+		p, err := policyModule.Plan(ctx, id)
+		return pangolin.RestorePlan{ID: p.ID, EnvironmentID: p.EnvironmentID, Snapshot: p.Snapshot, Status: p.Status}, err
+	}
+	pangolinModule.Restore = func(ctx context.Context, id, digest, confirm string, out io.Writer) (pangolin.RestorePlan, error) {
+		p, err := policyModule.RunPlanNow(ctx, id, digest, confirm, out)
+		return pangolin.RestorePlan{ID: p.ID, EnvironmentID: p.EnvironmentID, Snapshot: p.Snapshot, Status: p.Status}, err
+	}
+	vulnModule.Ingress = func(ctx context.Context) (vulnerabilities.IngressEvidence, error) {
+		ev, err := pangolinModule.Exposure(ctx)
+		out := vulnerabilities.IngressEvidence{Workloads: map[string]vulnerabilities.Ingress{}, Incomplete: ev.Incomplete}
+		for k, in := range ev.Workloads {
+			out.Workloads[k] = vulnerabilities.Ingress{Level: in.Level, Detail: in.Detail, Source: in.Source, AsOf: in.AsOf, Stale: in.Stale}
+		}
+		return out, err
+	}
 	procedureModule, err := procedures.New(migrationCtx, db, vault, queue, func(ctx context.Context, action, id, image string) (jobs.Prepared, error) {
 		switch {
 		case strings.HasPrefix(action, "git."):
@@ -257,8 +370,16 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return backupModule.PrepareProcedure(ctx)
 		case action == "backup.run":
 			return policyModule.PrepareProcedure(ctx, id)
+		case action == "backup.verify":
+			return policyModule.PrepareVerify(ctx, id)
+		case action == "backup.restoretest":
+			return policyModule.PrepareProcedureRestoreTest(ctx, id)
 		case action == "vulnerability.scan":
 			return vulnModule.PrepareProcedure(ctx, id)
+		case action == "pangolin.change":
+			return pangolinModule.PrepareChange(ctx, id)
+		case action == "pangolin.recovery":
+			return pangolinModule.PrepareRecovery(ctx, id)
 		default:
 			return containerModule.PrepareProcedurePull(ctx, id, image)
 		}
@@ -280,7 +401,49 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return nil, err
 		}
 		policies, err := policyModule.Targets(ctx)
-		return append(append(append(out, more...), database...), policies...), err
+		if err != nil {
+			return nil, err
+		}
+		repositories, err := policyModule.RepositoryTargets(ctx)
+		if err != nil {
+			return nil, err
+		}
+		policies = append(policies, repositories...)
+		changes, err := pangolinModule.Changes(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, ch := range changes {
+			policies = append(policies, procedures.Target{ID: ch.ID, Name: ch.Name, Kind: "pangolin-change", Tags: []string{}})
+		}
+		recoveryRows, err := db.Query(ctx, `SELECT id::text,name FROM pangolin_recoveries ORDER BY name`)
+		if err != nil {
+			return nil, err
+		}
+		for recoveryRows.Next() {
+			var t procedures.Target
+			if recoveryRows.Scan(&t.ID, &t.Name) == nil {
+				t.Kind, t.Tags = "pangolin-recovery", []string{}
+				policies = append(policies, t)
+			}
+		}
+		recoveryRows.Close()
+		// Actions, with their Resources tags for tag filters.
+		rows, err := db.Query(ctx, `SELECT a.id::text,a.name,'action',COALESCE(md.tags,'{}') FROM actions a
+ LEFT JOIN resource_metadata md ON md.kind='action' AND md.id=a.id::text ORDER BY a.name`)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var actionTargets []procedures.Target
+		for rows.Next() {
+			var t procedures.Target
+			if err = rows.Scan(&t.ID, &t.Name, &t.Kind, &t.Tags); err != nil {
+				return nil, err
+			}
+			actionTargets = append(actionTargets, t)
+		}
+		return append(append(append(append(out, more...), database...), policies...), actionTargets...), rows.Err()
 	}
 	procedureModule.Register(private, public)
 	scheduleModule, err := schedules.New(migrationCtx, db, queue, procedureModule.PrepareSchedule)
@@ -293,6 +456,39 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	policyModule.Agent = agentModule.Backup
+	policyModule.Online = agentModule.Online
+	policyModule.RecentSignIn = a.Recent
+	policyModule.Notify = func(ctx context.Context, n backuppolicies.Notice) {
+		kind := map[string]string{"run": alerts.BackupRun, "maintenance": alerts.BackupMaintenance}[n.Kind]
+		e := alerts.Event{Key: n.Key, Type: kind, Level: n.Level, EnvironmentID: n.EnvironmentID, ResourceKind: "environment", ResourceID: n.EnvironmentID,
+			ResourceName: n.Server, Title: n.Title, Message: n.Message, Details: n.Details}
+		var err error
+		switch n.State {
+		case "raise":
+			err = alertModule.Raise(ctx, e)
+		case "resolve":
+			err = alertModule.Resolve(ctx, n.Key, n.Message)
+		default:
+			err = alertModule.Notify(ctx, e)
+		}
+		if err != nil {
+			log.Printf("Backup notification %s: %v", n.Key, err)
+		}
+	}
+	updateModule.BackupGate = func(ctx context.Context, environmentID, kind, target string) (bool, bool, string, error) {
+		res, err := policyModule.Gate(ctx, environmentID, kind, target)
+		return res.Passed, res.Blocked, res.Message, err
+	}
+	vulnModule.BackupGate = updateModule.BackupGate
+	hostModule.BackupGate = updateModule.BackupGate
+	policyModule.Inventory = func(ctx context.Context, id string) ([]map[string]any, []map[string]any, error) {
+		list, err := containerModule.List(ctx, id)
+		if err != nil {
+			return nil, nil, err
+		}
+		volumes, err := containerModule.VolumeList(ctx, id)
+		return list, volumes, err
+	}
 	policyModule.Register(private)
 	// Remediation runs act through the modules that own each change.
 	vulnModule.Redeploy = func(ctx context.Context, env environments.Environment, t vulnerabilities.Target, pull bool, out io.Writer) error {
@@ -327,9 +523,52 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		p, _, err := procedureModule.PrepareSchedule(ctx, id)
 		return p, err
 	}
+	hostModule.Procedure = vulnModule.Procedure
+	// Guest updates act through the agent in a guest, by its server.
+	agentOf := func(ctx context.Context, id string) (string, error) {
+		e, _, err := env.Get(ctx, id)
+		if err != nil {
+			return "", errors.New("Server unavailable")
+		}
+		agent, ok := strings.CutPrefix(e.Endpoint, "agent://")
+		if !ok {
+			return "", errors.New("The server is not managed by a WeManageIt agent")
+		}
+		return agent, nil
+	}
+	proxmoxModule.BackupGate = updateModule.BackupGate
+	proxmoxModule.PackageCheck = func(ctx context.Context, id string) (string, []string, bool, error) {
+		agent, err := agentOf(ctx, id)
+		if err != nil {
+			return "", nil, false, err
+		}
+		c, err := agentModule.OSCheck(ctx, agent)
+		if err == nil && c.Error != "" {
+			err = errors.New(c.Error)
+		}
+		names := []string{}
+		for _, u := range c.Updates {
+			names = append(names, u.Name)
+		}
+		return c.Family, names, c.RebootRequired, err
+	}
+	proxmoxModule.PackageUpgrade = func(ctx context.Context, id, family string, packages []string, out io.Writer) error {
+		agent, err := agentOf(ctx, id)
+		if err != nil {
+			return err
+		}
+		return agentModule.OSUpdate(ctx, agent, family, packages, out)
+	}
+	proxmoxModule.Reachable = func(ctx context.Context, id string) bool {
+		agent, err := agentOf(ctx, id)
+		return err == nil && agentModule.Online(ctx, agent)
+	}
 	vulnModule.Notify = func(ctx context.Context, key, title, message string) error {
 		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.VulnerabilityReport, Level: "info", Title: title, Message: message})
 	}
+	// Flows start after Actions, which run their steps; webhooks reach them
+	// through this variable.
+	var flowModule *flows.Module
 	hooks, err := webhooks.New(migrationCtx, db, vault, queue, gitModule, func(ctx context.Context, t webhooks.Trigger, commit string, actor platform.User) (jobs.Prepared, []webhooks.Guard, error) {
 		switch t.Action {
 		case "git.sync", "git.deploy", "stack.refresh":
@@ -345,6 +584,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		case "procedure.run":
 			p, v, e := procedureModule.PrepareSchedule(ctx, t.TargetID)
 			return p, []webhooks.Guard{{Table: "procedures", ID: t.TargetID, Version: v}}, e
+		case "flow.run":
+			p, v, e := flowModule.PrepareSchedule(ctx, t.TargetID)
+			return p, []webhooks.Guard{{Table: "flows", ID: t.TargetID, Version: v}}, e
 		default:
 			p, v, e := syncModule.PrepareWebhook(ctx, t.TargetID, t.RepositoryID, t.Action, commit, t.PlanDigest, actor)
 			return p, []webhooks.Guard{{Table: "gitops_syncs", ID: t.TargetID, Version: v, Digest: t.PlanDigest}}, e
@@ -360,7 +602,73 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	if err != nil {
 		return nil, err
 	}
+	// Container runtimes run on Docker servers with registry credentials.
+	actionModule.Engine = func(ctx context.Context, id string) (*containers.Engine, error) {
+		e, credentials, err := env.Get(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		return containers.NewEngine(ctx, e, credentials, env.AgentTransport)
+	}
+	actionModule.Pull = containerModule.Pull
+	actionModule.CodebaseDir = filepath.Join(dataDir, "actions", "codebases")
 	actionModule.Register(private)
+	if flowModule, err = flows.New(migrationCtx, db, vault, queue, actionModule); err != nil {
+		return nil, err
+	}
+	flowModule.Register(private)
+	// Service logs and workers that run Actions over HTTPS.
+	serviceLogs, err := servicelogs.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	serviceLogs.Register(private)
+	workerModule, err := workers.New(migrationCtx, db, vault, queue, actionModule, serviceLogs)
+	if err != nil {
+		return nil, err
+	}
+	workerModule.StartAction = func(ctx context.Context, u platform.User, actionID string, args map[string]any) (string, error) {
+		start, _, err := actionModule.PrepareScheduled(ctx, actionID, args, true)
+		if err != nil {
+			return "", err
+		}
+		tx, err := db.Begin(ctx)
+		if err != nil {
+			return "", err
+		}
+		defer tx.Rollback(ctx)
+		job, _, err := start(ctx, tx, u, true)
+		if err != nil {
+			return "", err
+		}
+		return job, tx.Commit(ctx)
+	}
+	workerModule.Register(private, public)
+	// Full-code apps build on Core, in a temporary directory, and run their
+	// backends as Actions.
+	appsDir := filepath.Join(os.TempDir(), "wemanageit-apps")
+	if err = os.MkdirAll(appsDir, 0o700); err != nil {
+		return nil, err
+	}
+	appModule, err := apps.New(migrationCtx, db, vault, queue, actionModule, appsDir)
+	if err != nil {
+		return nil, err
+	}
+	appModule.Protect = a.Protect
+	appModule.Register(private, public)
+	scheduleModule.PrepareFlow = func(ctx context.Context, id string, args map[string]any, loose bool) (schedules.Starter, int, error) {
+		start, v, err := flowModule.PrepareScheduled(ctx, id, args, loose)
+		return start, v, err
+	}
+	scheduleModule.PrepareAction = func(ctx context.Context, id string, args map[string]any, loose bool) (schedules.Starter, int, error) {
+		start, v, err := actionModule.PrepareScheduled(ctx, id, args, loose)
+		return start, v, err
+	}
+	scheduleModule.Result = actionModule.Result
+	scheduleModule.Follow = func(ctx context.Context, ref string) (string, string) {
+		return followRun(ctx, queue, actionModule, flowModule, ref)
+	}
+	actionModule.PrepareFlow = flowModule.PrepareCall
 	a.RunTokens = actionModule.VerifyToken
 	resourceModule, err := resources.New(migrationCtx, db)
 	if err != nil {
@@ -369,7 +677,68 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	resourceModule.Containers = containerModule.List
 	resourceModule.Services = stackModule.Services
 	resourceModule.Asleep = agentModule.Asleep
+	resourceModule.Backups = func(ctx context.Context) (int, int, int, error) {
+		s, err := policyModule.Status(ctx)
+		return s.Policies, s.Attention, s.Failing, err
+	}
 	resourceModule.Register(private)
+	// Workspaces extend the Action, Procedure and Schedule tables, so they
+	// start after those modules.
+	workspaceModule, err := workspaces.New(migrationCtx, db, vault, queue)
+	if err != nil {
+		return nil, err
+	}
+	workspaceModule.Secure = secure
+	workspaceModule.Register(private)
+	actionModule.Saved = workspaceModule.Saved
+	// Procedures run Actions as steps.
+	procedureModule.PrepareAction = actionModule.PrepareRun
+	actionModule.Deleted = workspaceModule.Deleted
+	actionModule.Trash, procedureModule.Trash, scheduleModule.Trash, flowModule.Trash = workspaces.Trash, workspaces.Trash, workspaces.Trash, workspaces.Trash
+	appModule.Trash = workspaces.Trash
+	// Approvals pause durable workflows and Flows; their groups are
+	// workspace groups.
+	approvalModule, err := approvals.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	approvalModule.Base = actionModule.PublicURL
+	approvalModule.Apply = func(form json.RawMessage, values map[string]any) (map[string]any, error) {
+		var s actions.Schema
+		if err := json.Unmarshal(form, &s); err != nil {
+			return nil, err
+		}
+		return s.Apply(values)
+	}
+	approvalModule.Register(private, public)
+	actionModule.Approvals, flowModule.Approvals = approvalModule, approvalModule
+	// HTTP routes, webhook endpoints and run streams.
+	routeModule, err := routes.New(migrationCtx, db, vault, queue)
+	if err != nil {
+		return nil, err
+	}
+	routeModule.PrepareAction = actionModule.PrepareScheduled
+	routeModule.PrepareFlow = flowModule.PrepareScheduled
+	routeModule.Outcome = func(ctx context.Context, ref string) (string, string, json.RawMessage) {
+		return runOutcome(ctx, queue, actionModule, flowModule, ref)
+	}
+	routeModule.Steps = func(ctx context.Context, job string) (json.RawMessage, error) {
+		run, err := flowModule.Run(ctx, job)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(run.Steps)
+	}
+	routeModule.Protect = a.Protect
+	routeModule.Register(private, public)
+	triggerModule, err := triggers.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	triggerModule.PrepareAction = actionModule.PrepareScheduled
+	triggerModule.PrepareFlow = flowModule.PrepareScheduled
+	triggerModule.Base = actionModule.PublicURL
+	triggerModule.Register(private, public)
 	importModule, err := imports.New(migrationCtx, db, vault, queue)
 	if err != nil {
 		return nil, err
@@ -402,10 +771,27 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return err
 	}
 	moveModule.Register(private)
+	// Delivery guards every change to workspace items: protection rules,
+	// versions, CI tests and Git commits.
+	deliveryModule, err := delivery.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	guarded := deliveryModule.Guard(private)
+	deliveryModule.API, deliveryModule.Git, deliveryModule.Base = guarded, gitModule, actionModule.PublicURL
+	deliveryModule.PrepareAction = actionModule.PrepareScheduled
+	deliveryModule.Register(private, public)
+	(&mcp.Module{API: guarded, Delivery: deliveryModule}).Register(private)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
-	(&apimodule.Module{Handler: Security(a.Protect(private)), Secure: secure}).Register(private)
-	public.Handle("/api/", a.Protect(private))
+	(&apimodule.Module{Handler: Security(a.Protect(guarded)), Secure: secure}).Register(private)
+	public.Handle("/api/", a.Protect(guarded))
+	probes(public, db, queue, scheduleModule)
+	versionModule, err := versions.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	versionModule.Register(private)
 	public.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := db.Ping(r.Context()); err != nil {
 			platform.Error(w, 503, "Database unavailable")
@@ -429,16 +815,25 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			http.ServeFile(w, r, filepath.Join(webDir, "index.html"))
 			return
 		}
+		// The service worker and manifest are checked for updates each time.
+		if clean == "/sw.js" || clean == "/manifest.webmanifest" {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Pangolin: pangolinModule, Kubernetes: kubernetesModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("X-Frame-Options", "DENY")
+		// An app's page may be framed by WeManageIt itself, for previews.
+		ancestors, frames := "'none'", "DENY"
+		if strings.HasPrefix(r.URL.Path, "/apps/") {
+			ancestors, frames = "'self'", "SAMEORIGIN"
+		}
+		w.Header().Set("X-Frame-Options", frames)
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors "+ancestors+"; base-uri 'self'; form-action 'self'")
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("Cache-Control", "no-store")
 			if r.Method != "GET" && r.Method != "HEAD" && r.Method != "OPTIONS" {

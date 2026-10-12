@@ -38,6 +38,7 @@ var guardQueries = map[string]string{
 	"procedures":   `SELECT version FROM procedures WHERE id=$1 FOR SHARE`,
 	"gitops_syncs": `SELECT version FROM gitops_syncs WHERE id=$1 FOR SHARE`,
 	"builds":       `SELECT version FROM builds WHERE id=$1 FOR SHARE`,
+	"flows":        `SELECT version FROM flows WHERE id=$1 FOR SHARE`,
 }
 
 func (m *Module) history(w http.ResponseWriter, r *http.Request) {

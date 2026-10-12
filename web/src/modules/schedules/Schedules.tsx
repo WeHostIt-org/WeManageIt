@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { CalendarClock, Plus } from "lucide-react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { CalendarClock, Plus, Star } from "lucide-react";
 import { api, message } from "../../lib/api";
 import {
   Badge,
@@ -10,19 +10,37 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import { JobDialog } from "../jobs/Executions";
+import SchemaForm, {
+  type InputSchema,
+  type Values,
+} from "../actions/SchemaForm";
 
-type Procedure = { id: string; name: string };
+type Named = { id: string; name: string };
+// A Schedule runs a Procedure, a Flow or an Action; targets name them as
+// procedure:<id>, flow:<id> or action:<id>.
+type Kind = "procedure" | "flow" | "action";
+type Target = { kind: Kind; id: string; name: string };
 type Schedule = {
   id: string;
   name: string;
   procedureId: string;
+  flowId: string;
+  actionId: string;
+  kind: "cron" | "once";
   expression: string;
   timezone: string;
+  runAt: string | null;
   missedPolicy: string;
   enabled: boolean;
   version: number;
   nextRun: string;
   owner: string;
+  args: Values;
+  primary: boolean;
+  checkActionId: string;
+  errorHandlerId: string;
+  recoveryHandlerId: string;
+  failures: number;
 };
 type Occurrence = {
   id: number;
@@ -32,6 +50,22 @@ type Occurrence = {
   detail: string;
   jobId: string;
   jobState: string;
+  jobs: string[] | null;
+  runState: string;
+  checkJobId: string;
+  handlerJobId: string;
+};
+type TimelineEntry = {
+  scheduleId: string;
+  name: string;
+  target: Kind;
+  at: string;
+  upcoming: boolean;
+  outcome?: string;
+  detail?: string;
+  jobId?: string;
+  jobState?: string;
+  runState?: string;
 };
 function date(value: string, timezone: string) {
   return new Intl.DateTimeFormat(undefined, {
@@ -40,32 +74,146 @@ function date(value: string, timezone: string) {
     timeZone: timezone,
   }).format(new Date(value));
 }
+const targetOf = (s: Pick<Schedule, "flowId" | "actionId" | "procedureId">) =>
+  s.flowId
+    ? "flow:" + s.flowId
+    : s.actionId
+      ? "action:" + s.actionId
+      : "procedure:" + s.procedureId;
 const payload = (s: Schedule) => ({
   name: s.name,
   procedureId: s.procedureId,
+  flowId: s.flowId,
+  actionId: s.actionId,
+  kind: s.kind,
   expression: s.expression,
   timezone: s.timezone,
+  runAt: s.runAt,
   missedPolicy: s.missedPolicy,
   enabled: s.enabled,
+  args: s.args,
+  primary: s.primary,
+  checkActionId: s.checkActionId,
+  errorHandlerId: s.errorHandlerId,
+  recoveryHandlerId: s.recoveryHandlerId,
   version: s.version,
 });
-function Editor({
+
+// Frequencies the builder writes as cron.
+type Frequency =
+  "minutes" | "hourly" | "daily" | "weekly" | "monthly" | "custom";
+type Builder = {
+  frequency: Frequency;
+  every: number;
+  minute: number;
+  time: string;
+  days: number[];
+  day: number;
+};
+const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+function toCron(b: Builder): string {
+  const [h, m] = b.time.split(":").map((x) => Number(x) || 0);
+  switch (b.frequency) {
+    case "minutes":
+      return `*/${Math.min(59, Math.max(1, b.every))} * * * *`;
+    case "hourly":
+      return `${b.minute} * * * *`;
+    case "daily":
+      return `${m} ${h} * * *`;
+    case "weekly":
+      return `${m} ${h} * * ${(b.days.length ? b.days : [1]).sort().join(",")}`;
+    case "monthly":
+      return `${m} ${h} ${b.day} * *`;
+  }
+  return "";
+}
+// fromCron reads an expression back into the builder, or custom.
+function fromCron(expr: string): Builder {
+  const base: Builder = {
+    frequency: "custom",
+    every: 15,
+    minute: 0,
+    time: "02:00",
+    days: [1],
+    day: 1,
+  };
+  const f = expr.trim().split(/\s+/);
+  if (f.length !== 5) return base;
+  const [mi, ho, dom, mon, dow] = f;
+  const num = (s: string) => /^\d+$/.test(s);
+  const time = (h: string, m: string) =>
+    `${h.padStart(2, "0")}:${m.padStart(2, "0")}`;
+  if (
+    /^\*\/\d+$/.test(mi) &&
+    ho === "*" &&
+    dom === "*" &&
+    mon === "*" &&
+    dow === "*"
+  )
+    return { ...base, frequency: "minutes", every: Number(mi.slice(2)) };
+  if (num(mi) && ho === "*" && dom === "*" && mon === "*" && dow === "*")
+    return { ...base, frequency: "hourly", minute: Number(mi) };
+  if (num(mi) && num(ho) && mon === "*") {
+    if (dom === "*" && dow === "*")
+      return { ...base, frequency: "daily", time: time(ho, mi) };
+    if (dom === "*" && /^\d(,\d)*$/.test(dow))
+      return {
+        ...base,
+        frequency: "weekly",
+        time: time(ho, mi),
+        days: dow.split(",").map(Number),
+      };
+    if (num(dom) && dow === "*")
+      return {
+        ...base,
+        frequency: "monthly",
+        time: time(ho, mi),
+        day: Number(dom),
+      };
+  }
+  return base;
+}
+// localInput formats a time for a datetime-local field.
+function localInput(value: Date) {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}T${pad(value.getHours())}:${pad(value.getMinutes())}`;
+}
+
+export function Editor({
   schedule,
-  procedures,
+  targets,
+  actions,
+  initialTarget,
   close,
   saved,
 }: {
   schedule: Schedule | null;
-  procedures: Procedure[];
+  targets: Target[];
+  actions: Named[];
+  initialTarget?: string;
   close: () => void;
-  saved: () => Promise<void>;
+  saved: () => Promise<void> | void;
 }) {
   const [name, setName] = useState(schedule?.name || "");
-  const [procedureId, setProcedureId] = useState(
-    schedule?.procedureId || procedures[0]?.id || "",
+  const [target, setTarget] = useState(
+    schedule
+      ? targetOf(schedule)
+      : (initialTarget ??
+          (targets[0] ? targets[0].kind + ":" + targets[0].id : "")),
   );
+  const [kind, setKind] = useState<"cron" | "once">(schedule?.kind ?? "cron");
   const [expression, setExpression] = useState(
     schedule?.expression || "0 2 * * *",
+  );
+  const [builder, setBuilder] = useState<Builder>(() =>
+    fromCron(schedule?.expression || "0 2 * * *"),
+  );
+  const [runAt, setRunAt] = useState(
+    localInput(
+      schedule?.runAt
+        ? new Date(schedule.runAt)
+        : new Date(Date.now() + 3600_000),
+    ),
   );
   const [timezone, setTimezone] = useState(
     schedule?.timezone ||
@@ -76,11 +224,40 @@ function Editor({
     schedule?.missedPolicy || "skip",
   );
   const [enabled, setEnabled] = useState(schedule?.enabled ?? true);
+  const [primary, setPrimary] = useState(schedule?.primary ?? false);
+  const [args, setArgs] = useState<Values>(schedule?.args ?? {});
+  const [inputs, setInputs] = useState<InputSchema | null>(null);
+  const [check, setCheck] = useState(schedule?.checkActionId ?? "");
+  const [onError, setOnError] = useState(schedule?.errorHandlerId ?? "");
+  const [onRecover, setOnRecover] = useState(schedule?.recoveryHandlerId ?? "");
   const [preview, setPreview] = useState<string[]>([]),
     [previewError, setPreviewError] = useState("");
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const targetKind = target.split(":")[0] as Kind;
+  const targetId = target.slice(target.indexOf(":") + 1);
+  // A Flow's or Action's inputs, for this Schedule's arguments.
   useEffect(() => {
+    let current = true;
+    setInputs(null);
+    if (targetKind === "action")
+      api<{ schema?: InputSchema }>("/actions/" + targetId)
+        .then((a) => current && setInputs(a.schema ?? {}))
+        .catch(() => undefined);
+    else if (targetKind === "flow")
+      api<{ definition?: { schema?: InputSchema } }>("/flows/" + targetId)
+        .then((f) => current && setInputs(f.definition?.schema ?? {}))
+        .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [target]);
+  useEffect(() => {
+    if (kind === "once") {
+      setPreview([new Date(runAt).toISOString()]);
+      setPreviewError("");
+      return;
+    }
     let current = true;
     setPreview([]);
     setPreviewError("");
@@ -97,7 +274,11 @@ function Editor({
       current = false;
       clearTimeout(timer);
     };
-  }, [expression, timezone]);
+  }, [expression, timezone, kind, runAt]);
+  function build(b: Builder) {
+    setBuilder(b);
+    if (b.frequency !== "custom") setExpression(toCron(b));
+  }
   async function save(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -108,11 +289,20 @@ function Editor({
         schedule ? "PUT" : "POST",
         {
           name,
-          procedureId,
-          expression,
+          procedureId: targetKind === "procedure" ? targetId : "",
+          flowId: targetKind === "flow" ? targetId : "",
+          actionId: targetKind === "action" ? targetId : "",
+          kind,
+          expression: kind === "cron" ? expression : "",
           timezone,
+          runAt: kind === "once" ? new Date(runAt).toISOString() : null,
           missedPolicy,
           enabled,
+          args: targetKind === "procedure" ? {} : args,
+          primary: targetKind !== "procedure" && primary,
+          checkActionId: targetKind === "procedure" ? "" : check,
+          errorHandlerId: onError,
+          recoveryHandlerId: onRecover,
           version: schedule?.version || 0,
         },
       );
@@ -124,9 +314,30 @@ function Editor({
       setBusy(false);
     }
   }
+  const actionSelect = (
+    label: string,
+    value: string,
+    set: (v: string) => void,
+    hint: string,
+  ) => (
+    <Field label={label} hint={hint}>
+      <select value={value} onChange={(e) => set(e.target.value)}>
+        <option value="">None</option>
+        {actions.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.name}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
   return (
-    <Modal title={schedule ? "Edit schedule" : "New schedule"} onClose={close}>
-      <form onSubmit={save}>
+    <Modal
+      title={schedule ? "Edit schedule" : "New schedule"}
+      onClose={close}
+      wide
+    >
+      <form onSubmit={save} className="schedule-editor">
         <ErrorBox error={error} />
         <Field label="Schedule name">
           <input
@@ -138,33 +349,173 @@ function Editor({
           />
         </Field>
         <Field
-          label="Procedure"
-          hint="Each run uses the current saved procedure and resolves its targets at submission."
+          label="Runs"
+          hint="Each run uses the current saved Procedure or Flow, or the deployed Action, with this Schedule's arguments."
         >
           <select
             required
-            value={procedureId}
-            onChange={(e) => setProcedureId(e.target.value)}
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
           >
-            {procedures.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
+            {(["procedure", "flow", "action"] as const).map((k) =>
+              targets.some((t) => t.kind === k) ? (
+                <optgroup
+                  key={k}
+                  label={
+                    k === "flow"
+                      ? "Flows"
+                      : k === "action"
+                        ? "Actions"
+                        : "Procedures"
+                  }
+                >
+                  {targets
+                    .filter((t) => t.kind === k)
+                    .map((t) => (
+                      <option key={t.id} value={k + ":" + t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                </optgroup>
+              ) : null,
+            )}
           </select>
         </Field>
-        <Field
-          label="Cron expression"
-          hint="Minute · hour · day of month · month · day of week. Example: 0 2 * * * runs daily at 02:00."
-        >
-          <input
-            required
-            maxLength={128}
-            value={expression}
-            onChange={(e) => setExpression(e.target.value)}
-            spellCheck={false}
-          />
-        </Field>
+        <div className="segmented" role="group" aria-label="When">
+          <button
+            type="button"
+            aria-pressed={kind === "cron"}
+            onClick={() => setKind("cron")}
+          >
+            Repeating
+          </button>
+          <button
+            type="button"
+            aria-pressed={kind === "once"}
+            onClick={() => setKind("once")}
+          >
+            Once
+          </button>
+        </div>
+        {kind === "once" ? (
+          <Field label="Run at" hint="Your browser's local time.">
+            <input
+              type="datetime-local"
+              required
+              value={runAt}
+              onChange={(e) => setRunAt(e.target.value)}
+            />
+          </Field>
+        ) : (
+          <>
+            <fieldset className="schedule-builder" aria-label="Repeat">
+              <Field label="Frequency">
+                <select
+                  value={builder.frequency}
+                  onChange={(e) =>
+                    build({
+                      ...builder,
+                      frequency: e.target.value as Frequency,
+                    })
+                  }
+                >
+                  <option value="minutes">Every few minutes</option>
+                  <option value="hourly">Every hour</option>
+                  <option value="daily">Every day</option>
+                  <option value="weekly">Every week</option>
+                  <option value="monthly">Every month</option>
+                  <option value="custom">Custom cron</option>
+                </select>
+              </Field>
+              {builder.frequency === "minutes" && (
+                <Field label="Every (minutes)">
+                  <input
+                    type="number"
+                    min={1}
+                    max={59}
+                    value={builder.every}
+                    onChange={(e) =>
+                      build({ ...builder, every: Number(e.target.value) })
+                    }
+                  />
+                </Field>
+              )}
+              {builder.frequency === "hourly" && (
+                <Field label="At minute">
+                  <input
+                    type="number"
+                    min={0}
+                    max={59}
+                    value={builder.minute}
+                    onChange={(e) =>
+                      build({ ...builder, minute: Number(e.target.value) })
+                    }
+                  />
+                </Field>
+              )}
+              {["daily", "weekly", "monthly"].includes(builder.frequency) && (
+                <Field label="At time">
+                  <input
+                    type="time"
+                    value={builder.time}
+                    onChange={(e) =>
+                      build({ ...builder, time: e.target.value })
+                    }
+                  />
+                </Field>
+              )}
+              {builder.frequency === "monthly" && (
+                <Field label="On day">
+                  <input
+                    type="number"
+                    min={1}
+                    max={31}
+                    value={builder.day}
+                    onChange={(e) =>
+                      build({ ...builder, day: Number(e.target.value) })
+                    }
+                  />
+                </Field>
+              )}
+              {builder.frequency === "weekly" && (
+                <div className="weekday-picker" role="group" aria-label="Days">
+                  {weekdays.map((d, i) => (
+                    <button
+                      key={d}
+                      type="button"
+                      aria-pressed={builder.days.includes(i)}
+                      onClick={() =>
+                        build({
+                          ...builder,
+                          days: builder.days.includes(i)
+                            ? builder.days.filter((x) => x !== i)
+                            : [...builder.days, i],
+                        })
+                      }
+                    >
+                      {d}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </fieldset>
+            <Field
+              label="Cron expression"
+              hint="Minute · hour · day of month · month · day of week. Example: 0 2 * * * runs daily at 02:00."
+            >
+              <input
+                required
+                maxLength={128}
+                value={expression}
+                onChange={(e) => {
+                  setExpression(e.target.value);
+                  setBuilder(fromCron(e.target.value));
+                }}
+                spellCheck={false}
+              />
+            </Field>
+          </>
+        )}
         <Field
           label="Timezone"
           hint="IANA name, such as America/Toronto, Europe/London or UTC."
@@ -178,7 +529,7 @@ function Editor({
           />
         </Field>
         <section className="schedule-preview" aria-live="polite">
-          <h3>Next five occurrences</h3>
+          <h3>{kind === "once" ? "Runs once" : "Next five occurrences"}</h3>
           <ErrorBox error={previewError} />
           {preview.length ? (
             <ol>
@@ -189,11 +540,32 @@ function Editor({
           ) : (
             !previewError && <p>Checking schedule…</p>
           )}
-          <small>
-            Local times skipped by daylight saving do not run. Repeated local
-            times can run twice.
-          </small>
+          {kind === "cron" && (
+            <small>
+              Local times skipped by daylight saving do not run. Repeated local
+              times can run twice.
+            </small>
+          )}
         </section>
+        {targetKind !== "procedure" && (
+          <section className="schedule-args" aria-label="Arguments">
+            <h3>Arguments</h3>
+            {inputs === null ? (
+              <p className="muted">Reading the inputs…</p>
+            ) : (
+              <SchemaForm schema={inputs} value={args} onChange={setArgs} />
+            )}
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={primary}
+                onChange={(e) => setPrimary(e.target.checked)}
+              />{" "}
+              Primary schedule of this{" "}
+              {targetKind === "flow" ? "Flow" : "Action"}
+            </label>
+          </section>
+        )}
         <Field label="After downtime or queue pause">
           <select
             value={missedPolicy}
@@ -205,9 +577,33 @@ function Editor({
         </Field>
         <p className="muted">
           Runs less than one minute late are accepted. Catch-up combines missed
-          runs into one. An active procedure causes the overlapping run to be
-          skipped.
+          runs into one. An active run causes the overlapping run to be skipped.
         </p>
+        <details
+          className="schedule-advanced"
+          open={Boolean(check || onError || onRecover)}
+        >
+          <summary>Checks and handlers</summary>
+          {targetKind !== "procedure" &&
+            actionSelect(
+              "Check before running",
+              check,
+              setCheck,
+              "An Action that receives state, scheduledFor and schedule. false skips the run; a list (or {items, state}) starts one run per new item with the item's fields as arguments, and its state comes back next time.",
+            )}
+          {actionSelect(
+            "On failure",
+            onError,
+            setOnError,
+            "Receives error, failures, schedule, scheduledFor and jobs after a failed occurrence.",
+          )}
+          {actionSelect(
+            "On recovery",
+            onRecover,
+            setOnRecover,
+            "Receives failures, schedule and scheduledFor after the first success that follows failures.",
+          )}
+        </details>
         <Field label="Schedule status">
           <select
             value={enabled ? "enabled" : "disabled"}
@@ -233,29 +629,319 @@ function Editor({
     </Modal>
   );
 }
-export default function Schedules() {
-  const [items, setItems] = useState<Schedule[]>([]),
-    [procedures, setProcedures] = useState<Procedure[]>([]);
-  const [ready, setReady] = useState(false),
-    [error, setError] = useState("");
-  const [editing, setEditing] = useState<Schedule | null | undefined>(
-    undefined,
+
+const outcomeTone = (o: Pick<Occurrence, "outcome" | "runState">) =>
+  o.runState === "failed" || o.outcome === "failed" || o.outcome === "blocked"
+    ? "bad"
+    : o.runState === "succeeded" || o.outcome === "queued"
+      ? "good"
+      : o.outcome === "checking"
+        ? "warn"
+        : "neutral";
+
+// History lists a Schedule's occurrences with their runs, checks and
+// handlers.
+function History({
+  schedule,
+  onClose,
+}: {
+  schedule: Schedule;
+  onClose: () => void;
+}) {
+  const [history, setHistory] = useState<Occurrence[]>([]),
+    [ready, setReady] = useState(false),
+    [error, setError] = useState(""),
+    [job, setJob] = useState("");
+  useEffect(() => {
+    let current = true;
+    const refresh = () => {
+      api<Occurrence[]>(`/schedules/${schedule.id}/history`)
+        .then((h) => {
+          if (current) {
+            setHistory(h);
+            setError("");
+            setReady(true);
+          }
+        })
+        .catch((e) => {
+          if (current) setError(message(e));
+        });
+    };
+    refresh();
+    const timer = setInterval(refresh, 5000);
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
+  }, [schedule.id]);
+  if (job) return <JobDialog id={job} onClose={() => setJob("")} />;
+  return (
+    <Modal wide title={`${schedule.name} · History`} onClose={onClose}>
+      <ErrorBox error={error} />
+      <p>Latest 100 occurrences. Times shown in {schedule.timezone}.</p>
+      {!history.length ? (
+        ready && <p>No occurrences recorded yet.</p>
+      ) : (
+        <div className="schedule-history">
+          {history.map((o) => (
+            <article key={o.id}>
+              <div>
+                <strong>{date(o.due, schedule.timezone)}</strong>
+                <p>{o.detail}</p>
+              </div>
+              <Badge tone={outcomeTone(o)}>
+                {o.runState || o.jobState || o.outcome}
+              </Badge>
+              <div className="form-actions">
+                {o.checkJobId && (
+                  <button
+                    className="button"
+                    onClick={() => setJob(o.checkJobId)}
+                  >
+                    View check
+                  </button>
+                )}
+                {(o.jobs?.length ? o.jobs : o.jobId ? [o.jobId] : []).map(
+                  (j, i, all) => (
+                    <button
+                      key={j}
+                      className="button"
+                      onClick={() => setJob(j)}
+                    >
+                      View execution{all.length > 1 ? ` ${i + 1}` : ""}
+                    </button>
+                  ),
+                )}
+                {o.handlerJobId && (
+                  <button
+                    className="button"
+                    onClick={() => setJob(o.handlerJobId)}
+                  >
+                    View handler
+                  </button>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </Modal>
   );
-  const [removing, setRemoving] = useState<Schedule | null>(null),
+}
+
+// Timeline lists past and upcoming occurrences of every Schedule together,
+// by day.
+function Timeline({ workspace }: { workspace?: string }) {
+  const [hours, setHours] = useState(24),
+    [entries, setEntries] = useState<TimelineEntry[]>([]),
+    [error, setError] = useState("");
+  useEffect(() => {
+    let current = true;
+    const refresh = () =>
+      api<TimelineEntry[]>(
+        `/schedules/timeline?hours=${hours}` +
+          (workspace ? "&workspace=" + workspace : ""),
+      )
+        .then((e) => current && (setEntries(e), setError("")))
+        .catch((e) => current && setError(message(e)));
+    void refresh();
+    const timer = setInterval(refresh, 15000);
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
+  }, [hours, workspace]);
+  const days = useMemo(() => {
+    const out: [string, TimelineEntry[]][] = [];
+    for (const e of entries) {
+      const day = new Date(e.at).toLocaleDateString(undefined, {
+        weekday: "long",
+        month: "long",
+        day: "numeric",
+      });
+      if (!out.length || out[out.length - 1][0] !== day) out.push([day, []]);
+      out[out.length - 1][1].push(e);
+    }
+    return out;
+  }, [entries]);
+  // Now sits before the first upcoming run.
+  const next = entries.find((e) => e.upcoming);
+  return (
+    <section className="schedule-timeline" aria-label="Timeline">
+      <ErrorBox error={error} />
+      <Field label="Hours before and after now">
+        <select
+          value={hours}
+          onChange={(e) => setHours(Number(e.target.value))}
+        >
+          <option value={24}>24 hours</option>
+          <option value={72}>3 days</option>
+          <option value={168}>7 days</option>
+        </select>
+      </Field>
+      {!entries.length ? (
+        <p className="muted">Nothing ran or is due in this window.</p>
+      ) : (
+        days.map(([day, list]) => (
+          <div key={day} className="timeline-day">
+            <h3>{day}</h3>
+            <ol>
+              {list.map((e, i) => {
+                const firstFuture = e === next;
+                return (
+                  <li
+                    key={e.scheduleId + e.at + i}
+                    className={e.upcoming ? "upcoming" : "past"}
+                  >
+                    {firstFuture && <span className="timeline-now">Now</span>}
+                    <time dateTime={e.at}>
+                      {new Date(e.at).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </time>
+                    <strong>{e.name}</strong>
+                    <small>{e.target}</small>
+                    {e.upcoming ? (
+                      <Badge>upcoming</Badge>
+                    ) : (
+                      <Badge
+                        tone={outcomeTone({
+                          outcome: e.outcome ?? "",
+                          runState: e.runState ?? "",
+                        })}
+                      >
+                        {e.runState || e.jobState || e.outcome}
+                      </Badge>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        ))
+      )}
+    </section>
+  );
+}
+
+function Card({
+  s,
+  label,
+  busy,
+  onHistory,
+  onEdit,
+  onToggle,
+  onDelete,
+}: {
+  s: Schedule;
+  label: string;
+  busy: boolean;
+  onHistory: () => void;
+  onEdit: () => void;
+  onToggle: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <article className="panel procedure-card">
+      <div className="procedure-card-heading">
+        <div>
+          <h2>
+            <CalendarClock size={20} /> {s.name}
+            {s.primary && (
+              <span className="primary-mark" title="Primary schedule">
+                <Star size={15} aria-label="Primary schedule" />
+              </span>
+            )}
+          </h2>
+          <p>
+            {label} · Owned by {s.owner}
+          </p>
+        </div>
+        <Badge tone={s.enabled ? "good" : "neutral"}>
+          {s.enabled
+            ? "Enabled"
+            : s.kind === "once"
+              ? "Done or disabled"
+              : "Disabled"}
+        </Badge>
+        {s.failures > 0 && (
+          <Badge tone="bad">{s.failures} failed in a row</Badge>
+        )}
+      </div>
+      <div className="schedule-summary">
+        <div>
+          <small>{s.kind === "once" ? "ONCE" : "CRON / TIMEZONE"}</small>
+          <p>
+            {s.kind === "once" ? (
+              date(s.runAt ?? s.nextRun, s.timezone)
+            ) : (
+              <>
+                <code>{s.expression}</code> · {s.timezone}
+              </>
+            )}
+          </p>
+        </div>
+        <div>
+          <small>{s.enabled ? "NEXT RUN" : "STATUS"}</small>
+          <p>
+            {s.enabled
+              ? date(s.nextRun, s.timezone)
+              : "Disabled — re-enabling starts from now"}
+          </p>
+        </div>
+        <div>
+          <small>MISSED RUNS</small>
+          <p>
+            {s.missedPolicy === "once" ? "Catch up once" : "Skip"} · Skip
+            overlaps
+            {s.checkActionId ? " · Checked first" : ""}
+          </p>
+        </div>
+      </div>
+      <div className="form-actions">
+        <button className="button" onClick={onHistory}>
+          History
+        </button>
+        <button className="button" onClick={onEdit}>
+          Edit
+        </button>
+        <button className="button" disabled={busy} onClick={onToggle}>
+          {s.enabled ? "Disable" : "Enable"}
+        </button>
+        <button className="button danger" onClick={onDelete}>
+          Delete
+        </button>
+      </div>
+    </article>
+  );
+}
+
+// useSchedules loads Schedules and what they can run, and changes them.
+function useSchedules(workspace: string | undefined, target?: string) {
+  const [items, setItems] = useState<Schedule[]>([]),
+    [targets, setTargets] = useState<Target[]>([]),
+    [actions, setActions] = useState<Named[]>([]),
+    [ready, setReady] = useState(false),
+    [error, setError] = useState(""),
+    [paused, setPaused] = useState(false),
     [busy, setBusy] = useState(false);
-  const [selected, setSelected] = useState<Schedule | null>(null),
-    [history, setHistory] = useState<Occurrence[]>([]),
-    [historyError, setHistoryError] = useState("");
-  const [job, setJob] = useState(""),
-    [paused, setPaused] = useState(false);
+  const scope = workspace ? "?workspace=" + workspace : "";
   async function load() {
-    const [s, p, config] = await Promise.all([
-      api<Schedule[]>("/schedules"),
-      api<Procedure[]>("/procedures"),
+    const [s, p, f, a, config] = await Promise.all([
+      api<Schedule[]>("/schedules" + (target ? "?target=" + target : scope)),
+      api<Named[]>("/procedures" + scope),
+      api<Named[]>("/flows" + scope),
+      api<Named[]>("/actions" + scope),
       api<{ paused: boolean }>("/jobs/settings"),
     ]);
     setItems(s);
-    setProcedures(p);
+    setActions(a);
+    setTargets([
+      ...p.map((x) => ({ kind: "procedure" as const, id: x.id, name: x.name })),
+      ...f.map((x) => ({ kind: "flow" as const, id: x.id, name: x.name })),
+      ...a.map((x) => ({ kind: "action" as const, id: x.id, name: x.name })),
+    ]);
     setPaused(config.paused);
     setReady(true);
   }
@@ -266,234 +952,284 @@ export default function Schedules() {
     refresh();
     const timer = setInterval(refresh, 15000);
     return () => clearInterval(timer);
-  }, []);
-  useEffect(() => {
-    if (!selected) return;
-    let current = true;
-    setHistory([]);
-    setHistoryError("");
-    const refresh = () => {
-      api<Occurrence[]>(`/schedules/${selected.id}/history`)
-        .then((h) => {
-          if (current) {
-            setHistory(h);
-            setHistoryError("");
+  }, [workspace, target]);
+  async function change(work: () => Promise<unknown>) {
+    setBusy(true);
+    setError("");
+    try {
+      await work();
+      await load();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const label = (s: Schedule) =>
+    targets.find((t) => t.id === (s.flowId || s.actionId || s.procedureId))
+      ?.name || (s.flowId ? "Flow" : s.actionId ? "Action" : "Procedure");
+  return {
+    items,
+    targets,
+    actions,
+    ready,
+    error,
+    paused,
+    busy,
+    load,
+    change,
+    label,
+  };
+}
+
+function Remove({
+  schedule,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  schedule: Schedule;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Modal title="Delete schedule?" onClose={onCancel}>
+      <p>
+        Move {schedule.name} to its workspace's trash? Its occurrence history is
+        deleted; an administrator can restore the Schedule itself, disabled.
+        Existing executions remain available in Executions and will continue.
+      </p>
+      <div className="form-actions">
+        <button className="button" onClick={onCancel}>
+          Cancel
+        </button>
+        <button className="button danger" disabled={busy} onClick={onConfirm}>
+          Delete schedule
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+// ItemSchedules shows a Flow's or Action's Schedules, its primary one
+// first, on that item's page.
+export function ItemSchedules({
+  workspace,
+  target,
+}: {
+  workspace?: string;
+  target: string;
+}) {
+  const s = useSchedules(workspace, target);
+  const [editing, setEditing] = useState<Schedule | null | undefined>(
+      undefined,
+    ),
+    [removing, setRemoving] = useState<Schedule | null>(null),
+    [selected, setSelected] = useState<Schedule | null>(null);
+  return (
+    <section className="actions-runs item-schedules" aria-label="Schedules">
+      <div className="panel-heading">
+        <h3>Schedules</h3>
+        <button
+          type="button"
+          className="text-button"
+          onClick={() => setEditing(null)}
+        >
+          <Plus size={16} /> Add schedule
+        </button>
+      </div>
+      <ErrorBox error={s.error} />
+      {s.ready && !s.items.length ? (
+        <p className="muted">No schedule runs this yet.</p>
+      ) : (
+        <ul className="item-schedule-list">
+          {s.items.map((x) => (
+            <li key={x.id}>
+              {x.primary && <Badge tone="good">primary</Badge>}
+              <strong>{x.name}</strong>
+              <span className="muted">
+                {x.kind === "once" ? (
+                  "once " + date(x.runAt ?? x.nextRun, x.timezone)
+                ) : (
+                  <code>{x.expression}</code>
+                )}{" "}
+                ·{" "}
+                {x.enabled ? "next " + date(x.nextRun, x.timezone) : "disabled"}
+              </span>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => setSelected(x)}
+              >
+                History
+              </button>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => setEditing(x)}
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => setRemoving(x)}
+              >
+                Delete
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {editing !== undefined && (
+        <Editor
+          schedule={editing}
+          targets={s.targets}
+          actions={s.actions}
+          initialTarget={target}
+          close={() => setEditing(undefined)}
+          saved={s.load}
+        />
+      )}
+      {selected && (
+        <History schedule={selected} onClose={() => setSelected(null)} />
+      )}
+      {removing && (
+        <Remove
+          schedule={removing}
+          busy={s.busy}
+          onCancel={() => setRemoving(null)}
+          onConfirm={() =>
+            void s
+              .change(() =>
+                api(`/schedules/${removing.id}`, "DELETE", {
+                  version: removing.version,
+                }),
+              )
+              .then(() => setRemoving(null))
           }
-        })
-        .catch((e) => {
-          if (current) setHistoryError(message(e));
-        });
-    };
-    refresh();
-    const timer = setInterval(refresh, 5000);
-    return () => {
-      current = false;
-      clearInterval(timer);
-    };
-  }, [selected?.id]);
-  async function toggle(s: Schedule) {
-    setBusy(true);
-    setError("");
-    try {
-      await api(`/schedules/${s.id}`, "PUT", {
-        ...payload(s),
-        enabled: !s.enabled,
-      });
-      await load();
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function remove() {
-    if (!removing) return;
-    setBusy(true);
-    setError("");
-    try {
-      await api(`/schedules/${removing.id}`, "DELETE", {
-        version: removing.version,
-      });
-      setRemoving(null);
-      await load();
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+        />
+      )}
+    </section>
+  );
+}
+
+// workspace limits the list, and what a Schedule can run, to an
+// automation workspace; a Schedule lives in its target's workspace.
+export default function Schedules({ workspace }: { workspace?: string }) {
+  const s = useSchedules(workspace);
+  const [view, setView] = useState<"list" | "timeline">("list");
+  const [editing, setEditing] = useState<Schedule | null | undefined>(
+    undefined,
+  );
+  const [removing, setRemoving] = useState<Schedule | null>(null);
+  const [selected, setSelected] = useState<Schedule | null>(null);
   return (
     <>
       <SectionTitle
         eyebrow="AUTOMATION"
         title="Schedules"
-        description="Run your procedures on a recurring timetable."
+        description="Run your Procedures, Flows and Actions on a timetable or once, with checks and failure handlers."
         action={
           <button
             className="button primary"
-            disabled={!procedures.length}
+            disabled={!s.targets.length}
             onClick={() => setEditing(null)}
           >
             <Plus size={16} /> New schedule
           </button>
         }
       />
-      <ErrorBox error={error} />
-      {paused && (
+      <ErrorBox error={s.error} />
+      {s.paused && (
         <div className="notice">
           The execution queue is paused. Schedules will apply their missed-run
           policy when it resumes.
         </div>
       )}
-      {!ready ? (
+      <div className="segmented" role="group" aria-label="Schedules view">
+        <button
+          type="button"
+          aria-pressed={view === "list"}
+          onClick={() => setView("list")}
+        >
+          Schedules
+        </button>
+        <button
+          type="button"
+          aria-pressed={view === "timeline"}
+          onClick={() => setView("timeline")}
+        >
+          Timeline
+        </button>
+      </div>
+      {view === "timeline" ? (
+        <Timeline workspace={workspace} />
+      ) : !s.ready ? (
         <p>Loading schedules…</p>
-      ) : !items.length ? (
+      ) : !s.items.length ? (
         <Empty
           title={
-            procedures.length
+            s.targets.length
               ? "Give your workflows a timetable"
-              : "Create a procedure first"
+              : "Create a Procedure, Flow or Action first"
           }
         >
-          {procedures.length
-            ? "Schedule a procedure, choose its timezone and preview when it will run."
-            : "Schedules run saved procedures. Add a workflow in Procedures, then return here."}
+          {s.targets.length
+            ? "Schedule a Procedure, Flow or Action, choose its timezone and preview when it will run."
+            : "Schedules run saved Procedures, Flows and Actions. Add one, then return here."}
         </Empty>
       ) : (
         <div className="procedure-list">
-          {items.map((s) => (
-            <article className="panel procedure-card" key={s.id}>
-              <div className="procedure-card-heading">
-                <div>
-                  <h2>
-                    <CalendarClock size={20} /> {s.name}
-                  </h2>
-                  <p>
-                    {procedures.find((p) => p.id === s.procedureId)?.name ||
-                      "Procedure"}{" "}
-                    · Owned by {s.owner}
-                  </p>
-                </div>
-                <Badge tone={s.enabled ? "good" : "neutral"}>
-                  {s.enabled ? "Enabled" : "Disabled"}
-                </Badge>
-              </div>
-              <div className="schedule-summary">
-                <div>
-                  <small>CRON / TIMEZONE</small>
-                  <p>
-                    <code>{s.expression}</code> · {s.timezone}
-                  </p>
-                </div>
-                <div>
-                  <small>{s.enabled ? "NEXT RUN" : "STATUS"}</small>
-                  <p>
-                    {s.enabled
-                      ? date(s.nextRun, s.timezone)
-                      : "Disabled — re-enabling starts from now"}
-                  </p>
-                </div>
-                <div>
-                  <small>MISSED RUNS</small>
-                  <p>
-                    {s.missedPolicy === "once" ? "Catch up once" : "Skip"} ·
-                    Skip overlaps
-                  </p>
-                </div>
-              </div>
-              <div className="form-actions">
-                <button className="button" onClick={() => setSelected(s)}>
-                  History
-                </button>
-                <button className="button" onClick={() => setEditing(s)}>
-                  Edit
-                </button>
-                <button
-                  className="button"
-                  disabled={busy}
-                  onClick={() => void toggle(s)}
-                >
-                  {s.enabled ? "Disable" : "Enable"}
-                </button>
-                <button
-                  className="button danger"
-                  onClick={() => setRemoving(s)}
-                >
-                  Delete
-                </button>
-              </div>
-            </article>
+          {s.items.map((x) => (
+            <Card
+              key={x.id}
+              s={x}
+              label={s.label(x)}
+              busy={s.busy}
+              onHistory={() => setSelected(x)}
+              onEdit={() => setEditing(x)}
+              onToggle={() =>
+                void s.change(() =>
+                  api(`/schedules/${x.id}`, "PUT", {
+                    ...payload(x),
+                    enabled: !x.enabled,
+                  }),
+                )
+              }
+              onDelete={() => setRemoving(x)}
+            />
           ))}
         </div>
       )}
       {editing !== undefined && (
         <Editor
           schedule={editing}
-          procedures={procedures}
+          targets={s.targets}
+          actions={s.actions}
           close={() => setEditing(undefined)}
-          saved={load}
+          saved={s.load}
         />
       )}
-      {selected && !job && (
-        <Modal
-          wide
-          title={`${selected.name} · History`}
-          onClose={() => setSelected(null)}
-        >
-          <ErrorBox error={historyError} />
-          <p>Latest 100 occurrences. Times shown in {selected.timezone}.</p>
-          {!history.length ? (
-            <p>No occurrences recorded yet.</p>
-          ) : (
-            <div className="schedule-history">
-              {history.map((o) => (
-                <article key={o.id}>
-                  <div>
-                    <strong>{date(o.due, selected.timezone)}</strong>
-                    <p>{o.detail}</p>
-                  </div>
-                  <Badge
-                    tone={
-                      o.outcome === "queued"
-                        ? "good"
-                        : o.outcome === "failed" || o.outcome === "blocked"
-                          ? "bad"
-                          : "neutral"
-                    }
-                  >
-                    {o.jobState || o.outcome}
-                  </Badge>
-                  {o.jobId && (
-                    <button className="button" onClick={() => setJob(o.jobId)}>
-                      View execution
-                    </button>
-                  )}
-                </article>
-              ))}
-            </div>
-          )}
-        </Modal>
+      {selected && (
+        <History schedule={selected} onClose={() => setSelected(null)} />
       )}
-      {job && <JobDialog id={job} onClose={() => setJob("")} />}
       {removing && (
-        <Modal title="Delete schedule?" onClose={() => setRemoving(null)}>
-          <p>
-            Delete {removing.name} and its occurrence history? Existing
-            executions remain available in Executions and will continue.
-          </p>
-          <div className="form-actions">
-            <button className="button" onClick={() => setRemoving(null)}>
-              Cancel
-            </button>
-            <button
-              className="button danger"
-              disabled={busy}
-              onClick={() => void remove()}
-            >
-              Delete schedule
-            </button>
-          </div>
-        </Modal>
+        <Remove
+          schedule={removing}
+          busy={s.busy}
+          onCancel={() => setRemoving(null)}
+          onConfirm={() =>
+            void s
+              .change(() =>
+                api(`/schedules/${removing.id}`, "DELETE", {
+                  version: removing.version,
+                }),
+              )
+              .then(() => setRemoving(null))
+          }
+        />
       )}
     </>
   );

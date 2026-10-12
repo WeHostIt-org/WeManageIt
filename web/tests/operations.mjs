@@ -78,6 +78,14 @@ const navigation = () =>
   page.getByRole("navigation", { name: "Main navigation", exact: true });
 const administration = () =>
   page.getByRole("navigation", { name: "Administration", exact: true });
+// area switches the workspace area, whose pages the main navigation lists.
+const area = async (name) => {
+  await page.getByRole("button", { name: /Workspace area:/ }).click();
+  await page
+    .getByRole("navigation", { name: "Workspace areas" })
+    .getByRole("button", { name: new RegExp("^" + name) })
+    .click();
+};
 
 try {
   await page.goto(base);
@@ -90,7 +98,10 @@ try {
   await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
 
   // Backups: a manual snapshot, retention, download and delete.
-  await administration().getByRole("button", { name: "Backups" }).click();
+  await area("Backup & recovery");
+  await navigation()
+    .getByRole("button", { name: "Backups", exact: true })
+    .click();
   await page.getByRole("tab", { name: "Core database" }).click();
   await expect(page.getByText("No snapshots yet")).toBeVisible();
   await page.getByRole("button", { name: "Back up now" }).click();
@@ -119,6 +130,7 @@ try {
   await expect(page.getByText("No snapshots yet")).toBeVisible();
 
   // Alerters: create a webhook, send a test, keep its secret on edit.
+  await area("Overview");
   await navigation()
     .getByRole("button", { name: "Alerts", exact: true })
     .click();
@@ -359,6 +371,7 @@ try {
     }
     return route.fallback();
   });
+  await area("Infrastructure");
   await navigation()
     .getByRole("button", { name: "Containers", exact: true })
     .click();
@@ -428,11 +441,18 @@ try {
     .click();
   await page.unrouteAll({ behavior: "ignoreErrors" });
 
-  // Mobile layout of the new pages.
-  await page.setViewportSize({ width: 390, height: 844 });
-  for (const target of ["Alerts", "Backups"]) {
-    await page.getByRole("button", { name: "Open navigation" }).click();
-    await page.getByRole("button", { name: target, exact: true }).click();
+  // Mobile layout of the new pages, opened from their workspace areas.
+  const desktop = page.viewportSize();
+  for (const [target, where] of [
+    ["Alerts", "Overview"],
+    ["Backups", "Backup & recovery"],
+  ]) {
+    await page.setViewportSize(desktop);
+    await area(where);
+    await navigation()
+      .getByRole("button", { name: target, exact: true })
+      .click();
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("heading", { name: target, exact: true }).waitFor();
     assert.ok(
       await page.evaluate(

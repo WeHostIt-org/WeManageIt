@@ -1,0 +1,78 @@
+# Approvals
+
+Durable workflows and Flows can pause until someone approves, or until another system sends a resume event. A waiting run holds no worker and no coordinator; it continues once the approval is answered.
+
+## In a durable workflow
+
+```ts
+import { approval, approvalUrls, step } from "./workflow.ts";
+
+export async function main() {
+  // Links are known before the workflow waits, to send to people or systems.
+  const links = await step("links", () => approvalUrls("deploy"));
+  const ok = await approval<{ reason: string }>("deploy", {
+    title: "Deploy release 1.2?",
+    description: "Check the **release notes** first.",
+    form: { type: "object", properties: { reason: { type: "string" } }, required: ["reason"] },
+    timeoutSeconds: 86400,
+    disallowSelfApproval: true,
+    groups: ["release"],
+  });
+  return { reason: ok.payload.reason, approvedBy: ok.approver };
+}
+```
+
+Python has `approval(name, title=…, description=…, form=…, timeout_seconds=…, require_auth=…, disallow_self_approval=…, groups=…)` and `approval_urls(name)` in `wmi_workflow`.
+
+- `approval()` returns `{approved: true, payload, approver, message}`. A rejection, an expired approval or a cancelled one throws `TaskError` with the reason (for example "Rejected by kim: not today"), which the workflow can catch.
+- Names are unique in a run.
+- The run's diagram shows the approval as a call; selecting it shows the prompt.
+
+## In a Flow
+
+**Add a step → Approval** adds a pass-through step that waits for an approval; **Options → Wait for an approval after this step** makes any step wait after it runs. This is OpenFlow's `suspend` on a step: `timeout`, `resume_form.schema`, `user_auth_required`, `user_groups_required` (a static list of group names or an expression), `self_approval_disabled` and WeManageIt's `description`.
+
+- The step's result becomes `{approved, payload, approver, message}`, with the step's own result under `result` for steps that are not pass-through. Later steps read it as `results.<id>`, and the last response's payload as `resume`.
+- Earlier steps read the approval links as `resume_urls.<id>` (`page`, `resume` and `cancel`), to send them on.
+- Waiting ends the Flow's execution. Once the approval is answered or expires, the run resumes on a new execution: steps that finished keep their results and do not run again, including steps in loops and in parallel branches that finished before the wait. The run keeps its ID and shows both executions (**View output** and **Latest execution**).
+- A rejection or expiry fails the step; **Continue when it fails** lets the Flow go on.
+- **Cancel the run** in the run view stops a waiting run and closes its approvals.
+
+## Who may respond
+
+| Option | Effect |
+|---|---|
+| Open (the default) | Anyone with the link, and every member of the workspace in the app. |
+| Require sign-in | Only signed-in members of the workspace (and administrators). |
+| No self-approval | Not whoever started the run. Implies sign-in. |
+| Groups | Only members of these [workspace groups](WORKSPACES.md#groups). Implies sign-in. |
+
+Each approval waits up to 30 days (7 by default) and then expires. Responses are checked against the form: a form field marked required must be filled, and types must match.
+
+## Where people respond
+
+- **Approvals** (Automation): what waits in the selected workspace, with **you can respond** or **view only**, and **Recent** for answered ones. Workspace members who are not administrators see it too.
+- The workflow run view and the Flow run view show the prompt inline.
+- The approval page (`/approve/…` with its token) works without the app. When the approval needs sign-in, it uses the signed-in session or asks the person to sign in.
+- Other systems `POST` the resume link with a JSON object as the response (or the cancel link, optionally with `{"message": …}`), for approvals open to anyone. Links are derived from a per-run secret with HMAC-SHA256, so they cannot be guessed or reused for another run.
+
+## API
+
+| Route | Does |
+|---|---|
+| `GET /api/approvals` | Approvals in your workspaces: waiting by default, `state=all` for recent ones; `workspace` and `run` filter. `canRespond` and `why` say whether you may answer. |
+| `GET /api/approvals/{id}` | One approval, with its `urls`. |
+| `POST /api/approvals/{id}/approve` | `{payload}`; 403 when you may not respond, 409 when already answered or expired. |
+| `POST /api/approvals/{id}/reject` | `{message}`. |
+| `GET /hooks/approvals/{kind}/{run}/{key}?token=` | What the approval page shows. |
+| `POST /hooks/approvals/{kind}/{run}/{key}/resume?token=` | Approve with the body as the response. |
+| `POST /hooks/approvals/{kind}/{run}/{key}/cancel?token=` | Reject. |
+| `POST /api/flow-runs/{job}/cancel` | Cancel a Flow run, waiting or running. |
+
+Responses are audited (`approval.approved`, `approval.rejected`), with "resume link" as the actor for links.
+
+## Not included
+
+- Several approvals for one step (`required_events` above 1).
+- Notifications by email or chat when an approval opens: send the links from a step before it.
+- Approvals in Procedures.

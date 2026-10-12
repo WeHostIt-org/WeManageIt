@@ -27,6 +27,40 @@ When both switches are on, administrators can:
 - **Browse the filesystem.** Directories list name, type, size, modification time, mode and symlink targets, directories first, up to 5000 entries. Files download as-is up to 8 MiB. Each download, successful or failed, is recorded in Activity as `host.download` with the environment and path.
 - **View PCI devices.** Address, class, vendor/device IDs, kernel driver and, when the host has `pci.ids` installed (`/usr/share/hwdata`, `/usr/share/misc` or `/usr/share`), vendor and device names.
 - **View physical disks.** Device path, size, vendor/model, serial or WWID, SSD/HDD, transport (NVMe, ATA, SCSI, USB, virtio, MMC), removable flag and partitions. Loop, RAM, device-mapper and software-RAID devices are excluded because they are not physical disks.
+- **See uptime and restart needs.** Host details add *Up for* (with the boot time), the running kernel and *Restart: needed* or *not needed*. A restart is needed when the distribution flags it (`/run/reboot-required` on Debian and Ubuntu, listing the packages that asked), or when a kernel in `/lib/modules` was installed after the running one, or the running one was removed (other distributions). Uptime comes from the kernel the agent shares with the host. The rest of the inventory (operating system, kernel, hardware, containers, images and their digests, ports and volumes) is the engine's and the existing pages', and is not duplicated.
+
+## Package updates
+
+With host management on, **Package updates** on Hosts (**Check for updates**) lists the server's pending package updates with its own package manager. It reads, and changes nothing:
+
+| Systems | Command (through `chroot` into the host root when it is not `/`) | Security updates |
+|---|---|---|
+| Debian, Ubuntu | `apt list --upgradable` | from `*-security` suites |
+| Red Hat, Rocky, Alma, CentOS, Fedora, Oracle, Amazon, Azure Linux | `dnf -q --cacheonly check-update` | from security repositories |
+| Alpine, Wolfi | `apk list -u` | — |
+| openSUSE, SLES | `zypper --non-interactive --no-refresh list-updates` | from security repositories |
+
+The system is recognized from `/etc/os-release`. Each update shows the package, its current and available versions and the repository; security updates are marked.
+
+The check uses the package lists the server already has and does not refresh them, so it does not depend on the network or change the server. Its **freshness** is shown: when those lists were last refreshed (from `/var/lib/apt/lists`, `/var/cache/dnf`, `/var/cache/apk` or `/var/cache/zypp`). Lists older than a week are flagged, with the command to refresh them (`apt update`, `dnf makecache`, `apk update`, `zypper refresh`); servers usually refresh them on their own schedule. The check also says whether a restart is needed (see above). Its **evidence** is the command that ran and what it printed. The last check is kept per server and audited (`host.updates.check`). It needs the agent's `-host-root`, but not `-os-updates`, which only upgrading needs.
+
+## Reviewed package updates
+
+Below the check, **Update packages** turns pending updates into a reviewed plan and runs it as an execution:
+
+1. **Review a plan** from the latest check: all pending packages or the ones you tick, what happens about a restart (*when the server asks for one*, the default; *always*; *never*) and, optionally, a **Procedure that verifies** the server afterwards (for example one that checks your services). The plan shows the exact commands the agent will run (`apt-get install -y --only-upgrade …`, `apk add --upgrade …`, `dnf -y upgrade …` or `zypper --non-interactive update …`) and keeps the versions it reviewed. A newer check makes the plan **stale**; review a new one.
+2. **Run** it now or in the next **maintenance window**. Windows (days, start and end in a timezone, shared rules with vulnerability remediation) are set under **Maintenance windows**. When windows are required, running outside one needs a reason, which is recorded. A scheduled run starts when its window opens, as the administrator who scheduled it, and can be cancelled until then. One package update per server is scheduled or running at a time.
+
+A run, in order:
+
+- passes the [backup gate](BACKUP-POLICIES.md#backup-gate-before-updates) for the server's files, when it is on: *block* stops the run, *warn* records why;
+- reads the server's boot time, then upgrades the packages through the agent;
+- checks again; when the plan restarts (always, or the server now asks for it), asks systemd to restart the host and waits up to **Allow for a restart** (15 minutes by default) for the agent to answer with a **new boot time**, then checks again;
+- runs the verifying Procedure, as the person who started the run, and waits for it.
+
+It **succeeds** only when the upgraded packages are no longer pending, a restart it made left nothing asking for another, and the Procedure succeeded. Each run keeps its **evidence**: the gate's verdict, packages upgraded and still pending, whether the server asked for a restart, boot times before and after, the Procedure's execution and result. The latest check is replaced by the run's last one.
+
+Upgrading and restarting need the agent's `-host-root` and `-os-updates`. In a container, the restart runs `systemctl --no-block reboot` through `chroot`, so the host root must be mounted recursively (`/:/host:rslave`) for the host's `/run/systemd` to be reachable. A server that goes down before the agent confirms the restart is judged by its boot time.
 
 ## Security model
 
@@ -48,11 +82,18 @@ See the [OpenAPI contract](openapi.json):
 - `GET /api/environments/{id}/host`: engine details and management status (any role).
 - `PUT /api/environments/{id}/host/settings`: `{"enabled": true|false}` (admin).
 - `GET /api/environments/{id}/host/devices` and `/host/disks` (admin, enabled).
+- `POST /api/environments/{id}/host/updates/check`: check pending package updates now, read-only; `GET /api/environments/{id}/host/updates`: the last check (admin, enabled).
+- `GET|POST /api/environments/{id}/host/update-plans`: list plans with runs, or review one (`packages`, `reboot`, `procedureId`); `POST /api/host-update-plans/{id}/run` (`digest`, `when` now or window, `override`); `POST /api/host-update-runs/{id}/cancel`; `GET|PUT /api/host-updates/settings` (windows, `requireWindow`, `rebootMinutes`) (admin).
+- `GET /api/environments/{id}/host/status`: uptime, boot time, running kernel and restart needs (admin, enabled). Host details include the same as `status` for administrators while host management is on.
 - `GET /api/environments/{id}/host/files?path=/etc` (admin, enabled).
 - `GET /api/environments/{id}/host/files/content?path=/etc/hostname`: base64 `content` (admin, enabled, audited).
 
 ## Verification
 
 `internal/hostinfo` tests cover PCI parsing and name resolution, disk filtering and partitions, directory listing order, traversal/symlink escape refusal, size limits and path validation using fake sysfs trees. `internal/agent` tests cover the agent's `-host-root` gate and a real host request over the signed transport. `internal/modules/hosts` PostgreSQL tests cover details parsing, the Core switch, role enforcement, path validation, error mapping, older-agent detection and audit records. `web/tests/hosts.mjs` (`npm run test:hosts`) checks real engine details from a Docker API fixture. It drives the host-management UI with Playwright route fixtures standing in for an agent, so it does not exercise a real host.
+
+`internal/server` `TestHostPackageUpdates` runs reviewed package updates through a real agent with a stand-in package manager and `systemctl`, restarting the agent with a new boot time: validation, required windows, scheduling, cancelling and the window scheduler, the upgrade, restart and verification, a failing Procedure, stale plans and the evidence. `web/tests/backup-policies.mjs` drives the plan review, run and evidence on the Hosts page.
+
+Live acceptance of package updates (`HOSTPKG-LIVE`) still requires real Debian/Ubuntu, RHEL-family, Alpine and SUSE servers: real upgrades, a real restart through `chroot` from a container agent and from a native agent, and a slow or failed restart.
 
 Live acceptance (`HM-LIVE` in the feature checklist) still requires a real Linux agent with `-host-root /`. On that host, check filesystem browsing and downloads, PCI and disk inventory on physical and virtual hardware, `ProtectHome` behaviour, an older-agent upgrade message, and that disabling either switch blocks access.

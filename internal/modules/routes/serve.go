@@ -1,0 +1,486 @@
+package routes
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"wemanageit/internal/platform"
+)
+
+// maxBody is the largest request body a route accepts.
+const maxBody = 1 << 20
+
+// match finds the route for a method and path (below /r): run routes by
+// their segments, the one with the most fixed segments first, then static
+// routes by the longest prefix.
+func (m *Module) match(ctx context.Context, method, path string) (Route, map[string]string, string, bool) {
+	rows, err := m.DB.Query(ctx, `SELECT `+routeColumns+` FROM http_routes r JOIN users u ON u.id=r.owner_id WHERE r.enabled AND (r.method=$1 OR r.method='ANY' OR (r.kind='static' AND $1='HEAD'))`, method)
+	if err != nil {
+		return Route{}, nil, "", false
+	}
+	var routes []Route
+	for rows.Next() {
+		if route, err := scanRoute(rows); err == nil {
+			routes = append(routes, route)
+		}
+	}
+	rows.Close()
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	if strings.Trim(path, "/") == "" {
+		parts = []string{}
+	}
+	best, bestScore := -1, -1
+	var params map[string]string
+	rest := ""
+	for i, route := range routes {
+		segs := strings.Split(strings.Trim(route.Path, "/"), "/")
+		if strings.Trim(route.Path, "/") == "" {
+			segs = []string{}
+		}
+		if route.Kind == "static" {
+			if len(parts) < len(segs) || !strings.EqualFold(strings.Join(parts[:len(segs)], "/"), strings.Join(segs, "/")) {
+				continue
+			}
+			// Static routes rank below run routes of the same length.
+			if score := len(segs)*1000 - 1; score > bestScore {
+				best, bestScore, params, rest = i, score, nil, strings.Join(parts[len(segs):], "/")
+			}
+			continue
+		}
+		if len(segs) != len(parts) {
+			continue
+		}
+		found, score := map[string]string{}, len(segs)*1000
+		ok := true
+		for j, s := range segs {
+			if strings.HasPrefix(s, ":") {
+				v, err := url.PathUnescape(parts[j])
+				if err != nil {
+					ok = false
+					break
+				}
+				found[s[1:]] = v
+				score--
+			} else if !strings.EqualFold(s, parts[j]) {
+				ok = false
+				break
+			}
+		}
+		if ok && score > bestScore {
+			best, bestScore, params, rest = i, score, found, ""
+		}
+	}
+	if best < 0 {
+		return Route{}, nil, "", false
+	}
+	return routes[best], params, rest, true
+}
+
+// serve answers /r/...: it authenticates the request, maps it to
+// arguments and runs the route's Action or Flow, or serves a file.
+func (m *Module) serve(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	route, params, rest, ok := m.match(r.Context(), r.Method, strings.TrimPrefix(r.URL.EscapedPath(), "/r"))
+	if !ok {
+		platform.Error(w, 404, "No route answers "+r.Method+" "+r.URL.Path)
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if err != nil {
+		platform.Error(w, 413, "Send a body of up to 1 MiB")
+		return
+	}
+	handle := func(w http.ResponseWriter, r *http.Request) {
+		if route.Kind == "static" {
+			m.static(w, r, route, rest)
+			return
+		}
+		m.run(w, r, route, params, body)
+	}
+	switch route.Auth {
+	case "token":
+		if !m.allowed(r.Context(), r, route.WorkspaceID, "route:"+route.ID) {
+			platform.Error(w, 401, "Send a webhook token for this route")
+			return
+		}
+	case "signature":
+		if !m.signed(r, route, body) {
+			platform.Error(w, 401, "The request signature does not match")
+			return
+		}
+	case "user":
+		if m.Protect == nil {
+			platform.Error(w, 503, "Sign-in is unavailable")
+			return
+		}
+		m.Protect(http.HandlerFunc(handle)).ServeHTTP(w, r)
+		return
+	}
+	handle(w, r)
+}
+
+// signed checks an HMAC-SHA256 of the body, hex encoded, in
+// X-WMI-Signature or X-Hub-Signature-256 (with or without sha256=).
+func (m *Module) signed(r *http.Request, route Route, body []byte) bool {
+	var sealed string
+	if m.DB.QueryRow(r.Context(), `SELECT secret FROM http_routes WHERE id=$1`, route.ID).Scan(&sealed) != nil || sealed == "" {
+		return false
+	}
+	key, err := m.Vault.Open(sealed)
+	if err != nil {
+		return false
+	}
+	given := r.Header.Get("X-WMI-Signature")
+	if given == "" {
+		given = r.Header.Get("X-Hub-Signature-256")
+	}
+	given = strings.TrimPrefix(given, "sha256=")
+	h := hmac.New(sha256.New, []byte(key))
+	h.Write(body)
+	return hmac.Equal([]byte(hex.EncodeToString(h.Sum(nil))), []byte(strings.ToLower(given)))
+}
+
+// request is what a route passes on about its request.
+func request(r *http.Request, params map[string]string, body []byte) map[string]any {
+	query := map[string]any{}
+	for k, v := range r.URL.Query() {
+		if k == "token" {
+			continue
+		}
+		if len(v) == 1 {
+			query[k] = v[0]
+		} else {
+			query[k] = v
+		}
+	}
+	headers := map[string]any{}
+	for k, v := range r.Header {
+		k = strings.ToLower(k)
+		if k == "authorization" || k == "cookie" || k == "x-wmi-signature" {
+			continue
+		}
+		headers[k] = strings.Join(v, ", ")
+	}
+	p := map[string]any{}
+	for k, v := range params {
+		p[k] = v
+	}
+	var parsed any
+	switch ct := r.Header.Get("Content-Type"); {
+	case len(body) == 0:
+	case strings.HasPrefix(ct, "application/json") || (ct == "" && json.Valid(body)):
+		if json.Unmarshal(body, &parsed) != nil {
+			parsed = string(body)
+		}
+	case strings.HasPrefix(ct, "application/x-www-form-urlencoded"):
+		if values, err := url.ParseQuery(string(body)); err == nil {
+			form := map[string]any{}
+			for k, v := range values {
+				form[k] = v[0]
+			}
+			parsed = form
+		}
+	default:
+		parsed = string(body)
+	}
+	return map[string]any{"method": r.Method, "path": r.URL.Path, "params": p, "query": query, "headers": headers, "body": parsed}
+}
+
+// arguments maps a request to a run's arguments: the query, the path
+// parameters and a JSON object body, merged in that order; another body
+// is passed as body.
+func arguments(req map[string]any) map[string]any {
+	args := map[string]any{}
+	for _, part := range []string{"query", "params"} {
+		for k, v := range req[part].(map[string]any) {
+			args[k] = v
+		}
+	}
+	switch b := req["body"].(type) {
+	case map[string]any:
+		for k, v := range b {
+			args[k] = v
+		}
+	case nil:
+	default:
+		args["body"] = b
+	}
+	return args
+}
+
+// owner is who a route's runs run as: its owner, while an active
+// administrator.
+func (m *Module) owner(ctx context.Context, route Route) (platform.User, error) {
+	var u platform.User
+	err := m.DB.QueryRow(ctx, `SELECT u.id,u.username,u.role FROM http_routes r JOIN users u ON u.id=r.owner_id WHERE r.id=$1 AND u.role='admin' AND u.status='active'`, route.ID).
+		Scan(&u.ID, &u.Username, &u.Role)
+	if err != nil {
+		return u, errors.New("The route's owner can no longer run it")
+	}
+	return u, nil
+}
+
+// start prepares and starts a run of an Action or Flow as u.
+func (m *Module) start(ctx context.Context, u platform.User, kind, id string, args map[string]any, loose bool) (string, string, error) {
+	prepare := m.PrepareAction
+	if kind == "flow" {
+		prepare = m.PrepareFlow
+	}
+	if prepare == nil {
+		return "", "", errors.New("unavailable")
+	}
+	starter, _, err := prepare(ctx, id, args, loose)
+	if err != nil {
+		return "", "", &badRequest{err}
+	}
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	defer tx.Rollback(ctx)
+	job, ref, err := starter(ctx, tx, u, true)
+	if err != nil {
+		return "", "", err
+	}
+	return job, ref, tx.Commit(ctx)
+}
+
+type badRequest struct{ err error }
+
+func (b *badRequest) Error() string { return b.err.Error() }
+
+// wait waits for a run to end, up to timeout; ok is false on timeout.
+func (m *Module) wait(ctx context.Context, ref string, timeout time.Duration) (state, message string, result json.RawMessage, ok bool) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	for {
+		state, message, result = m.Outcome(ctx, ref)
+		if state != "" {
+			return state, message, result, true
+		}
+		select {
+		case <-ctx.Done():
+			return "", "", nil, false
+		case <-time.After(150 * time.Millisecond):
+		}
+	}
+}
+
+// run runs a route's Action or Flow for a request.
+func (m *Module) run(w http.ResponseWriter, r *http.Request, route Route, params map[string]string, body []byte) {
+	ctx := r.Context()
+	u, err := m.owner(ctx, route)
+	if err != nil {
+		platform.Error(w, 503, err.Error())
+		return
+	}
+	req := request(r, params, body)
+	var args map[string]any
+	switch {
+	case route.PreprocessorID != "":
+		// The preprocessor turns the request into the arguments.
+		_, ref, err := m.start(ctx, u, "action", route.PreprocessorID, map[string]any{"request": req}, true)
+		if err != nil {
+			m.failed(w, err)
+			return
+		}
+		state, message, result, ok := m.wait(ctx, ref, 60*time.Second)
+		if !ok || state != "succeeded" {
+			platform.Error(w, 400, "The preprocessor failed: "+message)
+			return
+		}
+		if json.Unmarshal(result, &args) != nil || args == nil {
+			platform.Error(w, 500, "The preprocessor returns an object of arguments")
+			return
+		}
+	case route.RequestArg != "":
+		args = map[string]any{route.RequestArg: req}
+	default:
+		args = arguments(req)
+	}
+	kind, id := "action", route.ActionID
+	if route.FlowID != "" {
+		kind, id = "flow", route.FlowID
+	}
+	job, ref, err := m.start(ctx, u, kind, id, args, false)
+	if err != nil {
+		m.failed(w, err)
+		return
+	}
+	switch route.Mode {
+	case "async":
+		accepted(w, job, ref)
+	case "stream":
+		m.stream(w, r, ref)
+	default:
+		m.respond(w, r, route, job, ref)
+	}
+}
+
+func accepted(w http.ResponseWriter, job, ref string) {
+	out := map[string]string{"jobId": job}
+	if kind, id, _ := strings.Cut(ref, ":"); kind == "workflow" {
+		out["workflowRunId"] = id
+	} else if kind == "flow" {
+		out["flowRunId"] = id
+	}
+	platform.JSON(w, 202, out)
+}
+
+func (m *Module) failed(w http.ResponseWriter, err error) {
+	var bad *badRequest
+	if errors.As(err, &bad) {
+		platform.Error(w, 400, bad.Error())
+		return
+	}
+	platform.Error(w, 503, "Could not start the run")
+}
+
+// respond waits for a sync route's run and answers with its result: as
+// JSON, or as the response it describes ({status, headers, body}) with
+// rawResponse.
+func (m *Module) respond(w http.ResponseWriter, r *http.Request, route Route, job, ref string) {
+	state, message, result, ok := m.wait(r.Context(), ref, time.Duration(route.TimeoutSeconds)*time.Second)
+	if !ok {
+		accepted(w, job, ref)
+		return
+	}
+	if state != "succeeded" {
+		platform.JSON(w, 500, map[string]string{"error": message, "jobId": job})
+		return
+	}
+	if len(result) == 0 {
+		result = json.RawMessage("null")
+	}
+	if route.RawResponse {
+		var resp struct {
+			Status  int               `json:"status"`
+			Headers map[string]string `json:"headers"`
+			Body    json.RawMessage   `json:"body"`
+		}
+		if json.Unmarshal(result, &resp) == nil && (resp.Status != 0 || resp.Body != nil) {
+			if resp.Status < 100 || resp.Status > 599 {
+				resp.Status = 200
+			}
+			text := ""
+			if json.Unmarshal(resp.Body, &text) == nil {
+				if resp.Headers["content-type"] == "" && resp.Headers["Content-Type"] == "" {
+					w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+				}
+			} else {
+				w.Header().Set("Content-Type", "application/json")
+				text = string(resp.Body)
+			}
+			for k, v := range resp.Headers {
+				if lk := strings.ToLower(k); lk != "set-cookie" && lk != "content-security-policy" && !strings.HasPrefix(lk, "access-control-") {
+					w.Header().Set(k, v)
+				}
+			}
+			w.WriteHeader(resp.Status)
+			io.WriteString(w, text)
+			return
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	w.Write(result)
+}
+
+// static serves a file of a static route; a folder serves its index.html.
+// Files are sandboxed so they cannot act as the signed-in user.
+func (m *Module) static(w http.ResponseWriter, r *http.Request, route Route, rest string) {
+	p, err := url.PathUnescape(rest)
+	if err != nil {
+		platform.Error(w, 400, "Invalid path")
+		return
+	}
+	p = strings.Trim(p, "/")
+	var ct string
+	var data []byte
+	for _, candidate := range []string{p, strings.TrimPrefix(p+"/index.html", "/")} {
+		if candidate == "" {
+			continue
+		}
+		if m.DB.QueryRow(r.Context(), `SELECT content_type,data FROM http_route_files WHERE route_id=$1 AND path=$2`, route.ID, candidate).Scan(&ct, &data) == nil {
+			break
+		}
+	}
+	if data == nil {
+		platform.Error(w, 404, "File not found")
+		return
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-popups allow-downloads; default-src 'self' 'unsafe-inline' data: blob:; frame-ancestors 'self'")
+	w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+	w.Header().Set("Cache-Control", "no-cache")
+	if r.Method == "HEAD" {
+		return
+	}
+	w.Write(data)
+}
+
+// hook answers the webhook endpoints of each Action and Flow: the body is
+// the arguments, checked against the inputs; wait returns the result.
+func (m *Module) hook(kind string, wait bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		id := r.PathValue("id")
+		table := "actions"
+		if kind == "flow" {
+			table = "flows"
+		}
+		var workspace string
+		if m.DB.QueryRow(r.Context(), `SELECT workspace_id::text FROM `+table+` WHERE id::text=$1`, id).Scan(&workspace) != nil ||
+			!m.allowed(r.Context(), r, workspace, kind+":"+id) {
+			platform.Error(w, 401, "Send a webhook token for this "+kind)
+			return
+		}
+		// Runs go as the administrator who created the token.
+		var u platform.User
+		if m.DB.QueryRow(r.Context(), `SELECT u.id,u.username,u.role FROM webhook_tokens t JOIN users u ON u.username=t.created_by WHERE t.digest=$1 AND u.role='admin' AND u.status='active'`,
+			digest(tokenValue(r))).Scan(&u.ID, &u.Username, &u.Role) != nil {
+			platform.Error(w, 503, "The token's creator can no longer run "+kind+"s")
+			return
+		}
+		var args map[string]any
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+		if err != nil {
+			platform.Error(w, 413, "Send a body of up to 1 MiB")
+			return
+		}
+		if len(body) > 0 && json.Unmarshal(body, &args) != nil {
+			platform.Error(w, 400, "Send the arguments as a JSON object")
+			return
+		}
+		if args == nil {
+			args = map[string]any{}
+		}
+		job, ref, err := m.start(r.Context(), u, kind, id, args, false)
+		if err != nil {
+			m.failed(w, err)
+			return
+		}
+		if !wait {
+			accepted(w, job, ref)
+			return
+		}
+		m.respond(w, r, Route{TimeoutSeconds: 300}, job, ref)
+	}
+}
+
+// tokenValue is the webhook token a request sends.
+func tokenValue(r *http.Request) string {
+	if v := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "); v != r.Header.Get("Authorization") {
+		return v
+	}
+	return r.URL.Query().Get("token")
+}

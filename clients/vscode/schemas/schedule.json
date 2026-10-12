@@ -1,0 +1,60 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "description": "Name of the Action it runs",
+      "type": "string"
+    },
+    "args": {
+      "type": "object"
+    },
+    "checkAction": {
+      "type": "string"
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "errorHandler": {
+      "type": "string"
+    },
+    "expression": {
+      "description": "Cron expression",
+      "type": "string"
+    },
+    "flow": {
+      "description": "Name of the Flow it runs",
+      "type": "string"
+    },
+    "folder": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string"
+    },
+    "missedPolicy": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "primary": {
+      "type": "boolean"
+    },
+    "recoveryHandler": {
+      "type": "string"
+    },
+    "runAt": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "timezone": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "title": "WeManageIt schedule",
+  "type": "object"
+}

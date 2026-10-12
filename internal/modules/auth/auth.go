@@ -23,8 +23,11 @@ type Module struct {
 	SecureCookie bool
 	// RunTokens verifies short-lived "wmia_" bearer tokens issued to running Actions.
 	RunTokens func(ctx context.Context, token string) (platform.User, bool)
-	mu        sync.Mutex
-	attempts  map[string][]time.Time
+	// SendMail sends account email, such as password resets, through the
+	// configured SMTP server.
+	SendMail func(ctx context.Context, server MailServer, to, subject, body string) error
+	mu       sync.Mutex
+	attempts map[string][]time.Time
 }
 type credentials struct {
 	Username   string `json:"username"`

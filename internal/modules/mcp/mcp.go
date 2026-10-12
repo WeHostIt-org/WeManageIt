@@ -1,0 +1,530 @@
+// Package mcp serves the Model Context Protocol at /api/mcp, so AI clients
+// (Claude, editors, agents) can run deployed Actions and Flows as tools and
+// develop and manage workspace items. Clients authenticate with an API key
+// (Authorization: Bearer wmi_...) and act with its permissions; changes go
+// through the same protection rules, versions and CI as people's.
+package mcp
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"wemanageit/internal/definitions"
+	"wemanageit/internal/modules/delivery"
+	"wemanageit/internal/platform"
+	"wemanageit/internal/version"
+)
+
+// Protocol is the MCP revision served; older clients' revisions are
+// accepted.
+const Protocol = "2025-06-18"
+
+type Module struct {
+	// API is Core's private API (behind its protection rules).
+	API      http.Handler
+	Delivery *delivery.Module
+	// Wait is how long a run tool waits for its result (60 seconds).
+	Wait time.Duration
+}
+
+func (m *Module) Register(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/mcp", m.serve)
+	mux.HandleFunc("GET /api/mcp", func(w http.ResponseWriter, r *http.Request) {
+		// No server-initiated stream.
+		w.Header().Set("Allow", "POST")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	})
+}
+
+type request struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id,omitempty"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params,omitempty"`
+}
+
+type rpcError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+type response struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Result  any             `json:"result,omitempty"`
+	Error   *rpcError       `json:"error,omitempty"`
+}
+
+// Tool is an MCP tool.
+type Tool struct {
+	Name        string         `json:"name"`
+	Title       string         `json:"title,omitempty"`
+	Description string         `json:"description"`
+	InputSchema map[string]any `json:"inputSchema"`
+	Annotations map[string]any `json:"annotations,omitempty"`
+}
+
+func (m *Module) serve(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
+	var raw json.RawMessage
+	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
+		platform.JSON(w, 200, response{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: &rpcError{-32700, "Parse error"}})
+		return
+	}
+	// A batch, or one message.
+	if bytes.HasPrefix(bytes.TrimSpace(raw), []byte("[")) {
+		var batch []request
+		if json.Unmarshal(raw, &batch) != nil {
+			platform.JSON(w, 200, response{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: &rpcError{-32600, "Invalid request"}})
+			return
+		}
+		var out []response
+		for _, req := range batch {
+			if res, ok := m.handle(r, req); ok {
+				out = append(out, res)
+			}
+		}
+		if len(out) == 0 {
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		platform.JSON(w, 200, out)
+		return
+	}
+	var req request
+	if json.Unmarshal(raw, &req) != nil {
+		platform.JSON(w, 200, response{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: &rpcError{-32600, "Invalid request"}})
+		return
+	}
+	res, ok := m.handle(r, req)
+	if !ok {
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
+	w.Header().Set("MCP-Protocol-Version", Protocol)
+	platform.JSON(w, 200, res)
+}
+
+// handle answers one message; notifications get no answer.
+func (m *Module) handle(r *http.Request, req request) (response, bool) {
+	if len(req.ID) == 0 {
+		return response{}, false
+	}
+	res := response{JSONRPC: "2.0", ID: req.ID}
+	switch req.Method {
+	case "initialize":
+		var p struct {
+			ProtocolVersion string `json:"protocolVersion"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		v := Protocol
+		if p.ProtocolVersion != "" && p.ProtocolVersion < Protocol {
+			v = p.ProtocolVersion
+		}
+		res.Result = map[string]any{"protocolVersion": v, "capabilities": map[string]any{"tools": map[string]any{"listChanged": false}},
+			"serverInfo": map[string]any{"name": "wemanageit", "title": "WeManageIt", "version": version.Version},
+			"instructions": "Tools named run_* run deployed Actions and Flows. Management tools list, read, save and delete workspace items in the " +
+				"definitions format (the same YAML as wmi sync and Git), and read runs. Saving deploys a new version; protected workspaces refuse it."}
+	case "ping":
+		res.Result = map[string]any{}
+	case "tools/list":
+		tools, err := m.tools(r)
+		if err != nil {
+			res.Error = &rpcError{-32603, err.Error()}
+			break
+		}
+		res.Result = map[string]any{"tools": tools}
+	case "tools/call":
+		var p struct {
+			Name      string         `json:"name"`
+			Arguments map[string]any `json:"arguments"`
+		}
+		if json.Unmarshal(req.Params, &p) != nil {
+			res.Error = &rpcError{-32602, "Invalid params"}
+			break
+		}
+		out, err := m.call(r, p.Name, p.Arguments)
+		if errors.Is(err, errUnknownTool) {
+			res.Error = &rpcError{-32602, "Unknown tool " + p.Name}
+			break
+		}
+		if err != nil {
+			res.Result = map[string]any{"isError": true, "content": []any{map[string]any{"type": "text", "text": err.Error()}}}
+			break
+		}
+		text, _ := json.MarshalIndent(out, "", "  ")
+		res.Result = map[string]any{"content": []any{map[string]any{"type": "text", "text": string(text)}}, "structuredContent": wrap(out)}
+	default:
+		res.Error = &rpcError{-32601, "Method not found: " + req.Method}
+	}
+	return res, true
+}
+
+// wrap makes structured content an object, as MCP requires.
+func wrap(v any) any {
+	if _, ok := v.(map[string]any); ok {
+		return v
+	}
+	return map[string]any{"result": v}
+}
+
+var errUnknownTool = errors.New("unknown tool")
+
+// api calls Core's API as the client.
+func (m *Module) api(r *http.Request, method, path string, body, out any) error {
+	var reader *bytes.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		reader = bytes.NewReader(b)
+	} else {
+		reader = bytes.NewReader(nil)
+	}
+	req, err := http.NewRequestWithContext(r.Context(), method, "http://core"+path, reader)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	m.API.ServeHTTP(rec, req)
+	if rec.Code >= 300 {
+		var e struct{ Error string }
+		_ = json.Unmarshal(rec.Body.Bytes(), &e)
+		if e.Error == "" {
+			e.Error = http.StatusText(rec.Code)
+		}
+		return errors.New(e.Error)
+	}
+	if out != nil && rec.Body.Len() > 0 {
+		return json.Unmarshal(rec.Body.Bytes(), out)
+	}
+	return nil
+}
+
+func obj(props map[string]any, required ...string) map[string]any {
+	s := map[string]any{"type": "object", "properties": props}
+	if len(required) > 0 {
+		s["required"] = required
+	}
+	return s
+}
+
+func str(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
+
+var kinds = map[string]any{"type": "string", "enum": definitions.Kinds, "description": "Item kind"}
+
+// management are the tools to develop and manage items.
+var management = []Tool{
+	{Name: "list_workspaces", Description: "List workspaces with their IDs.", InputSchema: obj(map[string]any{}), Annotations: map[string]any{"readOnlyHint": true}},
+	{Name: "list_items", Description: "List a workspace's items (Actions, Flows, Apps, Routes, Schedules, Triggers) by kind and name.",
+		InputSchema: obj(map[string]any{"workspace": str("Workspace ID"), "kind": kinds}, "workspace"), Annotations: map[string]any{"readOnlyHint": true}},
+	{Name: "get_item", Description: "Read an item's definition (YAML, as in wmi sync and Git).",
+		InputSchema: obj(map[string]any{"workspace": str("Workspace ID"), "kind": kinds, "name": str("Item name")}, "workspace", "kind", "name"), Annotations: map[string]any{"readOnlyHint": true}},
+	{Name: "save_item", Description: "Create or update an item from its definition and deploy it as a new version. spec holds the settings as get_item shows them; " +
+		"references to other items are by name. Use validate_item first.",
+		InputSchema: obj(map[string]any{"workspace": str("Workspace ID"), "kind": kinds, "name": str("Item name"), "folder": str("Folder name"),
+			"spec": map[string]any{"type": "object"}, "message": str("Deploy message")}, "workspace", "kind", "name", "spec"),
+		Annotations: map[string]any{"destructiveHint": false}},
+	{Name: "validate_item", Description: "Check a definition and show what saving it would change, without saving.",
+		InputSchema: obj(map[string]any{"workspace": str("Workspace ID"), "kind": kinds, "name": str("Item name"), "folder": str("Folder name"),
+			"spec": map[string]any{"type": "object"}}, "workspace", "kind", "name", "spec"), Annotations: map[string]any{"readOnlyHint": true}},
+	{Name: "delete_item", Description: "Delete an item.", InputSchema: obj(map[string]any{"workspace": str("Workspace ID"), "kind": kinds, "name": str("Item name")}, "workspace", "kind", "name"),
+		Annotations: map[string]any{"destructiveHint": true}},
+	{Name: "list_versions", Description: "List an item's deployed versions with their messages.",
+		InputSchema: obj(map[string]any{"workspace": str("Workspace ID"), "kind": kinds, "name": str("Item name")}, "workspace", "kind", "name"), Annotations: map[string]any{"readOnlyHint": true}},
+	{Name: "list_runs", Description: "List recent runs, optionally by state (failed, running, …) or text in their output.",
+		InputSchema: obj(map[string]any{"state": str("Run state"), "q": str("Text to find in output")}), Annotations: map[string]any{"readOnlyHint": true}},
+	{Name: "get_run", Description: "Read a run: its state, output and result.", InputSchema: obj(map[string]any{"id": str("Run (job) ID")}, "id"), Annotations: map[string]any{"readOnlyHint": true}},
+}
+
+var unsafeName = regexp.MustCompile(`[^a-z0-9_]+`)
+
+func toolName(kind, name string) string {
+	n := strings.Trim(unsafeName.ReplaceAllString(strings.ToLower(name), "_"), "_")
+	if len(n) > 50 {
+		n = n[:50]
+	}
+	return "run_" + kind + "_" + n
+}
+
+// runnable is an Action or Flow exposed as a tool.
+type runnable struct {
+	kind, id, name, workspace string
+	tool                      Tool
+}
+
+// runnables lists the deployed Actions and Flows the client may run, of
+// one workspace when the URL names it (?workspace=).
+func (m *Module) runnables(r *http.Request) ([]runnable, error) {
+	ws := r.URL.Query().Get("workspace")
+	var out []runnable
+	for _, kind := range []string{"action", "flow"} {
+		var list []struct {
+			ID, Name, Description, WorkspaceID string
+		}
+		if err := m.api(r, "GET", "/api/"+kind+"s?workspace="+url.QueryEscape(ws), nil, &list); err != nil {
+			return nil, err
+		}
+		for _, it := range list {
+			var detail struct {
+				Schema     map[string]any
+				Definition struct {
+					Schema map[string]any `json:"schema"`
+				}
+			}
+			_ = m.api(r, "GET", "/api/"+kind+"s/"+it.ID, nil, &detail)
+			schema := detail.Schema
+			if kind == "flow" {
+				schema = detail.Definition.Schema
+			}
+			if schema == nil || schema["type"] != "object" {
+				schema = map[string]any{"type": "object"}
+			}
+			desc := it.Description
+			if desc == "" {
+				desc = "Run the " + map[string]string{"action": "Action", "flow": "Flow"}[kind] + " " + it.Name
+			}
+			out = append(out, runnable{kind: kind, id: it.ID, name: it.Name, workspace: it.WorkspaceID,
+				tool: Tool{Name: toolName(kind, it.Name), Title: it.Name, Description: desc, InputSchema: schema}})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].tool.Name < out[j].tool.Name })
+	// Same-named items of different workspaces get the workspace's ID.
+	seen := map[string]int{}
+	for _, x := range out {
+		seen[x.tool.Name]++
+	}
+	for i, x := range out {
+		if seen[x.tool.Name] > 1 {
+			out[i].tool.Name = x.tool.Name + "_" + strings.ReplaceAll(x.workspace, "-", "")[:8]
+		}
+	}
+	return out, nil
+}
+
+func (m *Module) tools(r *http.Request) ([]Tool, error) {
+	run, err := m.runnables(r)
+	if err != nil {
+		return nil, err
+	}
+	out := append([]Tool(nil), management...)
+	for _, x := range run {
+		out = append(out, x.tool)
+	}
+	return out, nil
+}
+
+func arg(a map[string]any, k string) string {
+	s, _ := a[k].(string)
+	return strings.TrimSpace(s)
+}
+
+func (m *Module) call(r *http.Request, name string, a map[string]any) (any, error) {
+	u := platform.CurrentUser(r)
+	ctx := r.Context()
+	switch name {
+	case "list_workspaces":
+		var out []map[string]any
+		err := m.api(r, "GET", "/api/workspaces", nil, &out)
+		return out, err
+	case "list_items":
+		only := definitions.Kinds
+		if k := arg(a, "kind"); k != "" {
+			only = []string{k}
+		}
+		b, err := m.Delivery.Export(ctx, u, arg(a, "workspace"), only...)
+		if err != nil {
+			return nil, err
+		}
+		var out []map[string]string
+		for _, it := range b.Items {
+			out = append(out, map[string]string{"kind": it.Kind, "name": it.Name, "folder": it.Folder})
+		}
+		return map[string]any{"items": out}, nil
+	case "get_item":
+		it, err := m.find(ctx, u, a)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"definition": definitions.Text(it), "item": it}, nil
+	case "save_item", "validate_item":
+		it := definitions.Item{Kind: arg(a, "kind"), Name: arg(a, "name"), Folder: arg(a, "folder")}
+		it.Spec, _ = a["spec"].(map[string]any)
+		if it.Spec == nil {
+			return nil, errors.New("give the item's spec")
+		}
+		changes, err := m.Delivery.Deploy(ctx, u, arg(a, "workspace"), definitions.Bundle{Items: []definitions.Item{it}},
+			delivery.Options{Kinds: []string{it.Kind}, Message: arg(a, "message"), DryRun: name == "validate_item", DeployApps: true})
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range changes {
+			if c.Error != "" {
+				return nil, errors.New(c.Error)
+			}
+		}
+		return map[string]any{"changes": summary(changes)}, nil
+	case "delete_item":
+		it, err := m.find(ctx, u, a)
+		if err != nil {
+			return nil, err
+		}
+		b, err := m.Delivery.Export(ctx, u, arg(a, "workspace"), it.Kind)
+		if err != nil {
+			return nil, err
+		}
+		keep := definitions.Bundle{}
+		for _, x := range b.Items {
+			if x.Key() != it.Key() {
+				keep.Items = append(keep.Items, x)
+			}
+		}
+		changes, err := m.Delivery.Deploy(ctx, u, arg(a, "workspace"), keep, delivery.Options{Kinds: []string{it.Kind}, Prune: true})
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range changes {
+			if c.Error != "" {
+				return nil, errors.New(c.Error)
+			}
+		}
+		return map[string]any{"deleted": it.Key()}, nil
+	case "list_versions":
+		var out []map[string]any
+		q := url.Values{"workspace": {arg(a, "workspace")}, "kind": {arg(a, "kind")}, "name": {arg(a, "name")}}
+		err := m.api(r, "GET", "/api/item-versions?"+q.Encode(), nil, &out)
+		return map[string]any{"versions": out}, err
+	case "list_runs":
+		var out map[string]any
+		q := url.Values{"state": {arg(a, "state")}, "q": {arg(a, "q")}}
+		err := m.api(r, "GET", "/api/jobs?"+q.Encode(), nil, &out)
+		return out, err
+	case "get_run":
+		return m.run(r, arg(a, "id"))
+	}
+	run, err := m.runnables(r)
+	if err != nil {
+		return nil, err
+	}
+	for _, x := range run {
+		if x.tool.Name == name {
+			return m.start(r, x, a)
+		}
+	}
+	return nil, errUnknownTool
+}
+
+func summary(changes []delivery.Change) []map[string]any {
+	var out []map[string]any
+	for _, c := range changes {
+		out = append(out, map[string]any{"kind": c.Kind, "name": c.Name, "op": c.Op, "diff": c.Diff, "notes": c.Notes})
+	}
+	return out
+}
+
+// find reads one item's definition.
+func (m *Module) find(ctx context.Context, u platform.User, a map[string]any) (definitions.Item, error) {
+	b, err := m.Delivery.Export(ctx, u, arg(a, "workspace"), arg(a, "kind"))
+	if err != nil {
+		return definitions.Item{}, err
+	}
+	for _, it := range b.Items {
+		if it.Name == arg(a, "name") {
+			return it, nil
+		}
+	}
+	return definitions.Item{}, fmt.Errorf("no %s named %s", arg(a, "kind"), arg(a, "name"))
+}
+
+// start runs an Action or Flow and waits a while for its result.
+func (m *Module) start(r *http.Request, x runnable, args map[string]any) (any, error) {
+	var current struct{ Version int }
+	if err := m.api(r, "GET", "/api/"+x.kind+"s/"+x.id, nil, &current); err != nil {
+		return nil, err
+	}
+	var job struct{ ID string }
+	var err error
+	if x.kind == "action" {
+		err = m.api(r, "POST", "/api/actions/"+x.id+"/run", map[string]any{"version": current.Version, "arguments": args}, &job)
+	} else {
+		err = m.api(r, "POST", "/api/flows/"+x.id+"/run", map[string]any{"version": current.Version, "input": args}, &job)
+	}
+	if err != nil {
+		return nil, err
+	}
+	wait := m.Wait
+	if wait == 0 {
+		wait = time.Minute
+	}
+	deadline := time.Now().Add(wait)
+	for {
+		out, err := m.run(r, job.ID)
+		if err != nil {
+			return nil, err
+		}
+		state, _ := out["state"].(string)
+		if state != "pending" && state != "running" && state != "waiting" {
+			if state != "succeeded" {
+				msg, _ := json.Marshal(out)
+				return nil, fmt.Errorf("the run %s: %s", state, msg)
+			}
+			return out, nil
+		}
+		if time.Now().After(deadline) {
+			out["note"] = "Still running; read it later with get_run"
+			return out, nil
+		}
+		select {
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
+// run reads a run's state, the end of its output and its result.
+func (m *Module) run(r *http.Request, id string) (map[string]any, error) {
+	var j struct {
+		ID, State, Label, Output string
+	}
+	if err := m.api(r, "GET", "/api/jobs/"+url.PathEscape(id), nil, &j); err != nil {
+		return nil, err
+	}
+	out := map[string]any{"id": j.ID, "state": j.State, "label": j.Label}
+	if len(j.Output) > 8000 {
+		j.Output = "…" + j.Output[len(j.Output)-8000:]
+	}
+	out["output"] = j.Output
+	var flow struct {
+		State  string
+		Result json.RawMessage
+	}
+	if strings.HasPrefix(j.Label, "Flow") && m.api(r, "GET", "/api/flow-runs/"+id, nil, &flow) == nil {
+		if flow.State != "" {
+			out["state"] = flow.State
+		}
+		if len(flow.Result) > 0 {
+			out["result"] = flow.Result
+		}
+		return out, nil
+	}
+	var d struct {
+		Result json.RawMessage `json:"result"`
+	}
+	if m.api(r, "GET", "/api/jobs/"+url.PathEscape(id)+"/details", nil, &d) == nil && len(d.Result) > 0 {
+		out["result"] = d.Result
+	}
+	return out, nil
+}

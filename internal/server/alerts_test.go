@@ -158,7 +158,7 @@ func TestAlertingAPI(t *testing.T) {
 	for _, d := range open[0].Deliveries {
 		states[d.Alerter] = d.State + " " + d.Error
 	}
-	if states["ops webhook"] != "sent " || !strings.HasPrefix(states["broken"], "pending HTTP 500") {
+	if states["ops webhook"] != "sent " || !strings.HasPrefix(states["broken"], "failed HTTP 500") {
 		t.Fatalf("deliveries %v", states)
 	}
 	call(viewer, "GET", "/api/alerts?state=closed", nil, 400)

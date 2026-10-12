@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"wemanageit/internal/maintenance"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
@@ -138,37 +139,7 @@ func bypassed(ctx context.Context) bool { return ctx.Value(gateBypass{}) != nil 
 // window reports whether now is in a maintenance window and when the next
 // one starts.
 func window(windows []Window, now time.Time) (bool, *time.Time) {
-	var next *time.Time
-	for _, w := range windows {
-		loc, err := time.LoadLocation(w.Timezone)
-		if err != nil {
-			continue
-		}
-		local := now.In(loc)
-		sh, _ := strconv.Atoi(w.Start[:2])
-		sm, _ := strconv.Atoi(w.Start[3:])
-		eh, _ := strconv.Atoi(w.End[:2])
-		em, _ := strconv.Atoi(w.End[3:])
-		for offset := -1; offset <= 7; offset++ {
-			d := time.Date(local.Year(), local.Month(), local.Day()+offset, 0, 0, 0, 0, loc)
-			if !slices.Contains(w.Days, int(d.Weekday())) {
-				continue
-			}
-			start := time.Date(d.Year(), d.Month(), d.Day(), sh, sm, 0, 0, loc)
-			end := time.Date(d.Year(), d.Month(), d.Day(), eh, em, 0, 0, loc)
-			if !end.After(start) {
-				end = end.AddDate(0, 0, 1)
-			}
-			if !now.Before(start) && now.Before(end) {
-				return true, &start
-			}
-			if start.After(now) && (next == nil || start.Before(*next)) {
-				s := start
-				next = &s
-			}
-		}
-	}
-	return false, next
+	return maintenance.Open(windows, now)
 }
 
 const runColumns = `r.id::text,r.plan_id::text,p.name,COALESCE(r.job_id::text,''),r.status,r.requested_by,r.override,r.scheduled_for,r.started_at,r.finished_at,r.procedures,r.steps,r.created_at
@@ -650,6 +621,27 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 			}
 			res.Backup = &ev
 			fmt.Fprintf(out, "  Backup gate: %s run %s of %s.\n", ev.Policy, ev.RunID[:8], ev.FinishedAt.UTC().Format("2006-01-02 15:04 UTC"))
+		}
+		// The workspace's backup gate: the affected data itself must be
+		// backed up and verified.
+		if m.BackupGate != nil {
+			kind, targets := "host", []string{""}
+			if item.Kind != "host" {
+				kind, targets = "container", p.names
+			}
+			for _, target := range targets {
+				passed, blocked, message, err := m.BackupGate(ctx, p.env.ID, kind, target)
+				switch {
+				case err != nil:
+					fail("Backup gate on %s: %v", p.env.Name, err)
+					return
+				case blocked:
+					fail("%s", message)
+					return
+				case !passed:
+					fmt.Fprintf(out, "  %s\n", message)
+				}
+			}
 		}
 		// Workloads to watch: the image's containers, or for a server's
 		// packages every running container on it.

@@ -20,6 +20,10 @@ Supported scope is a single self-contained, image-based Compose file up to 256 K
 
 Repository jobs with a deployment target use the existing endpoint/project resource lock, including sync-only jobs for that repository. They conflict with ordinary Compose jobs targeting that same project. Repositories without deployment targets use a repository-ID lock. Different endpoints/projects can run concurrently. Locks do not coordinate external Docker/Git clients or endpoint aliases.
 
+## GitHub Apps and GitLab project access tokens
+
+An account can also be a **GitHub App** installation, for which Core mints short-lived installation tokens, or a **GitLab project** whose project access token Core creates and rotates. See [Delivery](DELIVERY.md#credentials-github-apps-and-gitlab-project-access-tokens). Workspaces also keep their Actions, Flows, Apps and other definitions in Git, committing deployments and deploying commits; see [Git sync](DELIVERY.md#git-sync).
+
 ## Push webhooks
 
 Enable webhooks on a repository, save, then use **Webhook secret** to generate a secret. The UI displays the secret once and shows `/hooks/git/{repository-id}`. Configure a publicly reachable HTTPS URL, JSON payloads and push events in your provider. Generating a replacement secret immediately invalidates the old one. Saving a repository does not automatically register a webhook at the provider.

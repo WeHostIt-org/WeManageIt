@@ -56,11 +56,15 @@ func TestImageUpdates(t *testing.T) {
 
 	// Engine: a standalone container, a Compose project and a local build.
 	webID, apiID, dbID, buildID := strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64), strings.Repeat("d", 64)
+	// web runs webImage; with breakWeb, a pulled update turns it unhealthy
+	// and a redeploy without pulling (the rollback) brings it back.
+	var mu sync.Mutex
+	webImage, webHealth, breakWeb, tagged := webID, "", false, []string{}
 	compose := func(service string) string {
 		return fmt.Sprintf(`{"com.docker.compose.project":"shop","com.docker.compose.service":"%s"}`, service)
 	}
 	containersJSON := fmt.Sprintf(`[
-{"Id":"%[1]s","Names":["/web"],"Image":"%[5]s/team/web:1","ImageID":"sha256:%[1]s","State":"running","Labels":{}},
+{"Id":"%[1]s","Names":["/web"],"Image":"%[5]s/team/web:1","ImageID":"sha256:%[1]s","State":"running","Labels":{},"Mounts":[{"Type":"volume","Name":"webdata","Source":"/var/lib/docker/volumes/webdata/_data","Destination":"/srv/data"}]},
 {"Id":"%[2]s","Names":["/shop-api-1"],"Image":"%[5]s/team/api:1","ImageID":"sha256:%[2]s","State":"running","Labels":%[6]s},
 {"Id":"%[3]s","Names":["/shop-db-1"],"Image":"%[5]s/team/db:1","ImageID":"sha256:%[3]s","State":"running","Labels":%[7]s},
 {"Id":"%[3]s0","Names":["/shop-cache-1"],"Image":"%[5]s/team/db:1","ImageID":"sha256:%[3]s","State":"running","Labels":%[8]s},
@@ -85,8 +89,18 @@ func TestImageUpdates(t *testing.T) {
 			fmt.Fprint(w, containersJSON)
 		case "/images/json":
 			fmt.Fprint(w, imagesJSON)
-		case "/containers/" + webID + "/json":
-			fmt.Fprintf(w, `{"Id":"%s","Name":"/web","Config":{"Image":"%s/team/web:1","Env":["MODE=prod"],"Cmd":["serve"],"Labels":{}},"HostConfig":{"NetworkMode":"bridge","RestartPolicy":{"Name":"always"}},"State":{"Running":true},"NetworkSettings":{"Networks":{"bridge":{}}}}`, webID, host)
+		case "/volumes":
+			fmt.Fprint(w, `{"Volumes":[{"Name":"webdata","Driver":"local","Mountpoint":"/var/lib/docker/volumes/webdata/_data"}]}`)
+		case "/containers/" + webID + "/json", "/containers/web/json":
+			mu.Lock()
+			image, health := webImage, webHealth
+			mu.Unlock()
+			fmt.Fprintf(w, `{"Id":"%s","Name":"/web","Image":"sha256:%s","Config":{"Image":"%s/team/web:1","Env":["MODE=prod"],"Cmd":["serve"],"Labels":{}},"HostConfig":{"NetworkMode":"bridge","RestartPolicy":{"Name":"always"}},"State":{"Running":true%s},"Mounts":[{"Type":"volume","Name":"webdata","Source":"/var/lib/docker/volumes/webdata/_data","Destination":"/srv/data","RW":true}],"NetworkSettings":{"Networks":{"bridge":{}}}}`, webID, image, host, health)
+		case "/images/sha256:" + webID + "/tag":
+			mu.Lock()
+			tagged = append(tagged, r.URL.RawQuery)
+			mu.Unlock()
+			w.WriteHeader(201)
 		default:
 			w.WriteHeader(404)
 			fmt.Fprint(w, `{"message":"not found"}`)
@@ -99,7 +113,6 @@ func TestImageUpdates(t *testing.T) {
 	engineKey := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 
 	// Notification receiver.
-	var mu sync.Mutex
 	var notifications []string
 	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
@@ -139,6 +152,13 @@ func TestImageUpdates(t *testing.T) {
 		app.Jobs.Handle(kind, func(ctx context.Context, raw json.RawMessage, out io.Writer) error {
 			mu.Lock()
 			captured[kind] = append(captured[kind], string(raw))
+			if kind == "container.replace" && breakWeb {
+				if strings.Contains(string(raw), `"pull":true`) {
+					webImage, webHealth = strings.Repeat("e", 64), `,"Health":{"Status":"unhealthy"}`
+				} else {
+					webImage, webHealth = webID, ""
+				}
+			}
 			mu.Unlock()
 			return nil
 		})
@@ -205,24 +225,33 @@ func TestImageUpdates(t *testing.T) {
 			IntervalMinutes int
 			Notify          bool
 			Version         int
+			HealthSeconds   int
 		}
 		Images []struct {
 			Image, State, RemoteDigest string
 			Containers, Outdated       []string
 			Targets                    []struct{ Kind, ID, Name string }
+			Pinning                    struct{ Kind, Risk, Pinned string }
 		}
-		Policies []struct{ ID, Kind, TargetName string }
-		Events   []struct{ Kind, Target, Outcome, Message, JobID string }
+		Risky     int
+		Policies  []struct{ ID, Kind, TargetName string }
+		Events    []struct{ Kind, Target, Outcome, Message, JobID string }
+		Decisions []struct {
+			ID, Kind, Target, Reason, Decision, DecidedBy string
+			Containers                                    []struct{ Name, ImageID string }
+		}
 	}
 	json.Unmarshal(call(viewer, "GET", "/api/image-updates", nil, 200), &overview)
-	if !overview.Settings.Enabled || overview.Settings.IntervalMinutes != 360 || overview.Settings.Notify {
+	if !overview.Settings.Enabled || overview.Settings.IntervalMinutes != 360 || overview.Settings.Notify || overview.Settings.HealthSeconds != 60 {
 		t.Fatalf("default settings %+v", overview.Settings)
 	}
 	version := overview.Settings.Version
 	call(viewer, "PUT", "/api/image-updates/settings", map[string]any{"enabled": true, "intervalMinutes": 60, "version": version}, 403)
 	call(admin, "PUT", "/api/image-updates/settings", map[string]any{"enabled": true, "intervalMinutes": 5, "version": version}, 400)
 	call(admin, "PUT", "/api/image-updates/settings", map[string]any{"enabled": true, "intervalMinutes": 60, "notifyUrl": "ftp://x", "version": version}, 400)
-	call(admin, "PUT", "/api/image-updates/settings", map[string]any{"enabled": true, "intervalMinutes": 60, "notifyUrl": receiver.URL, "version": version}, 200)
+	call(admin, "PUT", "/api/image-updates/settings", map[string]any{"enabled": true, "intervalMinutes": 60, "healthSeconds": 1801, "version": version}, 400)
+	// Updated containers are watched for 2 seconds before an update is kept.
+	call(admin, "PUT", "/api/image-updates/settings", map[string]any{"enabled": true, "intervalMinutes": 60, "notifyUrl": receiver.URL, "healthSeconds": 2, "version": version}, 200)
 	call(admin, "PUT", "/api/image-updates/settings", map[string]any{"enabled": true, "intervalMinutes": 60, "version": version}, 409)
 	if listed := call(viewer, "GET", "/api/image-updates", nil, 200); bytes.Contains(listed, []byte(receiver.URL)) {
 		t.Fatal("notification address listed")
@@ -257,6 +286,19 @@ func TestImageUpdates(t *testing.T) {
 	}
 	if states["team/web:1"] != "available:web" || states["team/api:1"] != "current:" || states["team/db:1"] != "available:shop-db-1,shop-cache-1" || states["local-build:dev"] != "local:" || len(states) != 4 {
 		t.Fatalf("states %v", states)
+	}
+	// Major-only and channel tags float: each is flagged, with the
+	// reference pinned to the registry digest when there is one.
+	for _, img := range overview.Images {
+		if img.Pinning.Kind != "floating" || img.Pinning.Risk == "" {
+			t.Fatalf("pinning of %s: %+v", img.Image, img.Pinning)
+		}
+		if img.RemoteDigest != "" && img.Pinning.Pinned != img.Image+"@"+img.RemoteDigest {
+			t.Fatalf("pinned %s: %+v", img.Image, img.Pinning)
+		}
+	}
+	if overview.Risky != 4 {
+		t.Fatalf("risky %d", overview.Risky)
 	}
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 		mu.Lock()
@@ -317,7 +359,18 @@ func TestImageUpdates(t *testing.T) {
 		t.Fatalf("procedure %s: %s", state, output)
 	}
 
-	// Update now deploys every service except the excluded ones.
+	// Update now deploys every service except the excluded ones, once the
+	// automatic updates the checks queued (watched for health) are done.
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(100 * time.Millisecond) {
+		var busy int
+		db.QueryRow(ctx, `SELECT count(*) FROM jobs WHERE state IN ('pending','running')`).Scan(&busy)
+		if busy == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("queued updates did not finish")
+		}
+	}
 	wait(id(call(admin, "POST", "/api/image-updates/apply", map[string]any{"kind": "stack", "target": stack}, 202)))
 	mu.Lock()
 	last := captured["compose.deploy"][len(captured["compose.deploy"])-1]
@@ -344,4 +397,65 @@ func TestImageUpdates(t *testing.T) {
 	}
 	call(admin, "DELETE", "/api/image-updates/policies/"+overview.Policies[0].ID, nil, 200)
 	call(admin, "DELETE", "/api/image-updates/policies/"+overview.Policies[0].ID, nil, 404)
+
+	// With the backup gate blocking, web's data is not backed up, so its
+	// update waits; the stack's containers hold no data and update.
+	var gate map[string]any
+	json.Unmarshal(call(admin, "GET", "/api/backup-gate", nil, 200), &gate)
+	gate["mode"] = "block"
+	call(admin, "PUT", "/api/backup-gate", gate, 200)
+	if msg := string(call(admin, "POST", "/api/image-updates/apply", map[string]any{"kind": "container", "environmentId": env, "target": "web"}, 409)); !strings.Contains(msg, "No enabled policy backs it up") {
+		t.Fatal(msg)
+	}
+	wait(id(call(admin, "POST", "/api/image-updates/apply", map[string]any{"kind": "stack", "target": stack}, 202)))
+	json.Unmarshal(call(viewer, "GET", "/api/image-updates", nil, 200), &overview)
+	if overview.Events[0].Outcome != "updated" || overview.Events[1].Outcome != "queued" || overview.Events[2].Outcome != "blocked" || !strings.Contains(overview.Events[2].Message, "The backup gate blocks this update") {
+		t.Fatalf("gate events %+v", overview.Events[:3])
+	}
+
+	// An update that leaves web unhealthy is rolled back to the previous
+	// image; web could write to its volume, so a data decision is left and
+	// holds back its updates until an administrator decides.
+	json.Unmarshal(call(admin, "GET", "/api/backup-gate", nil, 200), &gate)
+	gate["mode"] = "off"
+	call(admin, "PUT", "/api/backup-gate", gate, 200)
+	mu.Lock()
+	breakWeb = true
+	mu.Unlock()
+	state, output = wait(id(call(admin, "POST", "/api/image-updates/apply", map[string]any{"kind": "container", "environmentId": env, "target": "web"}, 202)))
+	for _, want := range []string{"Before: web runs " + host + "/team/web:1 (aaaaaaaaaaaa)", "Not healthy: web is unhealthy", "Rolled back: the previous images run again", "A data decision is pending"} {
+		if state != "failed" || !strings.Contains(output, want) {
+			t.Fatalf("rollback %s lacks %q:\n%s", state, want, output)
+		}
+	}
+	mu.Lock()
+	if webImage != webID || len(tagged) != 1 || tagged[0] != "repo="+url.QueryEscape(host+"/team/web")+"&tag=1" || !strings.Contains(captured["container.replace"][len(captured["container.replace"])-1], `"pull":false`) {
+		t.Fatalf("rollback image %s tagged %v", webImage, tagged)
+	}
+	breakWeb = false
+	mu.Unlock()
+	json.Unmarshal(call(viewer, "GET", "/api/image-updates", nil, 200), &overview)
+	if overview.Events[0].Outcome != "rolled-back" || !strings.Contains(overview.Events[0].Message, "web is unhealthy") || len(overview.Decisions) != 1 {
+		t.Fatalf("rollback events %+v decisions %+v", overview.Events[:2], overview.Decisions)
+	}
+	d := overview.Decisions[0]
+	if d.Decision != "" || d.Target != "web" || !strings.Contains(d.Reason, "write access to 1 volume") || len(d.Containers) != 1 || d.Containers[0].ImageID != "sha256:"+webID {
+		t.Fatalf("decision %+v", d)
+	}
+	if msg := string(call(admin, "POST", "/api/image-updates/apply", map[string]any{"kind": "container", "environmentId": env, "target": "web"}, 409)); !strings.Contains(msg, "data decision") {
+		t.Fatal(msg)
+	}
+	call(viewer, "POST", "/api/image-updates/decisions/"+d.ID, map[string]string{"decision": "keep"}, 403)
+	call(admin, "POST", "/api/image-updates/decisions/"+d.ID, map[string]string{"decision": "later"}, 400)
+	call(admin, "POST", "/api/image-updates/decisions/"+platform.ID(), map[string]string{"decision": "keep"}, 404)
+	call(admin, "POST", "/api/image-updates/decisions/"+d.ID, map[string]string{"decision": "restore", "note": "from last night"}, 200)
+	call(admin, "POST", "/api/image-updates/decisions/"+d.ID, map[string]string{"decision": "keep"}, 409)
+	json.Unmarshal(call(viewer, "GET", "/api/image-updates", nil, 200), &overview)
+	if overview.Decisions[0].Decision != "restore" || overview.Decisions[0].DecidedBy != "updates-admin" || overview.Events[0].Outcome != "decided" || !strings.Contains(overview.Events[0].Message, "Restoring the data from the backup before") {
+		t.Fatalf("decided %+v %+v", overview.Decisions, overview.Events[0])
+	}
+	// Decided, web updates again and stays healthy.
+	if state, output = wait(id(call(admin, "POST", "/api/image-updates/apply", map[string]any{"kind": "container", "environmentId": env, "target": "web"}, 202))); state != "succeeded" || !strings.Contains(output, "Healthy: the update is kept") {
+		t.Fatalf("after decision %s:\n%s", state, output)
+	}
 }

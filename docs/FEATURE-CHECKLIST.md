@@ -4,6 +4,419 @@ Completed module checklists appear first. The remaining-features sections contai
 
 Implementation details and completed scope are documented in [README](../README.md), [Jobs & Executions](JOBS.md), [Container deployments](CONTAINERS.md), [Git integration](GIT.md), [Agent setup](AGENT-SETUP.md), [Authentication](AUTHENTICATION.md), [Procedures](PROCEDURES.md), [Host management](HOSTS.md), and [Monitoring](MONITORING.md). Git history retains the original comprehensive checklist.
 
+## Pangolin integration — implementation complete
+
+Implemented on 2026-10-12. See [Pangolin integration](PANGOLIN.md). Pangolin owns routing, tunnels and network access policies; WeManageIt connects through the Integration API and orchestrates workloads, backup/recovery and vulnerability workflows through its existing agents, inventory, secrets, Jobs & Executions, Procedures, GitOps, permissions, alerts and audit history. Tested against a stand-in that enforces Pangolin 1.24.0's published API contract; live verification is tracked by PANGOLIN-LIVE.
+
+### Phase 1 — connection, inventory and exposure
+
+- [x] WMI-1130 — Add Settings → Integrations → Pangolin connections with API endpoint, organization, encrypted credential reference, read-only connection test and least-privilege organization-scoped permissions; require separate explicit configuration for server-wide operations and redact credentials from logs and exports.
+- [x] WMI-1131 — Implement a versioned Pangolin Integration API adapter with compatibility checks, permission/capability discovery, actionable unsupported-operation errors, bounded retries and safe recovery from partial operations; distinguish Community, Enterprise and Cloud capabilities without assuming feature parity.
+- [x] WMI-1132 — Import sites, public/private resources, targets, domains, access configuration and available health state; persist stable external identifiers and explicit links to WeManageIt environments, hosts, containers and Compose services. Show ambiguous/unmapped targets and evidence freshness instead of guessing ownership.
+- [x] WMI-1133 — Add Networking & access to workload details, showing linked Pangolin domains, sites, targets, public/private exposure, authentication requirements, health and an Open in Pangolin link; apply existing resource permissions and retain the workload as the canonical inventory record.
+- [x] WMI-1134 — Feed Pangolin exposure evidence into WMI-1115–1116 prioritization and reporting, correlated with exact running artifacts. Account for alternate published ports and ingress paths; stale, unknown or incomplete routing evidence must not imply isolation. Clearly identify public TCP/UDP resources as lacking Pangolin authentication.
+
+### Phase 2 — publishing, site lifecycle and GitOps
+
+- [x] WMI-1135 — Publish an existing container or Compose service through Pangolin by selecting a site, target port/protocol, domain and supported access policy; provide a reviewed change plan, detect conflicts, validate target reachability and report partial provisioning failures through existing jobs. Make repeated applies idempotent and restrict cleanup to explicitly managed objects.
+- [x] WMI-1136 — Associate environments with existing or newly provisioned Pangolin sites and deploy, monitor, rotate credentials and update supported site connectors through existing agents/deployments and secret storage. Support adoption of existing connectors without replacing their configuration or exposing additional resources by default.
+- [x] WMI-1137 — Integrate Pangolin YAML blueprints and Compose container-label definitions with existing GitOps and Resource Sync workflows. Assign one configuration owner per managed object (WeManageIt/API or Git/blueprint), use stable identifiers, preview changes and detect drift; prevent competing reconcilers and route edits to the owning source.
+- [x] WMI-1138 — Add Pangolin-specific Procedure operations for target and access-policy changes with supported health checks, maintenance windows, approval rules and rollback records. Gate traffic switching on verified readiness; do not treat an initially unknown target as healthy or a successful probe as proof of stateful failover safety.
+- [x] WMI-1139 — Document and test protecting WeManageIt behind Pangolin, including external URLs, OIDC callbacks, WebSocket terminals/job streams and authenticated API/CLI access. Support a shared external OIDC provider where the Pangolin edition permits it; retain WeManageIt authorization and never infer administrator rights from proxy authentication or untrusted headers. Cross-system role mapping and grant ownership are tracked at WMI-1163–1167.
+
+### Phase 3 — remediation, recovery and operational evidence
+
+- [x] WMI-1140 — Extend WMI-1121–1123 with reviewed Pangolin access restrictions during remediation, including scope, expiry, prior policy, residual risk and restoration conditions. Coordinate restrictions with WMI-1137 configuration ownership so reconciliation cannot silently undo containment; record mitigated rather than fixed until exact-artifact rescanning and workload checks succeed.
+- [x] WMI-1141 — Extend backup/restore Procedures to recover an application to an alternate host/site, verify application data and readiness, then update its Pangolin targets with explicit rollback conditions. Preserve domain/access intent, record old/new mappings and backup IDs, and prevent premature exposure of isolated restore drills; reuse WMI-1053, WMI-1086 and WMI-1121–1123.
+- [x] WMI-1142 — Add a self-hosted Pangolin protection recipe using WMI-1049–1053 and WMI-1086: consistent database backups, required configuration/secrets/certificate state, version-aware restoration and backup-gated updates of Pangolin and associated components. Treat API inventory exports as configuration evidence, not complete disaster-recovery backups; retain a tested administrative recovery path when Pangolin or its tunnels are unavailable.
+- [x] WMI-1143 — Correlate Pangolin site/target health and supported access/admin events with existing monitoring, alerts and audit history. Use authenticated event ingestion where supported and permitted polling otherwise; detect duplicates, gaps and stale data, respect retention/redaction and expose edition limitations. Do not assume event streaming backfills historical logs or create a separate notification system.
+- [x] WMI-1144 — Add connector contract and workflow tests for supported API versions, denied permissions, capability differences, identity mappings, repeated applies, partial failures, stale exposure, configuration-owner conflicts, containment expiry and recovery rollback; reuse existing backup/CVE fixtures and job/security test infrastructure.
+
+Sources: [Integration API](https://docs.pangolin.net/manage/integration-api), [common API routes](https://docs.pangolin.net/manage/common-api-routes), [blueprints and container labels](https://docs.pangolin.net/manage/blueprints), [resource types](https://docs.pangolin.net/manage/resources/understanding-resources), [site connectors](https://docs.pangolin.net/manage/sites/install-newt), [health checks and failover](https://docs.pangolin.net/manage/resources/public/healthchecks-failover), [event streaming](https://docs.pangolin.net/manage/analytics/streaming), [OIDC](https://docs.pangolin.net/manage/identity-providers/openid-connect), [Cloud and self-hosted editions](https://docs.pangolin.net/about/pangolin-cloud-vs-self-hosted).
+
+## Backup and recovery — implementation complete
+
+Implemented on 2026-10-11. See [Server backup policies](BACKUP-POLICIES.md), [Backup administration](BACKUP-ADMINISTRATION.md), [Disaster recovery](DISASTER-RECOVERY.md), [Kubernetes protection](KUBERNETES-PROTECTION.md), [Notification recipes](NOTIFICATION-RECIPES.md) and [Upgrades](UPGRADES.md). Derived from Arkeep commit [`e00713f`](https://github.com/arkeep-io/arkeep/tree/e00713feb7b636f2110282196937b8c835d09670) (see [source coverage and reconciliation](FEATURE-RECONCILIATION.md)). Backups go to local, S3-compatible, SFTP, REST-server and rclone repositories, with tested connections, shared-value credentials, imports, append-only protection and authorized host mounts. Retention, integrity checks, reviewed restores, restore tests and recovery validation run as executions serialized per repository, with a reconciled snapshot catalog, browsing, ticketed downloads and a dashboard. Coverage, host and Proxmox inventory, pending updates and backup gates guard image, OS package and Proxmox guest updates with rollback. Bandwidth limits, rotating repository keys, Proxmox vzdump and Kubernetes CSI snapshot protection, backup alerts, a notification inbox, retried deliveries, Healthchecks.io pings, password reset by email, readiness probes, separate run retention, an installable app, agent packages for more platforms, version and update display, optional telemetry, a Helm chart and CLI commands, MFA QR codes and resets, and display names complete the category. Live acceptance is tracked by BK-LIVE, BACKUP-POLICY-LIVE, PROXMOX-LIVE, K8S-PROTECT-LIVE, HOSTPKG-LIVE, IMGUP-LIVE, NOTIFY-LIVE, AGENT-PLATFORM-LIVE and HELM-LIVE.
+
+### Repository destinations and credentials
+
+- [x] WMI-1056 — Back up to S3-compatible repositories, covering AWS S3, MinIO, Backblaze B2 and Cloudflare R2 with endpoint, bucket, prefix and credential configuration.
+- [x] WMI-1057 — Back up to SFTP repositories with password or SSH private-key authentication and a bundled client. WeManageIt must additionally verify host keys; upstream currently documents missing host-key verification.
+- [x] WMI-1058 — Support authenticated Restic REST-server repositories, including append-only destination behavior.
+- [x] WMI-1059 — Support Rclone destinations and their backend configuration, including Google Drive, OneDrive and Azure Blob, without making each provider a separate scheduler or policy engine.
+- [x] WMI-1060 — Create/edit/disable repository destinations; test connectivity and distinguish an uninitialized repository from an existing repository that needs its password before accepting a policy.
+- [x] WMI-1061 — Store repository passwords and backend credentials using the existing encrypted, write-only secret infrastructure; preserve credentials when editing masked fields and validate reuse of shared repositories.
+- [x] WMI-1062 — Import existing Restic repositories and historical snapshots without requiring their original policy or agent; retain imported provenance and repository-access credentials.
+- [x] WMI-1063 — Display deduplicated repository size, last measurement, attached-policy count and active maintenance job for each destination.
+- [x] WMI-1064 — Recognize append-only/WORM/object-lock destinations and prevent incompatible forget/prune operations; this capability flag does not itself provision provider immutability policies.
+- [x] WMI-1065 — Translate native host paths through explicitly authorized Docker-agent mounts, including Windows drive mappings; detect read-only mounts and unavailable host paths before writes.
+
+### Backup execution and snapshot lifecycle
+
+- [x] WMI-1066 — Add backup, retention, integrity-check and restore execution handlers, exposing per-destination and per-command-source results, snapshot IDs, sizes and actionable failures through existing live job logs/cancellation.
+- [x] WMI-1067 — Serialize jobs sharing a backup repository, expose waiting/busy reasons and configurable queue deadlines, and safely revalidate policy/destination changes before dispatch.
+- [x] WMI-1068 — Add explicit opt-in interrupted-backup recovery on agent reconnection, bounded retry attempts and terminal failure reporting; do not change the existing no-replay rule for deployment or restore jobs.
+- [x] WMI-1069 — Reconcile the snapshot catalog after backups and retention, and support manual/per-destination or periodic all-enabled-destination synchronization; import external snapshots and remove stale catalog records without mutating repository contents.
+- [x] WMI-1070 — List/filter/paginate snapshots by policy, destination, agent, time and import status; expose snapshot paths, tags, source host, size and originating execution.
+- [x] WMI-1071 — Remove a snapshot catalog record with explicit confirmation and audit, clearly distinguishing catalog removal from physical repository deletion/pruning (WMI-0293).
+- [x] WMI-1072 — Retain recoverable snapshot history after deleting a policy, agent or destination; request replacement credentials and another authorized agent when required.
+- [x] WMI-1073 — Add backup dashboard totals, success/failure trends, transferred-size history, recent jobs and drill-down links alongside existing infrastructure status.
+
+### Integrity, browsing and recovery
+
+- [x] WMI-1074 — Run repository integrity checks manually or on independent destination schedules, with metadata-only, sampled-data and full-data modes; record the last result, affected packs and repair guidance.
+- [x] WMI-1075 — Browse snapshot directories and metadata through an online agent with access to the repository, including an alternate agent when the original host is lost.
+- [x] WMI-1076 — Stream individual files and ZIP directory downloads through Core without staging full copies; authorize short-lived single-use download tickets and enforce snapshot path boundaries.
+- [x] WMI-1077 — Restore a complete snapshot or selected files/directories to the original location or an explicitly chosen target, on the original or a replacement agent, using reviewed restore jobs.
+- [x] WMI-1078 — Guard in-place Docker volume restores against running containers and read-only mounts; identify every skipped source and partial result, and document the stop/restore/restart workflow.
+- [x] WMI-1079 — Provide restore-test workflows using isolated target paths with cleanup and recorded outcomes. Arkeep advertises restore tests; WeManageIt acceptance must prove recovered data is readable rather than treating a restore exit code as sufficient.
+- [x] WMI-1080 — WMI-extension: validate application-level recovery with database import/startup checks, file integrity/metadata checks and measured recovery time; retain evidence tied to the exact snapshot.
+
+### Coverage and safe change orchestration
+
+- [x] WMI-1081 — Map host/container/volume backup coverage to active policies, latest successful copies and latest successful verification, clearly showing unprotected or stale resources.
+- [x] WMI-1082 — Add host uptime and reboot-pending inventory fields; reuse existing OS/kernel, hardware, container/image/digest/port and volume inventory rather than recreating it.
+- [x] WMI-1083 — Discover Proxmox VM/LXC inventory, status, storage relationships and resource usage through scoped integration credentials.
+- [x] WMI-1084 — Detect pending OS/package updates and reboot requirements by supported operating system, showing evidence and inventory freshness.
+- [x] WMI-1085 — Flag risky floating/unversioned image references alongside existing current-versus-registry-digest update detection.
+- [x] WMI-1086 — Enforce configurable warn/block pre-update backup gates based on exact resource coverage, snapshot age, required destination copies and successful verification; an unverified or unknown backup does not satisfy the gate.
+- [x] WMI-1087 — Extend existing one-click/automatic Docker updates with application-health checks and bounded rollback to the previous image/configuration; require an explicit data-restore decision when shared data has changed.
+- [x] WMI-1088 — Orchestrate reviewed OS package updates with maintenance windows, reboot handling and post-update verification through existing jobs and Procedures.
+- [x] WMI-1089 — Orchestrate Proxmox VM/LXC updates with the same backup gates, approval rules, health verification and recovery reporting.
+- [x] WMI-1090 — Apply bandwidth limits to backup, restore and repository transfers, with per-agent/policy/destination settings and visible effective limits.
+- [x] WMI-1091 — Add bring-your-own backup encryption keys with versioned rotation, access restrictions, revocation and recovery procedures; distinguish repository data keys from existing Core credential encryption.
+- [x] WMI-1092 — WMI-extension informed by Arkeep recovery guidance: provide a tested full-Core disaster-recovery runbook covering PostgreSQL, data/master.key, CA material, credentials, agent reattachment and independent repository recovery, including lost-host/lost-Core drills.
+- [x] WMI-1093 — WMI-extension: support consistent Proxmox VM/LXC backups and restores, including native backup/snapshot integration and verification; upstream currently lists VM/LXC inventory and updates as roadmap items, not a shipped VM-backup feature.
+- [x] WMI-1094 — WMI-extension: support Kubernetes workload/PVC and application-aware database recovery with explicit consistency guarantees, namespace/cluster mapping and isolated restore drills; ordinary file copies of live databases are not verified application backups.
+
+### Notifications, operations and platform gaps
+
+Use existing alert-channel items WMI-0213–0217 and WMI-0220–0225, auditing WMI-0226–0227, Prometheus WMI-1013 and deployment WMI-0670–0672; do not add a second copy of those features here.
+
+- [x] WMI-1095 — Emit backup success/failure and repository-maintenance events through shared notification channels with policy, job, destination and error context.
+- [x] WMI-1096 — Persist per-user in-app notifications with unread count, mark-read and mark-all-read; the existing monitoring-alert badge alone does not satisfy this inbox.
+- [x] WMI-1097 — Queue notification delivery with bounded exponential-backoff retries and administrator-visible pending/failed/exhausted outcomes.
+- [x] WMI-1098 — Integrate Healthchecks.io-compatible hosted/self-hosted ping URLs per policy, including test/start/success/failure/cancellation, run IDs and summaries; handle interrupted-backup recovery without falsely reporting success.
+- [x] WMI-1099 — Provide backup/CVE-specific webhook payload examples and tested recipes for Slack, Discord, n8n and Zapier through the shared outbound webhook channel.
+- [x] WMI-1100 — Add rate-limited self-service email password reset for local accounts using configured SMTP and a trusted external base URL, expiring single-use tokens and session invalidation; existing administrator CLI resets remain.
+- [x] WMI-1101 — Separate process liveness from readiness checks that verify the database and scheduler, exposing actionable health states to container/Kubernetes probes.
+- [x] WMI-1102 — Configure job-log retention separately for informational and warning/error logs, with scheduled pruning, manual prune and a documented keep-forever option.
+- [x] WMI-1103 — Package the UI as an installable PWA, preserving existing responsive desktop/mobile layouts and authentication boundaries.
+- [x] WMI-1104 — Extend backup-agent support beyond existing Linux amd64/arm64 to Windows, macOS, Linux armv7 and supported MIPS variants; package matching backup tools and document platform limits and hardware acceptance.
+- [x] WMI-1105 — Show server/agent versions and update availability, and document compatible rolling upgrades with pre-upgrade backup and readiness checks.
+- [x] WMI-1106 — Support optional anonymous deployment telemetry with an explicit user-controlled enable/disable setting and a documented, bounded payload; no backup contents, secrets or vulnerability inventories may be included.
+- [x] WMI-1107 — Publish backup administration and recovery documentation covering binary/systemd, Docker/Compose and Helm deployments; expose the same operations through the existing API/CLI instead of copying Arkeep's wire protocol.
+- [x] WMI-1108 — Add backup-specific unit/integration/browser coverage for encrypted repositories, partial multi-destination failures, retention isolation, locks, cancellation, disconnection recovery, tampered/corrupt data and authorized restores; run real-storage/platform acceptance separately.
+
+### Account administration gaps
+
+- [x] WMI-1128 — Add QR-code enrollment and administrator MFA-reset controls to the existing TOTP/recovery-code UI, with recent-authentication checks, session revocation and audit; underlying TOTP and CLI reset already exist.
+- [x] WMI-1129 — Let users edit a profile display name independently of their immutable login identity; retain existing password-change and identity-provider boundaries.
+
+## Event and message triggers — implementation complete
+
+Implemented on 2026-10-11. See [Triggers](TRIGGERS.md). Triggers are workspace items that start an Action or Flow for each event, with the event as one argument or as the arguments. Email arrives through Core's own SMTP receiver (addresses with the trigger's token) or IMAP polling; WebSocket messages, PostgreSQL logical replication (pgoutput, with the trigger's own slot), MQTT, Kafka consumer groups, NATS, AMQP 0-9-1, SQS (signed with Signature Version 4), Google Pub/Sub, Nextcloud activity and Google Drive and Calendar changes are consumed by supervised listeners that restart with backoff, and Azure Event Grid pushes to an endpoint with its validation handshake. Acknowledging sources acknowledge only once a run is queued. Status, last error and event counts show in the UI, `wmi triggers list` and the API. Live acceptance is tracked by OPS-LIVE.
+
+- [x] WMI-0785 — Trigger execution from incoming email.
+- [x] WMI-0786 — Trigger execution from WebSocket messages.
+- [x] WMI-0787 — React to PostgreSQL inserts, updates and deletes through logical replication.
+- [x] WMI-0788 — Self-hosted: consume MQTT messages.
+- [x] WMI-0789 — EE: consume Kafka messages.
+- [x] WMI-0790 — EE: consume NATS messages.
+- [x] WMI-0791 — EE: consume AWS SQS messages.
+- [x] WMI-0792 — EE: consume Google Cloud Pub/Sub messages.
+- [x] WMI-0793 — EE: react to Azure Event Grid events.
+- [x] WMI-0794 — Self-hosted: consume AMQP 0-9-1 / RabbitMQ messages.
+- [x] WMI-0795 — Use native Nextcloud event integrations.
+- [x] WMI-0796 — Use native Google Drive and Google Calendar event integrations.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/triggers); [Edition comparison](https://www.windmill.dev/pricing); [Windmill documentation 3](https://www.windmill.dev/docs/triggers/amqp_triggers).
+
+## Versioning, Git sync and environment promotion — implementation complete
+
+Implemented on 2026-10-11. See [Delivery](DELIVERY.md). Every deployment of an Action, Flow, App, route, Schedule or Trigger, and every change of a shared variable, keeps a version with its message, compared as YAML and redeployable. Workspace definitions have one file format (items referenced by name, secrets by name only), committed to Git on deployment through Git plumbing and deployed from Git by polling or webhook, with prune. Forks copy a workspace with activations off and show three-way changes with conflicts. Promotions between workspaces or to other instances snapshot items with their dependencies, compare with the target, need approvals and tests, refuse drift and apply as a chosen administrator. Git accounts can be GitHub App installations or managed GitLab project access tokens. Live acceptance is tracked by OPS-LIVE.
+
+- [x] WMI-0942 — Retain deployment versions and messages.
+- [x] WMI-0943 — Inspect differences between versions.
+- [x] WMI-0944 — Redeploy an earlier version.
+- [x] WMI-0945 — Track resource value changes with version history.
+- [x] WMI-0946 — Extend Git synchronization to scripts, flows, apps and other workspace definitions beyond implemented repositories/Compose/container Resource Syncs.
+- [x] WMI-0947 — Commit deployed changes back to Git.
+- [x] WMI-0948 — Extend polling and webhook deployment to those additional workspace definitions; Docker/Compose GitOps is implemented.
+- [x] WMI-0949 — Self-hosted: fork workspaces for isolated development.
+- [x] WMI-0950 — Review and merge changes from workspace forks.
+- [x] WMI-0951 — EE: promote selected items through staging and production in the UI.
+- [x] WMI-0952 — EE: promote across Windmill instances.
+- [x] WMI-0953 — EE: select the execution identity when promoting across workspaces.
+- [x] WMI-0954 — EE: integrate through a GitHub App.
+- [x] WMI-0955 — EE: use managed GitLab project access tokens.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/git_sync); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/versioning); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/workspace_forks); [Windmill documentation 4](https://www.windmill.dev/docs/core_concepts/staging_prod).
+
+## Deployment governance and CI — implementation complete
+
+Implemented on 2026-10-11. See [Delivery](DELIVERY.md#protection-and-rules). Test Actions associated with items (by a `wmi:test` comment or the API) run after each deployment, and their results gate promotions by content hash. A development workspace pairs with its production one; protected workspaces refuse direct changes, which arrive only by promotion or Git, and rulesets require approvals and passing tests, and forbid forks, apps open to anyone and public run links. Bypass users and workspace groups may skip them, audited.
+
+- [x] WMI-0956 — Associate CI test scripts with deployed items.
+- [x] WMI-0957 — Automatically trigger CI checks on deployment.
+- [x] WMI-0958 — Inspect CI results before promotion.
+- [x] WMI-0959 — Self-hosted: pair a development workspace with production.
+- [x] WMI-0960 — Protect app/script/flow production deployments from direct changes; Docker/Compose Git-only protection is implemented.
+- [x] WMI-0961 — EE: apply deployment protection rulesets.
+- [x] WMI-0962 — Review deployment changes before approving promotion.
+- [x] WMI-0963 — EE: restrict workspace forking.
+- [x] WMI-0964 — EE: restrict anonymous and guest app publication.
+- [x] WMI-0965 — EE: restrict public sharing of run links.
+- [x] WMI-0966 — EE: allow designated users or groups to bypass protection rules.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/protection_rulesets); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/ci_tests); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/dev_workspaces).
+
+## CLI, local development, API and MCP — implementation complete
+
+Implemented on 2026-10-11. See [CLI](CLI.md), [Delivery](DELIVERY.md#local-development), [Client libraries](CLIENTS.md) and [MCP](MCP.md). `wmi` gained flows, schedules, routes and triggers commands, `sync pull|push|diff` of definitions with environment-specific variable files, `lint` (offline with file and line, or against Core), `init` (editor schemas and Deno types), `versions` and `promote`. A Python client is generated from the API catalog with the TypeScript and Rust ones, a VS Code extension validates, pulls, deploys and runs Actions, and `/api/mcp` serves Actions and Flows as MCP tools with tools to develop and manage items.
+
+- [x] WMI-0967 — Extend wmi item-management commands to future scripts/flows/apps rather than introducing another CLI.
+- [x] WMI-0968 — Pull and push workspace definitions.
+- [x] WMI-0971 — Validate Windmill YAML with CLI linting.
+- [x] WMI-0972 — Manage environment-specific resource and variable definitions.
+- [x] WMI-0973 — Develop scripts locally with editor tooling.
+- [x] WMI-0974 — Use the Windmill VS Code extension.
+- [x] WMI-0976 — Add an official Python client; TypeScript and Rust clients already exist at WMI-0281–0282.
+- [x] WMI-0977 — Expose scripts and flows to external AI clients through MCP.
+- [x] WMI-0978 — Use MCP to develop and manage workspace items from compatible AI tools.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/cli); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/local_development); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/mcp).
+
+## Job execution and runtime controls — implementation complete
+
+Implemented on 2026-10-11. See [Jobs & Executions](JOBS.md#run-history) and [Workers](WORKERS.md#queue-controls). Action runs keep inspectable inputs (secrets hidden) and structured results; scripts report progress with WMI_PROGRESS lines. Actions and Flow steps route to tagged worker groups and carry priorities; Actions debounce waiting runs. Flow runs restart from a chosen top-level step with the run's or the latest version, and steps can delete their arguments, output and result once used.
+
+- [x] WMI-0980 — Persist structured script/flow results and expose safe input inspection beyond existing encrypted job snapshots, state and logs.
+- [x] WMI-0982 — Route scripts, flows and steps to tagged worker queues.
+- [x] WMI-0984 — Expose structured application-defined progress events beyond existing streamed execution logs.
+- [x] WMI-0986 — EE: debounce redundant pending jobs.
+- [x] WMI-0987 — Self-hosted EE: prioritize workflow steps.
+- [x] WMI-0988 — EE: restart deployed flows from selected nodes and versions.
+- [x] WMI-0989 — EE: delete selected step arguments, logs and results after use.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/jobs); [Windmill documentation 2](https://www.windmill.dev/docs/flows/flow_editor); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/worker_groups).
+
+## Workers, scaling and remote execution — implementation complete
+
+Implemented on 2026-10-11. See [Workers](WORKERS.md). Worker groups of `wmi-worker` processes connect out to Core over HTTPS with a group token, claim work by tag (or for one dedicated Action), run Deno and container-runtime Actions natively on Linux, macOS and Windows, stream output, honour cancellation and report peak memory. Groups have initialization and periodic scripts, events, and autoscaling through an Action; lost workers fail their runs as interrupted. The SSH runtime runs scripts on configured hosts with pinned host keys. Live acceptance is tracked by OPS-LIVE.
+
+- [x] WMI-0990 — Scale execution horizontally with additional workers.
+- [x] WMI-0991 — Separate worker pools by workload and available hardware.
+- [x] WMI-0992 — Route jobs to GPU or high-memory machines.
+- [x] WMI-0993 — Customize worker images with required binaries.
+- [x] WMI-0994 — EE: manage worker groups and tags through the UI.
+- [x] WMI-0995 — EE: configure worker initialization and periodic scripts.
+- [x] WMI-0996 — EE: dedicate workers to specific scripts for higher throughput.
+- [x] WMI-0997 — Self-hosted EE: automatically scale workers.
+- [x] WMI-0998 — EE: use agent workers for remote execution.
+- [x] WMI-0999 — Self-hosted EE: run native Windows workers.
+- [x] WMI-1000 — EE: execute scripts through configured SSH hosts.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/worker_groups); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/scaling); [Windmill documentation 3](https://www.windmill.dev/docs/misc/windows_workers); [Windmill documentation 4](https://www.windmill.dev/docs/advanced/ssh_execution).
+
+## Run history and operational visibility — implementation complete
+
+Implemented on 2026-10-11. See [Jobs & Executions](JOBS.md#run-history) and [Workers](WORKERS.md#service-logs). Run history filters by kind, resource, tag, person, resolution and time range and searches runs' output; executions show duration, peak memory, inputs and results, can be marked resolved and shared by expiring public links. Core's and workers' service logs are searchable in the UI with their own retention, and run history has a configurable retention.
+
+- [x] WMI-1003 — Add runnable and date-range history filters beyond the existing status/type filters.
+- [x] WMI-1004 — Inspect structured inputs/results for future workflow runtimes; existing executions already show output and failures.
+- [x] WMI-1007 — Measure per-run peak memory usage alongside existing job duration.
+- [x] WMI-1008 — Mark failed runs as resolved.
+- [x] WMI-1009 — Inspect server and worker service logs in the UI.
+- [x] WMI-1010 — EE: search job and service-log content.
+- [x] WMI-1011 — Configure run-history retention without upstream edition limits; severity-based log retention is WMI-1102.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/monitor_past_and_future_runs); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/service_logs); [Windmill documentation 3](https://www.windmill.dev/docs/misc/full_text_search).
+
+## Full-code internal applications — implementation complete
+
+Implemented on 2026-10-11. See [Apps](APPS.md). Apps are workspace items with React, Svelte or plain TypeScript frontends, scaffolded from templates in the browser or with wmi apps new, edited in the browser with Monaco, or developed locally with wmi apps dev (hot reload, local backends run on Core, generated wmi.d.ts). Core builds them with esbuild (npm packages installed by Deno, Svelte compiled with the app's own compiler) and serves deployed single-page apps at custom paths under /apps. Backends in backend/ run as Actions on the workers, called through generated typed functions of the wmi module, with an execution policy (publisher or viewer); permitted tables allow chosen operations and columns over PostgreSQL and MySQL connections. Apps run in a sandboxed frame with an opaque origin, so their code never holds the viewer's session; anonymous publishing needs an administrator's setting. Live acceptance is tracked by APP-LIVE.
+
+- [x] WMI-0797 — Build custom React frontends.
+- [x] WMI-0798 — Build custom Svelte frontends.
+- [x] WMI-0799 — Scaffold apps in the browser or CLI.
+- [x] WMI-0800 — Edit app source in the browser.
+- [x] WMI-0801 — Develop locally with hot reload.
+- [x] WMI-0802 — Run app backend scripts on Windmill workers.
+- [x] WMI-0803 — Call backends through generated typed frontend functions.
+- [x] WMI-0804 — Bundle and serve deployed single-page applications.
+- [x] WMI-0805 — Configure application execution policies.
+- [x] WMI-0806 — Query permitted data tables from applications.
+- [x] WMI-0807 — Configure custom application paths.
+- [x] WMI-0808 — Publish applications with anonymous access when enabled.
+- [x] WMI-0809 — Isolate browser-side app code from the viewer's Windmill session.
+- [x] WMI-0810 — Style applications with custom CSS and frontend libraries.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/full_code_apps); [Windmill documentation 2](https://www.windmill.dev/docs/getting_started/full_code_apps_quickstart).
+
+## Approvals and human interaction — implementation complete
+
+Implemented on 2026-10-11. See [Approvals](APPROVALS.md). Durable workflows wait with approval() and Flows with approval steps (OpenFlow suspend), holding no worker: a waiting Flow ends its execution and resumes on a new one, reusing finished steps. Approvals have Markdown descriptions and forms checked on response, wait up to 30 days, and can require sign-in, forbid self-approval and limit responses to workspace groups (new in workspace settings). People answer in the Approvals inbox, inline in run views or on the approval page; other systems use HMAC resume and cancel links known before the run waits. Responses pass into later steps and calls. Live acceptance is tracked by TRG-LIVE.
+
+- [x] WMI-0755 — Pause workflows until an external approval or resume event.
+- [x] WMI-0756 — Resume or cancel waiting workflow execution.
+- [x] WMI-0757 — Pass approval responses into subsequent steps.
+- [x] WMI-0758 — EE: collect structured data with approval forms.
+- [x] WMI-0759 — EE: display interactive prompts during execution.
+- [x] WMI-0760 — EE: require approvers to authenticate.
+- [x] WMI-0761 — EE: disallow self-approval.
+- [x] WMI-0762 — EE: restrict approvals to specified groups.
+
+Sources: [Windmill documentation](https://www.windmill.dev/docs/flows/flow_approval).
+
+## Schedules and polling — implementation complete
+
+Implemented on 2026-10-11. See [Schedules](SCHEDULES.md). Schedules run Actions as well as Procedures and Flows, with a visual frequency builder, one-time runs, arguments per Schedule and a primary Schedule per item listed on its page. A check Action skips occurrences or polls for new items with kept state, error and recovery handlers run after failures and the following success, and a timeline shows past and upcoming runs together. Live acceptance is tracked by TRG-LIVE.
+
+- [x] WMI-0764 — Build schedules through a simplified visual interface.
+- [x] WMI-0766 — Configure primary and additional schedules for a runnable.
+- [x] WMI-0767 — Set distinct arguments for each schedule.
+- [x] WMI-0769 — Queue one-time execution for a future date.
+- [x] WMI-0770 — Poll external systems with scheduled trigger scripts.
+- [x] WMI-0771 — Use validation scripts to dynamically skip scheduled runs.
+- [x] WMI-0772 — Display a unified future-run timeline alongside existing past execution history.
+- [x] WMI-0773 — EE: invoke schedule error handlers.
+- [x] WMI-0774 — Invoke recovery handlers after scheduled failures recover.
+
+Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/scheduling).
+
+## Webhooks, HTTP APIs and streaming — implementation complete
+
+Implemented on 2026-10-11. See [HTTP routes](HTTP-ROUTES.md). HTTP routes give Actions and Flows custom methods and paths under /r, answering asynchronously, synchronously (optionally with a raw response) or as server-sent event streams, with path parameters, request mapping, preprocessors, and authentication by scoped webhook tokens, HMAC signatures or signed-in users; static routes serve sandboxed files. Each Action and Flow has a webhook endpoint with input checks, and any execution or Flow run streams its output, structured WMI_EVENT events (tokens, tool calls) and step progress. Live acceptance is tracked by TRG-LIVE.
+
+- [x] WMI-0775 — Expose dedicated script/flow HTTP endpoints beyond the existing generic run API, with endpoint-level policy and input schemas.
+- [x] WMI-0776 — Accept generic asynchronous webhook-triggered script/flow jobs; existing signed Git/Procedure webhooks already return executions.
+- [x] WMI-0777 — Run webhooks synchronously and return the result.
+- [x] WMI-0778 — Authenticate webhook calls with scoped tokens.
+- [x] WMI-0779 — Define custom HTTP route paths and methods.
+- [x] WMI-0780 — Map request payloads into runnable arguments.
+- [x] WMI-0781 — Transform incoming requests with preprocessors.
+- [x] WMI-0782 — Serve static content through HTTP routes.
+- [x] WMI-0783 — Stream script output using server-sent events.
+- [x] WMI-0784 — Stream structured flow progress and AI-agent token/tool events; ordinary execution logs already stream.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/webhooks); [Windmill documentation 2](https://www.windmill.dev/docs/triggers/http_routing); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/streaming).
+
+## Durable workflows as code — implementation complete
+
+Implemented on 2026-10-10. See [Durable workflows](ACTIONS.md#durable-workflows). An Action becomes a durable workflow when its TypeScript (Deno, Bun or Node.js) or Python script imports the workflow helpers. Workflows run tasks of their own script, other Actions and Flows, in turn or in parallel, record steps and sleep for up to 30 days. Each resume replays main from recorded results, and a replay that changes its calls fails. Replays and calls are ordinary executions; between them a run holds no worker. The Actions page lists workflow runs and shows each as a live diagram of its calls, with results, executions and cancellation. Live acceptance is tracked by WFC-LIVE.
+
+- [x] WMI-0747 — Author orchestration in TypeScript.
+- [x] WMI-0748 — Author orchestration in Python.
+- [x] WMI-0749 — Use checkpoint/replay orchestration for durable execution.
+- [x] WMI-0750 — Call scripts and workflows from code-defined orchestration.
+- [x] WMI-0751 — Compose parallel work from code.
+- [x] WMI-0752 — Inspect code-defined workflow execution through Windmill runs.
+- [x] WMI-0753 — Generate a live workflow diagram from orchestration code.
+- [x] WMI-0754 — Suspend durable sleeps and waits without occupying a worker.
+
+Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/workflows_as_code).
+
+## Visual workflow orchestration — implementation complete
+
+Implemented on 2026-10-10. See [FLOWS.md](FLOWS.md). Flows are a new workspace item: graphs of steps in any Action runtime, Actions and subflows, with for and while loops, conditional and parallel branches, inputs from expressions over earlier results, retries, timeouts, caching, sleeps, mocks in test runs, early return, failure handlers and stop conditions. The editor inserts, groups, collapses, duplicates, moves and deletes steps, adds Markdown notes and expands subflows. Definitions use the OpenFlow format and export and import as JSON or YAML. Each run is one coordinating execution with its steps as child executions, and Schedules and webhooks can start Flows. Live acceptance is tracked by FLOW-LIVE.
+
+- [x] WMI-0726 — Build workflows with a visual graph editor.
+- [x] WMI-0727 — Combine steps written in different supported languages.
+- [x] WMI-0728 — Pass flow inputs and previous step outputs into later steps.
+- [x] WMI-0729 — Reuse nested flows as subflows.
+- [x] WMI-0730 — Expand subflows for inspection and navigation.
+- [x] WMI-0731 — Choose conditional branches.
+- [x] WMI-0732 — Execute parallel branches.
+- [x] WMI-0733 — Iterate steps with for loops.
+- [x] WMI-0734 — Repeat steps with while loops.
+- [x] WMI-0735 — Configure step retries.
+- [x] WMI-0736 — Set individual step timeouts.
+- [x] WMI-0737 — Handle failures through flow error handlers.
+- [x] WMI-0738 — Stop or break execution conditionally.
+- [x] WMI-0739 — Return a response early while subsequent steps continue asynchronously.
+- [x] WMI-0740 — Suspend execution for timed delays.
+- [x] WMI-0741 — Cache step results.
+- [x] WMI-0742 — Mock steps with pinned results during testing.
+- [x] WMI-0743 — Annotate workflows with Markdown sticky notes.
+- [x] WMI-0744 — Group and collapse related steps.
+- [x] WMI-0745 — Move, duplicate and delete multiple selected nodes.
+- [x] WMI-0746 — Represent workflows in the serializable OpenFlow format.
+
+Sources: [Windmill documentation](https://www.windmill.dev/docs/flows/flow_editor).
+
+## Dependencies and shared code — implementation complete
+
+Implemented on 2026-10-10. See [ACTIONS.md](ACTIONS.md#dependencies). Actions install the packages their scripts import, read per ecosystem (pip, npm, Bun, Composer, Bundler, Go modules, Cargo, NuGet, PowerShell Gallery, CRAN, Ansible Galaxy and Deno's npm imports) or declared in a requirements block. Requirements resolve to the installer's own lockfile on deploy and install into per-server cache volumes, shared between servers through S3. Workspaces share dependency sets, scripts import other Actions as modules, and codebases deploy with Actions. Live acceptance is tracked by DEP-LIVE.
+
+- [x] WMI-0716 — Extend automatic dependency resolution beyond existing Deno/npm/jsr imports to the additional supported runtimes.
+- [x] WMI-0717 — Generate dependency lockfiles with pinned versions for reproducible deployed scripts.
+- [x] WMI-0719 — Add dependency caching for new worker runtimes; Core already caches Deno imports.
+- [x] WMI-0720 — Manage shared dependency definitions at workspace level.
+- [x] WMI-0721 — Import common logic from other workspace scripts.
+- [x] WMI-0722 — Generate metadata and lockfiles during local development.
+- [x] WMI-0723 — EE: install dependencies from private package registries.
+- [x] WMI-0724 — EE: distribute dependency caches through S3.
+- [x] WMI-0725 — EE: deploy bundled codebases.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/imports); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/workspace_dependencies); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/sharing_common_logic).
+
+## Script editor, input forms and results — implementation complete
+
+Implemented on 2026-10-10. See [ACTIONS.md](ACTIONS.md#inputs-and-main-functions). Actions read their inputs from the script's `main` function, or from a PowerShell param block, Bash positional variables, a Nushell `def main` or SQL comments. The inputs become a JSON Schema that generates the run, test and Procedure forms, with customizations that survive signature changes. Each Action has one shared draft that can be tested, compared with any version and deployed with a message. Results are shown as tables, sandboxed HTML, Markdown, images, downloads and errors. Live acceptance in container images is tracked by RT-LIVE.
+
+- [x] WMI-0707 — Infer runnable parameters from a script's main function.
+- [x] WMI-0708 — Generate input forms automatically from script and flow schemas.
+- [x] WMI-0709 — Customize input labels, descriptions, defaults and required fields.
+- [x] WMI-0710 — Support typed and nested inputs through JSON Schema.
+- [x] WMI-0711 — Select typed resources through generated input forms.
+- [x] WMI-0712 — Preview and test scripts before deployment.
+- [x] WMI-0713 — Save drafts separately from deployed scripts.
+- [x] WMI-0714 — Render results as tables, images, HTML and other rich displays.
+- [x] WMI-0715 — Use scripts as app backends and nested flow components. Procedures have a **Run an Action** step with validated inputs, and `POST /api/actions/{id}/call` runs an Action and returns its result for app backends; a WeManageIt app builder does not exist yet.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/script_editor); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/auto_generated_uis); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/rich_display_rendering).
+
+## Script languages and execution targets — implementation complete
+
+Implemented on 2026-10-10. See [ACTIONS.md](ACTIONS.md#runtimes). Actions choose a runtime. Bun, Node.js, Python, Go, Rust, PHP, C#, Java, Ruby, R, Bash, PowerShell, Nushell, DuckDB, Ansible playbooks, Chromium browser automation (Python Playwright) and any container image run in short-lived containers on a chosen Docker server, with pinned default images, a run-scoped API token, arguments, shared-secret environment variables, streamed output and guaranteed cleanup. SQL runs on Core against PostgreSQL, MySQL, Microsoft SQL Server and Oracle, and through the BigQuery and Snowflake APIs, with connections from shared secrets. Dependencies beyond each image are in the following sections. Live acceptance is tracked by RT-LIVE.
+
+- [x] WMI-0687 — Add Bun and Node.js JavaScript/TypeScript runtimes; Deno TypeScript Actions are already implemented.
+- [x] WMI-0688 — Execute Python scripts.
+- [x] WMI-0689 — Execute Go scripts.
+- [x] WMI-0690 — Execute Rust scripts.
+- [x] WMI-0691 — Execute PHP scripts.
+- [x] WMI-0692 — Execute C# scripts.
+- [x] WMI-0693 — Execute Java scripts.
+- [x] WMI-0694 — Execute Ruby scripts.
+- [x] WMI-0695 — Execute R scripts.
+- [x] WMI-0696 — Execute Bash scripts.
+- [x] WMI-0697 — Execute PowerShell scripts.
+- [x] WMI-0698 — Execute Nushell scripts.
+- [x] WMI-0699 — Run SQL against PostgreSQL, MySQL, BigQuery and Snowflake.
+- [x] WMI-0700 — Use DuckDB for analytical SQL.
+- [x] WMI-0701 — EE: native Microsoft SQL Server and Oracle SQL runtimes.
+- [x] WMI-0702 — Run Ansible playbooks.
+- [x] WMI-0703 — Run container images as script workloads.
+- [x] WMI-0705 — Run Chromium-based browser automation from scripts.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/getting_started/scripts_quickstart); [Windmill documentation 2](https://www.windmill.dev/llms.txt); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/browser_automation).
+
+## Automation workspaces and organization — implementation complete
+
+Implemented on 2026-10-10. See [WORKSPACES.md](WORKSPACES.md). Actions, Procedures and Schedules belong to automation workspaces with members, invitations to existing accounts, and roles. Non-administrators get read-only access; creating, editing, running and restoring stay with administrators. Workspaces also have folders with shared owners, a catalog with tags and filters, content search across scripts and definitions, a trash with restore and retention, and live co-editing of Actions. Existing items are in the default workspace and names are unique per workspace. The workspace is the container for every automation kind: scripts, flows, apps, agents and data pipelines join the same catalog, tags, search and trash as their own features are built. This covers stage A of the [Automation workspace design plan](AUTOMATION-DESIGN-PLAN.md) without Development/Production pairing.
+
+- [x] WMI-0678 — Unified workspace for scripts, flows, apps, agents and data pipelines.
+- [x] WMI-0679 — Multiple workspaces with separate membership and configuration.
+- [x] WMI-0680 — Workspace invitations and member administration.
+- [x] WMI-0681 — Organize reusable items into folders with shared ownership.
+- [x] WMI-0682 — Extend existing labels/tags to new script, flow, app and trigger kinds as they are implemented; resource tagging already exists at WMI-0300.
+- [x] WMI-0684 — Restore deleted workspace items from a trashbin.
+- [x] WMI-0685 — EE: search within workspace content.
+- [x] WMI-0686 — EE: collaborative multiplayer editing in the Web IDE.
+
+Sources: [Windmill overview](https://www.windmill.dev/); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/roles_and_permissions); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/workspace_settings).
+
 ## CVE remediation, recovery and reporting — implementation complete
 
 Implemented on 2026-10-10. See [VULNERABILITIES.md](VULNERABILITIES.md#remediation-runs). Reviewed plans run in maintenance windows behind backup gates, as a canary and batches with failure limits, through redeploys, builds, Procedures and the agent's new OS package upgrades. Each step checks health, rolls image updates back, rescans what runs and verifies findings with before and after evidence. Compensating mitigations record residual risk without marking findings fixed. Reports go out through the UI, API, CLI and Alerters; optional AI drafts are grounded in redacted evidence and reviewed; access can be limited by server, and retention applies. Live acceptance on real hosts, registries and workloads is tracked by CVE-LIVE.
@@ -542,7 +955,7 @@ Removing a completed implementation from the backlog does not mark live deployme
 - [ ] NET-LIVE — Verify network management on real Docker engines and agents, macvlan and ipvlan networks with real parent interfaces, IPv6 networks and connecting running containers.
 - [ ] BUILD-LIVE — Run builds on real Docker engines and agent servers with Buildx multi-platform builds, BuildKit secrets and pushes to Docker Hub, GHCR and private registries, and webhook bursts from real providers.
 - [ ] CLIENT-LIVE — Publish and install the npm package, crate, Terraform provider and Ansible collection from their registries; run Terraform and Ansible against a production-like workspace with real engines and agent hosts; import real Komodo exports and Portainer instances and apply them through Resource Syncs.
-- [ ] IMGUP-LIVE — Verify scheduled checks against real registries (Docker Hub rate limits, GHCR, ECR) with multi-architecture images, automatic container and stack redeploys on real engines and upgraded agents, and notifications to real Slack, Mattermost and Discord webhooks.
+- [ ] IMGUP-LIVE — Verify scheduled checks against real registries (Docker Hub rate limits, GHCR, ECR) with multi-architecture images, automatic container and stack redeploys on real engines and upgraded agents, and notifications to real Slack, Mattermost and Discord webhooks; health-checked rollback to the previous image on real engines and agents, and held data decisions after a failed update.
 - [ ] CHK-LIVE — Verify checkouts on real Linux servers with the systemd drop-in and its sandbox, large repositories near the archive limit, long-running builds, and agents reconnecting during a transfer.
 - [ ] RO-LIVE — Verify search, paging and the summary on installations with thousands of resources and containers across many real engines and slow agents, and review the themes with screen readers and Windows high-contrast mode.
 - [ ] CONN-LIVE — Verify async agents over real intermittent links, the Kubernetes agent image in real clusters (k3s, EKS, GKE, AKS) with rotating service account tokens, and kubeconfig files from managed providers.
@@ -554,6 +967,21 @@ Removing a completed implementation from the backlog does not mark live deployme
 - [ ] MON-LIVE — Compare monitoring readings with top/free/df on real Linux agents under load, and verify collection across agent and Core restarts, threshold alerts and long-term retention/pruning.
 - [ ] HM-LIVE — Verify host details, filesystem browsing/downloads, PCI devices and disks on a real Linux agent with `-host-root /`, systemd `ProtectHome` behaviour, older-agent upgrade messaging and both disable switches.
 - [ ] ACT-LIVE — Verify Actions in the Docker image (Alpine Deno package), behind a TLS reverse proxy with ACTIONS_API_URL, with long-running scripts across Core restarts and cancellation of real workloads.
+- [ ] RT-LIVE — Run every Action runtime's default image on real local-socket, TLS and agent-managed Docker servers (including streamed output through agents, pulls from private registries and cancellation), browser automation against real sites, Ansible against real inventories, SQL against real MySQL, SQL Server, Oracle, BigQuery and Snowflake, and the input wrappers and results of every runtime inside its default image (including Bun, Nushell and browser automation), on local and agent-managed servers.
+- [ ] DEP-LIVE — Resolve and install every ecosystem's packages inside the runtimes' default images on real local-socket, TLS and agent-managed Docker servers (including Cargo, NuGet, CRAN and Ansible Galaxy), from private registries of each kind with real credentials, and distribute caches through AWS S3 and another S3-compatible service between servers.
+- [ ] FLOW-LIVE — Run Flows whose steps use container runtimes on real local-socket, TLS and agent-managed Docker servers; long runs near the execution timeout and across a Core restart; large parallel loops under the worker limit; and OpenFlow documents exported from Windmill.
+- [ ] WFC-LIVE — Run durable workflows in container runtimes on real local-socket, TLS and agent-managed Docker servers, and with Bun; sleeps of hours and days across Core restarts; and runs with hundreds of parallel tasks under the worker limit.
+- [ ] TRG-LIVE — Answer approval links behind a real public URL and reverse proxy, with waits of days across Core restarts; poll real external systems from Schedule checks and run their handlers; call routes and webhook endpoints from real providers (GitHub signatures, partner tokens) and stream through proxies that buffer; serve a full static site; and run all of these with container runtimes on real Docker servers and agents.
+- [ ] APP-LIVE — Build and serve apps on Linux Core with real npm packages (including private registries) behind a reverse proxy and custom TLS; Python backends on real Docker servers and agents; MySQL tables; anonymous apps on a public URL; wmi apps dev on macOS and Linux with npm-installed node_modules; and large apps near the 5 MiB source limit.
+- [ ] BK-LIVE — Verify encrypted backup/restore against real local, S3-compatible, SFTP, REST and representative Rclone repositories; exercise shared-repository retention, append-only restrictions, damaged packs, lost agents/Core, Windows paths and recoverability from the standalone backup CLI. Record RPO/RTO and application-level restore results.
+- [ ] PROXMOX-LIVE — Against a real Proxmox VE cluster with a scoped API token: inventory of VMs and LXC containers, guest updates with a second approver, snapshot, upgrade, health checks and rollback, and vzdump backups to real storage verified and restored to a new guest ID.
+- [ ] K8S-PROTECT-LIVE — In real clusters with CSI drivers (k3s with Longhorn, EKS EBS, GKE PD): snapshot plans, application quiescing, restore drills into isolated namespaces and restores of PVCs, with snapshot classes and retention.
+- [ ] HOSTPKG-LIVE — Detect and apply reviewed OS package updates on real Debian/Ubuntu, RHEL-family, Alpine and SUSE agents inside maintenance windows, including reboots through the agent and post-update verification.
+- [ ] NOTIFY-LIVE — Deliver backup and maintenance events to real Slack, Discord, n8n and Zapier endpoints from the documented recipes; ping hosted and self-hosted Healthchecks.io; send password-reset mail through real SMTP providers behind a public URL; and observe delivery retries against real outages.
+- [ ] AGENT-PLATFORM-LIVE — Install and run the packaged agent with bundled restic and rclone on real Windows (service), macOS (launchd), Linux armv7 and MIPS devices, backing up and restoring on each.
+- [ ] HELM-LIVE — Install, upgrade and roll back the Helm chart in real clusters with external PostgreSQL, persistent data and the readiness probes; restore Core from the disaster-recovery runbook on a fresh installation; check the release feed and the installable app over public TLS.
+- [ ] PANGOLIN-LIVE — Verify supported self-hosted editions and Cloud capabilities against real Pangolin deployments: site onboarding/adoption, HTTP and raw TCP/UDP exposure, private-resource access, blueprint reconciliation, proxy authentication, API/CLI/WebSocket operation, interrupted provisioning, target failover and approved CVE containment. Exercise application restoration and self-hosted Pangolin recovery while the proxy is unavailable, record edition/version limits, and cross-reference BK-LIVE, CVE-LIVE, TERM-LIVE and API-LIVE rather than duplicating their acceptance criteria.
+- [ ] OPS-LIVE — Run event triggers against real services: mail through a real MX relay and IMAP providers, RabbitMQ, Kafka, MQTT and NATS clusters, AWS SQS, Google Pub/Sub, Drive and Calendar, Azure Event Grid subscriptions and a Nextcloud server; workers on real Linux, macOS and Windows machines (GPU hosts, autoscaling through a cloud API, loss and reconnection); SSH hosts; Git sync with a real GitHub App and GitLab project access token rotation; promotion between instances over public TLS; the VS Code extension in VS Code; and MCP from Claude and other AI clients.
 - [ ] WH-LIVE — Verify live provider signatures/delivery retries through HTTPS, private repository access, agent-managed stack refresh and real Docker deployment.
 - [ ] API-LIVE — Verify HTTPS/WebSocket proxy upgrades, heartbeat/reconnect, a real external API-key client and live workload completion/cancellation.
 - [ ] RS-LIVE — Apply Resource Sync stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
@@ -874,187 +1302,6 @@ Researched on 2026-10-08 from [Windmill](https://www.windmill.dev/), its [docume
 
 **Edition and maturity key:** `EE` identifies features documented for Enterprise (cloud availability can differ); `Self-hosted` identifies deployment-specific capabilities. Unmarked entries are not a promise of availability in every plan. Community quotas and commercial entitlements vary; consult the linked edition comparison. Alpha, beta and legacy labels reflect the current documentation. Categories cover documented product capabilities rather than every third-party integration, API method or configuration field.
 
-### Platform and workspace organization
-
-- [ ] WMI-0678 — Unified workspace for scripts, flows, apps, agents and data pipelines.
-- [ ] WMI-0679 — Multiple workspaces with separate membership and configuration.
-- [ ] WMI-0680 — Workspace invitations and member administration.
-- [ ] WMI-0681 — Organize reusable items into folders with shared ownership.
-- [ ] WMI-0682 — Extend existing labels/tags to new script, flow, app and trigger kinds as they are implemented; resource tagging already exists at WMI-0300.
-- [ ] WMI-0684 — Restore deleted workspace items from a trashbin.
-- [ ] WMI-0685 — EE: search within workspace content.
-- [ ] WMI-0686 — EE: collaborative multiplayer editing in the Web IDE.
-
-Sources: [Windmill overview](https://www.windmill.dev/); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/roles_and_permissions); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/workspace_settings).
-
-### Script languages and execution targets
-
-- [ ] WMI-0687 — Add Bun and Node.js JavaScript/TypeScript runtimes; Deno TypeScript Actions are already implemented.
-- [ ] WMI-0688 — Execute Python scripts.
-- [ ] WMI-0689 — Execute Go scripts.
-- [ ] WMI-0690 — Execute Rust scripts.
-- [ ] WMI-0691 — Execute PHP scripts.
-- [ ] WMI-0692 — Execute C# scripts.
-- [ ] WMI-0693 — Execute Java scripts.
-- [ ] WMI-0694 — Execute Ruby scripts.
-- [ ] WMI-0695 — Execute R scripts.
-- [ ] WMI-0696 — Execute Bash scripts.
-- [ ] WMI-0697 — Execute PowerShell scripts.
-- [ ] WMI-0698 — Execute Nushell scripts.
-- [ ] WMI-0699 — Run SQL against PostgreSQL, MySQL, BigQuery and Snowflake.
-- [ ] WMI-0700 — Use DuckDB for analytical SQL.
-- [ ] WMI-0701 — EE: native Microsoft SQL Server and Oracle SQL runtimes.
-- [ ] WMI-0702 — Run Ansible playbooks.
-- [ ] WMI-0703 — Run container images as script workloads.
-- [ ] WMI-0705 — Run Chromium-based browser automation from scripts.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/getting_started/scripts_quickstart); [Windmill documentation 2](https://www.windmill.dev/llms.txt); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/browser_automation).
-
-### Script editor, input forms and results
-
-- [ ] WMI-0707 — Infer runnable parameters from a script's main function.
-- [ ] WMI-0708 — Generate input forms automatically from script and flow schemas.
-- [ ] WMI-0709 — Customize input labels, descriptions, defaults and required fields.
-- [ ] WMI-0710 — Support typed and nested inputs through JSON Schema.
-- [ ] WMI-0711 — Select typed resources through generated input forms.
-- [ ] WMI-0712 — Preview and test scripts before deployment.
-- [ ] WMI-0713 — Save drafts separately from deployed scripts.
-- [ ] WMI-0714 — Render results as tables, images, HTML and other rich displays.
-- [ ] WMI-0715 — Use scripts as app backends and nested flow components; ordinary Action steps in Procedures already exist.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/script_editor); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/auto_generated_uis); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/rich_display_rendering).
-
-### Dependencies and shared code
-
-- [ ] WMI-0716 — Extend automatic dependency resolution beyond existing Deno/npm/jsr imports to the additional supported runtimes.
-- [ ] WMI-0717 — Generate dependency lockfiles with pinned versions for reproducible deployed scripts.
-- [ ] WMI-0719 — Add dependency caching for new worker runtimes; Core already caches Deno imports.
-- [ ] WMI-0720 — Manage shared dependency definitions at workspace level.
-- [ ] WMI-0721 — Import common logic from other workspace scripts.
-- [ ] WMI-0722 — Generate metadata and lockfiles during local development.
-- [ ] WMI-0723 — EE: install dependencies from private package registries.
-- [ ] WMI-0724 — EE: distribute dependency caches through S3.
-- [ ] WMI-0725 — EE: deploy bundled codebases.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/imports); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/workspace_dependencies); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/sharing_common_logic).
-
-### Visual workflow orchestration
-
-- [ ] WMI-0726 — Build workflows with a visual graph editor.
-- [ ] WMI-0727 — Combine steps written in different supported languages.
-- [ ] WMI-0728 — Pass flow inputs and previous step outputs into later steps.
-- [ ] WMI-0729 — Reuse nested flows as subflows.
-- [ ] WMI-0730 — Expand subflows for inspection and navigation.
-- [ ] WMI-0731 — Choose conditional branches.
-- [ ] WMI-0732 — Execute parallel branches.
-- [ ] WMI-0733 — Iterate steps with for loops.
-- [ ] WMI-0734 — Repeat steps with while loops.
-- [ ] WMI-0735 — Configure step retries.
-- [ ] WMI-0736 — Set individual step timeouts.
-- [ ] WMI-0737 — Handle failures through flow error handlers.
-- [ ] WMI-0738 — Stop or break execution conditionally.
-- [ ] WMI-0739 — Return a response early while subsequent steps continue asynchronously.
-- [ ] WMI-0740 — Suspend execution for timed delays.
-- [ ] WMI-0741 — Cache step results.
-- [ ] WMI-0742 — Mock steps with pinned results during testing.
-- [ ] WMI-0743 — Annotate workflows with Markdown sticky notes.
-- [ ] WMI-0744 — Group and collapse related steps.
-- [ ] WMI-0745 — Move, duplicate and delete multiple selected nodes.
-- [ ] WMI-0746 — Represent workflows in the serializable OpenFlow format.
-
-Sources: [Windmill documentation](https://www.windmill.dev/docs/flows/flow_editor).
-
-### Durable workflows as code
-
-- [ ] WMI-0747 — Author orchestration in TypeScript.
-- [ ] WMI-0748 — Author orchestration in Python.
-- [ ] WMI-0749 — Use checkpoint/replay orchestration for durable execution.
-- [ ] WMI-0750 — Call scripts and workflows from code-defined orchestration.
-- [ ] WMI-0751 — Compose parallel work from code.
-- [ ] WMI-0752 — Inspect code-defined workflow execution through Windmill runs.
-- [ ] WMI-0753 — Generate a live workflow diagram from orchestration code.
-- [ ] WMI-0754 — Suspend durable sleeps and waits without occupying a worker.
-
-Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/workflows_as_code).
-
-### Approvals and human interaction
-
-- [ ] WMI-0755 — Pause workflows until an external approval or resume event.
-- [ ] WMI-0756 — Resume or cancel waiting workflow execution.
-- [ ] WMI-0757 — Pass approval responses into subsequent steps.
-- [ ] WMI-0758 — EE: collect structured data with approval forms.
-- [ ] WMI-0759 — EE: display interactive prompts during execution.
-- [ ] WMI-0760 — EE: require approvers to authenticate.
-- [ ] WMI-0761 — EE: disallow self-approval.
-- [ ] WMI-0762 — EE: restrict approvals to specified groups.
-
-Sources: [Windmill documentation](https://www.windmill.dev/docs/flows/flow_approval).
-
-### Schedules and polling
-
-- [ ] WMI-0764 — Build schedules through a simplified visual interface.
-- [ ] WMI-0766 — Configure primary and additional schedules for a runnable.
-- [ ] WMI-0767 — Set distinct arguments for each schedule.
-- [ ] WMI-0769 — Queue one-time execution for a future date.
-- [ ] WMI-0770 — Poll external systems with scheduled trigger scripts.
-- [ ] WMI-0771 — Use validation scripts to dynamically skip scheduled runs.
-- [ ] WMI-0772 — Display a unified future-run timeline alongside existing past execution history.
-- [ ] WMI-0773 — EE: invoke schedule error handlers.
-- [ ] WMI-0774 — Invoke recovery handlers after scheduled failures recover.
-
-Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/scheduling).
-
-### Webhooks, HTTP APIs and streaming
-
-- [ ] WMI-0775 — Expose dedicated script/flow HTTP endpoints beyond the existing generic run API, with endpoint-level policy and input schemas.
-- [ ] WMI-0776 — Accept generic asynchronous webhook-triggered script/flow jobs; existing signed Git/Procedure webhooks already return executions.
-- [ ] WMI-0777 — Run webhooks synchronously and return the result.
-- [ ] WMI-0778 — Authenticate webhook calls with scoped tokens.
-- [ ] WMI-0779 — Define custom HTTP route paths and methods.
-- [ ] WMI-0780 — Map request payloads into runnable arguments.
-- [ ] WMI-0781 — Transform incoming requests with preprocessors.
-- [ ] WMI-0782 — Serve static content through HTTP routes.
-- [ ] WMI-0783 — Stream script output using server-sent events.
-- [ ] WMI-0784 — Stream structured flow progress and AI-agent token/tool events; ordinary execution logs already stream.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/webhooks); [Windmill documentation 2](https://www.windmill.dev/docs/triggers/http_routing); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/streaming).
-
-### Event and message triggers
-
-- [ ] WMI-0785 — Trigger execution from incoming email.
-- [ ] WMI-0786 — Trigger execution from WebSocket messages.
-- [ ] WMI-0787 — React to PostgreSQL inserts, updates and deletes through logical replication.
-- [ ] WMI-0788 — Self-hosted: consume MQTT messages.
-- [ ] WMI-0789 — EE: consume Kafka messages.
-- [ ] WMI-0790 — EE: consume NATS messages.
-- [ ] WMI-0791 — EE: consume AWS SQS messages.
-- [ ] WMI-0792 — EE: consume Google Cloud Pub/Sub messages.
-- [ ] WMI-0793 — EE: react to Azure Event Grid events.
-- [ ] WMI-0794 — Self-hosted: consume AMQP 0-9-1 / RabbitMQ messages.
-- [ ] WMI-0795 — Use native Nextcloud event integrations.
-- [ ] WMI-0796 — Use native Google Drive and Google Calendar event integrations.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/triggers); [Edition comparison](https://www.windmill.dev/pricing); [Windmill documentation 3](https://www.windmill.dev/docs/triggers/amqp_triggers).
-
-### Full-code internal applications
-
-- [ ] WMI-0797 — Build custom React frontends.
-- [ ] WMI-0798 — Build custom Svelte frontends.
-- [ ] WMI-0799 — Scaffold apps in the browser or CLI.
-- [ ] WMI-0800 — Edit app source in the browser.
-- [ ] WMI-0801 — Develop locally with hot reload.
-- [ ] WMI-0802 — Run app backend scripts on Windmill workers.
-- [ ] WMI-0803 — Call backends through generated typed frontend functions.
-- [ ] WMI-0804 — Bundle and serve deployed single-page applications.
-- [ ] WMI-0805 — Configure application execution policies.
-- [ ] WMI-0806 — Query permitted data tables from applications.
-- [ ] WMI-0807 — Configure custom application paths.
-- [ ] WMI-0808 — Publish applications with anonymous access when enabled.
-- [ ] WMI-0809 — Isolate browser-side app code from the viewer's Windmill session.
-- [ ] WMI-0810 — Style applications with custom CSS and frontend libraries.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/full_code_apps); [Windmill documentation 2](https://www.windmill.dev/docs/getting_started/full_code_apps_quickstart).
-
 ### Low-code applications — legacy, still supported
 
 - [ ] WMI-0811 — Build internal interfaces with drag-and-drop components.
@@ -1232,95 +1479,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/roles_and_permissions); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/setup_oauth); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/saml_and_scim); [Windmill documentation 4](https://www.windmill.dev/docs/core_concepts/user_tokens); [Windmill documentation 5](https://www.windmill.dev/docs/advanced/external_auth_with_jwt); [Windmill documentation 6](https://www.windmill.dev/docs/core_concepts/oidc).
 
-### Versioning, Git sync and environment promotion
-
-- [ ] WMI-0942 — Retain deployment versions and messages.
-- [ ] WMI-0943 — Inspect differences between versions.
-- [ ] WMI-0944 — Redeploy an earlier version.
-- [ ] WMI-0945 — Track resource value changes with version history.
-- [ ] WMI-0946 — Extend Git synchronization to scripts, flows, apps and other workspace definitions beyond implemented repositories/Compose/container Resource Syncs.
-- [ ] WMI-0947 — Commit deployed changes back to Git.
-- [ ] WMI-0948 — Extend polling and webhook deployment to those additional workspace definitions; Docker/Compose GitOps is implemented.
-- [ ] WMI-0949 — Self-hosted: fork workspaces for isolated development.
-- [ ] WMI-0950 — Review and merge changes from workspace forks.
-- [ ] WMI-0951 — EE: promote selected items through staging and production in the UI.
-- [ ] WMI-0952 — EE: promote across Windmill instances.
-- [ ] WMI-0953 — EE: select the execution identity when promoting across workspaces.
-- [ ] WMI-0954 — EE: integrate through a GitHub App.
-- [ ] WMI-0955 — EE: use managed GitLab project access tokens.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/git_sync); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/versioning); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/workspace_forks); [Windmill documentation 4](https://www.windmill.dev/docs/core_concepts/staging_prod).
-
-### Deployment governance and CI
-
-- [ ] WMI-0956 — Associate CI test scripts with deployed items.
-- [ ] WMI-0957 — Automatically trigger CI checks on deployment.
-- [ ] WMI-0958 — Inspect CI results before promotion.
-- [ ] WMI-0959 — Self-hosted: pair a development workspace with production.
-- [ ] WMI-0960 — Protect app/script/flow production deployments from direct changes; Docker/Compose Git-only protection is implemented.
-- [ ] WMI-0961 — EE: apply deployment protection rulesets.
-- [ ] WMI-0962 — Review deployment changes before approving promotion.
-- [ ] WMI-0963 — EE: restrict workspace forking.
-- [ ] WMI-0964 — EE: restrict anonymous and guest app publication.
-- [ ] WMI-0965 — EE: restrict public sharing of run links.
-- [ ] WMI-0966 — EE: allow designated users or groups to bypass protection rules.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/protection_rulesets); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/ci_tests); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/dev_workspaces).
-
-### CLI, local development, API and MCP
-
-- [ ] WMI-0967 — Extend wmi item-management commands to future scripts/flows/apps rather than introducing another CLI.
-- [ ] WMI-0968 — Pull and push workspace definitions.
-- [ ] WMI-0971 — Validate Windmill YAML with CLI linting.
-- [ ] WMI-0972 — Manage environment-specific resource and variable definitions.
-- [ ] WMI-0973 — Develop scripts locally with editor tooling.
-- [ ] WMI-0974 — Use the Windmill VS Code extension.
-- [ ] WMI-0976 — Add an official Python client; TypeScript and Rust clients already exist at WMI-0281–0282.
-- [ ] WMI-0977 — Expose scripts and flows to external AI clients through MCP.
-- [ ] WMI-0978 — Use MCP to develop and manage workspace items from compatible AI tools.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/cli); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/local_development); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/mcp).
-
-### Job execution and runtime controls
-
-- [ ] WMI-0980 — Persist structured script/flow results and expose safe input inspection beyond existing encrypted job snapshots, state and logs.
-- [ ] WMI-0982 — Route scripts, flows and steps to tagged worker queues.
-- [ ] WMI-0984 — Expose structured application-defined progress events beyond existing streamed execution logs.
-- [ ] WMI-0986 — EE: debounce redundant pending jobs.
-- [ ] WMI-0987 — Self-hosted EE: prioritize workflow steps.
-- [ ] WMI-0988 — EE: restart deployed flows from selected nodes and versions.
-- [ ] WMI-0989 — EE: delete selected step arguments, logs and results after use.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/jobs); [Windmill documentation 2](https://www.windmill.dev/docs/flows/flow_editor); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/worker_groups).
-
-### Workers, scaling and remote execution
-
-- [ ] WMI-0990 — Scale execution horizontally with additional workers.
-- [ ] WMI-0991 — Separate worker pools by workload and available hardware.
-- [ ] WMI-0992 — Route jobs to GPU or high-memory machines.
-- [ ] WMI-0993 — Customize worker images with required binaries.
-- [ ] WMI-0994 — EE: manage worker groups and tags through the UI.
-- [ ] WMI-0995 — EE: configure worker initialization and periodic scripts.
-- [ ] WMI-0996 — EE: dedicate workers to specific scripts for higher throughput.
-- [ ] WMI-0997 — Self-hosted EE: automatically scale workers.
-- [ ] WMI-0998 — EE: use agent workers for remote execution.
-- [ ] WMI-0999 — Self-hosted EE: run native Windows workers.
-- [ ] WMI-1000 — EE: execute scripts through configured SSH hosts.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/worker_groups); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/scaling); [Windmill documentation 3](https://www.windmill.dev/docs/misc/windows_workers); [Windmill documentation 4](https://www.windmill.dev/docs/advanced/ssh_execution).
-
-### Run history and operational visibility
-
-- [ ] WMI-1003 — Add runnable and date-range history filters beyond the existing status/type filters.
-- [ ] WMI-1004 — Inspect structured inputs/results for future workflow runtimes; existing executions already show output and failures.
-- [ ] WMI-1007 — Measure per-run peak memory usage alongside existing job duration.
-- [ ] WMI-1008 — Mark failed runs as resolved.
-- [ ] WMI-1009 — Inspect server and worker service logs in the UI.
-- [ ] WMI-1010 — EE: search job and service-log content.
-- [ ] WMI-1011 — Configure run-history retention without upstream edition limits; severity-based log retention is WMI-1102.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/monitor_past_and_future_runs); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/service_logs); [Windmill documentation 3](https://www.windmill.dev/docs/misc/full_text_search).
-
 ### Metrics, tracing, error handling and alerts
 
 - [ ] WMI-1012 — EE: monitor queue delay and worker concurrency.
@@ -1367,129 +1525,13 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/self_
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_hub); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/private_hub); [Edition comparison](https://www.windmill.dev/pricing).
 
-## Backup and recovery — Arkeep-derived remaining features
-
-Reviewed on 2026-10-08 against Arkeep commit [`e00713f`](https://github.com/arkeep-io/arkeep/tree/e00713feb7b636f2110282196937b8c835d09670). **AK-current** means documented or present in that source snapshot, not implemented or production-verified in WeManageIt. **AK-roadmap** means explicitly planned upstream. **WMI-extension** identifies requirements added for the requested complete backup/CVE solution. See [source coverage and reconciliation](FEATURE-RECONCILIATION.md) for the full mapping, existing capabilities reused, and upstream limitations. All boxes here remain unfinished.
-
-Use WeManageIt's existing agents, authentication, Jobs & Executions, Procedures, schedules, secret store, inventory and API. Extend these modules rather than adding parallel infrastructure. Core database backup, gzip export, local storage, retention/pruning, latest/dated restore, database copy and Procedure steps remain canonical at WMI-0287–0290, WMI-0292–0293 and WMI-0295–0297.
-
-### Repository destinations and credentials — AK-current
-
-- [ ] WMI-1056 — Back up to S3-compatible repositories, covering AWS S3, MinIO, Backblaze B2 and Cloudflare R2 with endpoint, bucket, prefix and credential configuration.
-- [ ] WMI-1057 — Back up to SFTP repositories with password or SSH private-key authentication and a bundled client. WeManageIt must additionally verify host keys; upstream currently documents missing host-key verification.
-- [ ] WMI-1058 — Support authenticated Restic REST-server repositories, including append-only destination behavior.
-- [ ] WMI-1059 — Support Rclone destinations and their backend configuration, including Google Drive, OneDrive and Azure Blob, without making each provider a separate scheduler or policy engine.
-- [ ] WMI-1060 — Create/edit/disable repository destinations; test connectivity and distinguish an uninitialized repository from an existing repository that needs its password before accepting a policy.
-- [ ] WMI-1061 — Store repository passwords and backend credentials using the existing encrypted, write-only secret infrastructure; preserve credentials when editing masked fields and validate reuse of shared repositories.
-- [ ] WMI-1062 — Import existing Restic repositories and historical snapshots without requiring their original policy or agent; retain imported provenance and repository-access credentials.
-- [ ] WMI-1063 — Display deduplicated repository size, last measurement, attached-policy count and active maintenance job for each destination.
-- [ ] WMI-1064 — Recognize append-only/WORM/object-lock destinations and prevent incompatible forget/prune operations; this capability flag does not itself provision provider immutability policies.
-- [ ] WMI-1065 — Translate native host paths through explicitly authorized Docker-agent mounts, including Windows drive mappings; detect read-only mounts and unavailable host paths before writes.
-
-### Backup execution and snapshot lifecycle — AK-current
-
-- [ ] WMI-1066 — Add backup, retention, integrity-check and restore execution handlers, exposing per-destination and per-command-source results, snapshot IDs, sizes and actionable failures through existing live job logs/cancellation.
-- [ ] WMI-1067 — Serialize jobs sharing a backup repository, expose waiting/busy reasons and configurable queue deadlines, and safely revalidate policy/destination changes before dispatch.
-- [ ] WMI-1068 — Add explicit opt-in interrupted-backup recovery on agent reconnection, bounded retry attempts and terminal failure reporting; do not change the existing no-replay rule for deployment or restore jobs.
-- [ ] WMI-1069 — Reconcile the snapshot catalog after backups and retention, and support manual/per-destination or periodic all-enabled-destination synchronization; import external snapshots and remove stale catalog records without mutating repository contents.
-- [ ] WMI-1070 — List/filter/paginate snapshots by policy, destination, agent, time and import status; expose snapshot paths, tags, source host, size and originating execution.
-- [ ] WMI-1071 — Remove a snapshot catalog record with explicit confirmation and audit, clearly distinguishing catalog removal from physical repository deletion/pruning (WMI-0293).
-- [ ] WMI-1072 — Retain recoverable snapshot history after deleting a policy, agent or destination; request replacement credentials and another authorized agent when required.
-- [ ] WMI-1073 — Add backup dashboard totals, success/failure trends, transferred-size history, recent jobs and drill-down links alongside existing infrastructure status.
-
-### Integrity, browsing and recovery — AK-current unless marked
-
-- [ ] WMI-1074 — Run repository integrity checks manually or on independent destination schedules, with metadata-only, sampled-data and full-data modes; record the last result, affected packs and repair guidance.
-- [ ] WMI-1075 — Browse snapshot directories and metadata through an online agent with access to the repository, including an alternate agent when the original host is lost.
-- [ ] WMI-1076 — Stream individual files and ZIP directory downloads through Core without staging full copies; authorize short-lived single-use download tickets and enforce snapshot path boundaries.
-- [ ] WMI-1077 — Restore a complete snapshot or selected files/directories to the original location or an explicitly chosen target, on the original or a replacement agent, using reviewed restore jobs.
-- [ ] WMI-1078 — Guard in-place Docker volume restores against running containers and read-only mounts; identify every skipped source and partial result, and document the stop/restore/restart workflow.
-- [ ] WMI-1079 — Provide restore-test workflows using isolated target paths with cleanup and recorded outcomes. Arkeep advertises restore tests; WeManageIt acceptance must prove recovered data is readable rather than treating a restore exit code as sufficient.
-- [ ] WMI-1080 — WMI-extension: validate application-level recovery with database import/startup checks, file integrity/metadata checks and measured recovery time; retain evidence tied to the exact snapshot.
-
-### Coverage and safe change orchestration — AK-roadmap unless marked
-
-- [ ] WMI-1081 — Map host/container/volume backup coverage to active policies, latest successful copies and latest successful verification, clearly showing unprotected or stale resources.
-- [ ] WMI-1082 — Add host uptime and reboot-pending inventory fields; reuse existing OS/kernel, hardware, container/image/digest/port and volume inventory rather than recreating it.
-- [ ] WMI-1083 — Discover Proxmox VM/LXC inventory, status, storage relationships and resource usage through scoped integration credentials.
-- [ ] WMI-1084 — Detect pending OS/package updates and reboot requirements by supported operating system, showing evidence and inventory freshness.
-- [ ] WMI-1085 — Flag risky floating/unversioned image references alongside existing current-versus-registry-digest update detection.
-- [ ] WMI-1086 — Enforce configurable warn/block pre-update backup gates based on exact resource coverage, snapshot age, required destination copies and successful verification; an unverified or unknown backup does not satisfy the gate.
-- [ ] WMI-1087 — Extend existing one-click/automatic Docker updates with application-health checks and bounded rollback to the previous image/configuration; require an explicit data-restore decision when shared data has changed.
-- [ ] WMI-1088 — Orchestrate reviewed OS package updates with maintenance windows, reboot handling and post-update verification through existing jobs and Procedures.
-- [ ] WMI-1089 — Orchestrate Proxmox VM/LXC updates with the same backup gates, approval rules, health verification and recovery reporting.
-- [ ] WMI-1090 — Apply bandwidth limits to backup, restore and repository transfers, with per-agent/policy/destination settings and visible effective limits.
-- [ ] WMI-1091 — Add bring-your-own backup encryption keys with versioned rotation, access restrictions, revocation and recovery procedures; distinguish repository data keys from existing Core credential encryption.
-- [ ] WMI-1092 — WMI-extension informed by Arkeep recovery guidance: provide a tested full-Core disaster-recovery runbook covering PostgreSQL, data/master.key, CA material, credentials, agent reattachment and independent repository recovery, including lost-host/lost-Core drills.
-- [ ] WMI-1093 — WMI-extension: support consistent Proxmox VM/LXC backups and restores, including native backup/snapshot integration and verification; upstream currently lists VM/LXC inventory and updates as roadmap items, not a shipped VM-backup feature.
-- [ ] WMI-1094 — WMI-extension: support Kubernetes workload/PVC and application-aware database recovery with explicit consistency guarantees, namespace/cluster mapping and isolated restore drills; ordinary file copies of live databases are not verified application backups.
-
-### Notifications, operations and platform gaps — AK-current unless marked
-
-Use existing alert-channel items WMI-0213–0217 and WMI-0220–0225, auditing WMI-0226–0227, Prometheus WMI-1013 and deployment WMI-0670–0672; do not add a second copy of those features here.
-
-- [ ] WMI-1095 — Emit backup success/failure and repository-maintenance events through shared notification channels with policy, job, destination and error context.
-- [ ] WMI-1096 — Persist per-user in-app notifications with unread count, mark-read and mark-all-read; the existing monitoring-alert badge alone does not satisfy this inbox.
-- [ ] WMI-1097 — Queue notification delivery with bounded exponential-backoff retries and administrator-visible pending/failed/exhausted outcomes.
-- [ ] WMI-1098 — Integrate Healthchecks.io-compatible hosted/self-hosted ping URLs per policy, including test/start/success/failure/cancellation, run IDs and summaries; handle interrupted-backup recovery without falsely reporting success.
-- [ ] WMI-1099 — Provide backup/CVE-specific webhook payload examples and tested recipes for Slack, Discord, n8n and Zapier through the shared outbound webhook channel.
-- [ ] WMI-1100 — Add rate-limited self-service email password reset for local accounts using configured SMTP and a trusted external base URL, expiring single-use tokens and session invalidation; existing administrator CLI resets remain.
-- [ ] WMI-1101 — Separate process liveness from readiness checks that verify the database and scheduler, exposing actionable health states to container/Kubernetes probes.
-- [ ] WMI-1102 — Configure job-log retention separately for informational and warning/error logs, with scheduled pruning, manual prune and a documented keep-forever option.
-- [ ] WMI-1103 — Package the UI as an installable PWA, preserving existing responsive desktop/mobile layouts and authentication boundaries.
-- [ ] WMI-1104 — Extend backup-agent support beyond existing Linux amd64/arm64 to Windows, macOS, Linux armv7 and supported MIPS variants; package matching backup tools and document platform limits and hardware acceptance.
-- [ ] WMI-1105 — Show server/agent versions and update availability, and document compatible rolling upgrades with pre-upgrade backup and readiness checks.
-- [ ] WMI-1106 — Support optional anonymous deployment telemetry with an explicit user-controlled enable/disable setting and a documented, bounded payload; no backup contents, secrets or vulnerability inventories may be included.
-- [ ] WMI-1107 — Publish backup administration and recovery documentation covering binary/systemd, Docker/Compose and Helm deployments; expose the same operations through the existing API/CLI instead of copying Arkeep's wire protocol.
-- [ ] WMI-1108 — Add backup-specific unit/integration/browser coverage for encrypted repositories, partial multi-destination failures, retention isolation, locks, cancellation, disconnection recovery, tampered/corrupt data and authorized restores; run real-storage/platform acceptance separately.
-
-### Account administration gaps — AK-current
-
-- [ ] WMI-1128 — Add QR-code enrollment and administrator MFA-reset controls to the existing TOTP/recovery-code UI, with recent-authentication checks, session revocation and audit; underlying TOTP and CLI reset already exist.
-- [ ] WMI-1129 — Let users edit a profile display name independently of their immutable login identity; retain existing password-change and identity-provider boundaries.
-
 ## CVE discovery, prioritization and mitigation — remaining features
 
 Arkeep's [roadmap](https://github.com/arkeep-io/arkeep/blob/e00713feb7b636f2110282196937b8c835d09670/README.md#roadmap) proposes CVE correlation and AI advice; it does not establish a shipped vulnerability scanner or remediation system. WMI-1109 and WMI-1124 carry that roadmap intent. The other items below are **WMI-extension** requirements for the complete solution requested here. A newer image digest, a successful redeploy, or this repository's CI SAST report is not proof that a managed workload's CVEs are fixed.
 
 ### Acceptance gates
 
-- [ ] BK-LIVE — Verify encrypted backup/restore against real local, S3-compatible, SFTP, REST and representative Rclone repositories; exercise shared-repository retention, append-only restrictions, damaged packs, lost agents/Core, Windows paths and recoverability from the standalone backup CLI. Record RPO/RTO and application-level restore results.
 - [ ] CVE-LIVE — Validate authorized scans and reviewed mitigation on real host/package and container ecosystems, including changed tags/digests, private registries, updates requiring reboot, restored application data and finding closure after rescanning.
-
-## Pangolin integration — remaining features
-
-Proposed integration based on Pangolin documentation reviewed on 2026-10-09; none of these items establish implemented or live-verified support. Pangolin owns routing, tunnels and network access policies. WeManageIt orchestrates workloads, backup/recovery and vulnerability workflows through its existing agents, inventory, secrets, Jobs & Executions, Procedures, schedules, GitOps, permissions and audit history. Extend those modules rather than adding parallel systems. Deliver in the order below.
-
-### Phase 1 — connection, inventory and exposure
-
-- [ ] WMI-1130 — Add Settings → Integrations → Pangolin connections with API endpoint, organization, encrypted credential reference, read-only connection test and least-privilege organization-scoped permissions; require separate explicit configuration for server-wide operations and redact credentials from logs and exports.
-- [ ] WMI-1131 — Implement a versioned Pangolin Integration API adapter with compatibility checks, permission/capability discovery, actionable unsupported-operation errors, bounded retries and safe recovery from partial operations; distinguish Community, Enterprise and Cloud capabilities without assuming feature parity.
-- [ ] WMI-1132 — Import sites, public/private resources, targets, domains, access configuration and available health state; persist stable external identifiers and explicit links to WeManageIt environments, hosts, containers and Compose services. Show ambiguous/unmapped targets and evidence freshness instead of guessing ownership.
-- [ ] WMI-1133 — Add Networking & access to workload details, showing linked Pangolin domains, sites, targets, public/private exposure, authentication requirements, health and an Open in Pangolin link; apply existing resource permissions and retain the workload as the canonical inventory record.
-- [ ] WMI-1134 — Feed Pangolin exposure evidence into WMI-1115–1116 prioritization and reporting, correlated with exact running artifacts. Account for alternate published ports and ingress paths; stale, unknown or incomplete routing evidence must not imply isolation. Clearly identify public TCP/UDP resources as lacking Pangolin authentication.
-
-### Phase 2 — publishing, site lifecycle and GitOps
-
-- [ ] WMI-1135 — Publish an existing container or Compose service through Pangolin by selecting a site, target port/protocol, domain and supported access policy; provide a reviewed change plan, detect conflicts, validate target reachability and report partial provisioning failures through existing jobs. Make repeated applies idempotent and restrict cleanup to explicitly managed objects.
-- [ ] WMI-1136 — Associate environments with existing or newly provisioned Pangolin sites and deploy, monitor, rotate credentials and update supported site connectors through existing agents/deployments and secret storage. Support adoption of existing connectors without replacing their configuration or exposing additional resources by default.
-- [ ] WMI-1137 — Integrate Pangolin YAML blueprints and Compose container-label definitions with existing GitOps and Resource Sync workflows. Assign one configuration owner per managed object (WeManageIt/API or Git/blueprint), use stable identifiers, preview changes and detect drift; prevent competing reconcilers and route edits to the owning source.
-- [ ] WMI-1138 — Add Pangolin-specific Procedure operations for target and access-policy changes with supported health checks, maintenance windows, approval rules and rollback records. Gate traffic switching on verified readiness; do not treat an initially unknown target as healthy or a successful probe as proof of stateful failover safety.
-- [ ] WMI-1139 — Document and test protecting WeManageIt behind Pangolin, including external URLs, OIDC callbacks, WebSocket terminals/job streams and authenticated API/CLI access. Support a shared external OIDC provider where the Pangolin edition permits it; retain WeManageIt authorization and never infer administrator rights from proxy authentication or untrusted headers. Cross-system role mapping and grant ownership are tracked at WMI-1163–1167.
-
-### Phase 3 — remediation, recovery and operational evidence
-
-- [ ] WMI-1140 — Extend WMI-1121–1123 with reviewed Pangolin access restrictions during remediation, including scope, expiry, prior policy, residual risk and restoration conditions. Coordinate restrictions with WMI-1137 configuration ownership so reconciliation cannot silently undo containment; record mitigated rather than fixed until exact-artifact rescanning and workload checks succeed.
-- [ ] WMI-1141 — Extend backup/restore Procedures to recover an application to an alternate host/site, verify application data and readiness, then update its Pangolin targets with explicit rollback conditions. Preserve domain/access intent, record old/new mappings and backup IDs, and prevent premature exposure of isolated restore drills; reuse WMI-1053, WMI-1086 and WMI-1121–1123.
-- [ ] WMI-1142 — Add a self-hosted Pangolin protection recipe using WMI-1049–1053 and WMI-1086: consistent database backups, required configuration/secrets/certificate state, version-aware restoration and backup-gated updates of Pangolin and associated components. Treat API inventory exports as configuration evidence, not complete disaster-recovery backups; retain a tested administrative recovery path when Pangolin or its tunnels are unavailable.
-- [ ] WMI-1143 — Correlate Pangolin site/target health and supported access/admin events with existing monitoring, alerts and audit history. Use authenticated event ingestion where supported and permitted polling otherwise; detect duplicates, gaps and stale data, respect retention/redaction and expose edition limitations. Do not assume event streaming backfills historical logs or create a separate notification system.
-- [ ] WMI-1144 — Add connector contract and workflow tests for supported API versions, denied permissions, capability differences, identity mappings, repeated applies, partial failures, stale exposure, configuration-owner conflicts, containment expiry and recovery rollback; reuse existing backup/CVE fixtures and job/security test infrastructure.
-
-### Acceptance gate
-
-- [ ] PANGOLIN-LIVE — Verify supported self-hosted editions and Cloud capabilities against real Pangolin deployments: site onboarding/adoption, HTTP and raw TCP/UDP exposure, private-resource access, blueprint reconciliation, proxy authentication, API/CLI/WebSocket operation, interrupted provisioning, target failover and approved CVE containment. Exercise application restoration and self-hosted Pangolin recovery while the proxy is unavailable, record edition/version limits, and cross-reference BK-LIVE, CVE-LIVE, TERM-LIVE and API-LIVE rather than duplicating their acceptance criteria.
-
-Sources: [Integration API](https://docs.pangolin.net/manage/integration-api), [common API routes](https://docs.pangolin.net/manage/common-api-routes), [blueprints and container labels](https://docs.pangolin.net/manage/blueprints), [resource types](https://docs.pangolin.net/manage/resources/understanding-resources), [site connectors](https://docs.pangolin.net/manage/sites/install-newt), [health checks and failover](https://docs.pangolin.net/manage/resources/public/healthchecks-failover), [event streaming](https://docs.pangolin.net/manage/analytics/streaming), [OIDC](https://docs.pangolin.net/manage/identity-providers/openid-connect), [Cloud and self-hosted editions](https://docs.pangolin.net/about/pangolin-cloud-vs-self-hosted).
 
 ## Identity, access management and Pangolin role mapping — remaining features
 

@@ -2,13 +2,19 @@ package schedules
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/jackc/pgx/v5"
 	"log"
+	"strings"
 	"time"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 )
+
+// maxItems is how many runs one polled occurrence starts.
+const maxItems = 20
 
 // Run uses persisted cursors; row locks make concurrent pollers harmless.
 func (m *Module) Run(ctx context.Context) {
@@ -21,6 +27,9 @@ func (m *Module) Run(ctx context.Context) {
 		tickCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		err := m.Tick(tickCtx, time.Now().UTC())
 		cancel()
+		if err == nil {
+			m.ticked.Store(time.Now().UnixNano())
+		}
 		if err != nil && ctx.Err() == nil {
 			log.Printf("Schedule polling failed: %v", err)
 		}
@@ -62,25 +71,79 @@ func (m *Module) Tick(ctx context.Context, now time.Time) error {
 			return err
 		}
 	}
-	return nil
+	return m.followUp(ctx)
 }
-func (m *Module) dispatch(ctx context.Context, s Schedule, now time.Time) error {
-	c, err := parse(s.Expression, s.Timezone)
+
+// starter prepares a run of a Schedule's target with arguments.
+func (m *Module) starter(ctx context.Context, s Schedule, args map[string]any) (Starter, int, error) {
+	kind, _, id := s.target()
+	switch kind {
+	case "flow":
+		if m.PrepareFlow == nil {
+			return nil, 0, errors.New("Flows are unavailable")
+		}
+		return m.PrepareFlow(ctx, id, args, false)
+	case "action":
+		if m.PrepareAction == nil {
+			return nil, 0, errors.New("Actions are unavailable")
+		}
+		return m.PrepareAction(ctx, id, args, false)
+	}
+	prepared, version, err := m.Prepare(ctx, id)
 	if err != nil {
-		return err
+		return nil, 0, err
 	}
-	next := c.Next(now)
-	if next.IsZero() {
-		return errors.New("Schedule has no future occurrence")
+	return m.enqueuer(prepared), version, nil
+}
+
+// enqueuer starts a prepared job; its reference is the job.
+func (m *Module) enqueuer(p jobs.Prepared) Starter {
+	return func(ctx context.Context, tx pgx.Tx, u platform.User, unique bool) (string, string, error) {
+		resource := p.Resource
+		if unique {
+			resource = "schedule-run:" + platform.ID()
+		}
+		j, err := m.Jobs.EnqueueTx(ctx, tx, u, p.Kind, resource, p.Label, p.Payload)
+		return j.ID, "job:" + j.ID, err
 	}
-	outcome, detail := "queued", "Submitted the current procedure definition"
-	var prepared jobs.Prepared
-	var procedureVersion int
+}
+
+func title(s string) string { return strings.ToUpper(s[:1]) + s[1:] }
+
+func (m *Module) dispatch(ctx context.Context, s Schedule, now time.Time) error {
+	next := s.NextRun
+	if s.Kind != "once" {
+		c, err := parse(s.Expression, s.Timezone)
+		if err != nil {
+			return err
+		}
+		next = c.Next(now)
+		if next.IsZero() {
+			return errors.New("Schedule has no future occurrence")
+		}
+	}
+	target, table, targetID := s.target()
+	outcome, detail := "queued", "Submitted the current "+target+" definition"
+	var start Starter
+	var targetVersion int
 	var prepErr error
-	if s.MissedPolicy == "skip" && now.Sub(s.NextRun) >= time.Minute {
+	switch {
+	case s.MissedPolicy == "skip" && now.Sub(s.NextRun) >= time.Minute:
 		outcome, detail = "skipped", "Missed occurrences skipped; advanced to the next future run"
-	} else {
-		prepared, procedureVersion, prepErr = m.Prepare(ctx, s.ProcedureID)
+	case s.CheckActionID != "":
+		// The check runs first; followUp starts the target from its result.
+		outcome, detail = "checking", "Running the check"
+		if m.PrepareAction == nil {
+			prepErr = errors.New("Actions are unavailable")
+		} else {
+			var state any
+			if s.PollState != nil {
+				_ = json.Unmarshal(s.PollState, &state)
+			}
+			start, _, prepErr = m.PrepareAction(ctx, s.CheckActionID, map[string]any{"state": state, "scheduledFor": s.NextRun, "schedule": s.Name}, true)
+		}
+	default:
+		start, targetVersion, prepErr = m.starter(ctx, s, s.Args)
 	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
@@ -110,48 +173,384 @@ func (m *Module) dispatch(ctx context.Context, s Schedule, now time.Time) error 
 	} else if err != nil {
 		return err
 	}
-	var jobID any
-	if outcome == "queued" {
-		if prepErr != nil {
-			outcome, detail = "failed", "Procedure preparation failed; review its targets and configuration"
-		} else {
-			var currentVersion int
-			if err = tx.QueryRow(ctx, `SELECT version FROM procedures WHERE id=$1 FOR SHARE`, s.ProcedureID).Scan(&currentVersion); err != nil {
+	var jobID, checkJob any
+	refs := []string{}
+	switch {
+	case outcome == "checking" && prepErr != nil:
+		outcome, detail = "failed", "Check preparation failed; review the check Action"
+	case outcome == "checking":
+		job, retry, err := m.begin(ctx, tx, start, actor, true)
+		if retry || err != nil {
+			return err
+		}
+		checkJob = job
+	case outcome == "queued" && prepErr != nil:
+		outcome, detail = "failed", title(target)+" preparation failed; review its targets and configuration"
+	case outcome == "queued":
+		var currentVersion int
+		// table is procedures, flows or actions, never user input.
+		if err = tx.QueryRow(ctx, `SELECT version FROM `+table+` WHERE id=$1 FOR SHARE`, targetID).Scan(&currentVersion); err != nil {
+			return err
+		}
+		if currentVersion != targetVersion {
+			return nil
+		} // Retry a changed snapshot next poll without consuming the occurrence.
+		nested, err := tx.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		job, ref, enqueueErr := start(ctx, nested, actor, false)
+		if enqueueErr != nil {
+			if err = nested.Rollback(ctx); err != nil {
 				return err
 			}
-			if currentVersion != procedureVersion {
-				return nil
-			} // Retry a changed snapshot next poll without consuming the occurrence.
-			nested, err := tx.Begin(ctx)
-			if err != nil {
-				return err
-			}
-			j, enqueueErr := m.Jobs.EnqueueTx(ctx, nested, actor, prepared.Kind, prepared.Resource, prepared.Label, prepared.Payload)
-			if enqueueErr != nil {
-				if err = nested.Rollback(ctx); err != nil {
-					return err
-				}
-				if errors.Is(enqueueErr, jobs.ErrBusy) {
-					outcome, detail = "skipped", "Procedure already pending or running; overlapping occurrence skipped"
-				} else {
-					return enqueueErr
-				}
+			if errors.Is(enqueueErr, jobs.ErrBusy) {
+				outcome, detail = "skipped", title(target)+" already pending or running; overlapping occurrence skipped"
 			} else {
-				if err = nested.Commit(ctx); err != nil {
-					return err
-				}
-				jobID = j.ID
+				return enqueueErr
 			}
+		} else {
+			if err = nested.Commit(ctx); err != nil {
+				return err
+			}
+			jobID, refs = job, []string{ref}
 		}
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO schedule_occurrences(schedule_id,due,outcome,detail,job_id) VALUES($1,$2,$3,$4,$5)`, s.ID, s.NextRun, outcome, detail, jobID); err != nil {
+	jobList := []string{}
+	if jobID != nil {
+		jobList = append(jobList, jobID.(string))
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO schedule_occurrences(schedule_id,due,outcome,detail,job_id,jobs,refs,check_job,followed) VALUES($1,$2,$3,$4,$5,$6::uuid[],$7,$8,$9)`,
+		s.ID, s.NextRun, outcome, detail, jobID, jobList, refs, checkJob, len(refs) == 0 && outcome != "failed"); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE schedules SET next_run=$2 WHERE id=$1`, s.ID, next); err != nil {
+	// A one-time Schedule is done once its occurrence is recorded.
+	if _, err = tx.Exec(ctx, `UPDATE schedules SET next_run=$2,enabled=enabled AND kind<>'once' WHERE id=$1`, s.ID, next); err != nil {
 		return err
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO audit(actor,action,resource,outcome) VALUES($1,'schedule.occurrence',$2,$3)`, s.Owner, s.ID, outcome); err != nil {
 		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// begin starts a run in a nested transaction; retry reports an overlapping
+// run, to try again on the next poll.
+func (m *Module) begin(ctx context.Context, tx pgx.Tx, start Starter, actor platform.User, unique bool) (string, bool, error) {
+	nested, err := tx.Begin(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	job, _, err := start(ctx, nested, actor, unique)
+	if err != nil {
+		_ = nested.Rollback(ctx)
+		if errors.Is(err, jobs.ErrBusy) {
+			return "", true, nil
+		}
+		return "", false, err
+	}
+	return job, false, nested.Commit(ctx)
+}
+
+// open is an occurrence still being followed.
+type open struct {
+	id       int64
+	schedule Schedule
+	due      time.Time
+	outcome  string
+	checkJob *string
+	refs     []string
+	jobs     []string
+}
+
+// followUp moves occurrences along: from a finished check to the runs it
+// asks for, and from finished runs to the error or recovery handler.
+func (m *Module) followUp(ctx context.Context) error {
+	if m.Follow == nil {
+		return nil
+	}
+	rows, err := m.DB.Query(ctx, `SELECT o.id,o.due,o.outcome,o.check_job::text,o.refs,o.jobs::text[],`+columns+`
+ FROM schedule_occurrences o JOIN schedules s ON s.id=o.schedule_id JOIN users u ON u.id=s.owner_id
+ WHERE o.outcome='checking' OR NOT o.followed ORDER BY o.id LIMIT 100`)
+	if err != nil {
+		return err
+	}
+	var list []open
+	for rows.Next() {
+		var o open
+		var dest []any
+		dest = append(dest, &o.id, &o.due, &o.outcome, &o.checkJob, &o.refs, &o.jobs)
+		s, err := scan(scanPrefix{rows, dest})
+		if err != nil {
+			rows.Close()
+			return err
+		}
+		o.schedule = s
+		list = append(list, o)
+	}
+	rows.Close()
+	for _, o := range list {
+		var err error
+		if o.outcome == "checking" {
+			err = m.afterCheck(ctx, o)
+		} else {
+			err = m.afterRuns(ctx, o)
+		}
+		if err != nil && ctx.Err() == nil {
+			log.Printf("Following schedule occurrence %d failed: %v", o.id, err)
+		}
+	}
+	return nil
+}
+
+// scanPrefix scans leading columns before a Schedule's.
+type scanPrefix struct {
+	row    pgx.Row
+	prefix []any
+}
+
+func (p scanPrefix) Scan(dest ...any) error { return p.row.Scan(append(p.prefix, dest...)...) }
+
+// afterCheck reads a finished check and starts what it asks for: false
+// skips the occurrence; a list (or {"items": [...], "state": ...}) starts
+// one run per item with the item's fields as extra arguments; anything
+// else starts one run.
+func (m *Module) afterCheck(ctx context.Context, o open) error {
+	if o.checkJob == nil {
+		return nil
+	}
+	state, message := m.Follow(ctx, "job:"+*o.checkJob)
+	if state == "" {
+		return nil
+	}
+	s := o.schedule
+	if state != "succeeded" {
+		return m.record(ctx, o, "failed", "The check failed: "+message, nil, true)
+	}
+	var result any
+	if m.Result != nil {
+		if raw, err := m.Result(ctx, *o.checkJob); err == nil && len(raw) > 0 {
+			_ = json.Unmarshal(raw, &result)
+		}
+	}
+	var items []any
+	var pollState any
+	polled := false
+	switch v := result.(type) {
+	case bool:
+		if !v {
+			return m.record(ctx, o, "skipped", "The check returned false", nil, false)
+		}
+	case []any:
+		items, polled = v, true
+	case map[string]any:
+		if list, ok := v["items"].([]any); ok {
+			items, polled = list, true
+			pollState = v["state"]
+		}
+	}
+	if polled && pollState == nil {
+		// Without a state of its own, a poll keeps its items as the state.
+		pollState = items
+	}
+	if polled {
+		raw, _ := json.Marshal(pollState)
+		if _, err := m.DB.Exec(ctx, `UPDATE schedules SET poll_state=$2::jsonb WHERE id=$1`, s.ID, string(raw)); err != nil {
+			return err
+		}
+		if len(items) == 0 {
+			return m.record(ctx, o, "skipped", "The check found no new items", nil, false)
+		}
+	} else {
+		items = []any{nil}
+	}
+	if len(items) > maxItems {
+		items = items[:maxItems]
+	}
+	starts := make([]Starter, 0, len(items))
+	for _, item := range items {
+		args := map[string]any{}
+		for k, v := range s.Args {
+			args[k] = v
+		}
+		if obj, ok := item.(map[string]any); ok {
+			for k, v := range obj {
+				args[k] = v
+			}
+		} else if item != nil {
+			args["item"] = item
+		}
+		start, _, err := m.starter(ctx, s, args)
+		if err != nil {
+			kind, _, _ := s.target()
+			return m.record(ctx, o, "failed", title(kind)+" preparation failed; review its targets and configuration", nil, true)
+		}
+		starts = append(starts, start)
+	}
+	return m.startRuns(ctx, o, starts, polled)
+}
+
+// startRuns starts the runs a check asked for and records them.
+func (m *Module) startRuns(ctx context.Context, o open, starts []Starter, polled bool) error {
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var outcome string
+	if tx.QueryRow(ctx, `SELECT outcome FROM schedule_occurrences WHERE id=$1 FOR UPDATE SKIP LOCKED`, o.id).Scan(&outcome) != nil || outcome != "checking" {
+		return nil
+	}
+	actor, err := m.owner(ctx, tx, o.schedule.ID)
+	if err != nil {
+		return err
+	}
+	var jobIDs, refs []string
+	for _, start := range starts {
+		nested, err := tx.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		job, ref, err := start(ctx, nested, actor, polled)
+		if err != nil {
+			_ = nested.Rollback(ctx)
+			if errors.Is(err, jobs.ErrBusy) {
+				continue
+			}
+			return err
+		}
+		if err = nested.Commit(ctx); err != nil {
+			return err
+		}
+		jobIDs, refs = append(jobIDs, job), append(refs, ref)
+	}
+	kind, _, _ := o.schedule.target()
+	outcome, detail := "queued", "The check passed; submitted the current "+kind+" definition"
+	if polled {
+		detail = fmt.Sprintf("The check found new items; started %d runs", len(jobIDs))
+	}
+	if len(jobIDs) == 0 {
+		outcome, detail = "skipped", title(kind)+" already pending or running; overlapping occurrence skipped"
+	}
+	var first any
+	if len(jobIDs) > 0 {
+		first = jobIDs[0]
+	}
+	if _, err = tx.Exec(ctx, `UPDATE schedule_occurrences SET outcome=$2,detail=$3,job_id=$4,jobs=$5::uuid[],refs=$6,followed=$7 WHERE id=$1`,
+		o.id, outcome, detail, first, jobIDs, refs, len(refs) == 0); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// afterRuns waits for an occurrence's runs, then runs the error handler
+// after a failure, or the recovery handler after the first success that
+// follows failures.
+func (m *Module) afterRuns(ctx context.Context, o open) error {
+	state, message := "succeeded", ""
+	if o.outcome == "failed" {
+		state, message = "failed", "The occurrence failed: "+o.outcomeDetail(ctx, m)
+	}
+	for _, ref := range o.refs {
+		st, msg := m.Follow(ctx, ref)
+		if st == "" {
+			return nil
+		}
+		if st != "succeeded" && state == "succeeded" {
+			state, message = "failed", msg
+		}
+	}
+	return m.record(ctx, o, "", message, &state, false)
+}
+
+func (o open) outcomeDetail(ctx context.Context, m *Module) string {
+	var detail string
+	_ = m.DB.QueryRow(ctx, `SELECT detail FROM schedule_occurrences WHERE id=$1`, o.id).Scan(&detail)
+	return detail
+}
+
+// owner is a Schedule's owner, who its runs and handlers run as.
+func (m *Module) owner(ctx context.Context, tx pgx.Tx, schedule string) (platform.User, error) {
+	var u platform.User
+	err := tx.QueryRow(ctx, `SELECT u.id,u.username,u.role FROM schedules s JOIN users u ON u.id=s.owner_id WHERE s.id=$1 AND u.role='admin' AND u.status='active'`, schedule).
+		Scan(&u.ID, &u.Username, &u.Role)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return u, errors.New("Schedule owner is no longer an active administrator")
+	}
+	return u, err
+}
+
+// record settles an occurrence. With outcome set it replaces the
+// occurrence's outcome (a check's verdict); failed counts as a failure.
+// With runState set, its runs ended that way. Either way a failure runs
+// the error handler and a success after failures runs the recovery
+// handler.
+func (m *Module) record(ctx context.Context, o open, outcome, detail string, runState *string, failed bool) error {
+	final := ""
+	switch {
+	case runState != nil:
+		final = *runState
+	case failed:
+		final = "failed"
+	}
+	s := o.schedule
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var current string
+	var followed bool
+	if tx.QueryRow(ctx, `SELECT outcome,followed FROM schedule_occurrences WHERE id=$1 FOR UPDATE SKIP LOCKED`, o.id).Scan(&current, &followed) != nil {
+		return nil
+	}
+	if outcome != "" {
+		if current != "checking" {
+			return nil
+		}
+		if _, err = tx.Exec(ctx, `UPDATE schedule_occurrences SET outcome=$2,detail=$3,followed=true,run_state=$4 WHERE id=$1`, o.id, outcome, detail, final); err != nil {
+			return err
+		}
+	} else {
+		if followed {
+			return nil
+		}
+		if _, err = tx.Exec(ctx, `UPDATE schedule_occurrences SET followed=true,run_state=$2 WHERE id=$1`, o.id, final); err != nil {
+			return err
+		}
+	}
+	var failures int
+	if err = tx.QueryRow(ctx, `SELECT failures FROM schedules WHERE id=$1 FOR UPDATE`, s.ID).Scan(&failures); err != nil {
+		return err
+	}
+	handler, args := "", map[string]any{"schedule": s.Name, "scheduleId": s.ID, "scheduledFor": o.due, "jobs": o.jobs}
+	switch final {
+	case "failed":
+		failures++
+		handler = s.ErrorHandlerID
+		args["error"], args["failures"] = detail, failures
+		if _, err = tx.Exec(ctx, `UPDATE schedules SET failures=$2 WHERE id=$1`, s.ID, failures); err != nil {
+			return err
+		}
+	case "succeeded":
+		if failures > 0 {
+			handler = s.RecoveryHandlerID
+			args["failures"] = failures
+			if _, err = tx.Exec(ctx, `UPDATE schedules SET failures=0 WHERE id=$1`, s.ID); err != nil {
+				return err
+			}
+		}
+	}
+	if handler != "" && m.PrepareAction != nil {
+		if start, _, err := m.PrepareAction(ctx, handler, args, true); err != nil {
+			log.Printf("Schedule %s handler could not be prepared: %v", s.Name, err)
+		} else if actor, err := m.owner(ctx, tx, s.ID); err == nil {
+			if job, _, err := m.begin(ctx, tx, start, actor, true); err == nil && job != "" {
+				if _, err = tx.Exec(ctx, `UPDATE schedule_occurrences SET handler_job=$2 WHERE id=$1`, o.id, job); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	return tx.Commit(ctx)
 }

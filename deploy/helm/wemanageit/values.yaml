@@ -1,0 +1,51 @@
+image:
+  server: registry.wehostit.org/wehostit_staff/wemanageit/server:1
+  agent: registry.wehostit.org/wehostit_staff/wemanageit/agent:1
+  pullPolicy: IfNotPresent
+  # Secrets with registry credentials, such as for the private registry.
+  pullSecrets: []
+
+core:
+  # PostgreSQL: the name of an existing Secret with a DATABASE_URL key, or
+  # a URL this chart stores in a Secret.
+  databaseSecret: ""
+  databaseURL: ""
+  # True behind an HTTPS ingress (sets secure cookies).
+  secureCookies: true
+  # Core's data directory: master.key, Core database snapshots and caches.
+  persistence:
+    size: 10Gi
+    storageClass: ""
+  resources: {}
+
+service:
+  type: ClusterIP
+  port: 8080
+
+ingress:
+  enabled: false
+  className: ""
+  host: manage.example.org
+  tlsSecret: ""
+  annotations: {}
+
+# A backup agent on every node, to back up the node's files with backup
+# policies. Each node enrols as its own server with the onboarding key.
+backupAgent:
+  enabled: false
+  # Core's HTTPS address the agents connect to.
+  core: https://manage.example.org
+  # An existing Secret with the onboarding key under the key enrollment.key.
+  enrollmentSecret: wemanageit-enrollment
+  # Host directories policies may back up, mounted read-only at /host<path>
+  # and passed as -backup-mount, so policies name host paths.
+  paths:
+    - /var/lib
+    - /srv
+  # Where each node keeps its agent identity (survives pod restarts).
+  identityPath: /var/lib/wemanageit-agent
+  # Also allow backup hooks and command sources (such as database dumps).
+  commands: false
+  resources: {}
+  nodeSelector: {}
+  tolerations: []

@@ -30,6 +30,20 @@ func TestBackupPolicyHelperProcess(t *testing.T) {
 	if os.Getenv("BACKUP_HELPER") != "1" {
 		return
 	}
+	if d, err := time.ParseDuration(os.Getenv("HELPER_SLEEP")); err == nil {
+		time.Sleep(d)
+	}
+	// A recovery check: HELPER_CHECK is path=content under WMI_RESTORE_DIR.
+	if check := os.Getenv("HELPER_CHECK"); check != "" && os.Getenv("WMI_BACKUP_PHASE") == "check" {
+		rel, want, _ := strings.Cut(check, "=")
+		b, err := os.ReadFile(filepath.Join(os.Getenv("WMI_RESTORE_DIR"), filepath.FromSlash(rel)))
+		if err != nil || string(b) != want {
+			fmt.Printf("%s holds %q (%v)\n", rel, b, err)
+			os.Exit(1)
+		}
+		fmt.Printf("%s intact\n", rel)
+		os.Exit(0)
+	}
 	fmt.Print("dump-contents\n")
 	fmt.Fprintf(os.Stderr, "dumping with %q\n", os.Getenv("DB_PASSWORD"))
 	os.Exit(0)
@@ -191,7 +205,7 @@ func TestBackupPolicies(t *testing.T) {
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("restic init: %v %s", err, b)
 	}
-	offsite := id(call(admin, "POST", "/api/backup-repositories", map[string]any{"name": "offsite", "url": offsiteDir, "password": "wrong-password"}, 200))
+	offsite := id(call(admin, "POST", "/api/backup-repositories", map[string]any{"name": "offsite", "url": offsiteDir, "password": "different"}, 200))
 	listed := string(call(admin, "GET", "/api/backup-repositories", nil, 200))
 	if strings.Contains(listed, "repository-password") || strings.Contains(listed, "key-id-value") || !strings.Contains(listed, `"envKeys":["AWS_ACCESS_KEY_ID"]`) {
 		t.Fatalf("repositories %s", listed)
@@ -242,6 +256,8 @@ func TestBackupPolicies(t *testing.T) {
 	// Saving with a schedule creates its Procedure and Schedule.
 	policy := id(call(admin, "POST", "/api/backup-policies", input, 200))
 	call(admin, "POST", "/api/backup-policies", input, 409)
+	// The offsite password changes after the policy was accepted.
+	call(admin, "PUT", "/api/backup-repositories/"+offsite, map[string]any{"name": "offsite", "url": offsiteDir, "password": "wrong-password", "version": 1}, 200)
 	type policyView struct {
 		Version                 int
 		NextRun                 *time.Time

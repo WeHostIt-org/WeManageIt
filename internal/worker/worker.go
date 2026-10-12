@@ -1,0 +1,443 @@
+// Package worker is the WeManageIt worker: it connects to Core over HTTPS
+// with a worker group's token, runs the Action executions Core assigns to
+// its tags natively on this host, and sends their output and results back.
+package worker
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"wemanageit/internal/modules/actions"
+	"wemanageit/internal/modules/servicelogs"
+	"wemanageit/internal/modules/workers"
+	"wemanageit/internal/platform"
+	"wemanageit/internal/version"
+)
+
+// Options configure a worker.
+type Options struct {
+	// URL is Core's address; Token is the worker group's token.
+	URL, Token string
+	// Name identifies the worker in its group (default: the host name).
+	Name string
+	// Dir holds executions' files while they run (default: the system's
+	// temporary directory).
+	Dir string
+	// Insecure skips TLS verification, for testing only.
+	Insecure bool
+	// Heartbeat is how often the worker reports in (default 10 seconds).
+	Heartbeat time.Duration
+	// Poll is how often an idle worker asks for work (default 1 second).
+	Poll time.Duration
+	Log  io.Writer
+}
+
+// Worker runs executions for Core.
+type Worker struct {
+	o      Options
+	client *http.Client
+	logger *log.Logger
+	mu     sync.Mutex
+	config workers.Config
+	// running counts executions in progress.
+	running int
+	lines   []servicelogs.Line
+}
+
+// New prepares a worker.
+func New(o Options) *Worker {
+	if o.Name == "" {
+		o.Name, _ = os.Hostname()
+	}
+	if o.Heartbeat == 0 {
+		o.Heartbeat = 10 * time.Second
+	}
+	if o.Poll == 0 {
+		o.Poll = time.Second
+	}
+	if o.Log == nil {
+		o.Log = os.Stderr
+	}
+	o.URL = strings.TrimRight(o.URL, "/")
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	if o.Insecure {
+		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	}
+	w := &Worker{o: o, client: &http.Client{Transport: transport, Timeout: 60 * time.Second}}
+	w.logger = log.New(io.MultiWriter(o.Log, lineWriter{w}), "", log.LstdFlags)
+	return w
+}
+
+// lineWriter keeps the worker's log lines to send to Core.
+type lineWriter struct{ w *Worker }
+
+func (l lineWriter) Write(p []byte) (int, error) {
+	l.w.mu.Lock()
+	defer l.w.mu.Unlock()
+	for _, line := range strings.Split(strings.TrimRight(string(p), "\n"), "\n") {
+		if len(line) > 20 && line[4] == '/' {
+			line = line[20:]
+		}
+		if len(l.w.lines) < 5000 {
+			l.w.lines = append(l.w.lines, servicelogs.Line{At: time.Now(), Message: line})
+		}
+	}
+	return len(p), nil
+}
+
+func (w *Worker) call(ctx context.Context, path string, in, out any) (int, error) {
+	raw, _ := json.Marshal(in)
+	req, err := http.NewRequestWithContext(ctx, "POST", w.o.URL+path, bytes.NewReader(raw))
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("Authorization", "Bearer "+w.o.Token)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "wemanageit-worker/"+version.Version)
+	res, err := w.client.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(res.Body, 256<<20))
+	if res.StatusCode >= 300 {
+		var e struct{ Error string }
+		_ = json.Unmarshal(body, &e)
+		if e.Error == "" {
+			e.Error = res.Status
+		}
+		return res.StatusCode, errors.New(e.Error)
+	}
+	if out != nil && res.StatusCode != http.StatusNoContent {
+		if err = json.Unmarshal(body, out); err != nil {
+			return res.StatusCode, err
+		}
+	}
+	return res.StatusCode, nil
+}
+
+// runtimes lists the interpreters this host has, for Core's records.
+func runtimes() []string {
+	out := []string{}
+	for id, names := range map[string][]string{
+		"deno": {"deno"}, "node": {"node"}, "bun": {"bun"}, "python": {"python3", "python", "py"}, "bash": {"bash"},
+		"powershell": {"pwsh", "powershell"}, "php": {"php"}, "ruby": {"ruby"}, "go": {"go"},
+	} {
+		for _, n := range names {
+			if _, err := exec.LookPath(n); err == nil {
+				out = append(out, id)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// heartbeat reports in and refreshes the group's configuration.
+func (w *Worker) heartbeat(ctx context.Context) error {
+	host, _ := os.Hostname()
+	w.mu.Lock()
+	running := w.running
+	w.mu.Unlock()
+	var c workers.Config
+	if _, err := w.call(ctx, "/worker-api/heartbeat", workers.Hello{Name: w.o.Name, Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH,
+		Version: version.Version, Runtimes: runtimes(), Running: running}, &c); err != nil {
+		return err
+	}
+	w.mu.Lock()
+	w.config = c
+	w.mu.Unlock()
+	return nil
+}
+
+// Run works until ctx ends: it reports in, runs the init script once and
+// the periodic script on schedule, and runs executions up to the group's
+// concurrency. It waits for running executions before returning.
+func (w *Worker) Run(ctx context.Context) error {
+	for {
+		err := w.heartbeat(ctx)
+		if err == nil {
+			break
+		}
+		w.logger.Printf("Could not reach Core: %v; retrying", err)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * time.Second):
+		}
+	}
+	w.logger.Printf("Worker %s in group %s for tags %q (%d at once)", w.o.Name, w.config.Group, w.config.Tags, w.config.Concurrency)
+	if w.config.InitScript != "" {
+		w.script(ctx, "init", w.config.InitScript)
+	}
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	beat := time.NewTicker(w.o.Heartbeat)
+	defer beat.Stop()
+	poll := time.NewTicker(w.o.Poll)
+	defer poll.Stop()
+	lastPeriodic := time.Now()
+	for {
+		select {
+		case <-ctx.Done():
+			w.flushLogs(context.Background())
+			return nil
+		case <-beat.C:
+			if err := w.heartbeat(ctx); err != nil {
+				w.logger.Printf("Heartbeat failed: %v", err)
+			}
+			w.flushLogs(ctx)
+			w.mu.Lock()
+			c := w.config
+			w.mu.Unlock()
+			if c.PeriodicScript != "" && c.PeriodicMinutes > 0 && time.Since(lastPeriodic) >= time.Duration(c.PeriodicMinutes)*time.Minute {
+				lastPeriodic = time.Now()
+				go w.script(ctx, "periodic", c.PeriodicScript)
+			}
+		case <-poll.C:
+			for {
+				w.mu.Lock()
+				free := !w.config.Paused && w.running < w.config.Concurrency
+				w.mu.Unlock()
+				if !free {
+					break
+				}
+				var a workers.Assignment
+				status, err := w.call(ctx, "/worker-api/claim", workers.ClaimInput{WorkerID: w.config.WorkerID}, &a)
+				if err != nil {
+					if ctx.Err() == nil {
+						w.logger.Printf("Claiming work failed: %v", err)
+					}
+					break
+				}
+				if status == http.StatusNoContent {
+					break
+				}
+				w.mu.Lock()
+				w.running++
+				w.mu.Unlock()
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					w.execute(ctx, a)
+					w.mu.Lock()
+					w.running--
+					w.mu.Unlock()
+				}()
+			}
+		}
+	}
+}
+
+func (w *Worker) flushLogs(ctx context.Context) {
+	w.mu.Lock()
+	lines := w.lines
+	w.lines = nil
+	id := w.config.WorkerID
+	w.mu.Unlock()
+	if len(lines) == 0 || id == "" {
+		return
+	}
+	_, _ = w.call(ctx, "/worker-api/logs", workers.LogsInput{WorkerID: id, Lines: lines}, nil)
+}
+
+// shell returns how this host runs a script: sh, or PowerShell on Windows.
+func shell(script string) *exec.Cmd {
+	if runtime.GOOS == "windows" {
+		name := "pwsh"
+		if _, err := exec.LookPath(name); err != nil {
+			name = "powershell"
+		}
+		return exec.Command(name, "-NoLogo", "-NonInteractive", "-Command", script)
+	}
+	return exec.Command("sh", "-c", script)
+}
+
+// script runs the init or periodic script and sends its output to Core.
+func (w *Worker) script(ctx context.Context, kind, script string) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
+	defer cancel()
+	cmd := shell(script)
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	go func() {
+		<-ctx.Done()
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+		}
+	}()
+	err := cmd.Run()
+	status := "succeeded"
+	if err != nil {
+		status = "failed: " + err.Error()
+	}
+	lines := []servicelogs.Line{}
+	for _, l := range strings.Split(strings.TrimRight(out.String(), "\n"), "\n") {
+		if l != "" {
+			lines = append(lines, servicelogs.Line{At: time.Now(), Message: kind + " script: " + l})
+		}
+	}
+	lines = append(lines, servicelogs.Line{At: time.Now(), Message: fmt.Sprintf("The %s script %s", kind, status)})
+	_, _ = w.call(context.WithoutCancel(ctx), "/worker-api/logs", workers.LogsInput{WorkerID: w.config.WorkerID, Lines: lines, Kind: kind}, nil)
+}
+
+// alternatives are interpreters to try when a command's is missing.
+var alternatives = map[string][]string{"python": {"python3", "py"}, "python3": {"python", "py"}, "pwsh": {"powershell"}}
+
+// output collects an execution's output for Core.
+type output struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (o *output) Write(p []byte) (int, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.buf.Write(p)
+}
+
+func (o *output) String() string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.buf.String()
+}
+
+// execute runs one assignment natively and reports it.
+func (w *Worker) execute(ctx context.Context, a workers.Assignment) {
+	out := &output{}
+	fmt.Fprintf(out, "Execution started on worker %s (%s/%s).\n", w.o.Name, runtime.GOOS, runtime.GOARCH)
+	succeeded, result, flow, peak := w.run(ctx, a.Package, a.JobID, out)
+	finish := workers.FinishInput{WorkerID: w.config.WorkerID, Succeeded: succeeded, Output: out.String(), PeakMemory: peak}
+	if json.Valid(result) {
+		finish.Result = result
+	}
+	if json.Valid(flow) {
+		finish.Workflow = flow
+	}
+	for attempt := 0; attempt < 5; attempt++ {
+		if _, err := w.call(context.WithoutCancel(ctx), "/worker-api/jobs/"+a.JobID+"/finish", finish, nil); err == nil {
+			return
+		} else if attempt == 4 {
+			w.logger.Printf("Could not report execution %s: %v", a.JobID, err)
+		}
+		time.Sleep(2 * time.Second)
+	}
+}
+
+func (w *Worker) run(ctx context.Context, p actions.Package, job string, out *output) (bool, []byte, []byte, int64) {
+	base := w.o.Dir
+	if base == "" {
+		base = os.TempDir()
+	}
+	dir, err := os.MkdirTemp(base, "wmi-worker-")
+	if err != nil {
+		fmt.Fprintln(out, err)
+		return false, nil, nil, 0
+	}
+	defer os.RemoveAll(dir)
+	slash := filepath.ToSlash(dir)
+	for _, name := range p.Templates {
+		if body, ok := p.Files[name]; ok {
+			p.Files[name] = bytes.ReplaceAll(body, []byte("{dir}"), []byte(slash))
+		}
+	}
+	for name, body := range p.Files {
+		full := filepath.Join(dir, filepath.FromSlash(name))
+		if !strings.HasPrefix(full, dir) {
+			continue
+		}
+		_ = os.MkdirAll(filepath.Dir(full), 0o700)
+		if err := os.WriteFile(full, body, 0o600); err != nil {
+			fmt.Fprintln(out, err)
+			return false, nil, nil, 0
+		}
+	}
+	if len(p.Command) == 0 {
+		fmt.Fprintln(out, "Nothing to run")
+		return false, nil, nil, 0
+	}
+	args := make([]string, len(p.Command))
+	for i, c := range p.Command {
+		args[i] = strings.ReplaceAll(c, "{dir}", slash)
+	}
+	name := args[0]
+	if _, err := exec.LookPath(name); err != nil {
+		for _, alt := range alternatives[name] {
+			if _, err := exec.LookPath(alt); err == nil {
+				name = alt
+				break
+			}
+		}
+	}
+	if _, err := exec.LookPath(name); err != nil {
+		fmt.Fprintf(out, "This worker has no %s. Install it on the worker (or in its image), or route the Action to another tag.\n", args[0])
+		return false, nil, nil, 0
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	if p.TimeoutSeconds > 0 {
+		runCtx, cancel = context.WithTimeout(runCtx, time.Duration(p.TimeoutSeconds)*time.Second)
+		defer cancel()
+	}
+	cmd := exec.CommandContext(runCtx, name, args[1:]...)
+	cmd.Dir = dir
+	cmd.Env = os.Environ()
+	for _, e := range p.Env {
+		cmd.Env = append(cmd.Env, strings.ReplaceAll(e, "{dir}", slash))
+	}
+	cmd.Stdout, cmd.Stderr = out, out
+	cmd.WaitDelay = 5 * time.Second
+	platform.IsolateCommand(cmd)
+	fmt.Fprintf(out, "Running Action %q with %s\n", p.Name, name)
+	if err := cmd.Start(); err != nil {
+		fmt.Fprintln(out, err)
+		return false, nil, nil, 0
+	}
+	peak := platform.TrackMemory(cmd)
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	var waitErr error
+wait:
+	for {
+		select {
+		case waitErr = <-done:
+			break wait
+		case <-tick.C:
+			var resp struct{ Cancel bool }
+			if _, err := w.call(ctx, "/worker-api/jobs/"+job+"/output", workers.OutputInput{WorkerID: w.config.WorkerID, Output: out.String()}, &resp); err == nil && resp.Cancel {
+				fmt.Fprintln(out, "Stopping: cancellation requested.")
+				cancel()
+			}
+		}
+	}
+	result, _ := os.ReadFile(filepath.Join(dir, p.Result))
+	var flow []byte
+	if p.Workflow != "" {
+		flow, _ = os.ReadFile(filepath.Join(dir, p.Workflow))
+	}
+	if waitErr != nil {
+		var exit *exec.ExitError
+		if errors.As(waitErr, &exit) {
+			fmt.Fprintf(out, "Action exited with status %d\n", exit.ExitCode())
+		} else {
+			fmt.Fprintln(out, waitErr)
+		}
+	}
+	return waitErr == nil, result, flow, peak()
+}

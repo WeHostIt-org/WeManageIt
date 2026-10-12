@@ -135,6 +135,105 @@ Remediation is the third schema version (`remediation.go`, `reports.go`, `ai.go`
 - **Access:** `scopeOf` reads a user's servers from the policy, and `artifactClause` limits queries to SBOMs linked to them.
 - **Retention:** `prune` deletes old rows at most daily, from the watcher.
 
+## Action runtimes
+
+`internal/modules/actions/runtimes.go` lists the runtimes: Deno, SQL, and container runtimes with an image, a script file name and a command. Actions store `runtime` and `settings` (JSONB), and runs snapshot both. `execute` dispatches each run:
+
+- **Deno:** unchanged, on Core.
+- **SQL** (`sql.go`): on Core. pgx (the simple protocol for several statements), `database/sql` with the pure-Go MySQL, SQL Server and Oracle drivers, BigQuery's `jobs.query` REST API with service-account OAuth, and Snowflake's SQL API with a key-pair JWT signed by go-jose.
+- **Containers** (`container.go`): through `containers.Engine`, built by a hook the server wires to any Docker environment, including agents. Images are pulled through the containers module's `Pull`, so registry credentials apply. A run creates a container with the runtime's entrypoint, copies a tar of `/work` into it, starts it, streams the multiplexed logs into the job output, reads the exit status from `/wait`, and always removes the container.
+
+The run token and the shared-value bindings are resolved when the run starts.
+
+## Action inputs, drafts and results
+
+- **Inputs** (`schema.go`, `infer.go`): `actions.schema` holds a JSON Schema subset. `Infer` reads `main` parameters per language with a small scanner (brackets, strings and defaults; no full parsers). `Merge` keeps customisations by parameter name. Saving, drafts and `POST /api/actions/infer` all go through `InferSchema`. `runPayload` fills defaults and validates arguments before a job is queued. Secret inputs carry a Shared configuration name in the job payload; `inputs()` swaps in the value when the run starts.
+- **Invocation** (`invoke.go`): `entry` adds a per-language wrapper next to the script. The wrapper imports or loads the script, calls `main` with the inputs in `WMI_ORDER` order (when `WMI_MAIN` is 1), and writes the return value to `WMI_RESULT`. Bash and Nushell get positional arguments, and PowerShell gets named parameters. Containers return `/work/result.json` through the archive API before removal. Deno writes it to the run directory. SQL returns its last result set.
+- **Results** are stored in `action_results` (one row per job, `json` so key order survives, cascade-deleted with the job), with whether the run was a draft test and which version it ran.
+- **Drafts and versions:** a draft is one sealed `actions.draft` JSON per Action, with the version it started from. Deploying checks both the expected version and that base, then copies the draft into the row, bumps `version` and appends to `action_versions`. `PUT /api/actions/{id}` deploys directly. Co-editing's `Saved` notice says whether a save was a draft.
+- **Callers:** Procedures' `PrepareAction` hook is wired to `PrepareRun`, and `call` enqueues and polls the job.
+
+## Action dependencies
+
+- **Manifests** (`deps.go`): `manifestFor` reads a script's imports per ecosystem with regular expressions and standard-library lists taken from the interpreters. It applies the workspace's default set or the requirements block, and names the result by a key: a hash of the installer, image, requirements and registry fingerprint. Shared modules (`shared.go`) are other Actions of the same language in the workspace, found by the module names a script imports, read from their deployed scripts and snapshotted into the run payload.
+- **Installers** (`installers.go`): each installer is data: a tool image, a resolve and an install shell script working on `$WORK`, `$DEPS` and `$CACHE`, the lockfiles, and the environment runs need. `manifestFiles` writes the manifest (requirements.in, package.json, composer.json, Gemfile, go.mod, Cargo.toml, packages.txt, modules.txt, requirements.yml) and the registry configuration (environment variables, .npmrc, .netrc, nuget.config, .cargo/config.toml).
+- **Locks** (`depsrun.go`): `action_locks` holds one lock per manifest key; the first stored wins, so concurrent resolves agree. `action.lock` executions resolve ahead of runs (queued by deploys), and runs resolve when they find none. Container runtimes resolve and install through `runTool`: a short-lived container with the files copied in, its output streamed, files read back through the archive API, and always removed. Deno resolves with `deno cache` on an entry that imports only the external specifiers, and runs with `--lock --frozen` and an import map for bare names.
+- **Caches:** a volume per lock key, image and server (`wmi-deps-<key>`) is filled by an install container under a per-server, per-key PostgreSQL advisory lock and recorded in `action_dep_caches`; runs mount it at `/deps`. With S3 (`internal/s3`, Signature Version 4 with unsigned payloads), the install container's `/deps` is archived to a temporary file and uploaded, and other servers restore it into a new volume through a container that never starts. Pruning removes volumes unused past the retention when a server installs.
+- **Codebases** (`codebase.go`): content-addressed, sealed with the vault under `DATA_DIR/actions/codebases`, recorded in `action_codebases` with their top-level names (which inference treats as local modules), and unpacked into `/work` or Deno's run directory before the generated files.
+
+## Flows
+
+`internal/modules/flows` stores OpenFlow definitions, sealed with the vault, in `flows`, with runs in `flow_runs` and cached step results in `flow_step_cache`.
+
+- **Accepting a run** (`plan`): the definition is checked, the inputs are applied to its schema, and every script and Action step is snapshotted through the actions module (`SnapshotScript`, `SnapshotAction`, with their dependencies and shared modules). Subflows are loaded recursively, with cycles refused. The plan is the `flow.run` job's encrypted payload.
+- **Running** (`engine.go`): the coordinator walks the plan. Script steps become `action.run` child executions through `jobs.EnqueueChild`, each with its own `flow-step:` resource and an optional timeout, and the coordinator polls them and reads their results from `action_results`. Loops, branches, subflows, retries, sleeps, caching, mocks, skip and stop conditions, early return and the failure handler run in the coordinator. Parallel iterations and branches run in goroutines, bounded by their parallelism.
+- **Expressions:** JavaScript, evaluated by goja (`github.com/dop251/goja`) with JSON-copied variables and a one-second interrupt.
+- **Progress:** step records are written to `flow_runs.steps` as the run goes.
+- **Coordinators:** `jobs.Coordinators` lists `procedure.run` and `flow.run`. Each kind claims up to four slots outside the worker limit, and only coordinators may own children.
+- **Workspaces and Schedules:** the workspaces module treats `flow` as an item kind, so it appears in the catalog, search, folders, trash and moves, and adds the Flow constraints in its second migration. Schedules have `procedure_id` or `flow_id` (version 3 of their migration), and webhooks have a `flow.run` action. Both prepare runs through `PrepareSchedule`.
+
+## Durable workflows
+
+`internal/modules/actions/workflow.go` runs Actions whose scripts import the workflow helpers (`sdk/workflow.ts` and `sdk/wmi_workflow.py`, embedded and written beside the script).
+
+- **Starting** (`startWorkflow`): the Action is snapshotted and sealed into `workflow_runs`, and the first replay is queued.
+- **Replays:** each replay is an `action.run` execution in orchestrate mode, with the recorded calls in `workflow-state.json`. The SDK returns recorded results and registers the first new calls. It then writes `workflow.json` (requests, `step()` results, or the final result) and exits. The output is stored in `workflow_outputs`.
+- **Calls:** tasks are `action.run` executions in task mode with resource `workflow-task:<run>:<seq>`. Action calls are prepared with `PrepareStep`, and Flow calls through the flows module's `PrepareCall`. Each call is a row in `workflow_tasks`.
+- **Driver** (`RunWorkflows`, started by `cmd/server`): every second it advances runs. It reads finished replays and calls, wakes sleeps that are due, and queues the next replay (resource `action:<id>`, retried when busy). Runs hold no worker between replays.
+- **Determinism:** the SDK refuses a replay whose calls differ from the recorded ones. Flow steps and Procedures refuse workflow Actions.
+
+## Apps
+
+`internal/appbuild` builds apps for Core and the CLI:
+- it installs `package.json` with `deno install`, using Deno's hoisted `node_modules/.deno/node_modules` as an esbuild node path;
+- it compiles `.svelte` files with the app's own Svelte (a short script run by Deno or Node);
+- it bundles with esbuild's Go API, serving the generated `wmi` client module from a plugin;
+- it rewrites `index.html` to the bundle.
+
+`internal/modules/apps`:
+- **Storage:** sealed sources in `apps`, builds in `app_builds` (sealed backend snapshots, kept without a foreign key so restored apps keep their deployed build), and their files in `app_build_files`.
+- **Builds:** `app.build` executions (resource `app:<id>`) run in a temporary directory and snapshot backends with `actions.SnapshotScript`.
+- **Backend calls:** `/app-api` checks access (workspace role, or anonymous when allowed) with optional sign-in. Calls run `actions.PrepareStep` executions as the publisher or the viewer and wait for the result.
+- **Tables:** operations compile to parameterized SQL against connections from shared secrets.
+- **Files:** `/app-files` serves build files with a sandbox CSP that names Core's origin, and CORS for the opaque origin.
+- **The page around an app:** the SPA's `AppHost` holds the sandboxed frame and relays its messages.
+
+## Approvals
+
+`internal/modules/approvals` stores approvals in `approvals` (one per run and key, unique), and each run's resume secret, sealed, in `approval_secrets`. Resume tokens are HMAC-SHA256 of the key with the run's secret, so workflows (`approvalUrls`) and Flows (`resume_urls`) build their links before they wait. Permissions use workspace roles and `workspace_groups`. Nothing is notified: waiting runs poll.
+
+- **Workflows:** an `approval` request opens an approval and a `waiting` call; the driver finishes the call once the approval is answered or expires.
+- **Flows:** a step with `suspend` opens an approval after it runs. Until it is answered, the engine unwinds with `errSuspended` (parallel branches finish first), saves the step records, marks the run `waiting` and stores its sealed plan in `flow_runs.plan`; the execution succeeds. `RunResumes` (started by `cmd/server`) queues a `flow.run` execution with `RunID` once nothing waits (resource `flow-resume:<run>`) and records it as `current_job`. The resumed engine reloads the records and reuses every finished step by path. Run state is `flow_runs.state` when set, else the current execution's.
+
+## Schedules of Actions
+
+Schedules (version 4) add `action_id`, `args`, `kind` (`cron` or `once`), `run_at`, `is_primary` (one per target), `check_action_id`, `poll_state`, handlers and `failures`; occurrences add `jobs`, `refs`, `check_job`, `followed`, `run_state` and `handler_job`. The workspaces module (version 4) adds the Action foreign keys.
+
+- Targets are prepared through `PrepareAction` and `PrepareFlow` hooks, which return a starter that enqueues in the occurrence's transaction. Durable workflow Actions start workflow runs there.
+- `Tick` then follows open occurrences (`followUp`). A finished check starts its runs, and finished runs (followed by reference: `job:`, `flow:` or `workflow:`, through the server's `followRun`) settle the occurrence and start the error or recovery handler.
+
+## HTTP routes
+
+`internal/modules/routes` stores routes (`http_routes`, unique per method and lower-cased path), static files (`http_route_files`) and webhook tokens (`webhook_tokens`, SHA-256 digests with scopes).
+
+- `/r/` on the public mux matches routes, authenticates (tokens, HMAC with the sealed secret, or `auth.Protect` for users), maps the request and starts runs with unique resources through the same starters as Schedules.
+- Sync routes and `/wait` endpoints poll `runOutcome`. Streams poll the execution's output, Flow step records and the outcome, and write server-sent events.
+- Static files are served with a sandbox CSP.
+
+## Automation workspaces
+
+`internal/modules/workspaces` adds `workspaces`, `workspace_members`, `workspace_invitations`, `workspace_folders` and `workspace_trash`. The default workspace has a fixed ID (`DefaultID`).
+
+**Item tables.** Actions, Flows, Procedures and Schedules add `workspace_id` (defaulting to the default workspace) and `folder_id` in their own migrations, so they still work without this module (as in their own tests). This module then adds the foreign keys and replaces the global name constraints with per-workspace unique indexes. It must start after those modules. There are no triggers or functions, which Core database snapshots do not cover; handlers set `updated_at`.
+
+**Access.** `accessTo` resolves a role per request: `owner` for administrators, otherwise the membership. A workspace you are not a member of is not found. Reads are open to members. Organizing (members, invitations, settings, folders, filing) needs `Manage`, and changing items needs `Items` (administrators), because jobs, workers and Action tokens only accept administrators.
+
+**Catalog.** The catalog is one `UNION ALL` over the kinds in `kinds`, joined with folders, `resource_metadata` tags and each item's latest job (for Schedules, through `schedule_occurrences`). Search decrypts Action scripts and Flow definitions in Go and matches line by line.
+
+**Trash.** `Trash(ctx, tx, kind, id, actor)` is a hook the item modules call inside their delete transaction. It snapshots the row with `to_jsonb`, along with its `resource_metadata` row, which the resources module forgets for missing items. Restore rebuilds the row with `jsonb_populate_record`, drops a vanished folder and disables Schedules. `expire` applies each workspace's retention hourly and when the trash is read.
+
+**Co-editing.** A hub of rooms keyed `action:<id>` relays binary Yjs updates and awareness between administrators. It keeps the update log so late joiners converge, and asks a client for a snapshot after 2000 updates or 4 MiB. The Actions module calls `Saved` and `Deleted` to announce versions and deletion. The browser binds Yjs to Monaco with y-monaco, and Vite aliases `monaco-editor` to the editor core.
+
 ## Backup policies
 
 `internal/modules/backuppolicies` stores repositories and policies, with passwords, backend credentials and variables sealed in the vault. A policy with a schedule owns a Procedure (one `backup.run` step) and a Schedule, kept in step in the same transaction as the policy, so runs use the existing scheduler, missed-run policy and occurrence history. A `backup.run` execution builds an `agentprotocol.Backup` task with the repositories' secrets and sends it through `agents.Module.Backup`. Backup tasks may run 24 hours instead of 2. The agent (`internal/agent/backup.go`, enabled by `-backups`) works in five steps:

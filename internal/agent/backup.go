@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -49,7 +50,51 @@ func (c *Client) backup(ctx context.Context, task agentprotocol.Task, out io.Wri
 		return errors.New("Backups are not enabled on this server. Restart the agent with -backups")
 	}
 	var spec agentprotocol.Backup
-	if json.Unmarshal(task.Body, &spec) != nil || len(spec.Sources) == 0 {
+	if json.Unmarshal(task.Body, &spec) != nil {
+		return errors.New("Invalid backup")
+	}
+	// Storage that refuses deletions is never forgotten or pruned, whatever
+	// Core asks.
+	if agentprotocol.Deletes(task.Action) {
+		for _, d := range spec.Destinations {
+			if d.Immutability != "" {
+				return fmt.Errorf("%s is %s: the agent does not delete snapshots there", d.Name, d.Immutability)
+			}
+		}
+	}
+	if task.Action == "check" || task.Action == "snapshots" || task.Action == "stats" || task.Action == "browse" || task.Action == "keys" {
+		var answer any
+		switch task.Action {
+		case "check":
+			answer = c.checkDestinations(ctx, spec)
+		case "snapshots":
+			answer = c.listSnapshots(ctx, spec)
+		case "browse":
+			answer = c.browse(ctx, spec)
+		case "keys":
+			answer = c.keys(ctx, spec)
+		default:
+			answer = c.measure(ctx, spec)
+		}
+		body, err := json.Marshal(answer)
+		if err != nil {
+			return err
+		}
+		header.Set("Content-Type", "application/json")
+		_, err = out.Write(body)
+		return err
+	}
+	switch task.Action {
+	case "verify":
+		return c.verify(ctx, spec, out)
+	case "restore":
+		return c.restore(ctx, spec, out)
+	case "download":
+		return c.dumpSnapshot(ctx, spec, out, header)
+	case "restore-test":
+		return c.restoreTest(ctx, spec, out)
+	}
+	if len(spec.Sources) == 0 {
 		return errors.New("Invalid backup")
 	}
 	units, items := c.resolveBackup(ctx, spec)
@@ -93,7 +138,14 @@ func (c *Client) resolveBackup(ctx context.Context, spec agentprotocol.Backup) (
 		case all[i].Mountpoint == "":
 			item.Reason = fmt.Sprintf("Docker reports no data directory for this volume (driver %s)", all[i].Driver)
 		default:
+			// Docker reports the host's directory; a backup mount covering
+			// it says where the agent sees it.
 			item.Path = all[i].Mountpoint
+			if len(c.config.BackupMounts) > 0 {
+				if seen, _, err := c.translate(item.Path); err == nil {
+					item.Path = seen
+				}
+			}
 			item.Reason = readable(item.Path)
 			if errors.Is(statErr(item.Path), fs.ErrNotExist) {
 				item.Reason = "Its data at " + item.Path + " is not visible to the agent. When the agent runs in a container, mount /var/lib/docker/volumes into it at the same path"
@@ -111,14 +163,16 @@ func (c *Client) resolveBackup(ctx context.Context, spec agentprotocol.Backup) (
 			u := backupUnit{source: s, target: strings.Join(s.Paths, ", ")}
 			for _, p := range s.Paths {
 				item := agentprotocol.BackupItem{Source: s.Name, Kind: "path", Target: p, Path: p}
-				if !filepath.IsAbs(p) && !strings.HasPrefix(p, "/") {
+				if !filepath.IsAbs(p) && !hostAbsolute(p) {
 					item.Reason = "Use an absolute path"
+				} else if seen, _, err := c.translate(p); err != nil {
+					item.Reason = err.Error()
 				} else {
-					item.Reason = readable(p)
+					item.Path, item.Reason = seen, readable(seen)
 				}
 				item.Protected = item.Reason == ""
 				if item.Protected {
-					u.paths = append(u.paths, p)
+					u.paths = append(u.paths, item.Path)
 				}
 				items = append(items, item)
 			}
@@ -243,6 +297,9 @@ func (c *Client) runBackup(ctx context.Context, spec agentprotocol.Backup, units
 		for _, v := range d.Env {
 			secrets = append(secrets, v)
 		}
+		for _, v := range d.Files {
+			secrets = append(secrets, v)
+		}
 	}
 	out := newRedactor(raw, secrets)
 	result := agentprotocol.BackupResult{Items: items, Destinations: []agentprotocol.BackupDestinationResult{}, Hooks: []agentprotocol.BackupHookResult{}}
@@ -332,6 +389,9 @@ func (c *Client) runBackup(ctx context.Context, spec agentprotocol.Backup, units
 	for i := range result.Destinations {
 		d := &result.Destinations[i]
 		d.Error = out.redact(d.Error)
+		if d.Retention != nil {
+			d.Retention.Error = out.redact(d.Retention.Error)
+		}
 		for j := range d.Snapshots {
 			d.Snapshots[j].Error = out.redact(d.Snapshots[j].Error)
 		}
@@ -359,9 +419,20 @@ func (c *Client) backupAll(ctx context.Context, restic string, spec agentprotoco
 	ready := []readyDestination{}
 	for i, d := range spec.Destinations {
 		r := agentprotocol.BackupDestinationResult{ID: d.ID, Name: d.Name, Snapshots: []agentprotocol.BackupSnapshot{}}
-		env := c.resticEnv(d)
+		env, cleanup, err := c.resticEnv(d)
+		defer cleanup()
 		fmt.Fprintf(out, "Opening repository %s.\n", d.Name)
-		initialized, err := ensureRepository(ctx, restic, env)
+		initialized := false
+		// A local repository is written to: refuse read-only and missing
+		// directories before restic tries.
+		if p, m, local, _ := c.localRepository(d); err == nil && local {
+			if reason := writable(d.Repository, p, m); reason != "" {
+				err = errors.New(reason)
+			}
+		}
+		if err == nil {
+			initialized, err = ensureRepository(ctx, restic, env)
+		}
 		if err != nil {
 			r.Status, r.Error = "failed", err.Error()
 			fmt.Fprintf(out, "  %s: %v\n", d.Name, err)
@@ -420,6 +491,12 @@ func (c *Client) backupAll(ctx context.Context, restic string, spec agentprotoco
 			d.Status = "succeeded"
 		default:
 			d.Status, d.Error = "partial", fmt.Sprintf("%d of %d sources were not saved completely", len(units)-complete, len(units))
+		}
+	}
+	if spec.Retention != nil {
+		for _, r := range ready {
+			d := &result.Destinations[r.index]
+			d.Retention = retain(ctx, restic, spec, r, d.Status, out)
 		}
 	}
 }
@@ -552,19 +629,71 @@ func baseEnv() []string {
 }
 
 // resticEnv carries the repository, its password and backend credentials;
-// only restic receives it.
-func (c *Client) resticEnv(d agentprotocol.BackupDestination) []string {
-	env := append(baseEnv(), "RESTIC_REPOSITORY="+d.Repository, "RESTIC_PASSWORD="+d.Password,
+// only restic receives it. A destination's files are written to a private
+// directory, which cleanup removes.
+func (c *Client) resticEnv(d agentprotocol.BackupDestination) (env []string, cleanup func(), err error) {
+	cleanup = func() {}
+	env = baseEnv()
+	if c.config.Rclone != "" {
+		// restic starts rclone from PATH.
+		if p, err := exec.LookPath(c.config.Rclone); err == nil {
+			for i, kv := range env {
+				if strings.HasPrefix(kv, "PATH=") {
+					env[i] = "PATH=" + filepath.Dir(p) + string(os.PathListSeparator) + strings.TrimPrefix(kv, "PATH=")
+				}
+			}
+		}
+	}
+	repository, _, _, err := c.localRepository(d)
+	if err != nil {
+		return nil, cleanup, err
+	}
+	if d.LimitUpload > 0 {
+		env = append(env, limitUpload+strconv.Itoa(d.LimitUpload))
+	}
+	if d.LimitDownload > 0 {
+		env = append(env, limitDownload+strconv.Itoa(d.LimitDownload))
+	}
+	env = append(env, "RESTIC_REPOSITORY="+repository, "RESTIC_PASSWORD="+d.Password,
 		"RESTIC_CACHE_DIR="+filepath.Join(filepath.Dir(c.config.StateFile), "restic-cache"), "RESTIC_PROGRESS_FPS=0.1")
+	paths := map[string]string{}
+	if len(d.Files) > 0 {
+		dir, err := os.MkdirTemp(filepath.Dir(c.config.StateFile), "repository-")
+		if err != nil {
+			return nil, cleanup, fmt.Errorf("Could not write the repository's credentials: %w", err)
+		}
+		cleanup = func() { os.RemoveAll(dir) }
+		for name, content := range d.Files {
+			if name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
+				cleanup()
+				return nil, func() {}, errors.New("Invalid repository file name")
+			}
+			p := filepath.Join(dir, name)
+			if err := os.WriteFile(p, []byte(content), 0600); err != nil {
+				cleanup()
+				return nil, func() {}, fmt.Errorf("Could not write the repository's credentials: %w", err)
+			}
+			paths[name] = p
+		}
+	}
 	keys := make([]string, 0, len(d.Env))
 	for k := range d.Env {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		env = append(env, k+"="+d.Env[k])
+		v := d.Env[k]
+		if name, ok := strings.CutPrefix(v, "${file:"); ok && strings.HasSuffix(name, "}") {
+			p, found := paths[strings.TrimSuffix(name, "}")]
+			if !found {
+				cleanup()
+				return nil, func() {}, fmt.Errorf("The repository's %s file is missing", strings.TrimSuffix(name, "}"))
+			}
+			v = p
+		}
+		env = append(env, k+"="+v)
 	}
-	return env
+	return env, cleanup, nil
 }
 
 // commandEnv is for hooks and command sources: the policy's variables and
@@ -588,6 +717,7 @@ func ensureRepository(ctx context.Context, restic string, env []string) (bool, e
 		cmd := exec.CommandContext(ctx, restic, args...)
 		platform.IsolateCommand(cmd)
 		cmd.Env = env
+		limitRestic(cmd)
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
 		cmd.WaitDelay = 5 * time.Second
@@ -619,6 +749,203 @@ func ensureRepository(ctx context.Context, restic string, env []string) (bool, e
 	return false, errors.New("Could not open the repository: " + message)
 }
 
+// checkDestinations opens each destination without creating or changing
+// anything.
+func (c *Client) checkDestinations(ctx context.Context, spec agentprotocol.Backup) []agentprotocol.BackupCheck {
+	out := []agentprotocol.BackupCheck{}
+	restic, err := c.resticBinary()
+	for _, d := range spec.Destinations {
+		check := agentprotocol.BackupCheck{ID: d.ID, Name: d.Name, State: "unreachable"}
+		if err != nil {
+			check.Message = err.Error()
+			out = append(out, check)
+			continue
+		}
+		env, cleanup, envErr := c.resticEnv(d)
+		if envErr != nil {
+			check.Message = envErr.Error()
+			out = append(out, check)
+			continue
+		}
+		check.State, check.Message = checkRepository(ctx, restic, env)
+		cleanup()
+		secrets := []string{d.Password}
+		for _, v := range d.Env {
+			secrets = append(secrets, v)
+		}
+		for _, v := range d.Files {
+			secrets = append(secrets, v)
+		}
+		check.Message = newRedactor(io.Discard, secrets).redact(check.Message)
+		out = append(out, check)
+	}
+	return out
+}
+
+// listSnapshots lists each destination's snapshots without locking.
+func (c *Client) listSnapshots(ctx context.Context, spec agentprotocol.Backup) []agentprotocol.BackupSnapshotList {
+	out := []agentprotocol.BackupSnapshotList{}
+	restic, err := c.resticBinary()
+	for _, d := range spec.Destinations {
+		list := agentprotocol.BackupSnapshotList{ID: d.ID, Name: d.Name, Snapshots: []agentprotocol.BackupSnapshotInfo{}}
+		if err != nil {
+			list.Error = err.Error()
+			out = append(out, list)
+			continue
+		}
+		env, cleanup, envErr := c.resticEnv(d)
+		if envErr != nil {
+			list.Error = envErr.Error()
+			out = append(out, list)
+			continue
+		}
+		list.Snapshots, list.Error = resticSnapshots(ctx, restic, env)
+		cleanup()
+		secrets := []string{d.Password}
+		for _, v := range d.Env {
+			secrets = append(secrets, v)
+		}
+		list.Error = newRedactor(io.Discard, secrets).redact(list.Error)
+		out = append(out, list)
+	}
+	return out
+}
+
+// measure reports each destination's stored size.
+func (c *Client) measure(ctx context.Context, spec agentprotocol.Backup) []agentprotocol.BackupStats {
+	out := []agentprotocol.BackupStats{}
+	restic, err := c.resticBinary()
+	for _, d := range spec.Destinations {
+		stats := agentprotocol.BackupStats{ID: d.ID, Name: d.Name}
+		if err != nil {
+			stats.Error = err.Error()
+			out = append(out, stats)
+			continue
+		}
+		env, cleanup, envErr := c.resticEnv(d)
+		if envErr != nil {
+			stats.Error = envErr.Error()
+			out = append(out, stats)
+			continue
+		}
+		var stdout, stderr bytes.Buffer
+		cmd := exec.CommandContext(ctx, restic, "stats", "--json", "--mode", "raw-data", "--no-lock")
+		platform.IsolateCommand(cmd)
+		cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = env, &stdout, &stderr, 5*time.Second
+		limitRestic(cmd)
+		runErr := cmd.Run()
+		cleanup()
+		var raw struct {
+			Size         int64 `json:"total_size"`
+			Uncompressed int64 `json:"total_uncompressed_size"`
+			Snapshots    int   `json:"snapshots_count"`
+		}
+		switch {
+		case runErr != nil:
+			stats.Error = lastLine(stderr.String())
+			if stats.Error == "" {
+				stats.Error = runErr.Error()
+			}
+		case json.Unmarshal(stdout.Bytes(), &raw) != nil:
+			stats.Error = "restic reported the size in a form the agent does not read"
+		default:
+			stats.Bytes, stats.Uncompressed, stats.Snapshots = raw.Size, raw.Uncompressed, raw.Snapshots
+		}
+		secrets := []string{d.Password}
+		for _, v := range d.Env {
+			secrets = append(secrets, v)
+		}
+		stats.Error = newRedactor(io.Discard, secrets).redact(stats.Error)
+		out = append(out, stats)
+	}
+	return out
+}
+
+// resticSnapshots runs restic snapshots --json.
+func resticSnapshots(ctx context.Context, restic string, env []string) ([]agentprotocol.BackupSnapshotInfo, string) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, restic, "snapshots", "--json", "--no-lock")
+	platform.IsolateCommand(cmd)
+	cmd.Env = env
+	limitRestic(cmd)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	cmd.WaitDelay = 5 * time.Second
+	if err := cmd.Run(); err != nil {
+		message := lastLine(stderr.String())
+		if message == "" {
+			message = err.Error()
+		}
+		return []agentprotocol.BackupSnapshotInfo{}, message
+	}
+	var raw []struct {
+		ID       string   `json:"id"`
+		Time     string   `json:"time"`
+		Hostname string   `json:"hostname"`
+		Paths    []string `json:"paths"`
+		Tags     []string `json:"tags"`
+		Summary  *struct {
+			Bytes int64 `json:"total_bytes_processed"`
+			Files int64 `json:"total_files_processed"`
+			Added int64 `json:"data_added"`
+		} `json:"summary"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &raw); err != nil {
+		return []agentprotocol.BackupSnapshotInfo{}, "restic listed snapshots in a form the agent does not read"
+	}
+	out := make([]agentprotocol.BackupSnapshotInfo, 0, len(raw))
+	for _, s := range raw {
+		info := agentprotocol.BackupSnapshotInfo{ID: s.ID, Time: s.Time, Host: s.Hostname, Paths: s.Paths, Tags: s.Tags}
+		if info.Paths == nil {
+			info.Paths = []string{}
+		}
+		if info.Tags == nil {
+			info.Tags = []string{}
+		}
+		if s.Summary != nil {
+			info.Bytes, info.Files, info.Added = s.Summary.Bytes, s.Summary.Files, s.Summary.Added
+		}
+		out = append(out, info)
+	}
+	return out, ""
+}
+
+// checkRepository opens a repository with its password: ready,
+// uninitialized, wrong-password or unreachable.
+func checkRepository(ctx context.Context, restic string, env []string) (string, string) {
+	// restic retries unreachable backends for minutes; a test answers sooner.
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, restic, "cat", "config", "--quiet", "--no-lock")
+	platform.IsolateCommand(cmd)
+	cmd.Env = env
+	limitRestic(cmd)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	cmd.WaitDelay = 5 * time.Second
+	err := cmd.Run()
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return "ready", ""
+	case errors.As(err, &exit) && exit.ExitCode() == 10:
+		return "uninitialized", "Nothing is there yet; the first backup creates the repository"
+	case errors.As(err, &exit) && exit.ExitCode() == 12:
+		return "wrong-password", "A repository is there and the password does not open it"
+	}
+	message := lastLine(stderr.String())
+	if ctx.Err() != nil {
+		message = fmt.Sprintf("No answer within %s", checkTimeout) + map[bool]string{true: "", false: ": " + message}[message == ""]
+	} else if message == "" {
+		message = err.Error()
+	}
+	return "unreachable", message
+}
+
+// checkTimeout bounds a repository check.
+var checkTimeout = 30 * time.Second
+
 func lastLine(s string) string {
 	lines := strings.Split(strings.TrimSpace(s), "\n")
 	return strings.TrimPrefix(strings.TrimSpace(lines[len(lines)-1]), "Fatal: ")
@@ -631,6 +958,7 @@ func runRestic(ctx context.Context, restic string, env, args []string, stdin io.
 	cmd := exec.CommandContext(ctx, restic, args...)
 	platform.IsolateCommand(cmd)
 	cmd.Env = env
+	limitRestic(cmd)
 	cmd.WaitDelay = 10 * time.Second
 	var input io.WriteCloser
 	var err error
@@ -872,4 +1200,28 @@ func size(n int64) string {
 		return fmt.Sprintf("%.1f KiB", float64(n)/(1<<10))
 	}
 	return fmt.Sprintf("%d B", n)
+}
+
+// The repository's bandwidth limits travel with its environment and become
+// restic's flags.
+const (
+	limitUpload   = "WMI_RESTIC_LIMIT_UPLOAD="
+	limitDownload = "WMI_RESTIC_LIMIT_DOWNLOAD="
+)
+
+// limitRestic adds the bandwidth limits in a restic command's environment
+// to its flags.
+func limitRestic(cmd *exec.Cmd) {
+	flags := []string{}
+	for _, kv := range cmd.Env {
+		if v, ok := strings.CutPrefix(kv, limitUpload); ok {
+			flags = append(flags, "--limit-upload", v)
+		}
+		if v, ok := strings.CutPrefix(kv, limitDownload); ok {
+			flags = append(flags, "--limit-download", v)
+		}
+	}
+	if len(flags) > 0 && len(cmd.Args) > 0 {
+		cmd.Args = append(append([]string{cmd.Args[0]}, flags...), cmd.Args[1:]...)
+	}
 }

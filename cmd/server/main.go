@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -72,6 +73,21 @@ func main() {
 	}
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	defer stopWorker()
+	// Core's log lines also go to the service logs, for the UI.
+	log.SetOutput(io.MultiWriter(os.Stderr, app.ServiceLogs.Writer("core")))
+	logsDone := make(chan struct{})
+	go func() { defer close(logsDone); app.ServiceLogs.Run(workerCtx) }()
+	supervisionDone := make(chan struct{})
+	go func() { defer close(supervisionDone); app.Workers.Run(workerCtx) }()
+	retentionDone := make(chan struct{})
+	go func() { defer close(retentionDone); app.Jobs.RunRetention(workerCtx) }()
+	// Event triggers; WMI_SMTP_ADDR (such as :2525) receives their email.
+	app.Triggers.SMTPAddr, app.Triggers.SMTPDomain = os.Getenv("WMI_SMTP_ADDR"), os.Getenv("WMI_SMTP_DOMAIN")
+	triggersDone := make(chan struct{})
+	go func() { defer close(triggersDone); app.Triggers.Run(workerCtx) }()
+	// Workspaces that pull their definitions from Git.
+	deliveryDone := make(chan struct{})
+	go func() { defer close(deliveryDone); app.Delivery.Run(workerCtx) }()
 	srv := &http.Server{Addr: get("LISTEN_ADDR", "127.0.0.1:8080"), Handler: app, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 4 * time.Minute, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
@@ -79,6 +95,12 @@ func main() {
 	go func() { defer close(directoryDone); app.Auth.RunDirectorySync(workerCtx) }()
 	schedulesDone := make(chan struct{})
 	go func() { defer close(schedulesDone); app.Schedules.Run(workerCtx) }()
+	// Durable workflows resume when their tasks finish or sleeps end.
+	workflowsDone := make(chan struct{})
+	go func() { defer close(workflowsDone); app.Actions.RunWorkflows(workerCtx) }()
+	// Flows waiting for approvals resume on new executions.
+	resumesDone := make(chan struct{})
+	go func() { defer close(resumesDone); app.Flows.RunResumes(workerCtx) }()
 	monitoringDone := make(chan struct{})
 	go func() { defer close(monitoringDone); app.Monitoring.Run(workerCtx) }()
 	automationDone := make(chan struct{})
@@ -89,10 +111,19 @@ func main() {
 	go func() { defer close(alertsDone); app.Alerts.Run(workerCtx, time.Minute) }()
 	backupsDone := make(chan struct{})
 	go func() { defer close(backupsDone); app.Backups.Run(workerCtx) }()
+	catalogDone := make(chan struct{})
+	go func() { defer close(catalogDone); app.Policies.Run(workerCtx) }()
 	updatesDone := make(chan struct{})
 	go func() { defer close(updatesDone); app.Updates.Run(workerCtx, time.Minute) }()
+	versionsDone := make(chan struct{})
+	go func() { defer close(versionsDone); app.Versions.Run(workerCtx) }()
+	hostsDone := make(chan struct{})
+	go func() { defer close(hostsDone); app.Hosts.Run(workerCtx, time.Minute) }()
 	vulnsDone := make(chan struct{})
 	go func() { defer close(vulnsDone); app.Vulns.Run(workerCtx) }()
+	pangolinDone := make(chan struct{})
+	go func() { defer close(pangolinDone); app.Pangolin.Run(workerCtx) }()
+	app.Workspaces.Start(workerCtx)
 	workerDone := make(chan struct{})
 	go func() {
 		defer close(workerDone)
@@ -120,11 +151,22 @@ func main() {
 	<-terminalsDone
 	<-updatesDone
 	<-vulnsDone
+	<-pangolinDone
+	<-hostsDone
+	<-versionsDone
 	<-backupsDone
+	<-catalogDone
 	<-alertsDone
 	<-automationDone
 	<-workerDone
 	<-directoryDone
 	<-schedulesDone
+	<-workflowsDone
+	<-supervisionDone
+	<-retentionDone
+	<-triggersDone
+	<-deliveryDone
+	<-logsDone
+	<-resumesDone
 	<-monitoringDone
 }

@@ -612,3 +612,419 @@ Not verified here: real Docker engines and agents (logs, exec and run options on
   - `-race` and the container images
 
   These are tracked as CVE-LIVE.
+
+## Automation workspaces — 2026-10-10
+
+- Complete Go suite (with real Deno 2.9.7, Trivy 0.74 and restic 0.18.1), `go vet`, gofmt, and Linux amd64 and arm64 builds. `TestRealGitHTTPSFetch` (unchanged module) timed out once fetching from GitHub during the full run and passed when rerun.
+- `internal/server` `TestAutomationWorkspaces`:
+  - the default workspace for existing and unplaced items, and names unique per workspace
+  - invitations: wrong role, unknown and administrator accounts, declining, accepting, renewal and expiry
+  - access by role, with 404 for outsiders
+  - folders with member owners; owners manage but cannot delete a folder holding items
+  - the catalog with kind, folder, tag and text filters, item details with runs, and run output for members (Executions stays administrator-only)
+  - content search in scripts, definitions, descriptions and tags, limited to visible workspaces
+  - moving items, with Schedules following their Procedure and name clashes refused
+  - the trash: snapshot, restore with ID, folder and tags, a refused restore while the name is taken, Schedules restored disabled after their Procedure, purging and retention
+  - deleting workspaces, refused for the default and non-empty ones
+  - the co-editing relay: administrator-only, subprotocol, seeding, late joiners with presence, save and delete announcements, and compaction
+- `TestActionsRunWithDeno` (real Deno) still passes with Actions in workspaces and deletion through the trash.
+- The Core database snapshot test passes with the new tables; the schema adds no functions or triggers.
+- Browser, against the real server:
+  - `automation-workspaces.mjs`: creating a workspace, scoped Actions, folders, filters, content search, a read-only viewer accepting an invitation, two administrators co-editing an Action in separate browsers (presence, remote cursor, save notices, a version built on the announced one), trash and restore, the phone layout
+  - `actions.mjs` (with Deno), `procedures.mjs` and `schedules.mjs`: their navigation now opens the Automation area, and their sign-in wait uses the Overview heading (the old heading was removed by the Graphite theme)
+  - `vulnerabilities.mjs`, `workspaces.cjs` (product areas) and `reading.cjs`
+  - Desktop and phone screenshots reviewed.
+- OpenAPI regenerated and validated (297 operations); TypeScript client tests pass; prettier and theme checks pass; no production dependency vulnerabilities after adding yjs, y-monaco and y-protocols.
+- Not verified here:
+  - `-race` and the container images
+  - the Rust client compile
+  - more than two simultaneous editors, and co-editing through a reverse proxy
+  - browser suites that still click sidebar buttons outside the current product area: `backup-policies`, `operations`, `imports`, `moves` and others, broken by the area navigation (!54) rather than this change
+
+## Action runtimes — 2026-10-10
+
+- Complete Go suite (real Deno, Trivy and restic), `go vet`, gofmt, and Linux amd64 and arm64 builds. `TestComposeProcessCancellation` (unchanged module) timed out once while browser tests ran alongside and passed when rerun.
+- `internal/server` `TestActionRuntimes`, against a TLS Docker engine fixture that "runs" containers:
+  - validation of runtimes, servers, images, commands, SQL databases, connections and shared-value bindings
+  - a Python run: entrypoint and command, `/work` files and arguments, a shared secret as an environment variable, the image used without a pull when present, the API reached with the run's token, the token revoked afterwards, and the container labelled and removed
+  - a non-zero exit failing the run
+  - Ansible with an image pull, its inventory and command
+  - the container runtime with an image and `sh -c` command
+  - cancellation during a run, removing the container
+- SQL in the same test:
+  - real PostgreSQL: several statements with rows and affected counts, a parameter, a failing query
+  - BigQuery and Snowflake against local fakes of their APIs, which verify the service-account OAuth assertion and the key-pair JWT (issuer fingerprint and signature)
+  - MySQL, SQL Server and Oracle skipped without real servers
+- Default images: every image and tag resolved in its registry (Docker Hub, GHCR, MCR) on 2026-10-10. Entrypoints and paths were read from the image configs: DuckDB's binary is `/duckdb`, and PowerShell images name `pwsh-preview`, so the command uses whichever exists.
+- Browser:
+  - `action-runtimes.mjs`: choosing runtimes swaps templates and highlighting, with no TypeScript errors on other languages; container settings save and reload; Ansible and container fields; a real SQL run against PostgreSQL; the phone layout
+  - `actions.mjs` (real Deno), `automation-workspaces.mjs`, `procedures.mjs` and `schedules.mjs`
+  - Screenshots reviewed.
+- OpenAPI regenerated and validated (297 operations); TypeScript client tests, prettier and theme checks pass.
+- Not verified here:
+  - running the default images in real containers. Docker Desktop's WSL backend on this machine stopped responding during testing, and restarting it needs administrator rights.
+  - MySQL, SQL Server and Oracle against real servers, and the real BigQuery and Snowflake services
+  - agent-managed servers streaming container output
+  - `-race`, the container images, and the Rust client compile
+
+  These are tracked as RT-LIVE.
+
+## Action inputs, drafts and results — 2026-10-10
+
+- Complete Go suite with real Deno, Trivy, restic and the language interpreters below, `go vet`, gofmt, and Linux amd64 and arm64 builds. `TestAccountsRepositoriesAndExecution` (Git) and `TestStagesParallelAndSequential` (Procedures) timed out while browser tests ran alongside. Both passed when rerun on their own.
+- `internal/modules/actions` unit tests:
+  - parameters read in every supported language (TypeScript, Python, PHP, Ruby, Bash, PowerShell, Nushell, SQL comments)
+  - scripts without `main`
+  - schema validation, defaults, nested errors and secret inputs
+  - merging customisations across signature changes
+  - each language's entry point
+  - a `main` without parameters (found by the browser test and fixed)
+- `TestWrappers` ran the generated wrappers on real interpreters, passing inputs and reading `result.json`:
+  - Node.js 24
+  - Python 3.13.16
+  - PHP 8.4.26
+  - Ruby 3.4.11
+  - PowerShell 7.6.6
+  - Git Bash
+  - All downloads were checksum-verified.
+- `internal/server` `TestActionAuthoring`, real Deno and PostgreSQL:
+  - inference on save through the API, customisation kept on later saves
+  - validation errors (400), and a secret input whose decrypted value reaches the script without appearing in the output
+  - stored results, including in the workspace run details
+  - drafts and draft tests
+  - deploy with a message, version history and detail
+  - a stale draft rejected with 409
+  - the call endpoint (200 with result)
+  - a Procedure `action.run` step with inputs
+  - SQL inputs declared in comments, with a result table
+- `TestActionRuntimes` now also checks that a container run's `/work/result.json` is read back through the archive API before removal.
+- Browser:
+  - `action-authoring.mjs`: inputs read from `main()` and customised, the form preview, draft status, a test through the generated form with required-field errors, result tables, comparison, deploying with a message and history, running the deployed version with the form and JSON views, a sandboxed HTML result whose script cannot reach the app, and the phone layout
+  - `actions.mjs` (real Deno), `action-runtimes.mjs`, `automation-workspaces.mjs` (a partner deploying a shared draft), `procedures.mjs`, `schedules.mjs`, `vulnerabilities.mjs`, `workspaces.cjs`, `reading.cjs`
+  - Screenshots of the Inputs tab, test form, result table, comparison and HTML result reviewed. This fixed the Inputs hint shown before inference answers, and the row-count padding.
+- OpenAPI regenerated and validated (306 operations), clients regenerated; TypeScript client tests, prettier, typecheck and theme checks pass.
+- Not verified here:
+  - wrappers inside the default container images. Docker Desktop's WSL backend is still unresponsive on this machine and needs a reboot or an administrator restart. The wrappers ran on the same interpreter versions outside containers.
+  - Bun, Nushell and the browser-automation image's Python wrapper on their real runtimes
+  - results from agent-managed servers
+
+  These join RT-LIVE.
+
+## Action dependencies and shared code — 2026-10-10
+
+- Complete Go suite (real Deno, Trivy, restic, PostgreSQL and the interpreters below), `go vet` and gofmt.
+- `internal/modules/actions`:
+  - unit tests for import inference in every ecosystem, requirements blocks, dependency sets and manifest keys, registry configuration files, lockfile parsing, codebase checks and the `/work` archive, and shared-module references
+  - `TestInstallers` ran each installer's real resolve and install scripts, then imported the installed packages from a separate run directory, as a run container does:
+    - pip 26.2.1 on Python 3.13.16 (python.org's NuGet package, SHA-512 checked)
+    - npm on Node.js 24
+    - Bun 1.4.3
+    - Go 1.26
+    - Composer 2.10.3 on PHP 8.4.26
+    - Bundler on Ruby 3.4.11
+    - PSResourceGet on PowerShell 7.6.6
+    - All downloads were checksum-verified, and the packages came from the public registries.
+- `internal/s3` `TestClient`: put, head, get and delete on rclone 1.75.2's S3 server (checksum-verified), which checks Signature Version 4. A key with spaces and `+` is stored under its decoded name, and a wrong secret is refused with `SignatureDoesNotMatch`. This test found the client encoding keys twice. MinIO no longer publishes binaries (HTTP 410), so rclone stood in for it.
+- `internal/server` `TestActionDependencies`, through a Docker engine that runs containers as local processes with the real tools:
+  - a workspace default set, inference and a shared module
+  - a codebase whose top-level module is not taken for a package
+  - a private pip index that requires credentials (pip sent them)
+  - the lock resolved on save, then the first run installing into a volume and copying it to S3
+  - the second run reusing the volume
+  - a second server restoring from S3 without installing
+  - a lock adopted from `push` without resolving again
+  - pruning an unused cache, removing a cache, refreshing a lock
+  - Deno resolving bare imports through an import map, locked with `--frozen`, with a shared module
+  - `wmi actions metadata` and `wmi actions push` with a codebase and deploy messages
+- Browser:
+  - `action-dependencies.mjs` (real Deno and npm): set validation, a default set, a private registry credential, the lock and lockfile in the editor, updating the lock, uploading a codebase, then deploying and running with it, and the phone layout
+  - `actions`, `action-authoring`, `action-runtimes`, `automation-workspaces`, `procedures` and `schedules`
+  - Screenshots of the settings page and the editor tab reviewed.
+- OpenAPI and the clients regenerated; the contract, client freshness and Deno declaration tests pass.
+- Not verified here:
+  - installs inside the default images on real Docker engines and agents (Docker Desktop is still unavailable on this machine)
+  - Cargo, NuGet, CRAN and Ansible Galaxy, which have no local toolchain here
+  - private registries other than pip
+  - S3 on AWS or other providers
+
+  These are tracked as DEP-LIVE.
+
+## Visual workflow orchestration — 2026-10-10
+
+- Complete Go suite (real Deno, Trivy, restic, PostgreSQL and the interpreters), `go vet`, gofmt, and Linux amd64 and arm64 builds.
+  - The schedules test caught a failed occurrence that showed the preparation error's text; that was reverted.
+  - `TestRealGitHTTPSFetch` timed out reaching GitHub once and passed when rerun.
+- `internal/modules/flows`:
+  - expressions in goja: values, objects, template strings, errors and a runaway loop interrupted after a second
+  - definition checks naming every problem
+  - failure messages taken from a step's output
+- `internal/server` `TestFlows`, with real Deno steps through the server:
+  - inputs checked against the schema, an inline script, an Action step, and a parallel for loop with item and index
+  - a conditional branch falling to its default, parallel branches, and a while loop ended by a stop condition
+  - three attempts of a failing step with continue on error, and a one-second timeout
+  - a cached result reused by the next run, a skipped step and a one-second sleep
+  - a subflow, and early return through the call endpoint while the rest finished
+  - a failure handler that receives the script's own error, and a top-level stop that marks the run skipped
+  - mocks applied to test runs and ignored by saved runs
+  - duplicate IDs, bad expressions, missing Actions and a flow that runs itself, all refused
+  - YAML export and import
+  - the workspace catalog, item detail, a run's steps for members, and a step's own execution
+  - a Schedule that runs a Flow and blocks deleting it, and the trash and restore
+- Browser:
+  - `flows.mjs` (real Deno), building the flow through the UI:
+    - insert points, a script typed into Monaco with its input inferred, an Action step and a loop
+    - expression inputs
+    - grouping and collapsing, duplicating, deleting and moving steps, and a Markdown note
+    - saving, then a test run and a saved run with step states, loop counts and step results
+    - OpenFlow YAML import with a branch and a subflow, and expanding the subflow
+    - the workspace inspector's graph, the Schedules target list and the phone layout
+  - `action-dependencies`, `actions`, `action-authoring`, `action-runtimes`, `automation-workspaces`, `procedures`, `schedules` (its expected wording updated), `openapi` (332 operations), `workspaces.cjs` and `reading.cjs`
+  - Screenshots of the editor and a run reviewed. This led to notes that no longer cover steps on narrow canvases, export buttons, a runs list that follows the watched run, and an editor that fits phone width.
+- OpenAPI and the clients regenerated; the contract, client freshness and Deno declaration tests, the TypeScript client tests, prettier and the theme check pass.
+- Not verified here:
+  - container-runtime steps on real Docker engines and agents (Docker Desktop is still unavailable on this machine)
+  - long runs near the execution timeout and across a Core restart
+  - large parallel loops under load
+  - documents exported from Windmill itself
+
+  These are tracked as FLOW-LIVE.
+
+## Durable workflows as code — 2026-10-10
+
+- Complete Go suite (real Deno, Node.js, Python, Trivy, restic, PostgreSQL and the interpreters), `go vet`, gofmt, and Linux amd64 and arm64 builds.
+  - The suite caught a stale OpenAPI document and clients after the runtime info gained the workflow helpers; they were regenerated.
+  - `TestRealGitHTTPSFetch` timed out reaching GitHub once and passed when rerun.
+- `internal/modules/actions` `TestWorkflowReplay`, with real Node.js and Python running the SDKs replay by replay:
+  - a recorded step, two tasks registered together, a sleep, and an Action call that fails and is caught
+  - recorded results returned on replay, and a changed call order refused
+- `internal/server` `TestWorkflows`, through the full server:
+  - a Deno workflow with a step, parallel tasks, an Action call, a Flow call, a two-second sleep and a caught failing Action, finishing in six replays
+  - no active executions while the run sleeps
+  - the call endpoint waiting for the whole run, cancelling a sleeping run (then 409), and a failing workflow's error
+  - Flow steps refusing a workflow Action
+  - a Python workflow in containers through the local engine fixture
+- Browser:
+  - `workflows.mjs` (real Deno):
+    - the editor resolving the `./workflow.ts` import with no type errors, and the durable workflow marker
+    - a run's live diagram with a step, two parallel tasks, an Action call and a sleep
+    - a call's result and execution, the run's result, and the workflow runs table
+    - cancelling a sleeping run, and the phone layout
+  - `flows`, `actions`, `action-authoring`, `action-dependencies`, `action-runtimes`, `automation-workspaces`, `schedules`, `procedures`, `openapi` (335 operations), `workspaces.cjs` and `reading.cjs`
+  - Screenshots of a run reviewed on desktop and phone. This led to node text for steps and sleeps instead of the Flow wording.
+- TypeScript client tests and Prettier.
+- Not verified here, because Docker Desktop is unresponsive:
+  - container runtimes on real Docker servers and agents
+  - Bun workflows
+  - sleeps of hours across Core restarts
+  - runs with hundreds of parallel tasks
+
+  These are tracked as WFC-LIVE.
+
+## Approvals, schedules and HTTP routes — 2026-10-11
+
+- Complete Go suite (real Deno, Node.js, Python, Trivy, restic, PostgreSQL and the interpreters), `go vet`, gofmt, and Linux amd64 and arm64 builds.
+- `internal/server` `TestApprovals`, with real Deno:
+  - workspace groups (members only, unique names)
+  - a workflow approval with a form, a group and no self-approval:
+    - its starter is refused
+    - anonymous resume links are refused
+    - a bad form response is rejected
+    - a group member approves, and the response reaches the workflow
+  - links built inside the workflow match the server's
+  - resume and cancel links answering approvals open to anyone, with a caught rejection
+  - an approval that expires and fails its run
+  - a Flow that waits inside a parallel branch:
+    - it holds no execution while it waits
+    - it resumes on a new execution after approval
+    - finished steps (including the other branch) do not run again
+    - the response reaches a later step through `resume`
+  - cancelling a waiting Flow closes its approval
+- `internal/server` `TestScheduleRunnables`, with real Deno:
+  - a one-time Action Schedule with its own arguments, disabled after it ran
+  - primary Schedules, one per Action
+  - an error handler after a failed run, and a recovery handler after the next success
+  - a polling check starting one run per item, then skipping on its kept state
+  - a durable workflow followed to its end
+  - the timeline of past and upcoming runs
+  - the existing schedules tests still pass
+- `internal/server` `TestHTTPRoutes`, with real Deno:
+  - path checks and conflicts
+  - a sync route behind a route-scoped token, with path parameters, query and body as arguments, and input checks
+  - a preprocessor, the whole request as one argument, and a raw response
+  - an async route with HMAC signatures, and a route for signed-in users
+  - a streaming route with output, `WMI_EVENT` events and the result
+  - static files in a sandbox
+  - Action and Flow webhook endpoints with scopes and input checks
+  - job and Flow run event streams
+  - token use and revocation
+- Browser:
+  - `approvals.mjs`:
+    - a group made in workspace settings
+    - a workflow approval its starter cannot give, answered by the group member from the inbox
+    - a Flow approval step built in the editor and answered in the run view
+    - the public approval page on a phone
+  - `http-routes.mjs`:
+    - a token-protected route and a scoped token created and used
+    - a streaming route
+    - a static route with uploaded files
+    - a signing secret
+    - the phone layout
+  - `schedule-runnables.mjs`:
+    - the frequency builder
+    - an Action with arguments from its inputs
+    - the primary Schedule and a failure handler
+    - a one-time run, the timeline, the Action's Schedules
+    - the phone layout
+  - `schedules`, `workflows`, `flows`, `actions`, `action-authoring`, `action-dependencies`, `action-runtimes`, `automation-workspaces`, `procedures`, `openapi` (358 operations), `workspaces.cjs` and `reading.cjs`
+  - The `webhooks` suite needs its own harness and was not run.
+  - Screenshots reviewed. They led to:
+    - prompts that work inside the Flow editor (no nested forms)
+    - a confirmation after answering in the inbox
+    - one "Now" marker on the timeline
+    - spacing between run links
+- The OpenAPI document now describes raw JSON fields (results, forms, payloads) as any JSON value; the clients were regenerated and their tests pass. Prettier passes.
+- Not verified here, because Docker Desktop is unresponsive:
+  - container runtimes on real Docker servers and agents
+  - public URLs behind a reverse proxy
+  - waits of days across restarts
+  - real external providers
+
+  These are tracked as TRG-LIVE.
+
+## Full-code internal applications — 2026-10-11
+
+- Complete Go suite (real Deno, Node.js, Python, Trivy, restic, PostgreSQL and the interpreters), `go vet`, gofmt, and Linux amd64 and arm64 builds.
+  - `TestConcurrencyPauseAndSingleDispatcher` failed once while the browser suites' server held the jobs lock on the same database, and passed when rerun alone.
+- `internal/appbuild` `TestBuildTemplates` builds the React, Svelte and TypeScript templates:
+  - React, ReactDOM and Svelte installed from npm by Deno
+  - Svelte compiled by the app's own compiler, with its styles
+  - the wmi module bundled in, and the stylesheet linked
+  - build errors that name the file, path checks, and the generated declarations
+  - Deno installs packages through directory junctions on Windows; a resolver plugin finds packages without `exports` there.
+- `internal/server` `TestApps`:
+  - a React app from its template, with a second backend and a PostgreSQL table, deployed through a real build
+  - the sandboxed files: CSP, framing and content types, and unknown builds refused
+  - backends called by a workspace viewer, run as the publisher, with input checks and request protection
+  - allowed table operations and columns, refusals for other columns, unsafe identifiers, unfiltered updates and forbidden deletes
+  - a preview of unsaved files for administrators only, the CLI's backend test endpoint, the viewer policy, anonymous publishing behind the setting, the workspace catalog, builds and the trash
+- `internal/server` `TestAppsCLI`:
+  - `wmi apps new` for Svelte, then `push --deploy` with a real build, `list` and `pull`
+  - `wmi apps dev` serving the shell and the app, running a backend from the local file on Core, writing `wmi.d.ts`, and rebuilding after an edit
+  - Builds first ran under DATA_DIR inside the OneDrive-synced repository, where the Svelte compile hung; builds now use the system's temporary directory.
+- Browser:
+  - `apps.mjs`, with real Deno and npm:
+    - a React app created in the page and edited in Monaco, with no type errors for the wmi module and the app's own imports
+    - the backends tab, a preview in a frame, and a deploy
+    - a workspace member using the app in its sandbox (no `allow-same-origin`), with a typed backend call
+    - sign-in for visitors on a phone, the builds table, and the editor's phone layout
+    - The run found and fixed:
+      - JSX handlers that needed contextual types without React's own
+      - pages under /apps/ that the security headers kept out of frames
+      - module scripts blocked in the opaque-origin sandbox, fixed with the server's origin in the CSP and CORS on build files
+  - `actions`, `action-authoring`, `action-dependencies`, `action-runtimes` (the shared code editor changed), `flows`, `workflows`, `approvals`, `http-routes`, `schedule-runnables`, `schedules`, `automation-workspaces`, `procedures`, `openapi` (371 operations), `workspaces.cjs` and `reading.cjs`
+  - Screenshots of the editor, a running app and the phone layouts reviewed.
+- TypeScript client tests and Prettier.
+- Not verified here, because Docker Desktop is unresponsive:
+  - Linux builds with private registries
+  - Python backends on Docker servers
+  - MySQL tables
+  - anonymous apps on a public URL
+
+  These are tracked as APP-LIVE.
+
+## Triggers, workers, run history and delivery — 2026-10-11
+
+- Complete Go suite (real Deno, PostgreSQL with `wal_level=logical`, Git and the interpreters), `go vet`, gofmt, and builds of the server, `wmi` and `wmi-worker` for Linux amd64 and arm64, macOS arm64 and Windows amd64.
+  - In the full parallel run, `TestRealGitHTTPSFetch` (its 30-second deadline) and `TestComposeProcessCancellation` (its promptness check) timed out under load; both passed when rerun alone.
+  - Two tests asserted old limits (four concurrent jobs, nineteen runtimes) and were updated.
+- `internal/server` `TestEventTriggers` (11 s), every source against an embedded broker or a stand-in for its API:
+  - Event Grid's validation handshake, a wrong token, deliveries, and a disabled trigger answering 503
+  - email over Core's SMTP receiver (wrong tokens refused with 550) and over IMAP (`go-imap`'s in-memory server; older messages skipped)
+  - a WebSocket server with initial messages and an Authorization header, and a source that cannot be reached showing its error
+  - MQTT (`mochi-mqtt`), Kafka in a consumer group from the beginning (`kfake`), NATS in a queue group (an embedded `nats-server`)
+  - PostgreSQL logical replication: inserts, updates and deletes once the slot is active, typed values, the event count, version-checked deletion and the slot dropped with the trigger
+  - SQS with Signature Version 4 recomputed by the stand-in, and messages deleted once queued
+  - Pub/Sub with a service account key (a JWT exchanged at the key's token URI), acknowledged
+  - Google Drive changes and Calendar sync tokens, and Nextcloud activity filtered by type
+  - The signer also matches AWS's `get-vanilla` test vector, and email parsing covers multipart, quoted-printable, encoded headers and attachments.
+- `internal/server` `TestWorkers` and `TestFlowControls` (from the earlier part of this branch), rerun in the suite:
+  - an in-process worker running Deno, Python and PowerShell; priority, debounce, cancellation, the initialization script and autoscaling; a lost worker
+  - SSH against an in-process server; service logs; run history filters, output search, resolution, deletion after use and retention
+  - Flow steps deleted after use, step priorities, and restarts from a step with the latest version
+- `internal/modules/git` `TestCommitAndFiles` and `TestProviderTokens`:
+  - commits to a real HTTPS repository (Git's `http-backend` behind TLS): creating the branch, replacing only the owned directory, no commit when nothing changed, the author, and a refused token
+  - GitHub App JWTs checked by the stand-in's RSA verification, with cached installation tokens; GitLab project access tokens created, rotated when near expiry, and saved
+- `internal/server` `TestDelivery` (21 s):
+  - versions with messages, diffs, redeploys, unchanged saves keeping no version, and variable history with secrets shown only as fingerprints
+  - definitions as files, and problems reported with their lines
+  - protection refusing direct changes, bypass users audited, protected rules, apps open to anyone and forks refused
+  - a test Action named by its comment running on deployment
+  - a promotion bringing a route's Flow and Action, gated by an approval from someone other than the requester, applied as the chosen identity, with versions in the target; a failing test and drift blocking the next one, a refresh, and a bypass apply
+  - run links shared, read publicly, revoked, and refused where the workspace restricts them
+  - a fork with its prefix and disabled route, fork and parent changes, an update from the parent, and a conflict
+  - Git sync committing a deployment and deploying an edit and a new Flow pushed to the repository through the webhook, without committing back
+  - a promotion to a second instance with its API key
+- `internal/server` `TestMCP`: initialize, a notification, tools listed with an Action's input schema, an Action and a Flow run as tools, a Flow validated, saved, read back, versioned and deleted, an invalid Flow refused, protection refusing a save, and unknown tools and methods.
+- `internal/server` `TestCLIDelivery`: `wmi init`, `lint` with file and line, `sync diff`, `push` with an environment's variables (and a second push that changes nothing), `flows list|run`, `triggers list`, `versions list`, `sync pull` removing stale definitions but not other files, and `promote request|apply`.
+- `internal/definitions`: files round trip (scripts beside their YAML, App files, variables), lint, the diff, and the VS Code schemas' freshness.
+- Python client (`unittest`, Python 3.13 and 3.8) and VS Code extension (`node --test`: pull, push with problems, running an Action, and activation registering every command, against local servers); TypeScript client tests; Prettier.
+- Browser:
+  - `delivery.mjs`, with real Deno:
+    - an Event Grid trigger made in the page, run by a delivery to its endpoint
+    - executions searched by output, with inputs, result and peak memory; a public link read in a fresh browser; a failure marked resolved and filtered out
+    - a worker group and its token
+    - versions compared (removed and added lines) and redeployed
+    - pairing, a path prefix and a test in Delivery settings; production protection refusing a direct save
+    - a promotion requested from the paired workspace and applied, with the production banner
+    - service logs searched, and the phone layout
+  - Regression suites: `actions`, `action-authoring`, `action-dependencies`, `action-runtimes` (the runtime fields changed), `flows` (the step editor changed), `workflows`, `approvals`, `http-routes`, `schedule-runnables`, `schedules`, `automation-workspaces`, `procedures`, `apps`, `openapi` (424 operations), `workspaces.cjs` and `reading.cjs`
+  - Screenshots of the trigger editor, executions with filters, versions, a promotion and the phone layout reviewed.
+- Not verified here: real brokers and cloud services (AMQP has no embedded broker, so it was not run at all), workers on other machines and operating systems, autoscaling through a cloud API, real GitHub Apps and GitLab tokens, TLS between instances, VS Code itself and MCP from AI clients. These are tracked as OPS-LIVE.
+
+## Backup and recovery — 2026-10-11
+
+- Complete Go suite (real restic 0.18, rclone serving S3, SFTP and REST, PostgreSQL, and a real enrolled agent over mutual TLS), `go vet`, gofmt, and builds of the server, `wmi`, `wmi-worker` and the agent for Linux amd64 and arm64, macOS arm64 and Windows amd64.
+  - The first full run ran out of disk space on the build drive (the Go build cache had reached 8 GB): `TestObscure` failed when rclone could not run, and the `internal/server` package exceeded Go's default 10-minute test timeout. After clearing the cache, the run with `-timeout 60m` passed everything except `TestImageUpdates`.
+  - `TestImageUpdates` hit 409 because an automatic update queued by the scheduled check (guarded since WMI-1087, so it watches health before finishing) was still running under load when the test asked to update now. The test now waits for queued updates first; it passed four times alone before the change and twice after.
+- Repository destinations (`TestBackupS3Repositories`, `TestBackupSFTPRepositories`, `TestBackupRESTRepositories`, `TestBackupRcloneRepositories`, `TestBackupRepositoryChecks`, `TestBackupRepositorySecrets`, `TestBackupRepositoryImport`, `TestBackupRepositoryMeasure`, `TestBackupRepositoryImmutability`, `TestBackupMounts`):
+  - backups and restores through rclone's S3 server with endpoint, bucket, prefix and region; SFTP with a password and with a key, refused on a wrong pinned host key; REST with a private CA, including an append-only server
+  - rclone backends with plain and obscured options (`TestObscure` checks the obscuring against `rclone reveal`)
+  - connection tests reporting ready, empty, wrong password and unreachable; disabled repositories refused by policies
+  - passwords and credentials from shared values; one record per repository location
+  - an existing repository imported with its snapshots and provenance; size measured as serialized maintenance
+  - append-only and object-locked repositories never forgotten or pruned, refused by Core and by the agent
+  - host paths through authorized `-backup-mount` mounts, Windows drive letters translated, read-only and missing mounts refused before writes
+- Execution and snapshots (`TestBackupRecoveryHandlers`, `TestBackupRepositoryQueue`, `TestBackupInterruptedRecovery`, `TestBackupCatalogSync`, `TestBackupSnapshotList`, `TestBackupSnapshotRecordRemoval`, `TestBackupHistoryAfterDeletion`, `TestBackupDashboard`): retention after backups, integrity checks and restores as executions; one job per repository with waiting reasons and deadlines; opt-in retry after a lost agent connection while restores keep the no-replay rule; catalog reconciliation after runs, on request and periodically; filtered, paged snapshot lists; catalog-record removal with typed confirmation; history kept after deleting a policy, server or repository and reattached when the repository returns; dashboard totals and trends.
+- Integrity, browsing and recovery (`TestBackupRepositoryVerifyModes`, `TestBackupSnapshotBrowse`, `TestBackupSnapshotDownload`, `TestBackupReviewedRestore`, `TestBackupRestoreInPlace`, `TestBackupRestoreGuards`, `TestBackupVolumeRestoreGuard`, `TestBackupRestoreTest(s)`, `TestBackupRecoveryEvidence`): metadata, sampled and full checks naming damaged packs after a pack was corrupted on disk; browsing through a replacement agent; single-use one-minute download tickets for files and ZIP directories with path boundaries; reviewed restores refused when the destination changed after review; in-place restores skipping paths running containers use; restore tests reading recovered data back; recovery validation with database checks and measured time.
+- Coverage and safe change (`TestBackupCoverage`, `TestHostStatus`, `TestProxmoxDiscovery`, `TestHostUpdateCheck`, `TestImageUpdates`, `TestBackupGate`, `TestHostPackageUpdates`, `TestProxmoxGuestUpdates`): the coverage map with stale and unprotected resources; uptime and restart needs read only by administrators; Proxmox inventory from a stand-in that checks the token header and pinned certificate; pending OS updates from real package-manager output (apt, dnf, apk, zypper fixtures); floating-tag flags; warn and block gates on snapshot age, copies and verification; image updates rolled back when the health check fails, with the data decision held; OS package runs inside maintenance windows with a reboot through the agent; Proxmox guest updates with a second approver, snapshot and rollback.
+- Keys, limits and platform backups (`TestBackupBandwidthLimits`, `TestLimitRestic`, `TestBackupKeyRotation`, `TestDisasterRecoveryDrill`, `TestProxmoxBackups`, `TestKubernetesVolumeProtection`): effective bandwidth limits passed to restic and rclone; repository keys added, rotated and removed with snapshots still readable by the new key and not the old; key reveal needing a recent sign-in; a full-Core recovery drill restoring the database dump, data directory and master key into a fresh installation that the existing agent reattaches to; vzdump backup, verify and restore against a Proxmox stand-in; CSI snapshot plans, quiesce hooks, restore drills and restores against a Kubernetes API stand-in.
+- Notifications and operations (`TestBackupNotifications`, `TestNotificationInbox`, `TestAlertDeliveries`, `TestBackupHealthchecks`, `TestNotificationExamples`, `TestPasswordReset`, `TestProbes`, `TestRetentionBySeverity`, `TestVersions`, `TestTelemetry`, `TestBackupCLI`, `TestBackupSafety`, `TestAdminMFAReset`, `TestDisplayName`):
+  - backup and maintenance events to Alerters with context; a per-user inbox with unread counts
+  - deliveries retried with bounded backoff to exhaustion; Healthchecks.io start, log, fail and success pings carrying the run ID
+  - documented webhook payloads matched against the payloads Core sends, with signatures checked by the example verification script
+  - password reset by email through an SMTP stand-in: rate limits, expiry, single use and sessions ended
+  - `/livez` and `/readyz` with a stopped scheduler and database
+  - separate retention for informational and problem runs; version and update display from a release-feed stand-in; telemetry off by default and its bounded payload
+  - `wmi backup-policies` and `wmi repositories`
+  - the safety risks: encryption, partial multi-destination failure, retention isolation, locks, cancellation and disconnection
+  - administrator MFA resets ending sessions; display names separate from the login
+- Agent packaging (`TestBundledTools`, `scripts/package-agents.sh`): the Windows archive was built and its agent enrolled and backed up with the bundled restic, with no restic on PATH. WSL was unavailable, so the Linux armv7 and MIPS archives were built but not run.
+- Helm 3.16.4: `helm lint deploy/helm/wemanageit` passes; `helm template` renders the Deployment, Service, PersistentVolumeClaim and Secret with `/livez` and `/readyz` probes, and refuses to render without a database setting.
+- Browser (`backup-policies.mjs`, against the real server): repositories of each kind with connection tests, policies, snapshots, browsing, downloads and reviewed restores, the dashboard, coverage, gates, keys, bandwidth, notification inbox, deliveries, Healthchecks, mail server and password reset forms, version display, telemetry, the installable app's manifest and service worker, authenticator QR codes, MFA resets and display names. The other browser suites were not run: about ten of them already failed before this branch on navigation that has since changed.
+
+Not covered here: real cloud storage (AWS S3, B2, R2, Google Drive, OneDrive, Azure), Proxmox VE and Kubernetes clusters, host package managers on real distributions, agent platforms other than Windows, real mail and chat services, and the Helm chart in a cluster. These are tracked by BK-LIVE, BACKUP-POLICY-LIVE, PROXMOX-LIVE, K8S-PROTECT-LIVE, HOSTPKG-LIVE, IMGUP-LIVE, NOTIFY-LIVE, AGENT-PLATFORM-LIVE and HELM-LIVE.
+
+## Pangolin integration — 2026-10-12
+
+- Complete Go suite with `-timeout 60m`, `go vet`, gofmt, regenerated OpenAPI document and clients (no changes), and builds of the server, `wmi`, `wmi-worker` and the agent for Linux amd64 and arm64, macOS arm64 and Windows amd64.
+  - Under the load of the full run, `TestRealGitHTTPSFetch` and `TestCommitAndFiles` (`internal/modules/git`) hit context deadlines and `TestComposeProcessCancellation` (`internal/modules/stacks`) was not cancelled in time. Both packages are unchanged on this branch and passed when rerun on their own.
+- Every Pangolin test runs against `pangolintest`, a stand-in that enforces Pangolin 1.24.0's published OpenAPI contract on every request (routes, query parameters and body schemas) and fails the test on any violation. Enforcing it found three request-shape defects, which are fixed: target updates now send the whole target, resource updates no longer send a mode, and roles are paged by `pageSize`.
+- Connections and adapter (`TestPangolinConnections`, `TestPangolinAdapter`, `TestPangolinOlderRelease`): organization and root keys, private CAs, read-only tests, redaction, `/public-resource` and older `/resource`-only route families, permission and edition discovery, bounded retries and undo of partial operations; the main workflows against an older release.
+- Inventory, exposure and publishing (`TestPangolinInventory`, `TestPangolinWorkloadAccess`, `TestPangolinVulnerabilityExposure`, `TestPangolinPublish`): imports mapped to containers listed through a real enrolled agent, ambiguous and stale evidence, ingress in vulnerability priorities and reports, reviewed publish plans with conflicts, idempotent applies, partial failures and unpublishing.
+- Sites, GitOps and changes (`TestPangolinSites`, `TestReplaceNow`, `TestPangolinBlueprints`, `TestPangolinChanges`, `TestBehindPangolin`): site provisioning, adoption, credential rotation and connector updates through a real agent; blueprints in resource syncs with drift and single ownership; approved target and access changes in maintenance windows with rollback and Procedure steps; Core behind a Pangolin-like proxy with WebSockets, CLI tokens and OIDC callbacks, never trusting identity headers.
+- Containment, recovery and protection (`TestPangolinContainment`, `TestPangolinRecovery`, `TestPangolinProtection`): reviewed restrictions that reconcilers cannot undo, restored on revoke, fix and expiry; drills and recoveries from a real restic backup through a real agent with isolation, readiness, target switching and rollback; the self-hosted protection recipe run by a real agent with real restic, the backup gate and evidence export.
+- Events (`TestPangolinEvents`): health alerts raised and resolved, polled and streamed events caught up without gaps, deduplication, redaction, audit, retention, edition limits and staleness.
+- Unit tests for workload matching, Docker parsing, label keys, component images, blueprints, redaction, refusal classification, API addresses and the contract checker.
+- Browser (`pangolin.mjs`, against the real server and the stand-in): connections, capabilities, inventory, site links, workload access, publishing, sites, changes, recoveries, protection, events and containment fields.
+
+Not covered here: real Pangolin installations (Community, Enterprise and Cloud), real Newt connectors and tunnels, and Pangolin's own event streaming. These are tracked by PANGOLIN-LIVE.

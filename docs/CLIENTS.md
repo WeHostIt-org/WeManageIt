@@ -6,6 +6,9 @@ WeManageIt can be driven from code, infrastructure-as-code tools and configurati
 |---|---|---|
 | TypeScript client `@wemanageit/client` | [clients/typescript](../clients/typescript) | Node.js 18+, Deno, Bun and browsers |
 | Rust crate `wemanageit` | [clients/rust](../clients/rust) | Async Rust (reqwest and Tokio) |
+| Python package `wemanageit` | [clients/python](../clients/python) | Python 3.8+, standard library only |
+| VS Code extension | [clients/vscode](../clients/vscode) | Editing, checking, deploying and running workspace definitions |
+| MCP server | [`/api/mcp`](MCP.md) | AI tools (Claude, editors, agents) running and developing items |
 | Terraform provider | [integrations/terraform](../integrations/terraform) | Environments, Compose stacks and environment lookups as Terraform resources |
 | Ansible collection `wemanageit.wemanageit` | [integrations/ansible](../integrations/ansible/ansible_collections/wemanageit/wemanageit) | Environment, stack and API modules, plus a role that installs and enrolls the server agent |
 | `wmi import` | [CLI](CLI.md#migrating-from-komodo-or-portainer) | Converting Komodo and Portainer configuration into Resource Sync TOML |
@@ -18,11 +21,11 @@ Other tools already available:
 
 ## How the clients stay current
 
-Both clients are generated from the same catalog as the OpenAPI document:
+The clients are generated from the same catalog as the OpenAPI document:
 
-- **Generated files:** `go run ./cmd/clients` writes `clients/typescript/src/generated.ts` (every schema as an exported type, the operation interface and its route table) and `clients/rust/src/operations.rs` (one method per operation).
-- **Freshness check:** `TestClientsFresh` fails when either is stale, so a route change can't leave the clients behind.
-- **Naming:** operations have the same names everywhere (`listEnvironments`, `queueComposeAction`, `searchWorkspace`…). Rust uses snake case.
+- **Generated files:** `go run ./cmd/clients` writes `clients/typescript/src/generated.ts` (every schema as an exported type, the operation interface and its route table), `clients/rust/src/operations.rs` and `clients/python/wemanageit/_operations.py` (one method per operation), and the VS Code extension's schemas of definition files (`clients/vscode/schemas`).
+- **Freshness check:** `TestClientsFresh` and `TestEditorSchemasFresh` fail when any is stale, so a route change can't leave the clients behind.
+- **Naming:** operations have the same names everywhere (`listEnvironments`, `queueComposeAction`, `searchWorkspace`…). Rust and Python use snake case.
 
 Each client adds request handling, typed errors (status, message and body), waiting for executions, and a generic request method for anything else.
 
@@ -76,7 +79,7 @@ WMI_PORTAINER_TOKEN=ptr_… wmi import portainer --url https://portainer.example
 
 ## Not included
 
-- **Publishing:** the npm package, the crate, the Terraform Registry entry and Ansible Galaxy are not published yet. Install from this repository.
+- **Publishing:** the npm package, the crate, the Python package, the VS Code extension, the Terraform Registry entry and Ansible Galaxy are not published yet. Install from this repository (`pip install ./clients/python`, `npx @vscode/vsce package` in `clients/vscode`).
 - **More resource types:** Terraform and Ansible resources for repositories, Procedures, schedules and the other resources. The clients and Ansible's `call` module reach them through the API.
 - **Applying imports directly:** imports always go through a Resource Sync's reviewed plan.
 

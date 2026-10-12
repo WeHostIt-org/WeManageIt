@@ -19,7 +19,52 @@ export default function Auth({
       { id: string; name: string; kind: string }[]
     >([]),
     [directory, setDirectory] = useState(""),
-    [mfa, setMfa] = useState<{ totp: boolean; passkey: boolean } | null>(null);
+    [mfa, setMfa] = useState<{ totp: boolean; passkey: boolean } | null>(null),
+    // A reset link's token, read before the address is cleaned up.
+    [reset, setReset] = useState(
+      () => new URLSearchParams(location.search).get("reset") ?? "",
+    ),
+    [forgot, setForgot] = useState(false);
+  async function requestReset(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const account = new FormData(e.currentTarget).get("account");
+    setBusy(true);
+    try {
+      const r = await api<{ message: string }>("/auth/password-reset", "POST", {
+        account,
+      });
+      setNotice(r.message);
+      setError("");
+      setForgot(false);
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function confirmReset(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    if (form.get("password") !== form.get("again")) {
+      setError("The passwords do not match");
+      return;
+    }
+    setBusy(true);
+    try {
+      const r = await api<{ message: string }>(
+        "/auth/password-reset/confirm",
+        "POST",
+        { token: reset, password: form.get("password") },
+      );
+      setNotice(r.message);
+      setError("");
+      setReset("");
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
   useEffect(() => {
     if (setup) return;
     void api<{ registration: boolean; providers: typeof providers }>(
@@ -189,7 +234,62 @@ export default function Auth({
             {notice}
           </div>
         )}
-        {mfa ? (
+        {reset && !setup ? (
+          <form onSubmit={confirmReset} aria-label="Choose a new password">
+            <h3>Choose a new password</h3>
+            <ErrorBox error={error} />
+            <Field label="New password" hint="12 to 72 characters.">
+              <input
+                name="password"
+                type="password"
+                required
+                minLength={12}
+                maxLength={72}
+                autoComplete="new-password"
+                autoFocus
+              />
+            </Field>
+            <Field label="New password again">
+              <input
+                name="again"
+                type="password"
+                required
+                minLength={12}
+                maxLength={72}
+                autoComplete="new-password"
+              />
+            </Field>
+            <button className="primary full" disabled={busy}>
+              Set password
+            </button>
+            <button type="button" onClick={() => setReset("")} disabled={busy}>
+              Back to sign in
+            </button>
+          </form>
+        ) : forgot && !setup ? (
+          <form onSubmit={requestReset} aria-label="Reset your password">
+            <h3>Reset your password</h3>
+            <p className="muted">
+              Enter your username or email address. If your account has a local
+              password and an email address, a link to choose a new one is sent
+              there; it works once, for 30 minutes.
+            </p>
+            <ErrorBox error={error} />
+            <Field label="Username or email">
+              <input name="account" required maxLength={254} autoFocus />
+            </Field>
+            <button className="primary full" disabled={busy}>
+              Send reset link
+            </button>
+            <button
+              type="button"
+              onClick={() => setForgot(false)}
+              disabled={busy}
+            >
+              Back to sign in
+            </button>
+          </form>
+        ) : mfa ? (
           <>
             <h3>Verify your sign-in</h3>
             <ErrorBox error={error} />
@@ -314,6 +414,19 @@ export default function Auth({
                     </button>
                   ))}
               </div>
+            )}
+            {!setup && !register && (
+              <button
+                className="text-button"
+                disabled={busy}
+                onClick={() => {
+                  setForgot(true);
+                  setError("");
+                  setNotice("");
+                }}
+              >
+                Forgot your password?
+              </button>
             )}
             {!setup && registration && (
               <button

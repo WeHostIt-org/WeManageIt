@@ -1,0 +1,43 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "arguments": {
+      "description": "Default arguments",
+      "type": "object"
+    },
+    "codebase": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "folder": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "runtime": {
+      "description": "deno, python, bash, powershell, sql, ssh, go, … (wmi actions runtime)",
+      "type": "string"
+    },
+    "schema": {
+      "description": "Inputs (JSON Schema); inferred from the script when omitted",
+      "type": "object"
+    },
+    "scriptFile": {
+      "description": "The script, beside this file",
+      "type": "string"
+    },
+    "settings": {
+      "description": "Runtime settings; environment names a Docker server, tag routes to workers",
+      "type": "object"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "title": "WeManageIt action",
+  "type": "object"
+}

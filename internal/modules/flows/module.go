@@ -1,0 +1,310 @@
+package flows
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/modules/actions"
+	"wemanageit/internal/modules/approvals"
+	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/workspaces"
+	"wemanageit/internal/platform"
+)
+
+// Steps runs script and Action steps; the actions module provides it.
+type Steps interface {
+	SnapshotAction(ctx context.Context, workspaceID, ref string) (actions.Snapshot, error)
+	SnapshotScript(ctx context.Context, workspaceID, ownerID, name, runtime string, settings actions.Settings, script string) (actions.Snapshot, error)
+	PrepareStep(s actions.Snapshot, arguments map[string]any, label string, timeoutSeconds int) (jobs.Prepared, error)
+	Result(ctx context.Context, jobID string) (json.RawMessage, error)
+}
+
+type Module struct {
+	DB      *pgxpool.Pool
+	Vault   *platform.Vault
+	Jobs    *jobs.Module
+	Actions Steps
+	// Trash snapshots an item into its workspace's trash before it is
+	// deleted; nil deletes outright.
+	Trash func(ctx context.Context, tx pgx.Tx, kind, id, actor string) error
+	// Approvals holds the approvals runs wait for; nil disables approval
+	// steps.
+	Approvals *approvals.Module
+}
+
+// Flow is a saved flow. Definitions are encrypted at rest: inline scripts
+// may contain secrets.
+type Flow struct {
+	ID          string    `json:"id"`
+	WorkspaceID string    `json:"workspaceId"`
+	FolderID    *string   `json:"folderId"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	Version     int       `json:"version"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+	UpdatedBy   string    `json:"updatedBy"`
+	Definition  *OpenFlow `json:"definition,omitempty"`
+	LastRun     *RunInfo  `json:"lastRun,omitempty"`
+}
+
+// RunInfo summarizes a run.
+type RunInfo struct {
+	JobID      string     `json:"jobId"`
+	State      string     `json:"state"`
+	Actor      string     `json:"actor"`
+	Test       bool       `json:"test"`
+	Version    int        `json:"version"`
+	Skipped    bool       `json:"skipped"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	FinishedAt *time.Time `json:"finishedAt"`
+}
+
+const schema = `
+CREATE TABLE IF NOT EXISTS flows (
+ id uuid PRIMARY KEY, workspace_id uuid NOT NULL DEFAULT '` + workspaces.DefaultID + `', folder_id uuid,
+ name text NOT NULL, description text NOT NULL DEFAULT '', definition text NOT NULL, version integer NOT NULL DEFAULT 1,
+ updated_at timestamptz NOT NULL DEFAULT now(), updated_by text NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS flows_workspace_name ON flows(workspace_id, name);
+CREATE INDEX IF NOT EXISTS flows_folder ON flows(folder_id) WHERE folder_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS flow_runs (
+ job_id uuid PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE, flow_id uuid NOT NULL, version integer NOT NULL DEFAULT 0,
+ test boolean NOT NULL DEFAULT false, definition text NOT NULL, result json, early_result json, skipped boolean NOT NULL DEFAULT false,
+ steps jsonb NOT NULL DEFAULT '[]', updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS flow_runs_flow ON flow_runs(flow_id);
+CREATE TABLE IF NOT EXISTS flow_step_cache (
+ key text PRIMARY KEY, result json, expires_at timestamptz NOT NULL
+);
+`
+
+func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module, steps Steps) (*Module, error) {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.flows.schema'))`); err != nil {
+		return nil, err
+	}
+	if _, err = tx.Exec(ctx, schema+schemaResume); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	m := &Module{DB: db, Vault: vault, Jobs: queue, Actions: steps}
+	queue.Handle("flow.run", m.execute)
+	return m, nil
+}
+
+func (m *Module) seal(def OpenFlow) string {
+	b, _ := json.Marshal(def)
+	return m.Vault.Seal(string(b))
+}
+
+func (m *Module) open(sealed string) (OpenFlow, error) {
+	var def OpenFlow
+	raw, err := m.Vault.Open(sealed)
+	if err == nil {
+		err = json.Unmarshal([]byte(raw), &def)
+	}
+	return def, err
+}
+
+// load reads a flow by ID, or by name in a workspace.
+func (m *Module) load(ctx context.Context, workspaceID, ref string) (Flow, error) {
+	var f Flow
+	var sealed string
+	err := m.DB.QueryRow(ctx, `SELECT id,workspace_id,folder_id,name,description,version,updated_at,updated_by,definition FROM flows
+ WHERE id::text=$1 OR ($2<>'' AND name=$1 AND workspace_id::text=$2) ORDER BY id::text=$1 DESC LIMIT 1`, ref, workspaceID).
+		Scan(&f.ID, &f.WorkspaceID, &f.FolderID, &f.Name, &f.Description, &f.Version, &f.UpdatedAt, &f.UpdatedBy, &sealed)
+	if err != nil {
+		return f, err
+	}
+	def, err := m.open(sealed)
+	if err != nil {
+		return f, err
+	}
+	f.Definition = &def
+	return f, nil
+}
+
+const maxSubflowDepth = 4
+
+// plan checks a definition, resolves what its steps run and the inputs,
+// and returns the run's plan.
+func (m *Module) plan(ctx context.Context, workspaceID, flowID, name string, version int, def OpenFlow, input map[string]any, test bool) (plan, error) {
+	if err := check(&def); err != nil {
+		return plan{}, err
+	}
+	owner := flowID
+	if owner == "" {
+		owner = platform.ID()
+	}
+	p := plan{FlowID: owner, Name: name, Version: version, WorkspaceID: workspaceID, Test: test, Root: def,
+		Steps: map[string]actions.Snapshot{}, Subflows: map[string]OpenFlow{}}
+	if input != nil {
+		in, err := def.Schema.Apply(input)
+		if err != nil {
+			return plan{}, fmt.Errorf("Inputs: %w", err)
+		}
+		p.Input = in
+	}
+	if err := m.resolve(ctx, &p, "", def, []string{flowID}, owner, name); err != nil {
+		return plan{}, err
+	}
+	if len(p.Steps) > maxModules {
+		return plan{}, fmt.Errorf("A run can have at most %d script and Action steps, subflows included", maxModules)
+	}
+	return p, nil
+}
+
+func (m *Module) resolve(ctx context.Context, p *plan, scope string, def OpenFlow, stack []string, owner, name string) error {
+	if len(stack) > maxSubflowDepth+1 {
+		return fmt.Errorf("Subflows nest at most %d levels deep", maxSubflowDepth)
+	}
+	all := def.Value.Modules
+	if def.Value.FailureModule != nil {
+		all = append(append([]Step{}, all...), *def.Value.FailureModule)
+	}
+	return walk(all, "", func(mod *Step, _ string) error {
+		key := scope + mod.ID
+		v := mod.Value
+		switch v.Type {
+		case "rawscript":
+			runtime, err := runtimeOf(v)
+			if err != nil {
+				return fmt.Errorf("Step %s: %w", key, err)
+			}
+			settings := actions.Settings{}
+			if v.Settings != nil {
+				settings = *v.Settings
+			}
+			if d, ok := dialects[v.Language]; ok && runtime == "sql" && settings.Dialect == "" {
+				settings.Dialect = d
+			}
+			snap, err := m.Actions.SnapshotScript(ctx, p.WorkspaceID, owner, name+": "+mod.ID, runtime, settings, v.Content)
+			if err != nil {
+				return fmt.Errorf("Step %s: %w", key, err)
+			}
+			p.Steps[key] = snap
+		case "script":
+			snap, err := m.Actions.SnapshotAction(ctx, p.WorkspaceID, v.Path)
+			if err != nil {
+				return fmt.Errorf("Step %s: %w", key, err)
+			}
+			p.Steps[key] = snap
+		case "flow":
+			sub, err := m.load(ctx, p.WorkspaceID, v.Path)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("Step %s: no Flow %s in this workspace", key, v.Path)
+			}
+			if err != nil {
+				return fmt.Errorf("Step %s: %w", key, err)
+			}
+			if sub.WorkspaceID != p.WorkspaceID {
+				return fmt.Errorf("Step %s: Flow %s is in another workspace", key, sub.Name)
+			}
+			for _, id := range stack {
+				if id == sub.ID {
+					return errCycle
+				}
+			}
+			if err = check(sub.Definition); err != nil {
+				return fmt.Errorf("Step %s: subflow %s: %w", key, sub.Name, err)
+			}
+			p.Subflows[key] = *sub.Definition
+			return m.resolve(ctx, p, key+">", *sub.Definition, append(append([]string{}, stack...), sub.ID), owner, name)
+		}
+		return nil
+	})
+}
+
+// PrepareSchedule prepares a run of a saved flow with its default inputs,
+// for Schedules and webhooks. It returns the flow's version.
+func (m *Module) PrepareSchedule(ctx context.Context, id string) (jobs.Prepared, int, error) {
+	f, err := m.load(ctx, "", id)
+	if err != nil {
+		return jobs.Prepared{}, 0, errors.New("Flow not found")
+	}
+	p, err := m.plan(ctx, f.WorkspaceID, f.ID, f.Name, f.Version, *f.Definition, map[string]any{}, false)
+	if err != nil {
+		return jobs.Prepared{}, 0, fmt.Errorf("Flow %s: %w", f.Name, err)
+	}
+	prepared, err := jobs.Prepare("flow.run", "flow:"+f.ID, "Flow: "+f.Name, p)
+	return prepared, f.Version, err
+}
+
+// PrepareScheduled prepares a run of a saved flow with inputs, for
+// Schedules and HTTP routes; loose drops inputs the flow does not take.
+// Runs follow by flow:<execution>.
+func (m *Module) PrepareScheduled(ctx context.Context, id string, args map[string]any, loose bool) (actions.Starter, int, error) {
+	f, err := m.load(ctx, "", id)
+	if err != nil {
+		return nil, 0, errors.New("Flow not found")
+	}
+	if args == nil || loose {
+		kept := map[string]any{}
+		if loose && f.Definition.Schema != nil {
+			for _, n := range f.Definition.Schema.Names() {
+				if v, ok := args[n]; ok {
+					kept[n] = v
+				}
+			}
+		} else {
+			for k, v := range args {
+				kept[k] = v
+			}
+		}
+		args = kept
+	}
+	p, err := m.plan(ctx, f.WorkspaceID, f.ID, f.Name, f.Version, *f.Definition, args, false)
+	if err != nil {
+		return nil, 0, fmt.Errorf("Flow %s: %w", f.Name, err)
+	}
+	prepared, err := jobs.Prepare("flow.run", "flow:"+f.ID, "Flow: "+f.Name, p)
+	if err != nil {
+		return nil, 0, err
+	}
+	return func(ctx context.Context, tx pgx.Tx, u platform.User, unique bool) (string, string, error) {
+		resource := prepared.Resource
+		if unique {
+			resource = "flow-step:" + platform.ID()
+		}
+		j, err := m.Jobs.EnqueueTx(ctx, tx, u, prepared.Kind, resource, prepared.Label, prepared.Payload)
+		return j.ID, "flow:" + j.ID, err
+	}, f.Version, nil
+}
+
+// begin records a run when its coordinator starts, whoever queued it.
+func (m *Module) begin(ctx context.Context, job string, p plan) {
+	_, _ = m.DB.Exec(ctx, `INSERT INTO flow_runs(job_id,flow_id,version,test,definition) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
+		job, p.FlowID, p.Version, p.Test, m.seal(p.Root))
+}
+
+func trimName(s string) string { return strings.TrimSpace(s) }
+
+// PrepareCall prepares a run of a saved flow, named by name or ID in a
+// workspace, for a durable workflow's call. Each call has its own
+// resource, so calls of one flow never block each other.
+func (m *Module) PrepareCall(ctx context.Context, workspaceID, ref string, input map[string]any) (jobs.Prepared, error) {
+	f, err := m.load(ctx, workspaceID, ref)
+	if err != nil || f.WorkspaceID != workspaceID {
+		return jobs.Prepared{}, fmt.Errorf("No Flow %s in this workspace", ref)
+	}
+	if input == nil {
+		input = map[string]any{}
+	}
+	p, err := m.plan(ctx, f.WorkspaceID, f.ID, f.Name, f.Version, *f.Definition, input, false)
+	if err != nil {
+		return jobs.Prepared{}, fmt.Errorf("Flow %s: %w", f.Name, err)
+	}
+	return jobs.Prepare("flow.run", "flow-step:"+platform.ID(), "Flow: "+f.Name, p)
+}

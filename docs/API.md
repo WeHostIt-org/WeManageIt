@@ -31,7 +31,22 @@ JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Re
 | GET /environments/{id}/host/devices, /host/disks | Admin | PCI devices and physical disks; requires host management |
 | GET /environments/{id}/host/files?path=, /host/files/content?path= | Admin | Read-only directory listing and audited file download (8 MiB); requires host management |
 | GET, POST /actions; GET, PUT, DELETE /actions/{id} | Admin | TypeScript Actions (versioned; scripts encrypted) |
-| POST /actions/{id}/run; GET /actions/{id}/runs; GET /actions/runtime | Admin | Queue a Deno run (202 Job), list runs, read editor declarations and Deno version |
+| POST /actions/{id}/run; GET /actions/{id}/runs; GET /actions/{id}/runs/{job}/result; GET /actions/runtime | Admin | Queue a run of the deployed version (202 Job, 400 for invalid inputs), list runs, read a run's result, read editor declarations, runtimes and the Deno version |
+| POST /actions/infer; PUT, DELETE /actions/{id}/draft; POST /actions/{id}/test; POST /actions/{id}/deploy; GET /actions/{id}/versions[/{version}] | Admin | Read a script's inputs, save or discard the shared draft, test it (202 Job), deploy it with a message (409 when stale), version history |
+| POST /action-dependencies; GET /action-dependencies/locks/{key} | Admin | An Action's dependencies, shared modules and lock; resolve or refresh queue resolving (Job) |
+| GET, PUT /action-dependencies/settings; GET, POST /action-dependency-sets; PUT, DELETE /action-dependency-sets/{id} | Admin | Private registries, the dependency cache and S3 copies, and workspace dependency sets |
+| GET /action-dependencies/caches; DELETE /action-dependencies/caches/{environment}/{key} | Admin | Cache volumes with installed packages on servers |
+| POST /action-codebases; GET /action-codebases/{hash} | Admin | Upload a codebase (.tar.gz body, up to 50 MiB) and read its files |
+| GET, POST /flows; GET, PUT, DELETE /flows/{id}; GET /flows/{id}/openflow; POST /flows/openflow; POST /flows/check; GET /flows/languages | Admin | [Flows](FLOWS.md) in the OpenFlow format: versioned, checked and resolved on save (400 lists the problems), exported and imported as JSON or YAML |
+| POST /flows/{id}/run; POST /flows/test; POST /flows/{id}/call; GET /flows/{id}/runs; GET /flow-runs/{job} | Admin | Run the saved version or test a definition (202 Job), run and wait for the result or early result, list runs, read a run's steps and results |
+| POST /actions/{id}/call | Admin | Run the deployed version and wait up to 300 seconds: 200 with the result, or 202 with the job while it runs. For a durable workflow, waits for the whole run and returns `workflowRunId` |
+| GET, POST /apps; GET, PUT, DELETE /apps/{id}; POST /apps/{id}/deploy; POST /apps/{id}/preview; GET /apps/{id}/builds; POST /apps/{id}/backends/{name}/test; POST /apps/types; GET /apps/templates; GET, PUT /apps/settings | Admin | [Apps](APPS.md): files, builds, previews and deploys, typed declarations, local development and anonymous publishing |
+| GET /approvals; GET /approvals/{id}; POST /approvals/{id}/approve; POST /approvals/{id}/reject | User | [Approvals](APPROVALS.md) that workflows and Flows wait for, in your workspaces; answer one when you may |
+| GET, POST /workspaces/{id}/groups; PUT, DELETE /workspaces/{id}/groups/{group} | User | Workspace groups; workspace admins and administrators manage them |
+| GET, POST /http-routes; GET, PUT, DELETE /http-routes/{id}; POST /http-routes/{id}/secret; GET, PUT /http-routes/{id}/files; GET, POST /webhook-tokens; DELETE /webhook-tokens/{id} | Admin | [HTTP routes](HTTP-ROUTES.md) under /r, static files, signing secrets and scoped webhook tokens |
+| GET /jobs/{id}/events; GET /flow-runs/{job}/events; POST /flow-runs/{job}/cancel | Admin | Server-sent events of an execution or Flow run; cancel a Flow run, waiting or running |
+| GET /schedules/timeline | Admin | Past and upcoming occurrences of every Schedule, in time order |
+| GET /actions/{id}/workflow-runs; GET /workflow-runs/{id}; POST /workflow-runs/{id}/cancel | Admin | [Durable workflow](ACTIONS.md#durable-workflows) runs: list them, read one with every call, cancel one (409 when it ended) |
 | GET /environments/{id}/images; GET .../images/{image}/inspect, .../history | Viewer (list); Admin (inspect, layers) | Local images with usage counts; raw inspection; layer history |
 | DELETE /environments/{id}/images/{image}; POST .../images/prune; POST .../images/updates | Admin (remove, prune); Operator (updates) | Remove or untag; prune dangling or unused images (202 Job); compare local digests with registries |
 | GET /environments/{id}/kubernetes; POST /kubeconfig/contexts, /kubeconfig/import | Viewer (overview); Admin (import) | Kubernetes cluster overview; list and import kubeconfig contexts |
@@ -56,7 +71,7 @@ JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Re
 
 Container creation/replacement, Compose and image-pull responses are asynchronous: HTTP 202 means accepted, not completed. Poll the returned job at `/api/jobs/{id}`. Its state is pending, running, succeeded, failed, or cancelled. A failed job with interrupted=true requires review before retrying. Duplicate active jobs for the same resource return 409. Clients must not blindly retry a submission after a network failure; inspect execution history first.
 
-Errors are `{ "error": "message" }`. Typical statuses: 400 invalid input, 401 unauthenticated, 403 forbidden, 404 unknown resource, 409 conflict, 429 login rate limit, 502 engine/Compose failure. The health probe is `/healthz` and checks database availability.
+Errors are `{ "error": "message" }`. Typical statuses: 400 invalid input, 401 unauthenticated, 403 forbidden, 404 unknown resource, 409 conflict, 429 login rate limit, 502 engine/Compose failure. See [Health probes](#health-probes).
 
 The complete management contract is [openapi.json](openapi.json), also served at authenticated `GET /api/openapi.json`. Open **API** in the app for interactive documentation and requests. `GET /api/ws` supports the `wmi.v1` resource RPC and job snapshot protocol. See [API integration](API-INTEGRATION.md) for bearer keys, examples, limits, proxy setup, contract maintenance and verification. The existing `/api` prefix is retained. Execution history, activity, the resource catalog (`GET /api/resources`) and containers (`GET /api/environments/{id}/containers/page`) are paged on the server; `GET /api/search` and `GET /api/summary` serve global search and the dashboard. See [RESOURCES.md](RESOURCES.md). Dedicated official SDKs are separate work.
 
@@ -65,6 +80,21 @@ Container input, revision/confirmation semantics, replacement recovery and suppo
 ## Client libraries
 
 The TypeScript (`clients/typescript`) and Rust (`clients/rust`) clients are generated from this catalog by `go run ./cmd/clients`, and `TestClientsFresh` fails when they are stale. The Terraform provider and Ansible collection under `integrations/` use the API with API keys. See [CLIENTS.md](CLIENTS.md).
+
+## Automation workspaces
+
+`GET /api/workspaces` lists the workspaces you can see, with your role: `owner` for administrators, who have every workspace, or `admin`/`viewer` for members. Workspaces you cannot see answer 404.
+
+- **Workspaces:** administrators create (`POST /api/workspaces`) and delete empty ones; workspace admins update `…/{id}` (current version).
+- **Members:** `…/{id}/members` lists members, plus pending invitations for those who manage. `PUT`/`DELETE …/members/{user}` change roles and remove members; members can remove themselves.
+- **Invitations:** `POST …/{id}/invitations` invites an existing account by exact `username`. The invitee lists theirs with `GET /api/invitations` and answers `POST /api/invitations/{id}/accept` or `/decline`.
+- **Folders:** `…/{id}/folders` lists, creates, updates and deletes (empty) folders, whose `owners` are member IDs.
+- **Items:** `GET …/{id}/items` is the catalog, filtered by `kind`, `folder` (an ID or `none`), `tag` and `q`. `GET …/items/{kind}/{item}` reads a definition and its runs, and `GET …/runs/{job}` reads a run's output. `PUT …/items/{kind}/{item}/folder` files an item (workspace admins); `POST …/move` moves it to another workspace (administrators).
+- **Trash:** `GET …/{id}/trash` lists deleted items; administrators restore (`POST …/trash/{entry}/restore`) or purge (`DELETE`) them.
+- **Search:** `GET /api/workspaces/search?q=` searches content in every visible workspace, or one with `workspace`.
+- **Co-editing:** `GET /api/actions/{id}/collaborate` is the co-editing WebSocket (`wmi.collab.v1`).
+
+Actions, Procedures and Schedules accept `?workspace=` on their lists, and Actions and Procedures accept `workspaceId` when created. A Schedule lives in its Procedure's workspace. Names are unique per workspace, and deleting moves items to the trash. See [WORKSPACES.md](WORKSPACES.md).
 
 ## Image updates
 
@@ -100,7 +130,7 @@ Findings also filter by `priority`, `workflow`, `owner` (an ID, `me` or `none`) 
 
 ## Backup policies
 
-Administrator routes. `/api/backup-repositories` lists, creates, updates (current version; empty password and variable values keep the saved ones) and deletes restic repositories; secrets are never returned. `/api/backup-policies` lists, creates, reads (with the last 50 runs), updates and deletes policies. `POST /api/backup-policies/preview` asks the server which sources it can back up now, and `POST …/{id}/run` queues a `backup.run` execution (202 Job). Procedures use the `backup.run` step with backup-policy targets. See [BACKUP-POLICIES.md](BACKUP-POLICIES.md).
+Administrator routes. `/api/backup-repositories` lists, creates, updates (current version; empty password and variable values keep the saved ones) and deletes restic repositories; secrets are never returned. `/api/backup-policies` lists, creates, reads (with the last 50 runs), updates and deletes policies. `POST /api/backup-policies/preview` asks the server which sources it can back up now, and `POST …/{id}/run` queues a `backup.run` execution (202 Job). Procedures use the `backup.run` step with backup-policy targets, and `backup.verify` with backup-repository targets, and `backup.restoretest` with backup-policy targets. See [BACKUP-POLICIES.md](BACKUP-POLICIES.md).
 
 ## Alerts
 
@@ -156,3 +186,40 @@ Administrator routes under `/api/gitops`: GET/POST `syncs`; PUT/DELETE `syncs/{i
 ## Git webhook triggers and Resource Sync
 
 The management catalog includes `/api/webhooks` and `/api/gitops` for administrators, including WebSocket requests. Webhook secrets are returned once on rotation; delivery history uses `before`/`nextCursor` pagination. Provider callbacks use `/hooks/automation/{id}` with provider authentication instead of session/API-key authentication. See [Git webhooks](WEBHOOKS.md).
+
+## Health probes
+
+Three unauthenticated endpoints report Core's health:
+
+| Path | Answers 200 when | Use it for |
+|---|---|---|
+| `/livez` | The process serves HTTP (`{"status":"alive","version":…}`) | Liveness: restart Core only when this fails |
+| `/readyz` | The database answers within 2 seconds, the jobs dispatcher looked for work recently (within three poll intervals, at least 15 seconds), and schedules were polled within a minute | Readiness and startup: send traffic only when this passes |
+| `/healthz` | The database answers | Earlier deployments; prefer `/readyz` |
+
+`/readyz` answers 503 with `"status":"not ready"` while Core starts or when something is wrong, and lists each check with `ok`, a `detail` (such as how long ago the dispatcher looked for work) and, when it fails, an `action`:
+
+```json
+{"status":"not ready","version":"1.4.0","checks":{
+  "database":{"ok":true,"detail":"answered in 2ms"},
+  "jobs":{"ok":true,"detail":"looked for work 640ms ago"},
+  "schedules":{"ok":false,"detail":"schedules have not been polled yet","action":"Wait a few seconds after Core starts; if it persists, check Core's log for schedule polling errors"}}}
+```
+
+The Docker image's `HEALTHCHECK` uses `/readyz`. In Kubernetes:
+
+```yaml
+livenessProbe:
+  httpGet: { path: /livez, port: 8080 }
+  periodSeconds: 10
+  failureThreshold: 6
+readinessProbe:
+  httpGet: { path: /readyz, port: 8080 }
+  periodSeconds: 10
+startupProbe:
+  httpGet: { path: /readyz, port: 8080 }
+  periodSeconds: 5
+  failureThreshold: 60
+```
+
+A database outage makes Core not ready rather than dead, so it is not restarted for something a restart cannot fix.

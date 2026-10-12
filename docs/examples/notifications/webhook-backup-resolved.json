@@ -1,0 +1,29 @@
+{
+  "alert": {
+    "id": 4182,
+    "type": "backup_run",
+    "level": "critical",
+    "environmentId": "6381a36e-7ee9-4e8a-9612-23b2a96f9dbf",
+    "environment": "storage-01",
+    "resourceKind": "environment",
+    "resourceId": "6381a36e-7ee9-4e8a-9612-23b2a96f9dbf",
+    "resourceName": "storage-01",
+    "title": "Backup failed: nightly",
+    "message": "The next backup of nightly succeeded",
+    "details": {
+      "Error": "offsite: Fatal: unable to open repository: connection refused",
+      "Execution": "0098f5b6-7510-4f57-8bde-c084d8b10a4a",
+      "Policy": "nightly",
+      "Repositories": "primary succeeded; offsite failed (Fatal: unable to open repository: connection refused)",
+      "Run": "a339cd8f-b238-4f80-97ba-95194b676dc7",
+      "Status": "failed"
+    },
+    "startedAt": "2026-10-11T03:00:12Z",
+    "resolvedAt": "2026-10-12T03:00:12Z",
+    "deliveries": null
+  },
+  "body": "The next backup of nightly succeeded\nEnvironment: storage-01\nError: offsite: Fatal: unable to open repository: connection refused\nExecution: 0098f5b6-7510-4f57-8bde-c084d8b10a4a\nPolicy: nightly\nRepositories: primary succeeded; offsite failed (Fatal: unable to open repository: connection refused)\nRun: a339cd8f-b238-4f80-97ba-95194b676dc7\nStatus: failed\nTime: Mon, 12 Oct 2026 03:00:12 UTC",
+  "event": "resolve",
+  "sentAt": "2026-10-11T03:00:12Z",
+  "title": "✅ Resolved: Backup failed: nightly"
+}

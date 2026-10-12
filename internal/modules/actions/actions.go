@@ -7,9 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -18,8 +16,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/modules/approvals"
+	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 )
 
@@ -37,15 +39,37 @@ type Module struct {
 	// Deno is the Deno executable; APIBase is the Core URL Actions call back to.
 	Deno    string
 	APIBase string
-	// DenoDir caches remote modules between runs.
-	DenoDir string
+	// DenoDir caches remote modules between runs; CodebaseDir keeps
+	// uploaded codebases.
+	DenoDir     string
+	CodebaseDir string
+	// Saved and Deleted tell people co-editing an Action about a new
+	// version or its deletion.
+	Saved   func(id string, version int, by string, draft bool)
+	Deleted func(id, by string)
+	// Trash snapshots an item into its workspace's trash before it is
+	// deleted; nil deletes outright.
+	Trash func(ctx context.Context, tx pgx.Tx, kind, id, actor string) error
+	// Engine connects to a Docker server and Pull pulls an image onto it
+	// with matching registry credentials, for container runtimes.
+	Engine func(ctx context.Context, environmentID string) (*containers.Engine, error)
+	// PrepareFlow prepares a run of a Flow for a durable workflow's call.
+	// Approvals holds the approvals workflows wait for; nil disables them.
+	Approvals   *approvals.Module
+	PrepareFlow func(ctx context.Context, workspaceID, ref string, input map[string]any) (jobs.Prepared, error)
+	Pull        func(ctx context.Context, environmentID, image string, out io.Writer) error
 
 	versionOnce sync.Once
 	version     string
 }
 
 type Run struct {
-	ID              string     `json:"id"`
+	ID string `json:"id"`
+	// Test marks a test run of the draft; Version is the deployed version
+	// a run used.
+	Test            bool       `json:"test"`
+	Version         int        `json:"version"`
+	HasResult       bool       `json:"hasResult"`
 	State           string     `json:"state"`
 	Actor           string     `json:"actor"`
 	CancelRequested bool       `json:"cancelRequested"`
@@ -55,6 +79,9 @@ type Run struct {
 }
 type Summary struct {
 	ID          string    `json:"id"`
+	WorkspaceID string    `json:"workspaceId"`
+	FolderID    *string   `json:"folderId"`
+	Runtime     string    `json:"runtime"`
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
 	Version     int       `json:"version"`
@@ -64,6 +91,10 @@ type Summary struct {
 }
 type Action struct {
 	ID          string         `json:"id"`
+	WorkspaceID string         `json:"workspaceId"`
+	FolderID    *string        `json:"folderId"`
+	Runtime     string         `json:"runtime"`
+	Settings    Settings       `json:"settings"`
 	Name        string         `json:"name"`
 	Description string         `json:"description"`
 	Version     int            `json:"version"`
@@ -71,28 +102,77 @@ type Action struct {
 	UpdatedBy   string         `json:"updatedBy"`
 	Script      string         `json:"script"`
 	Arguments   map[string]any `json:"arguments"`
+	Schema      *Schema        `json:"schema"`
+	// Codebase is the hash of the codebase deployed with the script.
+	Codebase string `json:"codebase"`
+	// Draft is the unsaved work everyone editing the Action shares.
+	Draft *Draft `json:"draft"`
 }
 type Input struct {
+	// WorkspaceID places a new Action; the default workspace when empty.
+	// Moving an existing one goes through the workspace API.
+	WorkspaceID string `json:"workspaceId"`
+	// Runtime is deno (the default), sql, or a container runtime.
+	Runtime     string         `json:"runtime"`
+	Settings    Settings       `json:"settings"`
 	Name        string         `json:"name"`
 	Description string         `json:"description"`
 	Script      string         `json:"script"`
 	Arguments   map[string]any `json:"arguments"`
+	Schema      *Schema        `json:"schema"`
 	Version     int            `json:"version"`
+	// Codebase is an uploaded codebase's hash; empty for none.
+	Codebase string `json:"codebase"`
+	// Message is the version's deploy message.
+	Message string `json:"message,omitempty"`
+	// Lock is a lock generated during local development (wmi actions
+	// metadata). It is kept when it matches the Action's dependencies.
+	Lock *Lock `json:"lock,omitempty"`
 }
 type RunInput struct {
 	Version   int            `json:"version"`
 	Arguments map[string]any `json:"arguments"`
 }
-type Runtime struct {
-	Declarations string `json:"declarations"`
-	DenoVersion  string `json:"denoVersion"`
+
+// RuntimeInfo is what the editor needs: the Deno declarations and version,
+// and the runtimes and SQL databases Actions can use.
+type RuntimeInfo struct {
+	Declarations string    `json:"declarations"`
+	DenoVersion  string    `json:"denoVersion"`
+	Runtimes     []Runtime `json:"runtimes"`
+	Dialects     []string  `json:"dialects"`
+	// Ecosystems are the package ecosystems Actions can depend on.
+	Ecosystems []Ecosystem `json:"ecosystems"`
+	// Workflow is the TypeScript workflow helpers, for the editor.
+	Workflow string `json:"workflow"`
 }
 type payload struct {
 	ActionID  string         `json:"actionId"`
 	Name      string         `json:"name"`
+	Runtime   string         `json:"runtime,omitempty"`
+	Settings  Settings       `json:"settings"`
 	Script    string         `json:"script"`
 	Arguments map[string]any `json:"arguments"`
 	UserID    string         `json:"userId"`
+	// Schema orders the inputs for a main function and marks secrets.
+	Schema *Schema `json:"schema,omitempty"`
+	// Test runs the draft; Version is the deployed version run.
+	Test    bool `json:"test,omitempty"`
+	Version int  `json:"version,omitempty"`
+	// Shared are the workspace Actions the script imports, by file name;
+	// Manifest is what it needs installed and LockKey the lock known when
+	// the run was accepted; Codebase is the codebase unpacked next to it.
+	Shared   map[string]string `json:"shared,omitempty"`
+	Manifest *Manifest         `json:"manifest,omitempty"`
+	LockKey  string            `json:"lockKey,omitempty"`
+	Codebase string            `json:"codebase,omitempty"`
+	// TimeoutSeconds stops the run sooner than the execution timeout (Flow
+	// steps).
+	TimeoutSeconds int `json:"timeoutSeconds,omitempty"`
+	// Workflow makes the run a durable workflow's replay or task.
+	Workflow *WorkflowExec `json:"workflow,omitempty"`
+	// Job is set when the run starts.
+	Job string `json:"-"`
 }
 
 const schema = `
@@ -100,6 +180,61 @@ CREATE TABLE IF NOT EXISTS actions (
  id uuid PRIMARY KEY, name text NOT NULL UNIQUE, description text NOT NULL DEFAULT '',
  script text NOT NULL, arguments jsonb NOT NULL DEFAULT '{}', version integer NOT NULL DEFAULT 1,
  updated_at timestamptz NOT NULL DEFAULT now(), updated_by text NOT NULL DEFAULT ''
+);
+ALTER TABLE actions ADD COLUMN IF NOT EXISTS workspace_id uuid NOT NULL DEFAULT '` + workspaces.DefaultID + `',
+ ADD COLUMN IF NOT EXISTS folder_id uuid;
+ALTER TABLE actions ADD COLUMN IF NOT EXISTS runtime text NOT NULL DEFAULT 'deno',
+ ADD COLUMN IF NOT EXISTS settings jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE actions ADD COLUMN IF NOT EXISTS schema jsonb NOT NULL DEFAULT '{}',
+ ADD COLUMN IF NOT EXISTS draft jsonb;
+CREATE TABLE IF NOT EXISTS action_versions (
+ action_id uuid NOT NULL, version integer NOT NULL, name text NOT NULL, description text NOT NULL,
+ runtime text NOT NULL, settings jsonb NOT NULL, script text NOT NULL, arguments jsonb NOT NULL, schema jsonb NOT NULL,
+ message text NOT NULL DEFAULT '', deployed_by text NOT NULL, deployed_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(action_id, version)
+);
+CREATE TABLE IF NOT EXISTS action_results (
+ job_id uuid PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE, action_id uuid NOT NULL,
+ test boolean NOT NULL DEFAULT false, version integer NOT NULL DEFAULT 0, result json
+);
+ALTER TABLE actions ADD COLUMN IF NOT EXISTS codebase text NOT NULL DEFAULT '';
+ALTER TABLE action_versions ADD COLUMN IF NOT EXISTS codebase text NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS action_locks (
+ key text PRIMARY KEY, ecosystem text NOT NULL, installer text NOT NULL, lock jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS action_dependency_sets (
+ id uuid PRIMARY KEY, workspace_id uuid NOT NULL, name text NOT NULL, ecosystem text NOT NULL, content text NOT NULL,
+ is_default boolean NOT NULL DEFAULT false, updated_at timestamptz NOT NULL DEFAULT now(), updated_by text NOT NULL DEFAULT '',
+ UNIQUE(workspace_id, name)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS action_dependency_sets_default ON action_dependency_sets(workspace_id, ecosystem) WHERE is_default;
+CREATE TABLE IF NOT EXISTS action_dependency_settings (
+ id boolean PRIMARY KEY DEFAULT true CHECK (id), settings jsonb NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS action_dep_caches (
+ environment_id uuid NOT NULL, key text NOT NULL, volume text NOT NULL, installer text NOT NULL, image text NOT NULL,
+ packages integer NOT NULL DEFAULT 0, from_s3 boolean NOT NULL DEFAULT false, ready boolean NOT NULL DEFAULT false,
+ created_at timestamptz NOT NULL DEFAULT now(), used_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(environment_id, key)
+);
+CREATE TABLE IF NOT EXISTS action_codebases (
+ hash text PRIMARY KEY, size bigint NOT NULL, unpacked bigint NOT NULL, files integer NOT NULL, top text[] NOT NULL DEFAULT '{}',
+ uploaded_by text NOT NULL, uploaded_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS workflow_runs (
+ id uuid PRIMARY KEY, action_id uuid NOT NULL, workspace_id uuid NOT NULL, name text NOT NULL, version integer NOT NULL DEFAULT 0,
+ test boolean NOT NULL DEFAULT false, state text NOT NULL, snapshot text NOT NULL, result json, error text,
+ replays integer NOT NULL DEFAULT 0, replay_job uuid, actor_id uuid NOT NULL, actor text NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS workflow_runs_action ON workflow_runs(action_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS workflow_runs_active ON workflow_runs(updated_at) WHERE state IN ('replaying','waiting');
+CREATE TABLE IF NOT EXISTS workflow_tasks (
+ run_id uuid NOT NULL REFERENCES workflow_runs(id) ON DELETE CASCADE, seq integer NOT NULL, kind text NOT NULL, name text NOT NULL,
+ state text NOT NULL, replay integer NOT NULL, job_id uuid, result json, error text, wake_at timestamptz,
+ started_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz, PRIMARY KEY(run_id, seq)
+);
+CREATE TABLE IF NOT EXISTS workflow_outputs (
+ job_id uuid PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE, output json NOT NULL
 );
 CREATE TABLE IF NOT EXISTS action_tokens (
  job_id uuid PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE, digest text NOT NULL UNIQUE,
@@ -122,8 +257,11 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	m := &Module{DB: db, Vault: vault, Jobs: queue, Client: client, Deno: "deno", DenoDir: filepath.Join(os.TempDir(), "wemanageit-deno")}
+	m := &Module{DB: db, Vault: vault, Jobs: queue, Client: client, Deno: "deno", DenoDir: filepath.Join(os.TempDir(), "wemanageit-deno"),
+		CodebaseDir: filepath.Join(os.TempDir(), "wemanageit-codebases")}
 	queue.Handle("action.run", m.execute)
+	m.registerJobs(queue)
+	queue.Handle("action.lock", m.executeLock)
 	return m, nil
 }
 
@@ -138,6 +276,39 @@ WHERE t.digest=$1 AND t.expires_at>now() AND j.state='running' AND NOT j.cancel_
 	return u, err == nil
 }
 
+// credentials issues the run's API token, valid only while the run lasts;
+// done revokes it.
+func (m *Module) credentials(ctx context.Context, p payload) (string, func(), error) {
+	token := make([]byte, 32)
+	if _, err := rand.Read(token); err != nil {
+		return "", nil, err
+	}
+	secret := "wmia_" + hex.EncodeToString(token)
+	expires := time.Now().Add(2 * time.Hour)
+	if d, ok := ctx.Deadline(); ok {
+		expires = d
+	}
+	if _, err := m.DB.Exec(ctx, `INSERT INTO action_tokens VALUES($1,$2,$3,$4)`, p.Job, digest(secret), p.UserID, expires); err != nil {
+		return "", nil, errors.New("Could not issue Action credentials")
+	}
+	return secret, func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, _ = m.DB.Exec(cleanup, `DELETE FROM action_tokens WHERE job_id=$1`, p.Job)
+	}, nil
+}
+
+// PublicURL is the address containers call the API at: the public URL from
+// the authentication settings, or Core's own address.
+func (m *Module) PublicURL(ctx context.Context) string {
+	var public string
+	_ = m.DB.QueryRow(ctx, `SELECT public_url FROM auth_settings`).Scan(&public)
+	if public = strings.TrimRight(strings.TrimSpace(public), "/"); public != "" {
+		return public
+	}
+	return strings.TrimRight(m.APIBase, "/")
+}
+
 // DenoVersion reports the configured Deno, or "" when it cannot be started.
 func (m *Module) DenoVersion() string {
 	m.versionOnce.Do(func() {
@@ -149,76 +320,4 @@ func (m *Module) DenoVersion() string {
 		}
 	})
 	return m.version
-}
-
-// execute runs one Action. Cancellation or timeout kills Deno's process group,
-// including commands started with wmi.run().
-func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer) error {
-	var p payload
-	if err := json.Unmarshal(raw, &p); err != nil {
-		return errors.New("Invalid Action payload")
-	}
-	deno, err := exec.LookPath(m.Deno)
-	if err != nil {
-		return errors.New("Deno is not installed on Core. Install Deno 2 or set DENO_BIN.")
-	}
-	dir, err := os.MkdirTemp("", "wmi-action-*")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(dir)
-	_, runtime := m.Client()
-	files := map[string]string{"wmi.js": runtime, "action.ts": p.Script, "main.ts": "import \"./wmi.js\";\nawait import(\"./action.ts\");\n"}
-	for name, content := range files {
-		if err = os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
-			return err
-		}
-	}
-	token := make([]byte, 32)
-	if _, err = rand.Read(token); err != nil {
-		return err
-	}
-	secret := "wmia_" + hex.EncodeToString(token)
-	expires := time.Now().Add(2 * time.Hour)
-	if d, ok := ctx.Deadline(); ok {
-		expires = d
-	}
-	job := jobs.Current(ctx)
-	if _, err = m.DB.Exec(ctx, `INSERT INTO action_tokens VALUES($1,$2,$3,$4)`, job, digest(secret), p.UserID, expires); err != nil {
-		return errors.New("Could not issue Action credentials")
-	}
-	defer func() {
-		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_, _ = m.DB.Exec(cleanup, `DELETE FROM action_tokens WHERE job_id=$1`, job)
-	}()
-	args, _ := json.Marshal(p.Arguments)
-	if err = os.MkdirAll(m.DenoDir, 0700); err != nil {
-		return err
-	}
-	cmd := exec.CommandContext(ctx, deno, "run", "--quiet", "--no-prompt", "--no-config", "--no-lock",
-		"--allow-net", "--allow-run", "--allow-env=WMI_API_URL,WMI_TOKEN,WMI_ARGS",
-		"--allow-read="+dir, "--allow-write="+dir, "main.ts")
-	cmd.Dir = dir
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "DENO_DIR=" + m.DenoDir, "NO_COLOR=1", "DENO_NO_UPDATE_CHECK=1",
-		"WMI_API_URL=" + strings.TrimRight(m.APIBase, "/"), "WMI_TOKEN=" + secret, "WMI_ARGS=" + string(args)}
-	for _, name := range []string{"SystemRoot", "PATHEXT", "ComSpec", "windir", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA"} {
-		if v := os.Getenv(name); v != "" { // Required by Deno on Windows development hosts.
-			cmd.Env = append(cmd.Env, name+"="+v)
-		}
-	}
-	cmd.Stdout = out
-	cmd.Stderr = out
-	cmd.WaitDelay = 5 * time.Second
-	platform.IsolateCommand(cmd)
-	fmt.Fprintf(out, "Running Action %q with %s\n", p.Name, m.DenoVersion())
-	err = cmd.Run()
-	if ctx.Err() != nil {
-		return errors.New("Action stopped")
-	}
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
-		return fmt.Errorf("Action exited with status %d", exit.ExitCode())
-	}
-	return err
 }

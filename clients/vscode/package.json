@@ -1,0 +1,43 @@
+{
+  "name": "wemanageit",
+  "displayName": "WeManageIt",
+  "description": "Develop WeManageIt Actions, Flows, Apps, routes, schedules and triggers locally: schemas, validation, pull and push, and running Actions.",
+  "version": "0.1.0",
+  "publisher": "wemanageit",
+  "license": "AGPL-3.0-only",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Other", "Linters"],
+  "main": "./extension.js",
+  "activationEvents": ["workspaceContains:actions", "workspaceContains:flows", "workspaceContains:variables.yaml"],
+  "contributes": {
+    "commands": [
+      { "command": "wemanageit.signIn", "title": "Sign in", "category": "WeManageIt" },
+      { "command": "wemanageit.pull", "title": "Pull workspace definitions", "category": "WeManageIt" },
+      { "command": "wemanageit.diff", "title": "Show changes to deploy", "category": "WeManageIt" },
+      { "command": "wemanageit.push", "title": "Deploy definitions", "category": "WeManageIt" },
+      { "command": "wemanageit.runAction", "title": "Run this Action", "category": "WeManageIt" }
+    ],
+    "menus": {
+      "editor/title/run": [{ "command": "wemanageit.runAction", "when": "resourceDirname =~ /actions$/" }]
+    },
+    "configuration": {
+      "title": "WeManageIt",
+      "properties": {
+        "wemanageit.url": { "type": "string", "description": "Core's address, such as https://manage.example.org" },
+        "wemanageit.workspace": { "type": "string", "description": "Workspace name or ID (the default workspace when empty)" },
+        "wemanageit.environment": { "type": "string", "description": "Environment whose variables.<environment>.yaml applies when deploying" },
+        "wemanageit.validateOnSave": { "type": "boolean", "default": true, "description": "Check definitions against Core (a dry run) when you save" }
+      }
+    },
+    "yamlValidation": [
+      { "fileMatch": "actions/*.yaml", "url": "./schemas/action.json" },
+      { "fileMatch": "flows/*.yaml", "url": "./schemas/flow.json" },
+      { "fileMatch": "apps/*/app.yaml", "url": "./schemas/app.json" },
+      { "fileMatch": "routes/*.yaml", "url": "./schemas/route.json" },
+      { "fileMatch": "schedules/*.yaml", "url": "./schemas/schedule.json" },
+      { "fileMatch": "triggers/*.yaml", "url": "./schemas/trigger.json" },
+      { "fileMatch": ["variables.yaml", "variables.*.yaml"], "url": "./schemas/variables.json" }
+    ]
+  },
+  "scripts": { "test": "node --test test/lib.test.js" }
+}

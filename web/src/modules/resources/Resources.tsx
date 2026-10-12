@@ -36,6 +36,7 @@ export const kindLabels: Record<ResourceKind, string> = {
   automation: "GitOps automation",
   procedure: "Procedure",
   action: "Action",
+  flow: "Flow",
   schedule: "Schedule",
   registry: "Registry",
   webhook: "Git webhook",

@@ -37,6 +37,14 @@ func TestBackupHelperProcess(t *testing.T) {
 	case "exit":
 		code, _ := strconv.Atoi(args[1])
 		os.Exit(code)
+	case "check":
+		// A recovery check: the restored file holds what it should.
+		b, err := os.ReadFile(filepath.Join(os.Getenv("WMI_RESTORE_DIR"), filepath.FromSlash(args[1])))
+		if err != nil || string(b) != args[2] {
+			fmt.Printf("%s holds %q (%v)\n", args[1], b, err)
+			os.Exit(1)
+		}
+		fmt.Printf("%s is intact in snapshot %s\n", args[1], os.Getenv("WMI_SNAPSHOT")[:8])
 	}
 	os.Exit(0)
 }
@@ -271,5 +279,23 @@ func TestBackupRun(t *testing.T) {
 	body, _ := json.Marshal(spec)
 	if err := c.backup(ctx, agentprotocol.Task{Kind: "backup", Action: "run", Body: body}, &bytes.Buffer{}, http.Header{}); err == nil || !strings.Contains(err.Error(), "-backups") {
 		t.Fatalf("backups not refused: %v", err)
+	}
+}
+
+// TestBackupRefusesDeletingImmutable checks that the agent never forgets
+// or prunes in storage that refuses deletions, whatever Core asks.
+func TestBackupRefusesDeletingImmutable(t *testing.T) {
+	dir := t.TempDir()
+	c, err := New(Config{Core: "https://core.invalid", StateFile: filepath.Join(dir, "state", "identity.json"), Socket: filepath.Join(dir, "d.sock"), Backups: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(agentprotocol.Backup{Name: "retention", Destinations: []agentprotocol.BackupDestination{
+		{ID: "a", Name: "vault", Repository: "rest:https://vault.example.org/", Immutability: "append-only"}}})
+	for _, action := range []string{"forget", "prune"} {
+		err := c.backup(context.Background(), agentprotocol.Task{Kind: "backup", Action: action, Body: body}, &bytes.Buffer{}, http.Header{})
+		if err == nil || !strings.Contains(err.Error(), "vault is append-only") {
+			t.Fatalf("%s: %v", action, err)
+		}
 	}
 }

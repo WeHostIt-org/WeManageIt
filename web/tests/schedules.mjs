@@ -64,6 +64,18 @@ async function api(route, method = "GET", data) {
 }
 const navigation = () =>
   page.getByRole("navigation", { name: "Main navigation", exact: true });
+// Schedules is in the Automation area; open the area first if needed.
+async function openAutomation(name) {
+  const button = navigation().getByRole("button", { name, exact: true });
+  if (!(await button.isVisible())) {
+    await page.getByRole("button", { name: /Workspace area:/ }).click();
+    await page
+      .getByRole("navigation", { name: "Workspace areas" })
+      .getByRole("button", { name: /^Automation/ })
+      .click();
+  }
+  await button.click();
+}
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
@@ -74,19 +86,15 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-schedule-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page
-    .getByRole("heading", { name: "A little more in control." })
-    .waitFor();
+  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
   await api("/jobs/settings", "PUT", {
     concurrency: 2,
     timeoutMinutes: 5,
     paused: true,
   });
-  await navigation()
-    .getByRole("button", { name: "Schedules", exact: true })
-    .click();
+  await openAutomation("Schedules");
   await expect(
-    page.getByText("Create a procedure first", { exact: true }),
+    page.getByText("Create a Procedure, Flow or Action first", { exact: true }),
   ).toBeVisible();
   const procedure = await api("/procedures", "POST", {
     name: "Nightly image refresh",
@@ -107,9 +115,7 @@ try {
     ],
   });
   await page.reload();
-  await navigation()
-    .getByRole("button", { name: "Schedules", exact: true })
-    .click();
+  await openAutomation("Schedules");
   await page.getByRole("button", { name: "New schedule", exact: true }).click();
   await page
     .getByLabel("Schedule name", { exact: true })
@@ -158,9 +164,7 @@ try {
   await expect(page.getByText("No occurrences recorded yet.")).toBeVisible();
   await page.getByRole("button", { name: "Close dialog", exact: true }).click();
   await page.reload();
-  await navigation()
-    .getByRole("button", { name: "Schedules", exact: true })
-    .click();
+  await openAutomation("Schedules");
   await expect(
     page.getByRole("heading", {
       name: "Daily production refresh",

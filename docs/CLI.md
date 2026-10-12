@@ -26,6 +26,7 @@ The server and key are saved to `wemanageit/cli.json` in the user configuration 
 |---|---|
 | `WMI_URL`, `WMI_API_KEY` | Server and key, for CI without a saved configuration |
 | `WMI_CA_FILE` | PEM bundle to trust for a private certificate authority |
+| `WMI_PANGOLIN_TOKEN` | A Pangolin resource access token (`id.token`) when [Pangolin protects WeManageIt](PANGOLIN.md#running-wemanageit-behind-pangolin); sent as `P-Access-Token-Id` and `P-Access-Token` on every request, including terminals |
 | `WMI_CONFIG` | Path of the configuration file |
 
 Keys keep their limits: a key's role cannot exceed its owner's current role, and account-security, user and authentication-provider routes need a browser session. `wmi login` warns when it is given a plain-HTTP address other than localhost.
@@ -39,6 +40,11 @@ wmi stacks deploy web --services api,worker
 wmi actions list
 wmi actions run cleanup --arg target=staging --args '{"dryRun": false}'
 wmi procedures run "Nightly release"
+wmi flows list                              # also schedules, routes and triggers list
+wmi flows run "Dev/nightly report" --arg day=monday
+wmi actions run "Platform Operations/cleanup"  # workspace/name when a name is in several workspaces
+wmi actions metadata report.py --server web1   # writes report.py.schema.json and report.py.lock
+wmi actions push report.py --server web1 --codebase ./lib --message "Add totals"
 wmi jobs list --state running
 wmi jobs show <id>
 wmi jobs wait <id>
@@ -50,17 +56,37 @@ wmi vars rm REGION
 wmi backups create                          # snapshot Core's database on Core
 wmi backups list
 wmi backups download latest --out wmi.sql.gz
+```
+
+Backup policies and repositories (see [Backup administration](BACKUP-ADMINISTRATION.md#day-to-day-operations)):
+
+```sh
+wmi backup-policies list
+wmi backup-policies run nightly                     # waits and prints the output
+wmi repositories list
+wmi repositories snapshots offsite --limit 50
+wmi repositories verify offsite --server storage-01 --mode full
+wmi repositories restore offsite --server storage-01 --target /restore --path /srv/app
+wmi repositories keys offsite --server storage-01
+```
+
+Reports:
+
+```sh
 wmi report summary --format md             # also vulnerabilities, sboms, backups, remediation
 wmi report vulnerabilities --format csv --out findings.csv
 wmi report send summary                     # to the Alerters (administrators)
 ```
 
 - Resources are named by ID or by name (exact, or case-insensitive when unambiguous).
+- `apps new|dev|push|pull|list` develop [apps](APPS.md#local-development) locally: `new` writes a template and `app.json`, `dev` serves the app with hot reload against Core's backends and tables, `push` creates or updates it (`--deploy` builds and deploys it), and `pull` writes an app's files.
+- `actions metadata` and `actions push` are for developing Actions locally. `metadata` writes a script's inputs (`<file>.schema.json`) and its dependency lock (`<file>.lock`), resolved on the server, next to it. `push` creates or updates the Action named after the file (or `--name`) in `--workspace` and deploys it with them, with `--codebase DIR` packed as its codebase (`.git`, `node_modules`, `__pycache__`, `.venv`, `venv` and `target` are left out) and `--message` as the version's message. The runtime follows the file extension (`.ts` is Deno) unless `--runtime` says otherwise; container runtimes need `--server`. See [Actions](ACTIONS.md#local-development).
 - Commands that queue an execution print its ID, stream its output until it finishes, and exit with 0 only if it succeeded. A failure or cancellation exits with 1. Add `--detach` to return straight after queuing.
 - Interrupting with Ctrl+C stops waiting, not the execution. Cancel it with `wmi jobs cancel <id>`.
 - Every run uses the resource's current version, so the server rejects it (HTTP 409) if someone changed the resource in the meantime. Run the command again.
 - `--arg key=value` passes strings to Actions. `--args` takes a JSON object, `@file` or `-` for stdin. Both are merged over the Action's saved defaults.
 - `vars` manages the shared values that Compose stacks bind to (see [STACKS.md](STACKS.md)). Secret values are never shown. When no value is given, `vars set` prompts for it without echo, or reads it from stdin, so secrets stay out of shell history. A changed value takes effect on each stack's next deploy.
+- `init`, `lint`, `sync`, `versions` and `promote` work with [workspace definitions](DELIVERY.md#local-development): `init` writes editor schemas, Deno types and an example; `lint` checks files offline (`--server` also against Core, with a dry run); `sync pull` writes a workspace's definitions (removing stale ones in the directories it owns, keeping other files); `sync diff` and `sync push` show and deploy changes (`--env E` applies `variables.E.yaml`, `--prune` deletes what the files lack); `versions` lists, compares and redeploys versions; `promote` requests, reviews and applies promotions.
 - List commands accept `--json`.
 - `backups` needs an administrator key. `download` checks the whole file before keeping it. See [Backups](BACKUPS.md).
 - `report` prints a vulnerability report as Markdown (default), CSV or JSON, or writes it with `--out`. See [Vulnerabilities](VULNERABILITIES.md#reports).

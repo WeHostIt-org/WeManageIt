@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"net/http"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/schedules"
@@ -21,9 +21,44 @@ import (
 
 // definition is the stored part of a policy without secrets.
 type definition struct {
-	Sources  []Source `json:"sources"`
-	Excludes []string `json:"excludes"`
-	Hooks    []Hook   `json:"hooks"`
+	Sources   []Source                       `json:"sources"`
+	Excludes  []string                       `json:"excludes"`
+	Hooks     []Hook                         `json:"hooks"`
+	Retention *agentprotocol.BackupRetention `json:"retention,omitempty"`
+	Recovery  *Recovery                      `json:"recovery,omitempty"`
+}
+
+// validateRecovery checks a policy's interrupted-backup recovery.
+func validateRecovery(r *Recovery) error {
+	if r == nil {
+		return nil
+	}
+	if r.Attempts < 1 || r.Attempts > 5 {
+		return errors.New("Try an interrupted backup again 1–5 times")
+	}
+	if r.WaitMinutes < 1 || r.WaitMinutes > 1440 {
+		return errors.New("Wait 1–1440 minutes for the server to reconnect")
+	}
+	return nil
+}
+
+// validateRetention checks a policy's retention; keeping nothing in
+// particular means no retention.
+func validateRetention(r *agentprotocol.BackupRetention) (*agentprotocol.BackupRetention, error) {
+	if r == nil {
+		return nil, nil
+	}
+	total := 0
+	for _, n := range []int{r.Last, r.Hourly, r.Daily, r.Weekly, r.Monthly, r.Yearly} {
+		if n < 0 || n > 10000 {
+			return nil, errors.New("Keep 0–10000 snapshots of each kind")
+		}
+		total += n
+	}
+	if total == 0 {
+		return nil, nil
+	}
+	return r, nil
 }
 
 func clean(s string) bool { return !strings.ContainsAny(s, "\x00\r\n") }
@@ -32,7 +67,13 @@ func absolute(p string) bool {
 	if strings.HasPrefix(p, "/") {
 		return path.Clean(p) == p
 	}
-	return filepath.IsAbs(p) && filepath.Clean(p) == p
+	// A Windows drive path, such as C:\data, whatever Core runs on; the
+	// agent reaches it through its backup mounts.
+	if len(p) >= 3 && p[0]|0x20 >= 'a' && p[0]|0x20 <= 'z' && p[1] == ':' && (p[2] == '\\' || p[2] == '/') {
+		s := strings.ReplaceAll(p, `\`, "/")
+		return len(s) == 3 || path.Clean(s) == s
+	}
+	return false
 }
 
 // validateSources checks and normalizes sources and exclusions.
@@ -122,8 +163,8 @@ func validateHooks(hooks []Hook) error {
 			return errors.New("Give each hook a unique lowercase name of letters, digits, ., - and _ (up to 63)")
 		}
 		names[h.Name] = true
-		if h.Phase != "pre" && h.Phase != "post" {
-			return fmt.Errorf("Hook %s: run it before (pre) or after (post) the backup", h.Name)
+		if h.Phase != "pre" && h.Phase != "post" && h.Phase != "check" {
+			return fmt.Errorf("Hook %s: run it before (pre) or after (post) the backup, or on restored data in restore tests (check)", h.Name)
 		}
 		if strings.TrimSpace(h.Command) == "" || len(h.Command) > 4096 || !clean(h.Command) {
 			return fmt.Errorf("Hook %s: enter the command to run", h.Name)
@@ -183,7 +224,7 @@ func (m *Module) scanPolicy(row pgx.Row) (Policy, map[string]string, error) {
 	if err := json.Unmarshal(raw, &d); err != nil {
 		return p, nil, err
 	}
-	p.Sources, p.Excludes, p.Hooks = d.Sources, d.Excludes, d.Hooks
+	p.Sources, p.Excludes, p.Hooks, p.Retention, p.Recovery = d.Sources, d.Excludes, d.Hooks, d.Retention, d.Recovery
 	if p.Excludes == nil {
 		p.Excludes = []string{}
 	}
@@ -201,6 +242,7 @@ func (m *Module) scanPolicy(row pgx.Row) (Policy, map[string]string, error) {
 // fill adds destinations and the last run.
 func (m *Module) fill(ctx context.Context, p *Policy) error {
 	p.Destinations = []Destination{}
+	p.Healthcheck = m.healthcheck(ctx, p.ID)
 	rows, err := m.DB.Query(ctx, `SELECT r.id,r.name FROM backup_policy_repositories l JOIN backup_repositories r ON r.id=l.repository_id WHERE l.policy_id=$1 ORDER BY l.priority`, p.ID)
 	if err != nil {
 		return err
@@ -331,6 +373,12 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 		err = validateHooks(in.Hooks)
 	}
 	if err == nil {
+		in.Retention, err = validateRetention(in.Retention)
+	}
+	if err == nil {
+		err = validateRecovery(in.Recovery)
+	}
+	if err == nil {
 		err = checkEnv(in.Env, func(k string) bool {
 			return !strings.HasPrefix(k, "WMI_") && !strings.HasPrefix(k, "RESTIC_") && k != "PATH"
 		})
@@ -360,6 +408,14 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Choose existing repositories")
 		return
 	}
+	// The repositories must open from the policy's server: an empty one is
+	// created by the first backup, but one whose password is wrong would
+	// fail every run.
+	warnings, err := m.checkPolicy(r.Context(), in.EnvironmentID, repositories)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	in.Schedule = strings.Join(strings.Fields(in.Schedule), " ")
 	if in.Timezone == "" {
 		in.Timezone = "UTC"
@@ -370,7 +426,7 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	raw, _ := json.Marshal(definition{Sources: in.Sources, Excludes: in.Excludes, Hooks: in.Hooks})
+	raw, _ := json.Marshal(definition{Sources: in.Sources, Excludes: in.Excludes, Hooks: in.Hooks, Retention: in.Retention, Recovery: in.Recovery})
 	ctx := r.Context()
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
@@ -432,7 +488,7 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.Audit(m.DB, r, "backup.policy.save", id, "success")
-	platform.JSON(w, 200, map[string]any{"id": id, "version": version})
+	platform.JSON(w, 200, map[string]any{"id": id, "version": version, "warnings": warnings})
 }
 
 type nameConflict struct{ name string }
@@ -552,10 +608,11 @@ func (m *Module) removePolicy(w http.ResponseWriter, r *http.Request) {
 // Prepare builds a backup.run execution.
 func (m *Module) Prepare(ctx context.Context, id, trigger string) (jobs.Prepared, error) {
 	var name string
-	if m.DB.QueryRow(ctx, `SELECT name FROM backup_policies WHERE id::text=$1`, id).Scan(&name) != nil {
+	var version int
+	if m.DB.QueryRow(ctx, `SELECT name,version FROM backup_policies WHERE id::text=$1`, id).Scan(&name, &version) != nil {
 		return jobs.Prepared{}, errors.New("Backup policy not found")
 	}
-	return jobs.Prepare("backup.run", "backup-policy:"+id, "Back up "+name, Execution{ID: id, Trigger: trigger})
+	return jobs.Prepare("backup.run", "backup-policy:"+id, "Back up "+name, Execution{ID: id, Trigger: trigger, Version: version})
 }
 
 // PrepareProcedure prepares a policy's backup for a Procedure step.
@@ -592,4 +649,43 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 	}
 	j, err := m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), p.Kind, p.Resource, p.Label, p.Payload)
 	jobs.Accepted(w, j, err)
+}
+
+// checkPolicy opens a policy's enabled repositories from its server. A
+// repository that cannot be opened refuses the policy; when the server
+// cannot check (offline, or an older agent), saving goes on with a
+// warning.
+func (m *Module) checkPolicy(ctx context.Context, environmentID string, repositories []string) ([]string, error) {
+	warnings := []string{}
+	dests := []agentprotocol.BackupDestination{}
+	for _, id := range repositories {
+		dest, enabled, err := m.destination(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if enabled {
+			dests = append(dests, dest)
+		}
+	}
+	if len(dests) == 0 {
+		return warnings, nil
+	}
+	checks, err := m.check(ctx, environmentID, dests)
+	if err != nil {
+		return append(warnings, "The repositories were not tested: "+err.Error()), nil
+	}
+	server, _ := m.agentServer(ctx, environmentID)
+	for _, c := range checks {
+		_, _ = m.DB.Exec(ctx, `UPDATE backup_repositories SET check_state=$2,check_message=$3,check_server=$4,checked_at=$5 WHERE id::text=$1`,
+			c.ID, c.State, c.Message, server, m.now())
+		switch c.State {
+		case "wrong-password":
+			return nil, fmt.Errorf("The repository %s already exists, and its password does not open it. Correct the repository's password", c.Name)
+		case "unreachable":
+			return nil, fmt.Errorf("The repository %s cannot be reached from %s: %s", c.Name, server, c.Message)
+		case "uninitialized":
+			warnings = append(warnings, "The repository "+c.Name+" is empty; the first backup creates it")
+		}
+	}
+	return warnings, nil
 }

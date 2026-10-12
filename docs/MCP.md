@@ -1,0 +1,46 @@
+# MCP: WeManageIt for AI tools
+
+Core serves the [Model Context Protocol](https://modelcontextprotocol.io) at `/api/mcp`, so AI clients such as Claude, editors and agent frameworks can run your Actions and Flows and develop workspace items. It speaks MCP 2025-06-18 over Streamable HTTP: JSON-RPC requests by POST, each answered with JSON. There is no server-initiated stream.
+
+## Connecting
+
+Create an API key (**Security → API keys**) for the client, ideally a dedicated administrator account, and configure an HTTP MCP server:
+
+```json
+{
+  "mcpServers": {
+    "wemanageit": {
+      "type": "http",
+      "url": "https://manage.example.org/api/mcp?workspace=<workspace id>",
+      "headers": { "Authorization": "Bearer wmi_…" }
+    }
+  }
+}
+```
+
+`?workspace=` limits the run tools to one workspace; without it, every workspace's Actions and Flows are tools. The client acts with the key's role and is held to the same rules as people: production protection, versions and tests.
+
+## Tools
+
+**Running:** each deployed Action and Flow is a tool named `run_action_<name>` or `run_flow_<name>`. Its input schema is the Action's inputs or the Flow's schema, and its description is the item's description. A call runs it and waits up to a minute for the result. Longer runs return their ID and state; read them later with `get_run`. A failed run is a tool error with its output.
+
+**Managing items:**
+
+| Tool | Does |
+| --- | --- |
+| `list_workspaces` | Workspaces with their IDs |
+| `list_items` | A workspace's items, optionally of one kind |
+| `get_item` | An item's definition, in the [definitions format](DELIVERY.md#definitions) |
+| `validate_item` | What saving a definition would change, without saving |
+| `save_item` | Creates or updates an item and deploys it as a new version (with a message) |
+| `delete_item` | Deletes an item |
+| `list_versions` | An item's versions and messages |
+| `list_runs`, `get_run` | Recent runs (by state or text in their output) and one run's state, output and result |
+
+Writes into a protected workspace are refused unless the key's user may bypass its protection. Saved items get their tests run like any deployment.
+
+## Notes
+
+- Requests may be batched (a JSON array). Notifications are answered with 202.
+- The endpoint requires an administrator key; read-only use still needs one, because tools read definitions and runs.
+- Tool lists are built when asked (`tools/list`); there is no change notification, so clients list again to see new Actions.

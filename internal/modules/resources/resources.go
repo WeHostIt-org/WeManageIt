@@ -29,6 +29,9 @@ type Module struct {
 	Services func(ctx context.Context) ([]stacks.StackServices, error)
 	// Asleep reports whether an asynchronous server is between check-ins.
 	Asleep func(ctx context.Context, id string) bool
+	// Backups counts enabled backup policies, those needing attention, and
+	// those whose last run failed.
+	Backups func(ctx context.Context) (policies, attention, failing int, err error)
 }
 
 // Link is a quick link shown with a resource, such as a runbook or dashboard.
@@ -68,7 +71,7 @@ type Page struct {
 
 // Kinds are the catalogued resource kinds. Environments (including servers)
 // are visible to every role; the rest are administrator resources.
-var Kinds = []string{"environment", "stack", "repository", "checkout", "build", "sync", "automation", "procedure", "action", "schedule", "registry", "webhook"}
+var Kinds = []string{"environment", "stack", "repository", "checkout", "build", "sync", "automation", "procedure", "action", "flow", "schedule", "registry", "webhook"}
 
 const schema = `CREATE TABLE resource_metadata(kind text NOT NULL,id text NOT NULL,description text NOT NULL DEFAULT '',
  tags text[] NOT NULL DEFAULT '{}',links jsonb NOT NULL DEFAULT '[]',updated_at timestamptz NOT NULL DEFAULT now(),updated_by text NOT NULL DEFAULT '',
@@ -89,6 +92,7 @@ const catalog = `WITH base(kind,id,name,context,tags,description) AS (
   LEFT JOIN git_repositories r ON a.target_kind='repository' AND r.id=a.target_id LEFT JOIN gitops_syncs g ON a.target_kind='sync' AND g.id=a.target_id
  UNION ALL SELECT 'procedure',id::text,name,'',NULL,description FROM procedures
  UNION ALL SELECT 'action',id::text,name,'',NULL,description FROM actions
+ UNION ALL SELECT 'flow',id::text,name,'',NULL,description FROM flows
  UNION ALL SELECT 'schedule',id::text,name,expression,NULL,'' FROM schedules
  UNION ALL SELECT 'registry',id::text,name,address,NULL,'' FROM registries
  UNION ALL SELECT 'webhook',id::text,name,action,NULL,'' FROM webhook_triggers

@@ -1,0 +1,40 @@
+// Command worker runs WeManageIt Action executions on this host for a
+// worker group: wemanageit-worker --url https://core --token wmw_…
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"wemanageit/internal/version"
+	"wemanageit/internal/worker"
+)
+
+func main() {
+	var o worker.Options
+	flag.StringVar(&o.URL, "url", os.Getenv("WMI_URL"), "Core's address (WMI_URL)")
+	flag.StringVar(&o.Token, "token", os.Getenv("WMI_WORKER_TOKEN"), "the worker group's token (WMI_WORKER_TOKEN)")
+	flag.StringVar(&o.Name, "name", os.Getenv("WMI_WORKER_NAME"), "this worker's name in its group (default: the host name)")
+	flag.StringVar(&o.Dir, "dir", os.Getenv("WMI_WORKER_DIR"), "where executions' files go while they run")
+	flag.BoolVar(&o.Insecure, "insecure", false, "skip TLS verification (testing only)")
+	showVersion := flag.Bool("version", false, "print the version")
+	flag.Parse()
+	if *showVersion {
+		fmt.Println(version.Version)
+		return
+	}
+	if o.URL == "" || o.Token == "" {
+		fmt.Fprintln(os.Stderr, "usage: wemanageit-worker --url https://core.example --token wmw_… [--name NAME] [--dir DIR]")
+		os.Exit(2)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := worker.New(o).Run(ctx); err != nil && ctx.Err() == nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

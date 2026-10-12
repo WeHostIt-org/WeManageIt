@@ -140,23 +140,67 @@ func (c *CLI) call(ctx context.Context, args []string) error {
 // resolve finds a resource by ID or exact (then case-insensitive) name.
 func resolve[T any](items []T, ref, kind string, key func(T) (id, name string)) (T, error) {
 	var zero T
-	var folded []T
+	var exact, folded []T
 	for _, it := range items {
 		id, name := key(it)
-		if id == ref || name == ref {
+		if id == ref {
 			return it, nil
 		}
-		if strings.EqualFold(name, ref) {
+		if name == ref {
+			exact = append(exact, it)
+		} else if strings.EqualFold(name, ref) {
 			folded = append(folded, it)
 		}
 	}
-	if len(folded) == 1 {
+	switch {
+	case len(exact) == 1:
+		return exact[0], nil
+	case len(exact) == 0 && len(folded) == 1:
 		return folded[0], nil
-	}
-	if len(folded) > 1 {
-		return zero, fmt.Errorf("more than one %s is named %q; use its ID", kind, ref)
+	case len(exact)+len(folded) > 1:
+		return zero, fmt.Errorf("more than one %s is named %q; use workspace/name or its ID", kind, ref)
 	}
 	return zero, fmt.Errorf("no %s named %q", kind, ref)
+}
+
+// workspaceNames maps workspace IDs to names; empty when unavailable.
+func (c *CLI) workspaceNames(ctx context.Context) map[string]string {
+	var list []struct{ ID, Name string }
+	out := map[string]string{}
+	if c.api(ctx, "GET", "/api/workspaces", nil, &list) == nil {
+		for _, w := range list {
+			out[w.ID] = w.Name
+		}
+	}
+	return out
+}
+
+// inWorkspace splits a "workspace/name" reference when its first part names
+// a workspace; other references, including names with slashes, are unchanged.
+func inWorkspace(names map[string]string, ref string) (workspace, name string) {
+	before, after, ok := strings.Cut(ref, "/")
+	if ok {
+		for id, n := range names {
+			if strings.EqualFold(n, before) {
+				return id, after
+			}
+		}
+	}
+	return "", ref
+}
+
+// scoped keeps the items of one workspace, or all of them.
+func scoped[T any](items []T, workspace string, of func(T) string) []T {
+	if workspace == "" {
+		return items
+	}
+	out := []T{}
+	for _, it := range items {
+		if of(it) == workspace {
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 type job struct {
@@ -318,6 +362,9 @@ func (c *CLI) stacks(ctx context.Context, args []string) error {
 }
 
 func (c *CLI) actions(ctx context.Context, args []string) error {
+	if len(args) > 0 && (args[0] == "metadata" || args[0] == "push") {
+		return c.develop(ctx, args)
+	}
 	fs := flag.NewFlagSet("actions", flag.ContinueOnError)
 	asJSON := fs.Bool("json", false, "print JSON")
 	detach := fs.Bool("detach", false, "do not wait")
@@ -329,7 +376,7 @@ func (c *CLI) actions(ctx context.Context, args []string) error {
 		return err
 	}
 	if len(rest) == 0 {
-		return usageError("usage: wmi actions list | wmi actions run <action> [--arg key=value]... [--args JSON]")
+		return usageError("usage: wmi actions list | wmi actions run <action> [--arg key=value]... [--args JSON] | wmi actions metadata <file> | wmi actions push <file>")
 	}
 	type run struct {
 		State     string    `json:"state"`
@@ -337,6 +384,7 @@ func (c *CLI) actions(ctx context.Context, args []string) error {
 	}
 	type action struct {
 		ID          string `json:"id"`
+		WorkspaceID string `json:"workspaceId"`
 		Name        string `json:"name"`
 		Description string `json:"description"`
 		Version     int    `json:"version"`
@@ -346,6 +394,7 @@ func (c *CLI) actions(ctx context.Context, args []string) error {
 	if err = c.api(ctx, "GET", "/api/actions", nil, &list); err != nil {
 		return err
 	}
+	names := c.workspaceNames(ctx)
 	switch rest[0] {
 	case "list", "ls":
 		if *asJSON {
@@ -357,15 +406,16 @@ func (c *CLI) actions(ctx context.Context, args []string) error {
 			if a.LastRun != nil {
 				last = a.LastRun.State + " " + when(a.LastRun.CreatedAt)
 			}
-			rows = append(rows, []string{a.Name, last, a.Description, a.ID})
+			rows = append(rows, []string{a.Name, names[a.WorkspaceID], last, a.Description, a.ID})
 		}
-		c.table("NAME\tLAST RUN\tDESCRIPTION\tID", rows)
+		c.table("NAME\tWORKSPACE\tLAST RUN\tDESCRIPTION\tID", rows)
 		return nil
 	case "run":
 		if len(rest) != 2 {
 			return usageError("usage: wmi actions run <action> [--arg key=value]... [--args JSON|@file] [--detach]")
 		}
-		a, err := resolve(list, rest[1], "Action", func(a action) (string, string) { return a.ID, a.Name })
+		workspace, ref := inWorkspace(names, rest[1])
+		a, err := resolve(scoped(list, workspace, func(a action) string { return a.WorkspaceID }), ref, "Action", func(a action) (string, string) { return a.ID, a.Name })
 		if err != nil {
 			return err
 		}
@@ -408,6 +458,7 @@ func (c *CLI) procedures(ctx context.Context, args []string) error {
 	}
 	type procedure struct {
 		ID          string            `json:"id"`
+		WorkspaceID string            `json:"workspaceId"`
 		Name        string            `json:"name"`
 		Description string            `json:"description"`
 		Version     int               `json:"version"`
@@ -417,6 +468,7 @@ func (c *CLI) procedures(ctx context.Context, args []string) error {
 	if err = c.api(ctx, "GET", "/api/procedures", nil, &list); err != nil {
 		return err
 	}
+	names := c.workspaceNames(ctx)
 	switch rest[0] {
 	case "list", "ls":
 		if *asJSON {
@@ -424,15 +476,16 @@ func (c *CLI) procedures(ctx context.Context, args []string) error {
 		}
 		rows := [][]string{}
 		for _, p := range list {
-			rows = append(rows, []string{p.Name, fmt.Sprint(len(p.Stages)), p.Description, p.ID})
+			rows = append(rows, []string{p.Name, names[p.WorkspaceID], fmt.Sprint(len(p.Stages)), p.Description, p.ID})
 		}
-		c.table("NAME\tSTAGES\tDESCRIPTION\tID", rows)
+		c.table("NAME\tWORKSPACE\tSTAGES\tDESCRIPTION\tID", rows)
 		return nil
 	case "run":
 		if len(rest) != 2 {
 			return usageError("usage: wmi procedures run <procedure> [--detach]")
 		}
-		p, err := resolve(list, rest[1], "Procedure", func(p procedure) (string, string) { return p.ID, p.Name })
+		workspace, ref := inWorkspace(names, rest[1])
+		p, err := resolve(scoped(list, workspace, func(p procedure) string { return p.WorkspaceID }), ref, "Procedure", func(p procedure) (string, string) { return p.ID, p.Name })
 		if err != nil {
 			return err
 		}

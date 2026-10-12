@@ -3535,3 +3535,605 @@ pre.draft {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+/* Action runtimes: where and how a script runs. */
+.runtime-fields {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.runtime-env {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 12px 14px;
+  margin: 0;
+}
+.runtime-env legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.runtime-env > button {
+  justify-self: start;
+}
+.runtime-env-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.runtime-label {
+  color: var(--muted);
+}
+/* Action authoring: drafts, inputs, comparisons and results. */
+.segmented button[aria-pressed="true"] {
+  background: var(--mint);
+  color: var(--green);
+}
+.draft-status {
+  margin: 0 0 12px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.field-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.schema-form,
+.schema-editor {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.schema-form > .segmented,
+.schema-editor > .segmented {
+  justify-self: start;
+  margin-bottom: 10px;
+}
+.schema-object,
+.schema-list,
+.schema-field {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px 14px;
+  margin: 0 0 14px;
+}
+.schema-object legend,
+.schema-list legend,
+.schema-field legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.schema-list-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+.schema-field-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 13px;
+}
+.schema-field-actions,
+.schema-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 13px;
+}
+.schema-add .field {
+  flex: 1 1 200px;
+  margin: 0;
+}
+.schema-preview {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  padding-top: 10px;
+}
+.version-history {
+  margin: 12px 0 0;
+  padding-left: 1.4em;
+  display: grid;
+  gap: 4px;
+}
+.result-view {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.result-text {
+  margin: 0;
+  padding: 12px;
+  max-height: 480px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.result-table {
+  max-height: 480px;
+}
+.result-table > small {
+  display: block;
+  padding: 8px 12px;
+}
+.result-html {
+  width: 100%;
+  min-height: 320px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-ffffff);
+}
+.result-image {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+.result-markdown pre {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: auto;
+}
+@media (max-width: 800px) {
+  .schema-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Action dependencies: the editor tab and the settings page. */
+.dependencies-tab {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.dependencies-tab table code,
+.dependency-lock code,
+.codebase code {
+  overflow-wrap: anywhere;
+}
+.dependency-syntax,
+.lockfile {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dependency-lock,
+.codebase {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.dependency-lock details summary {
+  cursor: pointer;
+}
+.dependency-lock .pinned,
+.codebase-files {
+  margin: 6px 0 0;
+  padding-left: 1.2em;
+  columns: 2 220px;
+}
+.codebase h4 {
+  margin: 0;
+}
+.codebase p svg {
+  vertical-align: -3px;
+}
+.dependency-settings > .panel + .panel {
+  margin-top: 17px;
+}
+.dependency-settings h3 + p {
+  margin-top: 0;
+}
+.dependency-settings table input:not([type="checkbox"]),
+.dependency-settings table select {
+  min-width: 160px;
+  width: 100%;
+}
+.dependency-sets {
+  margin: 0 0 12px;
+  padding-left: 1.2em;
+  display: grid;
+  gap: 4px;
+}
+/* Flows: the graph editor, step panel and run views. */
+.flows-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
+.flow-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.flow-toolbar > span {
+  margin-right: auto;
+}
+.flow-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.flow-workspace.with-panel {
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 440px);
+}
+.flow-canvas {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0;
+  min-height: 260px;
+  padding: 18px 12px 28px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-f5f6f2);
+}
+.flow-start,
+.flow-end {
+  padding: 4px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-ffffff);
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.flow-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+.flow-link {
+  display: block;
+  width: 2px;
+  height: 18px;
+  background: var(--line);
+}
+.flow-insert {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  margin: 4px 0;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px dashed var(--line);
+  background: var(--surface-ffffff);
+  color: var(--muted);
+}
+.flow-insert:hover,
+.flow-insert:focus-visible {
+  color: var(--green);
+  border-color: var(--green);
+}
+.flow-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+.flow-node {
+  width: 260px;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-ffffff);
+  overflow: hidden;
+}
+.flow-node.selected {
+  border-color: var(--green);
+  box-shadow: 0 0 0 2px var(--green);
+}
+.flow-node.state-good {
+  border-left: 4px solid var(--text-3b8652);
+}
+.flow-node.state-bad {
+  border-left: 4px solid var(--text-a55143);
+}
+.flow-node.state-warn {
+  border-left: 4px solid var(--text-a78034);
+}
+.flow-node-main {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+  justify-items: start;
+}
+.flow-node-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.flow-node-title strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.flow-node-detail {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.flow-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.flow-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-edf1e9);
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.flow-state {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.flow-state.good {
+  color: var(--text-3b8652);
+}
+.flow-state.bad {
+  color: var(--text-a55143);
+}
+.flow-state.warn {
+  color: var(--text-a78034);
+}
+.flow-node-actions {
+  display: flex;
+  gap: 12px;
+  padding: 0 12px 10px;
+  font-size: 0.875rem;
+}
+.flow-lanes {
+  display: flex;
+  gap: 14px;
+  margin-top: 6px;
+  padding: 10px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  max-width: 100%;
+}
+.flow-lane {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+.flow-lane-label {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.flow-subflow {
+  margin-top: 6px;
+  padding: 10px;
+  border: 1px dashed var(--border-217260);
+  border-radius: 10px;
+}
+.flow-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--border-dce2da);
+  border-radius: 12px;
+  background: var(--surface-edf3ec);
+}
+.flow-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: stretch;
+  justify-content: space-between;
+}
+.flow-group-head .link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.flow-group-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.flow-failure {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+.flow-note {
+  position: absolute;
+  z-index: 2;
+  max-width: calc(100% - 16px);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-fbf1dd);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
+}
+.flow-note-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  cursor: grab;
+  touch-action: none;
+  color: var(--muted);
+}
+.flow-note-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.flow-note-body {
+  padding: 0 10px 8px;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.flow-note textarea {
+  width: calc(100% - 16px);
+  margin: 0 8px 8px;
+}
+.flow-step-editor {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-ffffff);
+}
+.flow-step-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.flow-step-editor h3,
+.flow-step-editor h4 {
+  margin: 0;
+}
+.flow-transform {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.flow-transform-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px;
+}
+.flow-transform-row > :only-child {
+  grid-column: 1 / -1;
+}
+.flow-inputs,
+.flow-branches {
+  display: grid;
+  gap: 10px;
+}
+.flow-input-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px;
+}
+.flow-add-input {
+  display: flex;
+  gap: 6px;
+}
+.flow-add-input input {
+  min-width: 0;
+  flex: 1;
+}
+.flow-branch {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+}
+.flow-options summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.flow-options[open] {
+  display: grid;
+  gap: 10px;
+}
+.code-input {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 0.875rem;
+}
+.flow-step-types {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 8px;
+}
+.flow-run {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+.flow-step-run {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+@media (max-width: 1100px) {
+  .flow-workspace.with-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 800px) {
+  .flows-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .flow-lanes {
+    flex-direction: column;
+    align-items: center;
+  }
+  .flow-node {
+    width: 100%;
+  }
+}
+/* On a wide canvas, notes float where they were put, in a gutter left
+   of the steps; on a narrow one they stack above them. */
+.flow-canvas {
+  container-type: inline-size;
+}
+.flow-body {
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+}
+@container (min-width: 760px) {
+  .has-notes .flow-body {
+    padding-left: 240px;
+  }
+}
+@container (max-width: 759.98px) {
+  .flow-notes {
+    display: grid;
+    gap: 8px;
+    justify-self: stretch;
+    margin-bottom: 12px;
+  }
+  .flow-notes .flow-note {
+    position: static;
+    width: auto !important;
+    max-width: none;
+  }
+  .flow-notes .flow-note-head {
+    cursor: default;
+  }
+}

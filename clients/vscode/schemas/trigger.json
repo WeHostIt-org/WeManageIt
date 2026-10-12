@@ -1,0 +1,46 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "description": "Name of the Action it runs",
+      "type": "string"
+    },
+    "argument": {
+      "description": "Pass the whole event as this argument",
+      "type": "string"
+    },
+    "config": {
+      "description": "The source's settings (see TRIGGERS.md)",
+      "type": "object"
+    },
+    "description": {
+      "type": "string"
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "flow": {
+      "description": "Name of the Flow it runs",
+      "type": "string"
+    },
+    "folder": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "secret": {
+      "description": "Shared secret with the source's credentials",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "title": "WeManageIt trigger",
+  "type": "object"
+}

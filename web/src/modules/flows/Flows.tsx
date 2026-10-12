@@ -1,0 +1,1321 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Copy,
+  Download,
+  FlaskConical,
+  Layers,
+  Play,
+  Plus,
+  Save,
+  StickyNote,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import { api, message, type Environment } from "../../lib/api";
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Field,
+  Modal,
+  SectionTitle,
+} from "../../components/ui";
+import { JobDialog } from "../jobs/Executions";
+import type { RuntimeOption } from "../actions/RuntimeFields";
+import SchemaForm, {
+  defaults,
+  type InputSchema,
+  type Values,
+} from "../actions/SchemaForm";
+import SchemaEditor from "../actions/SchemaEditor";
+import { Prompt } from "../approvals/Approvals";
+import { ItemSchedules } from "../schedules/Schedules";
+import ResultView from "../actions/ResultView";
+import FlowGraph, { canonical, type ListKey } from "./FlowGraph";
+import StepEditor, { type Named } from "./StepEditor";
+import {
+  allIds,
+  blankFlow,
+  children,
+  copyStep,
+  locate,
+  newStep,
+  newApproval,
+  nextId,
+  typeLabels,
+  type OpenFlow,
+  type Step,
+  type StepRun,
+  type StepType,
+} from "./model";
+
+type RunInfo = {
+  jobId: string;
+  state: string;
+  actor: string;
+  test: boolean;
+  version: number;
+  skipped: boolean;
+  createdAt: string;
+  finishedAt: string | null;
+};
+type Summary = {
+  id: string;
+  workspaceId: string;
+  name: string;
+  description: string;
+  version: number;
+  updatedAt: string;
+  updatedBy: string;
+  lastRun?: RunInfo;
+};
+type Flow = Summary & { definition: OpenFlow };
+type Run = RunInfo & {
+  flowId: string;
+  result: unknown;
+  earlyResult: unknown;
+  steps: StepRun[];
+  definition: OpenFlow | null;
+  currentJob?: string;
+};
+// RestartRun runs a finished run again from one of its top-level steps:
+// the steps before it keep their results.
+function RestartRun({
+  run,
+  onRestarted,
+  onError,
+}: {
+  run: Run;
+  onRestarted: (job: string) => void;
+  onError: (e: string) => void;
+}) {
+  const steps = run.definition?.value.modules ?? [];
+  const failed = run.steps
+    .find((s) => s.state === "failed")
+    ?.path.split(/[/[>]/)[0];
+  const [from, setFrom] = useState(failed ?? steps[0]?.id ?? "");
+  const [latest, setLatest] = useState(true);
+  return (
+    <span className="restart-run">
+      {" "}
+      <select
+        aria-label="Restart from step"
+        value={from}
+        onChange={(e) => setFrom(e.target.value)}
+      >
+        {steps.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.summary || s.id}
+          </option>
+        ))}
+      </select>{" "}
+      <label className="check inline">
+        <input
+          type="checkbox"
+          checked={latest}
+          onChange={(e) => setLatest(e.target.checked)}
+        />
+        latest version
+      </label>{" "}
+      <button
+        type="button"
+        className="link-button"
+        onClick={() =>
+          void api<{ id: string }>(`/flow-runs/${run.jobId}/restart`, "POST", {
+            from,
+            latest,
+          })
+            .then((j) => onRestarted(j.id))
+            .catch((e) => onError(message(e)))
+        }
+      >
+        Restart from this step
+      </button>
+    </span>
+  );
+}
+type Editing = {
+  id?: string;
+  version: number;
+  name: string;
+  description: string;
+  def: OpenFlow;
+};
+
+const tone = (state?: string) =>
+  state === "succeeded"
+    ? "good"
+    : state === "failed" || state === "cancelled"
+      ? "bad"
+      : state === "running" || state === "pending" || state === "waiting"
+        ? "warn"
+        : "neutral";
+
+// normalize fills the lists OpenFlow lets documents leave out.
+function normalize(def: OpenFlow): OpenFlow {
+  const d = structuredClone(def);
+  d.value = d.value ?? { modules: [] };
+  d.value.modules = d.value.modules ?? [];
+  const fix = (s: Step) => {
+    const v = s.value;
+    if (v.type === "forloopflow" || v.type === "whileloopflow")
+      v.modules = v.modules ?? [];
+    if (v.type === "branchone") v.default = v.default ?? [];
+    if (v.type === "branchone" || v.type === "branchall")
+      v.branches = (v.branches ?? []).map((b) => ({
+        ...b,
+        modules: b.modules ?? [],
+      }));
+    for (const c of children(s)) c.list.forEach(fix);
+  };
+  d.value.modules.forEach(fix);
+  return d;
+}
+
+// listOf finds a list of a (cloned) definition by its key.
+function listOf(def: OpenFlow, key: ListKey): Step[] | null {
+  if (key.owner === null) return def.value.modules;
+  const found = locate(def.value.modules, key.owner);
+  const s = found
+    ? found.list[found.index]
+    : def.value.failure_module?.id === key.owner
+      ? def.value.failure_module
+      : null;
+  if (!s) return null;
+  const v = s.value;
+  if (v.type === "forloopflow" || v.type === "whileloopflow")
+    return (v.modules = v.modules ?? []);
+  if (v.type === "branchone" && key.child >= (v.branches ?? []).length)
+    return (v.default = v.default ?? []);
+  return v.branches?.[key.child]?.modules ?? null;
+}
+
+const snapshot = (e: Editing) => JSON.stringify([e.name, e.description, e.def]);
+
+// Flows edits visual workflows: a graph of steps in any runtime, Actions
+// and subflows, with loops, branches and options, plus test runs and the
+// run history.
+export default function Flows({
+  workspace,
+  servers = [],
+}: {
+  workspace?: string;
+  servers?: Environment[];
+}) {
+  const [list, setList] = useState<Summary[]>([]),
+    [editing, setEditing] = useState<Editing | null>(null),
+    [baseline, setBaseline] = useState(""),
+    [selected, setSelected] = useState<string[]>([]),
+    [tab, setTab] = useState<"graph" | "inputs" | "settings" | "runs">("graph"),
+    [insertAt, setInsertAt] = useState<{ list: ListKey; index: number } | null>(
+      null,
+    ),
+    [dialog, setDialog] = useState<"test" | "run" | "import" | "delete" | null>(
+      null,
+    ),
+    [values, setValues] = useState<Values>({}),
+    [importText, setImportText] = useState(""),
+    [problems, setProblems] = useState<string[]>([]),
+    [runs, setRuns] = useState<RunInfo[]>([]),
+    [run, setRun] = useState<Run | null>(null),
+    [runNode, setRunNode] = useState(""),
+    [job, setJob] = useState(""),
+    [subflows, setSubflows] = useState<
+      Record<string, OpenFlow | "loading" | string>
+    >({}),
+    [runtime, setRuntime] = useState<{
+      declarations: string;
+      runtimes: RuntimeOption[];
+      dialects: string[];
+    } | null>(null),
+    [secrets, setSecrets] = useState<string[]>([]),
+    [actions, setActions] = useState<Named[]>([]),
+    [notice, setNotice] = useState(""),
+    [error, setError] = useState("");
+  const query = workspace ? "?workspace=" + workspace : "";
+  async function load() {
+    try {
+      const [flows, rt, acts] = await Promise.all([
+        api<Summary[]>("/flows" + query),
+        runtime
+          ? Promise.resolve(runtime)
+          : api<typeof runtime>("/actions/runtime"),
+        api<Named[]>("/actions" + query),
+      ]);
+      setList(flows);
+      setRuntime(rt);
+      setActions(acts);
+      api<{ name: string }[]>("/stack-values")
+        .then((v) => setSecrets(v.map((x) => x.name)))
+        .catch(() => setSecrets([]));
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  useEffect(() => {
+    setEditing(null);
+    void load();
+  }, [workspace]);
+  async function loadRuns(id: string) {
+    try {
+      setRuns(await api<RunInfo[]>(`/flows/${id}/runs`));
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  // A run being watched refreshes until it ends; one waiting for an
+  // approval, more slowly.
+  useEffect(() => {
+    if (!run || !["pending", "running", "waiting"].includes(run.state)) return;
+    const timer = setTimeout(
+      () => void showRun(run.jobId),
+      run.state === "waiting" ? 3000 : 1000,
+    );
+    return () => clearTimeout(timer);
+  }, [run]);
+  // What a waiting run waits for.
+  const [waitingFor, setWaitingFor] = useState<string[]>([]);
+  useEffect(() => {
+    if (run?.state !== "waiting") return setWaitingFor([]);
+    api<{ id: string }[]>("/approvals?run=" + run.jobId)
+      .then((list) => setWaitingFor(list.map((a) => a.id)))
+      .catch(() => setWaitingFor([]));
+  }, [run?.jobId, run?.state]);
+  // The list follows the watched run: a new run appears once its
+  // coordinator starts, and its state as it changes.
+  useEffect(() => {
+    if (tab === "runs" && editing?.id) void loadRuns(editing.id);
+  }, [tab, editing?.id, run?.jobId, run?.state]);
+  function show(f: Flow) {
+    const e = {
+      id: f.id,
+      version: f.version,
+      name: f.name,
+      description: f.description,
+      def: normalize(f.definition),
+    };
+    setEditing(e);
+    setBaseline(snapshot(e));
+    setSelected([]);
+    setSubflows({});
+    setProblems([]);
+  }
+  async function open(id: string) {
+    setNotice("");
+    setError("");
+    setRun(null);
+    setTab("graph");
+    try {
+      show(await api<Flow>("/flows/" + id));
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  async function showRun(jobId: string) {
+    try {
+      const r = await api<Run>("/flow-runs/" + jobId);
+      setRun(r);
+    } catch {
+      // The coordinator records the run when it starts.
+      setRun({
+        jobId,
+        state: "pending",
+        actor: "",
+        test: true,
+        version: 0,
+        skipped: false,
+        createdAt: new Date().toISOString(),
+        finishedAt: null,
+        flowId: "",
+        result: null,
+        earlyResult: null,
+        steps: [],
+        definition: editing?.def ?? null,
+      });
+    }
+  }
+  const dirty = !!editing && snapshot(editing) !== baseline;
+  const def = editing?.def;
+  const update = (change: (d: OpenFlow) => void) =>
+    setEditing((e) => {
+      if (!e) return e;
+      const d = structuredClone(e.def);
+      change(d);
+      return { ...e, def: d };
+    });
+  const ids = def ? allIds(def) : [];
+  const step = (id: string): Step | null => {
+    if (!def) return null;
+    const found = locate(def.value.modules, id);
+    return found
+      ? found.list[found.index]
+      : def.value.failure_module?.id === id
+        ? def.value.failure_module
+        : null;
+  };
+  const current = selected.length === 1 ? step(selected[0]) : null;
+  // earlier are the steps before the selected one, for expression hints.
+  const earlier = useMemo(() => {
+    if (!def || !current) return [];
+    const out: string[] = [];
+    for (const s of def.value.modules) {
+      if (s.id === current.id) break;
+      out.push(s.id);
+    }
+    return out;
+  }, [def, current?.id]);
+  function select(id: string, additive: boolean) {
+    setSelected((sel) =>
+      additive
+        ? sel.includes(id)
+          ? sel.filter((x) => x !== id)
+          : [...sel, id]
+        : sel.length === 1 && sel[0] === id
+          ? []
+          : [id],
+    );
+  }
+  function insert(type: StepType | "approval") {
+    if (!insertAt || !def) return;
+    const id = nextId(ids);
+    update((d) =>
+      listOf(d, insertAt.list)?.splice(
+        insertAt.index,
+        0,
+        type === "approval" ? newApproval(id) : newStep(type, id),
+      ),
+    );
+    setInsertAt(null);
+    setSelected([id]);
+  }
+  // sameList checks the selected steps share a list, and returns it sorted.
+  function sameList(d: OpenFlow) {
+    const found = selected
+      .map((id) => ({ id, at: locate(d.value.modules, id) }))
+      .filter((x) => x.at);
+    if (
+      found.length !== selected.length ||
+      found.length === 0 ||
+      found.some((x) => x.at!.list !== found[0].at!.list)
+    )
+      return null;
+    return {
+      list: found[0].at!.list,
+      indexes: found.map((x) => x.at!.index).sort((a, b) => a - b),
+    };
+  }
+  function move(delta: number) {
+    update((d) => {
+      const s = sameList(d);
+      if (!s) return setError("Select steps of one list to move them together");
+      const { list, indexes } = s;
+      if (
+        delta < 0
+          ? indexes[0] === 0
+          : indexes[indexes.length - 1] === list.length - 1
+      )
+        return;
+      const order = delta < 0 ? indexes : [...indexes].reverse();
+      for (const i of order)
+        [list[i], list[i + delta]] = [list[i + delta], list[i]];
+    });
+  }
+  function duplicate() {
+    const taken = [...ids];
+    const copies: string[] = [];
+    update((d) => {
+      const s = sameList(d);
+      if (!s)
+        return setError("Select steps of one list to duplicate them together");
+      const made = s.indexes.map((i) => copyStep(s.list[i], taken));
+      s.list.splice(s.indexes[s.indexes.length - 1] + 1, 0, ...made);
+      copies.push(...made.map((m) => m.id));
+    });
+    setSelected(copies);
+  }
+  function remove() {
+    update((d) => {
+      for (const id of selected) {
+        const at = locate(d.value.modules, id);
+        if (at) at.list.splice(at.index, 1);
+        if (d.value.failure_module?.id === id) delete d.value.failure_module;
+      }
+      const gone = new Set(selected);
+      d.value.groups = (d.value.groups ?? [])
+        .map((g) => ({ ...g, modules: g.modules.filter((m) => !gone.has(m)) }))
+        .filter((g) => g.modules.length);
+      if (d.value.early_return && gone.has(d.value.early_return))
+        delete d.value.early_return;
+    });
+    setSelected([]);
+  }
+  function group() {
+    update((d) => {
+      const s = sameList(d);
+      if (!s || s.indexes.some((x, i) => i > 0 && x !== s.indexes[i - 1] + 1))
+        return setError("Select consecutive steps of one list to group them");
+      const members = s.indexes.map((i) => s.list[i].id);
+      const groups = (d.value.groups ?? [])
+        .map((g) => ({
+          ...g,
+          modules: g.modules.filter((m) => !members.includes(m)),
+        }))
+        .filter((g) => g.modules.length);
+      groups.push({
+        id: nextId(
+          groups.map((g) => g.id),
+          "group",
+        ),
+        summary: "Group of " + members.join(", "),
+        modules: members,
+      });
+      d.value.groups = groups;
+    });
+  }
+  function rename(from: string, to: string): string | null {
+    if (!/^[a-z][a-z0-9_]{0,31}$/.test(to))
+      return "Use lower-case letters, digits and underscores, starting with a letter.";
+    if (ids.includes(to)) return "Another step has that ID.";
+    update((d) => {
+      const s = locate(d.value.modules, from);
+      if (s) s.list[s.index].id = to;
+      if (d.value.failure_module?.id === from) d.value.failure_module.id = to;
+      d.value.groups = (d.value.groups ?? []).map((g) => ({
+        ...g,
+        modules: g.modules.map((m) => (m === from ? to : m)),
+      }));
+      if (d.value.early_return === from) d.value.early_return = to;
+    });
+    setSelected([to]);
+    return null;
+  }
+  function replaceStep(next: Step) {
+    update((d) => {
+      const s = locate(d.value.modules, next.id);
+      if (s) s.list[s.index] = next;
+      else if (d.value.failure_module?.id === next.id)
+        d.value.failure_module = next;
+    });
+  }
+  async function act(work: () => Promise<unknown>) {
+    try {
+      await work();
+      setError("");
+    } catch (e) {
+      setNotice("");
+      setError(message(e));
+    }
+  }
+  // problemsOf reads the list a 400 carries.
+  async function send<T>(
+    path: string,
+    method: string,
+    body: unknown,
+  ): Promise<T> {
+    const res = await fetch("/api" + path, {
+      method,
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "X-WMI-Request": "1" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setProblems(data.problems ?? []);
+      throw new Error(data.error || "Request failed");
+    }
+    setProblems([]);
+    return data as T;
+  }
+  function save(e?: FormEvent) {
+    e?.preventDefault();
+    if (!editing) return;
+    void act(async () => {
+      const body = {
+        name: editing.name,
+        description: editing.description,
+        definition: editing.def,
+        version: editing.version,
+        workspaceId: workspace,
+      };
+      const f = await send<Flow>(
+        editing.id ? "/flows/" + editing.id : "/flows",
+        editing.id ? "PUT" : "POST",
+        body,
+      );
+      show(f);
+      setNotice(editing.id ? `Saved version ${f.version}.` : "Flow saved.");
+      await load();
+    });
+  }
+  function openRunDialog(mode: "test" | "run") {
+    if (!editing) return;
+    if (mode === "run" && dirty)
+      return setError(
+        "Save the flow before running it, or test the editor's version.",
+      );
+    setValues(defaults(editing.def.schema ?? null, {}));
+    setDialog(mode);
+  }
+  async function start(e: FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    await act(async () => {
+      const j =
+        dialog === "test"
+          ? await send<{ id: string }>("/flows/test", "POST", {
+              workspaceId: workspace,
+              flowId: editing.id,
+              name: editing.name,
+              definition: editing.def,
+              input: values,
+            })
+          : await send<{ id: string }>(`/flows/${editing.id}/run`, "POST", {
+              version: editing.version,
+              input: values,
+            });
+      setDialog(null);
+      setTab("runs");
+      setRunNode("");
+      await showRun(j.id);
+      if (editing.id) await loadRuns(editing.id);
+    });
+  }
+  async function importFlow() {
+    await act(async () => {
+      const r = await api<{ definition: OpenFlow; problems: string[] }>(
+        "/flows/openflow",
+        "POST",
+        { text: importText },
+      );
+      const d = normalize(r.definition);
+      setEditing((e) => ({
+        id: e?.id,
+        version: e?.version ?? 0,
+        name: e?.name || d.summary || "Imported flow",
+        description: e?.description || d.description || "",
+        def: d,
+      }));
+      setProblems(r.problems);
+      setDialog(null);
+      setImportText("");
+      setNotice("Imported. Save to keep it.");
+    });
+  }
+  async function expand(s: Step) {
+    if (subflows[s.id]) {
+      const next = { ...subflows };
+      delete next[s.id];
+      return setSubflows(next);
+    }
+    const f = list.find(
+      (x) => x.name === s.value.path || x.id === s.value.path,
+    );
+    if (!f)
+      return setSubflows({
+        ...subflows,
+        [s.id]: "No Flow " + s.value.path + " in this workspace",
+      });
+    setSubflows({ ...subflows, [s.id]: "loading" });
+    try {
+      const full = await api<Flow>("/flows/" + f.id);
+      setSubflows((x) => ({ ...x, [s.id]: normalize(full.definition) }));
+    } catch (e) {
+      setSubflows((x) => ({ ...x, [s.id]: message(e) }));
+    }
+  }
+  const runtimeLabel = (id: string) =>
+    runtime?.runtimes.find((r) => r.id === id)?.label ?? id;
+  const runRecords = useMemo(() => {
+    const out: Record<string, StepRun[]> = {};
+    for (const s of run?.steps ?? []) (out[canonical(s.path)] ??= []).push(s);
+    return out;
+  }, [run]);
+  const flowNames = list
+    .filter((f) => f.id !== editing?.id)
+    .map((f) => ({ id: f.id, name: f.name }));
+  return (
+    <>
+      {job && <JobDialog id={job} onClose={() => setJob("")} />}
+      <SectionTitle
+        eyebrow="AUTOMATION"
+        title="Flows"
+        description="Workflows of steps in any language, Actions and other Flows, with branches, loops, retries and failure handling."
+        action={
+          <button
+            className="primary"
+            onClick={() => {
+              const e = {
+                version: 0,
+                name: "",
+                description: "",
+                def: blankFlow(),
+              };
+              setEditing(e);
+              setBaseline(snapshot(e));
+              setSelected([]);
+              setRun(null);
+              setTab("graph");
+            }}
+          >
+            <Plus size={16} />
+            New Flow
+          </button>
+        }
+      />
+      <ErrorBox error={error} />
+      {problems.length > 0 && (
+        <div className="error" role="alert" aria-label="Problems">
+          <strong>Fix these first:</strong>
+          <ul>
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="actions-layout flows-layout">
+        <aside className="actions-list" aria-label="Flows">
+          {list.length === 0 ? (
+            <p className="muted">No flows in this workspace yet.</p>
+          ) : (
+            list.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className={
+                  "actions-card" + (editing?.id === f.id ? " active" : "")
+                }
+                onClick={() => void open(f.id)}
+              >
+                <strong>{f.name}</strong>
+                <span className="muted">
+                  {f.description || "No description"}
+                </span>
+                {f.lastRun && (
+                  <Badge tone={tone(f.lastRun.state)}>{f.lastRun.state}</Badge>
+                )}
+              </button>
+            ))
+          )}
+        </aside>
+        {!editing ? (
+          <Empty title="Choose or create a flow">
+            Flows run steps in order, in loops and branches, as one execution
+            you can watch step by step.
+          </Empty>
+        ) : (
+          <form className="panel flows-editor" onSubmit={save}>
+            <p className="muted small" aria-label="Flow status">
+              {editing.id
+                ? `Version ${editing.version}`
+                : "New flow: saving makes version 1."}
+              {dirty ? " · unsaved changes" : ""}
+            </p>
+            <div className="form-grid">
+              <Field label="Name">
+                <input
+                  value={editing.name}
+                  required
+                  maxLength={80}
+                  onChange={(e) =>
+                    setEditing({ ...editing, name: e.target.value })
+                  }
+                />
+              </Field>
+              <Field label="Description">
+                <input
+                  value={editing.description}
+                  maxLength={500}
+                  onChange={(e) =>
+                    setEditing({ ...editing, description: e.target.value })
+                  }
+                />
+              </Field>
+            </div>
+            <div className="host-tabs" role="tablist" aria-label="Flow editor">
+              {(
+                [
+                  ["graph", "Graph"],
+                  ["inputs", "Inputs"],
+                  ["settings", "Settings"],
+                  ["runs", "Runs"],
+                ] as [typeof tab, string][]
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === id}
+                  className={tab === id ? "active" : ""}
+                  onClick={() => setTab(id)}
+                >
+                  {label}
+                  {id === "inputs" &&
+                    Object.keys(editing.def.schema?.properties ?? {}).length >
+                      0 &&
+                    ` (${Object.keys(editing.def.schema!.properties!).length})`}
+                </button>
+              ))}
+            </div>
+            {tab === "graph" && def && (
+              <>
+                <div
+                  className="flow-toolbar"
+                  role="toolbar"
+                  aria-label="Selected steps"
+                >
+                  <span className="muted small">
+                    {selected.length
+                      ? `${selected.length} selected`
+                      : "Select a step; Ctrl- or Shift-click selects several."}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={!selected.length}
+                    onClick={() => move(-1)}
+                    aria-label="Move up"
+                  >
+                    <ArrowUp size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!selected.length}
+                    onClick={() => move(1)}
+                    aria-label="Move down"
+                  >
+                    <ArrowDown size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!selected.length}
+                    onClick={duplicate}
+                  >
+                    <Copy size={15} /> Duplicate
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!selected.length}
+                    onClick={group}
+                  >
+                    <Layers size={15} /> Group
+                  </button>
+                  <button
+                    type="button"
+                    className="danger"
+                    disabled={!selected.length}
+                    onClick={remove}
+                  >
+                    <Trash2 size={15} /> Delete
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      update((d) => {
+                        const notes = d.value.notes ?? [];
+                        notes.push({
+                          id: nextId(
+                            notes.map((n) => n.id),
+                            "note",
+                          ),
+                          text: "**Note**\n\nWhat this part of the flow does.",
+                          x: 16,
+                          y: 16 + 24 * notes.length,
+                        });
+                        d.value.notes = notes;
+                      })
+                    }
+                  >
+                    <StickyNote size={15} /> Add note
+                  </button>
+                </div>
+                <div
+                  className={"flow-workspace" + (current ? " with-panel" : "")}
+                >
+                  <FlowGraph
+                    flow={def}
+                    edit
+                    selected={selected}
+                    onSelect={select}
+                    onInsert={(l, index) => setInsertAt({ list: l, index })}
+                    runtimeLabel={runtimeLabel}
+                    onGroups={(groups) =>
+                      update((d) => (d.value.groups = groups))
+                    }
+                    onNotes={(notes) => update((d) => (d.value.notes = notes))}
+                    subflows={subflows}
+                    onExpand={(s) => void expand(s)}
+                    onOpenFlow={(name) => {
+                      const f = list.find((x) => x.name === name);
+                      if (f) void open(f.id);
+                    }}
+                  />
+                  {current && runtime && (
+                    <StepEditor
+                      step={current}
+                      runtimes={runtime.runtimes}
+                      dialects={runtime.dialects}
+                      servers={servers}
+                      secrets={secrets}
+                      actions={actions}
+                      flows={flowNames}
+                      declarations={runtime.declarations}
+                      earlier={earlier}
+                      onChange={replaceStep}
+                      onRename={(to) => rename(current.id, to)}
+                      onClose={() => setSelected([])}
+                    />
+                  )}
+                </div>
+              </>
+            )}
+            {tab === "inputs" && (
+              <>
+                <p className="muted small">
+                  The flow's inputs: steps read them as{" "}
+                  <code>flow_input.name</code>, and runs, tests, schedules and
+                  callers fill them in.
+                </p>
+                <SchemaEditor
+                  schema={editing.def.schema ?? null}
+                  inferred={{ supported: false, main: false }}
+                  context="flow"
+                  onChange={(schema) => update((d) => (d.schema = schema))}
+                />
+              </>
+            )}
+            {tab === "settings" && def && (
+              <div className="form-grid">
+                <Field
+                  label="Return early after"
+                  hint="The caller gets this step's result as soon as it finishes; the rest of the flow continues."
+                >
+                  <select
+                    value={def.value.early_return ?? ""}
+                    onChange={(e) =>
+                      update((d) =>
+                        e.target.value
+                          ? (d.value.early_return = e.target.value)
+                          : delete d.value.early_return,
+                      )
+                    }
+                  >
+                    <option value="">The end of the flow</option>
+                    {def.value.modules.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.id} {s.summary ? "– " + s.summary : ""}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field
+                  label="When a step fails"
+                  hint="A failure handler runs with error.message and error.step; its result becomes the run's result."
+                >
+                  <select
+                    value={def.value.failure_module ? "handler" : ""}
+                    onChange={(e) =>
+                      update((d) => {
+                        if (e.target.value) {
+                          const s = newStep("rawscript", "failure");
+                          s.value.content =
+                            "export function main(message: string, step: string) {\n  return { failed: step, message };\n}\n";
+                          s.value.input_transforms = {
+                            message: {
+                              type: "javascript",
+                              expr: "error.message",
+                            },
+                            step: { type: "javascript", expr: "error.step" },
+                          };
+                          d.value.failure_module = s;
+                        } else delete d.value.failure_module;
+                      })
+                    }
+                  >
+                    <option value="">Stop the run</option>
+                    <option value="handler">Run a failure handler</option>
+                  </select>
+                </Field>
+              </div>
+            )}
+            {tab === "runs" && editing?.id && (
+              <ItemSchedules
+                workspace={workspace}
+                target={"flow:" + editing.id}
+              />
+            )}
+            {tab === "runs" && (
+              <section aria-label="Runs">
+                {editing.id && (
+                  <div className="table-wrap">
+                    <table aria-label="Flow runs">
+                      <thead>
+                        <tr>
+                          <th>STARTED</th>
+                          <th>STATE</th>
+                          <th>OF</th>
+                          <th>BY</th>
+                          <th aria-label="Actions" />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {runs.map((r) => (
+                          <tr
+                            key={r.jobId}
+                            className={run?.jobId === r.jobId ? "active" : ""}
+                          >
+                            <td>{new Date(r.createdAt).toLocaleString()}</td>
+                            <td>
+                              <Badge tone={tone(r.state)}>
+                                {r.skipped ? "skipped" : r.state}
+                              </Badge>
+                            </td>
+                            <td>
+                              {r.test ? (
+                                <Badge tone="warn">test</Badge>
+                              ) : (
+                                `version ${r.version}`
+                              )}
+                            </td>
+                            <td>{r.actor}</td>
+                            <td>
+                              <button
+                                type="button"
+                                className="link-button"
+                                onClick={() => {
+                                  setRunNode("");
+                                  void showRun(r.jobId);
+                                }}
+                              >
+                                Show
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                        {runs.length === 0 && (
+                          <tr>
+                            <td colSpan={5} className="muted">
+                              This flow has not run yet.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                {run && (
+                  <div className="flow-run" role="region" aria-label="Run">
+                    <p>
+                      <Badge tone={tone(run.state)}>
+                        {run.skipped ? "skipped" : run.state}
+                      </Badge>{" "}
+                      {run.test && <Badge tone="warn">test run</Badge>}{" "}
+                      <button
+                        type="button"
+                        className="link-button"
+                        onClick={() => setJob(run.jobId)}
+                      >
+                        View output
+                      </button>
+                      {run.currentJob && run.currentJob !== run.jobId && (
+                        <>
+                          {" · "}
+                          <button
+                            type="button"
+                            className="link-button"
+                            onClick={() => setJob(run.currentJob!)}
+                          >
+                            Latest execution
+                          </button>
+                        </>
+                      )}
+                      {["pending", "running", "waiting"].includes(
+                        run.state,
+                      ) && (
+                        <>
+                          {" "}
+                          <button
+                            type="button"
+                            className="link-button danger"
+                            onClick={() =>
+                              void api<Run>(
+                                `/flow-runs/${run.jobId}/cancel`,
+                                "POST",
+                              )
+                                .then(setRun)
+                                .catch((e) => setError(message(e)))
+                            }
+                          >
+                            Cancel the run
+                          </button>
+                        </>
+                      )}
+                      {["succeeded", "failed", "cancelled"].includes(
+                        run.state,
+                      ) &&
+                        (run.definition?.value.modules.length ?? 0) > 0 && (
+                          <RestartRun
+                            run={run}
+                            onRestarted={(id) => void showRun(id)}
+                            onError={setError}
+                          />
+                        )}
+                    </p>
+                    {waitingFor.map((id) => (
+                      <Prompt
+                        key={id}
+                        id={id}
+                        onDone={() => void showRun(run.jobId)}
+                      />
+                    ))}
+                    {run.definition && (
+                      <div
+                        className={
+                          "flow-workspace" + (runNode ? " with-panel" : "")
+                        }
+                      >
+                        <FlowGraph
+                          flow={normalize(run.definition)}
+                          edit={false}
+                          selected={runNode ? [runNode] : []}
+                          onSelect={(id) =>
+                            setRunNode(id === runNode ? "" : id)
+                          }
+                          runs={runRecords}
+                          runtimeLabel={runtimeLabel}
+                        />
+                        {runNode && (
+                          <aside
+                            className="flow-step-editor"
+                            aria-label={"Run of step " + runNode}
+                          >
+                            <h3>
+                              Step <code>{runNode}</code>
+                            </h3>
+                            {run.steps.filter((s) => s.id === runNode)
+                              .length === 0 && (
+                              <p className="muted">This step did not run.</p>
+                            )}
+                            {run.steps
+                              .filter((s) => s.id === runNode)
+                              .map((s) => (
+                                <div key={s.path} className="flow-step-run">
+                                  <p>
+                                    <code>{s.path}</code>{" "}
+                                    <Badge
+                                      tone={tone(
+                                        s.state === "cached" ||
+                                          s.state === "mocked"
+                                          ? "succeeded"
+                                          : s.state,
+                                      )}
+                                    >
+                                      {s.state}
+                                    </Badge>
+                                    {s.attempts && s.attempts > 1
+                                      ? ` · ${s.attempts} attempts`
+                                      : ""}
+                                    {s.note ? ` · ${s.note}` : ""}
+                                  </p>
+                                  {s.error && (
+                                    <p className="error">{s.error}</p>
+                                  )}
+                                  {s.result !== undefined &&
+                                    s.result !== null && (
+                                      <ResultView result={s.result} />
+                                    )}
+                                  {(s.jobIds ?? []).map((j, i) => (
+                                    <button
+                                      key={j}
+                                      type="button"
+                                      className="link-button"
+                                      onClick={() => setJob(j)}
+                                    >
+                                      View execution{" "}
+                                      {(s.jobIds ?? []).length > 1 ? i + 1 : ""}
+                                    </button>
+                                  ))}
+                                </div>
+                              ))}
+                          </aside>
+                        )}
+                      </div>
+                    )}
+                    {run.earlyResult !== null &&
+                      run.earlyResult !== undefined && (
+                        <section aria-label="Early result">
+                          <h4>Returned early</h4>
+                          <ResultView result={run.earlyResult} />
+                        </section>
+                      )}
+                    {run.result !== null && run.result !== undefined && (
+                      <section aria-label="Run result">
+                        <h4>Result</h4>
+                        <ResultView result={run.result} />
+                      </section>
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
+            <div className="form-actions">
+              {notice && <span className="success">{notice}</span>}
+              {editing.id && (
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={() => setDialog("delete")}
+                >
+                  <Trash2 size={16} /> Delete
+                </button>
+              )}
+              <button type="button" onClick={() => setDialog("import")}>
+                <Upload size={16} /> Import
+              </button>
+              {editing.id && (
+                <>
+                  {(["yaml", "json"] as const).map((format) => (
+                    <button
+                      key={format}
+                      type="button"
+                      onClick={() => {
+                        // The server names the file; a link starts the download.
+                        const a = document.createElement("a");
+                        a.href = `/api/flows/${editing.id}/openflow${format === "yaml" ? "?format=yaml" : ""}`;
+                        a.download = "";
+                        a.click();
+                      }}
+                    >
+                      <Download size={16} /> Export {format.toUpperCase()}
+                    </button>
+                  ))}
+                </>
+              )}
+              <button type="button" onClick={() => openRunDialog("test")}>
+                <FlaskConical size={16} /> Test
+              </button>
+              <button className="primary">
+                <Save size={16} /> {editing.id ? "Save" : "Create"}
+              </button>
+              {editing.id && (
+                <button type="button" onClick={() => openRunDialog("run")}>
+                  <Play size={16} /> Run
+                </button>
+              )}
+            </div>
+          </form>
+        )}
+      </div>
+      {insertAt && (
+        <Modal title="Add a step" onClose={() => setInsertAt(null)}>
+          <div className="flow-step-types">
+            {(Object.keys(typeLabels) as StepType[]).map((t) => (
+              <button key={t} type="button" onClick={() => insert(t)}>
+                {typeLabels[t]}
+              </button>
+            ))}
+            <button type="button" onClick={() => insert("approval")}>
+              Approval
+            </button>
+          </div>
+        </Modal>
+      )}
+      {(dialog === "test" || dialog === "run") && editing && (
+        <Modal
+          title={
+            (dialog === "test" ? "Test " : "Run ") +
+            (editing.name || "the flow")
+          }
+          onClose={() => setDialog(null)}
+        >
+          <form onSubmit={start}>
+            <SchemaForm
+              schema={(editing.def.schema as InputSchema) ?? null}
+              value={values}
+              onChange={setValues}
+            />
+            <p className="muted small">
+              {dialog === "test"
+                ? "Runs the editor's version without saving it. Mocked steps return their pinned results."
+                : `Runs version ${editing.version}. Steps run with your administrator permissions.`}
+            </p>
+            <div className="form-actions">
+              <button type="button" onClick={() => setDialog(null)}>
+                Cancel
+              </button>
+              <button className="primary">
+                {dialog === "test" ? (
+                  <FlaskConical size={16} />
+                ) : (
+                  <Play size={16} />
+                )}{" "}
+                {dialog === "test" ? "Test" : "Run"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {dialog === "import" && (
+        <Modal
+          title="Import an OpenFlow document"
+          onClose={() => setDialog(null)}
+        >
+          <Field
+            label="OpenFlow (JSON or YAML)"
+            hint="Replaces the editor's steps; save to keep them."
+          >
+            <textarea
+              className="actions-arguments"
+              rows={12}
+              value={importText}
+              onChange={(e) => setImportText(e.target.value)}
+            />
+          </Field>
+          <div className="form-actions">
+            <button type="button" onClick={() => setDialog(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="primary"
+              disabled={!importText.trim()}
+              onClick={() => void importFlow()}
+            >
+              <Upload size={16} /> Import
+            </button>
+          </div>
+        </Modal>
+      )}
+      {dialog === "delete" && editing?.id && (
+        <Modal title={"Delete " + editing.name} onClose={() => setDialog(null)}>
+          <p>
+            The flow moves to its workspace's trash; its runs remain in
+            Executions.
+          </p>
+          <div className="form-actions">
+            <button type="button" onClick={() => setDialog(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="danger"
+              onClick={() =>
+                void act(async () => {
+                  await api("/flows/" + editing.id, "DELETE", {
+                    version: editing.version,
+                  });
+                  setDialog(null);
+                  setEditing(null);
+                  await load();
+                })
+              }
+            >
+              <Trash2 size={16} /> Delete
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}

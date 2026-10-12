@@ -54,6 +54,19 @@ type Exception struct {
 	Findings      int        `json:"findings"`
 	Mitigation    string     `json:"mitigation"`
 	ResidualRisk  string     `json:"residualRisk"`
+	// Containment restricts ingress while the mitigation lasts;
+	// RestoreWhen is expiry (when it ends or is revoked) or fixed (as soon
+	// as rescans resolve its findings).
+	Containment json.RawMessage `json:"containment,omitempty"`
+	RestoreWhen string          `json:"restoreWhen"`
+}
+
+// Containment restricts ingress to a workload while a mitigation lasts,
+// restoring the previous policy afterwards.
+type Containment interface {
+	Validate(ctx context.Context, spec json.RawMessage) error
+	Apply(ctx context.Context, exceptionID string, spec json.RawMessage, until time.Time) error
+	Release(ctx context.Context, exceptionID, reason string) error
 }
 
 // ExceptionRequest asks for an exception. Accept and suppress need an
@@ -72,6 +85,10 @@ type ExceptionRequest struct {
 	// other) and ResidualRisk (low, medium or high) are for kind mitigate.
 	Mitigation   string `json:"mitigation"`
 	ResidualRisk string `json:"residualRisk"`
+	// Containment, for a restrict-network mitigation, restricts Pangolin
+	// access when approved; RestoreWhen is expiry (default) or fixed.
+	Containment json.RawMessage `json:"containment,omitempty"`
+	RestoreWhen string          `json:"restoreWhen"`
 }
 
 // Decision approves or rejects a pending exception.
@@ -81,14 +98,14 @@ type Decision struct {
 }
 
 const exceptionColumns = `x.id::text,x.kind,x.advisory,x.package,x.scope,x.scope_id,COALESCE(e.name,a.name,''),x.justification,x.requester,x.requested_at,x.status,x.decided_by,x.decided_at,
- x.decision_note,x.expires_at,x.snapshot,x.review,(SELECT count(*) FROM vuln_findings f WHERE f.exception_id=x.id AND f.resolved_at IS NULL),x.mitigation,x.residual_risk
+ x.decision_note,x.expires_at,x.snapshot,x.review,(SELECT count(*) FROM vuln_findings f WHERE f.exception_id=x.id AND f.resolved_at IS NULL),x.mitigation,x.residual_risk,x.containment,x.restore_when
  FROM vuln_exceptions x LEFT JOIN environments e ON x.scope='environment' AND e.id::text=x.scope_id LEFT JOIN vuln_artifacts a ON x.scope='artifact' AND a.id::text=x.scope_id`
 
 func scanException(row pgx.Row) (Exception, error) {
 	var x Exception
 	var snapshot []byte
 	err := row.Scan(&x.ID, &x.Kind, &x.Advisory, &x.Package, &x.Scope, &x.ScopeID, &x.ScopeName, &x.Justification, &x.Requester, &x.RequestedAt, &x.Status, &x.DecidedBy, &x.DecidedAt,
-		&x.DecisionNote, &x.ExpiresAt, &snapshot, &x.Review, &x.Findings, &x.Mitigation, &x.ResidualRisk)
+		&x.DecisionNote, &x.ExpiresAt, &snapshot, &x.Review, &x.Findings, &x.Mitigation, &x.ResidualRisk, &x.Containment, &x.RestoreWhen)
 	_ = json.Unmarshal(snapshot, &x.Snapshot)
 	return x, err
 }
@@ -170,6 +187,28 @@ func (m *Module) requestException(w http.ResponseWriter, r *http.Request) {
 	} else {
 		in.ResidualRisk = ""
 	}
+	if in.RestoreWhen == "" {
+		in.RestoreWhen = "expiry"
+	}
+	var containment any
+	if len(in.Containment) > 0 && string(in.Containment) != "null" {
+		switch {
+		case in.Kind != "mitigate" || in.Mitigation != "restrict-network":
+			platform.Error(w, 400, "Only restrict-network mitigations restrict Pangolin access")
+			return
+		case m.Containment == nil:
+			platform.Error(w, 503, "Pangolin containment is unavailable")
+			return
+		case in.RestoreWhen != "expiry" && in.RestoreWhen != "fixed":
+			platform.Error(w, 400, "Restore access when the mitigation ends (expiry) or when rescans resolve its findings (fixed)")
+			return
+		}
+		if err := m.Containment.Validate(r.Context(), in.Containment); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+		containment = in.Containment
+	}
 	if in.Scope == "all" {
 		in.ScopeID = ""
 	} else {
@@ -185,13 +224,48 @@ func (m *Module) requestException(w http.ResponseWriter, r *http.Request) {
 	}
 	u := platform.CurrentUser(r)
 	id := platform.ID()
-	if _, err := m.DB.Exec(r.Context(), `INSERT INTO vuln_exceptions(id,kind,advisory,package,scope,scope_id,justification,requested_by,requester,expires_at,mitigation,residual_risk) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-		id, in.Kind, in.Advisory, in.Package, in.Scope, in.ScopeID, in.Justification, u.ID, u.Username, in.ExpiresAt, in.Mitigation, in.ResidualRisk); err != nil {
+	if _, err := m.DB.Exec(r.Context(), `INSERT INTO vuln_exceptions(id,kind,advisory,package,scope,scope_id,justification,requested_by,requester,expires_at,mitigation,residual_risk,containment,restore_when) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+		id, in.Kind, in.Advisory, in.Package, in.Scope, in.ScopeID, in.Justification, u.ID, u.Username, in.ExpiresAt, in.Mitigation, in.ResidualRisk, containment, in.RestoreWhen); err != nil {
 		platform.Error(w, 500, "Could not save the exception")
 		return
 	}
 	platform.Audit(m.DB, r, "vulnerability.exception.request", id, "success")
 	platform.JSON(w, 200, map[string]string{"id": id})
+}
+
+// releaseContainments restores ingress whose mitigation ended: expired,
+// revoked or rejected, or approved to last until fixed and now with no
+// unresolved findings. Releasing is idempotent.
+func (m *Module) releaseContainments(ctx context.Context, out io.Writer) {
+	if m.Containment == nil {
+		return
+	}
+	rows, err := m.DB.Query(ctx, `SELECT x.id::text,x.status,x.restore_when,(SELECT count(*) FROM vuln_findings f WHERE f.exception_id=x.id AND f.resolved_at IS NULL)
+ FROM vuln_exceptions x WHERE x.containment IS NOT NULL`)
+	if err != nil {
+		return
+	}
+	type ending struct{ id, reason string }
+	ends := []ending{}
+	for rows.Next() {
+		var id, status, when string
+		var open int
+		if rows.Scan(&id, &status, &when, &open) != nil {
+			continue
+		}
+		switch {
+		case status == "expired" || status == "revoked" || status == "rejected":
+			ends = append(ends, ending{id, "the mitigation was " + status})
+		case status == "approved" && when == "fixed" && open == 0:
+			ends = append(ends, ending{id, "rescans resolved its findings"})
+		}
+	}
+	rows.Close()
+	for _, e := range ends {
+		if err := m.Containment.Release(ctx, e.id, e.reason); err != nil {
+			fmt.Fprintf(out, "Could not restore Pangolin access for mitigation %s: %v\n", e.id, err)
+		}
+	}
 }
 
 // Mitigations are the kinds of compensating mitigation.
@@ -365,7 +439,11 @@ func (m *Module) applyExceptions(ctx context.Context, out io.Writer) error {
 	if changed > 0 {
 		fmt.Fprintf(out, "Exceptions: %d findings changed coverage.\n", changed)
 	}
-	return tx.Commit(ctx)
+	if err = tx.Commit(ctx); err != nil {
+		return err
+	}
+	m.releaseContainments(ctx, out)
+	return nil
 }
 
 func unique(in []string) []string {
@@ -458,6 +536,17 @@ func (m *Module) decideException(w http.ResponseWriter, r *http.Request) {
 				platform.Error(w, 400, "No unresolved finding matches this exception, so there is nothing to approve")
 				return
 			}
+		}
+	}
+	// The restriction is in place before anything is recorded as mitigated.
+	if in.Approve && len(x.Containment) > 0 {
+		if m.Containment == nil {
+			platform.Error(w, 503, "Pangolin containment is unavailable")
+			return
+		}
+		if err = m.Containment.Apply(ctx, x.ID, x.Containment, x.ExpiresAt); err != nil {
+			platform.Error(w, 502, "Could not restrict Pangolin access, so the mitigation stays pending: "+err.Error())
+			return
 		}
 	}
 	raw, _ := json.Marshal(snapshot)

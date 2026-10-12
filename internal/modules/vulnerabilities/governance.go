@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"wemanageit/internal/maintenance"
 	"wemanageit/internal/platform"
 )
 
@@ -93,15 +94,8 @@ type Governance struct {
 	Version   int                 `json:"version"`
 }
 
-// Window is a weekly maintenance window: Days (0 is Sunday) from Start to
-// End (HH:MM, End may be past midnight) in Timezone.
-type Window struct {
-	Name     string `json:"name"`
-	Days     []int  `json:"days"`
-	Start    string `json:"start"`
-	End      string `json:"end"`
-	Timezone string `json:"timezone"`
-}
+// Window is a weekly maintenance window, shared with package updates.
+type Window = maintenance.Window
 
 // RemediationPolicy bounds remediation runs. A step on a server needs a
 // successful backup of it no older than BackupMaxAgeHours (0: no backup
@@ -223,25 +217,10 @@ func (g *Governance) defaults() {
 	}
 }
 
-var clock = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
-
 // validate checks the parts of the policy added for remediation and reports.
 func (g Governance) validate() error {
-	if len(g.Windows) > 32 {
-		return errors.New("Use at most 32 maintenance windows")
-	}
-	for _, w := range g.Windows {
-		if strings.TrimSpace(w.Name) == "" || len(w.Name) > 80 || !clock.MatchString(w.Start) || !clock.MatchString(w.End) || w.Start == w.End || len(w.Days) == 0 {
-			return errors.New("Each maintenance window needs a name, days and start and end times (HH:MM)")
-		}
-		for _, d := range w.Days {
-			if d < 0 || d > 6 {
-				return errors.New("Window days are 0 (Sunday) to 6 (Saturday)")
-			}
-		}
-		if _, err := time.LoadLocation(w.Timezone); err != nil || w.Timezone == "" || w.Timezone == "Local" {
-			return errors.New("Choose an IANA timezone for each window, such as UTC")
-		}
+	if err := maintenance.Validate(g.Windows); err != nil {
+		return err
 	}
 	r := g.Remediation
 	if r.BackupMaxAgeHours < 0 || r.BackupMaxAgeHours > 8760 || r.BatchSize < 1 || r.BatchSize > 100 || r.FailureLimit < 1 || r.FailureLimit > 100 || r.HealthSeconds < 5 || r.HealthSeconds > 3600 {

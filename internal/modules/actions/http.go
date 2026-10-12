@@ -1,16 +1,20 @@
 package actions
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
-	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 )
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -22,9 +26,24 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/actions/{id}", m.remove)
 	mux.HandleFunc("POST /api/actions/{id}/run", m.run)
 	mux.HandleFunc("GET /api/actions/{id}/runs", m.runs)
+	mux.HandleFunc("GET /api/actions/{id}/runs/{job}/result", m.result)
+	mux.HandleFunc("POST /api/actions/infer", m.infer)
+	mux.HandleFunc("PUT /api/actions/{id}/draft", m.saveDraft)
+	mux.HandleFunc("DELETE /api/actions/{id}/draft", m.discardDraft)
+	mux.HandleFunc("POST /api/actions/{id}/deploy", m.deploy)
+	mux.HandleFunc("POST /api/actions/{id}/test", m.test)
+	mux.HandleFunc("GET /api/actions/{id}/versions", m.versions)
+	mux.HandleFunc("GET /api/actions/{id}/versions/{version}", m.versionDetail)
+	mux.HandleFunc("POST /api/actions/{id}/call", m.call)
+	m.registerDependencies(mux)
+	m.registerWorkflows(mux)
 }
 
 const runColumns = `id,state,actor,cancel_requested,created_at,started_at,finished_at`
+
+// runDetail adds what action_results knows about a run.
+const runDetail = `j.id,j.state,j.actor,j.cancel_requested,j.created_at,j.started_at,j.finished_at,
+ COALESCE(r.test,false),COALESCE(r.version,0),r.result IS NOT NULL`
 
 func scanRun(row pgx.Row) (Run, error) {
 	var r Run
@@ -36,9 +55,10 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT a.id,a.name,a.description,a.version,a.updated_at,a.updated_by,
+	rows, err := m.DB.Query(r.Context(), `SELECT a.id,a.workspace_id,a.folder_id,a.runtime,a.name,a.description,a.version,a.updated_at,a.updated_by,
  j.id,j.state,j.actor,j.cancel_requested,j.created_at,j.started_at,j.finished_at
-FROM actions a LEFT JOIN LATERAL (SELECT `+runColumns+` FROM jobs WHERE kind='action.run' AND resource='action:'||a.id ORDER BY sequence DESC LIMIT 1) j ON true ORDER BY a.name`)
+FROM actions a LEFT JOIN LATERAL (SELECT `+runColumns+` FROM jobs WHERE kind='action.run' AND resource='action:'||a.id ORDER BY sequence DESC LIMIT 1) j ON true
+WHERE $1='' OR a.workspace_id::text=$1 ORDER BY a.name`, r.URL.Query().Get("workspace"))
 	if err != nil {
 		platform.Error(w, 500, "Could not load Actions")
 		return
@@ -51,7 +71,7 @@ FROM actions a LEFT JOIN LATERAL (SELECT `+runColumns+` FROM jobs WHERE kind='ac
 		var cancel *bool
 		var created *time.Time
 		var run Run
-		if err = rows.Scan(&s.ID, &s.Name, &s.Description, &s.Version, &s.UpdatedAt, &s.UpdatedBy, &id, &state, &actor, &cancel, &created, &run.StartedAt, &run.FinishedAt); err != nil {
+		if err = rows.Scan(&s.ID, &s.WorkspaceID, &s.FolderID, &s.Runtime, &s.Name, &s.Description, &s.Version, &s.UpdatedAt, &s.UpdatedBy, &id, &state, &actor, &cancel, &created, &run.StartedAt, &run.FinishedAt); err != nil {
 			platform.Error(w, 500, "Could not read Actions")
 			return
 		}
@@ -67,13 +87,19 @@ FROM actions a LEFT JOIN LATERAL (SELECT `+runColumns+` FROM jobs WHERE kind='ac
 func (m *Module) load(r *http.Request, id string) (Action, error) {
 	var a Action
 	var script string
-	var arguments []byte
-	err := m.DB.QueryRow(r.Context(), `SELECT id,name,description,version,updated_at,updated_by,script,arguments FROM actions WHERE id::text=$1`, id).Scan(&a.ID, &a.Name, &a.Description, &a.Version, &a.UpdatedAt, &a.UpdatedBy, &script, &arguments)
+	var arguments, draft []byte
+	err := m.DB.QueryRow(r.Context(), `SELECT id,workspace_id,folder_id,runtime,settings,name,description,version,updated_at,updated_by,script,arguments,schema,draft,codebase FROM actions WHERE id::text=$1`, id).Scan(&a.ID, &a.WorkspaceID, &a.FolderID, &a.Runtime, &a.Settings, &a.Name, &a.Description, &a.Version, &a.UpdatedAt, &a.UpdatedBy, &script, &arguments, &a.Schema, &draft, &a.Codebase)
 	if err != nil {
 		return a, err
 	}
 	if a.Script, err = m.Vault.Open(script); err != nil {
 		return a, err
+	}
+	if a.Draft, err = m.openDraft(draft); err != nil {
+		return a, err
+	}
+	if a.Schema != nil && a.Schema.Type == "" && len(a.Schema.Properties) == 0 {
+		a.Schema = nil
 	}
 	err = json.Unmarshal(arguments, &a.Arguments)
 	return a, err
@@ -89,6 +115,85 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.JSON(w, 200, a)
+}
+
+var imageRef = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._/:@-]{0,511}$`)
+
+// validateRuntime checks a runtime's settings and drops those it ignores.
+// validateRuntime checks a runtime and its settings, keeping the routing
+// settings every runtime shares.
+func (m *Module) validateRuntime(ctx context.Context, in *Input) error {
+	controls := in.Settings
+	controls.normalize()
+	if err := controls.checkControls(); err != nil {
+		return err
+	}
+	if err := m.validateRuntimeKind(ctx, in); err != nil {
+		return err
+	}
+	if controls.Tag != "" && !Remote(in.Runtime) {
+		return errors.New("SQL and SSH Actions run on Core; leave the worker tag empty")
+	}
+	in.Settings.Tag, in.Settings.Priority, in.Settings.DebounceSeconds = controls.Tag, controls.Priority, controls.DebounceSeconds
+	return nil
+}
+
+func (m *Module) validateRuntimeKind(ctx context.Context, in *Input) error {
+	if in.Runtime == "" {
+		in.Runtime = "deno"
+	}
+	rt, ok := RuntimeByID(in.Runtime)
+	if !ok {
+		return errors.New("Unknown runtime")
+	}
+	s := in.Settings
+	s.normalize()
+	switch rt.Kind {
+	case "deno":
+		in.Settings = Settings{}
+		return nil
+	case "ssh":
+		in.Settings = Settings{SSH: s.SSH, Env: s.Env}
+		var exists bool
+		if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM stack_values WHERE name=$1)`, s.SSH).Scan(&exists) != nil || !exists {
+			return errors.New("Choose the shared secret with the SSH host and credentials")
+		}
+		return sharedvalues.Validate(s.Env)
+	case "sql":
+		in.Settings = Settings{Connection: s.Connection, Dialect: s.Dialect}
+		if !slices.Contains(Dialects, s.Dialect) {
+			return errors.New("Choose the SQL database: " + strings.Join(Dialects, ", "))
+		}
+		var exists bool
+		if err := sharedvalues.Validate(map[string]string{"CONNECTION": s.Connection}); err != nil || m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM stack_values WHERE name=$1)`, s.Connection).Scan(&exists) != nil || !exists {
+			return errors.New("Choose an existing shared secret with the connection")
+		}
+		return nil
+	}
+	in.Settings = Settings{EnvironmentID: s.EnvironmentID, Image: s.Image, Env: s.Env}
+	if rt.ID == "container" {
+		in.Settings.Command = s.Command
+	}
+	if rt.ID == "ansible" {
+		in.Settings.Inventory = s.Inventory
+	}
+	// Runs routed to workers run natively there; no Docker server needed.
+	if s.Tag != "" && s.EnvironmentID == "" {
+		return sharedvalues.Validate(s.Env)
+	}
+	var docker bool
+	if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM environments WHERE id::text=$1 AND kind<>'kubernetes')`, s.EnvironmentID).Scan(&docker) != nil || !docker {
+		return errors.New("Choose the Docker server this Action runs on")
+	}
+	switch {
+	case s.Image != "" && !imageRef.MatchString(s.Image):
+		return errors.New("Use a valid image reference")
+	case rt.ID == "container" && s.Image == "":
+		return errors.New("Choose the image to run")
+	case len(s.Command) > 4096 || len(s.Inventory) > 64<<10:
+		return errors.New("Keep the command under 4 KiB and the inventory under 64 KiB")
+	}
+	return sharedvalues.Validate(s.Env)
 }
 
 func validate(in *Input) (string, error) {
@@ -120,19 +225,43 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	arguments, err := validate(&in)
+	if err == nil && len(in.Message) > 500 {
+		err = errors.New("Keep the deploy message to 500 characters")
+	}
+	if err == nil {
+		err = m.validateRuntime(r.Context(), &in)
+	}
+	if err == nil {
+		err = in.Schema.Validate()
+	}
+	if err == nil {
+		err = m.validCodebase(r, in.Codebase, in.Runtime)
+	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
+	}
+	in.Schema = InferSchema(in.Runtime, in.Script, in.Schema)
+	settings, _ := json.Marshal(in.Settings)
+	schema := []byte("{}")
+	if in.Schema != nil {
+		schema, _ = json.Marshal(in.Schema)
 	}
 	user := platform.CurrentUser(r).Username
 	id := r.PathValue("id")
 	script := m.Vault.Seal(in.Script)
 	if id == "" {
+		if in.WorkspaceID == "" {
+			in.WorkspaceID = workspaces.DefaultID
+		} else if !workspaces.Exists(r.Context(), m.DB, in.WorkspaceID) {
+			platform.Error(w, 400, "Choose an existing workspace")
+			return
+		}
 		id = platform.ID()
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO actions(id,name,description,script,arguments,updated_by) VALUES($1,$2,$3,$4,$5,$6)`, id, in.Name, in.Description, script, arguments, user)
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO actions(id,workspace_id,runtime,settings,name,description,script,arguments,updated_by,schema,codebase) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, id, in.WorkspaceID, in.Runtime, settings, in.Name, in.Description, script, arguments, user, schema, in.Codebase)
 	} else {
 		var tag interface{ RowsAffected() int64 }
-		tag, err = m.DB.Exec(r.Context(), `UPDATE actions SET name=$2,description=$3,script=$4,arguments=$5,version=version+1,updated_at=now(),updated_by=$6 WHERE id::text=$1 AND version=$7`, id, in.Name, in.Description, script, arguments, user, in.Version)
+		tag, err = m.DB.Exec(r.Context(), `UPDATE actions SET name=$2,description=$3,script=$4,arguments=$5,runtime=$8,settings=$9,schema=$10,codebase=$11,version=version+1,updated_at=now(),updated_by=$6 WHERE id::text=$1 AND version=$7`, id, in.Name, in.Description, script, arguments, user, in.Version, in.Runtime, settings, schema, in.Codebase)
 		if err == nil && tag.RowsAffected() == 0 {
 			if _, missing := m.load(r, id); missing != nil {
 				platform.Error(w, 404, "Action not found")
@@ -143,7 +272,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil {
-		platform.Error(w, 409, "Could not save the Action. Check that its name is unique.")
+		platform.Error(w, 409, "Could not save the Action. Check that its name is unique in its workspace.")
 		return
 	}
 	action := "action.create"
@@ -151,10 +280,16 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		action = "action.update"
 	}
 	platform.Audit(m.DB, r, action, id, "success")
+	m.recordVersion(r, id, strings.TrimSpace(in.Message), user)
 	a, err := m.load(r, id)
 	if err != nil {
 		platform.Error(w, 500, "Could not load the saved Action")
 		return
+	}
+	m.adoptLock(r.Context(), a, in.Lock)
+	_, _ = m.queueLock(r.Context(), platform.CurrentUser(r), a)
+	if m.Saved != nil {
+		m.Saved(a.ID, a.Version, user, false)
 	}
 	platform.JSON(w, 200, a)
 }
@@ -169,7 +304,22 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	tag, err := m.DB.Exec(r.Context(), `DELETE FROM actions WHERE id::text=$1 AND version=$2`, r.PathValue("id"), in.Version)
+	// Deleted Actions go to their workspace's trash.
+	user := platform.CurrentUser(r).Username
+	tx, err := m.DB.Begin(r.Context())
+	if err != nil {
+		platform.Error(w, 503, "Action storage unavailable")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	if m.Trash != nil {
+		err = m.Trash(r.Context(), tx, "action", r.PathValue("id"), user)
+	}
+	if err != nil {
+		platform.Error(w, 500, "Could not move the Action to the trash")
+		return
+	}
+	tag, err := tx.Exec(r.Context(), `DELETE FROM actions WHERE id::text=$1 AND version=$2`, r.PathValue("id"), in.Version)
 	if err != nil {
 		platform.Error(w, 500, "Could not delete the Action")
 		return
@@ -178,7 +328,14 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The Action is missing or changed since you opened it")
 		return
 	}
+	if tx.Commit(r.Context()) != nil {
+		platform.Error(w, 500, "Could not delete the Action")
+		return
+	}
 	platform.Audit(m.DB, r, "action.delete", r.PathValue("id"), "success")
+	if m.Deleted != nil {
+		m.Deleted(r.PathValue("id"), user)
+	}
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
@@ -200,27 +357,24 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "This Action changed since you opened it. Reload it before running.")
 		return
 	}
-	merged := map[string]any{}
-	for k, v := range a.Arguments {
-		merged[k] = v
+	p, err := runPayload(a.ID, a.Name, a.Runtime, a.Settings, a.Script, a.Arguments, a.Schema, in.Arguments)
+	if err == nil {
+		p.Codebase = a.Codebase
+		err = m.prepare(r.Context(), &p, a.WorkspaceID)
 	}
-	for k, v := range in.Arguments {
-		merged[k] = v
-	}
-	if b, _ := json.Marshal(merged); len(b) > maxArguments {
-		platform.Error(w, 400, "Arguments must be 16 KiB or less")
+	if err != nil {
+		platform.Error(w, 400, err.Error())
 		return
 	}
-	u := platform.CurrentUser(r)
-	j, err := m.Jobs.Enqueue(r.Context(), u, "action.run", "action:"+a.ID, "Action: "+a.Name, payload{ActionID: a.ID, Name: a.Name, Script: a.Script, Arguments: merged, UserID: u.ID})
-	jobs.Accepted(w, j, err)
+	p.UserID, p.Version = platform.CurrentUser(r).ID, a.Version
+	m.startOrQueue(w, r, a.WorkspaceID, p, "Action: "+a.Name)
 }
 
 func (m *Module) runs(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT `+runColumns+` FROM jobs WHERE kind='action.run' AND resource='action:'||$1 ORDER BY sequence DESC LIMIT 50`, r.PathValue("id"))
+	rows, err := m.DB.Query(r.Context(), `SELECT `+runDetail+` FROM jobs j LEFT JOIN action_results r ON r.job_id=j.id WHERE j.kind='action.run' AND j.resource='action:'||$1 ORDER BY j.sequence DESC LIMIT 50`, r.PathValue("id"))
 	if err != nil {
 		platform.Error(w, 500, "Could not load runs")
 		return
@@ -228,8 +382,8 @@ func (m *Module) runs(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	out := []Run{}
 	for rows.Next() {
-		run, err := scanRun(rows)
-		if err != nil {
+		var run Run
+		if err := rows.Scan(&run.ID, &run.State, &run.Actor, &run.CancelRequested, &run.CreatedAt, &run.StartedAt, &run.FinishedAt, &run.Test, &run.Version, &run.HasResult); err != nil {
 			platform.Error(w, 500, "Could not read runs")
 			return
 		}
@@ -243,5 +397,5 @@ func (m *Module) runtime(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	declarations, _ := m.Client()
-	platform.JSON(w, 200, Runtime{Declarations: declarations, DenoVersion: m.DenoVersion()})
+	platform.JSON(w, 200, RuntimeInfo{Declarations: declarations, DenoVersion: m.DenoVersion(), Runtimes: Runtimes, Dialects: Dialects, Ecosystems: Ecosystems, Workflow: workflowTS})
 }

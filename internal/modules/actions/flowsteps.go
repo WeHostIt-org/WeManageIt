@@ -1,0 +1,98 @@
+package actions
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/platform"
+)
+
+// Snapshot is everything a Flow step needs to run an Action or an inline
+// script, captured when the flow run is accepted so later edits never
+// change it. Inputs are added when the step runs.
+type Snapshot struct {
+	// ActionID is the Action, or the Flow for inline scripts.
+	ActionID string            `json:"actionId"`
+	Name     string            `json:"name"`
+	Runtime  string            `json:"runtime"`
+	Settings Settings          `json:"settings"`
+	Script   string            `json:"script"`
+	Defaults map[string]any    `json:"defaults,omitempty"`
+	Schema   *Schema           `json:"schema,omitempty"`
+	Codebase string            `json:"codebase,omitempty"`
+	Version  int               `json:"version,omitempty"`
+	Shared   map[string]string `json:"shared,omitempty"`
+	Manifest *Manifest         `json:"manifest,omitempty"`
+}
+
+// SnapshotAction captures the deployed version of an Action, named by ID
+// or by name in a workspace.
+func (m *Module) SnapshotAction(ctx context.Context, workspaceID, ref string) (Snapshot, error) {
+	var s Snapshot
+	var workspace, sealed string
+	var defaults []byte
+	err := m.DB.QueryRow(ctx, `SELECT id,name,runtime,settings,script,arguments,schema,version,workspace_id,codebase FROM actions
+ WHERE (id::text=$1 OR (name=$1 AND workspace_id::text=$2)) ORDER BY id::text=$1 DESC LIMIT 1`, ref, workspaceID).
+		Scan(&s.ActionID, &s.Name, &s.Runtime, &s.Settings, &sealed, &defaults, &s.Schema, &s.Version, &workspace, &s.Codebase)
+	if err != nil {
+		return s, fmt.Errorf("No Action %s in this workspace", ref)
+	}
+	if workspace != workspaceID {
+		return s, fmt.Errorf("Action %s is in another workspace", s.Name)
+	}
+	if s.Script, err = m.Vault.Open(sealed); err != nil {
+		return s, err
+	}
+	if IsWorkflow(s.Runtime, s.Script) {
+		return s, fmt.Errorf("Action %s is a durable workflow; start it from Actions or the API", s.Name)
+	}
+	_ = json.Unmarshal(defaults, &s.Defaults)
+	if s.Schema != nil && s.Schema.Type == "" && len(s.Schema.Properties) == 0 {
+		s.Schema = nil
+	}
+	s.Manifest, s.Shared, err = m.manifest(ctx, workspaceID, s.ActionID, s.Runtime, s.Settings, s.Script, s.Codebase)
+	return s, err
+}
+
+// SnapshotScript captures an inline script: its runtime settings are
+// checked like an Action's, and its main function's parameters become its
+// inputs.
+func (m *Module) SnapshotScript(ctx context.Context, workspaceID, ownerID, name, runtime string, settings Settings, script string) (Snapshot, error) {
+	in := Input{Runtime: runtime, Settings: settings, Script: script, Name: name}
+	if strings.TrimSpace(script) == "" || len(script) > maxScript {
+		return Snapshot{}, errors.New("Give the step a script of up to 256 KiB")
+	}
+	if err := m.validateRuntime(ctx, &in); err != nil {
+		return Snapshot{}, err
+	}
+	s := Snapshot{ActionID: ownerID, Name: name, Runtime: in.Runtime, Settings: in.Settings, Script: script, Schema: InferSchema(in.Runtime, script, nil)}
+	var err error
+	s.Manifest, s.Shared, err = m.manifest(ctx, workspaceID, ownerID, s.Runtime, s.Settings, s.Script, "")
+	return s, err
+}
+
+// PrepareStep makes a child execution of a snapshot with the step's
+// inputs. Each step has its own resource, so steps of one flow (or the
+// same Action in parallel branches) never block each other.
+func (m *Module) PrepareStep(s Snapshot, arguments map[string]any, label string, timeoutSeconds int) (jobs.Prepared, error) {
+	p, err := runPayload(s.ActionID, s.Name, s.Runtime, s.Settings, s.Script, s.Defaults, s.Schema, arguments)
+	if err != nil {
+		return jobs.Prepared{}, err
+	}
+	p.Version, p.Codebase, p.Shared, p.Manifest, p.TimeoutSeconds = s.Version, s.Codebase, s.Shared, s.Manifest, timeoutSeconds
+	return jobs.Prepare("action.run", "flow-step:"+platform.ID(), label, p)
+}
+
+// Result reads what a run returned; nil when it returned nothing.
+func (m *Module) Result(ctx context.Context, jobID string) (json.RawMessage, error) {
+	var raw []byte
+	err := m.DB.QueryRow(ctx, `SELECT result FROM action_results WHERE job_id::text=$1`, jobID).Scan(&raw)
+	if err != nil || raw == nil {
+		return nil, err
+	}
+	return raw, nil
+}

@@ -120,8 +120,9 @@ func TestContractReferencesAndExport(t *testing.T) {
 // TestClientsFresh keeps the generated client libraries in step with the catalog.
 func TestClientsFresh(t *testing.T) {
 	for path, want := range map[string]string{
-		"../../../clients/typescript/src/generated.ts": NodeClient(),
-		"../../../clients/rust/src/operations.rs":      RustClient(),
+		"../../../clients/typescript/src/generated.ts":      NodeClient(),
+		"../../../clients/rust/src/operations.rs":           RustClient(),
+		"../../../clients/python/wemanageit/_operations.py": PythonClient(),
 	} {
 		got, err := os.ReadFile(path)
 		if err != nil || string(got) != want {

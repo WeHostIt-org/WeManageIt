@@ -1,0 +1,235 @@
+package approvals
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"wemanageit/internal/platform"
+)
+
+func (m *Module) Register(private, public *http.ServeMux) {
+	private.HandleFunc("GET /api/approvals", m.list)
+	private.HandleFunc("GET /api/approvals/{id}", m.get)
+	private.HandleFunc("POST /api/approvals/{id}/approve", m.approve)
+	private.HandleFunc("POST /api/approvals/{id}/reject", m.reject)
+	public.HandleFunc("GET /hooks/approvals/{kind}/{run}/{key}", m.publicGet)
+	public.HandleFunc("POST /hooks/approvals/{kind}/{run}/{key}/resume", m.publicResume)
+	public.HandleFunc("POST /hooks/approvals/{kind}/{run}/{key}/cancel", m.publicCancel)
+}
+
+// list returns approvals in the workspaces the caller can see: waiting
+// ones by default, or all recent ones with state=all; run filters by run.
+func (m *Module) list(w http.ResponseWriter, r *http.Request) {
+	u := platform.CurrentUser(r)
+	q := r.URL.Query()
+	rows, err := m.DB.Query(r.Context(), `SELECT `+columns+` FROM approvals a
+ WHERE ($1='admin' OR EXISTS(SELECT 1 FROM workspace_members wm WHERE wm.workspace_id=a.workspace_id AND wm.user_id::text=$2))
+ AND ($3='' OR a.workspace_id::text=$3) AND ($4='all' OR (a.state='waiting' AND a.expires_at>=now())) AND ($5='' OR a.run_id=$5)
+ ORDER BY a.created_at DESC LIMIT 200`, u.Role, u.ID, q.Get("workspace"), q.Get("state"), q.Get("run"))
+	if err != nil {
+		platform.Error(w, 500, "Could not load approvals")
+		return
+	}
+	out := []Approval{}
+	for rows.Next() {
+		a, err := scan(rows)
+		if err != nil {
+			rows.Close()
+			platform.Error(w, 500, "Could not read approvals")
+			return
+		}
+		out = append(out, a)
+	}
+	rows.Close()
+	for i := range out {
+		out[i].CanRespond, out[i].Why = m.permit(r.Context(), out[i], u)
+	}
+	platform.JSON(w, 200, out)
+}
+
+// load reads an approval the caller can see.
+func (m *Module) load(w http.ResponseWriter, r *http.Request) (Approval, bool) {
+	a, err := m.ByID(r.Context(), r.PathValue("id"))
+	u := platform.CurrentUser(r)
+	if err == nil && u.Role != "admin" {
+		var member bool
+		_ = m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id::text=$1 AND user_id::text=$2)`, a.WorkspaceID, u.ID).Scan(&member)
+		if !member {
+			err = pgx.ErrNoRows
+		}
+	}
+	if err != nil {
+		platform.Error(w, 404, "Approval not found")
+		return a, false
+	}
+	a.CanRespond, a.Why = m.permit(r.Context(), a, u)
+	return a, true
+}
+
+func (m *Module) get(w http.ResponseWriter, r *http.Request) {
+	if a, ok := m.load(w, r); ok {
+		if u, err := m.URLs(r.Context(), a.Kind, a.RunID, a.Key); err == nil {
+			a.URLs = &u
+		}
+		platform.JSON(w, 200, a)
+	}
+}
+
+type ApproveInput struct {
+	Payload map[string]any `json:"payload"`
+}
+
+type RejectInput struct {
+	Message string `json:"message"`
+}
+
+func (m *Module) approve(w http.ResponseWriter, r *http.Request) {
+	a, ok := m.load(w, r)
+	if !ok {
+		return
+	}
+	var in ApproveInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	m.answer(w, r, a, true, in.Payload, "")
+}
+
+func (m *Module) reject(w http.ResponseWriter, r *http.Request) {
+	a, ok := m.load(w, r)
+	if !ok {
+		return
+	}
+	var in RejectInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	m.answer(w, r, a, false, nil, in.Message)
+}
+
+// answer resolves an approval for a signed-in user.
+func (m *Module) answer(w http.ResponseWriter, r *http.Request, a Approval, approve bool, payload map[string]any, message string) {
+	u := platform.CurrentUser(r)
+	if ok, why := m.permit(r.Context(), a, u); !ok {
+		status := 403
+		if a.State != "waiting" {
+			status = 409
+		}
+		platform.Error(w, status, why)
+		return
+	}
+	out, err := m.respond(r.Context(), a, approve, payload, message, u.Username)
+	if !m.written(w, err) {
+		return
+	}
+	platform.Audit(m.DB, r, "approval."+out.State, out.ID, "success")
+	out.CanRespond = false
+	platform.JSON(w, 200, out)
+}
+
+func (m *Module) written(w http.ResponseWriter, err error) bool {
+	switch {
+	case errors.Is(err, errChanged):
+		platform.Error(w, 409, err.Error())
+	case errors.Is(err, errForbidden):
+		platform.Error(w, 403, "You may not respond to this approval")
+	case err != nil:
+		platform.Error(w, 400, err.Error())
+	default:
+		return true
+	}
+	return false
+}
+
+// PublicApproval is what a resume link shows before anyone signs in.
+type PublicApproval struct {
+	ID          string          `json:"id"`
+	Title       string          `json:"title"`
+	Description string          `json:"description"`
+	SourceName  string          `json:"sourceName"`
+	Form        json.RawMessage `json:"form,omitempty"`
+	State       string          `json:"state"`
+	StartedBy   string          `json:"startedBy"`
+	ExpiresAt   time.Time       `json:"expiresAt"`
+	// SignIn reports that only signed-in members may respond.
+	SignIn    bool   `json:"signIn"`
+	Responder string `json:"responder,omitempty"`
+}
+
+// tokenLoad reads the approval a resume link names, checking its token.
+func (m *Module) tokenLoad(w http.ResponseWriter, r *http.Request) (Approval, bool) {
+	w.Header().Set("Cache-Control", "no-store")
+	a, err := m.Get(r.Context(), r.PathValue("kind"), r.PathValue("run"), r.PathValue("key"))
+	if err != nil || !m.tokenValid(r.Context(), a, r.URL.Query().Get("token")) {
+		platform.Error(w, 404, "This approval link is not valid, or the run is not waiting for it yet")
+		return a, false
+	}
+	return a, true
+}
+
+func (m *Module) publicGet(w http.ResponseWriter, r *http.Request) {
+	a, ok := m.tokenLoad(w, r)
+	if !ok {
+		return
+	}
+	platform.JSON(w, 200, PublicApproval{ID: a.ID, Title: a.Title, Description: a.Description, SourceName: a.SourceName, Form: a.Form, State: a.State,
+		StartedBy: a.StartedBy, ExpiresAt: a.ExpiresAt, SignIn: a.RequireAuth || a.DisallowSelf || len(a.Groups) > 0, Responder: a.Responder})
+}
+
+// publicResume approves through a resume link: the body (a JSON object,
+// or empty) is the response.
+func (m *Module) publicResume(w http.ResponseWriter, r *http.Request) {
+	m.publicAnswer(w, r, true)
+}
+
+func (m *Module) publicCancel(w http.ResponseWriter, r *http.Request) {
+	m.publicAnswer(w, r, false)
+}
+
+func (m *Module) publicAnswer(w http.ResponseWriter, r *http.Request, approve bool) {
+	a, ok := m.tokenLoad(w, r)
+	if !ok {
+		return
+	}
+	if ok, why := m.permit(r.Context(), a, platform.User{}); !ok {
+		status := 403
+		if a.State != "waiting" {
+			status = 409
+		}
+		platform.Error(w, status, why)
+		return
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		platform.Error(w, 413, "Send a body of up to 1 MiB")
+		return
+	}
+	payload := map[string]any{}
+	message := ""
+	if len(raw) > 0 {
+		if err = json.Unmarshal(raw, &payload); err != nil {
+			platform.Error(w, 400, "Send a JSON object, or no body")
+			return
+		}
+	}
+	if !approve {
+		message, _ = payload["message"].(string)
+	}
+	out, err := m.respond(r.Context(), a, approve, payload, message, "")
+	if !m.written(w, err) {
+		return
+	}
+	audit(m, "approval."+out.State, out.ID)
+	platform.JSON(w, 200, map[string]string{"state": out.State})
+}
+
+func audit(m *Module, action, resource string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_, _ = m.DB.Exec(ctx, `INSERT INTO audit(actor,action,resource,outcome) VALUES('resume link',$1,$2,'success')`, action, resource)
+}

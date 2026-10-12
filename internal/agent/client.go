@@ -55,9 +55,21 @@ type Config struct {
 	// Restic is the restic executable, found on PATH by default.
 	Backups, BackupCommands bool
 	Restic                  string
+	// BackupMounts are the host directories backups may reach and where
+	// the agent sees them; when set, policy paths, volume data and local
+	// repositories are host paths translated through them, and nothing
+	// outside them is reached.
+	BackupMounts []BackupMount
+	// Rclone is the rclone executable for rclone and SFTP repositories,
+	// found on PATH by default.
+	Rclone string
 	// OSUpdates allows upgrading the host's packages from remediation
-	// plans; it needs HostRoot.
+	// plans and reviewed package updates, and restarting the host after
+	// them; it needs HostRoot.
 	OSUpdates bool
+	// OSCommand starts package managers and the restart; nil runs them on
+	// the system. Tests replace it.
+	OSCommand func(ctx context.Context, name string, args ...string) *exec.Cmd
 }
 type storedIdentity struct {
 	Core string
@@ -87,6 +99,7 @@ func New(config Config) (*Client, error) {
 		return nil, errors.New("Socket, identity file, host root and checkouts directory must be absolute paths")
 	}
 	config.Core = strings.TrimRight(config.Core, "/")
+	useBundled(&config)
 	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
 	if config.CAFile != "" {
 		pem, err := os.ReadFile(config.CAFile)
@@ -102,7 +115,7 @@ func New(config Config) (*Client, error) {
 		}
 		tlsConfig.RootCAs = pool
 	}
-	c := &Client{config: config, procRoot: "/", http: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: tlsConfig}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, docker: &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+	c := &Client{config: config, procRoot: "/", osCommand: config.OSCommand, http: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: tlsConfig}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, docker: &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", config.Socket)
 	}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	c.terminals = make(chan struct{}, 16)
@@ -484,6 +497,14 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.backup(ctx, task, out, out.header)
 	case "os-update":
 		err = c.osUpdate(ctx, task, out)
+	case "os-reboot":
+		err = c.osReboot(ctx, out)
+	case "os-check":
+		var body []byte
+		if body, err = json.Marshal(c.osCheck(ctx)); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
 	case "packages":
 		out.header.Set("Content-Type", "application/x-tar")
 		err = c.packages(out)

@@ -34,19 +34,35 @@
     "test:imports": "node tests/imports.mjs",
     "test:moves": "node tests/moves.mjs",
     "test:backup-policies": "node tests/backup-policies.mjs",
-    "test:vulnerabilities": "node tests/vulnerabilities.mjs"
+    "test:vulnerabilities": "node tests/vulnerabilities.mjs",
+    "test:automation-workspaces": "node tests/automation-workspaces.mjs",
+    "test:action-runtimes": "node tests/action-runtimes.mjs",
+    "test:action-authoring": "node tests/action-authoring.mjs",
+    "test:action-dependencies": "node tests/action-dependencies.mjs",
+    "test:flows": "node tests/flows.mjs",
+    "test:workflows": "node tests/workflows.mjs",
+    "test:approvals": "node tests/approvals.mjs",
+    "test:http-routes": "node tests/http-routes.mjs",
+    "test:delivery": "node tests/delivery.mjs",
+    "test:schedule-runnables": "node tests/schedule-runnables.mjs",
+    "test:apps": "node tests/apps.mjs"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "lucide-react": "^0.577.0",
     "monaco-editor": "^0.52.2",
+    "qrcode": "1.5.4",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "y-monaco": "^0.1.6",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@apidevtools/swagger-parser": "^12.1.0",
     "@playwright/test": "^1.63.0",
+    "@types/qrcode": "1.5.5",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.1.0",

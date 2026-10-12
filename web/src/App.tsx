@@ -3,7 +3,14 @@ import {
   GitBranch,
   Workflow,
   CalendarClock,
+  BadgeCheck,
+  AppWindow,
+  Globe,
   LayoutDashboard,
+  LayoutGrid,
+  FolderTree,
+  Trash2,
+  SlidersHorizontal,
   Server,
   Box,
   Layers3,
@@ -22,6 +29,8 @@ import {
   Cpu,
   Gauge,
   Zap,
+  PackageOpen,
+  Waypoints,
   SquareTerminal,
   Package,
   Disc3,
@@ -36,6 +45,12 @@ import {
   Tags,
   DatabaseBackup,
   Import as ImportIcon,
+  Radio,
+  Boxes,
+  GitCompare,
+  GitMerge,
+  Settings2,
+  ScrollText,
 } from "lucide-react";
 import {
   api,
@@ -85,11 +100,18 @@ import Builds from "./modules/builds/Builds";
 import ImageUpdates from "./modules/updates/ImageUpdates";
 import Servers from "./modules/agents/Servers";
 import Hosts from "./modules/hosts/Hosts";
+import Proxmox from "./modules/proxmox/Proxmox";
+import Pangolin from "./modules/pangolin/Pangolin";
 import Monitoring from "./modules/monitoring/Monitoring";
 import Executions from "./modules/jobs/Executions";
 import Procedures from "./modules/procedures/Procedures";
 import Actions from "./modules/actions/Actions";
+import DependencySettings from "./modules/actions/DependencySettings";
+import Flows from "./modules/flows/Flows";
 import Schedules from "./modules/schedules/Schedules";
+import Approvals from "./modules/approvals/Approvals";
+import Apps from "./modules/apps/Apps";
+import HTTPRoutes from "./modules/routes/Routes";
 import APIExplorer from "./modules/api/APIExplorer";
 import Webhooks from "./modules/webhooks/Webhooks";
 import Terminals from "./modules/terminals/Terminals";
@@ -98,6 +120,22 @@ import Backups from "./modules/backups/Backups";
 import Vulnerabilities from "./modules/vulnerabilities/Vulnerabilities";
 import Import from "./modules/imports/Import";
 import Alerts from "./modules/alerts/Alerts";
+import WorkspaceHome from "./modules/workspaces/WorkspaceHome";
+import WorkspaceFolders from "./modules/workspaces/Folders";
+import WorkspaceTrash from "./modules/workspaces/Trash";
+import WorkspaceSettings from "./modules/workspaces/Settings";
+import Triggers from "./modules/triggers/Triggers";
+import Workers from "./modules/workers/Workers";
+import ServiceLogs from "./modules/workers/ServiceLogs";
+import Versions from "./modules/delivery/Versions";
+import Promotions from "./modules/delivery/Promotions";
+import DeliverySettings from "./modules/delivery/DeliverySettings";
+import SharedRun from "./modules/delivery/SharedRun";
+import {
+  editors,
+  type Invitation,
+  type Workspace,
+} from "./modules/workspaces/shared";
 export default function App() {
   const [user, setUser] = useState<User | null>(null),
     [setup, setSetup] = useState(false),
@@ -129,7 +167,14 @@ export default function App() {
       stack: string;
       service?: string;
     }>(),
-    [containerQuery, setContainerQuery] = useState("");
+    [containerQuery, setContainerQuery] = useState(""),
+    // Automation workspaces (not product areas): the selected one scopes
+    // Actions, Procedures, Schedules and the workspace pages.
+    [automation, setAutomation] = useState<Workspace[]>([]),
+    [invitations, setInvitations] = useState<Invitation[]>([]),
+    [workspaceId, setWorkspaceId] = useState(""),
+    [homeFolder, setHomeFolder] = useState<string>(),
+    [openAction, setOpenAction] = useState("");
   const lastPages = useRef<Partial<Record<WorkspaceArea, Page>>>({});
   useEffect(() => {
     const navigate = () => {
@@ -167,9 +212,19 @@ export default function App() {
         "GitOps automation",
         "Procedures",
         "Actions",
+        "Flows",
+        "Apps",
+        "Dependencies",
         "Terminals",
         "Schedules",
+        "HTTP routes",
         "Git webhooks",
+        "Triggers",
+        "Workers",
+        "Service logs",
+        "Versions",
+        "Changes & promotion",
+        "Delivery settings",
       ].includes(page)
     )
       go("Overview");
@@ -262,6 +317,46 @@ export default function App() {
     const timer = setInterval(refresh, settings.refreshSeconds * 1000);
     return () => clearInterval(timer);
   }, [user?.id, settings.refreshSeconds]);
+  const workspaceKey = (id: string) => "wmi.automationWorkspace." + id;
+  async function loadWorkspaces(prefer?: string) {
+    if (!user) return;
+    try {
+      const [list, pending] = await Promise.all([
+        api<Workspace[]>("/workspaces"),
+        api<Invitation[]>("/invitations"),
+      ]);
+      let stored = "";
+      try {
+        stored = localStorage.getItem(workspaceKey(user.id)) ?? "";
+      } catch {
+        /* Storage can be unavailable; fall back to the first workspace. */
+      }
+      setAutomation(list);
+      setInvitations(pending);
+      setWorkspaceId(
+        (old) =>
+          [prefer, old, stored].find(
+            (id) => id && list.some((w) => w.id === id),
+          ) ??
+          list[0]?.id ??
+          "",
+      );
+    } catch {
+      setAutomation([]);
+      setInvitations([]);
+    }
+  }
+  useEffect(() => {
+    void loadWorkspaces();
+  }, [user?.id]);
+  useEffect(() => {
+    if (!user || !workspaceId) return;
+    try {
+      localStorage.setItem(workspaceKey(user.id), workspaceId);
+    } catch {
+      /* Remembering the workspace is a convenience. */
+    }
+  }, [workspaceId]);
   function go(p: Page) {
     setPage(p);
     if (p !== "Settings") {
@@ -290,6 +385,7 @@ export default function App() {
     sync: "Resource syncs",
     automation: "GitOps automation",
     procedure: "Procedures",
+    flow: "Flows",
     action: "Actions",
     schedule: "Schedules",
     registry: "Registries",
@@ -329,6 +425,9 @@ export default function App() {
       setError(message(e));
     }
   }
+  // Runs shared by public link need no account.
+  const shared = /^#\/shared\/run\/([A-Za-z0-9_]+)$/.exec(location.hash);
+  if (shared) return <SharedRun token={shared[1]} />;
   if (!ready)
     return (
       <div className="boot">
@@ -380,6 +479,9 @@ export default function App() {
           ["Shared configuration", SettingsIcon] as [Page, typeof Server],
           ["Compose stacks", Layers3] as [Page, typeof Server],
           ["Registries", Package] as [Page, typeof Server],
+          ["Proxmox", Server] as [Page, typeof Server],
+          ["Pangolin", Waypoints] as [Page, typeof Server],
+          ["Workspace home", LayoutGrid] as [Page, typeof Server],
           ["Executions", History] as [Page, typeof Server],
           ["Git repositories", GitBranch] as [Page, typeof Server],
           ["Checkouts", FolderGit2] as [Page, typeof Server],
@@ -388,17 +490,40 @@ export default function App() {
           ["GitOps automation", Repeat] as [Page, typeof Server],
           ["Procedures", Workflow] as [Page, typeof Server],
           ["Actions", Zap] as [Page, typeof Server],
+          ["Flows", Waypoints] as [Page, typeof Server],
+          ["Apps", AppWindow] as [Page, typeof Server],
+          ["Dependencies", PackageOpen] as [Page, typeof Server],
           ["Terminals", SquareTerminal] as [Page, typeof Server],
           ["Schedules", CalendarClock] as [Page, typeof Server],
+          ["HTTP routes", Globe] as [Page, typeof Server],
+          ["Triggers", Radio] as [Page, typeof Server],
+          ["Workers", Boxes] as [Page, typeof Server],
+          ["Versions", GitCompare] as [Page, typeof Server],
+          ["Changes & promotion", GitMerge] as [Page, typeof Server],
+          ["Delivery settings", Settings2] as [Page, typeof Server],
           ["Git webhooks", GitBranch] as [Page, typeof Server],
         ]
       : []),
+    // Members of a workspace, or people invited to one, read it here.
+    ...(!admin && (automation.length > 0 || invitations.length > 0)
+      ? [["Workspace home", LayoutGrid] as [Page, typeof Server]]
+      : []),
+    ...(admin || automation.length > 0
+      ? ([
+          ["Approvals", BadgeCheck],
+          ["Folders", FolderTree],
+          ["Trash", Trash2],
+          ["Workspace settings", SlidersHorizontal],
+        ] as [Page, typeof Server][])
+      : []),
   ];
+  const workspace = automation.find((w) => w.id === workspaceId) ?? null;
   const allNav: typeof nav = [
     ...nav,
     ...(admin
       ? ([
           ["Activity", History],
+          ["Service logs", ScrollText],
           ["Backups", DatabaseBackup],
           ["Import", ImportIcon],
         ] as typeof nav)
@@ -433,6 +558,25 @@ export default function App() {
           <X />
         </button>
         <div className="nav-label">{area}</div>
+        {area === "Automation" && automation.length > 0 && (
+          <label className="workspace-select">
+            <span>Automation workspace</span>
+            <select
+              aria-label="Automation workspace"
+              value={workspaceId}
+              onChange={(e) => {
+                setWorkspaceId(e.target.value);
+                setHomeFolder(undefined);
+              }}
+            >
+              {automation.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <nav aria-label="Main navigation">
           {areaNav.map(([label, Icon]) => (
             <button
@@ -449,6 +593,14 @@ export default function App() {
               {label}
               {label === "Environments" && (
                 <span className="nav-count">{environments.length}</span>
+              )}
+              {label === "Workspace home" && invitations.length > 0 && (
+                <span
+                  className="nav-count"
+                  aria-label={invitations.length + " invitations"}
+                >
+                  {invitations.length}
+                </span>
               )}
             </button>
           ))}
@@ -736,8 +888,69 @@ export default function App() {
             <Settings settings={settings} onSaved={setSettings} user={user} />
           )}
           {page === "Executions" && admin && <Executions />}
-          {page === "Procedures" && admin && <Procedures />}
-          {page === "Actions" && admin && <Actions />}
+          {page === "Workspace home" && (
+            <WorkspaceHome
+              workspace={workspace}
+              workspaces={automation}
+              invitations={invitations}
+              folder={homeFolder}
+              onAnswered={(id, accepted) =>
+                void loadWorkspaces(accepted ? id : undefined)
+              }
+              onChanged={() => void loadWorkspaces()}
+              onEdit={(item) => {
+                setOpenAction(item.kind === "action" ? item.id : "");
+                go(editors[item.kind]);
+              }}
+            />
+          )}
+          {page === "Folders" && workspace && (
+            <WorkspaceFolders
+              workspace={workspace}
+              onShow={(folder) => {
+                setHomeFolder(folder);
+                go("Workspace home");
+              }}
+            />
+          )}
+          {page === "Trash" && workspace && (
+            <WorkspaceTrash
+              workspace={workspace}
+              onChanged={() => void loadWorkspaces()}
+            />
+          )}
+          {page === "Workspace settings" && workspace && (
+            <WorkspaceSettings
+              workspace={workspace}
+              userId={user.id}
+              onChanged={() => void loadWorkspaces()}
+              onCreated={(id) => void loadWorkspaces(id)}
+              onLeft={() => {
+                void loadWorkspaces();
+                go("Workspace home");
+              }}
+            />
+          )}
+          {page === "Procedures" && admin && (
+            <Procedures workspace={workspaceId || undefined} />
+          )}
+          {page === "Actions" && admin && (
+            <Actions
+              workspace={workspaceId || undefined}
+              username={user.username}
+              initial={openAction}
+              servers={docker}
+            />
+          )}
+          {page === "Flows" && admin && (
+            <Flows workspace={workspaceId || undefined} servers={docker} />
+          )}
+          {page === "Apps" && admin && (
+            <Apps workspace={workspaceId || undefined} servers={docker} />
+          )}
+          {page === "Dependencies" && admin && (
+            <DependencySettings workspace={workspaceId || undefined} />
+          )}
           {page === "Registries" && admin && (
             <Registries environments={docker} />
           )}
@@ -748,7 +961,37 @@ export default function App() {
               onRequestHandled={() => setTerminal(null)}
             />
           )}
-          {page === "Schedules" && admin && <Schedules />}
+          {page === "Schedules" && admin && (
+            <Schedules workspace={workspaceId || undefined} />
+          )}
+          {page === "HTTP routes" && admin && (
+            <HTTPRoutes workspace={workspaceId || undefined} />
+          )}
+          {page === "Triggers" && admin && workspaceId && (
+            <Triggers workspaceId={workspaceId} />
+          )}
+          {page === "Workers" && admin && <Workers />}
+          {page === "Service logs" && admin && <ServiceLogs />}
+          {page === "Versions" && admin && workspaceId && (
+            <Versions workspaceId={workspaceId} />
+          )}
+          {page === "Changes & promotion" && admin && workspaceId && (
+            <Promotions
+              workspaceId={workspaceId}
+              workspaces={automation}
+              me={user.username}
+            />
+          )}
+          {page === "Delivery settings" && admin && workspaceId && (
+            <DeliverySettings
+              workspaceId={workspaceId}
+              workspaces={automation}
+              onForked={(id) => void loadWorkspaces(id)}
+            />
+          )}
+          {page === "Approvals" && (admin || automation.length > 0) && (
+            <Approvals workspace={workspaceId || undefined} />
+          )}
           {page === "Git webhooks" && admin && <Webhooks />}
           {page === "Security" && <Security user={user} />}
           {page === "API" && <APIExplorer />}
@@ -771,6 +1014,8 @@ export default function App() {
           {page === "Alerts" && (
             <Alerts user={user} environments={environments} />
           )}
+          {page === "Proxmox" && admin && <Proxmox />}
+          {page === "Pangolin" && admin && <Pangolin />}
           {page === "Hosts" && (
             <Hosts
               environments={docker}

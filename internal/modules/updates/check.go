@@ -301,17 +301,43 @@ func (m *Module) applyPolicies(ctx context.Context, envID, envName string, updat
 		if done {
 			continue
 		}
+		if m.pending(ctx, envID, t.kind, t.id) {
+			fmt.Fprintf(out, "%s: held back %s: a data decision after a rollback is pending.\n", envName, t.name)
+			continue
+		}
 		var owner platform.User
 		if m.DB.QueryRow(ctx, `SELECT u.id::text,u.username,u.role FROM image_update_policies p JOIN users u ON u.id=p.owner_id WHERE p.id::text=$1 AND u.role='admin' AND u.status='active'`, t.policy).Scan(&owner.ID, &owner.Username, &owner.Role) != nil {
 			m.event(ctx, envID, t.kind, t.id, digest, digest, "skipped", "The administrator who turned on automatic updates is no longer an active administrator; turn them on again", "")
 			fmt.Fprintf(out, "%s: skipped %s: its automatic updates need to be turned on again by an administrator.\n", envName, t.name)
 			continue
 		}
+		// The backup gate holds back what is not backed up and verified;
+		// the next check tries again.
+		note := ""
+		if m.BackupGate != nil {
+			passed, blocked, message, gateErr := m.BackupGate(ctx, envID, t.kind, t.id)
+			switch {
+			case gateErr != nil:
+				m.event(ctx, envID, t.kind, t.id, digest, "", "blocked", "Backup gate: "+gateErr.Error(), "")
+				fmt.Fprintf(out, "%s: held back %s: backup gate: %v\n", envName, t.name, gateErr)
+				continue
+			case blocked:
+				m.event(ctx, envID, t.kind, t.id, digest, "", "blocked", message, "")
+				fmt.Fprintf(out, "%s: held back %s: %s\n", envName, t.name, message)
+				continue
+			case !passed:
+				note = ". " + message
+				fmt.Fprintf(out, "%s: %s: %s\n", envName, t.name, message)
+			}
+		}
 		var p jobs.Prepared
 		if t.kind == "stack" {
 			p, err = m.UpdateStack(ctx, t.id, t.services)
 		} else {
 			p, err = m.UpdateContainer(ctx, envID, t.id)
+		}
+		if err == nil {
+			p, err = guard(guarded{EnvironmentID: envID, Kind: t.kind, Target: t.id, Name: t.name, Services: t.services, Update: p})
 		}
 		var j jobs.Job
 		if err == nil {
@@ -328,7 +354,7 @@ func (m *Module) applyPolicies(ctx context.Context, envID, envName string, updat
 		if len(t.services) > 0 {
 			what += " (" + strings.Join(t.services, ", ") + ")"
 		}
-		m.event(ctx, envID, t.kind, t.id, strings.Join(slices.Compact(t.images), ", "), digest, "queued", "Automatic update of "+what+" as "+owner.Username, j.ID)
+		m.event(ctx, envID, t.kind, t.id, strings.Join(slices.Compact(t.images), ", "), digest, "queued", "Automatic update of "+what+" as "+owner.Username+note, j.ID)
 		fmt.Fprintf(out, "%s: queued an automatic update of %s.\n", envName, what)
 	}
 	return queued

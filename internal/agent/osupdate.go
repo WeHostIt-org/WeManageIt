@@ -17,22 +17,6 @@ import (
 
 var upgradeable = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+._:~-]{0,127}$`)
 
-// upgradeCommands are the package manager commands that upgrade packages,
-// without a shell.
-func upgradeCommands(family string, packages []string) ([][]string, error) {
-	switch family {
-	case "debian", "ubuntu":
-		return [][]string{{"apt-get", "update"}, append([]string{"apt-get", "install", "-y", "--only-upgrade"}, packages...)}, nil
-	case "alpine", "wolfi", "chainguard":
-		return [][]string{{"apk", "update"}, append([]string{"apk", "add", "--upgrade"}, packages...)}, nil
-	case "redhat", "rocky", "alma", "centos", "fedora", "oracle", "amazon", "azurelinux", "cbl-mariner":
-		return [][]string{append([]string{"dnf", "-y", "upgrade"}, packages...)}, nil
-	case "opensuse", "opensuse-leap", "opensuse-tumbleweed", "sles", "slem":
-		return [][]string{append([]string{"zypper", "--non-interactive", "update"}, packages...)}, nil
-	}
-	return nil, fmt.Errorf("Upgrading packages on %s is not supported", family)
-}
-
 // osUpdate upgrades packages on the host, through chroot when the host
 // root is mounted elsewhere (an agent in a container).
 func (c *Client) osUpdate(ctx context.Context, task agentprotocol.Task, out io.Writer) error {
@@ -48,7 +32,7 @@ func (c *Client) osUpdate(ctx context.Context, task agentprotocol.Task, out io.W
 			return fmt.Errorf("%q is not a package name", p)
 		}
 	}
-	commands, err := upgradeCommands(spec.Family, spec.Packages)
+	commands, err := agentprotocol.UpgradeCommands(spec.Family, spec.Packages)
 	if err != nil {
 		return err
 	}
@@ -74,5 +58,40 @@ func (c *Client) osUpdate(ctx context.Context, task agentprotocol.Task, out io.W
 			return err
 		}
 	}
+	return nil
+}
+
+// osReboot asks systemd to restart the host, through chroot when the host
+// root is mounted elsewhere (which needs the host's /run in that mount),
+// and returns once the restart is queued, so the answer reaches Core.
+func (c *Client) osReboot(ctx context.Context, out io.Writer) error {
+	if !c.config.OSUpdates || c.config.HostRoot == "" {
+		return errors.New("Restarts are not enabled on this server. Restart the agent with -host-root and -os-updates")
+	}
+	args := []string{"systemctl", "--no-block", "reboot"}
+	if c.config.HostRoot != "/" {
+		args = append([]string{"chroot", c.config.HostRoot}, args...)
+	}
+	run := c.osCommand
+	if run == nil {
+		run = exec.CommandContext
+	}
+	fmt.Fprintf(out, "$ %v\n", args)
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	cmd := run(ctx, args[0], args[1:]...)
+	platform.IsolateCommand(cmd)
+	// systemctl ignores requests from a chroot unless told otherwise.
+	cmd.Env = append(os.Environ(), "SYSTEMD_IGNORE_CHROOT=1")
+	cmd.Stdout, cmd.Stderr = out, out
+	cmd.WaitDelay = 5 * time.Second
+	if err := cmd.Run(); err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return fmt.Errorf("systemctl reboot exited with status %d", exit.ExitCode())
+		}
+		return err
+	}
+	fmt.Fprintln(out, "The restart is queued.")
 	return nil
 }

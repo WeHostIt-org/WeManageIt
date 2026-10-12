@@ -17,6 +17,7 @@ import (
 	"net/mail"
 	"net/smtp"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -50,6 +51,14 @@ func (n Notification) body() string {
 	if n.Alert.Environment != "" {
 		lines = append(lines, "Environment: "+n.Alert.Environment)
 	}
+	keys := make([]string, 0, len(n.Alert.Details))
+	for k := range n.Alert.Details {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
+		lines = append(lines, k+": "+n.Alert.Details[k])
+	}
 	at := n.Alert.StartedAt
 	if n.Event == "resolve" && n.Alert.ResolvedAt != nil {
 		at = *n.Alert.ResolvedAt
@@ -58,12 +67,13 @@ func (n Notification) body() string {
 	return strings.Join(lines, "\n")
 }
 
-// Deliver sends due deliveries. Failures are retried after 30 seconds, 2,
-// 10 and 60 minutes; the fifth failure is final.
+// Deliver sends due deliveries. A failed attempt is retried with
+// exponential backoff (see backoff) up to MaxAttempts; then the delivery
+// is exhausted.
 func (m *Module) Deliver(ctx context.Context) error {
 	for {
 		rows, err := m.DB.Query(ctx, `UPDATE alert_deliveries SET next_attempt=now()+interval '5 minutes' WHERE id IN (
- SELECT id FROM alert_deliveries WHERE state='pending' AND next_attempt<=now() ORDER BY next_attempt,id LIMIT 20 FOR UPDATE SKIP LOCKED)
+ SELECT id FROM alert_deliveries WHERE state IN ('pending','failed') AND next_attempt<=now() ORDER BY next_attempt,id LIMIT 20 FOR UPDATE SKIP LOCKED)
  RETURNING id,alert_id,alerter_id,event,attempts`)
 		if err != nil {
 			return err
@@ -96,8 +106,8 @@ func (m *Module) Deliver(ctx context.Context) error {
 		}
 		for _, d := range batch {
 			var a Alert
-			err = m.DB.QueryRow(ctx, `SELECT a.id,a.type,a.level,COALESCE(a.environment_id::text,''),COALESCE(e.name,''),a.resource_kind,a.resource_id,a.resource_name,a.title,a.message,a.started_at,a.resolved_at
- FROM alerts a LEFT JOIN environments e ON e.id=a.environment_id WHERE a.id=$1`, d.alert).Scan(&a.ID, &a.Type, &a.Level, &a.EnvironmentID, &a.Environment, &a.ResourceKind, &a.ResourceID, &a.ResourceName, &a.Title, &a.Message, &a.StartedAt, &a.ResolvedAt)
+			err = m.DB.QueryRow(ctx, `SELECT a.id,a.type,a.level,COALESCE(a.environment_id::text,''),COALESCE(e.name,''),a.resource_kind,a.resource_id,a.resource_name,a.title,a.message,a.started_at,a.resolved_at,a.details
+ FROM alerts a LEFT JOIN environments e ON e.id=a.environment_id WHERE a.id=$1`, d.alert).Scan(&a.ID, &a.Type, &a.Level, &a.EnvironmentID, &a.Environment, &a.ResourceKind, &a.ResourceID, &a.ResourceName, &a.Title, &a.Message, &a.StartedAt, &a.ResolvedAt, &a.Details)
 			alerter, ok := byID[d.alerter]
 			if err == nil && !ok {
 				err = errors.New("the Alerter was removed")
@@ -113,12 +123,9 @@ func (m *Module) Deliver(ctx context.Context) error {
 			if err == nil {
 				_, err = m.DB.Exec(ctx, `UPDATE alert_deliveries SET state='sent',attempts=attempts+1,sent_at=now(),last_error='' WHERE id=$1`, d.id)
 			} else {
-				delays := []time.Duration{30 * time.Second, 2 * time.Minute, 10 * time.Minute, time.Hour}
-				state, next := "pending", time.Duration(0)
-				if d.attempts < len(delays) {
-					next = delays[d.attempts]
-				} else {
-					state = "failed"
+				state, next := "failed", backoff(d.attempts+1)
+				if d.attempts+1 >= MaxAttempts {
+					state, next = "exhausted", 0
 				}
 				message := err.Error()
 				if len(message) > 500 {
@@ -240,6 +247,12 @@ func (m *Module) send(ctx context.Context, a Alerter, n Notification) error {
 		return m.email(ctx, d, title, body)
 	}
 	return fmt.Errorf("unsupported destination %q", a.Kind)
+}
+
+// SendMail sends a plain-text message through an SMTP server described as
+// an email Alerter's destination, for other modules' account email.
+func (m *Module) SendMail(ctx context.Context, d Destination, subject, body string) error {
+	return m.email(ctx, d, subject, body)
 }
 
 // email sends a plain-text message over SMTP, with STARTTLS, implicit TLS,

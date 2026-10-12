@@ -1,0 +1,391 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { Plus, Save, Trash2, UserPlus } from "lucide-react";
+import { api, message } from "../../lib/api";
+import { ErrorBox, Field, Modal } from "../../components/ui";
+import { WorkspaceTitle } from "./WorkspaceHome";
+import Groups from "./Groups";
+import {
+  canManage,
+  colors,
+  when,
+  type Invitation,
+  type Member,
+  type Workspace,
+} from "./shared";
+
+// Settings holds a workspace's settings, members and invitations, and
+// lets administrators create and delete workspaces.
+export default function Settings({
+  workspace,
+  userId,
+  onChanged,
+  onCreated,
+  onLeft,
+}: {
+  workspace: Workspace;
+  userId: string;
+  onChanged: () => void;
+  onCreated: (id: string) => void;
+  onLeft: () => void;
+}) {
+  const manage = canManage(workspace),
+    owner = workspace.role === "owner";
+  const [form, setForm] = useState(workspace),
+    [members, setMembers] = useState<Member[]>([]),
+    [invitations, setInvitations] = useState<Invitation[]>([]),
+    [invite, setInvite] = useState({ username: "", role: "viewer" }),
+    [created, setCreated] = useState(""),
+    [removing, setRemoving] = useState(false),
+    [notice, setNotice] = useState(""),
+    [error, setError] = useState("");
+  const base = `/workspaces/${workspace.id}`;
+  async function load() {
+    try {
+      const m = await api<{ members: Member[]; invitations: Invitation[] }>(
+        `${base}/members`,
+      );
+      setMembers(m.members);
+      setInvitations(m.invitations);
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  useEffect(() => {
+    setForm(workspace);
+    setNotice("");
+    void load();
+  }, [workspace.id, workspace.version]);
+  async function act(work: () => Promise<unknown>, done: string) {
+    try {
+      await work();
+      setNotice(done);
+      setError("");
+      await load();
+      onChanged();
+    } catch (e) {
+      setNotice("");
+      setError(message(e));
+    }
+  }
+  function save(e: FormEvent) {
+    e.preventDefault();
+    void act(
+      () =>
+        api(base, "PUT", {
+          name: form.name,
+          description: form.description,
+          color: form.color,
+          trashDays: form.trashDays,
+          version: workspace.version,
+        }),
+      "Workspace saved.",
+    );
+  }
+  return (
+    <>
+      <WorkspaceTitle
+        workspace={workspace}
+        title="Workspace settings"
+        description="Settings, members and invitations of this workspace."
+      />
+      <ErrorBox error={error} />
+      {notice && (
+        <p className="success" role="status">
+          {notice}
+        </p>
+      )}
+      <div className="workspace-settings">
+        <form className="panel" onSubmit={save} aria-label="Workspace details">
+          <div className="form-grid">
+            <Field label="Workspace name">
+              <input
+                value={form.name}
+                disabled={!manage}
+                maxLength={80}
+                required
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+              />
+            </Field>
+            <Field label="Colour">
+              <select
+                value={form.color}
+                disabled={!manage}
+                onChange={(e) => setForm({ ...form, color: e.target.value })}
+              >
+                {colors.map((c) => (
+                  <option key={c} value={c}>
+                    {c ? c[0].toUpperCase() + c.slice(1) : "None"}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Description">
+              <input
+                value={form.description}
+                disabled={!manage}
+                maxLength={500}
+                onChange={(e) =>
+                  setForm({ ...form, description: e.target.value })
+                }
+              />
+            </Field>
+            <Field
+              label="Keep deleted items (days)"
+              hint="Items in the trash are removed for good afterwards."
+            >
+              <input
+                type="number"
+                min={1}
+                max={365}
+                value={form.trashDays}
+                disabled={!manage}
+                onChange={(e) =>
+                  setForm({ ...form, trashDays: Number(e.target.value) })
+                }
+              />
+            </Field>
+          </div>
+          {manage && (
+            <div className="form-actions">
+              <button className="primary">
+                <Save size={16} />
+                Save workspace
+              </button>
+            </div>
+          )}
+        </form>
+        <section className="panel" aria-label="Members">
+          <h3>Members</h3>
+          <p className="muted small">
+            Administrators have every workspace. Members read its items,
+            folders, runs and trash; workspace admins also manage members,
+            invitations, settings and folders. Only administrators create, edit,
+            run, move or restore items.
+          </p>
+          {members.length === 0 ? (
+            <p className="muted">No members yet.</p>
+          ) : (
+            <div className="table-wrap">
+              <table aria-label="Workspace members">
+                <thead>
+                  <tr>
+                    <th>USER</th>
+                    <th>ROLE</th>
+                    <th>ADDED</th>
+                    <th aria-label="Actions" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {members.map((m) => (
+                    <tr key={m.userId}>
+                      <td>{m.username}</td>
+                      <td>
+                        {manage ? (
+                          <select
+                            aria-label={"Role of " + m.username}
+                            value={m.role}
+                            onChange={(e) =>
+                              void act(
+                                () =>
+                                  api(`${base}/members/${m.userId}`, "PUT", {
+                                    role: e.target.value,
+                                  }),
+                                `${m.username} is now ${e.target.value === "admin" ? "a workspace admin" : "a viewer"}.`,
+                              )
+                            }
+                          >
+                            <option value="viewer">Viewer</option>
+                            <option value="admin">Workspace admin</option>
+                          </select>
+                        ) : m.role === "admin" ? (
+                          "Workspace admin"
+                        ) : (
+                          "Viewer"
+                        )}
+                      </td>
+                      <td>
+                        {when(m.addedAt)}
+                        <small className="muted">by {m.addedBy}</small>
+                      </td>
+                      <td>
+                        {(manage || m.userId === userId) && (
+                          <button
+                            onClick={() =>
+                              m.userId === userId
+                                ? void api(
+                                    `${base}/members/${m.userId}`,
+                                    "DELETE",
+                                  )
+                                    .then(onLeft)
+                                    .catch((e) => setError(message(e)))
+                                : void act(
+                                    () =>
+                                      api(
+                                        `${base}/members/${m.userId}`,
+                                        "DELETE",
+                                      ),
+                                    `Removed ${m.username}.`,
+                                  )
+                            }
+                          >
+                            {m.userId === userId ? "Leave" : "Remove"}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {manage && (
+            <form
+              className="invite-form"
+              aria-label="Invite"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void act(
+                  () => api(`${base}/invitations`, "POST", invite),
+                  `Invited ${invite.username}.`,
+                ).then(() => setInvite({ ...invite, username: "" }));
+              }}
+            >
+              <Field label="Invite by user name">
+                <input
+                  value={invite.username}
+                  required
+                  onChange={(e) =>
+                    setInvite({ ...invite, username: e.target.value })
+                  }
+                />
+              </Field>
+              <Field label="Invited role">
+                <select
+                  value={invite.role}
+                  onChange={(e) =>
+                    setInvite({ ...invite, role: e.target.value })
+                  }
+                >
+                  <option value="viewer">Viewer</option>
+                  <option value="admin">Workspace admin</option>
+                </select>
+              </Field>
+              <button className="primary">
+                <UserPlus size={16} />
+                Invite
+              </button>
+            </form>
+          )}
+          {manage && (
+            <p className="muted small">
+              Use an existing account's exact user name. They accept the
+              invitation under Automation.
+            </p>
+          )}
+          {manage && invitations.length > 0 && (
+            <>
+              <h4>Pending invitations</h4>
+              <ul
+                className="plain-list pending"
+                aria-label="Pending invitations"
+              >
+                {invitations.map((i) => (
+                  <li key={i.id}>
+                    <span>
+                      {i.username} as{" "}
+                      {i.role === "admin" ? "workspace admin" : "viewer"} ·
+                      expires {when(i.expiresAt)}
+                    </span>
+                    <button
+                      onClick={() =>
+                        void act(
+                          () => api(`${base}/invitations/${i.id}`, "DELETE"),
+                          `Revoked the invitation for ${i.username}.`,
+                        )
+                      }
+                    >
+                      Revoke
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+        <Groups workspaceId={workspace.id} manage={manage} members={members} />
+        {owner && (
+          <section className="panel" aria-label="Workspaces">
+            <h3>Workspaces</h3>
+            <form
+              className="invite-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void api<Workspace>("/workspaces", "POST", { name: created })
+                  .then((w) => {
+                    setCreated("");
+                    onCreated(w.id);
+                  })
+                  .catch((e) => setError(message(e)));
+              }}
+            >
+              <Field label="New workspace name">
+                <input
+                  value={created}
+                  required
+                  maxLength={80}
+                  onChange={(e) => setCreated(e.target.value)}
+                />
+              </Field>
+              <button>
+                <Plus size={16} />
+                Create workspace
+              </button>
+            </form>
+            {!workspace.default && (
+              <button
+                className="danger"
+                disabled={workspace.items > 0}
+                title={
+                  workspace.items > 0
+                    ? "Move or delete its items first"
+                    : undefined
+                }
+                onClick={() => setRemoving(true)}
+              >
+                <Trash2 size={16} />
+                Delete {workspace.name}
+              </button>
+            )}
+          </section>
+        )}
+      </div>
+      {removing && (
+        <Modal
+          title={`Delete ${workspace.name}?`}
+          onClose={() => setRemoving(false)}
+        >
+          <p>
+            Its folders, members, invitations and trash are deleted with it.
+          </p>
+          <div className="form-actions">
+            <button onClick={() => setRemoving(false)}>Cancel</button>
+            <button
+              className="danger"
+              onClick={() =>
+                void api(base, "DELETE", { version: workspace.version })
+                  .then(onLeft)
+                  .catch((e) => {
+                    setRemoving(false);
+                    setError(message(e));
+                  })
+              }
+            >
+              Delete workspace
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}

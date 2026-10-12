@@ -1,14 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import {
-  Bell,
-  Plus,
-  UserRound,
-  LogOut,
-  ShieldCheck,
-  Sun,
-  Moon,
-} from "lucide-react";
-import { api, type Summary, type User } from "../lib/api";
+import { useEffect, useRef } from "react";
+import { Plus, UserRound, LogOut, ShieldCheck, Sun, Moon } from "lucide-react";
+import { type User } from "../lib/api";
+import NotificationInbox from "./NotificationInbox";
 import { appearance, saveAppearance, useTheme } from "../lib/theme";
 
 export default function AccountActions({
@@ -29,25 +22,7 @@ export default function AccountActions({
   onLogout: () => void;
 }) {
   const menu = useRef<HTMLDetailsElement>(null);
-  const [alerts, setAlerts] = useState<number | null>(null);
   const { theme } = useTheme();
-  useEffect(() => {
-    let active = true;
-    const update = () =>
-      api<Summary>("/summary")
-        .then((s) => {
-          if (active) setAlerts(s.alerts.open);
-        })
-        .catch(() => {
-          if (active) setAlerts(null);
-        });
-    void update();
-    const timer = setInterval(update, Math.max(5, refreshSeconds) * 1000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, [refreshSeconds]);
   useEffect(() => {
     const dismiss = (e: PointerEvent) => {
       if (menu.current && !menu.current.contains(e.target as Node))
@@ -72,23 +47,7 @@ export default function AccountActions({
   };
   return (
     <div className="header-actions">
-      <button
-        className="icon-button notification-button"
-        aria-label={
-          alerts === null
-            ? "Notifications: view alerts"
-            : `Notifications: ${alerts} active alerts`
-        }
-        title="Alerts"
-        onClick={onAlerts}
-      >
-        <Bell size={21} />
-        {alerts !== null && alerts > 0 && (
-          <span className="notification-count">
-            {alerts > 99 ? "99+" : alerts}
-          </span>
-        )}
-      </button>
+      <NotificationInbox refreshSeconds={refreshSeconds} onAlerts={onAlerts} />
       {user.role === "admin" && onAdd && (
         <button className="primary header-add" onClick={onAdd}>
           <Plus size={18} />
@@ -101,8 +60,11 @@ export default function AccountActions({
         </summary>
         <div className="account-popover">
           <div className="account-identity">
-            <strong>{user.username}</strong>
-            <small>{user.role}</small>
+            <strong>{user.displayName || user.username}</strong>
+            <small>
+              {user.displayName ? user.username + " · " : ""}
+              {user.role}
+            </small>
           </div>
           <button onClick={() => close(onSecurity)}>
             <ShieldCheck size={17} />

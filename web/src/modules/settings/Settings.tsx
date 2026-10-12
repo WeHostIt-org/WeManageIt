@@ -9,6 +9,10 @@ import {
   type Role,
 } from "../../lib/api";
 import { SectionTitle, Field, ErrorBox, Badge } from "../../components/ui";
+import { MailServer } from "./MailServer";
+import { Versions } from "./Versions";
+import { Telemetry } from "./Telemetry";
+import { ResetMFA } from "./ResetMFA";
 export default function Settings({
   settings,
   onSaved,
@@ -22,7 +26,8 @@ export default function Settings({
     [users, setUsers] = useState<User[]>([]),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [resetting, setResetting] = useState<User | null>(null);
   const admin = user.role === "admin";
   async function loadUsers() {
     try {
@@ -233,7 +238,41 @@ export default function Settings({
               {users.map((u) => (
                 <div key={u.id}>
                   <strong>{u.username}</strong>
+                  {(u as { displayName?: string }).displayName && (
+                    <small>{(u as { displayName?: string }).displayName}</small>
+                  )}
                   <Badge>{u.role}</Badge>
+                  {(u as { mfa?: boolean }).mfa && (
+                    <Badge tone="good">MFA</Badge>
+                  )}
+                  {(u as { mfa?: boolean }).mfa && u.id !== user.id && (
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => setResetting(u)}
+                    >
+                      Reset second factors
+                    </button>
+                  )}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const email = new FormData(e.currentTarget).get("email");
+                      void api(`/users/${u.id}/email`, "PUT", { email })
+                        .then(() =>
+                          setNotice("Email of " + u.username + " saved."),
+                        )
+                        .catch((err) => setError(message(err)));
+                    }}
+                  >
+                    <input
+                      name="email"
+                      type="email"
+                      aria-label={"Email of " + u.username}
+                      placeholder="Email for password resets"
+                      defaultValue={(u as { email?: string }).email ?? ""}
+                    />
+                  </form>
                 </div>
               ))}
             </div>
@@ -270,6 +309,9 @@ export default function Settings({
             </form>
           </section>
         )}
+        {admin && <MailServer />}
+        {admin && <Versions />}
+        {admin && <Telemetry />}
         <section className="panel">
           <h3>
             <KeyRound size={20} />
@@ -301,6 +343,17 @@ export default function Settings({
           </form>
         </section>
       </div>
+      {resetting && (
+        <ResetMFA
+          user={resetting}
+          onClose={() => setResetting(null)}
+          onDone={(m) => {
+            setResetting(null);
+            setNotice(m);
+            void loadUsers();
+          }}
+        />
+      )}
     </>
   );
 }

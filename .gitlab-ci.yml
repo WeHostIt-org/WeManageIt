@@ -86,11 +86,9 @@ agent-build:
   stage: build
   image: golang:1.26
   script:
-    - mkdir -p dist/agents
-    - flags="-s -w -X wemanageit/internal/version.Version=0.0.0-git.$CI_COMMIT_SHORT_SHA"
-    - CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="$flags" -o dist/agents/wemanageit-agent-linux-amd64 ./cmd/agent
-    - CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="$flags" -o dist/agents/wemanageit-agent-linux-arm64 ./cmd/agent
-    - cd dist/agents && sha256sum wemanageit-agent-* > SHA256SUMS
+    # Every platform, with restic and rclone at pinned, checksum-verified versions.
+    - apt-get update -qq && apt-get install -y -qq unzip bzip2 >/dev/null
+    - VERSION=0.0.0-git.$CI_COMMIT_SHORT_SHA OUT=dist/agents sh scripts/package-agents.sh
   artifacts:
     paths: [dist/agents/]
 
@@ -104,6 +102,7 @@ cli-build:
       for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
         os=${target%/*}; arch=${target#*/}; ext=""; [ "$os" = windows ] && ext=.exe
         CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="$flags" -o dist/cli/wmi-$os-$arch$ext ./cmd/wmi
+        CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="$flags" -o dist/cli/wmi-worker-$os-$arch$ext ./cmd/worker
       done
     - cd dist/cli && sha256sum wmi-* > SHA256SUMS
   artifacts:
@@ -160,6 +159,20 @@ rust-client:
   script:
     - cd clients/rust
     - cargo test
+
+python-client:
+  stage: test
+  image: python:3.12-slim
+  script:
+    - cd clients/python
+    - python -m unittest discover -s tests
+
+vscode-extension:
+  stage: test
+  image: node:22
+  script:
+    - cd clients/vscode
+    - npm test
 
 terraform-provider:
   stage: test
