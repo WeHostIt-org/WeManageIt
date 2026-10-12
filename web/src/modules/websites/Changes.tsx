@@ -20,7 +20,14 @@ export type ReviewedDraft = Draft & {
 };
 export type Release = {
   id: string;
-  state: "publishing" | "committed" | "failed";
+  state:
+    | "publishing"
+    | "committed"
+    | "waiting"
+    | "deploying"
+    | "live"
+    | "replaced"
+    | "failed";
   commit: string;
   message: string;
   author: string;
@@ -29,6 +36,8 @@ export type Release = {
   error: string;
   log: string;
   image: string;
+  digest: string;
+  deployedAt: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -186,7 +195,11 @@ export default function Changes({
         );
         const r = list.find((x) => x.id === id) ?? null;
         setRelease(r);
-        if (r?.state === "publishing")
+        if (
+          r?.state === "publishing" ||
+          r?.state === "waiting" ||
+          r?.state === "deploying"
+        )
           poll.current = window.setTimeout(tick, 1000);
         else
           setDraft(
@@ -442,14 +455,34 @@ function ReleaseResult({
   release: Release;
   onReleases: () => void;
 }) {
-  if (release.state === "publishing")
+  const short = release.commit.slice(0, 7);
+  const progress: Partial<Record<Release["state"], string>> = {
+    publishing: `Publishing “${release.message}”: applying the changes to the latest version and committing them…`,
+    waiting: `Committed ${short}. Waiting for the site's CI to build the image of this commit…`,
+    deploying: `Deploying ${release.image.split("/").pop()} to the site's container…`,
+  };
+  if (progress[release.state])
     return (
-      <div className="notice release-progress" role="status">
-        Publishing “{release.message}”: applying the changes to the latest
-        version and committing them…
+      <div className="notice notice-row release-progress" role="status">
+        <span>{progress[release.state]}</span>
+        <button onClick={onReleases}>Follow in Releases</button>
       </div>
     );
-  const ok = release.state === "committed";
+  const ok = release.state === "committed" || release.state === "live";
+  const title =
+    release.state === "live"
+      ? `Live: ${short} runs on the site`
+      : ok
+        ? `Committed ${short}`
+        : release.commit
+          ? `Committed ${short}, but not deployed`
+          : "Nothing was published";
+  const detail =
+    release.state === "live"
+      ? `“${release.message}” is committed and its image ${release.image.split("/").pop()} is running.`
+      : ok
+        ? `“${release.message}” is on the site's branch. The site has no container to deploy to, so it updates when its image is deployed.`
+        : release.error;
   return (
     <section
       className={"panel release-result " + (ok ? "good" : "bad")}
@@ -458,22 +491,14 @@ function ReleaseResult({
       <div className="release-result-head">
         {ok ? <CheckCircle2 size={22} /> : <XCircle size={22} />}
         <div>
-          <h2>
-            {ok
-              ? `Committed ${release.commit.slice(0, 7)}`
-              : "Nothing was published"}
-          </h2>
-          <p>
-            {ok
-              ? `“${release.message}” is on the site's branch. The site updates once its image is built and deployed.`
-              : release.error}
-          </p>
+          <h2>{title}</h2>
+          <p>{detail}</p>
         </div>
         <button onClick={onReleases}>See releases</button>
       </div>
       {release.log && (
         <details>
-          <summary>What publishing did</summary>
+          <summary>What publishing and deploying did</summary>
           <pre className="release-log">{release.log}</pre>
         </details>
       )}

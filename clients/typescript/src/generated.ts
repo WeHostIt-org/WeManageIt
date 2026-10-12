@@ -406,7 +406,7 @@ export type WebsiteOperation = { base?: unknown; op: string; path: string; point
 export type WebsitePublishInput = { message: string; version: number; };
 export type WebsitePublished = { release: string; };
 export type WebsiteRebaseInput = { version: number; };
-export type WebsiteRelease = { approvedBy: string; author: string; changes: ({ after: unknown; before: unknown; changed: boolean; op: string; path: string; pointer: string; })[] | null; commit: string; createdAt: string; error: string; id: string; image: string; log: string; message: string; state: string; updatedAt: string; };
+export type WebsiteRelease = { approvedBy: string; author: string; changes: ({ after: unknown; before: unknown; changed: boolean; op: string; path: string; pointer: string; })[] | null; commit: string; createdAt: string; deployedAt: string | null; digest: string; error: string; id: string; image: string; log: string; message: string; state: string; updatedAt: string; };
 export type WebsiteReviewInput = { action: string; note?: string; version: number; };
 export type WebsiteSite = { assetDirs: string[] | null; branch: string; container: string; contentDir: string; domains: string[] | null; environment: string; environmentId: string; id: string; image: string; name: string; repository: string; repositoryId: string; role: string; updatedAt: string; version: number; };
 export type WebsiteSiteInput = { assetDirs?: string[]; branch?: string; container?: string; contentDir?: string; domains?: string[]; environmentId?: string; image?: string; name: string; repositoryId: string; version?: number; };
@@ -1620,10 +1620,16 @@ export interface Operations {
   publishWebsiteDraft(id: string, body: WebsitePublishInput): Promise<Job>;
   /**
    * List website releases.
-   * Members and administrators. The 100 latest releases, newest first: state (publishing, committed or failed), commit, message, author, approver, the changes published and any error, with the log of what publishing did.
+   * Members and administrators. The 100 latest releases, newest first: state, commit, message, author, approver, the changes published, any error and the log of what publishing and deploying did. States: publishing, committed (no deployment target), waiting (for CI's image tagged with the commit: its 8- or 7-character short SHA or the full SHA), deploying, live (image and digest running, since deployedAt), replaced (by a later live release) and failed.
    * `GET /api/websites/sites/{id}/releases` · requires any role.
    */
   listWebsiteReleases(id: string, query?: Query): Promise<WebsiteRelease[]>;
+  /**
+   * Deploy a website release.
+   * Publishers and administrators. Deploys a committed release again: to retry a failed deployment or to go back to an earlier release. Waits up to 45 minutes for the image tagged with the release's commit, replaces the site's container with its configuration and that image (the previous one is kept until the new one runs), waits up to 90 seconds for it to run and pass its health check, and otherwise goes back to the image that ran before. 409 without a server, container and image, or while another release of the site is publishing or deploying.
+   * `POST /api/websites/sites/{id}/releases/{release}/deploy` · requires any role.
+   */
+  deployWebsiteRelease(id: string, release: string): Promise<Job>;
   /**
    * Replace website members.
    * members is the full list of userId and role (editor or publisher); username is ignored.
@@ -3629,6 +3635,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteWorkspace: ["DELETE","/api/workspaces/{id}",["id"],true],
   deployApp: ["POST","/api/apps/{id}/deploy",["id"],true],
   deployDraft: ["POST","/api/actions/{id}/deploy",["id"],true],
+  deployWebsiteRelease: ["POST","/api/websites/sites/{id}/releases/{release}/deploy",["id","release"],false],
   deployWorkspaceFromGitNow: ["POST","/api/workspaces/{id}/git/pull",["id"],false],
   discardDraft: ["DELETE","/api/actions/{id}/draft",["id"],false],
   discardWebsiteDraft: ["DELETE","/api/websites/sites/{id}/draft",["id"],false],

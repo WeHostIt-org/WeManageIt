@@ -1892,11 +1892,21 @@ class Operations:
     def list_website_releases(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List website releases.
 
-        Members and administrators. The 100 latest releases, newest first: state (publishing, committed or failed), commit, message, author, approver, the changes published and any error, with the log of what publishing did.
+        Members and administrators. The 100 latest releases, newest first: state, commit, message, author, approver, the changes published, any error and the log of what publishing and deploying did. States: publishing, committed (no deployment target), waiting (for CI's image tagged with the commit: its 8- or 7-character short SHA or the full SHA), deploying, live (image and digest running, since deployedAt), replaced (by a later live release) and failed.
 
         ``GET /api/websites/sites/{id}/releases`` · requires any role.
         """
         return self.call("GET", self._path("/api/websites/sites/{id}/releases", {"id": id}), query, None)
+
+    def deploy_website_release(self, id: str, release: str) -> Any:
+        """Deploy a website release.
+
+        Publishers and administrators. Deploys a committed release again: to retry a failed deployment or to go back to an earlier release. Waits up to 45 minutes for the image tagged with the release's commit, replaces the site's container with its configuration and that image (the previous one is kept until the new one runs), waits up to 90 seconds for it to run and pass its health check, and otherwise goes back to the image that ran before. 409 without a server, container and image, or while another release of the site is publishing or deploying.
+
+        ``POST /api/websites/sites/{id}/releases/{release}/deploy`` · requires any role.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/websites/sites/{id}/releases/{release}/deploy", {"id": id, "release": release}), None, None)
 
     def replace_website_members(self, id: str, body: Any) -> Any:
         """Replace website members.

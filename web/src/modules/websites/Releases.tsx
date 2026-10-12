@@ -1,49 +1,93 @@
-import { Fragment, useEffect, useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { Badge, Empty, ErrorBox } from "../../components/ui";
+import { Badge, Empty, ErrorBox, Modal } from "../../components/ui";
 import type { Site } from "./Sites";
 import { ChangeList, type Release } from "./Changes";
 import type { SiteContent } from "./Content";
 
-const states: Record<Release["state"], [string, string]> = {
+export const releaseStates: Record<Release["state"], [string, string]> = {
   publishing: ["Publishing", "warn"],
-  committed: ["Committed", "good"],
+  committed: ["Committed", "neutral"],
+  waiting: ["Waiting for image", "warn"],
+  deploying: ["Deploying", "warn"],
+  live: ["Live", "good"],
+  replaced: ["Replaced", "neutral"],
   failed: ["Failed", "bad"],
 };
+export const inProgress = (r: Release) =>
+  r.state === "publishing" || r.state === "waiting" || r.state === "deploying";
 
-// Releases lists what was published to the site, newest first.
+// Releases lists what was published to the site, newest first, and lets
+// publishers deploy a release again.
 export default function Releases({ site }: { site: Site }) {
   const [releases, setReleases] = useState<Release[] | null>(null),
     [content, setContent] = useState<SiteContent | null>(null),
     [open, setOpen] = useState(""),
-    [error, setError] = useState("");
+    [confirm, setConfirm] = useState<Release | null>(null),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const timer = useRef<number>(undefined);
+  const publisher = site.role !== "editor";
+  const deployable = Boolean(
+    site.environmentId && site.container && site.image,
+  );
+  async function load() {
+    try {
+      const r = await api<Release[]>(`/websites/sites/${site.id}/releases`);
+      setReleases(r);
+      window.clearTimeout(timer.current);
+      if (r.some(inProgress)) timer.current = window.setTimeout(load, 2000);
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   useEffect(() => {
-    Promise.all([
-      api<Release[]>(`/websites/sites/${site.id}/releases`),
-      api<SiteContent>(`/websites/sites/${site.id}/content`).catch(() => null),
-    ])
-      .then(([r, c]) => {
-        setReleases(r);
-        setContent(c);
-      })
-      .catch((e) => setError(message(e)));
+    void load();
+    api<SiteContent>(`/websites/sites/${site.id}/content`)
+      .then(setContent)
+      .catch(() => setContent(null));
+    return () => window.clearTimeout(timer.current);
   }, [site.id]);
+  async function deploy(r: Release) {
+    setBusy(true);
+    try {
+      await api(`/websites/sites/${site.id}/releases/${r.id}/deploy`, "POST");
+      setConfirm(null);
+      setOpen(r.id);
+      await load();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const live = releases?.find((r) => r.state === "live");
+  const busyNow = releases?.some(inProgress) ?? false;
   return (
     <>
       <div className="section-title">
         <div>
           <h1>Releases</h1>
           <p>
-            Every published change is one commit to the site's branch, with who
-            made and approved it.
+            {live
+              ? `${site.container} runs ${live.image.split("/").pop()}, released ${new Date(live.updatedAt).toLocaleString()}.`
+              : "Every published change is one commit to the site's branch, then the image built from it."}
           </p>
         </div>
       </div>
       <ErrorBox error={error} />
+      {!deployable && (
+        <p className="notice">
+          Releases are committed only: the site has no server, container and
+          image to deploy to.
+          {site.role === "admin" && " Set them in the site's connection."}
+        </p>
+      )}
       {releases && releases.length === 0 && (
         <Empty title="Nothing published yet">
-          Changes published from the Changes page appear here with their commit.
+          Changes published from the Changes page appear here with their commit
+          and deployment.
         </Empty>
       )}
       {releases && releases.length > 0 && (
@@ -61,9 +105,10 @@ export default function Releases({ site }: { site: Site }) {
             <tbody>
               {releases.map((r) => {
                 const expanded = open === r.id;
+                const [label, tone] = releaseStates[r.state];
                 return (
                   <Fragment key={r.id}>
-                    <tr>
+                    <tr className={r.state === "live" ? "selected" : undefined}>
                       <td>
                         <button
                           className="row-link"
@@ -101,22 +146,59 @@ export default function Releases({ site }: { site: Site }) {
                         </time>
                       </td>
                       <td>
-                        <Badge tone={states[r.state][1]}>
-                          {states[r.state][0]}
-                        </Badge>
+                        <Badge tone={tone}>{label}</Badge>
                       </td>
                     </tr>
                     {expanded && (
                       <tr className="release-detail">
                         <td colSpan={5}>
                           {r.error && <p className="error">{r.error}</p>}
+                          {r.image && (
+                            <dl className="facts release-facts">
+                              <dt>Image</dt>
+                              <dd className="mono-inline">{r.image}</dd>
+                              <dt>Digest</dt>
+                              <dd className="mono-inline">{r.digest}</dd>
+                              {r.deployedAt && (
+                                <>
+                                  <dt>Went live</dt>
+                                  <dd>
+                                    {new Date(r.deployedAt).toLocaleString()}
+                                  </dd>
+                                </>
+                              )}
+                            </dl>
+                          )}
                           <ChangeList changes={r.changes} content={content} />
                           {r.log && (
-                            <details>
-                              <summary>What publishing did</summary>
+                            <details open={inProgress(r)}>
+                              <summary>
+                                What publishing and deploying did
+                              </summary>
                               <pre className="release-log">{r.log}</pre>
                             </details>
                           )}
+                          {publisher &&
+                            deployable &&
+                            r.commit &&
+                            !inProgress(r) && (
+                              <div className="button-row release-actions">
+                                <button
+                                  disabled={busy || busyNow}
+                                  onClick={() => setConfirm(r)}
+                                >
+                                  <RotateCcw size={18} />
+                                  {r.state === "replaced"
+                                    ? "Go back to this release"
+                                    : "Deploy again"}
+                                </button>
+                                {busyNow && (
+                                  <span className="muted small">
+                                    Another release is in progress.
+                                  </span>
+                                )}
+                              </div>
+                            )}
                         </td>
                       </tr>
                     )}
@@ -126,6 +208,39 @@ export default function Releases({ site }: { site: Site }) {
             </tbody>
           </table>
         </div>
+      )}
+      {confirm && (
+        <Modal
+          title={
+            confirm.state === "replaced"
+              ? `Go back to ${confirm.commit.slice(0, 7)}?`
+              : `Deploy ${confirm.commit.slice(0, 7)} again?`
+          }
+          onClose={() => setConfirm(null)}
+        >
+          <p>
+            {site.container} is replaced with the image built from{" "}
+            <code>{confirm.commit.slice(0, 7)}</code>, keeping its settings and
+            volumes. If the new container does not run, the image running now
+            comes back.
+          </p>
+          {confirm.state === "replaced" && (
+            <p className="notice">
+              The site's content files on the branch stay as they are now; only
+              the running image changes.
+            </p>
+          )}
+          <div className="form-actions">
+            <button onClick={() => setConfirm(null)}>Cancel</button>
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => void deploy(confirm)}
+            >
+              Deploy
+            </button>
+          </div>
+        </Modal>
       )}
     </>
   );

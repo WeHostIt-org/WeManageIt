@@ -30,10 +30,13 @@ type Release struct {
 	Changes    []Change `json:"changes"`
 	Error      string   `json:"error"`
 	// Log is what publishing did, step by step.
-	Log       string    `json:"log"`
-	Image     string    `json:"image"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	Log    string `json:"log"`
+	Image  string `json:"image"`
+	Digest string `json:"digest"`
+	// DeployedAt is when the release went live.
+	DeployedAt *time.Time `json:"deployedAt"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	UpdatedAt  time.Time  `json:"updatedAt"`
 }
 
 // Release states: publishing until the commit is pushed, then committed;
@@ -209,8 +212,13 @@ func (m *Module) publish(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(context.Background(), publishTimeout)
 		defer cancel()
 		log := &releaseLog{}
-		_ = m.runPublish(ctx, job, log)
+		err := m.runPublish(ctx, job, log)
 		_, _ = m.DB.Exec(context.Background(), `UPDATE website_releases SET log=$2 WHERE id=$1`, release, log.String())
+		// Once committed, the release goes on to deploy when the site
+		// has a container and image.
+		if err == nil && m.canDeploy(s) {
+			m.startDeploy(release)
+		}
 	}()
 	platform.Audit(m.DB, r, "website.publish", s.Name, "started")
 	platform.JSON(w, 202, map[string]string{"release": release})
@@ -311,7 +319,7 @@ func (m *Module) releases(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT id,state,commit,message,author,approved_by,changes,error,log,image,created_at,updated_at FROM website_releases WHERE site_id=$1 ORDER BY created_at DESC LIMIT 100`, s.ID)
+	rows, err := m.DB.Query(r.Context(), `SELECT id,state,commit,message,author,approved_by,changes,error,log,image,digest,deployed_at,created_at,updated_at FROM website_releases WHERE site_id=$1 ORDER BY created_at DESC LIMIT 100`, s.ID)
 	if err != nil {
 		platform.Error(w, 500, "Could not load releases")
 		return
@@ -321,7 +329,7 @@ func (m *Module) releases(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var rel Release
 		var changes []byte
-		if err := rows.Scan(&rel.ID, &rel.State, &rel.Commit, &rel.Message, &rel.Author, &rel.ApprovedBy, &changes, &rel.Error, &rel.Log, &rel.Image, &rel.CreatedAt, &rel.UpdatedAt); err != nil {
+		if err := rows.Scan(&rel.ID, &rel.State, &rel.Commit, &rel.Message, &rel.Author, &rel.ApprovedBy, &changes, &rel.Error, &rel.Log, &rel.Image, &rel.Digest, &rel.DeployedAt, &rel.CreatedAt, &rel.UpdatedAt); err != nil {
 			platform.Error(w, 500, "Could not load releases")
 			return
 		}

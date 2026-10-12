@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/cgi"
@@ -15,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -151,6 +153,45 @@ func TestWebsites(t *testing.T) {
 		stopWorker()
 		<-workerDone
 	}()
+	// A registry and Docker engine stand-in: CI has pushed images tagged
+	// with 8-character commits when ciPushed is set.
+	var deployMu sync.Mutex
+	ciPushed, healthy, running := true, true, "registry.example.com/wehostit/public_website:before"
+	var deployed, removed []string
+	app.Websites.Deployer = websites.Deployer{
+		RemoteDigest: func(ctx context.Context, env, image string) (string, error) {
+			deployMu.Lock()
+			defer deployMu.Unlock()
+			if _, tag, _ := strings.Cut(image, ":"); ciPushed && len(tag) == 8 {
+				return "sha256:" + strings.Repeat("ab", 32), nil
+			}
+			return "", errors.New("manifest unknown")
+		},
+		Redeploy: func(ctx context.Context, env, name, image string, out io.Writer) (string, string, error) {
+			deployMu.Lock()
+			defer deployMu.Unlock()
+			deployed = append(deployed, name+"="+image)
+			previous := running
+			running = image
+			return "wmi-backup-" + name, previous, nil
+		},
+		WaitRunning: func(ctx context.Context, env, name string, timeout time.Duration) error {
+			deployMu.Lock()
+			defer deployMu.Unlock()
+			if !healthy {
+				healthy = true // The rollback runs.
+				return errors.New(name + " stopped with exit code 1")
+			}
+			return nil
+		},
+		Remove: func(ctx context.Context, env, name string) error {
+			deployMu.Lock()
+			defer deployMu.Unlock()
+			removed = append(removed, name)
+			return nil
+		},
+	}
+	websites.SetTimings(time.Second, 50*time.Millisecond, time.Second)
 	client := func() *http.Client {
 		jar, _ := cookiejar.New(nil)
 		return &http.Client{Jar: jar}
@@ -376,7 +417,7 @@ func TestWebsites(t *testing.T) {
 	// Review: editors ask, publishers approve or send back, and any edit
 	// withdraws an approval.
 	type reviewView struct {
-		Version                                         int
+		Version                                          int
 		ReviewState, RequestedBy, ApprovedBy, ReviewNote string
 	}
 	var review reviewView
@@ -417,8 +458,8 @@ func TestWebsites(t *testing.T) {
 
 	// Publishing commits the draft to the branch as one commit.
 	type releaseView struct {
-		ID, State, Commit, Message, Author, ApprovedBy, Error string
-		Changes                                              []struct{ Path, Pointer string }
+		ID, State, Commit, Message, Author, ApprovedBy, Error, Image, Digest, Log string
+		Changes                                                                   []struct{ Path, Pointer string }
 	}
 	var queued struct{ Release string }
 	waitRelease := func(id string) releaseView {
@@ -427,7 +468,7 @@ func TestWebsites(t *testing.T) {
 			var list []releaseView
 			json.Unmarshal(call(editor, "GET", "/api/websites/sites/"+site+"/releases", nil, 200), &list)
 			for _, rel := range list {
-				if rel.ID == id && rel.State != "publishing" {
+				if rel.ID == id && rel.State != "publishing" && rel.State != "committed" && rel.State != "waiting" && rel.State != "deploying" {
 					return rel
 				}
 			}
@@ -440,7 +481,7 @@ func TestWebsites(t *testing.T) {
 	json.Unmarshal(call(publisher, "POST", "/api/websites/sites/"+site+"/publish", map[string]any{"version": version, "message": "Rename Minecraft"}, 202), &queued)
 	call(publisher, "POST", "/api/websites/sites/"+site+"/publish", map[string]any{"version": version, "message": "Again"}, 409)
 	rel := waitRelease(queued.Release)
-	if rel.State != "committed" || rel.Author != "site-publisher" || rel.ApprovedBy != "site-publisher" || len(rel.Changes) != 1 || rel.Changes[0].Pointer != "/games/0/name" {
+	if rel.State != "live" || rel.Author != "site-publisher" || rel.ApprovedBy != "site-publisher" || len(rel.Changes) != 1 || rel.Changes[0].Pointer != "/games/0/name" {
 		t.Fatalf("release %+v", rel)
 	}
 	fixture.git("pull", "--ff-only", "origin", "main")
@@ -460,6 +501,48 @@ func TestWebsites(t *testing.T) {
 	json.Unmarshal(call(editor, "GET", "/api/websites/sites/"+site+"/draft", nil, 200), &review)
 	if review.Version != 0 {
 		t.Fatalf("draft after publish %+v", review)
+	}
+
+	// The release waited for CI's image of its commit, replaced the
+	// container with it and removed the previous container once it ran.
+	image := "registry.example.com/wehostit/public_website:" + rel.Commit[:8]
+	if rel.Image != image || !strings.HasPrefix(rel.Digest, "sha256:") || !strings.Contains(rel.Log, "public_website runs "+image) {
+		t.Fatalf("deployed release %+v", rel)
+	}
+	deployMu.Lock()
+	if strings.Join(deployed, ",") != "public_website="+image || strings.Join(removed, ",") != "wmi-backup-public_website" {
+		t.Fatalf("deployed %v removed %v", deployed, removed)
+	}
+	deployMu.Unlock()
+	first := rel
+
+	// A new version that does not run is replaced by the one before.
+	deployMu.Lock()
+	healthy = false
+	deployMu.Unlock()
+	call(editor, "POST", "/api/websites/sites/"+site+"/releases/"+first.ID+"/deploy", nil, 403)
+	call(publisher, "POST", "/api/websites/sites/"+site+"/releases/"+platform.ID()+"/deploy", nil, 404)
+	call(publisher, "POST", "/api/websites/sites/"+site+"/releases/"+first.ID+"/deploy", nil, 202)
+	if rel = waitRelease(first.ID); rel.State != "failed" || !strings.Contains(rel.Error, "stopped with exit code 1") || !strings.Contains(rel.Error, "runs again") {
+		t.Fatalf("unhealthy release %+v", rel)
+	}
+	deployMu.Lock()
+	if len(deployed) != 3 || deployed[1] != "public_website="+image || deployed[2] != "public_website="+image {
+		t.Fatalf("rollback deployed %v", deployed)
+	}
+	// Without an image for the commit, the release gives up and says why.
+	ciPushed = false
+	deployMu.Unlock()
+	call(publisher, "POST", "/api/websites/sites/"+site+"/releases/"+first.ID+"/deploy", nil, 202)
+	if rel = waitRelease(first.ID); rel.State != "failed" || !strings.Contains(rel.Error, "No image for commit "+first.Commit[:8]) {
+		t.Fatalf("missing image %+v", rel)
+	}
+	deployMu.Lock()
+	ciPushed = true
+	deployMu.Unlock()
+	call(publisher, "POST", "/api/websites/sites/"+site+"/releases/"+first.ID+"/deploy", nil, 202)
+	if rel = waitRelease(first.ID); rel.State != "live" {
+		t.Fatalf("redeployed %+v", rel)
 	}
 
 	// A value changed upstream after the draft was made is not
@@ -495,6 +578,15 @@ func TestWebsites(t *testing.T) {
 	}
 	if rel = waitRelease(rel.ID); rel.State != "failed" || !strings.Contains(rel.Error, "Check the branch history") {
 		t.Fatalf("interrupted %+v", rel)
+	}
+	if _, err = db.Exec(ctx, `UPDATE website_releases SET state='deploying' WHERE id=$1`, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err = app.Websites.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if rel = waitRelease(first.ID); rel.State != "failed" || !strings.Contains(rel.Error, "Check the site's container") {
+		t.Fatalf("interrupted deploy %+v", rel)
 	}
 	json.Unmarshal(call(editor, "GET", "/api/websites/sites/"+site+"/draft", nil, 200), &review)
 	if review.ReviewState != "editing" || !strings.Contains(review.ReviewNote, "interrupted") {

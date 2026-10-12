@@ -488,3 +488,13 @@
     position: static;
   }
 }
+.release-facts {
+  margin: 0 0 1rem;
+}
+.release-actions {
+  margin-top: 1rem;
+  align-items: center;
+}
+.releases-table tr.selected td {
+  background: var(--selected);
+}
