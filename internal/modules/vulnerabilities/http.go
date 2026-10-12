@@ -466,6 +466,12 @@ func (m *Module) findings(w http.ResponseWriter, r *http.Request) {
 	if v := q.Get("artifact"); v != "" {
 		where = append(where, "a.id::text="+arg(v))
 	}
+	// image narrows to findings in the named images, as a stack or
+	// container page links to them; repeat it for several.
+	if images := q["image"]; len(images) > 0 {
+		list := arg(images)
+		where = append(where, "(a.kind='image' AND (a.name=ANY("+list+") OR a.identity=ANY("+list+")))")
+	}
 	if v := q.Get("environment"); v != "" {
 		where = append(where, "EXISTS(SELECT 1 FROM vuln_links l WHERE l.artifact_id=a.id AND l.environment_id::text="+arg(v)+")")
 	}

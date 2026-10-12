@@ -6,6 +6,8 @@ package automation
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +23,7 @@ import (
 	gitmodule "wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/gitops"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/platform"
 )
 
@@ -524,4 +527,38 @@ func (m *Module) Locked(ctx context.Context, kind, key string) (string, error) {
 		return "", nil
 	}
 	return "", err
+}
+
+// StackOwner reports the Resource Sync or Git repository deployment that
+// manages a Compose project, whether a Git-only automation locks it, and
+// whether the saved definition differs from what the sync last applied.
+func (m *Module) StackOwner(ctx context.Context, environmentID, project, definition string) (*stacks.Ownership, error) {
+	o := stacks.Ownership{Kind: "sync"}
+	var digest string
+	var applied *time.Time
+	err := m.DB.QueryRow(ctx, `SELECT s.id::text,s.name,g.name,g.url,g.branch,s.path,s.applied_commit,r.applied_at,r.digest,
+ EXISTS(SELECT 1 FROM gitops_automations a WHERE a.target_kind='sync' AND a.target_id=s.id AND a.enabled AND a.git_only)
+ FROM gitops_resources r JOIN gitops_syncs s ON s.id=r.sync_id JOIN git_repositories g ON g.id=s.repository_id
+ WHERE r.kind='stack' AND r.key=$1`, environmentID+"/"+project).
+		Scan(&o.ID, &o.Name, &o.Repository, &o.URL, &o.Branch, &o.Path, &o.AppliedCommit, &applied, &digest, &o.GitOnly)
+	if err == nil {
+		sum := sha256.Sum256([]byte(definition))
+		o.AppliedAt, o.Drift = applied, digest != hex.EncodeToString(sum[:])
+		return &o, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	o = stacks.Ownership{Kind: "repository"}
+	err = m.DB.QueryRow(ctx, `SELECT g.id::text,g.name,g.name,g.url,g.branch,g.compose_path,
+ EXISTS(SELECT 1 FROM gitops_automations a WHERE a.target_kind='repository' AND a.target_id=g.id AND a.enabled AND a.git_only)
+ FROM git_repositories g WHERE g.environment_id::text=$1 AND g.project=$2`, environmentID, project).
+		Scan(&o.ID, &o.Name, &o.Repository, &o.URL, &o.Branch, &o.Path, &o.GitOnly)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &o, nil
 }

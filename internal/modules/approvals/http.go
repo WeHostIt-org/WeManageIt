@@ -25,31 +25,40 @@ func (m *Module) Register(private, public *http.ServeMux) {
 // list returns approvals in the workspaces the caller can see: waiting
 // ones by default, or all recent ones with state=all; run filters by run.
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
-	u := platform.CurrentUser(r)
 	q := r.URL.Query()
-	rows, err := m.DB.Query(r.Context(), `SELECT `+columns+` FROM approvals a
- WHERE ($1='admin' OR EXISTS(SELECT 1 FROM workspace_members wm WHERE wm.workspace_id=a.workspace_id AND wm.user_id::text=$2))
- AND ($3='' OR a.workspace_id::text=$3) AND ($4='all' OR (a.state='waiting' AND a.expires_at>=now())) AND ($5='' OR a.run_id=$5)
- ORDER BY a.created_at DESC LIMIT 200`, u.Role, u.ID, q.Get("workspace"), q.Get("state"), q.Get("run"))
+	out, err := m.Visible(r.Context(), platform.CurrentUser(r), q.Get("workspace"), q.Get("state"), q.Get("run"))
 	if err != nil {
 		platform.Error(w, 500, "Could not load approvals")
 		return
+	}
+	platform.JSON(w, 200, out)
+}
+
+// Visible returns the approvals u can see, newest first, with whether u may
+// answer each: waiting ones unless state is "all"; workspace and run filter
+// when set.
+func (m *Module) Visible(ctx context.Context, u platform.User, workspace, state, run string) ([]Approval, error) {
+	rows, err := m.DB.Query(ctx, `SELECT `+columns+` FROM approvals a
+ WHERE ($1='admin' OR EXISTS(SELECT 1 FROM workspace_members wm WHERE wm.workspace_id=a.workspace_id AND wm.user_id::text=$2))
+ AND ($3='' OR a.workspace_id::text=$3) AND ($4='all' OR (a.state='waiting' AND a.expires_at>=now())) AND ($5='' OR a.run_id=$5)
+ ORDER BY a.created_at DESC LIMIT 200`, u.Role, u.ID, workspace, state, run)
+	if err != nil {
+		return nil, err
 	}
 	out := []Approval{}
 	for rows.Next() {
 		a, err := scan(rows)
 		if err != nil {
 			rows.Close()
-			platform.Error(w, 500, "Could not read approvals")
-			return
+			return nil, err
 		}
 		out = append(out, a)
 	}
 	rows.Close()
 	for i := range out {
-		out[i].CanRespond, out[i].Why = m.permit(r.Context(), out[i], u)
+		out[i].CanRespond, out[i].Why = m.permit(ctx, out[i], u)
 	}
-	platform.JSON(w, 200, out)
+	return out, nil
 }
 
 // load reads an approval the caller can see.

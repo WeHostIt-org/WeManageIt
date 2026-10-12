@@ -578,15 +578,6 @@ button.status-problems {
   flex: none;
   margin-top: 0.2rem;
 }
-.runtime-locked {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1rem;
-}
-.runtime-locked output {
-  font-weight: 600;
-}
 .editor-versions {
   display: flex;
   flex-direction: column;

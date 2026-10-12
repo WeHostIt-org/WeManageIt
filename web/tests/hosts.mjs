@@ -276,9 +276,7 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-hosts-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page
-    .getByRole("heading", { name: "A little more in control." })
-    .waitFor();
+  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   const environment = await api("/environments", "POST", {
     name: "Direct fixture",
     endpoint: `https://127.0.0.1:${engine.address().port}`,

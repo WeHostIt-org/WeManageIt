@@ -76,7 +76,9 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-backup-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "Operations overview", exact: true })
+    .waitFor();
   // An agent-managed server in the environment list.
   const storage = {
     id: "22222222-3333-4444-8555-666666666666",
@@ -818,7 +820,7 @@ try {
   // A policy with paths, every volume and a database dump.
   await page.getByRole("tab", { name: "Server backups" }).click();
   await page.getByRole("button", { name: "New policy" }).click();
-  dialog = page.getByRole("dialog");
+  dialog = page.getByRole("form", { name: "Backup policy" });
   await dialog.getByLabel("Name", { exact: true }).fill("nightly");
   await expect(dialog.getByLabel("Server", { exact: true })).toHaveValue(
     storage.id,
@@ -1430,6 +1432,41 @@ try {
   // The overview: totals, trend, attention and recent runs, with drill-downs.
   const day = (n) =>
     new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  // Each destination is its own copy: one is fresh, one has nothing yet.
+  await page.route(/\/api\/backup-recovery-points$/, (route) =>
+    json(route, {
+      generatedAt: new Date().toISOString(),
+      policies: [
+        {
+          id: "33333333-4444-4555-8666-777777777777",
+          name: "nightly",
+          server: "storage-01",
+          enabled: true,
+          schedule: "0 2 * * *",
+          nextRun: new Date(Date.now() + 36e5).toISOString(),
+          lastStatus: "partial",
+          lastRunAt: new Date(Date.now() - 36e5).toISOString(),
+          copies: [
+            {
+              repositoryId: "a",
+              repository: "local",
+              kind: "local",
+              latest: new Date(Date.now() - 36e5).toISOString(),
+              snapshots: 4,
+              verifyStatus: "ok",
+              verifiedAt: new Date(Date.now() - 864e5).toISOString(),
+            },
+            {
+              repositoryId: "b",
+              repository: "offsite",
+              kind: "s3",
+              snapshots: 0,
+            },
+          ],
+        },
+      ],
+    }),
+  );
   await page.route(/\/api\/backup-dashboard$/, (route) =>
     json(route, {
       policies: 3,
@@ -1500,10 +1537,16 @@ try {
   await expect(
     restoreTests.getByRole("link", { name: "Evidence" }),
   ).toHaveAttribute("href", "/api/backup-restore-tests/t1/evidence");
-  const totals = page.getByRole("region", { name: "Backup totals" });
-  await expect(totals).toContainText("2/3");
+  const totals = page.getByLabel("Backup totals");
+  await expect(totals).toContainText("2 enabled");
+  await expect(totals).toContainText("3 total");
   await expect(totals).toContainText("5.0 GiB");
-  await expect(totals).toContainText("1 of 2 measured");
+  await expect(totals).toContainText("1 of 2 repositories measured");
+  await expect(totals).toContainText("1 of 2");
+  const points = page.getByRole("region", { name: "Recovery points" });
+  await expect(points).toContainText("Fresh");
+  await expect(points).toContainText("No recovery point yet");
+  await expect(points).toContainText("Integrity never checked");
   await expect(
     page.getByRole("region", { name: "Needs attention" }),
   ).toContainText("Last run failed: Nothing to back up");
@@ -2352,6 +2395,7 @@ try {
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", { name: "Kubernetes", exact: true })
     .click();
+  await page.getByRole("tab", { name: "Volume protection" }).click();
   const protection = page.getByRole("region", { name: "Volume protection" });
   await protection.getByLabel("Plan name").fill("orders-db");
   await protection.getByLabel("Namespace").selectOption("shop");
@@ -2532,12 +2576,14 @@ try {
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", { name: "Overview", exact: true })
     .click();
-  const backupsCard = page
-    .getByRole("region", { name: "Workspace status" })
-    .getByRole("button", { name: /^Backups/ });
-  await expect(backupsCard).toContainText("1 failing");
-  await expect(backupsCard).toContainText("Needs attention");
-  await backupsCard.click();
+  await expect(page.getByLabel("Estate summary")).toContainText(
+    "1 need attention",
+  );
+  await page.getByRole("button", { name: /Workspace area:/ }).click();
+  await page
+    .getByRole("navigation", { name: "Workspace areas" })
+    .getByRole("button", { name: /^Backup & recovery/ })
+    .click();
   await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute(
     "aria-selected",
     "true",

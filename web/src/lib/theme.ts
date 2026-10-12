@@ -9,6 +9,8 @@ export type Appearance = {
   readingSpacing: boolean;
   underlineLinks: boolean;
   reduceMotion: boolean;
+  // Density changes padding and row height, never text size.
+  density: "comfortable" | "compact";
 };
 export const textSizes = [14, 16, 18, 20, 22, 24, 26, 28];
 export const defaultAppearance: Appearance = {
@@ -18,6 +20,7 @@ export const defaultAppearance: Appearance = {
   readingSpacing: false,
   underlineLinks: true,
   reduceMotion: false,
+  density: "comfortable",
 };
 let sessionAppearance: Appearance | undefined;
 const key = "wmi.appearance";
@@ -34,6 +37,7 @@ export function appearance(): Appearance {
       readingSpacing: saved.readingSpacing === true,
       underlineLinks: saved.underlineLinks !== false,
       reduceMotion: saved.reduceMotion === true,
+      density: saved.density === "compact" ? "compact" : "comfortable",
       theme: ["system", "light", "dark"].includes(saved.theme)
         ? saved.theme
         : "dark",
@@ -66,6 +70,7 @@ export function applyAppearance() {
   root.dataset.readingSpacing = String(a.readingSpacing);
   root.dataset.underlineLinks = String(a.underlineLinks);
   root.dataset.reduceMotion = String(a.reduceMotion);
+  root.dataset.density = a.density;
   document.documentElement.dataset.theme = r.theme;
   document.documentElement.dataset.contrast = r.contrast;
   window.dispatchEvent(new Event("wmi-appearance"));

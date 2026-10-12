@@ -45,6 +45,39 @@ func TestConnectionMethods(t *testing.T) {
 			fmt.Fprint(w, `{"items":[{"metadata":{"name":"kube-system"}},{"metadata":{"name":"default"}}]}`)
 		case "/api/v1/pods":
 			fmt.Fprint(w, `{"metadata":{"continue":"more"},"items":[{"status":{"phase":"Running"}},{"status":{"phase":"Running"}},{"status":{"phase":"Failed"}}]}`)
+		// The shop namespace: a Deployment with a crash-looping pod and a
+		// Helm-managed StatefulSet.
+		case "/apis/apps/v1/namespaces/shop/deployments":
+			fmt.Fprint(w, `{"items":[{"metadata":{"name":"web","namespace":"shop","annotations":{"deployment.kubernetes.io/revision":"7"}},"spec":{"replicas":2,"selector":{"matchLabels":{"app":"web"}},"template":{"spec":{"containers":[{"image":"shop/web:2"}]}}},"status":{"replicas":2,"readyReplicas":1,"updatedReplicas":2,"availableReplicas":1,"conditions":[{"type":"Available","status":"False","reason":"MinimumReplicasUnavailable","message":"Deployment does not have minimum availability."}]}}]}`)
+		case "/apis/apps/v1/namespaces/shop/deployments/web":
+			fmt.Fprint(w, `{"metadata":{"name":"web","namespace":"shop","annotations":{"deployment.kubernetes.io/revision":"7"}},"spec":{"replicas":2,"selector":{"matchLabels":{"app":"web"}},"template":{"spec":{"containers":[{"image":"shop/web:2"}]}}},"status":{"readyReplicas":1,"updatedReplicas":2,"availableReplicas":1}}`)
+		case "/apis/apps/v1/namespaces/shop/statefulsets":
+			fmt.Fprint(w, `{"items":[{"metadata":{"name":"db","namespace":"shop","labels":{"app.kubernetes.io/managed-by":"Helm"},"annotations":{"meta.helm.sh/release-name":"shop-db"}},"spec":{"replicas":1,"selector":{"matchLabels":{"app":"db"}},"template":{"spec":{"containers":[{"image":"postgres:17"}]}}},"status":{"readyReplicas":1,"updatedReplicas":1,"availableReplicas":1,"currentRevision":"db-5d8"}}]}`)
+		case "/apis/apps/v1/namespaces/shop/daemonsets":
+			fmt.Fprint(w, `{"items":[]}`)
+		case "/api/v1/namespaces/shop/pods":
+			fmt.Fprint(w, `{"items":[{"metadata":{"name":"web-1","labels":{"app":"web"},"ownerReferences":[{"kind":"ReplicaSet","name":"web-7c9","controller":true}]},"spec":{"nodeName":"b-worker","containers":[{"name":"web","image":"shop/web:2"}]},"status":{"phase":"Running","containerStatuses":[{"name":"web","ready":false,"restartCount":4,"state":{"waiting":{"reason":"CrashLoopBackOff"}},"lastTerminationState":{"terminated":{"reason":"Error","exitCode":1}}}]}},{"metadata":{"name":"db-0","labels":{"app":"db"}},"spec":{"nodeName":"a-control","containers":[{"name":"db","image":"postgres:17"}]},"status":{"phase":"Running","containerStatuses":[{"name":"db","ready":true,"restartCount":0,"state":{"running":{}}}]}}]}`)
+		case "/api/v1/namespaces/shop/pods/web-1":
+			fmt.Fprint(w, `{"metadata":{"name":"web-1","labels":{"app":"web"}},"spec":{"nodeName":"b-worker","containers":[{"name":"web","image":"shop/web:2","resources":{"requests":{"cpu":"100m"},"limits":{"memory":"256Mi"}}}]},"status":{"phase":"Running","podIP":"10.1.0.7","qosClass":"Burstable","conditions":[{"type":"Ready","status":"False","reason":"ContainersNotReady"}],"containerStatuses":[{"name":"web","imageID":"docker.io/shop/web@sha256:abc","ready":false,"restartCount":4,"state":{"waiting":{"reason":"CrashLoopBackOff"}},"lastTerminationState":{"terminated":{"reason":"Error","exitCode":1}}}]}}`)
+		case "/api/v1/namespaces/shop/pods/web-1/log":
+			if r.URL.Query().Get("container") != "web" {
+				w.WriteHeader(400)
+				return
+			}
+			w.Header().Set("Content-Type", "text/plain")
+			if r.URL.Query().Get("previous") == "true" {
+				fmt.Fprint(w, "panic: config missing\n")
+			} else {
+				fmt.Fprint(w, "starting\nlistening on :8080\n")
+			}
+		case "/api/v1/namespaces/shop/services":
+			fmt.Fprint(w, `{"items":[{"metadata":{"name":"web"},"spec":{"type":"NodePort","selector":{"app":"web"},"ports":[{"port":80,"protocol":"TCP","nodePort":30080}]}}]}`)
+		case "/apis/networking.k8s.io/v1/namespaces/shop/ingresses":
+			fmt.Fprint(w, `{"items":[{"metadata":{"name":"web"},"spec":{"ingressClassName":"nginx","rules":[{"host":"shop.example.com"}]}}]}`)
+		case "/api/v1/namespaces/shop/persistentvolumeclaims":
+			fmt.Fprint(w, `{"items":[{"metadata":{"name":"data-db-0"},"spec":{"storageClassName":"longhorn"},"status":{"phase":"Bound","capacity":{"storage":"10Gi"}}}]}`)
+		case "/api/v1/namespaces/shop/events":
+			fmt.Fprint(w, `{"items":[{"type":"Warning","reason":"BackOff","message":"Back-off restarting failed container","count":12,"lastTimestamp":"2026-10-12T09:00:00Z"}]}`)
 		default:
 			w.WriteHeader(404)
 		}
@@ -167,6 +200,73 @@ func TestConnectionMethods(t *testing.T) {
 	if overview.Nodes[0].Name != "a-control" || !overview.Nodes[0].Ready || overview.Nodes[1].Ready || overview.Nodes[1].Roles[0] != "worker" || strings.Join(overview.Namespaces, ",") != "default,kube-system" || overview.Pods["Failed"] != 1 || !overview.Truncated {
 		t.Fatalf("overview %+v", overview)
 	}
+
+	// Namespace, workload and pod drill-down keeps Kubernetes terms.
+	var ns struct {
+		Workloads []struct {
+			Kind, Name, Revision, Manager string
+			Desired, Ready                int
+			Problems                      []string
+		}
+		Pods []struct {
+			Name, Ready, Node, Owner, Reason string
+			Restarts                         int
+		}
+		Services []struct {
+			Name  string
+			Ports []string
+		}
+		Ingresses []struct{ Hosts []string }
+		Claims    []struct{ Name, Phase, Capacity string }
+	}
+	json.Unmarshal(call(viewer, "GET", "/api/environments/"+manual.ID+"/kubernetes/namespaces/shop", nil, 200), &ns)
+	if len(ns.Workloads) != 2 || ns.Workloads[0].Name != "db" || ns.Workloads[0].Kind != "StatefulSet" || ns.Workloads[0].Manager != "Helm release shop-db" || ns.Workloads[0].Revision != "db-5d8" ||
+		ns.Workloads[1].Revision != "7" || ns.Workloads[1].Desired != 2 || ns.Workloads[1].Ready != 1 || len(ns.Workloads[1].Problems) != 1 {
+		t.Fatalf("workloads %+v", ns.Workloads)
+	}
+	if ns.Pods[1].Name != "web-1" || ns.Pods[1].Ready != "0/1" || ns.Pods[1].Restarts != 4 || ns.Pods[1].Reason != "CrashLoopBackOff" || ns.Pods[1].Owner != "ReplicaSet/web-7c9" ||
+		ns.Services[0].Ports[0] != "80/TCP (node 30080)" || ns.Ingresses[0].Hosts[0] != "shop.example.com" || ns.Claims[0].Capacity != "10Gi" {
+		t.Fatalf("namespace %+v", ns)
+	}
+	call(viewer, "GET", "/api/environments/"+manual.ID+"/kubernetes/namespaces/Bad_NS", nil, 400)
+	var wl struct {
+		Workload struct{ Name string }
+		Pods     []struct{ Name string }
+		Events   []struct {
+			Reason string
+			Count  int
+		}
+	}
+	json.Unmarshal(call(viewer, "GET", "/api/environments/"+manual.ID+"/kubernetes/namespaces/shop/workloads/Deployment/web", nil, 200), &wl)
+	if len(wl.Pods) != 1 || wl.Pods[0].Name != "web-1" || wl.Events[0].Reason != "BackOff" || wl.Events[0].Count != 12 {
+		t.Fatalf("workload %+v", wl)
+	}
+	call(viewer, "GET", "/api/environments/"+manual.ID+"/kubernetes/namespaces/shop/workloads/CronJob/web", nil, 400)
+	var pod struct {
+		Node, IP, QoS string
+		Containers    []struct {
+			Name, ImageID, State, Reason, LastReason string
+			LastExitCode                             *int
+			Requests, Limits                         map[string]string
+		}
+	}
+	json.Unmarshal(call(viewer, "GET", "/api/environments/"+manual.ID+"/kubernetes/namespaces/shop/pods/web-1", nil, 200), &pod)
+	if c := pod.Containers[0]; pod.Node != "b-worker" || pod.QoS != "Burstable" || c.State != "waiting" || c.Reason != "CrashLoopBackOff" || c.LastReason != "Error" ||
+		c.LastExitCode == nil || *c.LastExitCode != 1 || c.ImageID != "docker.io/shop/web@sha256:abc" || c.Limits["memory"] != "256Mi" {
+		t.Fatalf("pod %+v", pod)
+	}
+	// Logs name the container; the previous instance is a separate read.
+	var logs struct{ Logs string }
+	call(viewer, "GET", "/api/environments/"+manual.ID+"/kubernetes/namespaces/shop/pods/web-1/logs?container=web", nil, 403)
+	json.Unmarshal(call(admin, "GET", "/api/environments/"+manual.ID+"/kubernetes/namespaces/shop/pods/web-1/logs?container=web", nil, 200), &logs)
+	if !strings.Contains(logs.Logs, "listening on :8080") {
+		t.Fatalf("logs %q", logs.Logs)
+	}
+	json.Unmarshal(call(admin, "GET", "/api/environments/"+manual.ID+"/kubernetes/namespaces/shop/pods/web-1/logs?container=web&previous=true", nil, 200), &logs)
+	if !strings.Contains(logs.Logs, "panic: config missing") {
+		t.Fatalf("previous logs %q", logs.Logs)
+	}
+	call(admin, "GET", "/api/environments/"+manual.ID+"/kubernetes/namespaces/shop/pods/web-1/logs", nil, 400)
 
 	// Docker features refuse clusters with a clear message.
 	docker := struct{ ID string }{}

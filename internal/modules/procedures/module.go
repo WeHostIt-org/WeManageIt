@@ -117,7 +117,7 @@ func actionKind(action string) string {
 		return "database"
 	case "backup.run", "backup.restoretest":
 		return "backup-policy"
-	case "backup.verify":
+	case "backup.verify", "backup.replicate":
 		return "backup-repository"
 	case "action.run":
 		return "action"

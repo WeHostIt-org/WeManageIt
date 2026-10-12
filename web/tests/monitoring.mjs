@@ -238,9 +238,7 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-monitoring-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page
-    .getByRole("heading", { name: "A little more in control." })
-    .waitFor();
+  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   const viewerUser = await request("/users", "POST", {
     username: "monitoring-browser-viewer",
     password: "browser-monitoring-viewer-2026",

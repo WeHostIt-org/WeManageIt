@@ -5,6 +5,7 @@ export const workspaceAreas = [
   "Backup & recovery",
   "Security & access",
   "Integrations",
+  "Websites",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
 export const pageAreas = {
@@ -49,8 +50,10 @@ export const pageAreas = {
   Trash: "Automation",
   "Workspace settings": "Automation",
   Backups: "Backup & recovery",
+  "Proxmox Backup Server": "Backup & recovery",
   Security: "Security & access",
   Vulnerabilities: "Security & access",
+  "Identity & access": "Security & access",
   API: "Integrations",
   Registries: "Integrations",
   "Git repositories": "Integrations",
@@ -58,6 +61,13 @@ export const pageAreas = {
   "Shared configuration": "Integrations",
   Pangolin: "Integrations",
   Import: "Integrations",
+  Sites: "Websites",
+  Content: "Websites",
+  Assets: "Websites",
+  Code: "Websites",
+  "Onboarding report": "Websites",
+  Changes: "Websites",
+  Releases: "Websites",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
 export function pageFromLocation(): Page {
@@ -74,4 +84,89 @@ export function pageFromLocation(): Page {
     /* Invalid fragments fall back to Overview. */
   }
   return "Overview";
+}
+
+// Resource pages have their own links: #server/<environment>/<tab>,
+// #stack/<stack>/<tab> and #container/<environment>/<name>/<tab>. Their list
+// page stays open underneath, so Back returns to it as it was.
+export type Detail =
+  | { kind: "server"; environment: string; tab: string }
+  | { kind: "stack"; stack: string; tab: string }
+  | { kind: "container"; environment: string; container: string; tab: string }
+  | {
+      kind: "workload";
+      environment: string;
+      namespace: string;
+      workloadKind: string;
+      name: string;
+      tab: string;
+    }
+  | {
+      kind: "pod";
+      environment: string;
+      namespace: string;
+      pod: string;
+      tab: string;
+    };
+
+export const detailParents: Record<Detail["kind"], Page> = {
+  server: "Environments",
+  stack: "Compose stacks",
+  container: "Containers",
+  workload: "Kubernetes",
+  pod: "Kubernetes",
+};
+
+export function detailFromLocation(): Detail | null {
+  let parts: string[];
+  try {
+    parts = location.hash.slice(1).split("/").map(decodeURIComponent);
+  } catch {
+    return null;
+  }
+  const [kind, a, b, c] = parts;
+  if (kind === "server" && a)
+    return { kind, environment: a, tab: b || "overview" };
+  if (kind === "stack" && a) return { kind, stack: a, tab: b || "overview" };
+  if (kind === "container" && a && b)
+    return { kind, environment: a, container: b, tab: c || "overview" };
+  if (kind === "workload" && a && b && c && parts[4])
+    return {
+      kind,
+      environment: a,
+      namespace: b,
+      workloadKind: c,
+      name: parts[4],
+      tab: parts[5] || "overview",
+    };
+  if (kind === "pod" && a && b && c)
+    return {
+      kind,
+      environment: a,
+      namespace: b,
+      pod: c,
+      tab: parts[4] || "overview",
+    };
+  return null;
+}
+
+export function detailHash(d: Detail) {
+  const parts =
+    d.kind === "server"
+      ? [d.kind, d.environment, d.tab]
+      : d.kind === "stack"
+        ? [d.kind, d.stack, d.tab]
+        : d.kind === "container"
+          ? [d.kind, d.environment, d.container, d.tab]
+          : d.kind === "workload"
+            ? [
+                d.kind,
+                d.environment,
+                d.namespace,
+                d.workloadKind,
+                d.name,
+                d.tab,
+              ]
+            : [d.kind, d.environment, d.namespace, d.pod, d.tab];
+  return "#" + parts.map(encodeURIComponent).join("/");
 }

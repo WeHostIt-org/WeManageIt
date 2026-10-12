@@ -86,6 +86,7 @@ async function hoverListEnvironments() {
     .filter({ visible: true })
     .first();
   await expect(span).toBeVisible({ timeout: 20000 });
+  await span.scrollIntoViewIfNeeded();
   // Token spans ignore pointer events, so read the position and move the mouse.
   const { x, y, width, height, text } = await span.evaluate((el) => {
     const r = el.getBoundingClientRect();
@@ -111,7 +112,9 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-actions-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "Operations overview", exact: true })
+    .waitFor();
   assert.equal(
     (
       await request("/environments", "POST", {

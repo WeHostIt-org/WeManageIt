@@ -67,7 +67,9 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-runtimes-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "Operations overview", exact: true })
+    .waitFor();
   await post("/api/environments", {
     name: "Local socket",
     endpoint: "unix:///var/run/docker.sock",
@@ -131,11 +133,33 @@ try {
   await page.reload();
   await list.getByRole("button", { name: /py-report/ }).click();
   await page.getByRole("tab", { name: "Settings" }).click();
-  // A saved script keeps its language; a copy can take another one.
-  await expect(page.locator(".runtime-locked output")).toHaveText("Python");
-  await expect(
-    page.getByRole("button", { name: "Create a copy in another language" }),
-  ).toBeVisible();
+  // A saved script keeps its language; a copy takes another one.
+  await expect(page.getByLabel("Runtime")).toHaveValue("python");
+  await expect(page.getByLabel("Runtime")).toBeDisabled();
+  await page.getByRole("button", { name: "Copy in another language" }).click();
+  const copy = page.locator("dialog", { hasText: "Copy py-report" });
+  await copy.getByLabel("Language for the copy").selectOption("ruby");
+  await expect(copy).toContainText("Can run now");
+  await copy.getByRole("button", { name: "Create the copy" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "py-report (Ruby)",
+  );
+  await expect(page.getByLabel("Draft status")).toContainText(
+    "py-report is unchanged",
+  );
+  await expect.poll(editorText).toContain('require "json"');
+  await page.getByRole("tab", { name: "Settings" }).click();
+  await expect(page.getByLabel("Runtime")).toHaveValue("ruby");
+  await expect(page.getByLabel("Runtime")).toBeEnabled();
+  await page.getByRole("button", { name: "Compare languages" }).click();
+  const matrix = page.locator("dialog", { hasText: "Language support" });
+  await expect(matrix.getByRole("row", { name: /Rust/ })).toContainText(
+    "Template and pinned image only",
+  );
+  await matrix.getByRole("button", { name: "Close dialog" }).click();
+  await list.getByRole("button", { name: /py-report/ }).click();
+  await page.getByRole("tab", { name: "Settings" }).click();
+  await expect(page.getByLabel("Runtime")).toHaveValue("python");
   await expect(page.getByLabel("Server")).not.toHaveValue("");
   await expect(page.getByLabel("Shared value for DEPLOY_KEY")).toHaveValue(
     "DEPLOY_KEY",

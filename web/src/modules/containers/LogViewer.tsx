@@ -45,19 +45,23 @@ function highlight(
 
 // LogViewer shows a container's or a stack's logs with Docker-side tail and
 // time range, and server-side search. path is the logs endpoint; extra
-// query parameters (such as service) are kept.
+// query parameters (such as service) are kept. Without onClose it renders
+// in place, for a resource page's Logs tab.
 export default function LogViewer({
   title,
   path,
   onClose,
   services,
   service: initialService = "",
+  streams = true,
 }: {
   title: string;
   path: string;
-  onClose: () => void;
+  onClose?: () => void;
   services?: string[];
   service?: string;
+  // streams offers the stdout/stderr choice, which Kubernetes logs lack.
+  streams?: boolean;
 }) {
   const [tail, setTail] = useState(500),
     [since, setSince] = useState(""),
@@ -130,8 +134,8 @@ export default function LogViewer({
     URL.revokeObjectURL(a.href);
   }
   const lines = (data?.logs ?? "").replace(/\n$/, "").split("\n");
-  return (
-    <Modal title={title} onClose={onClose} wide>
+  const body = (
+    <>
       <div className="log-controls">
         <input
           type="search"
@@ -202,15 +206,17 @@ export default function LogViewer({
             </option>
           ))}
         </select>
-        <select
-          aria-label="Output stream"
-          value={stream}
-          onChange={(e) => setStream(e.target.value)}
-        >
-          <option value="both">stdout and stderr</option>
-          <option value="stdout">stdout only</option>
-          <option value="stderr">stderr only</option>
-        </select>
+        {streams && (
+          <select
+            aria-label="Output stream"
+            value={stream}
+            onChange={(e) => setStream(e.target.value)}
+          >
+            <option value="both">stdout and stderr</option>
+            <option value="stdout">stdout only</option>
+            <option value="stderr">stderr only</option>
+          </select>
+        )}
         <label className="check">
           <input
             type="checkbox"
@@ -247,7 +253,7 @@ export default function LogViewer({
         </button>
       </div>
       <ErrorBox error={error} />
-      <pre className="log-output" aria-live="polite">
+      <pre className="log-output" tabIndex={0} aria-label={title}>
         {data === null
           ? "Loading…"
           : data.logs === ""
@@ -262,14 +268,22 @@ export default function LogViewer({
               ))}
       </pre>
       {data && (
-        <small className="muted">
+        <small className="muted" role="status">
           {applied
             ? `${data.matched.toLocaleString()} of ${data.lines.toLocaleString()} lines match`
             : `${data.lines.toLocaleString()} lines`}
           {data.limited &&
             " · older lines exist; raise the line count to see more"}
+          {follow && " · following every 3 seconds"}
         </small>
       )}
+    </>
+  );
+  return onClose ? (
+    <Modal title={title} onClose={onClose} wide>
+      {body}
     </Modal>
+  ) : (
+    <div className="log-panel">{body}</div>
   );
 }

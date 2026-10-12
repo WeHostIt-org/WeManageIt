@@ -1104,12 +1104,15 @@ export default function Flows({
                                   <p>
                                     <code>{s.path}</code>{" "}
                                     <Badge
-                                      tone={tone(
-                                        s.state === "cached" ||
-                                          s.state === "mocked"
-                                          ? "succeeded"
-                                          : s.state,
-                                      )}
+                                      tone={
+                                        s.state === "mocked"
+                                          ? "warn"
+                                          : tone(
+                                              s.state === "cached"
+                                                ? "succeeded"
+                                                : s.state,
+                                            )
+                                      }
                                     >
                                       {s.state}
                                     </Badge>

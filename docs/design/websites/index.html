@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Websites · WeManageIt concept</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="websites.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to workspace</a>
+<header class="top">
+  <button class="icon-btn menu-btn" id="menu-btn" aria-label="Open navigation" aria-expanded="false" aria-controls="side"></button>
+  <a class="wordmark" href="#editor" aria-label="WeManageIt">We<span>Manage</span><em>It</em></a>
+  <div class="area">
+    <span class="area-label" id="area-label">Workspace area</span>
+    <div class="switcher">
+      <button class="switcher-btn" id="area-btn" aria-haspopup="true" aria-expanded="false" aria-controls="area-menu" aria-describedby="area-label"></button>
+      <div class="switcher-menu" id="area-menu" hidden></div>
+    </div>
+  </div>
+  <button class="search" id="search-btn" type="button"><span class="i-search"></span><span class="search-text">Search sites, pages and content</span><kbd>Ctrl K</kbd></button>
+  <div class="top-end">
+    <button class="icon-btn" id="bell" aria-label="Notifications"></button>
+    <div class="account">
+      <button class="avatar" id="account-btn" aria-haspopup="true" aria-expanded="false" aria-controls="account-menu" aria-label="Account and view settings">KH</button>
+      <div class="account-menu" id="account-menu" hidden>
+        <p class="menu-title">View this concept as</p>
+        <div class="choice" role="radiogroup" aria-label="Role">
+          <label><input type="radio" name="role" value="admin" checked> <span><strong>Administrator</strong><small>Code, approvals, connection</small></span></label>
+          <label><input type="radio" name="role" value="editor"> <span><strong>Editor</strong><small>Content, assets, requests review</small></span></label>
+        </div>
+        <p class="menu-title">Theme</p>
+        <div class="choice" role="radiogroup" aria-label="Theme">
+          <label><input type="radio" name="theme" value="dark" checked> <span><strong>Graphite</strong></span></label>
+          <label><input type="radio" name="theme" value="light"> <span><strong>Light</strong></span></label>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+<p class="concept"><span class="long">Design concept. WeHostIt content is real; commits, builds, previews and deployments are simulated. Nothing connects to wehostit.org or its repository.</span><span class="short">Design concept · real content, simulated operations</span></p>
+<div class="shell">
+  <aside class="side" id="side">
+    <div class="site-card">
+      <span class="site-favicon" aria-hidden="true">W</span>
+      <div>
+        <strong>WeHostIt</strong>
+        <small>wehostit.org</small>
+      </div>
+      <span class="live-dot" role="img" aria-label="Live and healthy" title="Live and healthy"></span>
+    </div>
+    <p class="site-rev" id="site-rev"></p>
+    <nav class="side-nav" id="side-nav" aria-label="Website"></nav>
+    <div class="side-foot">
+      <p>Editing a site you already run. Git keeps the record; Docker runs the image.</p>
+    </div>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="catalog.js"></script>
+<script src="websites.js"></script>
+</body>
+</html>

@@ -61,7 +61,10 @@ A request snapshots the items and the target's state. Reviewers (not the request
 
 - the target's required approvals are given;
 - with *require tests*, each item's tests passed for exactly the content being promoted;
-- the target has not changed since the request (**drift**). Otherwise *Refresh* takes the current source and target, and reviews start over.
+- the target has not changed since the request (**drift**). Otherwise *Refresh* takes the current source and target, and reviews start over;
+- no promoted Flow has steps **mocked in tests**. A mocked step returns its pinned result in test runs, so those tests did not exercise it. Turn the mocks off first.
+
+The review shows three separate stages: the request, the reviews, and whether the promotion was applied. **Approving does not apply anything.** After applying, the status is *applied*; *partial* when some items applied and others failed, so the target now mixes old and new versions; or *failed* when nothing applied. Promotions do not roll back automatically: redeploy earlier versions from **Versions** in the target, or promote them again.
 
 The target's bypass users may apply before approvals and tests (audited), never with drift. Promotions are a separate step from deploying a draft: a promotion deploys what is already deployed in the source.
 

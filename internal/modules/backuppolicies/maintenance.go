@@ -30,6 +30,8 @@ type Maintenance struct {
 	// Mode and Sample say how deeply verify checks (see checkMode).
 	Mode   string `json:"mode,omitempty"`
 	Sample int    `json:"sample,omitempty"`
+	// From is the repository a copy reads.
+	From string `json:"from,omitempty"`
 }
 
 // Measurement is a repository's last measured size.
@@ -61,7 +63,7 @@ type MaintenanceInput struct {
 
 func repositoryResource(id string) string { return "backup-repository:" + id }
 
-var maintenanceLabels = map[string]string{"measure": "Measure", "verify": "Check integrity of", "sync": "Sync catalog of"}
+var maintenanceLabels = map[string]string{"copy": "Copy snapshots into", "measure": "Measure", "verify": "Check integrity of", "sync": "Sync catalog of"}
 
 // PrepareMaintenance prepares maintenance of a repository.
 func (m *Module) PrepareMaintenance(ctx context.Context, in Maintenance) (jobs.Prepared, error) {
@@ -91,6 +93,16 @@ func (m *Module) PrepareMaintenance(ctx context.Context, in Maintenance) (jobs.P
 		label += " (" + modeLabel(in.Mode, in.Sample) + ")"
 	} else {
 		in.Mode, in.Sample = "", 0
+	}
+	if action == "copy" {
+		if err := m.checkCopy(ctx, in.From, repositoryID, environmentID); err != nil {
+			return jobs.Prepared{}, err
+		}
+		var from string
+		_ = m.DB.QueryRow(ctx, `SELECT name FROM backup_repositories WHERE id::text=$1`, in.From).Scan(&from)
+		label += " from " + from
+	} else {
+		in.From = ""
 	}
 	// One of each kind of maintenance per repository is queued at a time;
 	// the execution holds the repository while it runs.
@@ -178,6 +190,10 @@ func (m *Module) maintainOnce(ctx context.Context, in Maintenance, out io.Writer
 		return m.syncCatalog(ctx, in.EnvironmentID, []agentprotocol.BackupDestination{dest}, nil, nil, nil, actor, out)
 	case "verify":
 		return m.verifyRepository(ctx, in, dest, server, out)
+	case "copy":
+		var actor string
+		_ = m.DB.QueryRow(ctx, `SELECT actor FROM jobs WHERE id::text=$1`, jobs.Current(ctx)).Scan(&actor)
+		return m.copyRepository(ctx, in, dest, server, actor, out)
 	}
 	return errors.New("Unknown repository maintenance")
 }

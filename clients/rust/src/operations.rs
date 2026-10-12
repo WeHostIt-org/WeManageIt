@@ -240,6 +240,35 @@ impl Client {
         self.call("POST", "/api/authentication/mail/test", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Explain a user's access.
+    ///
+    /// Role and where it comes from (manual, default or a provider's role mappings, with the matched groups), linked identities with the groups they last reported, automation workspace memberships (direct or through a group), sessions, API keys (no secrets), second factors, and the operations the role may not call.
+    ///
+    /// `GET /api/authentication/users/{id}/access` · requires administrator.
+    pub async fn explain_user_s_access(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/authentication/users/{id}/access", &[("id", id)]), query, None).await
+    }
+
+    /// List role mappings.
+    ///
+    /// provider filters by provider ID.
+    ///
+    /// `GET /api/authentication/mappings` · requires administrator.
+    pub async fn list_role_mappings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/authentication/mappings", query, None).await
+    }
+
+    /// Simulate role mappings.
+    ///
+    /// Evaluates the saved rules, or a draft rules list, for a test subject's groups, and lists the users (from their recorded groups) whose role would change and why. Users without recorded groups are counted in unread. Changes nothing.
+    ///
+    /// `POST /api/authentication/mappings/simulate` · requires administrator.
+    ///
+    /// Body schema: `MappingSimulation` in the OpenAPI contract.
+    pub async fn simulate_role_mappings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/authentication/mappings/simulate", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List environments.
     ///
     /// Never returns TLS credentials.
@@ -361,6 +390,15 @@ impl Client {
     /// `GET /api/environments/{id}/containers/{container}/inspect` · requires any role.
     pub async fn inspect_container(&self, id: &str, container: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/environments/{id}/containers/{container}/inspect", &[("id", id), ("container", container)]), query, None).await
+    }
+
+    /// Read a container's runtime identity.
+    ///
+    /// Image and image ID, state, health, start and exit, restart count and policy, CPU and memory limits, Compose project and service, ports, networks and mounts, with a CPU and memory sample when running (usage is absent when the engine gives none). No environment values, command line or other labels. Bind-mount host paths are for administrators.
+    ///
+    /// `GET /api/environments/{id}/containers/{container}/summary` · requires any role.
+    pub async fn read_container_s_runtime_identity(&self, id: &str, container: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/containers/{container}/summary", &[("id", id), ("container", container)]), query, None).await
     }
 
     /// Run a command in a container.
@@ -719,6 +757,42 @@ impl Client {
     /// `GET /api/environments/{id}/kubernetes` · requires any role.
     pub async fn read_kubernetes_cluster_overview(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/environments/{id}/kubernetes", &[("id", id)]), query, None).await
+    }
+
+    /// Read a Kubernetes namespace.
+    ///
+    /// Deployments, StatefulSets and DaemonSets with desired, ready, updated and available replicas, rollout revision, images, selector, the controller managing the manifest (Helm, Argo CD, Flux) and failing conditions; pods with readiness, restarts, node, owner and waiting reason; services, ingresses and persistent volume claims. Read-only; ingresses and claims are left out when the cluster role does not grant them.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}` · requires any role.
+    pub async fn read_kubernetes_namespace(&self, id: &str, ns: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}", &[("id", id), ("ns", ns)]), query, None).await
+    }
+
+    /// Read a Kubernetes workload.
+    ///
+    /// kind is Deployment, StatefulSet or DaemonSet. The workload with the pods its selector matches and its 50 most recent events.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}` · requires any role.
+    pub async fn read_kubernetes_workload(&self, id: &str, ns: &str, kind: &str, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}", &[("id", id), ("ns", ns), ("kind", kind), ("name", name)]), query, None).await
+    }
+
+    /// Read a Kubernetes pod.
+    ///
+    /// Node, IP, QoS class, conditions, each container's image and image ID, readiness, restarts, current and last state with reasons and exit code, requests and limits, and recent events.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}` · requires any role.
+    pub async fn read_kubernetes_pod(&self, id: &str, ns: &str, pod: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}", &[("id", id), ("ns", ns), ("pod", pod)]), query, None).await
+    }
+
+    /// Read a pod container's logs.
+    ///
+    /// container is required. The same options as container logs: tail 1–10000 lines (default 500), since, timestamps, and q with regex, ignoreCase and invert; previous=true reads the instance before the last restart. Uses the logs role from Settings.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs` · requires any role.
+    pub async fn read_pod_container_s_logs(&self, id: &str, ns: &str, pod: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs", &[("id", id), ("ns", ns), ("pod", pod)]), query, None).await
     }
 
     /// List kubeconfig contexts.
@@ -1169,6 +1243,64 @@ impl Client {
         self.call("PUT", &crate::path("/api/pangolin/connections/{id}/events/retention", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List Proxmox Backup Servers.
+    ///
+    /// Servers read with API tokens; token secrets are never returned. datastores counts the last discovery.
+    ///
+    /// `GET /api/pbs` · requires administrator.
+    pub async fn list_proxmox_backup_servers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/pbs", query, None).await
+    }
+
+    /// Add a Proxmox Backup Server.
+    ///
+    /// url is the server's HTTPS address (such as https://pbs.example.org:8007); tokenId is user@realm!name and tokenSecret its write-only secret; fingerprint pins a self-signed certificate. Give the token the Audit role: WeManageIt only reads.
+    ///
+    /// `POST /api/pbs` · requires administrator.
+    ///
+    /// Body schema: `PBSInput` in the OpenAPI contract.
+    pub async fn add_proxmox_backup_server<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/pbs", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a Proxmox Backup Server.
+    ///
+    /// Current version required. An empty tokenSecret keeps the saved one.
+    ///
+    /// `PUT /api/pbs/{id}` · requires administrator.
+    ///
+    /// Body schema: `PBSInput` in the OpenAPI contract.
+    pub async fn update_proxmox_backup_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/pbs/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Proxmox Backup Server.
+    ///
+    /// Removes it from WeManageIt; nothing changes on the server.
+    ///
+    /// `DELETE /api/pbs/{id}` · requires administrator.
+    pub async fn remove_proxmox_backup_server(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/pbs/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Discover a Proxmox Backup Server.
+    ///
+    /// Reads the version, datastores with capacity and garbage-collection space, namespaces, backup groups with snapshot counts, last backup, verification (ok, failed, never) and protected snapshots, and the verify, prune and sync jobs. Paths the token may not read are listed in missing. Read-only.
+    ///
+    /// `POST /api/pbs/{id}/discover` · requires administrator.
+    pub async fn discover_proxmox_backup_server(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pbs/{id}/discover", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a Proxmox Backup Server's inventory.
+    ///
+    /// The last discovered inventory; 404 before the first discovery.
+    ///
+    /// `GET /api/pbs/{id}/inventory` · requires administrator.
+    pub async fn read_proxmox_backup_server_s_inventory(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pbs/{id}/inventory", &[("id", id)]), query, None).await
+    }
+
     /// List Proxmox clusters.
     ///
     /// Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.
@@ -1459,7 +1591,7 @@ impl Client {
 
     /// Read historical server metrics.
     ///
-    /// Query range: 1h, 6h, 24h (default), 7d or 30d. Percentages are averaged per bucket of about 300 per range.
+    /// Query range: 1h, 6h, 24h (default), 7d or 30d; environment limits it to one server. Percentages are averaged per bucket of about 300 per range.
     ///
     /// `GET /api/monitoring/history` · requires any role.
     pub async fn read_historical_server_metrics(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -1626,6 +1758,15 @@ impl Client {
     /// `GET /api/stacks/{id}/services` · requires administrator.
     pub async fn read_stack_services_and_health(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/stacks/{id}/services", &[("id", id)]), query, None).await
+    }
+
+    /// Read where a stack's definition comes from.
+    ///
+    /// mode is editor (edited in WeManageIt) or host (files on the server). owner names the Resource Sync or Git repository deployment that manages the Compose project, with its repository, branch and path, whether a Git-only automation locks manual saves, and for syncs the last applied commit and whether the saved definition has drifted from what the sync applied.
+    ///
+    /// `GET /api/stacks/{id}/source` · requires administrator.
+    pub async fn read_where_stack_s_definition_comes_from(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/stacks/{id}/source", &[("id", id)]), query, None).await
     }
 
     /// Read Compose service logs.
@@ -1850,6 +1991,299 @@ impl Client {
         self.call("DELETE", &crate::path("/api/checkouts/{id}", &[("id", id)]), &[], None).await
     }
 
+    /// List websites.
+    ///
+    /// Administrators see every site; others see the sites they are members of. role is the caller's: admin, publisher or editor.
+    ///
+    /// `GET /api/websites/sites` · requires any role.
+    pub async fn list_websites(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/websites/sites", query, None).await
+    }
+
+    /// Connect a website.
+    ///
+    /// repositoryId is a saved Git repository; branch defaults to the repository's. contentDir holds the site's content files (default src/content); assetDirs its images (default public). environmentId, container (a container or Compose service) and image (the repository CI pushes, tagged by commit, without a tag) describe where the site runs. Connecting changes nothing in the repository or the running site.
+    ///
+    /// `POST /api/websites/sites` · requires administrator.
+    ///
+    /// Body schema: `WebsiteSiteInput` in the OpenAPI contract.
+    pub async fn connect_website<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/websites/sites", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a website.
+    ///
+    /// Members and administrators; others receive 404.
+    ///
+    /// `GET /api/websites/sites/{id}` · requires any role.
+    pub async fn read_website(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/websites/sites/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update a website.
+    ///
+    /// Current version required; 409 when the site changed.
+    ///
+    /// `PUT /api/websites/sites/{id}` · requires administrator.
+    ///
+    /// Body schema: `WebsiteSiteInput` in the OpenAPI contract.
+    pub async fn update_website<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/websites/sites/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Disconnect a website.
+    ///
+    /// Removes the site and its members from WeManageIt. The repository and the running container are left as they are.
+    ///
+    /// `DELETE /api/websites/sites/{id}` · requires administrator.
+    pub async fn disconnect_website(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/websites/sites/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List website members.
+    ///
+    /// Members and administrators. Editors edit content and assets and request review; publishers also approve and publish. Administrators hold every permission on every site.
+    ///
+    /// `GET /api/websites/sites/{id}/members` · requires any role.
+    pub async fn list_website_members(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/websites/sites/{id}/members", &[("id", id)]), query, None).await
+    }
+
+    /// Read website content.
+    ///
+    /// Members and administrators. Reads every JSON file in the site's content directory at the head of its branch, with the commit read and an editor schema inferred from each file (text, longtext, number, boolean, url, image, enum, object, list or json) in document order. wmi.content.json in the content directory can set labels, types, enum options, help, record titles and read-only fields by pointer pattern, where * matches any list item. id and slug fields are read-only unless the schema sets readOnly false. source is the exact text. Files that are not valid JSON carry error. 502 when the repository cannot be read.
+    ///
+    /// `GET /api/websites/sites/{id}/content` · requires any role.
+    pub async fn read_website_content(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/websites/sites/{id}/content", &[("id", id)]), query, None).await
+    }
+
+    /// Read the website draft.
+    ///
+    /// Members and administrators. The site's one shared draft: its base commit, the branch head now, the operations in order, the changed files with the draft applied (source is their exact text) and each change with the value it replaces. version 0 means there is no draft. 502 when the repository cannot be read.
+    ///
+    /// `GET /api/websites/sites/{id}/draft` · requires any role.
+    pub async fn read_website_draft(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/websites/sites/{id}/draft", &[("id", id)]), query, None).await
+    }
+
+    /// Save the website draft.
+    ///
+    /// Editors, publishers and administrators. Replaces the operations; version is the draft's current version (0 to start one) and baseCommit the commit they apply to. Each operation is set (replace a value or add an object member), insert (add a list item at an index or - to append) or remove, on a content file by JSON pointer, with an optional base: the value the editor saw (filled from the base commit when missing). Only the changed values' bytes are rewritten. At most 1000 operations. 400 for operations that do not apply; 409 when someone else saved first. Saving withdraws a review request or approval.
+    ///
+    /// `PUT /api/websites/sites/{id}/draft` · requires any role.
+    ///
+    /// Body schema: `WebsiteDraftInput` in the OpenAPI contract.
+    pub async fn save_website_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/websites/sites/{id}/draft", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Discard the website draft.
+    ///
+    /// Editors, publishers and administrators. Nothing was published, so nothing else changes.
+    ///
+    /// `DELETE /api/websites/sites/{id}/draft` · requires any role.
+    pub async fn discard_website_draft(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/websites/sites/{id}/draft", &[("id", id)]), &[], None).await
+    }
+
+    /// Move the draft to the branch head.
+    ///
+    /// Reapplies the draft's operations to the current head of the site's branch. 409 when a changed value was also changed upstream, naming the change to discard or redo, or when someone else saved the draft first.
+    ///
+    /// `POST /api/websites/sites/{id}/draft/rebase` · requires any role.
+    ///
+    /// Body schema: `WebsiteRebaseInput` in the OpenAPI contract.
+    pub async fn move_draft_to_branch_head<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/websites/sites/{id}/draft/rebase", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Review the website draft.
+    ///
+    /// action request (members, with an optional note), approve or reject (publishers and administrators; reject needs a note saying what to change) or withdraw. version is the draft version reviewed; 409 when the draft changed since, when nobody asked for a review, or when it is already waiting, approved or being published. Editing the draft afterwards withdraws a request or approval.
+    ///
+    /// `POST /api/websites/sites/{id}/draft/review` · requires any role.
+    ///
+    /// Body schema: `WebsiteReviewInput` in the OpenAPI contract.
+    pub async fn review_website_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/websites/sites/{id}/draft/review", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Publish the website draft.
+    ///
+    /// Publishers and administrators. Starts publishing in the background: the draft at version is applied to the current head of the site's branch and the changed content files are committed as one commit with message, authored by the caller; follow it on the release. A draft nobody approved is published as approved by the caller. The commit is refused, never forced, when an edited value changed upstream; the release then records the failure and the draft can be edited again. The draft cannot be edited while publishing; it is removed once committed. Returns the release ID. A publish interrupted by a restart fails with a note to check the branch history.
+    ///
+    /// `POST /api/websites/sites/{id}/publish` · requires any role.
+    ///
+    /// Body schema: `WebsitePublishInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn publish_website_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/websites/sites/{id}/publish", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List website releases.
+    ///
+    /// Members and administrators. The 100 latest releases, newest first: state, commit, message, author, approver, the changes published, any error and the log of what publishing and deploying did. States: publishing, committed (no deployment target), waiting (for CI's image tagged with the commit: its 8- or 7-character short SHA or the full SHA), deploying, live (image and digest running, since deployedAt), replaced (by a later live release) and failed.
+    ///
+    /// `GET /api/websites/sites/{id}/releases` · requires any role.
+    pub async fn list_website_releases(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/websites/sites/{id}/releases", &[("id", id)]), query, None).await
+    }
+
+    /// Deploy a website release.
+    ///
+    /// Publishers and administrators. Deploys a committed release again: to retry a failed deployment or to go back to an earlier release. Waits up to 45 minutes for the image tagged with the release's commit, replaces the site's container with its configuration and that image (the previous one is kept until the new one runs), waits up to 90 seconds for it to run and pass its health check, and otherwise goes back to the image that ran before. 409 without a server, container and image, or while another release of the site is publishing or deploying.
+    ///
+    /// `POST /api/websites/sites/{id}/releases/{release}/deploy` · requires any role.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn deploy_website_release(&self, id: &str, release: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/websites/sites/{id}/releases/{release}/deploy", &[("id", id), ("release", release)]), &[], None).await
+    }
+
+    /// List website images.
+    ///
+    /// Members and administrators. Images (PNG, JPEG, GIF, WebP, AVIF, ICO, SVG) in the site's asset directories at the head of its branch, with their size, the URL the site serves them at (the asset directory is not part of it: public/images/a.png is /images/a.png), whether the draft replaces or adds them, and the content values that name them.
+    ///
+    /// `GET /api/websites/sites/{id}/assets` · requires any role.
+    pub async fn list_website_images(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/websites/sites/{id}/assets", &[("id", id)]), query, None).await
+    }
+
+    /// Read a website image.
+    ///
+    /// Members and administrators. path is the image's repository path; draft=1 serves the draft's replacement when there is one. Images are served inert (a sandboxing Content-Security-Policy and nosniff), so an SVG opened directly runs nothing.
+    ///
+    /// `GET /api/websites/sites/{id}/assets/file` · requires any role.
+    pub async fn read_website_image(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/websites/sites/{id}/assets/file", &[("id", id)]), query, None).await
+    }
+
+    /// Add or replace a website image.
+    ///
+    /// Editors, publishers and administrators. The body is the image, up to 8 MiB, at path in one of the site's asset directories; its bytes must match its extension. The image joins the draft (starting one at the branch head when needed) and is committed when the draft is published, refused when the file changed on the branch since. At most 50 images per draft. Withdraws a review request or approval.
+    ///
+    /// `PUT /api/websites/sites/{id}/assets/file` · requires any role.
+    ///
+    /// Body schema: `WebsiteImage` in the OpenAPI contract.
+    pub async fn add_or_replace_website_image<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/websites/sites/{id}/assets/file", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Keep a website image as it is.
+    ///
+    /// Editors, publishers and administrators. Removes path's replacement from the draft. 404 when the draft does not change it.
+    ///
+    /// `DELETE /api/websites/sites/{id}/assets/file` · requires any role.
+    pub async fn keep_website_image_as_it_is(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/websites/sites/{id}/assets/file", &[("id", id)]), &[], None).await
+    }
+
+    /// Read the website onboarding report.
+    ///
+    /// Members and administrators. Describes the head of the site's branch: framework, build command and package manager, Dockerfile base images, CI and whether it tags images with the commit, content files, schema, images and the deployment target, with findings (warn or info) such as images not tagged by commit, missing content files, placeholder text, overrides in use, duplicate record IDs and images that do not exist; content findings carry file and pointer. Stored per commit; refresh=1 rebuilds it.
+    ///
+    /// `GET /api/websites/sites/{id}/report` · requires any role.
+    pub async fn read_website_onboarding_report(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/websites/sites/{id}/report", &[("id", id)]), query, None).await
+    }
+
+    /// List website repository files.
+    ///
+    /// Administrators. Every file of the site's repository at the head of its branch (at most 5000) except the images in its asset directories, which are managed as assets, with its size and whether the draft changes it.
+    ///
+    /// `GET /api/websites/sites/{id}/code` · requires administrator.
+    pub async fn list_website_repository_files(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/websites/sites/{id}/code", &[("id", id)]), query, None).await
+    }
+
+    /// Read a website repository file.
+    ///
+    /// Administrators. path is a repository file; live is its text at the branch head and draft the draft's text when the draft changes it. content marks files in the content directory. 415 for binary files.
+    ///
+    /// `GET /api/websites/sites/{id}/code/file` · requires administrator.
+    pub async fn read_website_repository_file(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/websites/sites/{id}/code/file", &[("id", id)]), query, None).await
+    }
+
+    /// Change a website repository file.
+    ///
+    /// Administrators. content is the file's new text, up to 1 MiB; a new path adds a file. The change joins the draft and is committed when it is published, refused when the file changed on the branch since. Saving the original text removes the change. A content file changed in Content's forms cannot also be changed here (409), and images are replaced in Assets. Withdraws a review request or approval.
+    ///
+    /// `PUT /api/websites/sites/{id}/code/file` · requires administrator.
+    ///
+    /// Body schema: `WebsiteCodeInput` in the OpenAPI contract.
+    pub async fn change_website_repository_file<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/websites/sites/{id}/code/file", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Discard a website file change.
+    ///
+    /// Administrators. Removes path's change from the draft. 404 when the draft does not change it.
+    ///
+    /// `DELETE /api/websites/sites/{id}/code/file` · requires administrator.
+    pub async fn discard_website_file_change(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/websites/sites/{id}/code/file", &[("id", id)]), &[], None).await
+    }
+
+    /// List content extraction proposals.
+    ///
+    /// Administrators. The 20 latest proposals, newest first. state is running, ready, failed or applied. files are the proposed files with their complete new text, the reason for each and whether it is new; sent lists the files Claude read, omitted those left out to stay within the request's size, and rejected the proposed files that were not kept and why.
+    ///
+    /// `GET /api/websites/sites/{id}/extractions` · requires administrator.
+    pub async fn list_content_extraction_proposals(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/websites/sites/{id}/extractions", &[("id", id)]), query, None).await
+    }
+
+    /// Propose content files with AI.
+    ///
+    /// Administrators. Starts a proposal in the background: the site's source files at the head of its branch (pages and components first, at most 120 files and 700 KiB; images, dependencies and build output are never sent) go to the Claude API with instructions to move hardcoded text, prices, links and image references into JSON files in the content directory without changing what the site shows, keeping discrepancies as fields ending in Override. Only files that were sent can change and new files are only created in the content directory; package.json never changes. Nothing changes until the proposal is added to the draft. 400 when extraction is off or has no API key; 409 while a proposal for the site is being written. A proposal interrupted by a restart fails.
+    ///
+    /// `POST /api/websites/sites/{id}/extractions` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn propose_content_files_with_a_i(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/websites/sites/{id}/extractions", &[("id", id)]), &[], None).await
+    }
+
+    /// Add a proposal to the website draft.
+    ///
+    /// Administrators. Adds a ready proposal's files to the draft as code changes, to be reviewed and published like any other change. The draft must start from the commit the proposal read (409 otherwise: publish or discard the draft, or propose again), and content files the draft changes in Content's forms cannot be replaced (409). A proposal is added once.
+    ///
+    /// `POST /api/websites/sites/{id}/extractions/{extraction}/apply` · requires administrator.
+    pub async fn add_proposal_to_website_draft(&self, id: &str, extraction: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/websites/sites/{id}/extractions/{extraction}/apply", &[("id", id), ("extraction", extraction)]), &[], None).await
+    }
+
+    /// Read Websites settings.
+    ///
+    /// Content extraction through the Claude API: whether it is on, the model, the API address and whether an API key is set. The key is never returned.
+    ///
+    /// `GET /api/websites/settings` · requires administrator.
+    pub async fn read_websites_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/websites/settings", query, None).await
+    }
+
+    /// Update Websites settings.
+    ///
+    /// enabled, model (default claude-opus-5-5) and baseUrl (default https://api.anthropic.com, http or https). apiKey sets the key, which is stored encrypted and never returned; clearKey removes it; hasKey is ignored.
+    ///
+    /// `PUT /api/websites/settings` · requires administrator.
+    ///
+    /// Body schema: `WebsiteAISettings` in the OpenAPI contract.
+    pub async fn update_websites_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/websites/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Replace website members.
+    ///
+    /// members is the full list of userId and role (editor or publisher); username is ignored.
+    ///
+    /// `PUT /api/websites/sites/{id}/members` · requires administrator.
+    ///
+    /// Body schema: `WebsiteMembersInput` in the OpenAPI contract.
+    pub async fn replace_website_members<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/websites/sites/{id}/members", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Queue a checkout operation.
     ///
     /// pull fetches the repository's branch or pinned commit in Core, sends it to the server and runs the on-clone script the first time or the on-pull script after. run runs command (or the saved command) in the checkout. remove deletes the checkout from the server. Scripts run as the agent's user.
@@ -1930,6 +2364,15 @@ impl Client {
         self.call("GET", "/api/actions/runtime", query, None).await
     }
 
+    /// Read the supported-language matrix.
+    ///
+    /// For each runtime: where it runs, the pinned image or Deno version, whether anything can run it now (Deno on Core, a Docker server, or a live worker with the interpreter), input inference, the package ecosystem, shared modules, durable workflows, live workers reporting the interpreter, and the automated tests behind it. Conditional evidence runs only where the interpreter is configured for the test suite.
+    ///
+    /// `GET /api/actions/languages` · requires administrator.
+    pub async fn read_supported_language_matrix(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/actions/languages", query, None).await
+    }
+
     /// Create an Action.
     ///
     /// TypeScript run with Deno. Script up to 256 KiB; default arguments up to 16 KiB. workspaceId places it (the default workspace when empty); names are unique per workspace.
@@ -1952,7 +2395,7 @@ impl Client {
 
     /// Update an Action.
     ///
-    /// Current version required.
+    /// Current version required. The runtime cannot change (409); create a copy in another language.
     ///
     /// `PUT /api/actions/{id}` · requires administrator.
     ///
@@ -4082,6 +4525,87 @@ impl Client {
         self.call("GET", "/api/backup-dashboard", query, None).await
     }
 
+    /// Read each policy's recovery points.
+    ///
+    /// Per policy: server, schedule and next run, the last run's status and error, the last restore test, and for each destination repository in order the newest snapshot, the snapshot count, the repository's immutability and its last integrity check. Each copy has its own freshness; integrity checks do not prove an application restores.
+    ///
+    /// `GET /api/backup-recovery-points` · requires administrator.
+    pub async fn read_each_policy_s_recovery_points(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/backup-recovery-points", query, None).await
+    }
+
+    /// Read a repository's replication.
+    ///
+    /// The repository this one copies from, the server that runs the copy, and the last copy's status, message and time.
+    ///
+    /// `GET /api/backup-repositories/{id}/replication` · requires administrator.
+    pub async fn read_repository_s_replication(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/backup-repositories/{id}/replication", &[("id", id)]), query, None).await
+    }
+
+    /// Set a repository's replication.
+    ///
+    /// from is the repository to copy from (empty stops replicating) and environmentId the agent-managed server that reaches both. Both must be enabled and distinct. Copies add what this repository lacks and never delete. Audited. Schedule copies with the Procedure step backup.replicate.
+    ///
+    /// `PUT /api/backup-repositories/{id}/replication` · requires administrator.
+    ///
+    /// Body schema: `BackupReplication` in the OpenAPI contract.
+    pub async fn set_repository_s_replication<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/backup-repositories/{id}/replication", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Copy snapshots into a repository now.
+    ///
+    /// Copies with restic copy from the configured source, or from in the body, through environmentId; then synchronizes this repository's catalog. Refused when the two repositories need different values of the same backend variable. A canceled copy keeps what it copied; the next continues.
+    ///
+    /// `POST /api/backup-repositories/{id}/copy` · requires administrator.
+    ///
+    /// Body schema: `BackupReplication` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn copy_snapshots_into_repository_now<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/backup-repositories/{id}/copy", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List held snapshots.
+    ///
+    /// Snapshots held through retention, with the reason, who held them and when the hold expires. Expired holds are left out.
+    ///
+    /// `GET /api/backup-holds` · requires administrator.
+    pub async fn list_held_snapshots(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/backup-holds", query, None).await
+    }
+
+    /// Hold a snapshot.
+    ///
+    /// Keeps a catalog snapshot through its policy's retention until released or until expiresAt. reason (up to 300 characters) is required. A hold is WeManageIt's protection, not storage immutability. Audited.
+    ///
+    /// `PUT /api/backup-snapshots/{id}/hold` · requires administrator.
+    ///
+    /// Body schema: `BackupHoldInput` in the OpenAPI contract.
+    pub async fn hold_snapshot<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/backup-snapshots/{id}/hold", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Release a held snapshot.
+    ///
+    /// Its policy's retention may forget it on the next run. Audited.
+    ///
+    /// `DELETE /api/backup-snapshots/{id}/hold` · requires administrator.
+    pub async fn release_held_snapshot(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/backup-snapshots/{id}/hold", &[("id", id)]), &[], None).await
+    }
+
+    /// Preview a policy's retention.
+    ///
+    /// Asks the server's agent what retention would keep and forget in each destination now (restic forget --dry-run), changing nothing. A retention in the body previews a change before saving it. Held snapshots are kept; immutable repositories forget nothing.
+    ///
+    /// `POST /api/backup-policies/{id}/retention-preview` · requires administrator.
+    ///
+    /// Body schema: `BackupRetentionPreviewInput` in the OpenAPI contract.
+    pub async fn preview_policy_s_retention<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/backup-policies/{id}/retention-preview", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read a repository's keys.
     ///
     /// Password versions (never the passwords) and the last 20 reveals. With environmentId, the restic keys the repository holds, read through that server's agent (error says why they could not be read). shared marks a password that is a shared value.
@@ -4504,7 +5028,7 @@ impl Client {
 
     /// List findings.
     ///
-    /// Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from Pangolin evidence for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM.
+    /// Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from Pangolin evidence for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM. image (repeatable) keeps findings in those image references.
     ///
     /// `GET /api/vulnerabilities/findings` · requires any role.
     pub async fn list_findings(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -4962,7 +5486,7 @@ impl Client {
 
     /// Search the workspace.
     ///
-    /// q of 2–100 characters. Matches resources by name, context, description, tags and links, Compose services by name or image (administrators), and containers by name or image across Docker environments (4 second deadline; slow engines are listed in unreachable). Up to 20 matches per group.
+    /// q of 2–100 characters. Matches resources by name, context, description, tags and links, Compose services by name or image (administrators), websites the caller can open by name, domain or repository (kind website), and containers by name or image across Docker environments (4 second deadline; slow engines are listed in unreachable). Up to 20 matches per group.
     ///
     /// `GET /api/search` · requires any role.
     pub async fn search_workspace(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -4976,6 +5500,15 @@ impl Client {
     /// `GET /api/summary` · requires any role.
     pub async fn read_dashboard_summary(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/summary", query, None).await
+    }
+
+    /// Read what needs attention.
+    ///
+    /// The dashboard's attention queue: open warning and critical alerts, approvals the caller may answer, and the caller's actionable vulnerabilities (P1 and P2, known exploited, overdue); administrators also get failed executions in the last 24 hours and server certificates expiring within 14 days. Critical items first, then newest. Each item names the page and resource where it is handled. unavailable lists sources that could not be read.
+    ///
+    /// `GET /api/attention` · requires any role.
+    pub async fn read_what_needs_attention(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/attention", query, None).await
     }
 
     /// Download the OpenAPI specification.

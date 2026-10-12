@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useTheme, readingFontSize } from "../../lib/theme";
 import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
+import { applyEditorTheme } from "./monacoTheme";
 import "monaco-editor/esm/vs/editor/editor.all";
 import "monaco-editor/esm/vs/language/typescript/monaco.contribution";
 import "monaco-editor/esm/vs/basic-languages/typescript/typescript.contribution";
@@ -275,15 +276,7 @@ export default function CodeEditor({
     return () => window.removeEventListener("wmi-appearance", update);
   }, []);
   useEffect(() => {
-    monaco.editor.setTheme(
-      contrast === "more"
-        ? theme === "dark"
-          ? "hc-black"
-          : "hc-light"
-        : theme === "dark"
-          ? "vs-dark"
-          : "vs",
-    );
+    applyEditorTheme(theme, contrast);
   }, [theme, contrast]);
   return (
     <div className="code-editor-host" ref={host} data-testid="action-editor" />

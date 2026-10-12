@@ -3,7 +3,9 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
@@ -274,6 +276,85 @@ func TestResourceOrganization(t *testing.T) {
 	json.Unmarshal(call(admin, "GET", "/api/summary", nil, 200), &s)
 	if s.Executions == nil || s.Schedules == nil {
 		t.Fatalf("admin summary %+v", s)
+	}
+
+	// Stack sources: edited here until a Resource Sync applies it; then the
+	// sync, its repository, Git-only automation and drift are reported.
+	type source struct {
+		Mode    string
+		Version int
+		Files   []string
+		Owner   *struct {
+			Kind, Name, Repository, URL, Branch, Path string
+			GitOnly, Drift                            bool
+		}
+	}
+	var src source
+	json.Unmarshal(call(admin, "GET", "/api/stacks/"+stack+"/source", nil, 200), &src)
+	if src.Mode != "editor" || src.Owner != nil || len(src.Files) != 1 || src.Files[0] != "compose.yaml" {
+		t.Fatalf("editor source %+v", src)
+	}
+	call(viewer, "GET", "/api/stacks/"+stack+"/source", nil, 403)
+	var ownerID, shopDefinition string
+	if err = db.QueryRow(ctx, `SELECT u.id::text FROM users u LIMIT 1`).Scan(&ownerID); err != nil {
+		t.Fatal(err)
+	}
+	var listed []struct{ ID, Definition string }
+	json.Unmarshal(call(admin, "GET", "/api/stacks", nil, 200), &listed)
+	for _, s := range listed {
+		if s.ID == stack {
+			shopDefinition = s.Definition
+		}
+	}
+	sum := sha256.Sum256([]byte(shopDefinition))
+	for _, seed := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO git_repositories(id,name,url,provider,branch,commit_pin,compose_path,project,owner_id) VALUES('11111111-1111-4111-8111-111111111111','infra','https://git.example.com/infra.git','generic','main','','','',$1)`, []any{ownerID}},
+		{`INSERT INTO gitops_syncs(id,name,repository_id,path,owner_id,applied_commit,applied_at) VALUES('22222222-2222-4222-8222-222222222222','platform','11111111-1111-4111-8111-111111111111','stacks',$1,'7e91c4a',now())`, []any{ownerID}},
+		{`INSERT INTO gitops_resources(kind,key,sync_id,name,digest) VALUES('stack',$1,'22222222-2222-4222-8222-222222222222','shop',$2)`, []any{env + "/shop", hex.EncodeToString(sum[:])}},
+	} {
+		if _, err = db.Exec(ctx, seed.sql, seed.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	json.Unmarshal(call(admin, "GET", "/api/stacks/"+stack+"/source", nil, 200), &src)
+	if o := src.Owner; o == nil || o.Kind != "sync" || o.Name != "platform" || o.Repository != "infra" || o.Branch != "main" || o.Path != "stacks" || o.GitOnly || o.Drift {
+		t.Fatalf("synced source %+v", src.Owner)
+	}
+	if _, err = db.Exec(ctx, `UPDATE gitops_resources SET digest='old' WHERE key=$1`, env+"/shop"); err != nil {
+		t.Fatal(err)
+	}
+	json.Unmarshal(call(admin, "GET", "/api/stacks/"+stack+"/source", nil, 200), &src)
+	if src.Owner == nil || !src.Owner.Drift {
+		t.Fatalf("drift %+v", src.Owner)
+	}
+
+	// Attention: critical before warning, informational alerts left to
+	// their pages, each item pointing at where it is handled.
+	if _, err = db.Exec(ctx, `INSERT INTO alerts(key,type,level,environment_id,resource_kind,resource_id,resource_name,title,started_at) VALUES
+ ('stack:a','stack_state','warning',$1,'stack','s1','shop','Stack shop is partly down',now()),
+ ('update:a','image_update','info',$1,'image','i1','nginx','Update for nginx',now())`, env); err != nil {
+		t.Fatal(err)
+	}
+	type attention struct {
+		Items []struct {
+			Source, Level, Title, Page, EnvironmentID, ResourceKind, ResourceID string
+		}
+		Unavailable []string
+	}
+	var a attention
+	json.Unmarshal(call(viewer, "GET", "/api/attention", nil, 200), &a)
+	if len(a.Items) != 2 || len(a.Unavailable) != 0 || a.Items[0].Level != "critical" || a.Items[0].Page != "Monitoring" || a.Items[0].EnvironmentID != env ||
+		a.Items[1].Page != "Compose stacks" || a.Items[1].ResourceID != "s1" {
+		t.Fatalf("viewer attention %+v", a)
+	}
+	json.Unmarshal(call(admin, "GET", "/api/attention", nil, 200), &a)
+	for _, i := range a.Items {
+		if i.Level != "critical" && i.Level != "warning" {
+			t.Fatalf("informational item %+v", i)
+		}
 	}
 
 	// Paged activity.

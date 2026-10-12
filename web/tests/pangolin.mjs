@@ -82,7 +82,9 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-pangolin-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "Operations overview", exact: true })
+    .waitFor();
   await page.getByRole("button", { name: /Workspace area:/ }).click();
   await page
     .getByRole("navigation", { name: "Workspace areas" })
@@ -329,6 +331,10 @@ try {
     .getByRole("button", { name: "Containers", exact: true })
     .click();
   await page.getByLabel("Environment").selectOption({ label: "edge-01" });
+  await page
+    .getByRole("button", { name: /^More actions for shop-web-1/ })
+    .first()
+    .click();
   await page.getByRole("button", { name: "Networking & access" }).click();
   dialog = page.getByRole("dialog");
   const exposures = dialog.getByRole("list", { name: "Exposures" });

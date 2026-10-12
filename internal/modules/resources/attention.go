@@ -1,0 +1,165 @@
+package resources
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"sort"
+	"time"
+
+	"wemanageit/internal/platform"
+)
+
+// AttentionItem is one thing the dashboard asks someone to look at, with
+// where to handle it. Reason says why it ranks where it does.
+type AttentionItem struct {
+	Source        string    `json:"source"`
+	ID            string    `json:"id"`
+	Level         string    `json:"level"`
+	Title         string    `json:"title"`
+	Detail        string    `json:"detail"`
+	Reason        string    `json:"reason"`
+	Page          string    `json:"page"`
+	EnvironmentID string    `json:"environmentId,omitempty"`
+	ResourceKind  string    `json:"resourceKind,omitempty"`
+	ResourceID    string    `json:"resourceId,omitempty"`
+	ResourceName  string    `json:"resourceName,omitempty"`
+	At            time.Time `json:"at"`
+}
+
+// Attention is the dashboard's attention queue. Unavailable names sources
+// that could not be read, so a partial queue is never mistaken for a
+// complete one.
+type Attention struct {
+	Items       []AttentionItem `json:"items"`
+	Unavailable []string        `json:"unavailable"`
+	GeneratedAt time.Time       `json:"generatedAt"`
+}
+
+// WaitingApproval is an approval the user may answer.
+type WaitingApproval struct {
+	ID          string
+	Title       string
+	Source      string
+	WorkspaceID string
+	Created     time.Time
+	Expires     time.Time
+}
+
+// VulnerabilityCounts are the actionable open findings a user may see.
+type VulnerabilityCounts struct {
+	P1, P2, Exploited, Overdue int
+}
+
+// alertPages is where each alert type is handled.
+var alertPages = map[string]string{
+	"server_usage":       "Monitoring",
+	"server_unreachable": "Servers",
+	"container_state":    "Containers",
+	"stack_state":        "Compose stacks",
+	"backup_run":         "Backups",
+	"backup_maintenance": "Backups",
+	"pangolin_health":    "Pangolin",
+}
+
+// attention gathers open warning and critical alerts, approvals waiting for
+// the caller, actionable vulnerabilities and, for administrators, failed
+// executions and expiring server certificates. Critical items come first,
+// then warnings; newer first within a level. Image updates and other
+// informational alerts stay on their own pages.
+func (m *Module) attention(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	u := platform.CurrentUser(r)
+	out := Attention{Items: []AttentionItem{}, Unavailable: []string{}, GeneratedAt: time.Now().UTC()}
+	add := func(source string, err error) bool {
+		if err != nil {
+			out.Unavailable = append(out.Unavailable, source)
+			return false
+		}
+		return true
+	}
+	items, err := m.openAlerts(ctx)
+	if add("alerts", err) {
+		out.Items = append(out.Items, items...)
+	}
+	if m.Approvals != nil {
+		list, err := m.Approvals(ctx, u)
+		if add("approvals", err) {
+			for _, a := range list {
+				out.Items = append(out.Items, AttentionItem{Source: "approval", ID: a.ID, Level: "warning", Title: a.Title,
+					Detail: a.Source, Reason: "Waiting for your answer · expires " + a.Expires.UTC().Format(time.RFC3339),
+					Page: "Approvals", ResourceKind: "approval", ResourceID: a.ID, At: a.Created})
+			}
+		}
+	}
+	if m.Vulnerabilities != nil {
+		c, err := m.Vulnerabilities(ctx, u)
+		if add("vulnerabilities", err) && c.P1+c.Exploited+c.Overdue > 0 {
+			level := "warning"
+			if c.Exploited > 0 || c.P1 > 0 {
+				level = "critical"
+			}
+			out.Items = append(out.Items, AttentionItem{Source: "vulnerabilities", ID: "vulnerabilities", Level: level,
+				Title:  fmt.Sprintf("%d actionable vulnerabilit%s", c.P1+c.P2, map[bool]string{true: "y", false: "ies"}[c.P1+c.P2 == 1]),
+				Detail: fmt.Sprintf("P1 %d · P2 %d · known exploited %d · overdue %d", c.P1, c.P2, c.Exploited, c.Overdue),
+				Reason: "Priority from severity, exploitation and exposure", Page: "Vulnerabilities", At: out.GeneratedAt})
+		}
+	}
+	if u.Role == "admin" {
+		var failed int
+		var last *time.Time
+		err := m.DB.QueryRow(ctx, `SELECT count(*),max(finished_at) FROM jobs WHERE state='failed' AND finished_at>now()-interval '24 hours'`).Scan(&failed, &last)
+		if add("executions", err) && failed > 0 {
+			out.Items = append(out.Items, AttentionItem{Source: "executions", ID: "executions", Level: "warning",
+				Title:  fmt.Sprintf("%d failed execution%s in 24 hours", failed, map[bool]string{true: "", false: "s"}[failed == 1]),
+				Detail: "Jobs, deployments, backups and automations", Reason: "Failed work", Page: "Executions", At: *last})
+		}
+		var expiring int
+		err = m.DB.QueryRow(ctx, `SELECT count(*) FROM agents a WHERE NOT a.revoked AND (SELECT max(expires_at) FROM agent_certificates WHERE agent_id=a.id)<now()+interval '14 days'`).Scan(&expiring)
+		if add("certificates", err) && expiring > 0 {
+			out.Items = append(out.Items, AttentionItem{Source: "certificates", ID: "certificates", Level: "warning",
+				Title:  fmt.Sprintf("%d server certificate%s expire within 14 days", expiring, map[bool]string{true: "", false: "s"}[expiring == 1]),
+				Detail: "Agents renew automatically while they are online", Reason: "Expiring credentials", Page: "Servers", At: out.GeneratedAt})
+		}
+	}
+	rank := map[string]int{"critical": 0, "warning": 1}
+	sort.SliceStable(out.Items, func(i, j int) bool {
+		a, b := out.Items[i], out.Items[j]
+		if rank[a.Level] != rank[b.Level] {
+			return rank[a.Level] < rank[b.Level]
+		}
+		return a.At.After(b.At)
+	})
+	platform.JSON(w, 200, out)
+}
+
+// openAlerts lists open warning and critical alerts, including usage
+// thresholds crossed before alerts mirrored them, as the summary counts.
+func (m *Module) openAlerts(ctx context.Context) ([]AttentionItem, error) {
+	rows, err := m.DB.Query(ctx, `SELECT 'alert:'||a.id,a.type,a.level,a.title,a.message,COALESCE(a.environment_id::text,''),a.resource_kind,a.resource_id,a.resource_name,a.started_at
+ FROM alerts a WHERE a.resolved_at IS NULL AND a.level IN ('warning','critical')
+ UNION ALL
+ SELECT 'usage:'||m.id,'server_usage',m.level,initcap(m.resource)||' above '||m.threshold||'% on '||e.name,'',m.environment_id::text,'environment',m.environment_id::text,e.name,m.started_at
+ FROM monitoring_alerts m JOIN environments e ON e.id=m.environment_id
+ WHERE m.resolved_at IS NULL AND NOT EXISTS(SELECT 1 FROM alerts a WHERE a.key='usage:'||m.environment_id||':'||m.resource AND a.resolved_at IS NULL)
+ ORDER BY 10 DESC LIMIT 100`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []AttentionItem{}
+	for rows.Next() {
+		var i AttentionItem
+		var kind string
+		if err := rows.Scan(&i.ID, &kind, &i.Level, &i.Title, &i.Detail, &i.EnvironmentID, &i.ResourceKind, &i.ResourceID, &i.ResourceName, &i.At); err != nil {
+			return nil, err
+		}
+		i.Source, i.Page = "alert", alertPages[kind]
+		if i.Page == "" {
+			i.Page = "Alerts"
+		}
+		i.Reason = map[string]string{"critical": "Critical alert", "warning": "Warning"}[i.Level]
+		out = append(out, i)
+	}
+	return out, rows.Err()
+}

@@ -221,6 +221,16 @@ The setting describes the storage; it does not configure it. Turn on object lock
 
 Measuring runs as **repository maintenance**, a `backup.maintenance` execution in Executions that holds the repository, so maintenance of one repository runs one at a time. Maintenance running or waiting shows on the repository, and opens its output.
 
+### Replication
+
+**Replication** (the copy icon on a repository) keeps a second physical copy of another repository's snapshots in this one, with `restic copy` run by a server whose agent reaches both. **Copy now** copies what is missing; to copy on a schedule, add the Procedure step **Copy snapshots into a backup repository** (`backup.replicate`) to a scheduled Procedure. Each copy is repository maintenance in Executions and holds both repositories.
+
+- A copy adds what the target lacks and never deletes. Snapshots forgotten in the source stay in the target until the target's own retention (a policy that saves there) or a person removes them.
+- An empty target is created with the source's chunker parameters, so copied data deduplicates as it did in the source.
+- One restic process copies both ways at once, so two repositories that need different values of the same backend variable (two sets of S3 keys, for example) cannot be copied by one server; WeManageIt refuses before starting.
+- A canceled or interrupted copy keeps what it saved; the next copy continues from there.
+- After a copy, the target's catalog is synchronized, so its recovery points and freshness show the copies. The repository records the last copy's result and time.
+
 ### One at a time per repository
 
 Backups, retention, integrity checks, measurements and restores that use the same repository run **one at a time**. Each execution holds its repositories while it runs, taking them in a fixed order so two executions never wait for each other. Policies that share a repository, and maintenance on it, take turns, and policies on different repositories run side by side.
@@ -346,6 +356,16 @@ A run is:
 - [Append-only and object-locked](#append-only-and-object-locked-storage) repositories are skipped, and the run says so.
 - **Prune** also removes the data only forgotten snapshots used (`restic prune`). It takes longer and locks the repository meanwhile. Without it, forgotten snapshots' data stays until a later prune.
 - The run's output and history show, for each repository, how many snapshots were kept and forgotten. Forgotten snapshots leave WeManageIt's snapshot catalog. A retention failure makes the run partial, with the reason.
+
+**Preview retention** (in the policy editor's Review section, for a saved policy) asks the server's agent what the retention being edited would keep and forget in each repository now (`restic forget --dry-run`), changing nothing. It lists the snapshots each repository would forget, says whether their data would be pruned in the same run or stay until a prune, and shows held snapshots as kept. `POST /api/backup-policies/{id}/retention-preview` takes an optional `retention` to preview before saving.
+
+#### Holds
+
+**Hold** (the lock on a snapshot in Snapshots) keeps a recovery point through its policy's retention until it is released, or until the date you choose. It needs a reason, records who held it, and is audited (`backup.snapshot.hold`, `backup.snapshot.release`). The agent works out what retention would forget, takes held snapshots out, and forgets the rest by ID, so held snapshots keep their IDs.
+
+- A hold is WeManageIt's protection. Someone with the repository password can still delete the snapshot with restic directly; for protection against that, use [append-only or object-locked storage](#append-only-and-object-locked-storage).
+- An agent too old to honour holds would forget held snapshots, so when a policy has holds and its server's agent cannot preview retention, retention is skipped for that run and the output says to upgrade the agent.
+- `GET /api/backup-holds` lists the holds in force; `PUT` and `DELETE /api/backup-snapshots/{id}/hold` hold and release.
 
 ### Interruptions
 

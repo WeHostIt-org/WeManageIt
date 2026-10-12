@@ -156,6 +156,9 @@ func (m *Module) saveDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	in.Schema = InferSchema(in.Runtime, in.Script, in.Schema)
 	id, user := r.PathValue("id"), platform.CurrentUser(r).Username
+	if m.languageChanged(w, r, id, in.Runtime) {
+		return
+	}
 	d := Draft{Name: in.Name, Description: in.Description, Runtime: in.Runtime, Settings: in.Settings, Script: m.Vault.Seal(in.Script),
 		Arguments: in.Arguments, Schema: in.Schema, Codebase: in.Codebase, BaseVersion: in.Version, UpdatedBy: user, UpdatedAt: time.Now().UTC()}
 	raw, _ := json.Marshal(d)
@@ -214,7 +217,8 @@ func (m *Module) deploy(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(r.Context())
 	var version int
 	var raw []byte
-	if err = tx.QueryRow(r.Context(), `SELECT version,draft FROM actions WHERE id::text=$1 FOR UPDATE`, id).Scan(&version, &raw); err != nil {
+	var language string
+	if err = tx.QueryRow(r.Context(), `SELECT version,draft,runtime FROM actions WHERE id::text=$1 FOR UPDATE`, id).Scan(&version, &raw, &language); err != nil {
 		platform.Error(w, 404, "Action not found")
 		return
 	}
@@ -228,6 +232,9 @@ func (m *Module) deploy(w http.ResponseWriter, r *http.Request) {
 		return
 	case in.Version != version:
 		platform.Error(w, 409, "This Action changed since you opened it. Reload it before deploying.")
+		return
+	case sameLanguage(language) != sameLanguage(d.Runtime):
+		platform.Error(w, 409, languageFixed)
 		return
 	case d.BaseVersion != version:
 		platform.Error(w, 409, "The draft started from version "+strconv.Itoa(d.BaseVersion)+", but version "+strconv.Itoa(version)+" is deployed. Compare them and save the draft again to deploy over it.")

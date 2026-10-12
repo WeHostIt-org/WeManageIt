@@ -25,6 +25,8 @@ type Module struct {
 	DB *pgxpool.Pool
 	// Containers lists an environment's containers for search.
 	Containers func(ctx context.Context, environmentID string) ([]map[string]any, error)
+	// Sites finds the websites a user can open, for search.
+	Sites func(ctx context.Context, u platform.User, q string, limit int) ([]Result, error)
 	// Services lists the services each saved stack declares.
 	Services func(ctx context.Context) ([]stacks.StackServices, error)
 	// Asleep reports whether an asynchronous server is between check-ins.
@@ -32,6 +34,11 @@ type Module struct {
 	// Backups counts enabled backup policies, those needing attention, and
 	// those whose last run failed.
 	Backups func(ctx context.Context) (policies, attention, failing int, err error)
+	// Approvals lists the waiting approvals a user may answer.
+	Approvals func(ctx context.Context, u platform.User) ([]WaitingApproval, error)
+	// Vulnerabilities counts the open findings in a user's scope that call
+	// for action.
+	Vulnerabilities func(ctx context.Context, u platform.User) (VulnerabilityCounts, error)
 }
 
 // Link is a quick link shown with a resource, such as a runbook or dashboard.
@@ -127,6 +134,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/resources/{kind}/{id}", m.update)
 	mux.HandleFunc("GET /api/search", m.search)
 	mux.HandleFunc("GET /api/summary", m.summary)
+	mux.HandleFunc("GET /api/attention", m.attention)
 }
 
 // escape escapes a search term for ILIKE.

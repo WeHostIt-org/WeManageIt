@@ -10,11 +10,11 @@ Actions are edited in **Automation → Scripts** (administrators only), a Windmi
 - **Editor** in the middle, with tabs: **Code**, **Inputs** (the form built from `main`), **Dependencies**, **Settings** (name, folder, description, where it runs, default arguments and schedules) and **Versions** (compare and history). The status bar shows the runtime, who is editing with you, the cursor position and the editor's problems; select the problems to jump to the first one.
 - **Test inputs** on the right: the generated form for the draft, **Test draft**, and where and as whom the test runs. Required inputs are checked before anything is saved or run.
 - **Results** below: the selected run's log and result side by side, its **Timing** (queue wait, start, finish, duration, worker tag, peak memory) and **History** (runs and workflow runs). A running log follows new output until you scroll up; **Resume live output** follows it again. **Cancel** stops an active run, and **Execution details** opens the full execution.
-- The header shows the path, language and state (not saved, unsaved changes, saved draft or deployed), with **Compare**, **Run deployed**, **Save draft**, **Test draft** and **Deploy**. More actions: duplicate or copy to another language, discard the draft, move to the trash.
+- The header shows the path, language and state (not saved, unsaved changes, saved draft or deployed), with **Compare**, **Run deployed**, **Save draft**, **Test draft** and **Deploy**. More actions: duplicate, copy in another language, discard the draft, move to the trash.
 - **Ctrl+S** (Cmd+S) saves and **Ctrl+Enter** (Cmd+Enter) tests the draft, in the editor or anywhere on the page.
 - The list, test inputs and results resize with the handles between them (drag, or focus a handle and use the arrow keys; Shift moves further). Sizes are remembered in this browser. Below 1100px wide the list opens over the editor from the button beside the tabs; on phones the list, code, test inputs and results are separate views.
 
-**New script** asks for the name, folder, description and runtime, with the runtime's fields. A saved script keeps its runtime: **Create a copy in another language** (in Settings) or **Duplicate or copy to another language** makes a new script with the same inputs and default arguments and leaves the original unchanged. Code is not converted between languages.
+**New script** asks for the name, folder, description and runtime, with the runtime's fields. A saved script keeps its runtime (see [Runtimes](#runtimes)): **Copy in another language** (in Settings or the header's more menu) starts a new script with the same inputs and default arguments and leaves the original unchanged; **Duplicate** copies it in the same language. Code is not converted between languages. The runtime choice shows what that runtime supports, and **Compare languages** shows them all.
 
 ## Importing from Windmill
 
@@ -346,7 +346,21 @@ Cancel from the run log, **Executions** or `POST /api/jobs/{id}/cancel`. Cancell
 
 ## Runtimes
 
-Choose the runtime above the editor. Changing it swaps in the new runtime's starter script, unless you have edited the script.
+Choose the runtime when you create an Action. Changing it swaps in the new runtime's starter script, unless you have edited the script. A summary beside the choice shows whether anything can run it now, its version, how inputs are read, its packages and its editor support. **Compare languages** shows every runtime side by side.
+
+**A saved Action keeps its language.** Its runs, schedules, Procedure steps and callers depend on it, so saving, drafting or deploying another runtime is refused (409). Instead, use **Settings → Copy in another language**. This opens a new, unsaved Action with the same name (plus the language), description, inputs and default arguments, starting from the new language's template. Code is not converted automatically: port the script, choose where it runs, resolve its dependencies and test it before deploying. The original is unchanged.
+
+### Supported languages
+
+`GET /api/actions/languages` (and **Compare languages**) is built from what WeManageIt actually runs, not from what the editor can highlight. For each runtime it reports:
+
+- where it runs, and the pinned image or the Deno version on Core;
+- whether anything can run it now: Deno on Core, a Docker server, or a live worker with the interpreter;
+- how inputs are read, its package ecosystem, and whether it supports shared modules and durable workflows;
+- live workers that report the interpreter;
+- the automated tests behind it.
+
+Only TypeScript on Deno has type checking and API completion; every other runtime has syntax highlighting only. A runtime without tests of its own shows "Template and pinned image only". *Conditional* evidence runs only where the test suite has that interpreter configured.
 
 | Runtime | Where it runs | Default image |
 |---|---|---|

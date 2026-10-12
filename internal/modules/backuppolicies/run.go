@@ -302,6 +302,9 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if err != nil {
 		return err
 	}
+	if err = m.applyHolds(ctx, p, &spec, out); err != nil {
+		return err
+	}
 	outcome := runOutcome{}
 	attempts := 1
 	if p.Recovery != nil {
@@ -342,6 +345,9 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 			return errors.New("The backup policy was deleted while this run waited")
 		}
 		if spec, skipped, err = m.spec(ctx, p, env); err != nil {
+			return err
+		}
+		if err = m.applyHolds(ctx, p, &spec, out); err != nil {
 			return err
 		}
 	}

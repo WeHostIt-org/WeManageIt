@@ -10,6 +10,7 @@ import {
 import {
   ChevronDown,
   Copy,
+  Languages as LanguagesIcon,
   FlaskConical,
   GitCompareArrows,
   Import,
@@ -50,6 +51,12 @@ import ScriptExplorer, {
 import RunPanel, { type ScriptRun } from "./RunPanel";
 import Splitter from "./Splitter";
 import WindmillImport from "./WindmillImport";
+import {
+  CopyLanguage,
+  LanguageMatrix,
+  LanguageSummary,
+  type Language,
+} from "./Languages";
 import "./studio.css";
 
 // isWorkflow mirrors the server: a script that imports the workflow
@@ -184,6 +191,18 @@ function stable(v: unknown): string {
 // An inputs schema without inputs or main is no schema.
 const normalized = (s: InputSchema | null) =>
   s && (Object.keys(s.properties ?? {}).length || s["x-wmi-main"]) ? s : null;
+// declared keeps a schema's inputs without marking them as read from the
+// script, so a script in another language keeps them until it is ported.
+function declared(s: InputSchema | null): InputSchema | null {
+  if (!s) return null;
+  const properties = Object.fromEntries(
+    Object.entries(s.properties ?? {}).map(([k, v]) => {
+      const { ["x-wmi-inferred"]: _inferred, ...rest } = v;
+      return [k, rest];
+    }),
+  );
+  return { ...s, properties, "x-wmi-main": false };
+}
 const snapshot = (e: Editing) =>
   stable([
     e.name,
@@ -282,6 +301,9 @@ export default function Actions({
     [selectedRun, setSelectedRun] = useState(""),
     [creating, setCreating] = useState<{ from?: Editing } | null>(null),
     [importing, setImporting] = useState(false),
+    [languages, setLanguages] = useState<Language[]>([]),
+    [matrix, setMatrix] = useState(false),
+    [copying, setCopying] = useState(false),
     [diagnostics, setDiagnostics] = useState<{
       errors: number;
       warnings: number;
@@ -335,6 +357,9 @@ export default function Actions({
       ]);
       setActions(list);
       setRuntime(info);
+      api<Language[]>("/actions/languages")
+        .then(setLanguages)
+        .catch(() => setLanguages([]));
       setError("");
       void loadFolders();
       // Shared configuration names, for connections and bindings.
@@ -612,6 +637,31 @@ export default function Actions({
       setSaved(folderId ? "Moved to the folder." : "Removed from its folder.");
     });
   }
+  // copyTo opens a new, unsaved script in another language with this one's
+  // name, description, folder, inputs and default arguments. Inputs are
+  // kept as declared ones so the new template does not drop them before
+  // the script is ported.
+  function copyTo(id: string) {
+    if (!draft || !runtime) return;
+    const to = runtime.runtimes.find((r) => r.id === id);
+    const original = draft.name;
+    setCopying(false);
+    begin(
+      {
+        ...blank,
+        name: `${draft.name} (${to?.label ?? id})`.slice(0, 80),
+        description: draft.description,
+        arguments: draft.arguments,
+        schema: declared(draft.schema),
+        runtime: id,
+        script: templateOf(runtime.runtimes, id),
+      },
+      folderId,
+    );
+    setSaved(
+      `A copy of ${original} in ${to?.label ?? id}, not saved yet. Port the script, choose where it runs and test it before deploying; ${original} is unchanged.`,
+    );
+  }
   // Keyboard shortcuts outside the editor; Monaco handles its own.
   const commands = useRef({ save, test });
   commands.current = { save, test };
@@ -830,8 +880,20 @@ export default function Actions({
                     }}
                   >
                     <Copy size={16} />
-                    Duplicate or copy to another language
+                    Duplicate
                   </button>
+                  {draft.id && languages.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.currentTarget.closest("details")!.open = false;
+                        setCopying(true);
+                      }}
+                    >
+                      <LanguagesIcon size={16} />
+                      Copy in another language
+                    </button>
+                  )}
                   {draft.id && loaded?.draft && (
                     <button
                       type="button"
@@ -1240,17 +1302,13 @@ export default function Actions({
                   <h3>Where it runs</h3>
                   {runtime && (
                     <RuntimeFields
+                      locked={!!draft.id}
                       runtime={draft.runtime}
                       runtimes={runtime.runtimes}
                       dialects={runtime.dialects}
                       settings={draft.settings}
                       servers={servers}
                       secrets={secrets}
-                      onCopy={
-                        draft.id
-                          ? () => setCreating({ from: draft })
-                          : undefined
-                      }
                       onRuntime={(id) =>
                         setDraft((d) => {
                           if (!d) return d;
@@ -1273,6 +1331,26 @@ export default function Actions({
                     />
                   )}
                   <RuntimeHint runtime={draft.runtime} />
+                  <LanguageSummary
+                    language={languages.find((l) => l.id === draft.runtime)}
+                  />
+                  {languages.length > 0 && (
+                    <div className="button-row">
+                      {draft.id && (
+                        <button type="button" onClick={() => setCopying(true)}>
+                          <Copy size={16} />
+                          Copy in another language
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={() => setMatrix(true)}
+                      >
+                        Compare languages
+                      </button>
+                    </div>
+                  )}
                   <h3>Defaults</h3>
                   <Field
                     label="Default arguments (JSON)"
@@ -1479,11 +1557,28 @@ export default function Actions({
           folder={folderId}
           servers={servers}
           secrets={secrets}
+          languages={languages}
+          onCompare={() => setMatrix(true)}
           onClose={() => setCreating(null)}
           onCreate={(e, folder) => {
             setCreating(null);
             begin(e, folder);
           }}
+        />
+      )}
+      {matrix && (
+        <LanguageMatrix
+          languages={languages}
+          onClose={() => setMatrix(false)}
+        />
+      )}
+      {copying && draft && (
+        <CopyLanguage
+          name={draft.name}
+          current={draft.runtime}
+          languages={languages}
+          onClose={() => setCopying(false)}
+          onCopy={copyTo}
         />
       )}
       {importing && runtime && (
@@ -1625,9 +1720,13 @@ function NewScript({
   folder,
   servers,
   secrets,
+  languages,
+  onCompare,
   onClose,
   onCreate,
 }: {
+  languages: Language[];
+  onCompare: () => void;
   from?: Editing;
   runtimes: RuntimeOption[];
   dialects: string[];
@@ -1712,11 +1811,22 @@ function NewScript({
                 from && id === from.runtime
                   ? from.script
                   : templateOf(runtimes, id),
+              schema: from
+                ? id === from.runtime
+                  ? from.schema
+                  : declared(from.schema)
+                : d.schema,
             }))
           }
           onSettings={(settings) => setE((d) => ({ ...d, settings }))}
         />
         <RuntimeHint runtime={e.runtime} />
+        <LanguageSummary language={languages.find((l) => l.id === e.runtime)} />
+        {languages.length > 0 && (
+          <button type="button" className="text-button" onClick={onCompare}>
+            Compare languages
+          </button>
+        )}
         {from && (
           <p className="notice">
             {ported

@@ -431,29 +431,42 @@ function FindingDialog({
   );
 }
 
+export type FindingFocus = {
+  environment?: string;
+  query?: string;
+  // images keeps findings in exactly these image references.
+  images?: string[];
+  label: string;
+};
+
 function Findings({
   role,
   data,
   environments,
   version,
   onChanged,
+  focus,
+  onClearFocus,
 }: {
   role: string;
   data: Overview;
   environments: Environment[];
   version: number;
   onChanged: () => void;
+  // focus opens the same findings filtered to one resource.
+  focus?: FindingFocus;
+  onClearFocus?: () => void;
 }) {
   const [state, setState] = useState("open"),
     [priority, setPriority] = useState(""),
     [severity, setSeverity] = useState(""),
-    [environment, setEnvironment] = useState(""),
+    [environment, setEnvironment] = useState(focus?.environment ?? ""),
     [owner, setOwner] = useState(""),
     [workflow, setWorkflow] = useState(""),
     [fixable, setFixable] = useState(false),
     [kev, setKev] = useState(false),
     [ingress, setIngress] = useState(""),
-    [query, setQuery] = useState(""),
+    [query, setQuery] = useState(focus?.query ?? ""),
     [items, setItems] = useState<Finding[] | null>(null),
     [total, setTotal] = useState(0),
     [open, setOpen] = useState(""),
@@ -469,6 +482,7 @@ function Findings({
     if (kev) params.set("kev", "true");
     if (ingress) params.set("ingress", ingress);
     if (query.trim()) params.set("q", query.trim());
+    for (const image of focus?.images ?? []) params.append("image", image);
     try {
       const page = await api<{ items: Finding[]; total: number }>(
         "/vulnerabilities/findings?" + params,
@@ -760,10 +774,14 @@ export default function Vulnerabilities({
   role,
   username,
   environments,
+  focus,
+  onClearFocus,
 }: {
   role: string;
   username: string;
   environments: Environment[];
+  focus?: FindingFocus;
+  onClearFocus?: () => void;
 }) {
   const admin = role === "admin";
   const [data, setData] = useState<Overview | null>(null),
@@ -922,13 +940,31 @@ export default function Vulnerabilities({
             ))}
           </div>
           {tab === "findings" && (
-            <Findings
-              role={role}
-              data={data}
-              environments={environments}
-              version={version}
-              onChanged={() => void load()}
-            />
+            <>
+              {focus && (
+                <p className="notice" role="status">
+                  Showing findings for {focus.label} only: the same findings as
+                  everywhere else, filtered.{" "}
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={onClearFocus}
+                  >
+                    Show all findings
+                  </button>
+                </p>
+              )}
+              <Findings
+                key={focus ? focus.label : "all"}
+                role={role}
+                data={data}
+                environments={environments}
+                version={version}
+                onChanged={() => void load()}
+                focus={focus}
+                onClearFocus={onClearFocus}
+              />
+            </>
           )}
           {tab === "exceptions" && (
             <Exceptions

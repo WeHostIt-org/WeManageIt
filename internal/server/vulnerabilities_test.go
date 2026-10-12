@@ -626,6 +626,28 @@ func TestVulnerabilities(t *testing.T) {
 		t.Fatalf("search %+v", items)
 	}
 	call(viewer, "GET", "/api/vulnerabilities/findings?state=nope", nil, 400)
+	// Resource pages link to the findings in exactly their images.
+	all, _ := list(viewer, "")
+	images := map[string]int{}
+	for _, f := range all {
+		if f.Artifact.Kind == "image" {
+			images[f.Artifact.Name]++
+		}
+	}
+	for name, n := range images {
+		in, _ := list(viewer, "?image="+url.QueryEscape(name)+"&image=no-such-image:1")
+		if len(in) != n {
+			t.Fatalf("image %s: %d findings, want %d", name, len(in), n)
+		}
+		for _, f := range in {
+			if f.Artifact.Name != name {
+				t.Fatalf("image filter leaked %+v", f)
+			}
+		}
+	}
+	if none, _ := list(viewer, "?image=no-such-image:1"); len(none) != 0 {
+		t.Fatalf("unknown image %+v", none)
+	}
 
 	// Imported SBOMs, and downloads.
 	call(admin, "POST", "/api/vulnerabilities/sboms", map[string]any{"name": "vendor appliance", "content": "{}"}, 400)

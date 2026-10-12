@@ -164,9 +164,25 @@ func (m *Module) saveProvider(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, err.Error())
 			return
 		}
+		if in.Directory.Groups != "" && !attributeName.MatchString(in.Directory.Groups) {
+			platform.Error(w, 400, "Use a directory attribute name for groups, such as memberOf")
+			return
+		}
 	default:
 		platform.Error(w, 400, "Choose GitHub, Google, OIDC, LDAP or Active Directory")
 		return
+	}
+	if in.Kind != "ldap" && in.Kind != "ad" {
+		groups := in.Directory.Groups
+		in.Directory = DirectoryConfig{Groups: groups}
+		if in.Kind == "github" && groups != "" {
+			platform.Error(w, 400, "GitHub sign-in does not report groups")
+			return
+		}
+		if len(groups) > 256 || strings.ContainsAny(groups, " \t\r\n") {
+			platform.Error(w, 400, "Use the claim's exact name, without spaces")
+			return
+		}
 	}
 	if len(in.Name) < 1 || len(in.Name) > 80 || len(in.ClientID) > 500 {
 		platform.Error(w, 400, "Use a provider name of 1–80 characters")
@@ -342,6 +358,7 @@ func (m *Module) providerCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	subject := ""
+	var groups []string
 	if p.Kind == "github" {
 		req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.github.com/user", nil)
 		req.Header.Set("Authorization", "Bearer "+token.AccessToken)
@@ -372,6 +389,12 @@ func (m *Module) providerCallback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		subject = idToken.Subject
+		if p.Directory.Groups != "" {
+			var claims map[string]any
+			if idToken.Claims(&claims) == nil {
+				groups = claimGroups(claims, p.Directory.Groups)
+			}
+		}
 	}
 	if subject == "" || len(subject) > 1024 {
 		fail()
@@ -421,14 +444,22 @@ func (m *Module) providerCallback(w http.ResponseWriter, r *http.Request) {
 			status = "pending"
 		}
 		name := p.Kind + "-" + strings.ReplaceAll(id, "-", "")[:16]
-		if _, err = tx.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,status) VALUES($1,$2,'','viewer',$3)`, id, name, status); err != nil {
+		if _, err = tx.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,status,role_source) VALUES($1,$2,'','viewer',$3,'default')`, id, name, status); err != nil {
 			fail()
 			return
 		}
-		if _, err = tx.Exec(ctx, `INSERT INTO auth_identities VALUES($1,$2,$3,$4)`, platform.ID(), id, p.ID, subject); err != nil {
+		if _, err = tx.Exec(ctx, `INSERT INTO auth_identities(id,user_id,provider_id,subject) VALUES($1,$2,$3,$4)`, platform.ID(), id, p.ID, subject); err != nil {
 			fail()
 			return
 		}
+	}
+	if _, err = m.applyMappings(ctx, tx, id, p.ID, groups, p.Directory.Groups != ""); err != nil {
+		fail()
+		return
+	}
+	if _, err = tx.Exec(ctx, `UPDATE auth_identities SET last_login=now() WHERE user_id=$1 AND provider_id=$2`, id, p.ID); err != nil {
+		fail()
+		return
 	}
 	if err = tx.Commit(ctx); err != nil {
 		fail()

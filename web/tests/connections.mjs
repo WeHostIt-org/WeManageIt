@@ -154,9 +154,7 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-connections-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page
-    .getByRole("heading", { name: "A little more in control." })
-    .waitFor();
+  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   for (const body of [
     {
       name: "local",
@@ -179,6 +177,8 @@ try {
   await expect(
     navigation().getByRole("button", { name: "Kubernetes", exact: true }),
   ).toHaveCount(0);
+  await page.getByRole("button", { name: /Workspace area:/ }).click();
+  await page.getByRole("button", { name: /^Infrastructure/ }).click();
   await navigation()
     .getByRole("button", { name: /^Environments/ })
     .click();
@@ -229,7 +229,7 @@ try {
     .getByRole("button", { name: "View cluster" })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Kubernetes." }),
+    page.getByRole("heading", { name: "shop-prod", exact: true }),
   ).toBeVisible();
   const summary = page.getByLabel("Cluster summary");
   await expect(summary).toContainText("v1.31.1");
@@ -271,6 +271,8 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-connections-viewer-2026");
   await viewer.getByRole("button", { name: "Sign in", exact: true }).click();
+  await viewer.getByRole("button", { name: /Workspace area:/ }).click();
+  await viewer.getByRole("button", { name: /^Infrastructure/ }).click();
   await navigation(viewer)
     .getByRole("button", { name: "Kubernetes", exact: true })
     .click();

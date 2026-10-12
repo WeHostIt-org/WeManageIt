@@ -45,14 +45,17 @@ const icons = {
 // parallel branches collapse onto the step.
 export const canonical = (path: string) => path.replace(/\[\d+\]/g, "");
 
+// A mocked step returned its pinned result without running: not a success.
 const tone = (state?: string) =>
-  state === "succeeded" || state === "cached" || state === "mocked"
+  state === "succeeded" || state === "cached"
     ? "good"
-    : state === "failed" || state === "cancelled"
-      ? "bad"
-      : state === "running"
-        ? "warn"
-        : "neutral";
+    : state === "mocked"
+      ? "warn"
+      : state === "failed" || state === "cancelled"
+        ? "bad"
+        : state === "running"
+          ? "warn"
+          : "neutral";
 
 function detail(s: Step, runtimeLabel: (id: string) => string): string {
   const v = s.value;

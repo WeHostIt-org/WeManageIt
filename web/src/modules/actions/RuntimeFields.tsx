@@ -58,8 +58,10 @@ export function RuntimeFields({
   secrets,
   onRuntime,
   onSettings,
-  onCopy,
+  locked = false,
 }: {
+  // locked keeps a saved Action's language.
+  locked?: boolean;
   runtime: string;
   runtimes: RuntimeOption[];
   dialects: string[];
@@ -68,8 +70,6 @@ export function RuntimeFields({
   secrets: string[];
   onRuntime: (id: string) => void;
   onSettings: (s: RuntimeSettings) => void;
-  // onCopy locks the runtime of a saved script, offering a copy instead.
-  onCopy?: () => void;
 }) {
   const rt = runtimes.find((r) => r.id === runtime);
   const set = (patch: Partial<RuntimeSettings>) =>
@@ -87,51 +87,48 @@ export function RuntimeFields({
   return (
     <div className="runtime-fields">
       <div className="form-grid">
-        {onCopy ? (
-          <Field
-            label="Runtime"
-            hint="A saved script keeps its language; a copy starts in another one and leaves this script unchanged."
+        <Field
+          label="Runtime"
+          hint={
+            locked
+              ? "Fixed once saved, so runs and callers keep working. Copy the Action to use another language."
+              : undefined
+          }
+        >
+          <select
+            value={runtime}
+            disabled={locked}
+            onChange={(e) => onRuntime(e.target.value)}
           >
-            <span className="runtime-locked">
-              <output>{rt?.label ?? runtime}</output>
-              <button type="button" onClick={onCopy}>
-                Create a copy in another language
-              </button>
-            </span>
-          </Field>
-        ) : (
-          <Field label="Runtime">
-            <select value={runtime} onChange={(e) => onRuntime(e.target.value)}>
-              <optgroup label="On Core">
-                {runtimes
-                  .filter((r) => r.kind !== "container" && r.kind !== "ssh")
-                  .map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.label}
-                    </option>
-                  ))}
-              </optgroup>
-              <optgroup label="On another host">
-                {runtimes
-                  .filter((r) => r.kind === "ssh")
-                  .map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.label}
-                    </option>
-                  ))}
-              </optgroup>
-              <optgroup label="In a container on a server">
-                {runtimes
-                  .filter((r) => r.kind === "container")
-                  .map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.label}
-                    </option>
-                  ))}
-              </optgroup>
-            </select>
-          </Field>
-        )}
+            <optgroup label="On Core">
+              {runtimes
+                .filter((r) => r.kind !== "container" && r.kind !== "ssh")
+                .map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label}
+                  </option>
+                ))}
+            </optgroup>
+            <optgroup label="On another host">
+              {runtimes
+                .filter((r) => r.kind === "ssh")
+                .map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label}
+                  </option>
+                ))}
+            </optgroup>
+            <optgroup label="In a container on a server">
+              {runtimes
+                .filter((r) => r.kind === "container")
+                .map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label}
+                  </option>
+                ))}
+            </optgroup>
+          </select>
+        </Field>
         {rt?.kind === "container" && (
           <Field
             label="Server"

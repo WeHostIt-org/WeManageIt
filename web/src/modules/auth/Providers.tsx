@@ -9,6 +9,8 @@ type Directory = {
   filter: string;
   provision: boolean;
   syncMinutes: number;
+  // groups is the OIDC claim or directory attribute with a user's groups.
+  groups?: string;
 };
 type Provider = {
   id: string;
@@ -537,6 +539,34 @@ export default function Providers() {
                   />
                 </Field>
               </>
+            )}
+            {edit.kind !== "github" && (
+              <Field
+                label={
+                  edit.kind === "ldap" || edit.kind === "ad"
+                    ? "Group attribute (optional)"
+                    : "Groups claim (optional)"
+                }
+                hint={
+                  edit.kind === "ldap" || edit.kind === "ad"
+                    ? "The attribute listing a user's groups, such as memberOf. Role mappings in Identity & access match its values exactly."
+                    : "The ID token claim listing a user's groups, such as groups. Role mappings in Identity & access match its values exactly; prefer stable group IDs."
+                }
+              >
+                <input
+                  value={edit.directory.groups ?? ""}
+                  maxLength={256}
+                  onChange={(e) =>
+                    setEdit({
+                      ...edit,
+                      directory: {
+                        ...edit.directory,
+                        groups: e.target.value.trim(),
+                      },
+                    })
+                  }
+                />
+              </Field>
             )}
             <Field
               label="Private CA certificate (optional)"

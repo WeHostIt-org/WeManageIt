@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 
@@ -459,6 +460,42 @@ func gates(p Promotion, approvals int, needCI bool) []string {
 	if len(p.Drift) > 0 {
 		out = append(out, "The target changed since the request: "+strings.Join(p.Drift, ", ")+"; refresh it")
 	}
+	// Mocks pin a step's result in test runs, so tests of such a Flow do
+	// not exercise the real step: promoting it needs the mocks off.
+	for _, c := range p.Changes {
+		if c.After == nil || c.After.Kind != "flow" || c.Op == "unchanged" {
+			continue
+		}
+		if ids := MockedSteps(c.After.Spec["definition"]); len(ids) > 0 {
+			out = append(out, fmt.Sprintf("Flow %s has steps mocked in tests (%s); turn the mocks off before promoting", c.Name, strings.Join(ids, ", ")))
+		}
+	}
+	return out
+}
+
+// MockedSteps lists the IDs of a Flow definition's steps with an enabled
+// mock, at any depth (branches, loops and subflow inputs included).
+func MockedSteps(definition any) []string {
+	var out []string
+	var walk func(v any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			if mock, ok := x["mock"].(map[string]any); ok && mock["enabled"] == true {
+				id, _ := x["id"].(string)
+				out = append(out, id)
+			}
+			for _, child := range x {
+				walk(child)
+			}
+		case []any:
+			for _, child := range x {
+				walk(child)
+			}
+		}
+	}
+	walk(definition)
+	sort.Strings(out)
 	return out
 }
 
@@ -791,12 +828,22 @@ func (m *Module) applyPromotion(w http.ResponseWriter, r *http.Request) {
 	}
 	status := "applied"
 	if err != nil {
-		status = "failed"
 		result = append(result, Change{Op: "error", Error: err.Error()})
 	}
+	// Some items applied and others failed: the target now differs from
+	// both the source and its earlier state, so say so.
+	applied, failed := 0, 0
 	for _, c := range result {
 		if c.Error != "" {
-			status = "failed"
+			failed++
+		} else if c.Op != "error" {
+			applied++
+		}
+	}
+	if failed > 0 {
+		status = "failed"
+		if applied > 0 {
+			status = "partial"
 		}
 	}
 	raw, _ := json.Marshal(result)

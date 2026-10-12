@@ -124,9 +124,7 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-organization-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page
-    .getByRole("heading", { name: "A little more in control." })
-    .waitFor();
+  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   const env = JSON.parse(
     (
       await request("/environments", "POST", {
@@ -174,15 +172,16 @@ try {
     );
   await page.reload();
 
-  // Dashboard status summary.
-  const status = page.getByRole("region", { name: "Workspace status" });
-  await expect(status).toContainText("Alerts");
-  await expect(status).toContainText("Nothing above thresholds");
-  await expect(status).toContainText("Executions · 24h");
-  await status.getByRole("button", { name: /Alerts/ }).click();
-  await expect(
-    page.getByRole("heading", { name: "Monitoring." }),
-  ).toBeVisible();
+  // Operations overview: estate summary, attention queue and estate health.
+  const summary = page
+    .getByRole("definition")
+    .filter({ hasText: "Nothing open" });
+  await expect(summary).toBeVisible();
+  await expect(page.getByText("No issues requiring attention")).toBeVisible();
+  const estate = page.getByRole("region", { name: "Estate health" });
+  await expect(estate.getByRole("rowheader")).toHaveCount(
+    JSON.parse((await request("/environments")).text).length,
+  );
 
   // Global search: a stack service opens the stack filtered to it.
   await page.keyboard.press("/");
@@ -197,7 +196,7 @@ try {
   ).toContainText("production · redis:7 · running");
   await searchBox().press("Enter");
   await expect(
-    page.getByRole("heading", { name: "Compose stacks." }),
+    page.getByRole("heading", { name: "Compose stacks" }),
   ).toBeVisible();
   await expect(
     page.getByLabel("Search stacks and services", { exact: true }),
@@ -342,13 +341,13 @@ try {
   await page.getByRole("button", { name: "Use light theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(page.locator("html")).toHaveAttribute("data-contrast", "more");
-  // Cards stay white and sidebar text stays light in high contrast.
+  // Panels stay white and sidebar text stays light in high contrast.
   await page.mouse.move(0, 0);
   // Let colour transitions from the dark theme finish.
   await page.waitForTimeout(800);
   const [statusCard, sidebarText] = await page.evaluate(() => [
-    getComputedStyle(document.querySelector(".status-card")).backgroundColor,
-    getComputedStyle(document.querySelector(".workspace-label small")).color,
+    getComputedStyle(document.querySelector(".rpanel")).backgroundColor,
+    getComputedStyle(document.querySelector(".sidebar .brand")).color,
   ]);
   assert.equal(statusCard, "rgb(255, 255, 255)");
   assert.ok(

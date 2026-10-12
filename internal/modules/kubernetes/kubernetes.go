@@ -77,6 +77,10 @@ type Overview struct {
 
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes", m.overview)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}", m.namespace)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}", m.workload)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}", m.pod)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs", m.podLogs)
 	mux.HandleFunc("POST /api/kubeconfig/contexts", m.contexts)
 	mux.HandleFunc("POST /api/kubeconfig/import", m.importContext)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/protection", m.protection)
@@ -166,7 +170,9 @@ func (m *Module) get(ctx context.Context, e environments.Environment, c *environ
 		}
 		return nil, fmt.Errorf("Kubernetes: %s", status.Message)
 	}
-	if err = json.Unmarshal(body, out); err != nil {
+	if text, ok := out.(*string); ok {
+		*text = string(body)
+	} else if err = json.Unmarshal(body, out); err != nil {
 		return nil, errors.New("Unexpected Kubernetes API response")
 	}
 	var at *time.Time

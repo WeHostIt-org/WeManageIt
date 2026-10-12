@@ -86,8 +86,12 @@ try {
     .getByLabel("Password", { exact: true })
     .fill("browser-delivery-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "Operations overview", exact: true })
+    .waitFor();
   const prod = await call("POST", "/api/workspaces", { name: "Production" });
+  // The app read its workspaces at sign-in, before this one existed.
+  await page.reload();
   const dev = "00000000-0000-4000-8000-000000000001";
   const greet = await call("POST", "/api/actions", {
     name: "greet",
@@ -271,7 +275,7 @@ try {
   await expect(review).toContainText("create");
   await shot("promotion");
   await review.getByRole("button", { name: "Apply to Production" }).click();
-  await expect(review).toContainText("applied");
+  await expect(review.getByText("Applied", { exact: true })).toBeVisible();
   const prodActions = await call("GET", "/api/actions?workspace=" + prod.id);
   assert.ok(
     prodActions.some((a) => a.name === "greet"),

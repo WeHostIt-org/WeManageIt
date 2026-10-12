@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
-import { Badge, Empty, ErrorBox } from "../../components/ui";
+import { Empty, ErrorBox } from "../../components/ui";
+import {
+  Ago,
+  MetricStrip,
+  Panel,
+  Status,
+  type Tone,
+} from "../../components/workspace";
 import { JobDialog } from "../jobs/Executions";
 import { size } from "./format";
 
@@ -57,32 +64,73 @@ type RestoreTest = {
   evidence: { totalSeconds: number; manifestDigest: string } | null;
 };
 
-const tones: Record<string, string> = {
+type Copy = {
+  repositoryId: string;
+  repository: string;
+  kind: string;
+  immutability?: string;
+  latest?: string;
+  snapshots: number;
+  verifyStatus?: string;
+  verifiedAt?: string;
+};
+type PolicyPoints = {
+  id: string;
+  name: string;
+  server: string;
+  enabled: boolean;
+  schedule: string;
+  nextRun?: string;
+  lastStatus?: string;
+  lastRunAt?: string;
+  lastError?: string;
+  copies: Copy[];
+  tested?: string;
+  testStatus?: string;
+};
+
+const runTone: Record<string, Tone> = {
   succeeded: "good",
   partial: "warn",
   failed: "bad",
   interrupted: "bad",
   running: "neutral",
 };
-const colors = {
-  succeeded: "var(--text-3b8652)",
-  partial: "var(--text-a78034)",
-  failed: "var(--text-a55143)",
-};
+const day = 86400000;
 
-// Overview shows how server backups are doing: totals, the last 30 days of
-// runs and bytes added, what needs attention and recent runs, each leading
-// to its details.
+// A copy is fresh when its newest snapshot is under two days old, the
+// same rule the attention list uses.
+export function copyState(c: Copy, now = Date.now()): [Tone, string] {
+  if (!c.latest) return ["bad", "No recovery point yet"];
+  const age = now - new Date(c.latest).getTime();
+  return age < 2 * day ? ["good", "Fresh"] : ["warn", "Older than 2 days"];
+}
+function verifyState(c: Copy): [Tone, string] {
+  if (!c.verifyStatus) return ["unknown", "Integrity never checked"];
+  if (c.verifyStatus === "ok") return ["good", "Integrity checked"];
+  return ["bad", c.verifyStatus === "damaged" ? "Damaged" : "Check failed"];
+}
+
+// Overview shows what can be recovered and how fresh each copy is, then
+// what needs attention, the last 30 days and recent runs.
+// overdue: a scheduled run more than two minutes late.
+const overdue = (at: string) => new Date(at).getTime() < Date.now() - 120_000;
+
 export default function Overview({
   onPolicies,
   onSnapshots,
   onRepositories,
+  server,
+  onClearServer,
 }: {
+  server?: string;
+  onClearServer?: () => void;
   onPolicies: () => void;
   onSnapshots: (policy: string) => void;
   onRepositories: () => void;
 }) {
   const [d, setD] = useState<Dashboard | null>(null),
+    [points, setPoints] = useState<PolicyPoints[] | null>(null),
     [tests, setTests] = useState<RestoreTest[]>([]),
     [job, setJob] = useState(""),
     [error, setError] = useState("");
@@ -90,24 +138,33 @@ export default function Overview({
     void api<Dashboard>("/backup-dashboard")
       .then(setD)
       .catch((e) => setError(message(e)));
+    void api<{ policies: PolicyPoints[] }>("/backup-recovery-points")
+      .then((r) =>
+        setPoints(
+          server ? r.policies.filter((p) => p.server === server) : r.policies,
+        ),
+      )
+      .catch((e) => setError(message(e)));
     void api<RestoreTest[]>("/backup-restore-tests?limit=5")
       .then(setTests)
       .catch(() => {});
-  }, []);
+  }, [server]);
   if (!d) return <ErrorBox error={error} />;
   if (d.policies === 0 && d.snapshots === 0)
     return (
       <Empty title="No server backups yet">
-        Add a repository and a backup policy; their runs and snapshots show
-        here.
+        Add a repository and a backup policy; their recovery points, runs and
+        snapshots show here.
       </Empty>
     );
+  const copies = points?.flatMap((p) => p.copies) ?? [];
+  const fresh = copies.filter((c) => copyState(c)[0] === "good").length;
+  const verified = copies.filter((c) => c.verifyStatus === "ok").length;
   const days = d.trend.length;
   const most = Math.max(
     1,
     ...d.trend.map((t) => t.succeeded + t.partial + t.failed),
   );
-  const mostBytes = Math.max(1, ...d.trend.map((t) => t.bytesAdded));
   const totals = d.trend.reduce(
     (a, t) => ({
       succeeded: a.succeeded + t.succeeded,
@@ -117,219 +174,240 @@ export default function Overview({
     }),
     { succeeded: 0, partial: 0, failed: 0, bytes: 0 },
   );
+  const late = (points ?? []).filter(
+    (p) =>
+      p.enabled &&
+      p.nextRun &&
+      overdue(p.nextRun) &&
+      !d.attention.some((a) => a.policyId === p.id),
+  );
   return (
     <>
       <ErrorBox error={error} />
-      <section className="backup-stats" aria-label="Backup totals">
-        <button className="stat" onClick={onPolicies}>
-          <strong>
-            {d.enabledPolicies}
-            {d.enabledPolicies !== d.policies && <small>/{d.policies}</small>}
-          </strong>
-          <span>Policies enabled</span>
-        </button>
-        <div className="stat">
-          <strong>{d.servers}</strong>
-          <span>Servers backed up</span>
-        </div>
-        <button className="stat" onClick={onRepositories}>
-          <strong>{d.repositories}</strong>
-          <span>Repositories</span>
-        </button>
-        <button className="stat" onClick={() => onSnapshots("")}>
-          <strong>{d.snapshots.toLocaleString()}</strong>
-          <span>Snapshots</span>
-        </button>
-        <div className="stat">
-          <strong>{d.measured ? size(d.storedBytes) : "—"}</strong>
-          <span>
-            Stored
-            {d.measured < d.repositories &&
-              ` (${d.measured} of ${d.repositories} measured)`}
-          </span>
-        </div>
-      </section>
-
-      {d.attention.length > 0 && (
-        <section aria-label="Needs attention">
-          <h3>Needs attention</h3>
-          <ul className="plain-list">
+      {server && (
+        <p className="notice" role="status">
+          Showing recovery points for {server} only.{" "}
+          <button type="button" className="text-button" onClick={onClearServer}>
+            Show every server
+          </button>
+        </p>
+      )}
+      <MetricStrip
+        label="Backup totals"
+        items={[
+          {
+            label: "Policies",
+            value: `${d.enabledPolicies} enabled`,
+            detail: `${d.policies} total on ${d.servers} server${d.servers === 1 ? "" : "s"}`,
+          },
+          {
+            label: "Fresh copies",
+            value: points ? `${fresh} of ${copies.length}` : "…",
+            detail: "Newest snapshot under 2 days old, per destination",
+          },
+          {
+            label: "Integrity checked",
+            value: points ? `${verified} of ${copies.length}` : "…",
+            detail: "Repository checks; not proof an application restores",
+          },
+          {
+            label: "Stored",
+            value: d.measured ? size(d.storedBytes) : "Not measured",
+            detail:
+              d.measured < d.repositories
+                ? `${d.measured} of ${d.repositories} repositories measured`
+                : `${d.snapshots.toLocaleString()} snapshots in ${d.repositories} repositories`,
+          },
+        ]}
+      />
+      {d.attention.length + late.length > 0 && (
+        <Panel
+          title="Needs attention"
+          flush
+          meta={`${d.attention.length + late.length}`}
+        >
+          <ul className="attention-list">
+            {late.map((p) => (
+              <li key={"late-" + p.id}>
+                <span />
+                <div>
+                  <strong>{p.name}</strong>
+                  <span>on {p.server}</span>
+                  <small>
+                    <Status tone="warn">Scheduled run is overdue</Status>
+                    {p.nextRun && <Ago at={p.nextRun} prefix="due " />}
+                  </small>
+                </div>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={onPolicies}
+                >
+                  Open policies
+                </button>
+              </li>
+            ))}
             {d.attention.map((a) => (
               <li key={a.policyId}>
-                <button className="text-button" onClick={onPolicies}>
+                <span />
+                <div>
                   <strong>{a.policyName}</strong>
-                </button>{" "}
-                <small className="muted">on {a.server}</small> · {a.reason}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section aria-label="Last 30 days">
-        <h3>Last 30 days</h3>
-        <p className="muted">
-          {totals.succeeded} succeeded · {totals.partial} partial ·{" "}
-          {totals.failed} failed · {size(totals.bytes)} added
-        </p>
-        <svg
-          className="backup-trend"
-          viewBox={`0 0 ${days * 10} 60`}
-          preserveAspectRatio="none"
-          role="img"
-          aria-label={`Runs per day over the last ${days} days`}
-        >
-          {d.trend.map((t, i) => {
-            let y = 60;
-            return (["failed", "partial", "succeeded"] as const).map((k) => {
-              const h = (t[k] / most) * 56;
-              y -= h;
-              return h > 0 ? (
-                <rect
-                  key={t.day + k}
-                  x={i * 10 + 1}
-                  y={y}
-                  width={8}
-                  height={h}
-                  fill={colors[k]}
-                >
-                  <title>{`${t.day}: ${t[k]} ${k}`}</title>
-                </rect>
-              ) : null;
-            });
-          })}
-        </svg>
-        <svg
-          className="backup-trend"
-          viewBox={`0 0 ${days * 10} 30`}
-          preserveAspectRatio="none"
-          role="img"
-          aria-label={`Bytes added per day over the last ${days} days`}
-        >
-          {d.trend.map((t, i) => {
-            const h = (t.bytesAdded / mostBytes) * 28;
-            return h > 0 ? (
-              <rect
-                key={t.day}
-                x={i * 10 + 1}
-                y={30 - h}
-                width={8}
-                height={h}
-                fill="var(--muted)"
-              >
-                <title>{`${t.day}: ${size(t.bytesAdded)} added`}</title>
-              </rect>
-            ) : null;
-          })}
-        </svg>
-        <div className="trend-axis">
-          <small>{d.trend[0]?.day}</small>
-          <small>{d.trend[days - 1]?.day}</small>
-        </div>
-      </section>
-
-      <section aria-label="Restore tests">
-        <h3>Restore tests</h3>
-        {tests.length === 0 ? (
-          <p className="muted">
-            No restore tests yet. Test a snapshot from Snapshots, or add the
-            step "Test restoring a backup policy's latest snapshot" to a
-            scheduled Procedure.
-          </p>
-        ) : (
-          <ul className="plain-list">
-            {tests.map((t) => (
-              <li key={t.id}>
-                <Badge
-                  tone={
-                    t.status === "passed"
-                      ? "good"
-                      : t.status === "failed"
-                        ? "bad"
-                        : "neutral"
-                  }
-                >
-                  {t.status}
-                </Badge>{" "}
-                <span className="mono">{t.snapshot.slice(0, 8)}</span>{" "}
-                {t.policy || t.repository} on {t.server} ·{" "}
-                {t.status === "passed"
-                  ? `${t.verified} files (${size(t.verifiedBytes)}) read back`
-                  : t.error}{" "}
-                {t.evidence && (
+                  <span>on {a.server}</span>
                   <small>
-                    recovered in {t.evidence.totalSeconds.toFixed(1)}s
-                    {t.checks.length > 0 &&
-                      `, ${t.checks.filter((c) => c.status === "passed").length} of ${t.checks.length} checks passed`}
+                    <Status
+                      tone={
+                        a.reason.startsWith("Last run failed") ? "bad" : "warn"
+                      }
+                    >
+                      {a.reason}
+                    </Status>
+                    {a.lastRun && <Ago at={a.lastRun} />}
                   </small>
-                )}{" "}
-                <small className="muted">
-                  {new Date(t.startedAt).toLocaleString()}
-                </small>{" "}
-                <a
+                </div>
+                <button
+                  type="button"
                   className="text-button"
-                  href={`/api/backup-restore-tests/${t.id}/evidence`}
-                  download
+                  onClick={onPolicies}
                 >
-                  Evidence
-                </a>{" "}
-                {t.jobId && (
-                  <button
-                    className="text-button"
-                    onClick={() => setJob(t.jobId)}
-                  >
-                    Output
-                  </button>
-                )}
+                  Open policies
+                </button>
               </li>
             ))}
           </ul>
-        )}
-      </section>
-
-      <section aria-label="Recent runs">
-        <h3>Recent runs</h3>
-        {d.recent.length === 0 ? (
-          <p className="muted">No runs yet.</p>
+        </Panel>
+      )}
+      <Panel
+        title="Recovery points"
+        flush
+        meta="Each destination is a separate copy with its own freshness"
+        action={
+          <button
+            type="button"
+            className="text-button"
+            onClick={onRepositories}
+          >
+            Repositories
+          </button>
+        }
+      >
+        {!points ? (
+          <p className="panel-note">Loading recovery points…</p>
         ) : (
-          <div className="table-wrap">
-            <table aria-label="Recent backup runs">
+          <div
+            className="table-scroll"
+            tabIndex={0}
+            aria-label="Recovery points"
+          >
+            <table>
               <thead>
                 <tr>
-                  <th>STARTED</th>
-                  <th>POLICY</th>
-                  <th>STATUS</th>
-                  <th>ADDED</th>
-                  <th>ACTIONS</th>
+                  <th scope="col">Policy</th>
+                  <th scope="col">Last run</th>
+                  <th scope="col">Copies</th>
+                  <th scope="col">Next run</th>
+                  <th scope="col">Restore test</th>
                 </tr>
               </thead>
               <tbody>
-                {d.recent.map((r) => (
-                  <tr key={r.id}>
-                    <td>
-                      {new Date(r.startedAt).toLocaleString()}
-                      <small>{r.trigger}</small>
-                    </td>
-                    <td>
+                {points.map((p) => (
+                  <tr key={p.id}>
+                    <th scope="row">
                       <button
-                        className="text-button"
-                        title="Show this policy's snapshots"
-                        onClick={() => onSnapshots(r.policyId)}
+                        type="button"
+                        className="row-link"
+                        onClick={() => onSnapshots(p.id)}
                       >
-                        {r.policyName}
+                        {p.name}
                       </button>
-                      <small>{r.server}</small>
+                      <small className="row-detail">
+                        {p.server}
+                        {!p.enabled && " · disabled"}
+                      </small>
+                    </th>
+                    <td>
+                      {p.lastStatus ? (
+                        <>
+                          <Status tone={runTone[p.lastStatus] ?? "neutral"}>
+                            {p.lastStatus[0].toUpperCase() +
+                              p.lastStatus.slice(1)}
+                          </Status>
+                          {p.lastRunAt && (
+                            <small className="row-detail">
+                              <Ago at={p.lastRunAt} />
+                            </small>
+                          )}
+                        </>
+                      ) : (
+                        <Status tone="unknown">Never ran</Status>
+                      )}
                     </td>
                     <td>
-                      <Badge tone={tones[r.status] ?? "neutral"}>
-                        {r.status}
-                      </Badge>
-                      {r.error && <small>{r.error}</small>}
+                      <ul className="copy-list">
+                        {p.copies.map((c) => {
+                          const [tone, text] = copyState(c);
+                          const [vTone, vText] = verifyState(c);
+                          return (
+                            <li key={c.repositoryId}>
+                              <strong>{c.repository}</strong>
+                              <Status tone={tone}>
+                                {c.latest ? (
+                                  <>
+                                    {text} · <Ago at={c.latest} />
+                                  </>
+                                ) : (
+                                  text
+                                )}
+                              </Status>
+                              <Status tone={vTone}>
+                                {vText}
+                                {c.verifiedAt && (
+                                  <>
+                                    {" · "}
+                                    <Ago at={c.verifiedAt} />
+                                  </>
+                                )}
+                              </Status>
+                              {c.immutability && (
+                                <small>{c.immutability}: not pruned</small>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
                     </td>
-                    <td>{size(r.bytesAdded)}</td>
                     <td>
-                      {r.jobId && (
-                        <button onClick={() => setJob(r.jobId)}>Output</button>
+                      {p.nextRun && overdue(p.nextRun) ? (
+                        <Status tone="warn">
+                          Overdue · due <Ago at={p.nextRun} />
+                        </Status>
+                      ) : p.nextRun ? (
+                        <Ago at={p.nextRun} />
+                      ) : p.schedule ? (
+                        "Schedule paused"
+                      ) : (
+                        "Manual and Procedures"
+                      )}
+                    </td>
+                    <td>
+                      {p.tested ? (
+                        <>
+                          <Status
+                            tone={
+                              p.testStatus === "passed"
+                                ? "good"
+                                : p.testStatus === "failed"
+                                  ? "bad"
+                                  : "neutral"
+                            }
+                          >
+                            {p.testStatus || "Running"}
+                          </Status>
+                          <small className="row-detail">
+                            <Ago at={p.tested} />
+                          </small>
+                        </>
+                      ) : (
+                        <Status tone="unknown">Never tested</Status>
                       )}
                     </td>
                   </tr>
@@ -338,7 +416,171 @@ export default function Overview({
             </table>
           </div>
         )}
-      </section>
+      </Panel>
+      <div className="workspace-columns">
+        <Panel title="Last 30 days" meta={`${size(totals.bytes)} added`}>
+          <p className="panel-text">
+            {totals.succeeded} succeeded · {totals.partial} partial ·{" "}
+            {totals.failed} failed
+          </p>
+          <svg
+            className="backup-trend"
+            viewBox={`0 0 ${days * 10} 60`}
+            preserveAspectRatio="none"
+            role="img"
+            aria-label={`Runs per day over the last ${days} days: ${totals.succeeded} succeeded, ${totals.partial} partial, ${totals.failed} failed`}
+          >
+            {d.trend.map((t, i) => {
+              let y = 60;
+              return (["failed", "partial", "succeeded"] as const).map((k) => {
+                const h = (t[k] / most) * 56;
+                y -= h;
+                return h > 0 ? (
+                  <rect
+                    key={t.day + k}
+                    x={i * 10 + 1}
+                    y={y}
+                    width={8}
+                    height={h}
+                    className={"trend-" + k}
+                  >
+                    <title>{`${t.day}: ${t[k]} ${k}`}</title>
+                  </rect>
+                ) : null;
+              });
+            })}
+          </svg>
+          <div className="trend-axis">
+            <small>{d.trend[0]?.day}</small>
+            <small>{d.trend[days - 1]?.day}</small>
+          </div>
+          <ul className="chart-legend">
+            <li className="trend-key succeeded">Succeeded (bottom)</li>
+            <li className="trend-key partial">Partial</li>
+            <li className="trend-key failed">Failed (top)</li>
+          </ul>
+        </Panel>
+        <Panel title="Restore tests" flush>
+          {tests.length === 0 ? (
+            <p className="panel-note">
+              No restore tests yet. Test a snapshot from Snapshots, or add the
+              step "Test restoring a backup policy's latest snapshot" to a
+              scheduled Procedure.
+            </p>
+          ) : (
+            <ul className="attention-list">
+              {tests.map((t) => (
+                <li key={t.id}>
+                  <span />
+                  <div>
+                    <strong>{t.policy || t.repository}</strong>
+                    <span>
+                      {t.status === "passed"
+                        ? `${t.verified} files (${size(t.verifiedBytes)}) read back on ${t.server}`
+                        : t.error || `on ${t.server}`}
+                      {t.evidence &&
+                        ` · recovered in ${t.evidence.totalSeconds.toFixed(1)}s` +
+                          (t.checks.length
+                            ? `, ${t.checks.filter((c) => c.status === "passed").length} of ${t.checks.length} checks passed`
+                            : "")}
+                    </span>
+                    <small>
+                      <Status
+                        tone={
+                          t.status === "passed"
+                            ? "good"
+                            : t.status === "failed"
+                              ? "bad"
+                              : "neutral"
+                        }
+                      >
+                        {t.status}
+                      </Status>
+                      <Ago at={t.startedAt} />
+                      <a
+                        className="text-button"
+                        href={`/api/backup-restore-tests/${t.id}/evidence`}
+                        download
+                      >
+                        Evidence
+                      </a>
+                      {t.jobId && (
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => setJob(t.jobId)}
+                        >
+                          Output
+                        </button>
+                      )}
+                    </small>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
+      <Panel title="Recent runs" flush>
+        {d.recent.length === 0 ? (
+          <p className="panel-note">No runs yet.</p>
+        ) : (
+          <div
+            className="table-scroll"
+            tabIndex={0}
+            aria-label="Recent backup runs"
+          >
+            <table aria-label="Recent backup runs">
+              <thead>
+                <tr>
+                  <th scope="col">Started</th>
+                  <th scope="col">Policy</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Added</th>
+                  <th scope="col">Output</th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.recent.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <Ago at={r.startedAt} />
+                      <small className="row-detail">{r.trigger}</small>
+                    </td>
+                    <th scope="row">
+                      <button
+                        type="button"
+                        className="row-link"
+                        title="Show this policy's snapshots"
+                        onClick={() => onSnapshots(r.policyId)}
+                      >
+                        {r.policyName}
+                      </button>
+                      <small className="row-detail">{r.server}</small>
+                    </th>
+                    <td>
+                      <Status tone={runTone[r.status] ?? "neutral"}>
+                        {r.status}
+                      </Status>
+                      {r.error && (
+                        <small className="row-detail">{r.error}</small>
+                      )}
+                    </td>
+                    <td>{size(r.bytesAdded)}</td>
+                    <td>
+                      {r.jobId && (
+                        <button type="button" onClick={() => setJob(r.jobId)}>
+                          Output
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
       {job && <JobDialog id={job} onClose={() => setJob("")} />}
     </>
   );

@@ -7,7 +7,7 @@ Prepared 2026-10-10. The direction and ten interview decisions were approved in 
 1. Give Claude [the implementation prompt](CLAUDE-PROMPT.md), [the design plan](PLAN.md), [screen contracts](SCREENS.md), and [the acceptance/audit guide](ACCEPTANCE.md), with access to this entire directory.
 2. Open [the interactive prototype](index.html) locally in a browser. It requires no server, dependencies, sign-in or network connection. Keep its CSS, JavaScript and assets beside it. The included font is licensed in [assets/OFL.txt](assets/OFL.txt).
 3. Read [the screenshot gallery](GALLERY.md) alongside the screen contracts. Annotations below each mockup identify design intent; the document specifies behavior the image cannot show.
-4. Preserve the existing Automation plan from the design-library work. This package extends it across the product and updates its repository baseline. Earlier concepts remain historical references.
+4. Preserve the existing Automation plan from the design-library work. This package extends it across the product and updates its repository baseline. Earlier concepts are in Git history.
 
 ## Included
 
