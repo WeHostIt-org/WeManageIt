@@ -126,10 +126,12 @@ release-tool:
 
 # Test -----------------------------------------------------------------------
 
-go-test:
+# Go tests run with the race detector, which makes internal/server (about
+# 8 minutes without it) take about 30. That package is spread over parallel
+# go-test-server jobs by scripts/test-shard.sh; go-test runs the rest.
+.go-test:
   stage: test
   image: golang:1.26
-  timeout: 90m
   services:
     - name: postgres:18-alpine
       alias: postgres
@@ -138,7 +140,15 @@ go-test:
     POSTGRES_PASSWORD: ci-test-only
     POSTGRES_DB: wmi_test
     TEST_DATABASE_URL: postgres://wmi:ci-test-only@postgres:5432/wmi_test?sslmode=disable
-  script:
+    # Modules and compiled race-enabled packages carry over between pipelines.
+    GOMODCACHE: $CI_PROJECT_DIR/.cache/go-mod
+    GOCACHE: $CI_PROJECT_DIR/.cache/go-build
+  cache:
+    key:
+      prefix: go-test
+      files: [go.sum]
+    paths: [.cache/]
+  before_script:
     # The service can take a few seconds to accept connections.
     - for i in $(seq 60); do (echo > /dev/tcp/postgres/5432) 2>/dev/null && break; sleep 1; done
     # restic for the backup policy tests, checked against its release checksum.
@@ -146,10 +156,20 @@ go-test:
     - curl -fsSL -o /tmp/restic.bz2 https://github.com/restic/restic/releases/download/v0.18.1/restic_0.18.1_linux_amd64.bz2
     - echo "680838f19d67151adba227e1570cdd8af12c19cf1735783ed1ba928bc41f363d  /tmp/restic.bz2" | sha256sum -c -
     - bunzip2 -c /tmp/restic.bz2 > /usr/local/bin/restic && chmod +x /usr/local/bin/restic
+
+go-test:
+  extends: .go-test
+  timeout: 40m
+  script:
     - go vet ./...
-    # internal/server takes about 8 minutes without the race detector and
-    # several times that with it, past go test's 10-minute default.
-    - go test -race -timeout 80m ./...
+    - go test -race -timeout 30m $(go list ./... | grep -v '/internal/server$')
+
+go-test-server:
+  extends: .go-test
+  parallel: 6
+  timeout: 40m
+  script:
+    - sh scripts/test-shard.sh ./internal/server "$CI_NODE_INDEX" "$CI_NODE_TOTAL" -race -timeout 30m
 
 # Client libraries and integrations (clients/, integrations/).
 typescript-client:
