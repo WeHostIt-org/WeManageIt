@@ -2,7 +2,7 @@
 
 **Infrastructure, together.** An AGPL-3.0-licensed, self-hosted container management platform built with Go, React/TypeScript, and PostgreSQL.
 
-This repository is the first Docker/Compose milestone, not full Komodo or Portainer parity. The original requirements and an explicit coverage checklist live in [docs](docs/). There are no paid feature tiers.
+This repository is the first Docker/Compose milestone, not full Komodo or Portainer parity. What is implemented, what remains and what is not planned is tracked in the [feature checklist](docs/FEATURE-CHECKLIST.md). There are no paid feature tiers.
 
 ## Start with Docker
 
@@ -163,7 +163,7 @@ internal/modules/gitops/        Resource syncs: TOML definitions, plans, ordered
 internal/modules/settings/      Workspace settings and activity history
 web/src/modules/             Corresponding feature UI
 web/src/components/          Shared accessible UI components
-docs/                        Requirements, roadmap, API and verification
+docs/                        Feature checklist, feature guides, API and verification
 ```
 
 Modules register their own routes. Shared platform code does not know individual feature behavior. Docker operations use a bounded, negotiated version of the Engine HTTP API rather than exposing an unrestricted proxy.
