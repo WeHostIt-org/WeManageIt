@@ -327,6 +327,14 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 	}
 	vulnModule.Containment = pangolinContainment{pangolinModule}
+	pangolinModule.RestorePlan = func(ctx context.Context, id string) (pangolin.RestorePlan, error) {
+		p, err := policyModule.Plan(ctx, id)
+		return pangolin.RestorePlan{ID: p.ID, EnvironmentID: p.EnvironmentID, Snapshot: p.Snapshot, Status: p.Status}, err
+	}
+	pangolinModule.Restore = func(ctx context.Context, id, digest, confirm string, out io.Writer) (pangolin.RestorePlan, error) {
+		p, err := policyModule.RunPlanNow(ctx, id, digest, confirm, out)
+		return pangolin.RestorePlan{ID: p.ID, EnvironmentID: p.EnvironmentID, Snapshot: p.Snapshot, Status: p.Status}, err
+	}
 	vulnModule.Ingress = func(ctx context.Context) (vulnerabilities.IngressEvidence, error) {
 		ev, err := pangolinModule.Exposure(ctx)
 		out := vulnerabilities.IngressEvidence{Workloads: map[string]vulnerabilities.Ingress{}, Incomplete: ev.Incomplete}
@@ -359,6 +367,8 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return vulnModule.PrepareProcedure(ctx, id)
 		case action == "pangolin.change":
 			return pangolinModule.PrepareChange(ctx, id)
+		case action == "pangolin.recovery":
+			return pangolinModule.PrepareRecovery(ctx, id)
 		default:
 			return containerModule.PrepareProcedurePull(ctx, id, image)
 		}
@@ -395,6 +405,18 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		for _, ch := range changes {
 			policies = append(policies, procedures.Target{ID: ch.ID, Name: ch.Name, Kind: "pangolin-change", Tags: []string{}})
 		}
+		recoveryRows, err := db.Query(ctx, `SELECT id::text,name FROM pangolin_recoveries ORDER BY name`)
+		if err != nil {
+			return nil, err
+		}
+		for recoveryRows.Next() {
+			var t procedures.Target
+			if recoveryRows.Scan(&t.ID, &t.Name) == nil {
+				t.Kind, t.Tags = "pangolin-recovery", []string{}
+				policies = append(policies, t)
+			}
+		}
+		recoveryRows.Close()
 		// Actions, with their Resources tags for tag filters.
 		rows, err := db.Query(ctx, `SELECT a.id::text,a.name,'action',COALESCE(md.tags,'{}') FROM actions a
  LEFT JOIN resource_metadata md ON md.kind='action' AND md.id=a.id::text ORDER BY a.name`)

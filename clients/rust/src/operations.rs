@@ -1077,6 +1077,47 @@ impl Client {
         self.call("GET", &crate::path("/api/pangolin/connections/{id}/containments", &[("id", id)]), query, None).await
     }
 
+    /// List Pangolin recoveries.
+    ///
+    /// Application recoveries with their approval, state (ready, running, drilled, switched, failed or rolled-back), report and record: the backup snapshot restored, the targets before and after, and the access policy kept for rollback.
+    ///
+    /// `GET /api/pangolin/connections/{id}/recoveries` · requires administrator.
+    pub async fn list_pangolin_recoveries(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pangolin/connections/{id}/recoveries", &[("id", id)]), query, None).await
+    }
+
+    /// Plan a Pangolin recovery.
+    ///
+    /// spec.restorePlanId and restoreDigest name a reviewed backup restore plan (Backups → restore) to the recovery server (restoreConfirm for original-location plans); container or service names the restored workload there. A drill (drill true) restores and waits for the workload to report healthy, and never touches Pangolin; a recovery also needs target, a new target through a site linked to the recovery server. readySeconds (10–3600, default 300) bounds the readiness wait. Recoveries that move traffic need another administrator's approval.
+    ///
+    /// `POST /api/pangolin/recoveries` · requires administrator.
+    ///
+    /// Body schema: `PangolinRecoveryInput` in the OpenAPI contract.
+    pub async fn plan_pangolin_recovery<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/pangolin/recoveries", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Approve a Pangolin recovery.
+    ///
+    /// approve true or false with the version; 403 for its author.
+    ///
+    /// `POST /api/pangolin/recoveries/{id}/decision` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxUpdateDecision` in the OpenAPI contract.
+    pub async fn approve_pangolin_recovery<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/recoveries/{id}/decision", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Run a Pangolin recovery.
+    ///
+    /// Queues pangolin.recovery, as the Procedure action pangolin.recovery does. Drills refuse to run when Pangolin already reaches the workload. The restore plan runs (once); every container of the workload must run and report healthy through its Docker health check (no health check means readiness cannot be shown, and nothing switches); then a recovery adds the health-checked target, waits until Pangolin reports it healthy and disables the old targets, restoring them if it never is, and verifies sign-in, blocking and roles are unchanged. ?rollback=true returns traffic to the recorded targets once.
+    ///
+    /// `POST /api/pangolin/recoveries/{id}/run` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_pangolin_recovery(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/recoveries/{id}/run", &[("id", id)]), &[], None).await
+    }
+
     /// List Proxmox clusters.
     ///
     /// Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.

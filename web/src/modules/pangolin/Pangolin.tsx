@@ -17,6 +17,7 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import { PangolinInventory } from "./Inventory";
+import { PangolinRecoveries } from "./Recoveries";
 
 export type Check = { name: string; state: string; detail: string };
 export type TestResult = {
@@ -273,6 +274,7 @@ export default function Pangolin() {
         </section>
       )}
       {current && <PangolinInventory connectionId={current.id} />}
+      {current && <PangolinRecoveries connectionId={current.id} />}
       {current && <Operations connectionId={current.id} />}
       {editing !== undefined && (
         <Editor

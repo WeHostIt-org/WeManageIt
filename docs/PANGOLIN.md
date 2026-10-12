@@ -145,6 +145,17 @@ When a vulnerability cannot be fixed yet, a [network-access mitigation](VULNERAB
 - **It ends with the mitigation.** Revoked, rejected or expired mitigations restore the recorded policy. With *restore when fixed*, the policy returns once rescans resolve the mitigation's findings, after the exact running artifacts are scanned again. Until then the findings are *mitigated, not fixed*.
 - **Compose labels** can't be contained, because Pangolin's connector reapplies them; restrict those in the labels.
 
+## Recovering applications to another server
+
+A **recovery** brings an application back on another server from its backup, then moves its Pangolin resource there. It starts from a [reviewed restore plan](BACKUP-POLICIES.md) (Backups → restore to a directory or to another server), so the data restored is exactly what was reviewed. It runs by hand or as a Procedure's **Recover an application and move its Pangolin route** step (`pangolin.recovery`):
+
+1. **Restore**: the reviewed plan runs once on the recovery server. A failed restore stops there with Pangolin untouched.
+2. **Readiness**: every container of the restored workload (a container, or a Compose service's containers) must run and report *healthy* through its Docker health check within the readiness wait (default 5 minutes). A workload without a health check cannot show readiness, so a recovery never switches to it.
+3. **Switch** (not for drills): after another administrator's approval, WeManageIt records the resource's targets and access, adds a health-checked target through a site linked to the recovery server, waits until Pangolin reports it healthy, then disables the old targets. If the new target never becomes healthy, the old targets are restored. The resource keeps its domain, sign-in, blocking and roles, which are verified after the switch.
+4. **Record**: the backup snapshot, the old and new targets, and how long it took. **Roll back** returns traffic to the old targets once.
+
+A **drill** does steps 1 and 2 only, to prove the backup brings the application back. Drills must stay isolated: a drill refuses to run, before restoring anything, if any Pangolin target already reaches its workload, and checks again afterwards. They never add targets.
+
 ## Vulnerability priorities
 
 Pangolin's evidence feeds [vulnerability priorities](VULNERABILITIES.md#prioritization) for the exact images behind each route. Containers public with no authentication (raw TCP and UDP always) count most, public behind authentication next, private access least. Stale evidence still counts. A server whose Pangolin evidence is stale, failed or ambiguous is marked unknown for workloads without a known route. Missing evidence never makes a workload look isolated. Disabled or blocked resources and disabled targets do not count. Priorities follow each import and link change.
@@ -173,6 +184,7 @@ Tests run against `internal/modules/pangolin/pangolintest`, a stand-in for the I
 | `TestPangolinSites`, `TestReplaceNow` | Site provisioning, adoption, rotation and updates; connector replacement through a real agent |
 | `TestPangolinBlueprints` (`internal/modules/gitops`) | Blueprints in resource syncs, drift, ownership |
 | `TestPangolinChanges` | Target switches and access changes, approvals, windows, rollback, Procedures |
+| `TestPangolinRecovery` | Drills and recoveries from a real restic backup through a real agent, isolation, readiness, switching, rollback |
 | `TestPangolinContainment` | Mitigations that block or require sign-in, reconcilers refusing them, restoration on revoke, fix and expiry |
 | `TestBehindPangolin` | Core behind a Pangolin-like proxy that injects identity headers; WebSockets, CLI tokens, OIDC callbacks |
 

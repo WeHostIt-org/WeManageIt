@@ -48,6 +48,10 @@ type Module struct {
 	// container.
 	Deploy func(ctx context.Context, environmentID string, in containers.CreateInput, out io.Writer) (backup string, err error)
 	Remove func(ctx context.Context, environmentID, name string) error
+	// RestorePlan reads a reviewed backup restore plan and Restore runs it,
+	// for recoveries.
+	RestorePlan func(ctx context.Context, id string) (RestorePlan, error)
+	Restore     func(ctx context.Context, id, digest, confirm string, out io.Writer) (RestorePlan, error)
 	// Now and Poll are replaced in tests: the clock for maintenance windows
 	// and how often readiness is polled (2 seconds).
 	Now  func() time.Time
@@ -127,7 +131,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.pangolin.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+adapterSchema+inventorySchema+publishSchema+sitesSchema+changesSchema+containmentSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+adapterSchema+inventorySchema+publishSchema+sitesSchema+changesSchema+containmentSchema+recoverySchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -162,6 +166,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/pangolin/connections/{id}/sites/{site}/rotate", m.rotateSite)
 	mux.HandleFunc("POST /api/pangolin/connections/{id}/sites/{site}/update", m.updateSite)
 	mux.HandleFunc("GET /api/pangolin/connections/{id}/containments", m.containmentsList)
+	mux.HandleFunc("GET /api/pangolin/connections/{id}/recoveries", m.recoveries)
+	mux.HandleFunc("POST /api/pangolin/recoveries", m.saveRecovery)
+	mux.HandleFunc("POST /api/pangolin/recoveries/{id}/decision", m.decideRecovery)
+	mux.HandleFunc("POST /api/pangolin/recoveries/{id}/run", m.runRecoveryNow)
 	mux.HandleFunc("GET /api/pangolin/changes", m.changesList)
 	mux.HandleFunc("POST /api/pangolin/changes", m.saveChange)
 	mux.HandleFunc("PUT /api/pangolin/changes/{id}", m.saveChange)
@@ -171,6 +179,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/pangolin/changes/{id}/rollback", m.rollbackChange)
 	if m.Jobs != nil {
 		m.Jobs.Handle("pangolin.change", m.runChange)
+		m.Jobs.Handle("pangolin.recovery", m.runRecovery)
 		m.Jobs.Handle("pangolin.site", m.runSite)
 		m.Jobs.Handle("pangolin.publish", m.runPublish)
 		m.Jobs.Handle("pangolin.unpublish", m.runUnpublish)

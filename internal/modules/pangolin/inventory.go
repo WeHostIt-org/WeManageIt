@@ -50,7 +50,10 @@ type Container struct {
 	// Labels are its pangolin.* labels, which Pangolin's connector reads
 	// as blueprint definitions.
 	Labels map[string]string `json:"labels,omitempty"`
-	Ports  []Port            `json:"ports"`
+	// Health is its Docker health check status: healthy, unhealthy or
+	// starting, empty without a health check.
+	Health string `json:"health,omitempty"`
+	Ports  []Port `json:"ports"`
 }
 
 // Port is a container port, published on the host when Public is set.
@@ -918,6 +921,7 @@ func FromDocker(rows []map[string]any) []Container {
 		Image   string
 		ImageID string
 		State   string
+		Status  string
 		Labels  map[string]string
 		Ports   []struct {
 			PrivatePort int
@@ -932,6 +936,14 @@ func FromDocker(rows []map[string]any) []Container {
 	out := []Container{}
 	for _, d := range list {
 		c := Container{Image: d.Image, ImageID: d.ImageID, State: d.State, Service: d.Labels["com.docker.compose.service"], Project: d.Labels["com.docker.compose.project"], IPs: []string{}, Networks: []string{}, Ports: []Port{}}
+		switch {
+		case strings.Contains(d.Status, "(healthy)"):
+			c.Health = "healthy"
+		case strings.Contains(d.Status, "(unhealthy)"):
+			c.Health = "unhealthy"
+		case strings.Contains(d.Status, "(health: starting)"):
+			c.Health = "starting"
+		}
 		for k, v := range d.Labels {
 			if strings.HasPrefix(k, "pangolin.") {
 				if c.Labels == nil {

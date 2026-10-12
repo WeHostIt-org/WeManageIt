@@ -269,6 +269,8 @@ export type PangolinProfile = { api: string; at: string; capabilities: ({ detail
 export type PangolinProvisionInput = { environmentId: string; image?: string; name: string; network?: string; };
 export type PangolinPublishInput = { address?: string; container?: string; domainId?: string; environmentId: string; method?: string; name?: string; port: number; protocol?: string; proxyPort?: number; roleIds?: number[] | null; service?: string; siteId: number; sso?: boolean; subdomain?: string; };
 export type PangolinPublishRequest = { address?: string; container?: string; domainId?: string; environmentId: string; hash: string; method?: string; name?: string; port: number; protocol?: string; proxyPort?: number; roleIds?: number[] | null; service?: string; siteId: number; sso?: boolean; subdomain?: string; };
+export type PangolinRecovery = { approval: string; approvedBy: string; connectionId: string; createdBy: string; finishedAt: string | null; id: string; name: string; record: { environmentId: string; newTarget: string; oldTargets: string[] | null; prior: { added: number[] | null; blockAccess: boolean; enabled: Record<string, boolean> | null; roleIds: number[] | null; sso: boolean; }; restorePlanId: string; seconds: number; snapshot: string; } | null; report: string[] | null; resourceId: number; rolledBackAt: string | null; spec: { container: string; drill: boolean; readySeconds: number; restoreConfirm: string; restoreDigest: string; restorePlanId: string; service: string; target: { healthPath: string; ip: string; method: string; port: number; siteId: number; } | null; }; startedAt: string | null; state: string; version: number; };
+export type PangolinRecoveryInput = { approval?: string; approvedBy?: string; connectionId: string; createdBy?: string; finishedAt?: string | null; id?: string; name: string; record?: { environmentId?: string; newTarget?: string; oldTargets?: string[] | null; prior?: { added?: number[] | null; blockAccess?: boolean; enabled?: Record<string, boolean> | null; roleIds?: number[] | null; sso?: boolean; }; restorePlanId?: string; seconds?: number; snapshot?: string; } | null; report?: string[] | null; resourceId: number; rolledBackAt?: string | null; spec: { container?: string; drill?: boolean; readySeconds?: number; restoreConfirm?: string; restoreDigest?: string; restorePlanId?: string; service?: string; target?: { healthPath?: string; ip?: string; method?: string; port?: number; siteId?: number; } | null; }; startedAt?: string | null; state?: string; version?: number; };
 export type PangolinRotateInput = { newtId?: string; secret: string; };
 export type PangolinSiteLink = { environmentId?: string; };
 export type PangolinTargetLink = { environmentId?: string; kind?: string; resource?: string; };
@@ -1052,6 +1054,30 @@ export interface Operations {
    * `GET /api/pangolin/connections/{id}/containments` · requires administrator.
    */
   listPangolinContainments(id: string, query?: Query): Promise<PangolinContainment[]>;
+  /**
+   * List Pangolin recoveries.
+   * Application recoveries with their approval, state (ready, running, drilled, switched, failed or rolled-back), report and record: the backup snapshot restored, the targets before and after, and the access policy kept for rollback.
+   * `GET /api/pangolin/connections/{id}/recoveries` · requires administrator.
+   */
+  listPangolinRecoveries(id: string, query?: Query): Promise<PangolinRecovery[]>;
+  /**
+   * Plan a Pangolin recovery.
+   * spec.restorePlanId and restoreDigest name a reviewed backup restore plan (Backups → restore) to the recovery server (restoreConfirm for original-location plans); container or service names the restored workload there. A drill (drill true) restores and waits for the workload to report healthy, and never touches Pangolin; a recovery also needs target, a new target through a site linked to the recovery server. readySeconds (10–3600, default 300) bounds the readiness wait. Recoveries that move traffic need another administrator's approval.
+   * `POST /api/pangolin/recoveries` · requires administrator.
+   */
+  planPangolinRecovery(body: PangolinRecoveryInput): Promise<PangolinRecovery>;
+  /**
+   * Approve a Pangolin recovery.
+   * approve true or false with the version; 403 for its author.
+   * `POST /api/pangolin/recoveries/{id}/decision` · requires administrator.
+   */
+  approvePangolinRecovery(id: string, body: ProxmoxUpdateDecision): Promise<PangolinRecovery>;
+  /**
+   * Run a Pangolin recovery.
+   * Queues pangolin.recovery, as the Procedure action pangolin.recovery does. Drills refuse to run when Pangolin already reaches the workload. The restore plan runs (once); every container of the workload must run and report healthy through its Docker health check (no health check means readiness cannot be shown, and nothing switches); then a recovery adds the health-checked target, waits until Pangolin reports it healthy and disables the old targets, restoring them if it never is, and verifies sign-in, blocking and roles are unchanged. ?rollback=true returns traffic to the recorded targets once.
+   * `POST /api/pangolin/recoveries/{id}/run` · requires administrator.
+   */
+  runPangolinRecovery(id: string): Promise<Job>;
   /**
    * List Proxmox clusters.
    * Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.
@@ -3370,6 +3396,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   approveOrRejectException: ["PUT","/api/vulnerabilities/exceptions/{id}/decision",["id"],true],
   approveOrRejectGuestUpdatePlan: ["POST","/api/proxmox-update-plans/{id}/decision",["id"],true],
   approveOrRejectPangolinChange: ["POST","/api/pangolin/changes/{id}/decision",["id"],true],
+  approvePangolinRecovery: ["POST","/api/pangolin/recoveries/{id}/decision",["id"],true],
   askForAIDraft: ["POST","/api/vulnerabilities/drafts",[],true],
   associateCITest: ["PUT","/api/ci-tests",[],true],
   attachVolumeToContainer: ["POST","/api/environments/{id}/volumes/{volume}/attach",["id","volume"],true],
@@ -3551,6 +3578,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listPangolinConnectionSOperations: ["GET","/api/pangolin/connections/{id}/operations",["id"],false],
   listPangolinConnections: ["GET","/api/pangolin/connections",[],false],
   listPangolinContainments: ["GET","/api/pangolin/connections/{id}/containments",["id"],false],
+  listPangolinRecoveries: ["GET","/api/pangolin/connections/{id}/recoveries",["id"],false],
   listPangolinSiteConnectors: ["GET","/api/pangolin/connections/{id}/connectors",["id"],false],
   listPhysicalDisks: ["GET","/api/environments/{id}/host/disks",["id"],false],
   listProcedureTargets: ["GET","/api/procedures/targets",[],false],
@@ -3599,6 +3627,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   planBackupRestore: ["POST","/api/backup-restores/plan",[],true],
   planGuestUpdate: ["POST","/api/proxmox/{id}/update-plans",["id"],true],
   planMovingWorkload: ["POST","/api/moves/plan",[],true],
+  planPangolinRecovery: ["POST","/api/pangolin/recoveries",[],true],
   planPublishingWorkloadThroughPangolin: ["POST","/api/pangolin/connections/{id}/publish/plan",["id"],true],
   previewApp: ["POST","/api/apps/{id}/preview",["id"],true],
   previewBackupPolicySSources: ["POST","/api/backup-policies/preview",[],true],
@@ -3761,6 +3790,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runGitOpsAutomationNow: ["POST","/api/gitops/automations/{kind}/{id}/run",["kind","id"],false],
   runPackageUpdatePlan: ["POST","/api/host-update-plans/{id}/run",["id"],true],
   runPangolinChange: ["POST","/api/pangolin/changes/{id}/run",["id"],false],
+  runPangolinRecovery: ["POST","/api/pangolin/recoveries/{id}/run",["id"],false],
   runRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/runs",["id"],true],
   runRestoreDrill: ["POST","/api/kubernetes-protection/{plan}/drill",["plan"],true],
   runReviewedBackupRestore: ["POST","/api/backup-restores/{id}/run",["id"],true],

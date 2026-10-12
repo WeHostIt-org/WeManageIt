@@ -123,6 +123,8 @@ func actionKind(action string) string {
 		return "action"
 	case "pangolin.change":
 		return "pangolin-change"
+	case "pangolin.recovery":
+		return "pangolin-recovery"
 	}
 	return ""
 }
