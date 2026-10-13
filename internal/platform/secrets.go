@@ -3,14 +3,19 @@ package platform
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"os"
 	"path/filepath"
 )
 
-type Vault struct{ aead cipher.AEAD }
+type Vault struct {
+	aead cipher.AEAD
+	key  []byte
+}
 
 func NewVault(key []byte) (*Vault, error) {
 	b, err := aes.NewCipher(key)
@@ -18,7 +23,15 @@ func NewVault(key []byte) (*Vault, error) {
 		return nil, err
 	}
 	a, err := cipher.NewGCM(b)
-	return &Vault{a}, err
+	return &Vault{aead: a, key: append([]byte{}, key...)}, err
+}
+
+// Derive returns a key for one purpose, such as signing the audit chain,
+// derived from the master key so it cannot be recomputed without it.
+func (v *Vault) Derive(purpose string) []byte {
+	h := hmac.New(sha256.New, v.key)
+	h.Write([]byte("wemanageit:" + purpose))
+	return h.Sum(nil)
 }
 func LoadKey(dir string) ([]byte, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {

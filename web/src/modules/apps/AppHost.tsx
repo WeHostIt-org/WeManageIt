@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { message } from "../../lib/api";
+import { api, message } from "../../lib/api";
 import { Badge, ErrorBox } from "../../components/ui";
 import Auth from "../auth/Auth";
 
@@ -12,8 +12,14 @@ type Info = {
   version: number;
   backends: string[];
   tables: string[];
-  user: { username: string; anonymous: boolean };
+  user: {
+    username: string;
+    anonymous: boolean;
+    guest?: boolean;
+    displayName?: string;
+  };
 };
+type GuestProvider = { id: string; name: string };
 
 // AppHost is the page an app opens in: the app runs in a sandboxed frame
 // with an opaque origin, and this page relays its calls to Core with the
@@ -24,6 +30,9 @@ export default function AppHost() {
   const frame = useRef<HTMLIFrameElement>(null);
   const [info, setInfo] = useState<Info | null>(null),
     [signIn, setSignIn] = useState(false),
+    [guestProviders, setGuestProviders] = useState<GuestProvider[]>([]),
+    [memberSignIn, setMemberSignIn] = useState(false),
+    [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   async function load() {
     setError("");
@@ -33,7 +42,10 @@ export default function AppHost() {
           (preview ? "?preview=" + encodeURIComponent(preview) : ""),
       );
       const body = await res.json();
-      if (res.status === 401) return setSignIn(true);
+      if (res.status === 401) {
+        setGuestProviders(body.guestProviders ?? []);
+        return setSignIn(true);
+      }
       if (!res.ok) throw new Error(body.error ?? res.statusText);
       setSignIn(false);
       setInfo(body);
@@ -89,6 +101,49 @@ export default function AppHost() {
     addEventListener("message", listener);
     return () => removeEventListener("message", listener);
   }, [info]);
+  // Guests sign in with the app's providers and come back here.
+  async function guestSignIn(id: string) {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api<{ url: string }>(
+        "/auth/providers/" +
+          encodeURIComponent(id) +
+          "/start?app=" +
+          encodeURIComponent(path),
+        "POST",
+        {},
+      );
+      location.assign(result.url);
+    } catch (e) {
+      setError(message(e));
+      setBusy(false);
+    }
+  }
+  if (signIn && guestProviders.length > 0 && !memberSignIn)
+    return (
+      <div className="app-guest-signin">
+        <h1>Sign in to use this app</h1>
+        <ErrorBox error={error} />
+        {guestProviders.map((p) => (
+          <button
+            key={p.id}
+            className="primary full"
+            disabled={busy}
+            onClick={() => void guestSignIn(p.id)}
+          >
+            Sign in with {p.name}
+          </button>
+        ))}
+        <button
+          className="text-button"
+          type="button"
+          onClick={() => setMemberSignIn(true)}
+        >
+          Members of this organization: sign in here
+        </button>
+      </div>
+    );
   if (signIn)
     return (
       <Auth
@@ -107,7 +162,11 @@ export default function AppHost() {
         <strong>{info?.name ?? "App"}</strong>
         {info?.preview && <Badge tone="warn">preview</Badge>}
         <span className="muted">
-          {info?.user.anonymous ? "Not signed in" : info?.user.username}
+          {info?.user.anonymous
+            ? "Not signed in"
+            : info?.user.guest
+              ? (info.user.displayName || "Guest") + " (guest)"
+              : info?.user.username}
         </span>
       </header>
       <ErrorBox error={error} />

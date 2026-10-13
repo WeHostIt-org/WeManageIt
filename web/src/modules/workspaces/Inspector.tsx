@@ -13,6 +13,7 @@ import ResultView from "../actions/ResultView";
 import FlowGraph, { canonical } from "../flows/FlowGraph";
 import type { StepRun } from "../flows/model";
 import {
+  canDevelop,
   canEdit,
   canManage,
   editors,
@@ -284,6 +285,14 @@ export default function Inspector({
             ))}
           </select>
         </Field>
+      )}
+      {canDevelop(workspace) && !canEdit(workspace) && (
+        <div className="form-actions inspector-actions">
+          <button type="button" onClick={() => onEdit(item)}>
+            <ExternalLink size={16} />
+            Open in {editors[item.kind]}
+          </button>
+        </div>
       )}
       {canEdit(workspace) && (
         <div className="form-actions inspector-actions">

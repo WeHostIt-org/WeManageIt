@@ -71,6 +71,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/environments/{id}/containers/{container}/{action}", m.action)
 	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/logs", m.logs)
 	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/inspect", m.inspect)
+	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/processes", m.processes)
 	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/summary", m.summary)
 	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/stats", m.stats)
 	mux.HandleFunc("GET /api/environments/{id}/stats", m.allStats)

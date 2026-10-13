@@ -48,7 +48,10 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, setupToke
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.auth.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema+policySchema+lifecycleSchema+assuranceSchema+privilegeSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema+policySchema+lifecycleSchema+assuranceSchema+privilegeSchema+permissionSchema+serviceSchema+federationSchema+scimSchema+samlSchema); err != nil {
+		return nil, err
+	}
+	if err = seedRoles(ctx, tx); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -205,6 +208,11 @@ func (m *Module) complete(w http.ResponseWriter, r *http.Request, u platform.Use
 	}
 	platform.Audit(m.DB, r, "auth.login", u.ID, "success")
 	if redirect {
+		// A guest who signed in for an app goes back to it.
+		if app, ok := r.Context().Value(appReturn{}).(string); ok && app != "" {
+			http.Redirect(w, r, "/apps/"+app+"/", 303)
+			return
+		}
 		http.Redirect(w, r, "/?auth=success", 303)
 		return
 	}
@@ -311,6 +319,55 @@ func (m *Module) RegisterSecurity(private, public *http.ServeMux) {
 	public.HandleFunc("POST /auth/backchannel/{id}", m.backchannelLogout)
 	private.HandleFunc("GET /api/me/sessions", m.mySessions)
 	private.HandleFunc("DELETE /api/me/sessions/{id}", m.revokeMySession)
+	private.HandleFunc("GET /api/iam/settings", m.getAccessSettings)
+	private.HandleFunc("PUT /api/iam/settings", m.saveAccessSettings)
+	private.HandleFunc("GET /api/iam/catalog", m.accessCatalog)
+	private.HandleFunc("GET /api/iam/groups", m.listGroups)
+	private.HandleFunc("POST /api/iam/groups", m.saveGroup)
+	private.HandleFunc("PUT /api/iam/groups/{id}", m.saveGroup)
+	private.HandleFunc("DELETE /api/iam/groups/{id}", m.removeGroup)
+	private.HandleFunc("GET /api/iam/groups/{id}/members", m.groupMembers)
+	private.HandleFunc("PUT /api/iam/groups/{id}/members/{user}", m.addMember)
+	private.HandleFunc("DELETE /api/iam/groups/{id}/members/{user}", m.removeMember)
+	private.HandleFunc("GET /api/iam/permissions", m.listPermissions)
+	private.HandleFunc("POST /api/iam/permissions", m.grantPermission)
+	private.HandleFunc("DELETE /api/iam/permissions/{id}", m.revokePermission)
+	private.HandleFunc("GET /api/iam/roles", m.listRoles)
+	private.HandleFunc("POST /api/iam/roles", m.saveRole)
+	private.HandleFunc("PUT /api/iam/roles/{id}", m.saveRole)
+	private.HandleFunc("DELETE /api/iam/roles/{id}", m.removeRole)
+	private.HandleFunc("POST /api/iam/roles/{id}/assignments", m.assignRole)
+	private.HandleFunc("DELETE /api/iam/roles/{id}/assignments/{principal}", m.unassignRole)
+	private.HandleFunc("PUT /api/iam/users/{id}/super-admin", m.setSuperAdmin)
+	private.HandleFunc("PUT /api/iam/users/{id}/devops", m.setDevOps)
+	private.HandleFunc("GET /api/iam/users/{id}/effective", m.effectiveAccess)
+	private.HandleFunc("GET /api/iam/access", m.resourceHolders)
+	private.HandleFunc("GET /api/iam/service-accounts", m.listServiceAccounts)
+	private.HandleFunc("POST /api/iam/service-accounts", m.saveServiceAccount)
+	private.HandleFunc("PUT /api/iam/service-accounts/{id}", m.saveServiceAccount)
+	private.HandleFunc("GET /api/iam/service-accounts/{id}/keys", m.serviceKeys)
+	private.HandleFunc("POST /api/iam/service-accounts/{id}/keys", m.createServiceKey)
+	private.HandleFunc("POST /api/iam/service-accounts/{id}/keys/{key}/rotate", m.rotateServiceKey)
+	private.HandleFunc("DELETE /api/iam/service-accounts/{id}/keys/{key}", m.revokeServiceKey)
+	private.HandleFunc("GET /api/iam/jwt-issuers", m.listIssuers)
+	private.HandleFunc("POST /api/iam/jwt-issuers", m.saveIssuer)
+	private.HandleFunc("PUT /api/iam/jwt-issuers/{id}", m.saveIssuer)
+	private.HandleFunc("DELETE /api/iam/jwt-issuers/{id}", m.removeIssuer)
+	private.HandleFunc("POST /api/iam/jwt-issuers/{id}/test", m.testIssuer)
+	private.HandleFunc("GET /api/iam/jwt-issuers/{id}/revocations", m.revocations)
+	private.HandleFunc("POST /api/iam/jwt-issuers/{id}/revocations", m.revoke)
+	public.HandleFunc("POST /api/auth/federation/token", m.exchange)
+	private.HandleFunc("GET /api/iam/scim", m.listConnectors)
+	private.HandleFunc("POST /api/iam/scim", m.saveConnector)
+	private.HandleFunc("PUT /api/iam/scim/{id}", m.saveConnector)
+	private.HandleFunc("DELETE /api/iam/scim/{id}", m.removeConnector)
+	private.HandleFunc("POST /api/iam/scim/{id}/token", m.rotateConnector)
+	private.HandleFunc("GET /api/iam/scim/{id}/report", m.connectorReport)
+	m.RegisterSCIM(public)
+	public.HandleFunc("GET /auth/saml/{id}/metadata", m.samlMetadata)
+	public.HandleFunc("POST /auth/saml/{id}/acs", m.samlACS)
+	public.HandleFunc("GET /auth/saml/{id}/finish", m.samlFinish)
+	private.HandleFunc("POST /api/authentication/providers/{id}/saml/refresh", m.refreshSAML)
 }
 func validOrigin(raw string) bool {
 	u, err := url.Parse(raw)
@@ -347,7 +404,8 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	var old string
-	if err = tx.QueryRow(r.Context(), `SELECT public_url FROM auth_settings FOR UPDATE`).Scan(&old); err != nil {
+	var previous AuthSettings
+	if err = tx.QueryRow(r.Context(), `SELECT public_url,registration,approval FROM auth_settings FOR UPDATE`).Scan(&old, &previous.Registration, &previous.Approval); err != nil {
 		platform.Error(w, 500, "Could not save settings")
 		return
 	}
@@ -366,10 +424,14 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save settings")
 		return
 	}
+	previous.PublicURL = old
+	if err = platform.AuditTx(r.Context(), tx, r, "auth.settings", "workspace", "success", previous, s); err != nil {
+		platform.Error(w, 500, "Could not save settings")
+		return
+	}
 	if err = tx.Commit(r.Context()); err != nil {
 		platform.Error(w, 500, "Could not save settings")
 		return
 	}
-	platform.Audit(m.DB, r, "auth.settings", "workspace", "success")
 	platform.JSON(w, 200, s)
 }

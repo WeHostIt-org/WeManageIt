@@ -48,13 +48,23 @@ func (m *Module) EnqueueStage(ctx context.Context, parent string, stage int, act
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
-	var actorID string
-	err = tx.QueryRow(ctx, `SELECT actor_id FROM jobs WHERE id=$1 AND kind=ANY($2) AND state='running' AND NOT cancel_requested FOR UPDATE`, parent, Coordinators).Scan(&actorID)
+	var actorID, grant string
+	err = tx.QueryRow(ctx, `SELECT actor_id,delegation FROM jobs WHERE id=$1 AND kind=ANY($2) AND state='running' AND NOT cancel_requested FOR UPDATE`, parent, Coordinators).Scan(&actorID, &grant)
 	if err != nil {
 		return nil, errors.New("The coordinating execution is no longer running")
 	}
 	var u platform.User
-	err = tx.QueryRow(ctx, `SELECT id,username,role FROM users WHERE id=$1 AND role='admin' AND status='active'`, actorID).Scan(&u.ID, &u.Username, &u.Role)
+	err = tx.QueryRow(ctx, `SELECT id,username,role FROM users WHERE id=$1 AND status='active'`, actorID).Scan(&u.ID, &u.Username, &u.Role)
+	if err == nil && u.Role != "admin" {
+		// A Flow or Procedure queued through a permission passes it on to
+		// its steps, while it still holds.
+		if grant == "" || m.Delegated == nil || !m.Delegated(ctx, u.ID, grant) {
+			err = errors.New("no delegation")
+		} else {
+			ctx = platform.WithDelegation(ctx, platform.Delegation{Grant: grant, Role: u.Role})
+			u.Role = "admin"
+		}
+	}
 	if err != nil {
 		return nil, errors.New("Procedure owner is no longer an active administrator")
 	}

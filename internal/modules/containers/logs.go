@@ -267,3 +267,43 @@ func MaskEnvironment(data map[string]any) {
 		}
 	}
 }
+
+// Processes is a container's process list, as docker top shows it.
+type Processes struct {
+	Titles    []string   `json:"titles"`
+	Processes [][]string `json:"processes"`
+}
+
+// processes lists a running container's processes (docker top), for
+// operators and above, or people with the processes permission.
+func (m *Module) processes(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin", "operator") || !validID(w, r) {
+		return
+	}
+	e := m.engine(w, r)
+	if e == nil {
+		return
+	}
+	defer e.Close()
+	b, err := e.Call(r.Context(), "GET", "/containers/"+r.PathValue("container")+"/top", nil)
+	if err != nil {
+		platform.Error(w, 502, err.Error())
+		return
+	}
+	var top struct {
+		Titles    []string   `json:"Titles"`
+		Processes [][]string `json:"Processes"`
+	}
+	if json.Unmarshal(b, &top) != nil {
+		platform.Error(w, 502, "Invalid engine response")
+		return
+	}
+	out := Processes{Titles: top.Titles, Processes: top.Processes}
+	if out.Titles == nil {
+		out.Titles = []string{}
+	}
+	if out.Processes == nil {
+		out.Processes = [][]string{}
+	}
+	platform.JSON(w, 200, out)
+}

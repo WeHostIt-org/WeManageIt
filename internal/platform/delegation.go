@@ -1,0 +1,24 @@
+package platform
+
+import "context"
+
+// Delegation marks a request that runs with a higher role than the
+// caller's own because a permission or right allows this one operation.
+// Grant names what allowed it, such as "stack:<id>:execute" or
+// "right:deployment.operate"; Jobs records it so the worker can check it
+// again when the execution runs. Role is the caller's own role.
+type Delegation struct {
+	Grant string
+	Role  string
+}
+
+type delegationKey struct{}
+
+func WithDelegation(ctx context.Context, d Delegation) context.Context {
+	return context.WithValue(ctx, delegationKey{}, d)
+}
+
+func DelegationFrom(ctx context.Context) (Delegation, bool) {
+	d, ok := ctx.Value(delegationKey{}).(Delegation)
+	return d, ok
+}

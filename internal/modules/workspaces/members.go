@@ -48,7 +48,7 @@ type RoleInput struct {
 	Role string `json:"role"`
 }
 
-func validRole(role string) bool { return role == "admin" || role == "viewer" }
+func validRole(role string) bool { return containsRole(role) }
 
 const invitationColumns = `i.id,i.workspace_id,w.name,i.user_id,u.username,i.role,i.invited_by,i.created_at,i.expires_at`
 
@@ -111,7 +111,7 @@ func (m *Module) setMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !validRole(in.Role) {
-		platform.Error(w, 400, "Role is admin or viewer")
+		platform.Error(w, 400, "Role is admin, developer, operator or viewer")
 		return
 	}
 	tag, err := m.DB.Exec(r.Context(), `UPDATE workspace_members SET role=$3 WHERE workspace_id::text=$1 AND user_id::text=$2`, r.PathValue("id"), r.PathValue("user"), in.Role)
@@ -153,7 +153,7 @@ func (m *Module) invite(w http.ResponseWriter, r *http.Request) {
 	}
 	in.Username = strings.TrimSpace(in.Username)
 	if !validRole(in.Role) || in.Username == "" {
-		platform.Error(w, 400, "Give a user name and a role of admin or viewer")
+		platform.Error(w, 400, "Give a user name and a role of admin, developer, operator or viewer")
 		return
 	}
 	id := r.PathValue("id")

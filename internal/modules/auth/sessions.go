@@ -21,18 +21,26 @@ func (m *Module) authSession(w http.ResponseWriter, r *http.Request, token strin
 	var sessionID string
 	var amr []string
 	var fresh, idle, rotate, current bool
-	var elevated string
+	var elevated, kind string
 	// Last activity is recorded at most once a minute.
 	err := m.DB.QueryRow(ctx, `WITH seen AS (UPDATE sessions SET last_seen=now() WHERE token_hash=$1 AND last_seen<now()-interval '1 minute' AND ($2=0 OR last_seen>now()-make_interval(mins=>$2)) RETURNING user_id),
  active AS (UPDATE users SET last_seen_at=now() WHERE id IN (SELECT user_id FROM seen))
  SELECT u.id,u.username,u.role,s.id,s.amr,s.authenticated_at>now()-interval '5 minutes' OR COALESCE(s.step_up_at>now()-interval '5 minutes',false),
  $2>0 AND s.last_seen<now()-make_interval(mins=>$2),s.privilege_epoch<>u.privilege_epoch,
- COALESCE((SELECT e.role FROM auth_elevations e WHERE e.user_id=u.id AND e.state='active' AND e.expires_at>now() ORDER BY e.role='admin' DESC LIMIT 1),''),s.token_hash=$1
+ COALESCE((SELECT e.role FROM auth_elevations e WHERE e.user_id=u.id AND e.state='active' AND e.expires_at>now() ORDER BY e.role='admin' DESC LIMIT 1),''),s.token_hash=$1,u.kind
  FROM users u JOIN sessions s ON s.user_id=u.id WHERE (s.token_hash=$1 OR (s.previous_hash=$1 AND s.rotated_at>now()-interval '1 minute')) AND s.expires_at>now() AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`,
-		digest(token), policy.IdleMinutes).Scan(&u.ID, &u.Username, &u.Role, &sessionID, &amr, &fresh, &idle, &rotate, &elevated, &current)
+		digest(token), policy.IdleMinutes).Scan(&u.ID, &u.Username, &u.Role, &sessionID, &amr, &fresh, &idle, &rotate, &elevated, &current, &kind)
 	if err != nil {
 		platform.Error(w, 401, "Session expired. Please sign in.")
 		return r, false
+	}
+	// Guests reach apps and their own account only.
+	if kind == "guest" {
+		if !guestAllowed(r) {
+			platform.Error(w, 403, "Guest accounts open apps only")
+			return r, false
+		}
+		u.Role, elevated = "viewer", ""
 	}
 	if idle && current {
 		_, _ = m.DB.Exec(ctx, `DELETE FROM sessions WHERE token_hash=$1`, digest(token))

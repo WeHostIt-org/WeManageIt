@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"golang.org/x/crypto/bcrypt"
 	"net"
 	"net/http"
@@ -77,6 +78,8 @@ type AuthUser struct {
 	Offboarded   *time.Time `json:"offboarded"`
 	MFA          bool       `json:"mfa"`
 	Emergency    bool       `json:"emergency"`
+	// Kind is person or service.
+	Kind string `json:"kind"`
 }
 
 func (m *Module) authUsers(w http.ResponseWriter, r *http.Request) {
@@ -84,7 +87,7 @@ func (m *Module) authUsers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT u.id,u.username,u.role,u.role_source,u.status,u.status_reason,u.email,COALESCE(o.username,''),COALESCE(u.owner_id::text,''),u.last_seen_at,u.expires_at,u.offboarded_at,
- EXISTS(SELECT 1 FROM auth_totp t WHERE t.user_id=u.id) OR EXISTS(SELECT 1 FROM auth_passkeys p WHERE p.user_id=u.id),u.emergency
+ EXISTS(SELECT 1 FROM auth_totp t WHERE t.user_id=u.id) OR EXISTS(SELECT 1 FROM auth_passkeys p WHERE p.user_id=u.id),u.emergency,u.kind
  FROM users u LEFT JOIN users o ON o.id=u.owner_id ORDER BY u.username`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load users")
@@ -94,7 +97,7 @@ func (m *Module) authUsers(w http.ResponseWriter, r *http.Request) {
 	out := []AuthUser{}
 	for rows.Next() {
 		var u AuthUser
-		if rows.Scan(&u.ID, &u.Username, &u.Role, &u.RoleSource, &u.Status, &u.StatusReason, &u.Email, &u.Owner, &u.OwnerID, &u.LastSeen, &u.ExpiresAt, &u.Offboarded, &u.MFA, &u.Emergency) != nil {
+		if rows.Scan(&u.ID, &u.Username, &u.Role, &u.RoleSource, &u.Status, &u.StatusReason, &u.Email, &u.Owner, &u.OwnerID, &u.LastSeen, &u.ExpiresAt, &u.Offboarded, &u.MFA, &u.Emergency, &u.Kind) != nil {
 			platform.Error(w, 500, "Could not read users")
 			return
 		}
@@ -121,13 +124,19 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	bearer := strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
 	runToken := bearer && strings.HasPrefix(token, "wmia_") && m.RunTokens != nil
-	if !runToken && (!bearer || !strings.HasPrefix(token, "wmi_") || len(token) != 47) {
+	// A JWT from a trusted issuer acts as its service account.
+	jwtToken := bearer && strings.Count(token, ".") == 2 && !strings.HasPrefix(token, "wmi")
+	if !runToken && !jwtToken && (!bearer || !strings.HasPrefix(token, "wmi_") || len(token) != 47) {
 		platform.Error(w, 401, "Invalid API key")
 		return
 	}
 	// API keys cannot mint credentials, modify identity settings or bypass MFA.
-	if strings.HasPrefix(r.URL.Path, "/api/auth") || strings.HasPrefix(r.URL.Path, "/api/users") || strings.HasPrefix(r.URL.Path, "/api/me/") {
+	if strings.HasPrefix(r.URL.Path, "/api/auth") || strings.HasPrefix(r.URL.Path, "/api/users") || strings.HasPrefix(r.URL.Path, "/api/me/") || strings.HasPrefix(r.URL.Path, "/api/iam/") {
 		platform.Error(w, 403, "Use a browser session for account security")
+		return
+	}
+	if jwtToken {
+		m.protectJWT(next, w, r, token)
 		return
 	}
 	if runToken {
@@ -146,18 +155,30 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 		platform.Error(w, 401, "API key is expired or revoked")
 		return
 	}
-	if roleRank(keyRole) < roleRank(u.Role) {
+	capped := roleRank(keyRole) < roleRank(u.Role)
+	if capped {
 		u.Role = keyRole
 	}
 	// Keys made before a factor policy applied to their role stop working
 	// until replaced from a session that meets it.
-	if need := m.securityPolicy(r.Context()).required(u.Role); assuranceRank[keyAssurance] < assuranceRank[need] {
+	// Keys exchanged from workload tokens prove a pipeline, not a person:
+	// factor policy is for people.
+	if need := m.securityPolicy(r.Context()).required(u.Role); keyAssurance != "workload" && assuranceRank[keyAssurance] < assuranceRank[need] {
 		platform.Error(w, 403, "This API key was created without the factor its role now requires; create a new one")
 		return
 	}
 	_, _ = m.DB.Exec(r.Context(), `WITH k AS (UPDATE auth_api_keys SET last_used=now() WHERE id=$1 RETURNING user_id) UPDATE users SET last_seen_at=now() WHERE id IN (SELECT user_id FROM k) AND (last_seen_at IS NULL OR last_seen_at<now()-interval '1 minute')`, id)
-	next.ServeHTTP(w, r.WithContext(platform.WithUser(r.Context(), u)))
+	ctx := platform.WithUser(r.Context(), u)
+	if capped {
+		// A key below its account's role stays there: permissions do not
+		// raise it.
+		ctx = context.WithValue(ctx, keyCapped{}, true)
+	}
+	next.ServeHTTP(w, r.WithContext(ctx))
 }
+
+type keyCapped struct{}
+
 func (m *Module) apiKeys(w http.ResponseWriter, r *http.Request) {
 	rows, err := m.DB.Query(r.Context(), `SELECT id,name,role,expires_at,COALESCE(last_used::text,'') FROM auth_api_keys WHERE user_id=$1 ORDER BY created_at DESC`, platform.CurrentUser(r).ID)
 	if err != nil {

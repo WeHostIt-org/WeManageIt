@@ -825,3 +825,15 @@ pre.code-view {
 .breadcrumbs > .button-row:last-child {
   margin-left: auto;
 }
+.app-guest-signin {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 360px;
+  margin: 15vh auto 0;
+  padding: 0 16px;
+}
+.app-guest-signin h1 {
+  font-size: 1.4rem;
+  margin: 0 0 8px;
+}

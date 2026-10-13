@@ -1,0 +1,976 @@
+package auth
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"wemanageit/internal/platform"
+)
+
+// Permissions add to roles. An instance role (viewer, operator, admin)
+// still decides what someone may do in general; groups, resource
+// permissions and rights grant more, and in resource mode they are the
+// only way non-administrators reach servers, stacks and the other
+// resource kinds.
+//
+//   - Groups (teams) hold members, from people, providers or SCIM, with
+//     their provenance; a group can carry an instance role and is a
+//     principal for permissions and role templates. Everyone is a group
+//     every account belongs to.
+//   - Permissions grant a level (read, execute, write) on one resource,
+//     every resource of a kind, or those whose name matches a regular
+//     expression, plus specific permissions (logs, inspect, terminal,
+//     attach, processes).
+//   - Rights grant features (identity administration, deployments,
+//     backups…). Some are separated from administration: with separation
+//     of duties on, even administrators need them.
+//   - Role templates bundle rights and permissions; they are assigned to
+//     people and groups.
+//
+// The decision is made once per request in authorize, before any module
+// runs; a permitted request runs with the role its operation needs.
+
+const permissionSchema = `
+ALTER TABLE users ADD COLUMN IF NOT EXISTS super_admin boolean NOT NULL DEFAULT false;
+UPDATE users SET super_admin=true WHERE role='admin' AND NOT EXISTS(SELECT 1 FROM users WHERE super_admin);
+CREATE TABLE IF NOT EXISTS iam_settings(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),mode text NOT NULL DEFAULT 'roles' CHECK(mode IN ('roles','resources')),
+ transparent boolean NOT NULL DEFAULT false,separate_duties boolean NOT NULL DEFAULT false,version integer NOT NULL DEFAULT 1);
+INSERT INTO iam_settings(singleton) VALUES(true) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS iam_groups(id uuid PRIMARY KEY,name text NOT NULL,description text NOT NULL DEFAULT '',role text NOT NULL DEFAULT '' CHECK(role IN ('','viewer','operator','admin')),
+ everyone boolean NOT NULL DEFAULT false,source text NOT NULL DEFAULT 'manual',external_id text NOT NULL DEFAULT '',managers uuid[] NOT NULL DEFAULT '{}',
+ version integer NOT NULL DEFAULT 1,created_by text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now());
+CREATE UNIQUE INDEX IF NOT EXISTS iam_groups_name ON iam_groups(lower(name));
+INSERT INTO iam_groups(id,name,description,everyone,created_by) VALUES('` + EveryoneID + `','Everyone','Every account. Its permissions and roles apply to all people.',true,'system') ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS iam_group_members(group_id uuid NOT NULL REFERENCES iam_groups(id) ON DELETE CASCADE,user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ source text NOT NULL DEFAULT 'manual',added_by text NOT NULL DEFAULT '',added_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(group_id,user_id));
+CREATE INDEX IF NOT EXISTS iam_group_members_user ON iam_group_members(user_id);
+CREATE TABLE IF NOT EXISTS iam_permissions(id uuid PRIMARY KEY,principal text NOT NULL,kind text NOT NULL,target text NOT NULL,level text NOT NULL CHECK(level IN ('read','execute','write')),
+ specific text[] NOT NULL DEFAULT '{}',note text NOT NULL DEFAULT '',expires_at timestamptz,created_by text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS iam_permissions_principal ON iam_permissions(principal);
+CREATE TABLE IF NOT EXISTS iam_roles(id uuid PRIMARY KEY,name text NOT NULL,description text NOT NULL DEFAULT '',builtin boolean NOT NULL DEFAULT false,
+ rights text[] NOT NULL DEFAULT '{}',permissions jsonb NOT NULL DEFAULT '[]',version integer NOT NULL DEFAULT 1,created_by text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now());
+CREATE UNIQUE INDEX IF NOT EXISTS iam_roles_name ON iam_roles(lower(name));
+CREATE TABLE IF NOT EXISTS iam_role_assignments(role_id uuid NOT NULL REFERENCES iam_roles(id) ON DELETE CASCADE,principal text NOT NULL,expires_at timestamptz,
+ assigned_by text NOT NULL DEFAULT '',assigned_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(role_id,principal));
+CREATE INDEX IF NOT EXISTS iam_role_assignments_principal ON iam_role_assignments(principal);
+`
+
+// EveryoneID is the group every account belongs to.
+const EveryoneID = "00000000-0000-4000-8000-0000000000e0"
+
+// DevOpsRoleID is the built-in DevOps role template.
+const DevOpsRoleID = "00000000-0000-4000-8000-0000000000a7"
+
+// Levels, lowest first.
+var Levels = []string{"read", "execute", "write"}
+
+func levelRank(l string) int {
+	switch l {
+	case "read":
+		return 1
+	case "execute":
+		return 2
+	case "write":
+		return 3
+	}
+	return 0
+}
+
+// ResourceKind is a kind of resource that permissions apply to.
+type ResourceKind struct {
+	Name  string `json:"name"`
+	Label string `json:"label"`
+	// Specific lists the specific permissions it supports.
+	Specific []string `json:"specific"`
+	table    string
+}
+
+// ResourceKinds are the kinds permissions apply to. Servers cover their
+// containers, images, networks, volumes, host and terminals.
+var ResourceKinds = []ResourceKind{
+	{"server", "Servers", []string{"logs", "inspect", "terminal", "attach", "processes"}, "environments"},
+	{"stack", "Compose stacks", []string{"logs"}, "stacks"},
+	{"build", "Builds", []string{}, "builds"},
+	{"repository", "Git repositories", []string{}, "git_repositories"},
+	{"checkout", "Checkouts", []string{}, "checkouts"},
+	{"procedure", "Procedures", []string{}, "procedures"},
+	{"registry", "Registries", []string{}, "registries"},
+	{"backup-policy", "Backup policies", []string{}, "backup_policies"},
+}
+
+func kindOf(name string) (ResourceKind, bool) {
+	for _, k := range ResourceKinds {
+		if k.Name == name {
+			return k, true
+		}
+	}
+	return ResourceKind{}, false
+}
+
+// Specific permissions, beyond a level.
+var Specifics = map[string]string{
+	"logs":      "Read container, service and pod logs",
+	"inspect":   "Read Docker inspections and image history",
+	"terminal":  "Open terminals and run one-off commands",
+	"attach":    "Attach to other people's terminals",
+	"processes": "List the processes running in containers",
+}
+
+// Right is a feature-specific right.
+type Right struct {
+	Name        string `json:"name"`
+	Label       string `json:"label"`
+	Description string `json:"description"`
+	// Separated rights are not part of administration when separation of
+	// duties is on: administrators need them too.
+	Separated bool `json:"separated"`
+	match     []string
+}
+
+// Rights are matched against the API catalog: "METHOD /path" with * as
+// any method and a trailing * as any path below. A leading ! excludes.
+var Rights = []Right{
+	{Name: "identity.admin", Label: "Identity administration", Description: "Users, groups, permissions, role templates, providers, mappings, invitations, reviews and sessions. It never makes someone an administrator or super administrator, and never grants rights its holder does not have.",
+		match: []string{"* /api/authentication/*", "* /api/users*", "* /api/iam/*", "!PUT /api/authentication/policy", "!PUT /api/authentication/settings", "!PUT /api/iam/settings", "!PUT /api/iam/users/{id}/super-admin"}},
+	{Name: "infrastructure.admin", Label: "Infrastructure administration", Description: "Servers, agents, enrollment keys, hosts and their updates, clusters, Proxmox, registries, monitoring, fleets and certificates.",
+		match: []string{"* /api/environments*", "* /api/agents*", "* /api/agent-keys*", "* /api/host-updates*", "* /api/kubernetes*", "* /api/kubeconfig*", "* /api/proxmox*", "* /api/registries*", "* /api/monitoring*", "* /api/fleets*", "* /api/tls*", "* /api/pbs*", "* /api/aci*"}},
+	{Name: "deployment.operate", Label: "Deployment operations", Description: "Read and run stacks, containers, builds, checkouts, repositories and Procedures: deploy, start, stop, restart, pull, build and run, without changing their definitions.",
+		match: []string{"GET /api/stacks", "GET /api/stacks/{id}/services", "GET /api/stacks/{id}/logs", "POST /api/stacks/{id}/{action}",
+			"GET /api/environments", "GET /api/environments/{id}/health", "GET /api/environments/{id}/stats", "GET /api/environments/{id}/containers*", "!GET /api/environments/{id}/containers/{container}/definition",
+			"POST /api/environments/{id}/containers/{container}/{action}", "POST /api/environments/{id}/images/pull", "POST /api/environments/{id}/images/updates", "GET /api/environments/{id}/images",
+			"GET /api/builds", "POST /api/builds/{id}/run", "GET /api/procedures", "POST /api/procedures/{id}/run", "GET /api/git/repositories", "POST /api/git/repositories/{id}/{action}",
+			"GET /api/checkouts", "POST /api/checkouts/{id}/{action}", "GET /api/jobs*", "POST /api/jobs/{id}/cancel"}},
+	{Name: "security.analyze", Label: "Security analysis", Description: "Vulnerability findings, SBOMs, scans, triage, exceptions and reports; not approving or running remediation.",
+		match: []string{"* /api/vulnerabilities*", "!PUT /api/vulnerabilities/plans/{id}/review", "!POST /api/vulnerabilities/plans/{id}/runs", "!DELETE /api/vulnerabilities/runs/{id}"}},
+	{Name: "backup.operate", Label: "Backup operations", Description: "Backup policies, repositories, snapshots, holds, checks and restore tests; not destructive restores, deletion or recovery material.",
+		match: []string{"* /api/backups*", "* /api/backup-*"}},
+	{Name: "audit.read", Label: "Auditing", Description: "Read, filter, verify and export the audit trail and service logs.",
+		match: []string{"GET /api/audit*", "GET /api/service-logs*"}},
+	{Name: "workers.manage", Label: "Worker management", Description: "Worker groups, their tokens and events, and service log settings.",
+		match: []string{"* /api/worker-groups*", "* /api/service-logs*"}},
+	{Name: "settings.read", Label: "Read instance settings", Description: "General, HTTPS, telemetry, terminal, job and audit settings, read-only.",
+		match: []string{"GET /api/settings*", "GET /api/tls*", "GET /api/telemetry*", "GET /api/terminals/settings", "GET /api/jobs/settings", "GET /api/audit/settings", "GET /api/audit/destinations", "GET /api/iam/settings"}},
+	{Name: "servers.create", Label: "Create servers", Description: "Add servers, enrollment keys and clusters.",
+		match: []string{"POST /api/environments", "POST /api/agent-keys", "POST /api/kubeconfig*"}},
+	{Name: "builds.create", Label: "Create builds", Description: "Add image builds.",
+		match: []string{"POST /api/builds"}},
+	{Name: "restore.destructive", Label: "Destructive restores", Separated: true, Description: "Run reviewed restores that overwrite data, and restore from repositories.",
+		match: []string{"POST /api/backup-restores/{id}/run", "POST /api/backup-repositories/{id}/restore"}},
+	{Name: "backup.delete", Label: "Backup deletion", Separated: true, Description: "Delete database backups, snapshot records, repositories and repository keys.",
+		match: []string{"DELETE /api/backups/{name}", "DELETE /api/backup-snapshots/{id}", "DELETE /api/backup-repositories/{id}", "POST /api/backup-repositories/{id}/keys/{key}/remove"}},
+	{Name: "recovery.export", Label: "Recovery-material export", Separated: true, Description: "Download database backups and snapshots, and reveal repository passwords.",
+		match: []string{"GET /api/backups/{name}/download", "POST /api/backup-snapshots/{id}/download", "POST /api/backup-repositories/{id}/keys/reveal"}},
+	{Name: "remediation.approve", Label: "Remediation approval", Separated: true, Description: "Review and run vulnerability remediation plans, and cancel scheduled runs.",
+		match: []string{"PUT /api/vulnerabilities/plans/{id}/review", "POST /api/vulnerabilities/plans/{id}/runs", "DELETE /api/vulnerabilities/runs/{id}"}},
+	{Name: "auth.policy", Label: "Authentication policy", Separated: true, Description: "Change the security policy, authentication settings and the permission mode.",
+		match: []string{"PUT /api/authentication/policy", "PUT /api/authentication/settings", "PUT /api/iam/settings"}},
+}
+
+func rightOf(name string) (Right, bool) {
+	for _, r := range Rights {
+		if r.Name == name {
+			return r, true
+		}
+	}
+	return Right{}, false
+}
+
+// matches reports whether a right covers an operation.
+func (r Right) matches(method, template string) bool {
+	hit := false
+	for _, m := range r.match {
+		exclude := strings.HasPrefix(m, "!")
+		pm, pp, _ := strings.Cut(strings.TrimPrefix(m, "!"), " ")
+		if pm != "*" && pm != method {
+			continue
+		}
+		ok := pp == template || (strings.HasSuffix(pp, "*") && strings.HasPrefix(template, strings.TrimSuffix(pp, "*")))
+		if !ok {
+			continue
+		}
+		if exclude {
+			return false
+		}
+		hit = true
+	}
+	return hit
+}
+
+// separatedRight names the separated right an operation needs, if any.
+func separatedRight(method, template string) string {
+	for _, r := range Rights {
+		if r.Separated && r.matches(method, template) {
+			return r.Name
+		}
+	}
+	return ""
+}
+
+// Grant is a level on resources of a kind: every one (*), one ID, or
+// those whose name or ID matches a regular expression (re:…).
+type Grant struct {
+	Kind     string   `json:"kind"`
+	Target   string   `json:"target"`
+	Level    string   `json:"level"`
+	Specific []string `json:"specific"`
+}
+
+func (g *Grant) validate() error {
+	k, ok := kindOf(g.Kind)
+	if !ok {
+		return errors.New("Unknown resource kind " + g.Kind)
+	}
+	g.Target = strings.TrimSpace(g.Target)
+	switch {
+	case g.Target == "*":
+	case strings.HasPrefix(g.Target, "re:"):
+		pattern := strings.TrimPrefix(g.Target, "re:")
+		if pattern == "" || len(pattern) > 200 {
+			return errors.New("Use a regular expression of 1–200 characters")
+		}
+		if _, err := regexp.Compile(pattern); err != nil {
+			return errors.New("The regular expression is invalid: " + err.Error())
+		}
+	case uuidText.MatchString(g.Target):
+	default:
+		return errors.New("Target one resource by ID, all of them with *, or names matching re:<expression>")
+	}
+	if levelRank(g.Level) == 0 {
+		return errors.New("Level is read, execute or write")
+	}
+	if g.Specific == nil {
+		g.Specific = []string{}
+	}
+	slices.Sort(g.Specific)
+	g.Specific = slices.Compact(g.Specific)
+	for _, s := range g.Specific {
+		if !slices.Contains(k.Specific, s) {
+			return fmt.Errorf("%s do not have the %s permission", k.Label, s)
+		}
+	}
+	return nil
+}
+
+// covers reports whether the grant reaches a resource with this ID and
+// name.
+func (g Grant) covers(id, name string) bool {
+	switch {
+	case g.Target == "*":
+		return true
+	case strings.HasPrefix(g.Target, "re:"):
+		re, err := regexp.Compile(strings.TrimPrefix(g.Target, "re:"))
+		return err == nil && (re.MatchString(name) || re.MatchString(id))
+	}
+	return g.Target == id
+}
+
+// AccessSettings choose how permissions apply.
+type AccessSettings struct {
+	// Mode is roles (roles reach every resource; permissions add to them)
+	// or resources (non-administrators reach only resources permitted to
+	// them, their groups or Everyone).
+	Mode string `json:"mode"`
+	// Transparent lets everyone read every resource in resource mode.
+	Transparent bool `json:"transparent"`
+	// SeparateDuties requires separated rights of administrators too
+	// (super administrators keep them).
+	SeparateDuties bool `json:"separateDuties"`
+	Version        int  `json:"version"`
+}
+
+func (m *Module) accessSettings(ctx context.Context) AccessSettings {
+	m.accessMu.Lock()
+	defer m.accessMu.Unlock()
+	if time.Since(m.accessAt) < 5*time.Second {
+		return m.accessVal
+	}
+	var s AccessSettings
+	if err := m.DB.QueryRow(ctx, `SELECT mode,transparent,separate_duties,version FROM iam_settings`).Scan(&s.Mode, &s.Transparent, &s.SeparateDuties, &s.Version); err != nil {
+		if !m.accessAt.IsZero() {
+			return m.accessVal
+		}
+		s = AccessSettings{Mode: "roles"}
+	}
+	m.accessVal, m.accessAt = s, time.Now()
+	return s
+}
+
+// forgetAccess drops cached settings after a change.
+func (m *Module) forgetAccess() {
+	m.accessMu.Lock()
+	m.accessAt = time.Time{}
+	m.accessMu.Unlock()
+}
+
+func (m *Module) getAccessSettings(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	m.forgetAccess()
+	platform.JSON(w, 200, m.accessSettings(r.Context()))
+}
+
+func (m *Module) saveAccessSettings(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
+		return
+	}
+	var in AccessSettings
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if in.Mode != "roles" && in.Mode != "resources" {
+		platform.Error(w, 400, "Mode is roles or resources")
+		return
+	}
+	ctx := r.Context()
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		platform.Error(w, 500, "Could not save access settings")
+		return
+	}
+	defer tx.Rollback(ctx)
+	var before AccessSettings
+	if err = tx.QueryRow(ctx, `SELECT mode,transparent,separate_duties,version FROM iam_settings FOR UPDATE`).Scan(&before.Mode, &before.Transparent, &before.SeparateDuties, &before.Version); err != nil {
+		platform.Error(w, 500, "Could not save access settings")
+		return
+	}
+	if before.Version != in.Version {
+		platform.Error(w, 409, "Access settings changed; reload and try again")
+		return
+	}
+	// Turning on separation of duties must leave someone who can hold
+	// each separated right: super administrators always can.
+	if _, err = tx.Exec(ctx, `UPDATE iam_settings SET mode=$1,transparent=$2,separate_duties=$3,version=version+1`, in.Mode, in.Transparent, in.SeparateDuties); err != nil {
+		platform.Error(w, 500, "Could not save access settings")
+		return
+	}
+	in.Version = before.Version + 1
+	if err = platform.AuditTx(ctx, tx, r, "iam.settings", "access", "success", before, in); err != nil || tx.Commit(ctx) != nil {
+		platform.Error(w, 500, "Could not save access settings")
+		return
+	}
+	m.forgetAccess()
+	m.history(r, "access", "settings", before, in)
+	platform.JSON(w, 200, in)
+}
+
+// Catalog describes what permissions can name, for the editor.
+type Catalog struct {
+	Kinds     []ResourceKind    `json:"kinds"`
+	Levels    []string          `json:"levels"`
+	Specifics map[string]string `json:"specifics"`
+	Rights    []Right           `json:"rights"`
+}
+
+func (m *Module) accessCatalog(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	platform.JSON(w, 200, Catalog{Kinds: ResourceKinds, Levels: Levels, Specifics: Specifics, Rights: Rights})
+}
+
+// Permission is a grant to a person or group.
+type Permission struct {
+	ID string `json:"id"`
+	// Principal is user:<id> or group:<id>.
+	Principal string `json:"principal"`
+	// PrincipalName is the person's or group's name.
+	PrincipalName string `json:"principalName"`
+	Grant
+	// TargetName names a single resource.
+	TargetName string     `json:"targetName"`
+	Note       string     `json:"note"`
+	ExpiresAt  *time.Time `json:"expiresAt"`
+	CreatedBy  string     `json:"createdBy"`
+	CreatedAt  time.Time  `json:"createdAt"`
+}
+
+// PermissionInput grants a permission.
+type PermissionInput struct {
+	Principal string `json:"principal"`
+	Grant
+	Note      string     `json:"note"`
+	ExpiresAt *time.Time `json:"expiresAt"`
+}
+
+const principalName = `COALESCE((SELECT u.username FROM users u WHERE 'user:'||u.id::text=p.principal),(SELECT g.name FROM iam_groups g WHERE 'group:'||g.id::text=p.principal),p.principal)`
+
+func (m *Module) permissions(ctx context.Context, principal, kind string) ([]Permission, error) {
+	rows, err := m.DB.Query(ctx, `SELECT p.id,p.principal,`+principalName+`,p.kind,p.target,p.level,p.specific,p.note,p.expires_at,p.created_by,p.created_at FROM iam_permissions p
+ WHERE ($1='' OR p.principal=$1) AND ($2='' OR p.kind=$2) ORDER BY p.kind,p.target,2`, principal, kind)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Permission{}
+	for rows.Next() {
+		var p Permission
+		if err := rows.Scan(&p.ID, &p.Principal, &p.PrincipalName, &p.Kind, &p.Target, &p.Level, &p.Specific, &p.Note, &p.ExpiresAt, &p.CreatedBy, &p.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].TargetName = m.resourceName(ctx, out[i].Kind, out[i].Target)
+	}
+	return out, nil
+}
+
+// resourceName reads a resource's name, or "" when it is not one resource.
+func (m *Module) resourceName(ctx context.Context, kind, id string) string {
+	k, ok := kindOf(kind)
+	if !ok || !uuidText.MatchString(id) || !hasTable(ctx, m.DB, k.table) {
+		return ""
+	}
+	var name string
+	_ = m.DB.QueryRow(ctx, `SELECT name FROM `+k.table+` WHERE id::text=$1`, id).Scan(&name)
+	return name
+}
+
+func (m *Module) listPermissions(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	out, err := m.permissions(r.Context(), r.URL.Query().Get("principal"), r.URL.Query().Get("kind"))
+	if err != nil {
+		platform.Error(w, 500, "Could not load permissions")
+		return
+	}
+	platform.JSON(w, 200, out)
+}
+
+// checkPrincipal resolves a principal. It refuses changes that reach the
+// caller's own access (directly, through a group they belong to, or
+// Everyone) when the caller acts through a delegated right rather than as
+// an administrator, or when sensitive is set (rights separated from
+// administration): nobody widens their own access that way. Super
+// administrators are not limited.
+func (m *Module) checkPrincipal(ctx context.Context, q querier, principal string, actor platform.User, delegatedActor, sensitive bool) (string, error) {
+	kind, id, _ := strings.Cut(principal, ":")
+	if !uuidText.MatchString(id) {
+		return "", errors.New("Name a person (user:<id>) or a group (group:<id>)")
+	}
+	var name string
+	var mine bool
+	switch kind {
+	case "user":
+		if err := q.QueryRow(ctx, `SELECT username FROM users WHERE id::text=$1`, id).Scan(&name); err != nil {
+			return "", errNotFound("Person not found")
+		}
+		mine = id == actor.ID
+	case "group":
+		if err := q.QueryRow(ctx, `SELECT name,everyone OR EXISTS(SELECT 1 FROM iam_group_members WHERE group_id=g.id AND user_id::text=$2) FROM iam_groups g WHERE id::text=$1`, id, actor.ID).Scan(&name, &mine); err != nil {
+			return "", errNotFound("Group not found")
+		}
+	default:
+		return "", errors.New("Name a person (user:<id>) or a group (group:<id>)")
+	}
+	if mine && (delegatedActor || sensitive) && !m.isSuperAdmin(ctx, actor.ID) {
+		return name, errSelf
+	}
+	return name, nil
+}
+
+// delegated reports whether a request runs with a role it was raised to
+// by a permission or right, rather than the caller's own.
+func delegated(r *http.Request) bool {
+	_, ok := platform.DelegationFrom(r.Context())
+	return ok
+}
+
+// hasSeparated reports whether rights include ones separated from
+// administration.
+func hasSeparated(rights []string) bool {
+	for _, name := range rights {
+		if r, ok := rightOf(name); ok && r.Separated {
+			return true
+		}
+	}
+	return false
+}
+
+type errNotFound string
+
+func (e errNotFound) Error() string { return string(e) }
+
+var errSelf = errors.New("You cannot change your own access; ask another administrator")
+
+func principalError(w http.ResponseWriter, err error) {
+	var nf errNotFound
+	switch {
+	case errors.As(err, &nf):
+		platform.Error(w, 404, err.Error())
+	case errors.Is(err, errSelf):
+		platform.Error(w, 403, err.Error())
+	default:
+		platform.Error(w, 400, err.Error())
+	}
+}
+
+func (m *Module) grantPermission(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
+		return
+	}
+	var in PermissionInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if err := in.Grant.validate(); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	if utf8.RuneCountInString(in.Note) > 500 {
+		platform.Error(w, 400, "Keep the note to 500 characters")
+		return
+	}
+	if in.ExpiresAt != nil && !in.ExpiresAt.After(time.Now()) {
+		platform.Error(w, 400, "Choose an expiry in the future")
+		return
+	}
+	ctx := r.Context()
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		platform.Error(w, 500, "Could not grant the permission")
+		return
+	}
+	defer tx.Rollback(ctx)
+	name, err := m.checkPrincipal(ctx, tx, in.Principal, platform.CurrentUser(r), delegated(r), false)
+	if err != nil {
+		principalError(w, err)
+		return
+	}
+	if uuidText.MatchString(in.Target) && m.resourceName(ctx, in.Kind, in.Target) == "" {
+		platform.Error(w, 404, "Resource not found")
+		return
+	}
+	id := platform.ID()
+	if _, err = tx.Exec(ctx, `INSERT INTO iam_permissions(id,principal,kind,target,level,specific,note,expires_at,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		id, in.Principal, in.Kind, in.Target, in.Level, in.Specific, in.Note, in.ExpiresAt, platform.CurrentUser(r).Username); err != nil {
+		platform.Error(w, 500, "Could not grant the permission")
+		return
+	}
+	if err = platform.AuditTx(ctx, tx, r, "iam.permission.grant", in.Principal, "success", nil, map[string]any{"principal": name, "kind": in.Kind, "target": in.Target, "level": in.Level, "specific": in.Specific, "expiresAt": in.ExpiresAt}); err != nil || tx.Commit(ctx) != nil {
+		platform.Error(w, 500, "Could not grant the permission")
+		return
+	}
+	m.bumpPrincipal(ctx, in.Principal, platform.CurrentUser(r).ID)
+	list, _ := m.permissions(ctx, in.Principal, "")
+	for _, p := range list {
+		if p.ID == id {
+			platform.JSON(w, 200, p)
+			return
+		}
+	}
+	platform.JSON(w, 200, map[string]string{"id": id})
+}
+
+func (m *Module) revokePermission(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
+		return
+	}
+	ctx := r.Context()
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		platform.Error(w, 500, "Could not revoke the permission")
+		return
+	}
+	defer tx.Rollback(ctx)
+	var before Grant
+	var principal string
+	if err = tx.QueryRow(ctx, `DELETE FROM iam_permissions WHERE id::text=$1 RETURNING principal,kind,target,level,specific`, r.PathValue("id")).Scan(&principal, &before.Kind, &before.Target, &before.Level, &before.Specific); err != nil {
+		platform.Error(w, 404, "Permission not found")
+		return
+	}
+	if _, err = m.checkPrincipal(ctx, tx, principal, platform.CurrentUser(r), delegated(r), false); err != nil && !errors.As(err, new(errNotFound)) {
+		principalError(w, err)
+		return
+	}
+	if err = platform.AuditTx(ctx, tx, r, "iam.permission.revoke", principal, "success", before, nil); err != nil || tx.Commit(ctx) != nil {
+		platform.Error(w, 500, "Could not revoke the permission")
+		return
+	}
+	m.bumpPrincipal(ctx, principal, platform.CurrentUser(r).ID)
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// bumpPrincipal rotates the session tokens of everyone a change reaches
+// (see session rotation), except the person making it.
+func (m *Module) bumpPrincipal(ctx context.Context, principal, actorID string) {
+	kind, id, _ := strings.Cut(principal, ":")
+	switch kind {
+	case "user":
+		_, _ = m.DB.Exec(ctx, `UPDATE users SET privilege_epoch=privilege_epoch+1 WHERE id::text=$1 AND id::text<>$2`, id, actorID)
+	case "group":
+		_, _ = m.DB.Exec(ctx, `UPDATE users SET privilege_epoch=privilege_epoch+1 WHERE (id IN (SELECT user_id FROM iam_group_members WHERE group_id::text=$1) OR $1=$2) AND id::text<>$3`, id, EveryoneID, actorID)
+	}
+}
+
+// RoleTemplate bundles rights and permissions.
+type RoleTemplate struct {
+	ID          string       `json:"id"`
+	Name        string       `json:"name"`
+	Description string       `json:"description"`
+	Builtin     bool         `json:"builtin"`
+	Rights      []string     `json:"rights"`
+	Permissions []Grant      `json:"permissions"`
+	Assignments []Assignment `json:"assignments"`
+	Version     int          `json:"version"`
+	CreatedBy   string       `json:"createdBy"`
+}
+
+// Assignment gives a role template to a person or group.
+type Assignment struct {
+	Principal     string     `json:"principal"`
+	PrincipalName string     `json:"principalName"`
+	ExpiresAt     *time.Time `json:"expiresAt"`
+	AssignedBy    string     `json:"assignedBy"`
+	AssignedAt    time.Time  `json:"assignedAt"`
+}
+
+// RoleInput creates or changes a role template.
+type RoleInput struct {
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Rights      []string `json:"rights"`
+	Permissions []Grant  `json:"permissions"`
+	Version     int      `json:"version"`
+}
+
+func (in *RoleInput) validate() error {
+	in.Name, in.Description = strings.TrimSpace(in.Name), strings.TrimSpace(in.Description)
+	if in.Rights == nil {
+		in.Rights = []string{}
+	}
+	if in.Permissions == nil {
+		in.Permissions = []Grant{}
+	}
+	switch {
+	case in.Name == "" || utf8.RuneCountInString(in.Name) > 80:
+		return errors.New("Use a name of 1–80 characters")
+	case utf8.RuneCountInString(in.Description) > 500:
+		return errors.New("Keep the description to 500 characters")
+	case len(in.Permissions) > 50:
+		return errors.New("Use at most 50 permissions")
+	}
+	slices.Sort(in.Rights)
+	in.Rights = slices.Compact(in.Rights)
+	for _, name := range in.Rights {
+		if _, ok := rightOf(name); !ok {
+			return errors.New("Unknown right " + name)
+		}
+	}
+	for i := range in.Permissions {
+		if err := in.Permissions[i].validate(); err != nil {
+			return fmt.Errorf("Permission %d: %s", i+1, err.Error())
+		}
+	}
+	return nil
+}
+
+// builtinRoles are reusable templates every installation has.
+var builtinRoles = []RoleTemplate{
+	{ID: "00000000-0000-4000-8000-0000000000a1", Name: "Identity administrator", Description: "Manages people, groups, permissions, providers and sessions. Cannot make administrators.", Rights: []string{"identity.admin"}},
+	{ID: "00000000-0000-4000-8000-0000000000a2", Name: "Infrastructure administrator", Description: "Manages and creates servers, clusters and registries, and creates builds.", Rights: []string{"builds.create", "infrastructure.admin", "servers.create"}, Permissions: []Grant{{Kind: "server", Target: "*", Level: "write", Specific: []string{"inspect", "logs", "processes"}}}},
+	{ID: "00000000-0000-4000-8000-0000000000a3", Name: "Deployment operator", Description: "Deploys and runs stacks, containers, builds and Procedures.", Rights: []string{"deployment.operate"}, Permissions: []Grant{{Kind: "server", Target: "*", Level: "execute", Specific: []string{"logs"}}, {Kind: "stack", Target: "*", Level: "execute", Specific: []string{"logs"}}, {Kind: "build", Target: "*", Level: "execute", Specific: []string{}}, {Kind: "procedure", Target: "*", Level: "execute", Specific: []string{}}}},
+	{ID: "00000000-0000-4000-8000-0000000000a4", Name: "Security analyst", Description: "Triages vulnerabilities and reads the audit trail; cannot approve remediation.", Rights: []string{"audit.read", "security.analyze"}},
+	{ID: "00000000-0000-4000-8000-0000000000a5", Name: "Backup operator", Description: "Runs and checks backups and restore tests; cannot restore destructively, delete or export recovery material.", Rights: []string{"backup.operate"}},
+	{ID: "00000000-0000-4000-8000-0000000000a6", Name: "Auditor", Description: "Reads, verifies and exports the audit trail and service logs.", Rights: []string{"audit.read"}},
+	{ID: DevOpsRoleID, Name: "DevOps", Description: "Reads instance settings, the audit trail and service logs, and manages workers, without administering the instance.", Rights: []string{"audit.read", "settings.read", "workers.manage"}},
+}
+
+// seedRoles creates the built-in templates and keeps them current.
+func seedRoles(ctx context.Context, tx pgx.Tx) error {
+	for _, role := range builtinRoles {
+		if role.Permissions == nil {
+			role.Permissions = []Grant{}
+		}
+		perms, _ := json.Marshal(role.Permissions)
+		if _, err := tx.Exec(ctx, `INSERT INTO iam_roles(id,name,description,builtin,rights,permissions,created_by) VALUES($1,$2,$3,true,$4,$5,'system')
+ ON CONFLICT(id) DO UPDATE SET name=$2,description=$3,rights=$4,permissions=$5`, role.ID, role.Name, role.Description, role.Rights, perms); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (m *Module) roles(ctx context.Context, id string) ([]RoleTemplate, error) {
+	rows, err := m.DB.Query(ctx, `SELECT r.id,r.name,r.description,r.builtin,r.rights,r.permissions,r.version,r.created_by,
+ COALESCE((SELECT json_agg(json_build_object('principal',p.principal,'principalName',`+principalName+`,'expiresAt',p.expires_at,'assignedBy',p.assigned_by,'assignedAt',p.assigned_at) ORDER BY p.assigned_at) FROM iam_role_assignments p WHERE p.role_id=r.id),'[]')
+ FROM iam_roles r WHERE $1='' OR r.id::text=$1 ORDER BY NOT r.builtin,lower(r.name)`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []RoleTemplate{}
+	for rows.Next() {
+		var t RoleTemplate
+		var perms, assigned []byte
+		if err := rows.Scan(&t.ID, &t.Name, &t.Description, &t.Builtin, &t.Rights, &perms, &t.Version, &t.CreatedBy, &assigned); err != nil {
+			return nil, err
+		}
+		_ = json.Unmarshal(perms, &t.Permissions)
+		_ = json.Unmarshal(assigned, &t.Assignments)
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (m *Module) listRoles(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	out, err := m.roles(r.Context(), "")
+	if err != nil {
+		platform.Error(w, 500, "Could not load role templates")
+		return
+	}
+	platform.JSON(w, 200, out)
+}
+
+// grantsAdministration reports whether rights include ones only super
+// administrators may hand out: identity administration and the
+// authentication policy.
+func grantsAdministration(rights []string) bool {
+	return slices.Contains(rights, "identity.admin") || slices.Contains(rights, "auth.policy")
+}
+
+func (m *Module) saveRole(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
+		return
+	}
+	var in RoleInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if err := in.validate(); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	actor := platform.CurrentUser(r)
+	if grantsAdministration(in.Rights) && !m.isSuperAdmin(r.Context(), actor.ID) {
+		platform.Error(w, 403, "Only super administrators can create templates with identity administration or the authentication policy")
+		return
+	}
+	ctx := r.Context()
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		platform.Error(w, 500, "Could not save the role template")
+		return
+	}
+	defer tx.Rollback(ctx)
+	id := r.PathValue("id")
+	perms, _ := json.Marshal(in.Permissions)
+	var before any
+	if id == "" {
+		id = platform.ID()
+		_, err = tx.Exec(ctx, `INSERT INTO iam_roles(id,name,description,rights,permissions,created_by) VALUES($1,$2,$3,$4,$5,$6)`, id, in.Name, in.Description, in.Rights, perms, actor.Username)
+	} else {
+		var old RoleTemplate
+		var raw []byte
+		err = tx.QueryRow(ctx, `SELECT name,builtin,rights,permissions,version FROM iam_roles WHERE id::text=$1 FOR UPDATE`, id).Scan(&old.Name, &old.Builtin, &old.Rights, &raw, &old.Version)
+		if errors.Is(err, pgx.ErrNoRows) {
+			platform.Error(w, 404, "Role template not found")
+			return
+		}
+		_ = json.Unmarshal(raw, &old.Permissions)
+		switch {
+		case err != nil:
+		case old.Builtin:
+			platform.Error(w, 409, "Built-in templates cannot be changed; copy one instead")
+			return
+		case old.Version != in.Version:
+			platform.Error(w, 409, "The template changed; reload and try again")
+			return
+		case grantsAdministration(old.Rights) && !m.isSuperAdmin(ctx, actor.ID):
+			platform.Error(w, 403, "Only super administrators can change templates with identity administration or the authentication policy")
+			return
+		}
+		if err == nil {
+			before = old
+			_, err = tx.Exec(ctx, `UPDATE iam_roles SET name=$2,description=$3,rights=$4,permissions=$5,version=version+1 WHERE id::text=$1`, id, in.Name, in.Description, in.Rights, perms)
+		}
+		// Nobody widens a template they hold themselves through a
+		// delegated right, or adds separated rights to one.
+		if err == nil && (delegated(r) || hasSeparated(in.Rights)) && !m.isSuperAdmin(ctx, actor.ID) {
+			var holds bool
+			_ = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM iam_role_assignments a WHERE a.role_id::text=$1 AND a.principal IN (SELECT unnest($2::text[])))`, id, principalsOf(ctx, tx, actor.ID)).Scan(&holds)
+			if holds {
+				platform.Error(w, 403, errSelf.Error())
+				return
+			}
+		}
+	}
+	if err != nil {
+		if strings.Contains(err.Error(), "iam_roles_name") {
+			platform.Error(w, 409, "Another template has that name")
+			return
+		}
+		platform.Error(w, 500, "Could not save the role template")
+		return
+	}
+	if err = platform.AuditTx(ctx, tx, r, "iam.role.save", id, "success", before, in); err != nil || tx.Commit(ctx) != nil {
+		platform.Error(w, 500, "Could not save the role template")
+		return
+	}
+	_, _ = m.DB.Exec(ctx, `UPDATE users SET privilege_epoch=privilege_epoch+1 WHERE (('user:'||id::text) IN (SELECT principal FROM iam_role_assignments WHERE role_id::text=$1)
+ OR id IN (SELECT gm.user_id FROM iam_group_members gm JOIN iam_role_assignments a ON a.principal='group:'||gm.group_id::text WHERE a.role_id::text=$1)) AND id::text<>$2`, id, actor.ID)
+	list, _ := m.roles(ctx, id)
+	if len(list) == 1 {
+		platform.JSON(w, 200, list[0])
+		return
+	}
+	platform.JSON(w, 200, map[string]string{"id": id})
+}
+
+func (m *Module) removeRole(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
+		return
+	}
+	ctx := r.Context()
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		platform.Error(w, 500, "Could not remove the role template")
+		return
+	}
+	defer tx.Rollback(ctx)
+	var name string
+	var builtin bool
+	var rights []string
+	if err = tx.QueryRow(ctx, `SELECT name,builtin,rights FROM iam_roles WHERE id::text=$1 FOR UPDATE`, r.PathValue("id")).Scan(&name, &builtin, &rights); err != nil {
+		platform.Error(w, 404, "Role template not found")
+		return
+	}
+	if builtin {
+		platform.Error(w, 409, "Built-in templates cannot be removed")
+		return
+	}
+	if grantsAdministration(rights) && !m.isSuperAdmin(ctx, platform.CurrentUser(r).ID) {
+		platform.Error(w, 403, "Only super administrators can remove templates with identity administration or the authentication policy")
+		return
+	}
+	if _, err = tx.Exec(ctx, `UPDATE users SET privilege_epoch=privilege_epoch+1 WHERE ('user:'||id::text) IN (SELECT principal FROM iam_role_assignments WHERE role_id::text=$1)`, r.PathValue("id")); err == nil {
+		_, err = tx.Exec(ctx, `DELETE FROM iam_roles WHERE id::text=$1`, r.PathValue("id"))
+	}
+	if err == nil {
+		err = platform.AuditTx(ctx, tx, r, "iam.role.remove", r.PathValue("id"), "success", map[string]any{"name": name, "rights": rights}, nil)
+	}
+	if err != nil || tx.Commit(ctx) != nil {
+		platform.Error(w, 500, "Could not remove the role template")
+		return
+	}
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// AssignmentInput gives a template to a person or group, until an
+// optional expiry.
+type AssignmentInput struct {
+	Principal string     `json:"principal"`
+	ExpiresAt *time.Time `json:"expiresAt"`
+}
+
+func (m *Module) assignRole(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
+		return
+	}
+	var in AssignmentInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if in.ExpiresAt != nil && !in.ExpiresAt.After(time.Now()) {
+		platform.Error(w, 400, "Choose an expiry in the future")
+		return
+	}
+	m.assign(w, r, r.PathValue("id"), in, true)
+}
+
+func (m *Module) unassignRole(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
+		return
+	}
+	m.assign(w, r, r.PathValue("id"), AssignmentInput{Principal: r.PathValue("principal")}, false)
+}
+
+// assign adds or removes an assignment. Templates with identity
+// administration or the authentication policy are handed out only by
+// super administrators.
+func (m *Module) assign(w http.ResponseWriter, r *http.Request, roleID string, in AssignmentInput, add bool) {
+	ctx := r.Context()
+	actor := platform.CurrentUser(r)
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		platform.Error(w, 500, "Could not change the assignment")
+		return
+	}
+	defer tx.Rollback(ctx)
+	var name string
+	var rights []string
+	if err = tx.QueryRow(ctx, `SELECT name,rights FROM iam_roles WHERE id::text=$1`, roleID).Scan(&name, &rights); err != nil {
+		platform.Error(w, 404, "Role template not found")
+		return
+	}
+	if grantsAdministration(rights) && !m.isSuperAdmin(ctx, actor.ID) {
+		platform.Error(w, 403, "Only super administrators can assign "+name)
+		return
+	}
+	who, err := m.checkPrincipal(ctx, tx, in.Principal, actor, delegated(r), add && hasSeparated(rights))
+	if err != nil && (add || !errors.As(err, new(errNotFound))) {
+		principalError(w, err)
+		return
+	}
+	action := "iam.role.assign"
+	if add {
+		_, err = tx.Exec(ctx, `INSERT INTO iam_role_assignments(role_id,principal,expires_at,assigned_by) VALUES($1,$2,$3,$4) ON CONFLICT(role_id,principal) DO UPDATE SET expires_at=$3,assigned_by=$4,assigned_at=now()`, roleID, in.Principal, in.ExpiresAt, actor.Username)
+	} else {
+		action = "iam.role.unassign"
+		var tag interface{ RowsAffected() int64 }
+		tag, err = tx.Exec(ctx, `DELETE FROM iam_role_assignments WHERE role_id::text=$1 AND principal=$2`, roleID, in.Principal)
+		if err == nil && tag.RowsAffected() == 0 {
+			platform.Error(w, 404, "Assignment not found")
+			return
+		}
+	}
+	if err == nil {
+		err = platform.AuditTx(ctx, tx, r, action, in.Principal, "success", nil, map[string]any{"role": name, "principal": who, "expiresAt": in.ExpiresAt})
+	}
+	if err != nil || tx.Commit(ctx) != nil {
+		platform.Error(w, 500, "Could not change the assignment")
+		return
+	}
+	m.bumpPrincipal(ctx, in.Principal, platform.CurrentUser(r).ID)
+	list, _ := m.roles(ctx, roleID)
+	if len(list) == 1 {
+		platform.JSON(w, 200, list[0])
+		return
+	}
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// principalsOf lists the principals a person acts as: themselves, their
+// groups and Everyone.
+func principalsOf(ctx context.Context, q querier, userID string) []string {
+	out := []string{"user:" + userID, "group:" + EveryoneID}
+	rows, err := q.Query(ctx, `SELECT 'group:'||group_id::text FROM iam_group_members WHERE user_id::text=$1`, userID)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p string
+		if rows.Scan(&p) == nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}

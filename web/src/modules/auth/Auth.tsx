@@ -22,6 +22,8 @@ type SignInProvider = {
   kind: string;
   icon?: string;
   default?: boolean;
+  // guests providers sign people in to apps only; app pages offer them.
+  guests?: boolean;
 };
 type Offer = {
   role: string;
@@ -134,7 +136,7 @@ export default function Auth({
     }>("/auth/status")
       .then((s) => {
         setRegistration(s.registration);
-        setProviders(s.providers);
+        setProviders(s.providers.filter((p) => !p.guests));
         setPasswordless(!!s.passwordless);
       })
       .catch((e) => setError(message(e)));
