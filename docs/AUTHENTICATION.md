@@ -1,6 +1,6 @@
 # Authentication and enterprise sign-in
 
-Implemented scope: local accounts, GitHub OAuth, Google and generic OIDC, LDAP/Active Directory over verified LDAPS, scheduled directory synchronization, linked identities, TOTP, WebAuthn second factors, recovery codes, API keys, registration and administrator approval. These features have no licensing gate. Provider policy (ordering, email-domain routing, tenants, provisioning, SSO enforcement), provider testing, health and credential rotation, provider migration, invitations, role mappings to instance and workspace roles, per-user access explanations, the access inspector and session management are also implemented. SAML, SCIM and NTLM are not.
+Implemented scope: local accounts, GitHub OAuth, Google and generic OIDC, LDAP/Active Directory over verified LDAPS, scheduled directory synchronization, linked identities, TOTP, WebAuthn second factors, recovery codes, API keys, registration and administrator approval. These features have no licensing gate. Provider policy (ordering, email-domain routing, tenants, provisioning, SSO enforcement), provider testing, health and credential rotation, provider migration, invitations, role mappings to instance and workspace roles, per-user access explanations, the access inspector and session management are also implemented. Session assurance, factor policies, step-up, passwordless passkeys, provider logout, temporary elevation, emergency access and security alerts are implemented too. SAML, SCIM and NTLM are not.
 
 ## Deployment and initial configuration
 
@@ -9,7 +9,7 @@ Implemented scope: local accounts, GitHub OAuth, Google and generic OIDC, LDAP/A
 3. In **Security → Authentication & SSO**, save the exact public origin, for example `https://manage.example.org`. Paths, query strings and IP addresses are not accepted. HTTP `localhost` is permitted for development only. Passkeys are bound to this hostname; changing it requires reenrollment.
 4. Registration defaults to off, and administrator approval defaults to on. New self-registered or directory-provisioned accounts are viewers. Approve pending accounts in Security. Existing administrator-created accounts retain their roles.
 
-Sensitive security changes require a browser sign-in within five minutes. If the window expires, sign out and sign in again, including the second factor. Disabling an account revokes its sessions and API keys. The last active administrator is protected from disablement.
+Sensitive security changes need a browser sign-in within five minutes, or an in-app confirmation (see [step-up](#factor-policy-and-step-up)). Disabling an account revokes its sessions and API keys. The last active administrator is protected from disablement.
 
 ## OAuth and OIDC
 
@@ -160,11 +160,43 @@ Changing the role there makes it **manual**, so role mappings never lower it. Th
 
 ## Sessions
 
-**Security → Signed-in sessions** lists the browsers signed in to your account: when each signed in and how, when it was last active (updated at most once a minute), its browser and its address. **Sign out** ends any session except the current one. Sessions still last 12 hours.
+Every session records **how it was proven**: a password, an authenticator code, a passkey, a recovery code, single sign-on, and, when a provider's trust policy accepts it, the provider's own second factor. From that it has an **assurance**: one factor, a second factor, or phishing-resistant (a passkey, or a provider's phishing-resistant method).
+
+**Account & security → Signed-in sessions** lists the browsers signed in to your account: when each signed in and how, how strongly, when it was last active (updated at most once a minute), its browser and its address. **Sign out** ends any session except the current one. **Identity & access → Sessions** shows every session of every account to administrators, who can end any of them.
+
+**Identity & access → Security policy → Sessions** sets how long sessions last (1–720 hours, 12 by default) and, optionally, signs people out after 5–1,440 minutes of inactivity. A provider can set a shorter limit for its sessions (**Sign in again after**), for providers that cannot send logouts.
+
+When someone's access changes (a role change, a mapping, an elevation starting or ending), each of their sessions gets a **new token** at its next request, so a token captured before the change stops working; the previous token is honoured for one more minute for requests already in flight. Every request re-reads the account, so revoked roles, suspension and offboarding apply at once.
+
+**Provider logout.** OIDC providers that support back-channel logout can sign people out of WeManageIt: register `PUBLIC_ORIGIN/auth/backchannel/PROVIDER_ID` as the provider's back-channel logout URL. A signed logout token for a session ID ends that session; one for a subject ends all of that person's sessions from the provider. Tokens are verified like ID tokens, must carry the logout event, no nonce and a fresh issue time, and are accepted once.
+
+## Factor policy and step-up
+
+**Identity & access → Security policy → Factors** can require **a second factor** or **a passkey** for each role. A session below its role's requirement can still manage its own account security, but nothing else, until the person confirms with the required factor (a dialog offers it) or sets one up first. A provider's own second factor counts only when its sign-in policy trusts it: list the `acr` or `amr` values that mean a second factor, and those that mean a phishing-resistant one, and optionally how recent the provider sign-in must be (`auth_time`). Missing or untrusted claims count as one factor, never as MFA.
+
+**Step-up.** Account-security changes, role and policy changes, privileged grants and the operations listed under **Security policy → Step-up** need a fresh confirmation. A sign-in within the last five minutes still counts. Otherwise WeManageIt asks you to confirm it's you, in the app, with an authenticator code or a passkey (or your password, when you have no second factor yet). The confirmation produces a **proof bound to that one request** on your session, valid for five minutes and used once; the session also gets a new token. By default destructive restores and backup deletion are listed; **Use recommended** restores that list. Step-up applies to browser sessions; API keys keep their own scope. **Test my second factor** under Account & security runs the same confirmation on its own.
+
+## Passwordless passkeys
+
+When **Security policy → Allow passwordless sign-in** is on, a passkey registered with **Also sign in with this passkey alone** can sign in without a password: **Sign in with a passkey** on the sign-in page. Such passkeys are discoverable credentials with user verification (a PIN or biometric), so they prove two factors and count as phishing-resistant. Other passkeys stay second factors. Provider enforcement still applies, and recovery is unchanged: recovery codes replace a second factor after a password sign-in, and an administrator can reset second factors.
+
+## Temporary elevation
+
+People can ask for a higher role for a limited time under **Account & security → Temporary access**: the role, how long (up to the policy maximum, 240 minutes by default) and why. Administrators get an identity alert and decide under **Identity & access → Elevation**. Nobody approves their own request, each approver counts once, and administrator elevation needs **two approvers** while the policy says so. The requester then **starts** it, confirming it's them; their sessions get the role from their next request until it expires, or until they or an administrator end it. Everything they do meanwhile is listed with the request. When it ends, their sessions get new tokens with the base role and terminals they opened close; queued and running jobs keep the authority they were started with. Unstarted requests lapse after a day (approved) or a week (pending).
+
+## Emergency access
+
+An **emergency account** is an active administrator with a local password and a second factor, marked on its page. Provider enforcement never blocks it, so it works when an identity provider is down; every sign-in raises a **critical** identity alert. Requiring a provider for administrators is refused unless an emergency account or a linked administrator exists, and unmarking the last emergency account is refused while it would lock administrators out. Test the account's second factor at least every 90 days (**Test my second factor**); the security summary flags accounts that have not been tested. Provider outages never turn authentication requirements off.
+
+## Security alerts and summary
+
+Account-security events become **Account security** alerts in the existing alert pipeline: a new authenticator or passkey, a removed factor, new recovery codes, a linked sign-in, a role change, a sign-in from a browser and address the account has not used for 90 days or after several failed passwords, emergency access, and elevation requests and decisions. In the app only administrators and the person concerned see them; alert destinations can select the type like any other.
+
+**Identity & access → Security policy** opens with **Findings**: administrators without a second factor, too many administrators, administrators granted by mappings or dormant for 90 days, people who cannot meet the factor policy yet, failing providers, unused API keys, missing or untested emergency accounts and recent suspicious sign-ins. **Policy history** keeps the before and after of security policy, provider policy and manual role changes, with who made them, for 30–3,650 days.
 
 ## Second factors and recovery
 
-In Security, enroll an authenticator by entering the displayed secret into an authenticator app and confirming its six-digit code. TOTP uses 30-second steps and rejects reused codes. Passkeys require a compatible browser and authenticator with user verification (PIN/biometric/security key). They are a second step after password, directory or federated sign-in.
+In Security, enroll an authenticator by entering the displayed secret into an authenticator app and confirming its six-digit code. TOTP uses 30-second steps and rejects reused codes. Passkeys require a compatible browser and authenticator with user verification (PIN/biometric/security key). They are a second step after password, directory or federated sign-in, or, when registered for it, a [passwordless sign-in](#passwordless-passkeys) on their own.
 
 Save the eight one-time recovery codes outside the workspace. Each replaces a second factor after successful primary authentication. Enrolling a factor or replacing codes invalidates the previous recovery-code set. A failed second-factor attempt consumes the challenge: restart sign-in. Password changes revoke all sessions; factor changes invalidate other sessions and pending sign-ins.
 

@@ -81,6 +81,18 @@ type ProviderPolicy struct {
 	// SecretExpires is when the client secret or bind password expires,
 	// as YYYY-MM-DD, when the provider says so; it drives a warning.
 	SecretExpires string `json:"secretExpires"`
+	// TrustMFA accepts the provider's acr/amr claims as evidence of its
+	// own second factor: MFAValues count as MFA, PhishingResistantValues
+	// as phishing-resistant, only when auth_time is within
+	// MaxAuthAgeMinutes (0: not checked). Untrusted or missing claims
+	// never satisfy a factor policy.
+	TrustMFA                bool     `json:"trustMfa"`
+	MFAValues               []string `json:"mfaValues"`
+	PhishingResistantValues []string `json:"phishingResistantValues"`
+	MaxAuthAgeMinutes       int      `json:"maxAuthAgeMinutes"`
+	// ReauthHours caps sessions from this provider, for providers that
+	// cannot send logout signals (0: the session policy alone).
+	ReauthHours int `json:"reauthHours"`
 }
 
 // ProviderHealth is what sign-ins and tests have shown.
@@ -202,6 +214,26 @@ func (p *ProviderPolicy) normalize(kind string) error {
 	}
 	if p.EntitlementHours < 0 || p.EntitlementHours > 2160 {
 		return errors.New("Keep group evidence fresh for 1–2160 hours (90 days)")
+	}
+	clean := func(list []string) []string {
+		out := []string{}
+		for _, v := range list {
+			if v = strings.TrimSpace(v); v != "" && len(v) <= 200 && !slices.Contains(out, v) {
+				out = append(out, v)
+			}
+		}
+		return out
+	}
+	p.MFAValues, p.PhishingResistantValues = clean(p.MFAValues), clean(p.PhishingResistantValues)
+	switch {
+	case p.TrustMFA && !sso:
+		return errors.New("Only OIDC and Google providers report how someone signed in")
+	case p.TrustMFA && len(p.MFAValues)+len(p.PhishingResistantValues) == 0:
+		return errors.New("List the acr or amr values that mean a second factor")
+	case p.MaxAuthAgeMinutes < 0 || p.MaxAuthAgeMinutes > 1440:
+		return errors.New("Accept provider authentication at most 1440 minutes old")
+	case p.ReauthHours < 0 || p.ReauthHours > 720:
+		return errors.New("Require reauthentication within 0–720 hours")
 	}
 	if p.SecretExpires != "" {
 		if _, err := time.Parse("2006-01-02", p.SecretExpires); err != nil {

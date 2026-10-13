@@ -271,6 +271,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	alertModule.Register(private)
+	a.Notify = func(ctx context.Context, key, level, title, message string, details map[string]string) error {
+		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.Identity, Level: level, Title: title, Message: message, Details: details})
+	}
 	a.SendMail = func(ctx context.Context, s auth.MailServer, to, subject, body string) error {
 		return alertModule.SendMail(ctx, alerts.Destination{Host: s.Host, Port: s.Port, Security: s.Security, Username: s.Username, Password: s.Password, From: s.From, To: []string{to}}, subject, body)
 	}

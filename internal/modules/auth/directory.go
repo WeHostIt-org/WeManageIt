@@ -307,7 +307,7 @@ func (m *Module) directoryLogin(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "Account is awaiting approval or disabled")
 		return
 	}
-	m.primary(w, r, u, false)
+	m.primary(w, r.WithContext(withAMR(context.WithValue(r.Context(), viaProvider{}, p.ID), "pwd")), u, false)
 }
 
 func (m *Module) linkDirectory(w http.ResponseWriter, r *http.Request) {

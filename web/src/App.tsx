@@ -144,6 +144,7 @@ import Registries from "./modules/registries/Registries";
 import Backups from "./modules/backups/Backups";
 import BackupServers from "./modules/pbs/BackupServers";
 import Identity from "./modules/auth/Identity";
+import StepUp from "./modules/auth/StepUp";
 import Vulnerabilities from "./modules/vulnerabilities/Vulnerabilities";
 import Import from "./modules/imports/Import";
 import Alerts from "./modules/alerts/Alerts";
@@ -904,6 +905,7 @@ export default function App() {
   }
   return (
     <div className="app-shell">
+      <StepUp />
       <aside
         className={"sidebar " + (mobile ? "open" : "")}
         inert={narrow && !mobile}

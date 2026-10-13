@@ -555,6 +555,10 @@ function PolicyForm({
   onChanged: () => Promise<void>;
 }) {
   const [policy, setPolicy] = useState<ProviderPolicy>(p.policy),
+    [mfaValues, setMfaValues] = useState((p.policy.mfaValues ?? []).join("\n")),
+    [phrValues, setPhrValues] = useState(
+      (p.policy.phishingResistantValues ?? []).join("\n"),
+    ),
     [domains, setDomains] = useState((p.policy.domains ?? []).join("\n")),
     [tenants, setTenants] = useState((p.policy.tenants ?? []).join("\n")),
     [busy, setBusy] = useState(false),
@@ -571,7 +575,13 @@ function PolicyForm({
     try {
       await api(`/authentication/providers/${p.id}`, "PUT", {
         ...p,
-        policy: { ...policy, domains: lines(domains), tenants: lines(tenants) },
+        policy: {
+          ...policy,
+          domains: lines(domains),
+          tenants: lines(tenants),
+          mfaValues: lines(mfaValues),
+          phishingResistantValues: lines(phrValues),
+        },
       });
       await onChanged();
       setNotice("Sign-in policy saved.");
@@ -800,6 +810,77 @@ function PolicyForm({
             />
           </Field>
         </div>
+      </Panel>
+      <Panel title="Sign-in strength and logout">
+        {sso && (
+          <>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={policy.trustMfa}
+                onChange={(e) => set({ trustMfa: e.target.checked })}
+              />
+              Trust {p.name}&apos;s own second factor, when its claims say it
+              was used
+            </label>
+            {policy.trustMfa && (
+              <div className="identity-form-grid">
+                <Field
+                  label="acr or amr values meaning a second factor"
+                  hint="One per line, such as mfa or otp."
+                >
+                  <textarea
+                    rows={2}
+                    value={mfaValues}
+                    onChange={(e) => setMfaValues(e.target.value)}
+                  />
+                </Field>
+                <Field
+                  label="Values meaning a phishing-resistant factor"
+                  hint="Such as hwk or phr."
+                >
+                  <textarea
+                    rows={2}
+                    value={phrValues}
+                    onChange={(e) => setPhrValues(e.target.value)}
+                  />
+                </Field>
+                <Field
+                  label="Only when signed in at the provider within (minutes)"
+                  hint="Checks auth_time; 0 does not check."
+                >
+                  <input
+                    type="number"
+                    min={0}
+                    max={1440}
+                    value={policy.maxAuthAgeMinutes}
+                    onChange={(e) =>
+                      set({ maxAuthAgeMinutes: Number(e.target.value) })
+                    }
+                  />
+                </Field>
+              </div>
+            )}
+            <p className="muted identity-note">
+              Without trust, or when the claims are missing, a sign-in through{" "}
+              {p.name} counts as one factor. Logouts at {p.name} end WeManageIt
+              sessions when it sends back-channel logouts to{" "}
+              <code>/auth/backchannel/{p.id}</code>.
+            </p>
+          </>
+        )}
+        <Field
+          label="Sign in again after (hours)"
+          hint="Caps sessions from this provider, for providers that cannot send logouts. 0 uses the session policy."
+        >
+          <input
+            type="number"
+            min={0}
+            max={720}
+            value={policy.reauthHours}
+            onChange={(e) => set({ reauthHours: Number(e.target.value) })}
+          />
+        </Field>
       </Panel>
       <div className="form-actions">
         <button className="primary" disabled={busy}>

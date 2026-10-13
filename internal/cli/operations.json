@@ -500,6 +500,66 @@
     "Status": 200
   },
   {
+    "Name": "readSecurityPolicy",
+    "Method": "GET",
+    "Path": "/api/authentication/policy",
+    "Title": "Read the security policy",
+    "Note": "Session lifetimes, factor requirements by role, passwordless sign-in, step-up operations, elevation limits and history retention.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecurityPolicy",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listSecurityPolicyChanges",
+    "Method": "GET",
+    "Path": "/api/authentication/policy/history",
+    "Title": "List security policy changes",
+    "Note": "Before and after of security policy, provider policy and manual role changes, with who made them. kind filters. Kept for historyDays.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PolicyChange[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "summarizeIdentitySecurity",
+    "Method": "GET",
+    "Path": "/api/authentication/security-summary",
+    "Title": "Summarize identity security",
+    "Note": "Administrators (without a second factor, granted by mappings, dormant), people who cannot meet the factor policy, failing providers, unused API keys, emergency accounts and when they were last tested, local administrators, elevations and suspicious sign-ins, with findings in words.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecuritySummary",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listEverySession",
+    "Method": "GET",
+    "Path": "/api/authentication/sessions",
+    "Title": "List every session",
+    "Note": "Signed-in sessions of every account, with browser, address, method and assurance. Tokens are never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AdminSession[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listElevationRequests",
+    "Method": "GET",
+    "Path": "/api/authentication/elevations",
+    "Title": "List elevation requests",
+    "Note": "Every request with its approvals, state and timing, and the audited actions taken while it was active.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Elevation[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listEnvironments",
     "Method": "GET",
     "Path": "/api/environments",

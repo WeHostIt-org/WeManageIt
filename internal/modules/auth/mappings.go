@@ -449,7 +449,7 @@ func (m *Module) applyMappings(ctx context.Context, tx pgx.Tx, userID, providerI
 		}
 	}
 	if d.Changed {
-		if _, err = tx.Exec(ctx, `UPDATE users SET role=$2,role_source=$3 WHERE id=$1`, userID, d.Role, d.Source); err != nil {
+		if _, err = tx.Exec(ctx, `UPDATE users SET role=$2,role_source=$3,privilege_epoch=privilege_epoch+1 WHERE id=$1`, userID, d.Role, d.Source); err != nil {
 			return Decision{}, err
 		}
 		if err = capKeys(ctx, tx, userID, d.Role); err != nil {
@@ -1233,7 +1233,7 @@ func (m *Module) setRole(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err = tx.Exec(r.Context(), `UPDATE users SET role=$2,role_source='manual' WHERE id::text=$1`, id, in.Role); err != nil {
+	if _, err = tx.Exec(r.Context(), `UPDATE users SET role=$2,role_source='manual',privilege_epoch=privilege_epoch+1 WHERE id::text=$1`, id, in.Role); err != nil {
 		platform.Error(w, 500, "Could not change the role")
 		return
 	}
@@ -1247,6 +1247,8 @@ func (m *Module) setRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.Audit(m.DB, r, "auth.role.set", id, role+" → "+in.Role)
+	m.history(r, "role", id, map[string]string{"role": role}, map[string]string{"role": in.Role, "source": "manual"})
+	m.notifyUser(r.Context(), id, "warning", "Role changed for {user}", fmt.Sprintf("%s changed the role from %s to %s.", platform.CurrentUser(r).Username, role, in.Role))
 	platform.JSON(w, 200, map[string]string{"role": in.Role, "source": "manual"})
 }
 
@@ -1506,10 +1508,14 @@ type SessionInfo struct {
 	Address   string    `json:"address"`
 	Method    string    `json:"method"`
 	Current   bool      `json:"current"`
+	// AMR lists how the session was proven; Assurance summarizes it as
+	// single, mfa or phishing-resistant.
+	AMR       []string `json:"amr"`
+	Assurance string   `json:"assurance"`
 }
 
 func (m *Module) sessionList(ctx context.Context, userID, current string) ([]SessionInfo, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id,created_at,last_seen,expires_at,user_agent,address,method,token_hash=$2 FROM sessions WHERE user_id::text=$1 AND expires_at>now() ORDER BY last_seen DESC`, userID, current)
+	rows, err := m.DB.Query(ctx, `SELECT id,created_at,last_seen,expires_at,user_agent,address,method,id::text=$2,amr FROM sessions WHERE user_id::text=$1 AND expires_at>now() ORDER BY last_seen DESC`, userID, current)
 	if err != nil {
 		return nil, err
 	}
@@ -1517,16 +1523,18 @@ func (m *Module) sessionList(ctx context.Context, userID, current string) ([]Ses
 	out := []SessionInfo{}
 	for rows.Next() {
 		var s SessionInfo
-		if err = rows.Scan(&s.ID, &s.CreatedAt, &s.LastSeen, &s.ExpiresAt, &s.UserAgent, &s.Address, &s.Method, &s.Current); err != nil {
+		if err = rows.Scan(&s.ID, &s.CreatedAt, &s.LastSeen, &s.ExpiresAt, &s.UserAgent, &s.Address, &s.Method, &s.Current, &s.AMR); err != nil {
 			return nil, err
 		}
+		s.Assurance = Assurance(s.AMR)
 		out = append(out, s)
 	}
 	return out, rows.Err()
 }
 
 func (m *Module) mySessions(w http.ResponseWriter, r *http.Request) {
-	list, err := m.sessionList(r.Context(), platform.CurrentUser(r).ID, digest(cookieValue(r, "wmi_session")))
+	current, _ := r.Context().Value(sessionKey{}).(string)
+	list, err := m.sessionList(r.Context(), platform.CurrentUser(r).ID, current)
 	if err != nil {
 		platform.Error(w, 500, "Could not load sessions")
 		return

@@ -15,6 +15,11 @@ export type ProviderPolicy = {
   requireMapping: boolean;
   entitlementHours: number;
   secretExpires: string;
+  trustMfa: boolean;
+  mfaValues: string[] | null;
+  phishingResistantValues: string[] | null;
+  maxAuthAgeMinutes: number;
+  reauthHours: number;
 };
 
 export type ClaimInfo = { name: string; type: string; value: string };

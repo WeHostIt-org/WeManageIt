@@ -208,6 +208,10 @@ const errNoWorkspace = workspaceError("workspaces are unavailable")
 func (m *Module) maintain(ctx context.Context) {
 	_, _ = m.expireEntitlements(ctx)
 	_ = m.expireAccounts(ctx)
+	m.expireElevations(ctx)
+	days := m.securityPolicy(ctx).HistoryDays
+	_, _ = m.DB.Exec(ctx, `DELETE FROM auth_policy_history WHERE created_at<now()-make_interval(days=>$1)`, days)
+	_, _ = m.DB.Exec(ctx, `DELETE FROM auth_devices WHERE last_seen<now()-interval '180 days'`)
 }
 
 // expireAccounts disables accounts past their expiry (contractors), and

@@ -548,6 +548,7 @@ func (m *Module) providerCallback(w http.ResponseWriter, r *http.Request) {
 		}
 		r = r.WithContext(platform.WithUser(r.Context(), platform.User{ID: linkedUser, Username: "linked-user:" + linkedUser}))
 		platform.Audit(m.DB, r, "auth.identity.link", p.ID, "success")
+		m.notifyUser(r.Context(), linkedUser, "warning", "Sign-in linked for {user}", "A sign-in from "+p.Name+" was linked to the account. If it was not you, unlink it under Account & security.")
 		http.Redirect(w, r, "/?auth=linked", 303)
 		return
 	}
@@ -597,8 +598,11 @@ func (m *Module) providerCallback(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/?auth=pending", 303)
 		return
 	}
-	r = r.WithContext(context.WithValue(r.Context(), ssoClaims{}, claims))
-	m.primary(w, r.WithContext(context.WithValue(r.Context(), viaProvider{}, p.ID)), u, true)
+	ctx = context.WithValue(context.WithValue(r.Context(), viaProvider{}, p.ID), ssoClaims{}, claims)
+	if sid, ok := claims["sid"].(string); ok {
+		ctx = context.WithValue(ctx, ssoSID{}, sid)
+	}
+	m.primary(w, r.WithContext(withAMR(ctx, append([]string{"sso"}, providerAssurance(p.Policy, claims)...)...)), u, true)
 }
 
 type ssoClaims struct{}

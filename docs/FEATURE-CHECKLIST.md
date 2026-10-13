@@ -15,10 +15,10 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 216 | 117 |
 | Git, GitOps and integrations | 94 | 0 |
 | Backup & recovery | 82 | 0 |
-| Security & access | 44 | 50 |
+| Security & access | 51 | 43 |
 | Websites | 17 | 5 |
 | Platform | 1 | 21 |
-| **Total** | **628** | **343** |
+| **Total** | **635** | **336** |
 
 Also: 52 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -895,6 +895,13 @@ Also: 52 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-1153 — Provide a unified user detail view for account state, owner, linked identities, teams, effective grants, MFA enrollment, sessions, API/service credentials and access history; distinguish pending, active, suspended, disabled and deleted states, and enforce scoped administrative visibility. Teams appear as automation workspace memberships until WMI-0232 adds teams; scoped visibility is administrators plus the account's owner.
 - [x] WMI-1154 — Add expiring invitations with predefined scoped access, contractor expiry, dormant-account reporting and recurring owner/manager access reviews with auditable retain/revoke decisions. Reuse provider provisioning and SCIM instead of duplicating account creation.
 - [x] WMI-1155 — Implement reviewed bulk suspension/offboarding with an impact preview, ownership transfer for schedules/repositories/automations, session/API-key/pending-login revocation and removal of delegated access. Define provider authority over one linked login versus the whole account, address active terminals/streams and queued/running jobs explicitly, and do not let another provider silently recreate or reactivate an offboarded account.
+- [x] WMI-1156 — Extend WebAuthn from second factors to passwordless primary sign-in with discoverable credentials, user verification, multiple named authenticators, enrollment/removal policies and tested recovery; preserve RP-ID/origin binding and existing recent-authentication protections.
+- [x] WMI-1157 — Enforce MFA/authentication-strength policies by team, role and sensitive action, including phishing-resistant methods for selected privileges. Interpret validated IdP acr/amr/auth_time only through an explicit per-provider trust policy; missing/untrusted assurance requires a local step-up or denial, never an assumption that SSO satisfied MFA.
+- [x] WMI-1158 — Add in-app step-up authentication for authentication-policy edits, privileged grants, MFA/recovery changes, destructive restores and other configured sensitive operations. Bind a short-lived proof to the intended operation and reject stale/replayed proofs; replace the current full sign-out/sign-in requirement where safe.
+- [x] WMI-1159 — Add user/admin session and device views, individual/all-session revocation, configurable idle/absolute lifetimes and session rotation after authentication or privilege changes. Integrate supported IdP logout/revocation signals with replay validation and bounded reauthentication when signals are unavailable; apply revoked grants to long-lived streams and cached authorization decisions. Every request re-reads the account (no cached decisions); terminals close on suspension, offboarding and elevation end, and other streams pick up changes when they reconnect.
+- [x] WMI-1160 — Extend existing notifications and audit with new-factor/recovery/linking/privilege-change alerts, suspicious sign-in events and actionable identity-security summaries for excessive privilege, dormant accounts, missing MFA, stale sync and unused credentials. Record before/after policy and approval evidence with redaction and retention; do not create another notification pipeline.
+- [x] WMI-1161 — Add scoped, time-limited privileged-access requests with justification, independent approval, step-up, automatic expiry and usage evidence; support two-person approval for configured critical operations, disallow self-approval and define expiry behavior for existing terminals, streams and queued/running work.
+- [x] WMI-1162 — Define audited emergency local-account policy and provider-outage recovery with alerts on emergency use, tested credentials/factors and safeguards against removing the last recoverable administrator. Test recovery independently of Pangolin and the IdP; outages must never automatically disable authentication requirements. Reuse WMI-1100/WMI-1128 for password and MFA recovery controls.
 
 #### Vulnerabilities
 
@@ -1404,16 +1411,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/
 #### Identity and access management
 
 Extend the existing providers, linked identities, TOTP, WebAuthn and API keys rather than adding parallel systems. Deliver provider mapping and scoped authorization first, lifecycle and session enforcement second, then temporary elevation and workload federation. For Pangolin, prefer a shared upstream IdP with independently enforced application and network permissions; never grant WeManageIt administration from a Pangolin login or forwarded header.
-
-**Authentication assurance, sessions and recovery**
-
-- [ ] WMI-1156 — Extend WebAuthn from second factors to passwordless primary sign-in with discoverable credentials, user verification, multiple named authenticators, enrollment/removal policies and tested recovery; preserve RP-ID/origin binding and existing recent-authentication protections.
-- [ ] WMI-1157 — Enforce MFA/authentication-strength policies by team, role and sensitive action, including phishing-resistant methods for selected privileges. Interpret validated IdP acr/amr/auth_time only through an explicit per-provider trust policy; missing/untrusted assurance requires a local step-up or denial, never an assumption that SSO satisfied MFA.
-- [ ] WMI-1158 — Add in-app step-up authentication for authentication-policy edits, privileged grants, MFA/recovery changes, destructive restores and other configured sensitive operations. Bind a short-lived proof to the intended operation and reject stale/replayed proofs; replace the current full sign-out/sign-in requirement where safe.
-- [ ] WMI-1159 — Add user/admin session and device views, individual/all-session revocation, configurable idle/absolute lifetimes and session rotation after authentication or privilege changes. Integrate supported IdP logout/revocation signals with replay validation and bounded reauthentication when signals are unavailable; apply revoked grants to long-lived streams and cached authorization decisions. (Session listing and revocation are delivered by WMI-1202; device views, configurable lifetimes and rotation remain.)
-- [ ] WMI-1160 — Extend existing notifications and audit with new-factor/recovery/linking/privilege-change alerts, suspicious sign-in events and actionable identity-security summaries for excessive privilege, dormant accounts, missing MFA, stale sync and unused credentials. Record before/after policy and approval evidence with redaction and retention; do not create another notification pipeline.
-- [ ] WMI-1161 — Add scoped, time-limited privileged-access requests with justification, independent approval, step-up, automatic expiry and usage evidence; support two-person approval for configured critical operations, disallow self-approval and define expiry behavior for existing terminals, streams and queued/running work.
-- [ ] WMI-1162 — Define audited emergency local-account policy and provider-outage recovery with alerts on emergency use, tested credentials/factors and safeguards against removing the last recoverable administrator. Test recovery independently of Pangolin and the IdP; outages must never automatically disable authentication requirements. Reuse WMI-1100/WMI-1128 for password and MFA recovery controls.
 
 **Pangolin organization and role alignment**
 

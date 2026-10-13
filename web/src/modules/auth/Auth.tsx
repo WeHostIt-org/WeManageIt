@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { api, message, type User } from "../../lib/api";
 import { Brand, Field, ErrorBox } from "../../components/ui";
-import { passkey } from "./passkeys";
+import { passkey, passwordlessSignIn } from "./passkeys";
 
 type SignInProvider = {
   id: string;
@@ -77,6 +77,7 @@ export default function Auth({
       () => new URLSearchParams(location.search).get("invite") ?? "",
     ),
     [offer, setOffer] = useState<Offer | null>(null),
+    [passwordless, setPasswordless] = useState(false),
     [directory, setDirectory] = useState(""),
     [mfa, setMfa] = useState<{ totp: boolean; passkey: boolean } | null>(null),
     // A reset link's token, read before the address is cleaned up.
@@ -126,12 +127,15 @@ export default function Auth({
   }
   useEffect(() => {
     if (setup) return;
-    void api<{ registration: boolean; providers: typeof providers }>(
-      "/auth/status",
-    )
+    void api<{
+      registration: boolean;
+      providers: typeof providers;
+      passwordless?: boolean;
+    }>("/auth/status")
       .then((s) => {
         setRegistration(s.registration);
         setProviders(s.providers);
+        setPasswordless(!!s.passwordless);
       })
       .catch((e) => setError(message(e)));
     const auth = new URLSearchParams(location.search).get("auth");
@@ -165,6 +169,17 @@ export default function Auth({
       location.assign(result.url);
     } catch (e) {
       setError(message(e));
+      setBusy(false);
+    }
+  }
+  async function signInWithPasskey() {
+    setBusy(true);
+    setError("");
+    try {
+      onLogin(await passwordlessSignIn());
+    } catch (err) {
+      setError(message(err));
+    } finally {
       setBusy(false);
     }
   }
@@ -609,8 +624,18 @@ export default function Auth({
                 <ArrowRight size={18} />
               </button>
             </form>
-            {!setup && !register && providers.length > 0 && (
+            {!setup && !register && (providers.length > 0 || passwordless) && (
               <div className="auth-providers">
+                {passwordless && (
+                  <button
+                    className="full"
+                    disabled={busy}
+                    onClick={() => void signInWithPasskey()}
+                  >
+                    <KeyRound size={18} aria-hidden="true" />
+                    Sign in with a passkey
+                  </button>
+                )}
                 {providers
                   .filter((p) => p.kind !== "ldap" && p.kind !== "ad")
                   .map((p) => (
@@ -624,20 +649,22 @@ export default function Auth({
                       Continue with {p.name}
                     </button>
                   ))}
-                <form className="auth-route" onSubmit={route}>
-                  <Field label="Or continue with your work email">
-                    <input
-                      name="email"
-                      type="email"
-                      required
-                      autoComplete="email"
-                    />
-                  </Field>
-                  <button disabled={busy}>
-                    <Mail size={16} aria-hidden="true" />
-                    Continue
-                  </button>
-                </form>
+                {providers.length > 0 && (
+                  <form className="auth-route" onSubmit={route}>
+                    <Field label="Or continue with your work email">
+                      <input
+                        name="email"
+                        type="email"
+                        required
+                        autoComplete="email"
+                      />
+                    </Field>
+                    <button disabled={busy}>
+                      <Mail size={16} aria-hidden="true" />
+                      Continue
+                    </button>
+                  </form>
+                )}
               </div>
             )}
             {!setup && !register && (

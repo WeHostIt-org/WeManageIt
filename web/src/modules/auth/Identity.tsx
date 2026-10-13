@@ -13,6 +13,11 @@ import {
 } from "../../components/workspace";
 import type { IdentityProvider, WorkspaceRef } from "./identityTypes";
 import {
+  AllSessions,
+  Elevations,
+  SecurityPolicyPanel,
+} from "./IdentitySecurity";
+import {
   LifecycleReport,
   Reviews,
   UsersTable,
@@ -34,6 +39,8 @@ export type Session = {
   address: string;
   method: string;
   current: boolean;
+  amr?: string[];
+  assurance?: string;
 };
 type Operation = {
   method: string;
@@ -241,6 +248,9 @@ export default function Identity() {
           { id: "invitations", label: "Invitations" },
           { id: "reviews", label: "Access reviews" },
           { id: "lifecycle", label: "Lifecycle" },
+          { id: "elevation", label: "Elevation" },
+          { id: "sessions", label: "Sessions" },
+          { id: "policy", label: "Security policy" },
           { id: "inspector", label: "Who can access" },
         ]}
       >
@@ -275,6 +285,11 @@ export default function Identity() {
           />
         )}
         {tab === "lifecycle" && <LifecycleReport onOpen={setOpen} />}
+        {tab === "elevation" && <Elevations me={me} />}
+        {tab === "sessions" && (
+          <AllSessions browser={browser} onOpenUser={setOpen} />
+        )}
+        {tab === "policy" && <SecurityPolicyPanel />}
         {tab === "inspector" && (
           <AccessInspector workspaces={workspaces} onOpenUser={setOpen} />
         )}
@@ -412,6 +427,16 @@ function UserAccess({
               setReason("");
               setChange(c);
             }}
+            onEmergency={(on) =>
+              void act(async () => {
+                await api(`/authentication/users/${id}/emergency`, "PUT", {
+                  emergency: on,
+                });
+                return on
+                  ? `${a.username} is an emergency account. Every sign-in alerts administrators.`
+                  : `${a.username} is no longer an emergency account.`;
+              })
+            }
           />
           <div className="identity-columns">
             <Panel title="Sign-in identities" meta={`${a.identities.length}`}>
@@ -730,6 +755,8 @@ export function SessionList({
                 <Ago at={s.createdAt} />
                 <small className="muted session-method">
                   {s.method || "Unknown"}
+                  {s.assurance &&
+                    ` · ${{ single: "one factor", mfa: "second factor", "phishing-resistant": "passkey" }[s.assurance] ?? s.assurance}`}
                 </small>
               </td>
               <td>
@@ -765,12 +792,14 @@ function AccountPanel({
   busy,
   onOwner,
   onChange,
+  onEmergency,
 }: {
   a: Access;
   users: AuthUser[];
   busy: boolean;
   onOwner: (ownerId: string) => void;
   onChange: (c: StateChange) => void;
+  onEmergency: (on: boolean) => void;
 }) {
   const admin = a.scope === "admin";
   const candidates = users.filter(
@@ -839,7 +868,21 @@ function AccountPanel({
           ["Expires", a.expiresAt ? <Ago at={a.expiresAt} /> : "Never"],
           [
             "Emergency access",
-            a.emergency ? "Yes: exempt from provider enforcement" : undefined,
+            admin && a.role === "admin" && a.status === "active" ? (
+              <label className="check identity-inline-check">
+                <input
+                  type="checkbox"
+                  checked={a.emergency}
+                  disabled={busy}
+                  onChange={(e) => onEmergency(e.target.checked)}
+                />
+                {a.emergency
+                  ? "Yes: provider enforcement never blocks it"
+                  : "No"}
+              </label>
+            ) : a.emergency ? (
+              "Yes"
+            ) : undefined,
           ],
           [
             "Owner",

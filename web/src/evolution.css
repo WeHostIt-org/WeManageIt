@@ -1548,3 +1548,19 @@ td > input[type="checkbox"] {
   margin: 0.25rem 0 0;
   accent-color: var(--cyan);
 }
+.step-up {
+  display: grid;
+  gap: 0.875rem;
+}
+.step-up p {
+  margin: 0;
+}
+.step-up > .primary {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.identity-inline-check {
+  margin: 0;
+}

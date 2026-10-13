@@ -372,6 +372,51 @@ impl Client {
         self.call("PUT", &crate::path("/api/authentication/reviews/{id}/items/{user}", &[("id", id), ("user", user)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read the security policy.
+    ///
+    /// Session lifetimes, factor requirements by role, passwordless sign-in, step-up operations, elevation limits and history retention.
+    ///
+    /// `GET /api/authentication/policy` · requires administrator.
+    pub async fn read_security_policy(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/authentication/policy", query, None).await
+    }
+
+    /// List security policy changes.
+    ///
+    /// Before and after of security policy, provider policy and manual role changes, with who made them. kind filters. Kept for historyDays.
+    ///
+    /// `GET /api/authentication/policy/history` · requires administrator.
+    pub async fn list_security_policy_changes(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/authentication/policy/history", query, None).await
+    }
+
+    /// Summarize identity security.
+    ///
+    /// Administrators (without a second factor, granted by mappings, dormant), people who cannot meet the factor policy, failing providers, unused API keys, emergency accounts and when they were last tested, local administrators, elevations and suspicious sign-ins, with findings in words.
+    ///
+    /// `GET /api/authentication/security-summary` · requires administrator.
+    pub async fn summarize_identity_security(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/authentication/security-summary", query, None).await
+    }
+
+    /// List every session.
+    ///
+    /// Signed-in sessions of every account, with browser, address, method and assurance. Tokens are never returned.
+    ///
+    /// `GET /api/authentication/sessions` · requires administrator.
+    pub async fn list_every_session(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/authentication/sessions", query, None).await
+    }
+
+    /// List elevation requests.
+    ///
+    /// Every request with its approvals, state and timing, and the audited actions taken while it was active.
+    ///
+    /// `GET /api/authentication/elevations` · requires administrator.
+    pub async fn list_elevation_requests(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/authentication/elevations", query, None).await
+    }
+
     /// List environments.
     ///
     /// Never returns TLS credentials.
