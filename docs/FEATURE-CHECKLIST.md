@@ -15,10 +15,10 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 94 | 0 |
 | Backup & recovery | 82 | 0 |
-| Security & access | 88 | 6 |
+| Security & access | 91 | 3 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **713** | **258** |
+| **Total** | **716** | **255** |
 
 Also: 61 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -1043,6 +1043,9 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-0937 — Instance groups as role-mapping targets: provider groups and claims add people to groups through the shared mapping engine, with source ownership, ceilings, and confirmation plus a second administrator's approval for groups that grant administrator.
 - [x] WMI-0928 — Workspace admin, developer, operator and viewer roles: developers create, edit, test, deploy and run items, operators run them, viewers read; requests are raised per item and runs carry the delegation, re-checked when they start and inherited by Flow and Procedure steps, with Action credentials acting with the person's own access.
 - [x] WMI-0930 — Folder and item permissions (read, run, write) for members and workspace groups, shared by workspace admins and folder owners, and restricted folders that hide their items from members not named, in the catalog, details, search, item operations and queued runs.
+- [x] WMI-0938 — Service accounts: automation identities that never sign in interactively, with an accountable owner, purpose, expiry, last use, independent suspension, keys capped at the account's role and rotation with a bounded overlap (0–168 hours); they take roles, groups and permissions like people, and every change is audited.
+- [x] WMI-0939 — Trusted JWT issuers: signed tokens act as service accounts only for an exact issuer and audience, allowed algorithms, keys from a JWKS URL, OpenID discovery or a static set (with rotation by key ID), bounded lifetimes, subject and claim rules with role caps, and revocation by token or subject; sign-in ID tokens are refused by audience and nonce.
+- [x] WMI-0941 — CI/CD workload federation: GitHub Actions and GitLab CI tokens restricted by repository, refs, environments and protected refs, with pull-request and merge-request pipelines (fork code) refused unless allowed, exchanged once each for a key lasting at most 60 minutes of the service account's scope.
 
 ### Websites
 
@@ -1442,10 +1445,7 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_
 
 - [ ] WMI-0935 — Authenticate with SAML using maintained protocol libraries, validated signatures/issuer/audience/destination and bounded assertion replay protection, metadata/certificate rotation and compatibility tests; apply the shared provisioning, mapping and assurance policies. Source product labels this EE; no WeManageIt licensing gate is implied.
 - [ ] WMI-0936 — Provision users and synchronize groups through SCIM 2.0 with scoped connector credentials, stable external IDs, idempotent create/update/PATCH, deactivation, pagination and reconciliation. Define attribute/membership ownership and partial-failure handling; reuse lifecycle revocation in WMI-1155 rather than creating a second offboarding path. Source product EE label does not imply a WeManageIt licensing gate.
-- [ ] WMI-0938 — Create scoped service accounts with an accountable owner, purpose, expiry, last-used metadata, independent suspension/revocation and credential rotation with bounded overlap; distinguish automation identities from personal accounts and apply existing secret/audit controls. Source product EE label does not imply a WeManageIt licensing gate.
-- [ ] WMI-0939 — Authenticate external callers using explicitly trusted signed JWT issuers, algorithms, audience and subject constraints with bounded lifetimes and key rotation; never accept arbitrary IdP ID tokens as API credentials. Apply scoped authorization and revocation policy. Source product EE label does not imply a WeManageIt licensing gate.
 - [ ] WMI-0940 — Support identity-provider-authenticated guest application users.
-- [ ] WMI-0941 — Support short-lived OIDC workload federation for CI/CD with exact issuer/audience/subject restrictions and provider-specific repository, branch and environment conditions; prevent untrusted fork workflows from receiving privileged access and reuse WMI-0938 service-account scopes.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/roles_and_permissions); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/setup_oauth); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/saml_and_scim); [Windmill documentation 4](https://www.windmill.dev/docs/core_concepts/user_tokens); [Windmill documentation 5](https://www.windmill.dev/docs/advanced/external_auth_with_jwt); [Windmill documentation 6](https://www.windmill.dev/docs/core_concepts/oidc).
 

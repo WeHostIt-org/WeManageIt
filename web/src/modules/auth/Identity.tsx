@@ -30,6 +30,7 @@ import { Mappings } from "./IdentityMappings";
 import { PangolinRoles } from "./IdentityPangolin";
 import { AccessInspector, Invitations } from "./IdentityAccessTools";
 import { AccessControl, UserPrivileges } from "./IdentityPermissions";
+import { ServiceAccounts } from "./IdentityServices";
 type Provider = IdentityProvider;
 
 export type Session = {
@@ -249,6 +250,7 @@ export default function Identity() {
               : undefined,
           },
           { id: "access", label: "Groups & permissions" },
+          { id: "services", label: "Service accounts" },
           { id: "mappings", label: "Role mappings" },
           { id: "invitations", label: "Invitations" },
           { id: "reviews", label: "Access reviews" },
@@ -276,6 +278,15 @@ export default function Identity() {
             people={(users ?? []).map((u) => ({
               id: u.id,
               username: u.username,
+            }))}
+          />
+        )}
+        {tab === "services" && (
+          <ServiceAccounts
+            people={(users ?? []).map((u) => ({
+              id: u.id,
+              username: u.username,
+              kind: u.kind,
             }))}
           />
         )}

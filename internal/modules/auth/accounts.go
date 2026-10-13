@@ -78,6 +78,8 @@ type AuthUser struct {
 	Offboarded   *time.Time `json:"offboarded"`
 	MFA          bool       `json:"mfa"`
 	Emergency    bool       `json:"emergency"`
+	// Kind is person or service.
+	Kind string `json:"kind"`
 }
 
 func (m *Module) authUsers(w http.ResponseWriter, r *http.Request) {
@@ -85,7 +87,7 @@ func (m *Module) authUsers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT u.id,u.username,u.role,u.role_source,u.status,u.status_reason,u.email,COALESCE(o.username,''),COALESCE(u.owner_id::text,''),u.last_seen_at,u.expires_at,u.offboarded_at,
- EXISTS(SELECT 1 FROM auth_totp t WHERE t.user_id=u.id) OR EXISTS(SELECT 1 FROM auth_passkeys p WHERE p.user_id=u.id),u.emergency
+ EXISTS(SELECT 1 FROM auth_totp t WHERE t.user_id=u.id) OR EXISTS(SELECT 1 FROM auth_passkeys p WHERE p.user_id=u.id),u.emergency,u.kind
  FROM users u LEFT JOIN users o ON o.id=u.owner_id ORDER BY u.username`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load users")
@@ -95,7 +97,7 @@ func (m *Module) authUsers(w http.ResponseWriter, r *http.Request) {
 	out := []AuthUser{}
 	for rows.Next() {
 		var u AuthUser
-		if rows.Scan(&u.ID, &u.Username, &u.Role, &u.RoleSource, &u.Status, &u.StatusReason, &u.Email, &u.Owner, &u.OwnerID, &u.LastSeen, &u.ExpiresAt, &u.Offboarded, &u.MFA, &u.Emergency) != nil {
+		if rows.Scan(&u.ID, &u.Username, &u.Role, &u.RoleSource, &u.Status, &u.StatusReason, &u.Email, &u.Owner, &u.OwnerID, &u.LastSeen, &u.ExpiresAt, &u.Offboarded, &u.MFA, &u.Emergency, &u.Kind) != nil {
 			platform.Error(w, 500, "Could not read users")
 			return
 		}
@@ -122,13 +124,19 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	bearer := strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
 	runToken := bearer && strings.HasPrefix(token, "wmia_") && m.RunTokens != nil
-	if !runToken && (!bearer || !strings.HasPrefix(token, "wmi_") || len(token) != 47) {
+	// A JWT from a trusted issuer acts as its service account.
+	jwtToken := bearer && strings.Count(token, ".") == 2 && !strings.HasPrefix(token, "wmi")
+	if !runToken && !jwtToken && (!bearer || !strings.HasPrefix(token, "wmi_") || len(token) != 47) {
 		platform.Error(w, 401, "Invalid API key")
 		return
 	}
 	// API keys cannot mint credentials, modify identity settings or bypass MFA.
 	if strings.HasPrefix(r.URL.Path, "/api/auth") || strings.HasPrefix(r.URL.Path, "/api/users") || strings.HasPrefix(r.URL.Path, "/api/me/") || strings.HasPrefix(r.URL.Path, "/api/iam/") {
 		platform.Error(w, 403, "Use a browser session for account security")
+		return
+	}
+	if jwtToken {
+		m.protectJWT(next, w, r, token)
 		return
 	}
 	if runToken {
@@ -153,7 +161,9 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 	}
 	// Keys made before a factor policy applied to their role stop working
 	// until replaced from a session that meets it.
-	if need := m.securityPolicy(r.Context()).required(u.Role); assuranceRank[keyAssurance] < assuranceRank[need] {
+	// Keys exchanged from workload tokens prove a pipeline, not a person:
+	// factor policy is for people.
+	if need := m.securityPolicy(r.Context()).required(u.Role); keyAssurance != "workload" && assuranceRank[keyAssurance] < assuranceRank[need] {
 		platform.Error(w, 403, "This API key was created without the factor its role now requires; create a new one")
 		return
 	}

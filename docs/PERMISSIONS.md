@@ -125,6 +125,62 @@ The first account is a super administrator. When an installation upgrades, its a
 
 **DevOps** is a switch on a person's page that assigns the built-in DevOps template: settings, the audit trail and service logs read-only, and worker management, without administering the instance.
 
+## Service accounts
+
+A service account is an automation identity, listed under **Identity & access → Service accounts** and marked *Service account* among users. It never signs in interactively: it has no password, provider, factor or session, cannot be given a password by email reset or `wmi admin reset-password`, and acts only through its keys, trusted JWTs and exchanged CI tokens. Each has:
+
+- an **accountable owner**, an active person (never another service account);
+- a **purpose** (5–500 characters) and an optional **expiry**;
+- a role, and like people, groups, permissions and role templates (principal `user:<id>`); administrator service accounts need a super administrator;
+- **last used**, from its keys and tokens.
+
+**Suspending** a service account stops every key and token at once, without removing them; reactivating restores them. Lowering its role lowers its keys.
+
+Keys are made by administrators (identity administrators too) for 1–365 days, never past the account's expiry and never above its role, and are shown once. A key carries the assurance of the session that made it. **Rotate** issues a replacement with the same name and role and shortens the old key to an **overlap** of 0–168 hours, so deployments can switch over before it stops. Every create, rotate, revoke, suspension and change is audited.
+
+## Trusted token issuers
+
+External systems can call the API with JWTs they sign themselves (`Authorization: Bearer <jwt>`), acting as a service account. Nothing is trusted by default; each issuer under **Service accounts → Trusted token issuers** names:
+
+- the exact **issuer** (`iss`, https) and **audience** (`aud`): a value only these tokens carry. An audience that is a sign-in provider's client ID is refused, and tokens with a `nonce` (as OpenID Connect ID tokens have) are refused, so sign-in ID tokens can never be used as API credentials;
+- where its **keys** come from: a JWKS URL, the issuer's OpenID discovery document, or a static JWKS of public keys. Fetched keys are cached for an hour and fetched again (at most once a minute) when a token names a key ID the cache does not have, so the issuer can rotate keys;
+- the **algorithms** it may use (RS256 and ES256 by default; never `none` or HMAC);
+- the **longest token life** (1–1440 minutes): `exp` and `iat` are required, `nbf` is honoured, with a minute of clock skew;
+- **rules**, in order: a subject (exact, or a prefix ending in `*`) and claim conditions (equals, contains, present) decide which service account a token acts as, optionally at a lower role.
+
+A token that matches no rule, or whose service account is suspended or expired, is refused. **Revocations** refuse one token (`jti`) or every token of a subject until a time. **Test a token** shows which rule and account a token maps to, with its claims redacted, without using it. Requests from tokens are never raised by permissions above their role, and never reach account security operations.
+
+## CI/CD workload federation
+
+GitHub Actions and GitLab CI issue short-lived OIDC tokens to pipelines. A **GitHub** or **GitLab** issuer trusts them for chosen repositories:
+
+| Condition | GitHub (`token.actions.githubusercontent.com`) | GitLab (`gitlab.com` or your instance) |
+| --- | --- | --- |
+| Repository | `repository` (owner/name) | `project_path` |
+| Refs, such as `refs/heads/main`, `refs/tags/v*` | `ref` | `ref` with `ref_type` |
+| Environments | `environment` | `environment` |
+| Pull and merge requests (refused unless allowed) | `event_name` `pull_request`, `pull_request_target` | `pipeline_source` `merge_request_event` |
+| Protected refs only (optional) | — | `ref_protected` |
+
+Pull-request and merge-request pipelines can run code from forks, so they are refused unless a rule explicitly allows them.
+
+A pipeline trades its token once for a short-lived key, then uses the key as usual (`WMI_API_KEY` for `wmi`):
+
+```yaml
+# GitHub Actions
+permissions:
+  id-token: write
+steps:
+  - run: |
+      TOKEN=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://wmi.example.com" | jq -r .value)
+      KEY=$(curl -sS -X POST -H 'Content-Type: application/json' -H 'X-WMI-Request: 1' \
+        -d "{\"token\":\"$TOKEN\"}" https://wmi.example.com/api/auth/federation/token | jq -r .key)
+      echo "::add-mask::$KEY"
+      WMI_URL=https://wmi.example.com WMI_API_KEY=$KEY wmi stacks deploy production
+```
+
+`POST /api/auth/federation/token` accepts each token once (by its `jti`) and issues a key of the service account its rule names, lasting at most the issuer's exchange time (1–60 minutes, 15 by default), the requested `minutes` and the token's own expiry. Exchanges are rate-limited per address and audited. Revoking a subject or token also removes the keys exchanged from it, and removing the issuer removes all of them.
+
 ## Who can do what
 
 - A person's page lists their groups (with where each membership comes from), every permission and right with its source and expiry, and the super administrator and DevOps switches. `GET /api/iam/users/me/effective` gives anyone their own.
@@ -143,8 +199,11 @@ The first account is a super administrator. When an installation upgrades, its a
 | `GET`/`POST /api/iam/roles`, `PUT`/`DELETE …/{id}`, `POST …/{id}/assignments`, `DELETE …/{id}/assignments/{principal}` | Role templates |
 | `PUT /api/iam/users/{id}/super-admin`, `PUT …/devops`, `GET …/effective` | People |
 | `GET /api/iam/access` | Who can reach a resource |
+| `GET`/`POST /api/iam/service-accounts`, `PUT …/{id}`, `GET`/`POST …/{id}/keys`, `POST …/{id}/keys/{key}/rotate`, `DELETE …/{id}/keys/{key}` | Service accounts and their keys |
+| `GET`/`POST /api/iam/jwt-issuers`, `PUT`/`DELETE …/{id}`, `POST …/{id}/test`, `GET`/`POST …/{id}/revocations` | Trusted token issuers |
+| `POST /api/auth/federation/token` | Exchange a CI token for a key (public) |
 
-These need a browser session (not an API key) and, for changes, a sign-in within five minutes.
+These need a browser session (not an API key or token) and, for changes, a sign-in within five minutes; the exchange is public and authenticates with the token itself.
 
 ## Limits
 

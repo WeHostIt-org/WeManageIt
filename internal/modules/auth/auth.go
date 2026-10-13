@@ -42,6 +42,7 @@ type Module struct {
 	accessVal AccessSettings
 	opsOnce   sync.Once
 	opsList   []Operation
+	jwks      keyCache
 	policyMu  sync.Mutex
 	policyAt  time.Time
 	policyVal SecurityPolicy

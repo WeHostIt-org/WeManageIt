@@ -122,6 +122,12 @@ func (c *CLI) resetPassword(ctx context.Context, db *pgxpool.Pool, username stri
 	if err != nil {
 		return err
 	}
+	// Service accounts never sign in interactively, so they get no password.
+	var service bool
+	_ = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='users' AND column_name='kind') AND (SELECT kind FROM users WHERE id=$1)='service'`, id).Scan(&service)
+	if service {
+		return fmt.Errorf("%s is a service account: it signs in only with keys and trusted tokens", username)
+	}
 	if _, err = tx.Exec(ctx, `UPDATE users SET password_hash=$2 WHERE id=$1`, id, string(hash)); err != nil {
 		return err
 	}

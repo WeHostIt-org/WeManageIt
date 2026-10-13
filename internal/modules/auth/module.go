@@ -48,7 +48,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, setupToke
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.auth.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema+policySchema+lifecycleSchema+assuranceSchema+privilegeSchema+permissionSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema+policySchema+lifecycleSchema+assuranceSchema+privilegeSchema+permissionSchema+serviceSchema+federationSchema); err != nil {
 		return nil, err
 	}
 	if err = seedRoles(ctx, tx); err != nil {
@@ -337,6 +337,21 @@ func (m *Module) RegisterSecurity(private, public *http.ServeMux) {
 	private.HandleFunc("PUT /api/iam/users/{id}/devops", m.setDevOps)
 	private.HandleFunc("GET /api/iam/users/{id}/effective", m.effectiveAccess)
 	private.HandleFunc("GET /api/iam/access", m.resourceHolders)
+	private.HandleFunc("GET /api/iam/service-accounts", m.listServiceAccounts)
+	private.HandleFunc("POST /api/iam/service-accounts", m.saveServiceAccount)
+	private.HandleFunc("PUT /api/iam/service-accounts/{id}", m.saveServiceAccount)
+	private.HandleFunc("GET /api/iam/service-accounts/{id}/keys", m.serviceKeys)
+	private.HandleFunc("POST /api/iam/service-accounts/{id}/keys", m.createServiceKey)
+	private.HandleFunc("POST /api/iam/service-accounts/{id}/keys/{key}/rotate", m.rotateServiceKey)
+	private.HandleFunc("DELETE /api/iam/service-accounts/{id}/keys/{key}", m.revokeServiceKey)
+	private.HandleFunc("GET /api/iam/jwt-issuers", m.listIssuers)
+	private.HandleFunc("POST /api/iam/jwt-issuers", m.saveIssuer)
+	private.HandleFunc("PUT /api/iam/jwt-issuers/{id}", m.saveIssuer)
+	private.HandleFunc("DELETE /api/iam/jwt-issuers/{id}", m.removeIssuer)
+	private.HandleFunc("POST /api/iam/jwt-issuers/{id}/test", m.testIssuer)
+	private.HandleFunc("GET /api/iam/jwt-issuers/{id}/revocations", m.revocations)
+	private.HandleFunc("POST /api/iam/jwt-issuers/{id}/revocations", m.revoke)
+	public.HandleFunc("POST /api/auth/federation/token", m.exchange)
 }
 func validOrigin(raw string) bool {
 	u, err := url.Parse(raw)
