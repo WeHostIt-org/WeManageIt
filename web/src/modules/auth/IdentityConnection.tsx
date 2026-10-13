@@ -116,6 +116,14 @@ const templates: Record<string, Template> = {
     blurb: "GitHub accounts; reports no groups",
     icon: GitBranch,
   },
+  saml: {
+    name: "SAML 2.0",
+    kind: "saml",
+    issuer: "",
+    blurb: "Shibboleth, ADFS and other SAML identity providers",
+    directory: { idAttribute: "", userAttribute: "", filter: "" },
+    icon: ShieldCheck,
+  },
   ldap: {
     name: "LDAP",
     kind: "ldap",
@@ -311,6 +319,8 @@ export function ConnectionForm({
           ...(provider ?? {}),
           ...draft,
           clientSecret: f.get("clientSecret") || "",
+          samlMetadataUrl: f.get("samlMetadataUrl") || "",
+          samlMetadata: f.get("samlMetadata") || "",
           bindPassword: f.get("bindPassword") || "",
           ca: f.get("ca") || "",
           clearCA: f.get("clearCA") === "on",
@@ -384,16 +394,24 @@ export function ConnectionForm({
           />
         </Field>
         <Field
-          label={directory ? "Directory LDAPS address" : "Issuer address"}
+          label={
+            directory
+              ? "Directory LDAPS address"
+              : draft.kind === "saml"
+                ? "Identity provider entity ID"
+                : "Issuer address"
+          }
           hint={
             draft.id
               ? "Fixed once saved: it is part of every identity's namespace. Add another provider to change it."
-              : "The provider's exact issuer. Replace example hostnames and tenant IDs."
+              : draft.kind === "saml"
+                ? "Leave empty to take it from the metadata."
+                : "The provider's exact issuer. Replace example hostnames and tenant IDs."
           }
         >
           <input
             value={draft.issuer}
-            required
+            required={draft.kind !== "saml"}
             disabled={
               !!draft.id || draft.kind === "github" || draft.kind === "google"
             }
@@ -401,7 +419,64 @@ export function ConnectionForm({
           />
         </Field>
       </Section>
-      {directory ? (
+      {draft.kind === "saml" ? (
+        <Section title="SAML">
+          <Field
+            label="Identity provider metadata URL"
+            hint="Fetched again daily, so a new signing certificate is picked up. Or paste the metadata below."
+          >
+            <input name="samlMetadataUrl" type="url" />
+          </Field>
+          <Field
+            label="Identity provider metadata (XML)"
+            hint={
+              draft.id
+                ? "Leave both empty to keep the current metadata."
+                : undefined
+            }
+          >
+            <textarea name="samlMetadata" rows={4} spellCheck={false} />
+          </Field>
+          <Field
+            label="Subject attribute (optional)"
+            hint="An attribute to use as the stable subject instead of the NameID. Fixed once saved."
+          >
+            <input
+              value={draft.directory.idAttribute}
+              disabled={!!draft.id}
+              onChange={(e) => dir({ idAttribute: e.target.value.trim() })}
+            />
+          </Field>
+          <div className="identity-wide callback-field">
+            <span className="callback-label">Service provider metadata</span>
+            {draft.id && publicURL ? (
+              <span className="callback-value">
+                <code>
+                  {publicURL + "/auth/saml/" + draft.id + "/metadata"}
+                </code>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Copy the service provider metadata URL"
+                  onClick={() =>
+                    void navigator.clipboard?.writeText(
+                      publicURL + "/auth/saml/" + draft.id + "/metadata",
+                    )
+                  }
+                >
+                  <Copy size={16} aria-hidden="true" />
+                </button>
+              </span>
+            ) : (
+              <span className="muted">
+                {publicURL
+                  ? "Shown after saving. Give it (or its entity ID and ACS URL) to the identity provider."
+                  : "Set the public workspace URL first; the service provider's identity is built from it."}
+              </span>
+            )}
+          </div>
+        </Section>
+      ) : directory ? (
         <Section
           title="Directory search"
           meta={
@@ -549,12 +624,16 @@ export function ConnectionForm({
             label={
               directory
                 ? "Group attribute (optional)"
-                : "Groups claim (optional)"
+                : draft.kind === "saml"
+                  ? "Groups attribute (optional)"
+                  : "Groups claim (optional)"
             }
             hint={
               directory
                 ? "The attribute listing a person's groups, such as memberOf. Role mappings match its values exactly."
-                : "The ID token claim listing a person's groups, such as groups. Role mappings match its values exactly; prefer stable group IDs."
+                : draft.kind === "saml"
+                  ? "The attribute listing a person's groups. Role mappings match its values exactly; prefer stable group IDs."
+                  : "The ID token claim listing a person's groups, such as groups. Role mappings match its values exactly; prefer stable group IDs."
             }
           >
             <input

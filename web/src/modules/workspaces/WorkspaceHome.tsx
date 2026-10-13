@@ -20,6 +20,7 @@ import {
   type ItemKind,
   type SearchResult,
   type Workspace,
+  roleLabel,
 } from "./shared";
 
 export function WorkspaceTitle({
@@ -76,8 +77,8 @@ export function Invitations({
           <li key={i.id}>
             <span>
               <strong>{i.workspace}</strong> as{" "}
-              {i.role === "admin" ? "workspace admin" : "viewer"}, from{" "}
-              {i.invitedBy}. Expires {when(i.expiresAt)}.
+              {roleLabel(i.role).toLowerCase()}, from {i.invitedBy}. Expires{" "}
+              {when(i.expiresAt)}.
             </span>
             <span className="button-row">
               {(["accept", "decline"] as const).map((answer) => (

@@ -168,8 +168,8 @@ type querier interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }
 
-// Role is a user's role in a workspace: owner for administrators, admin or
-// viewer for members, and "" for everyone else.
+// Role is a user's role in a workspace: owner for administrators, admin,
+// developer, operator or viewer for members, and "" for everyone else.
 func Role(ctx context.Context, db querier, workspaceID string, u platform.User) string {
 	if u.Role == "admin" {
 		return "owner"

@@ -37,9 +37,16 @@ type Provider struct {
 	Warnings []string       `json:"warnings"`
 	Staged   bool           `json:"staged"`
 	Rollback bool           `json:"rollback"`
+	// SAML describes a SAML provider's service provider and the identity
+	// provider's signing certificates.
+	SAML *SAMLInfo `json:"saml,omitempty"`
 }
 type providerSecret struct {
 	ClientSecret, CA, BindPassword string
+	// SAML: the service provider's key and certificate (PEM), and the
+	// identity provider's metadata, fetched from SAMLMetadataURL or pasted.
+	SAMLKey, SAMLCert, SAMLMetadata, SAMLMetadataURL string    `json:",omitempty"`
+	SAMLFetched                                      time.Time `json:",omitempty"`
 	// Staged credentials wait for a successful test before promotion;
 	// Previous keeps the last ones so a promotion can be undone.
 	StagedAt time.Time       `json:",omitempty"`
@@ -48,10 +55,14 @@ type providerSecret struct {
 }
 type providerInput struct {
 	Provider
-	ClientSecret string `json:"clientSecret"`
-	CA           string `json:"ca"`
-	BindPassword string `json:"bindPassword"`
-	ClearCA      bool   `json:"clearCA"`
+	// SAMLMetadata (XML) or SAMLMetadataURL sets a SAML provider's
+	// identity provider metadata.
+	SAMLMetadata    string `json:"samlMetadata"`
+	SAMLMetadataURL string `json:"samlMetadataUrl"`
+	ClientSecret    string `json:"clientSecret"`
+	CA              string `json:"ca"`
+	BindPassword    string `json:"bindPassword"`
+	ClearCA         bool   `json:"clearCA"`
 }
 
 func (m *Module) provider(ctx context.Context, id string) (p Provider, s providerSecret, err error) {
@@ -74,6 +85,10 @@ func (m *Module) provider(ctx context.Context, id string) (p Provider, s provide
 		if err == nil {
 			p.Staged, p.Rollback = s.Staged != nil, s.Previous != nil
 			p.Warnings = providerWarnings(p, s, time.Now())
+			if p.Kind == "saml" {
+				p.SAML = m.samlInfo(ctx, p, s)
+				p.Warnings = append(p.Warnings, samlWarnings(p.SAML, time.Now())...)
+			}
 		}
 	}()
 	var raw string
@@ -91,7 +106,7 @@ func (m *Module) provider(ctx context.Context, id string) (p Provider, s provide
 // default first. Email domains are not listed: routing answers one address
 // at a time.
 func (m *Module) publicProviders(ctx context.Context) ([]map[string]any, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id,name,kind,COALESCE(policy->>'icon',''),COALESCE((policy->>'default')::boolean,false) FROM auth_providers WHERE enabled
+	rows, err := m.DB.Query(ctx, `SELECT id,name,kind,COALESCE(policy->>'icon',''),COALESCE((policy->>'default')::boolean,false),COALESCE((policy->>'guests')::boolean,false) FROM auth_providers WHERE enabled
  ORDER BY COALESCE((policy->>'default')::boolean,false) DESC,COALESCE((policy->>'order')::integer,0),name`)
 	if err != nil {
 		return nil, err
@@ -100,11 +115,11 @@ func (m *Module) publicProviders(ctx context.Context) ([]map[string]any, error) 
 	out := []map[string]any{}
 	for rows.Next() {
 		var id, name, kind, icon string
-		var def bool
-		if err = rows.Scan(&id, &name, &kind, &icon, &def); err != nil {
+		var def, guests bool
+		if err = rows.Scan(&id, &name, &kind, &icon, &def, &guests); err != nil {
 			return nil, err
 		}
-		out = append(out, map[string]any{"id": id, "name": name, "kind": kind, "icon": icon, "default": def})
+		out = append(out, map[string]any{"id": id, "name": name, "kind": kind, "icon": icon, "default": def, "guests": guests})
 	}
 	return out, rows.Err()
 }
@@ -190,6 +205,11 @@ func (m *Module) saveProvider(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, "OIDC requires an HTTPS issuer")
 			return
 		}
+	case "saml":
+		if err := m.prepareSAML(r.Context(), &in, &secret); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
 	case "ldap", "ad":
 		if err := validateDirectory(in.Issuer, in.Directory); err != nil {
 			platform.Error(w, 400, err.Error())
@@ -200,12 +220,18 @@ func (m *Module) saveProvider(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	default:
-		platform.Error(w, 400, "Choose GitHub, Google, OIDC, LDAP or Active Directory")
+		platform.Error(w, 400, "Choose GitHub, Google, OIDC, SAML, LDAP or Active Directory")
 		return
 	}
 	if in.Kind != "ldap" && in.Kind != "ad" {
 		groups := in.Directory.Groups
-		in.Directory = DirectoryConfig{Groups: groups}
+		// SAML may name the attribute that carries the subject instead of
+		// NameID.
+		idAttribute := ""
+		if in.Kind == "saml" {
+			idAttribute = strings.TrimSpace(in.Directory.IDAttribute)
+		}
+		in.Directory = DirectoryConfig{Groups: groups, IDAttribute: idAttribute}
 		if in.Kind == "github" && groups != "" {
 			platform.Error(w, 400, "GitHub sign-in does not report groups")
 			return
@@ -240,6 +266,8 @@ func (m *Module) saveProvider(w http.ResponseWriter, r *http.Request) {
 				platform.Error(w, 400, "Directory search password is required")
 				return
 			}
+		} else if in.Kind == "saml" {
+			// prepareSAML required metadata and the public address.
 		} else {
 			s, err := m.settings(r.Context())
 			if err != nil || !validOrigin(s.PublicURL) || in.ClientID == "" || secret.ClientSecret == "" {
@@ -348,6 +376,8 @@ type oauthFlow struct {
 	Test, Staged bool `json:",omitempty"`
 	// Invite is the digest of the invitation this sign-in accepts.
 	Invite string `json:",omitempty"`
+	// App is the app a guest signs in for, to return to it.
+	App string `json:",omitempty"`
 }
 
 func authURL(cfg *oauth2.Config, state string, flow oauthFlow) string {
@@ -372,13 +402,25 @@ func (m *Module) providerFlow(w http.ResponseWriter, r *http.Request, user, invi
 		platform.Error(w, 404, "Provider unavailable")
 		return
 	}
+	app := r.URL.Query().Get("app")
+	if !appPath.MatchString(app) {
+		app = ""
+	}
+	if p.Kind == "saml" {
+		flow := oauthFlow{ProviderID: p.ID, Version: p.Version, Invite: invite, App: app}
+		if user != "" {
+			flow.Session = digest(cookieValue(r, "wmi_session"))
+		}
+		m.startSAML(w, r, p, s, flow, user)
+		return
+	}
 	cfg, _, client, err := m.oauthConfig(r.Context(), p, s)
 	if err != nil {
 		platform.Error(w, 400, "Provider discovery failed; check configuration and CA trust")
 		return
 	}
 	defer client.CloseIdleConnections()
-	flow := oauthFlow{ProviderID: p.ID, Version: p.Version, Verifier: oauth2.GenerateVerifier(), Nonce: randomToken(), Invite: invite}
+	flow := oauthFlow{ProviderID: p.ID, Version: p.Version, Verifier: oauth2.GenerateVerifier(), Nonce: randomToken(), Invite: invite, App: app}
 	if user != "" {
 		flow.Session = digest(cookieValue(r, "wmi_session"))
 	}
@@ -502,107 +544,7 @@ func (m *Module) providerCallback(w http.ResponseWriter, r *http.Request) {
 		subject = idToken.Subject
 		_ = idToken.Claims(&claims)
 	}
-	if subject == "" || len(subject) > 1024 {
-		fail("Missing subject", "")
-		return
-	}
-	if flow.Test {
-		var valid bool
-		_ = m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.user_id::text=$2 AND u.role='admin' AND s.expires_at>now())`, flow.Session, linkedUser).Scan(&valid)
-		if !valid {
-			fail("", "")
-			return
-		}
-		test(subject, claims, "")
-		return
-	}
-	if _, ok := tenantOf(p.Policy, claims); !ok {
-		fail("Tenant not allowed", "tenant")
-		return
-	}
-	subj := subjectFromClaims(p, claims)
-	tx, err := m.DB.Begin(ctx)
-	if err != nil {
-		fail("", "")
-		return
-	}
-	defer tx.Rollback(ctx)
-	var version int
-	if err = tx.QueryRow(ctx, `SELECT version FROM auth_providers WHERE id=$1 AND enabled FOR SHARE`, p.ID).Scan(&version); err != nil || version != flow.Version {
-		fail("", "")
-		return
-	}
-	if linkedUser != "" {
-		var valid bool
-		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.user_id=$2 AND s.expires_at>now() AND u.status='active')`, flow.Session, linkedUser).Scan(&valid); err != nil || !valid {
-			fail("", "")
-			return
-		}
-		if _, err = tx.Exec(ctx, `INSERT INTO auth_identities VALUES($1,$2,$3,$4)`, platform.ID(), linkedUser, p.ID, subject); err != nil {
-			fail("", "")
-			return
-		}
-		if err = tx.Commit(ctx); err != nil {
-			fail("", "")
-			return
-		}
-		r = r.WithContext(platform.WithUser(r.Context(), platform.User{ID: linkedUser, Username: "linked-user:" + linkedUser}))
-		platform.Audit(m.DB, r, "auth.identity.link", p.ID, "success")
-		m.notifyUser(r.Context(), linkedUser, "warning", "Sign-in linked for {user}", "A sign-in from "+p.Name+" was linked to the account. If it was not you, unlink it under Account & security.")
-		http.Redirect(w, r, "/?auth=linked", 303)
-		return
-	}
-	var id string
-	err = tx.QueryRow(ctx, `SELECT user_id FROM auth_identities WHERE provider_id=$1 AND subject=$2`, p.ID, subject).Scan(&id)
-	if err != nil {
-		created, outcome := m.provisionSSO(ctx, tx, p, flow, claims)
-		if created == "" {
-			fail("", outcome)
-			return
-		}
-		id = created
-		if _, err = tx.Exec(ctx, `INSERT INTO auth_identities(id,user_id,provider_id,subject) VALUES($1,$2,$3,$4)`, platform.ID(), id, p.ID, subject); err != nil {
-			fail("", "")
-			return
-		}
-	}
-	d, err := m.applyMappings(ctx, tx, id, p.ID, subj, p.Directory.Groups != "")
-	if err != nil {
-		fail("", "")
-		return
-	}
-	if d.Denied || d.NoAccess {
-		// Removing grants the provider owned is kept; the sign-in is not.
-		if err = tx.Commit(ctx); err == nil {
-			platform.Audit(m.DB, r, "auth.sso", p.ID, "refused: "+d.Reason)
-		}
-		http.Redirect(w, r, "/?auth=no-access", 303)
-		return
-	}
-	if _, err = tx.Exec(ctx, `UPDATE auth_identities SET last_login=now(),claims=$3 WHERE user_id=$1 AND provider_id=$2`, id, p.ID, m.sealClaims(claims)); err != nil {
-		fail("", "")
-		return
-	}
-	if err = tx.Commit(ctx); err != nil {
-		fail("", "")
-		return
-	}
-	m.recordHealth(r.Context(), p.ID, true, "")
-	if msg, err := m.enforced(ctx, id, p.ID); err != nil || msg != "" {
-		platform.Audit(m.DB, r, "auth.sso", p.ID, "refused: SSO enforcement")
-		http.Redirect(w, r, "/?auth=sso-required", 303)
-		return
-	}
-	u, err := m.currentUser(ctx, id)
-	if err != nil {
-		http.Redirect(w, r, "/?auth=pending", 303)
-		return
-	}
-	ctx = context.WithValue(context.WithValue(r.Context(), viaProvider{}, p.ID), ssoClaims{}, claims)
-	if sid, ok := claims["sid"].(string); ok {
-		ctx = context.WithValue(ctx, ssoSID{}, sid)
-	}
-	m.primary(w, r.WithContext(withAMR(ctx, append([]string{"sso"}, providerAssurance(p.Policy, claims)...)...)), u, true)
+	m.completeSSO(w, r, ctx, p, flow, linkedUser, subject, claims, fail, test)
 }
 
 type ssoClaims struct{}
@@ -634,6 +576,14 @@ func (m *Module) provisionSSO(ctx context.Context, tx pgx.Tx, p Provider, flow o
 		if err == nil && (i.ProviderID == "" || i.ProviderID == p.ID) {
 			invite = &i
 		}
+	}
+	// A guests provider makes every new subject a guest.
+	if invite == nil && p.Policy.Guests {
+		id, err := guestAccount(ctx, tx, p, claims)
+		if err != nil {
+			return "", "failed"
+		}
+		return id, ""
 	}
 	allowed := invite != nil
 	switch p.Policy.Provisioning {
@@ -702,4 +652,129 @@ func (m *Module) unlinkProvider(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.Audit(m.DB, r, "auth.identity.unlink", r.PathValue("id"), "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// completeSSO finishes a sign-in a provider proved (OIDC, GitHub or
+// SAML): tenant checks, test sign-ins, linking, SCIM matching,
+// provisioning, role mappings, enforcement and the session.
+func (m *Module) completeSSO(w http.ResponseWriter, r *http.Request, ctx context.Context, p Provider, flow oauthFlow, linkedUser, subject string, claims map[string]any, fail func(string, string), test func(string, map[string]any, string)) {
+	if subject == "" || len(subject) > 1024 {
+		fail("Missing subject", "")
+		return
+	}
+	if flow.Test {
+		var valid bool
+		_ = m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.user_id::text=$2 AND u.role='admin' AND s.expires_at>now())`, flow.Session, linkedUser).Scan(&valid)
+		if !valid {
+			fail("", "")
+			return
+		}
+		test(subject, claims, "")
+		return
+	}
+	if _, ok := tenantOf(p.Policy, claims); !ok {
+		fail("Tenant not allowed", "tenant")
+		return
+	}
+	subj := subjectFromClaims(p, claims)
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		fail("", "")
+		return
+	}
+	defer tx.Rollback(ctx)
+	var version int
+	if err = tx.QueryRow(ctx, `SELECT version FROM auth_providers WHERE id=$1 AND enabled FOR SHARE`, p.ID).Scan(&version); err != nil || version != flow.Version {
+		fail("", "")
+		return
+	}
+	if linkedUser != "" {
+		var valid bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.user_id=$2 AND s.expires_at>now() AND u.status='active')`, flow.Session, linkedUser).Scan(&valid); err != nil || !valid {
+			fail("", "")
+			return
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO auth_identities VALUES($1,$2,$3,$4)`, platform.ID(), linkedUser, p.ID, subject); err != nil {
+			fail("", "")
+			return
+		}
+		if err = tx.Commit(ctx); err != nil {
+			fail("", "")
+			return
+		}
+		r = r.WithContext(platform.WithUser(r.Context(), platform.User{ID: linkedUser, Username: "linked-user:" + linkedUser}))
+		platform.Audit(m.DB, r, "auth.identity.link", p.ID, "success")
+		m.notifyUser(r.Context(), linkedUser, "warning", "Sign-in linked for {user}", "A sign-in from "+p.Name+" was linked to the account. If it was not you, unlink it under Account & security.")
+		http.Redirect(w, r, "/?auth=linked", 303)
+		return
+	}
+	var id string
+	err = tx.QueryRow(ctx, `SELECT user_id FROM auth_identities WHERE provider_id=$1 AND subject=$2`, p.ID, subject).Scan(&id)
+	if err != nil {
+		// An account a SCIM connector provisioned is linked when the
+		// provider's identity claim carries its externalId.
+		if matched := m.scimMatch(ctx, tx, p.ID, claims); matched != "" {
+			if _, err = tx.Exec(ctx, `INSERT INTO auth_identities(id,user_id,provider_id,subject) VALUES($1,$2,$3,$4)`, platform.ID(), matched, p.ID, subject); err != nil {
+				fail("", "")
+				return
+			}
+			if err = platform.WriteAudit(ctx, tx, platform.AuditEntry{Actor: "scim", Action: "auth.identity.link", Resource: matched, Outcome: "linked a SCIM-provisioned account at first sign-in through " + p.Name, Category: "identity"}); err != nil {
+				fail("", "")
+				return
+			}
+			id, err = matched, nil
+		}
+	}
+	if err != nil {
+		created, outcome := m.provisionSSO(ctx, tx, p, flow, claims)
+		if created == "" {
+			fail("", outcome)
+			return
+		}
+		id = created
+		if _, err = tx.Exec(ctx, `INSERT INTO auth_identities(id,user_id,provider_id,subject) VALUES($1,$2,$3,$4)`, platform.ID(), id, p.ID, subject); err != nil {
+			fail("", "")
+			return
+		}
+	}
+	d, err := m.applyMappings(ctx, tx, id, p.ID, subj, p.Directory.Groups != "")
+	if err != nil {
+		fail("", "")
+		return
+	}
+	if d.Denied || d.NoAccess {
+		// Removing grants the provider owned is kept; the sign-in is not.
+		if err = tx.Commit(ctx); err == nil {
+			platform.Audit(m.DB, r, "auth.sso", p.ID, "refused: "+d.Reason)
+		}
+		http.Redirect(w, r, "/?auth=no-access", 303)
+		return
+	}
+	if _, err = tx.Exec(ctx, `UPDATE auth_identities SET last_login=now(),claims=$3 WHERE user_id=$1 AND provider_id=$2`, id, p.ID, m.sealClaims(claims)); err != nil {
+		fail("", "")
+		return
+	}
+	if err = tx.Commit(ctx); err != nil {
+		fail("", "")
+		return
+	}
+	m.recordHealth(r.Context(), p.ID, true, "")
+	if msg, err := m.enforced(ctx, id, p.ID); err != nil || msg != "" {
+		platform.Audit(m.DB, r, "auth.sso", p.ID, "refused: SSO enforcement")
+		http.Redirect(w, r, "/?auth=sso-required", 303)
+		return
+	}
+	u, err := m.currentUser(ctx, id)
+	if err != nil {
+		http.Redirect(w, r, "/?auth=pending", 303)
+		return
+	}
+	ctx = context.WithValue(context.WithValue(r.Context(), viaProvider{}, p.ID), ssoClaims{}, claims)
+	if flow.App != "" {
+		ctx = context.WithValue(ctx, appReturn{}, flow.App)
+	}
+	if sid, ok := claims["sid"].(string); ok {
+		ctx = context.WithValue(ctx, ssoSID{}, sid)
+	}
+	m.primary(w, r.WithContext(withAMR(ctx, append([]string{"sso"}, providerAssurance(p.Policy, claims)...)...)), u, true)
 }

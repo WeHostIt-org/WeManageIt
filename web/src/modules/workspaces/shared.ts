@@ -2,7 +2,30 @@
 // Schedules with members, folders, a trash and search. Not to be confused
 // with the product areas in lib/workspaces.ts.
 
-export type WorkspaceRole = "owner" | "admin" | "viewer";
+export type MemberRole = "admin" | "developer" | "operator" | "viewer";
+export type WorkspaceRole = "owner" | MemberRole;
+// Member roles, highest first, with what each may do.
+export const memberRoles: { role: MemberRole; label: string; hint: string }[] =
+  [
+    {
+      role: "admin",
+      label: "Workspace admin",
+      hint: "Manages members, folders, permissions and every item",
+    },
+    {
+      role: "developer",
+      label: "Developer",
+      hint: "Creates, edits, tests, deploys and runs items",
+    },
+    {
+      role: "operator",
+      label: "Operator",
+      hint: "Runs items and reads their runs",
+    },
+    { role: "viewer", label: "Viewer", hint: "Reads items and runs" },
+  ];
+export const roleLabel = (role: string) =>
+  memberRoles.find((r) => r.role === role)?.label ?? role;
 export type Workspace = {
   id: string;
   name: string;
@@ -24,7 +47,7 @@ export type Invitation = {
   workspace: string;
   userId: string;
   username: string;
-  role: "admin" | "viewer";
+  role: MemberRole;
   invitedBy: string;
   createdAt: string;
   expiresAt: string;
@@ -32,7 +55,7 @@ export type Invitation = {
 export type Member = {
   userId: string;
   username: string;
-  role: "admin" | "viewer";
+  role: MemberRole;
   addedBy: string;
   addedAt: string;
 };
@@ -42,6 +65,8 @@ export type Folder = {
   name: string;
   description: string;
   owners: { id: string; username: string }[];
+  // restricted hides its items from members not named in its permissions.
+  restricted: boolean;
   version: number;
   items: number;
   createdAt: string;
@@ -149,13 +174,19 @@ export const colors = [
 export const roles: Record<WorkspaceRole, string> = {
   owner: "Administrator",
   admin: "Workspace admin",
+  developer: "Developer",
+  operator: "Operator",
   viewer: "Viewer",
 };
 // Workspace admins organize: members, invitations, settings and folders.
 export const canManage = (w: Workspace) =>
   w.role === "owner" || w.role === "admin";
-// Only administrators change items: create, edit, run, move, restore.
+// Administrators move items between workspaces, tag them and restore them.
 export const canEdit = (w: Workspace) => w.role === "owner";
+// Workspace admins and developers edit items (folder permissions can add
+// more; the server decides).
+export const canDevelop = (w: Workspace) =>
+  w.role === "owner" || w.role === "admin" || w.role === "developer";
 export const stateTone = (state?: string) =>
   state === "succeeded"
     ? "good"

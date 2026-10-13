@@ -1029,6 +1029,22 @@ Not covered here: real cloud storage (AWS S3, B2, R2, Google Drive, OneDrive, Az
 
 Not covered here: real Pangolin installations (Community, Enterprise and Cloud), real Newt connectors and tunnels, and Pangolin's own event streaming. These are tracked by PANGOLIN-LIVE.
 
+## Plugins and the Marketplace — 2026-10-13
+
+Branch `claude/marketplace-plugin-architecture-d33a15`.
+
+- **Go:** `go vet` and gofmt; the OpenAPI document and clients regenerated. `internal/pluginkit`, `internal/modules/plugins`, `internal/modules/api` and `internal/cli` pass.
+- **`internal/pluginkit`:** manifest validation (every rule has a failing case), deterministic packing, refusal of unsafe bundles (path traversal, absolute paths, missing manifest), egress resolution, and signing and verification of catalogs (changed index, wrong key, malformed key).
+- **`internal/modules/plugins`**, against PostgreSQL and Deno 2.9:
+  - `TestCatalogInstall`: a catalog served over loopback HTTP; a wrong key is refused; an unreviewed digest is refused; a tampered bundle installs nothing; the connection is encrypted at rest, secrets are never returned, a stale revision is refused, an update keeps the connection, and uninstalling and the audit trail work.
+  - `TestUploadInstall`: staging and installing a bundle.
+  - `TestSandbox`: a handler reaches its declared host; an undeclared host, environment variables and a file outside the plugin are refused; console output does not corrupt results.
+  - `TestMailcowHandlers`: the official Mailcow plugin against a stand-in for mailcow's API: a refused key, the connection test, mailboxes, CSV import with a failing line, and export.
+- **Browser** (`plugins.mjs`, against the real server, Deno and an in-process mailcow stand-in): the official catalog, search and empty states; a reviewed install that adds an Integrations page; setup with a failing then a passing test; tabs with links, search, conditional row actions and confirmations; a read form; audited changes; uninstall; and the phone layout with no horizontal overflow. Writing it found that a failed connection test left the setup panel, which is fixed.
+- `workspaces.mjs` still waits for a "Backups" heading that the Graphite evolution renamed; that predates this work.
+
+Not covered here: a real mailcow or Cloudflare account, and a catalog over public HTTPS. These are tracked by PLUGIN-LIVE.
+
 ## Graphite evolution — 2026-10-12
 
 Branch `feature/graphite-evolution`, merge request !70. Covers stages A–F of [the Graphite evolution design](design/graphite-evolution/IMPLEMENTATION.md).

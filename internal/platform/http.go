@@ -63,8 +63,12 @@ func RequireRole(w http.ResponseWriter, r *http.Request, roles ...string) bool {
 	Error(w, 403, "You do not have permission for this operation")
 	return false
 }
+
+// Audit records an event after the fact. Prefer AuditTx inside the
+// transaction that makes a change, so the change and its record commit
+// together.
 func Audit(db *pgxpool.Pool, r *http.Request, action, resource, outcome string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3_000_000_000)
 	defer cancel()
-	_, _ = db.Exec(ctx, "INSERT INTO audit(actor,action,resource,outcome) VALUES($1,$2,$3,$4)", CurrentUser(r).Username, action, resource, outcome)
+	_ = WriteAudit(ctx, db, Entry(r, action, resource, outcome, nil))
 }

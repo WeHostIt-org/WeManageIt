@@ -160,7 +160,7 @@ func (m *Module) items(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	kind, folder, tag, text := q.Get("kind"), q.Get("folder"), q.Get("tag"), strings.ToLower(strings.TrimSpace(q.Get("q")))
 	out := []Item{}
-	for _, it := range all {
+	for _, it := range m.visible(r, all) {
 		switch {
 		case kind != "" && it.Kind != kind,
 			folder == "none" && it.FolderID != nil,
@@ -193,7 +193,7 @@ func (m *Module) item(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	list, err := m.catalogItems(r, r.PathValue("id"), kind, id)
-	if err != nil || len(list) != 1 {
+	if err != nil || len(m.visible(r, list)) != 1 {
 		platform.Error(w, 404, "Item not found")
 		return
 	}
@@ -289,11 +289,17 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 
 // assign puts an item in a folder of its workspace, or takes it out.
 func (m *Module) assign(w http.ResponseWriter, r *http.Request) {
-	if _, ok := m.require(w, r, access.Manage); !ok {
+	a, ok := m.require(w, r, viewer)
+	if !ok {
 		return
 	}
 	kind, id, workspace := r.PathValue("kind"), r.PathValue("item"), r.PathValue("id")
 	if !validKind(w, kind) {
+		return
+	}
+	// Workspace admins, and people who may edit the item.
+	if !a.Manage() && m.levelOf(r, kind, id) < 3 {
+		platform.Error(w, 403, "You do not have permission for this operation")
 		return
 	}
 	var in FolderAssignment

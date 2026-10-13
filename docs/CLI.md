@@ -124,6 +124,23 @@ wmi call queuePublicImagePull <id> -d '{"image":"nginx:alpine"}' --wait
 
 Path parameters follow the operation name in order. `-d` takes JSON, `@file` or `-`. Responses are printed as JSON. `--wait` follows an execution that the call queued. This covers modifying any resource the API manages. Changes are versioned exactly as in the browser, so include the current `version` in update bodies.
 
+## Plugins
+
+`wmi plugin` writes, checks, bundles and signs plugins locally, and reviews and installs them on Core. See [Plugins](PLUGINS.md#writing-a-plugin).
+
+```sh
+wmi plugin init my-plugin                  # plugin.json and handlers/main.ts
+wmi plugin check my-plugin
+wmi plugin pack my-plugin --out site/my-plugin-1.0.0.wmip
+wmi plugin keygen --out catalog.key        # prints the public key
+wmi plugin index site --key catalog.key --name "Example plugins"
+wmi plugin list
+wmi plugin install site/my-plugin-1.0.0.wmip        # prints the review
+wmi plugin install site/my-plugin-1.0.0.wmip --yes  # installs and follows the execution
+wmi plugin install wemanageit.mailcow --yes         # from the Marketplace
+wmi plugin uninstall wemanageit.mailcow --yes
+```
+
 ## Migrating from Komodo or Portainer
 
 For a full import with a reviewed plan, use **Administration → Import** in the app ([Import](IMPORT.md)).
@@ -145,11 +162,11 @@ These commands recover access when nobody can sign in. They read `DATABASE_URL`,
 docker compose exec app wmi admin reset-password alice              # prompts, or generates a password
 docker compose exec -T app wmi admin reset-password alice --password-stdin < new-password.txt
 docker compose exec app wmi admin reset-password alice --remove-mfa # also removes TOTP, passkeys and recovery codes
-docker compose exec app wmi admin promote alice                     # active administrator
+docker compose exec app wmi admin promote alice                     # active super administrator
 ```
 
 - **Reset password:** sets a 12–72 byte password and signs the user out everywhere. When no password is entered, it generates and prints a temporary one. `--remove-mfa` is for a lost authenticator.
-- **Promote:** makes the account an active administrator and signs it out. Existing API keys keep their own, possibly lower, role. WeManageIt's highest role is administrator; a separate Super Administrator role is still planned (WMI-0233).
+- **Promote:** makes the account an active super administrator and signs it out: the way back in when no super administrator is left (see [Permissions](PERMISSIONS.md#super-administrators)). Existing API keys keep their own, possibly lower, role.
 - **Audit:** both commands write audit events with the actor `wmi-cli`.
 
 ### Database backup, restore and copy

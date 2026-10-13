@@ -43,6 +43,7 @@ const me = await user(); // { username, anonymous }
 - **Who can use it:**
   - *Signed-in members of the workspace* (workspace members and administrators);
   - *Anyone*, when an administrator allows apps to be published without signing in. That option is at the top of **Apps** and is off by default.
+  - *Members, and guests* from chosen identity providers (optionally only those in some of the provider's groups). See [Guests](#guests).
 - **Backends run as:**
   - *the publisher*, whoever deployed the app last, as an administrator: workspace viewers use the app without running anything else;
   - *the person using the app*, who must then be an administrator.
@@ -94,6 +95,22 @@ wmi apps pull "Orders board" ./orders
 | `GET/PUT /api/apps/settings` | Whether apps may be anonymous. |
 | `GET /app-api/{path}/info`, `POST /app-api/{path}/backends/{name}`, `POST /app-api/{path}/tables/{table}` | What the page around an app calls, with the viewer's session or none. |
 | `GET /app-files/{path}/{build}/…` | A build's files, sandboxed. |
+
+## Guests
+
+Guests are people outside the organization, such as partners or customers, who sign in with an identity provider to use particular apps and nothing else.
+
+1. In the provider's **Sign-in policy**, turn on **Guests** (OIDC, Google, GitHub and SAML providers). New sign-ins through it become guest accounts; people already linked or invited keep their accounts. Guests providers are not offered on the main sign-in page.
+2. In the app's **Settings**, choose *Members, and guests*, tick the providers and optionally list the groups a guest must be in (exact values the provider reports, refreshed at each sign-in).
+
+A visitor opening the app sees **Sign in with** buttons for those providers and returns to the app afterwards. Guest accounts:
+
+- are viewers, named `guest-…` with the provider's display name, without a password; role mappings, groups and role changes give them nothing;
+- reach app traffic, `GET /api/me` and their own sessions; every other API request is refused (403);
+- open only apps that admit their provider (and group), and apps whose backends run as the publisher;
+- appear under **Identity & access** with a *Guest* tag, where administrators suspend or remove them like other accounts.
+
+Apps see guests through `user()`, which returns `guest: true` and `displayName`.
 
 ## Not included
 

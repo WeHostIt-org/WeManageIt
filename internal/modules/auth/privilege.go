@@ -270,6 +270,9 @@ func (m *Module) setEmergency(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	if !m.guardAdministrators(w, r, id, false) {
+		return
+	}
 	var role, status, name string
 	var local, mfa bool
 	if err := m.DB.QueryRow(r.Context(), `SELECT username,role,status,password_hash<>'',EXISTS(SELECT 1 FROM auth_totp t WHERE t.user_id=u.id) OR EXISTS(SELECT 1 FROM auth_passkeys p WHERE p.user_id=u.id) FROM users u WHERE id::text=$1`, id).Scan(&name, &role, &status, &local, &mfa); err != nil {

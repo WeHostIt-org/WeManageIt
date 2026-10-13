@@ -148,7 +148,7 @@ const server = http.createServer((q, r) => {
     await expect(page).toHaveURL(/#Volumes$/);
     await choose("Backup & recovery");
     await expect(
-      page.getByRole("heading", { name: "Backups", exact: true }),
+      page.getByRole("heading", { name: "Backup operations", exact: true }),
     ).toBeVisible();
     await choose("Security & access");
     await expect(switcher).toHaveAttribute(

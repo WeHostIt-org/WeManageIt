@@ -33,6 +33,8 @@ import {
   Zap,
   PackageOpen,
   Waypoints,
+  Store,
+  Puzzle,
   UserCog,
   SquareTerminal,
   Package,
@@ -78,6 +80,8 @@ import {
   workspaceAreas,
   detailFromLocation,
   detailHash,
+  pluginFromLocation,
+  pluginHash,
   detailParents,
   type Detail,
   type Page,
@@ -126,6 +130,9 @@ import Servers from "./modules/agents/Servers";
 import Hosts from "./modules/hosts/Hosts";
 import Proxmox from "./modules/proxmox/Proxmox";
 import Pangolin from "./modules/pangolin/Pangolin";
+import Marketplace from "./modules/marketplace/Marketplace";
+import PluginWorkspace from "./modules/marketplace/PluginWorkspace";
+import type { Installed as InstalledPlugin } from "./modules/marketplace/types";
 import Sites, { type Site } from "./modules/websites/Sites";
 import Content from "./modules/websites/Content";
 import Changes from "./modules/websites/Changes";
@@ -174,6 +181,9 @@ import {
 } from "./modules/workspaces/shared";
 export default function App() {
   const [user, setUser] = useState<User | null>(null),
+    // Installed plugins add pages to Integrations; pluginRoute is the open one.
+    [plugins, setPlugins] = useState<InstalledPlugin[]>([]),
+    [pluginRoute, setPluginRoute] = useState(pluginFromLocation),
     [setup, setSetup] = useState(false),
     [ready, setReady] = useState(false),
     [detail, setDetail] = useState<Detail | null>(detailFromLocation),
@@ -235,6 +245,7 @@ export default function App() {
     const navigate = () => {
       const d = detailFromLocation();
       setMobile(false);
+      setPluginRoute(pluginFromLocation());
       if (d) {
         setDetail(d);
         // A direct link opens its list page underneath; an open list stays.
@@ -303,10 +314,25 @@ export default function App() {
         "Versions",
         "Changes & promotion",
         "Delivery settings",
+        "Marketplace",
+        "Plugin",
       ].includes(page)
     )
       go("Overview");
   }, [user, page]);
+  useEffect(() => {
+    if (user?.role !== "admin") {
+      setPlugins([]);
+      return;
+    }
+    const load = () =>
+      void api<InstalledPlugin[]>("/plugins")
+        .then(setPlugins)
+        .catch(() => setPlugins([]));
+    load();
+    window.addEventListener("wmi-plugins-changed", load);
+    return () => window.removeEventListener("wmi-plugins-changed", load);
+  }, [user?.id, user?.role]);
   useEffect(() => {
     const media = window.matchMedia("(max-width: 800px)");
     const update = () => setNarrow(media.matches);
@@ -536,6 +562,17 @@ export default function App() {
     const d = { ...detail, tab } as Detail;
     history.replaceState(null, "", detailHash(d));
     setDetail(d);
+  }
+  // openPlugin opens an installed plugin's page under Integrations.
+  function openPlugin(id: string, tab = "") {
+    setDetail(null);
+    setPage("Plugin");
+    setArea("Integrations");
+    setPluginRoute({ id, tab });
+    const hash = pluginHash(id, tab);
+    if (location.hash !== hash) history.pushState(null, "", hash);
+    setMobile(false);
+    window.scrollTo(0, 0);
   }
   function go(p: Page) {
     setDetail(null);
@@ -823,6 +860,7 @@ export default function App() {
     ["Monitoring", Gauge],
     ["Alerts", Siren],
     ["Security", ShieldCheck],
+    ...(admin ? [["Marketplace", Store] as [Page, typeof Server]] : []),
     ["API", Code2],
     ["Containers", Box],
     ["Images", Disc3],
@@ -997,6 +1035,23 @@ export default function App() {
               )}
             </button>
           ))}
+          {area === "Integrations" &&
+            plugins
+              .filter((p) => p.manifest.page)
+              .map((p) => {
+                const current = page === "Plugin" && pluginRoute?.id === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    aria-current={current ? "page" : undefined}
+                    className={current ? "active" : ""}
+                    onClick={() => openPlugin(p.id)}
+                  >
+                    <Puzzle size={19} />
+                    {p.manifest.page!.title}
+                  </button>
+                );
+              })}
         </nav>
         <div className="nav-label lower">Workspace</div>
         <nav aria-label="Administration">
@@ -1267,6 +1322,24 @@ export default function App() {
             )}
             {page === "Proxmox" && admin && <Proxmox />}
             {page === "Pangolin" && admin && <Pangolin />}
+            {page === "Marketplace" && admin && (
+              <Marketplace onOpenPlugin={(id) => openPlugin(id)} />
+            )}
+            {page === "Plugin" && admin && pluginRoute && (
+              <PluginWorkspace
+                id={pluginRoute.id}
+                tab={pluginRoute.tab}
+                onTab={(tab) => {
+                  history.replaceState(
+                    null,
+                    "",
+                    pluginHash(pluginRoute.id, tab),
+                  );
+                  setPluginRoute({ id: pluginRoute.id, tab });
+                }}
+                onMarketplace={() => go("Marketplace")}
+              />
+            )}
             {page === "Content" &&
               (() => {
                 const site = sites.find((s) => s.id === siteId);

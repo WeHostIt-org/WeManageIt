@@ -1,0 +1,225 @@
+package plugins
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"wemanageit/internal/platform"
+	"wemanageit/internal/pluginkit"
+)
+
+// InstallInput installs or updates a plugin: the offer reviewed (its
+// source, ID and version) and the manifest digest the review showed.
+// Source is builtin, a catalog's ID, or upload:<id> for an uploaded bundle.
+type InstallInput struct {
+	Source  string `json:"source"`
+	ID      string `json:"id"`
+	Version string `json:"version"`
+	Digest  string `json:"digest"`
+}
+
+// Upload is a bundle staged for review before it is installed.
+type Upload struct {
+	ID       string             `json:"id"`
+	Source   string             `json:"source"`
+	Manifest pluginkit.Manifest `json:"manifest"`
+	Digest   string             `json:"digest"`
+	SHA256   string             `json:"sha256"`
+	Size     int                `json:"size"`
+}
+
+type installPayload struct {
+	InstallInput
+	Tier       string `json:"tier"`
+	SourceName string `json:"sourceName"`
+	Bundle     string `json:"bundle,omitempty"`
+	SHA256     string `json:"sha256,omitempty"`
+	// Actor is who asked for the installation.
+	Actor string `json:"actor"`
+}
+
+// upload stages a .wmip bundle sent as the request body. It is checked and
+// returned for review; nothing is installed until install names it.
+func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, pluginkit.MaxBundle+1))
+	if err != nil {
+		platform.Error(w, 400, "The plugin is larger than 5 MiB")
+		return
+	}
+	b, err := pluginkit.Read(body)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	if err = m.ownedByBuiltin(b.Manifest.ID); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	manifest, _ := json.Marshal(b.Manifest)
+	id := platform.ID()
+	sum := pluginkit.SHA256(body)
+	// Staged uploads that were never installed are dropped after a day.
+	_, _ = m.DB.Exec(r.Context(), `DELETE FROM plugin_uploads WHERE created_at < now() - interval '1 day'`)
+	if _, err = m.DB.Exec(r.Context(), `INSERT INTO plugin_uploads(id,bundle,sha256,manifest,uploaded_by) VALUES($1,$2,$3,$4,$5)`, id, body, sum, manifest, platform.CurrentUser(r).Username); err != nil {
+		platform.Error(w, 500, "Could not stage the plugin")
+		return
+	}
+	platform.JSON(w, 200, Upload{ID: id, Source: "upload:" + id, Manifest: *b.Manifest, Digest: b.Manifest.Digest(), SHA256: sum, Size: len(body)})
+}
+
+func (m *Module) ownedByBuiltin(id string) error {
+	builtin, err := m.builtin()
+	if err != nil {
+		return err
+	}
+	for _, b := range builtin {
+		if b.Manifest.ID == id {
+			return fmt.Errorf("%s is an official plugin; install it from the Marketplace", id)
+		}
+	}
+	return nil
+}
+
+// install queues a plugin.install execution for a reviewed offer.
+func (m *Module) install(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in InstallInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	p := installPayload{InstallInput: in, Actor: platform.CurrentUser(r).Username}
+	if strings.HasPrefix(in.Source, "upload:") {
+		var raw []byte
+		err := m.DB.QueryRow(r.Context(), `SELECT manifest FROM plugin_uploads WHERE id::text=$1`, strings.TrimPrefix(in.Source, "upload:")).Scan(&raw)
+		var man pluginkit.Manifest
+		if err != nil || json.Unmarshal(raw, &man) != nil {
+			platform.Error(w, 404, "The uploaded plugin is no longer staged; upload it again")
+			return
+		}
+		if man.ID != in.ID || man.Version != in.Version || man.Digest() != in.Digest {
+			platform.Error(w, 409, "The uploaded plugin is not the one you reviewed")
+			return
+		}
+		p.Tier, p.SourceName = TierLocal, "Uploaded file"
+	} else {
+		offers, _, _, err := m.Offers(r.Context())
+		if err != nil {
+			platform.Error(w, 500, err.Error())
+			return
+		}
+		var offer *Offer
+		for i := range offers {
+			if offers[i].Source == in.Source && offers[i].Manifest.ID == in.ID {
+				offer = &offers[i]
+			}
+		}
+		switch {
+		case offer == nil:
+			platform.Error(w, 404, "This plugin is not offered by that catalog")
+			return
+		case offer.Manifest.Version != in.Version || offer.Digest != in.Digest:
+			platform.Error(w, 409, "The catalog changed since you reviewed this plugin; review it again")
+			return
+		}
+		p.Tier, p.SourceName = offer.Tier, offer.SourceName
+		if offer.entry != nil {
+			base, _ := url.Parse(offer.catalogURL)
+			ref, _ := url.Parse(offer.entry.Bundle)
+			p.Bundle, p.SHA256 = base.ResolveReference(ref).String(), offer.entry.SHA256
+		}
+	}
+	job, err := m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), "plugin.install", "plugin:"+in.ID, "Install "+in.ID+" "+in.Version, p)
+	if err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
+	platform.JSON(w, 202, job)
+}
+
+// runInstall fetches and checks the bundle, then installs it, keeping the
+// plugin's connection when it is an update.
+func (m *Module) runInstall(ctx context.Context, raw json.RawMessage, out io.Writer) error {
+	var p installPayload
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return err
+	}
+	var packed []byte
+	switch {
+	case p.Source == SourceBuiltin:
+		builtin, err := m.builtin()
+		if err != nil {
+			return err
+		}
+		for _, b := range builtin {
+			if b.Manifest.ID == p.ID {
+				if packed, err = b.Pack(); err != nil {
+					return err
+				}
+			}
+		}
+		if packed == nil {
+			return errors.New("This official plugin is not part of this WeManageIt version")
+		}
+		fmt.Fprintf(out, "Packing official plugin %s %s\n", p.ID, p.Version)
+	case strings.HasPrefix(p.Source, "upload:"):
+		var sum string
+		if err := m.DB.QueryRow(ctx, `SELECT bundle,sha256 FROM plugin_uploads WHERE id::text=$1`, strings.TrimPrefix(p.Source, "upload:")).Scan(&packed, &sum); err != nil {
+			return errors.New("The uploaded plugin is no longer staged; upload it again")
+		}
+		fmt.Fprintf(out, "Reading uploaded plugin %s %s (sha256 %s)\n", p.ID, p.Version, sum)
+	default:
+		fmt.Fprintf(out, "Downloading %s\n", p.Bundle)
+		b, err := m.fetch(ctx, p.Bundle, pluginkit.MaxBundle)
+		if err != nil {
+			return err
+		}
+		if got := pluginkit.SHA256(b); got != p.SHA256 {
+			return fmt.Errorf("The bundle's sha256 is %s, but the signed catalog lists %s; nothing was installed", got, p.SHA256)
+		}
+		fmt.Fprintf(out, "Bundle matches the signed catalog (sha256 %s)\n", p.SHA256)
+		packed = b
+	}
+	b, err := pluginkit.Read(packed)
+	if err != nil {
+		return err
+	}
+	if b.Manifest.ID != p.ID || b.Manifest.Version != p.Version || b.Manifest.Digest() != p.Digest {
+		return errors.New("The bundle's manifest is not the one that was reviewed; nothing was installed")
+	}
+	manifest, _ := json.Marshal(b.Manifest)
+	var previous string
+	_ = m.DB.QueryRow(ctx, `SELECT version FROM plugins WHERE id=$1`, p.ID).Scan(&previous)
+	_, err = m.DB.Exec(ctx, `INSERT INTO plugins(id,version,tier,source,source_name,manifest,digest,bundle,sha256,installed_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+	 ON CONFLICT(id) DO UPDATE SET version=$2,tier=$3,source=$4,source_name=$5,manifest=$6,digest=$7,bundle=$8,sha256=$9,updated_at=now(),revision=plugins.revision+1,tested_at=NULL,test_ok=NULL,test_error=''`,
+		p.ID, p.Version, p.Tier, p.Source, p.SourceName, manifest, p.Digest, packed, pluginkit.SHA256(packed), p.Actor)
+	if err != nil {
+		return err
+	}
+	if strings.HasPrefix(p.Source, "upload:") {
+		_, _ = m.DB.Exec(ctx, `DELETE FROM plugin_uploads WHERE id::text=$1`, strings.TrimPrefix(p.Source, "upload:"))
+	}
+	if previous != "" {
+		fmt.Fprintf(out, "Updated %s from %s to %s. Its connection was kept; test it again.\n", b.Manifest.Name, previous, p.Version)
+	} else {
+		fmt.Fprintf(out, "Installed %s %s. Open Integrations > %s to connect it.\n", b.Manifest.Name, p.Version, pageTitle(b.Manifest))
+	}
+	return nil
+}
+
+func pageTitle(m *pluginkit.Manifest) string {
+	if m.Page != nil {
+		return m.Page.Title
+	}
+	return m.Name
+}

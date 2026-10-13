@@ -1,0 +1,261 @@
+# Plugins and the Marketplace
+
+Plugins add integrations to WeManageIt. An installed plugin gets its own page under **Integrations**, such as **Integrations → Mailcow**, with a setup panel and tabs. Core draws the page from the plugin's manifest, and the data comes from the plugin's handlers: small TypeScript functions that run in a sandbox and reach only the hosts the plugin declares.
+
+Plugins come from three places:
+
+- **WeManageIt's own catalog**: official plugins that ship with Core (Mailcow and Cloudflare).
+- **Signed catalogs** an administrator adds.
+- **Bundle files** an administrator uploads.
+
+Everything here is for administrators.
+
+## The Marketplace
+
+**Integrations → Marketplace** lists what can be installed:
+
+- **Discover**: a spotlight and one shelf per category.
+- **Installed** and **Updates**.
+- **Catalogs**: where plugins come from.
+- **Categories and trust**: filters.
+
+Search matches names, publishers, summaries, tabs and actions. Each card names its publisher, its trust and where it lands, such as **Integrations › Mailcow**.
+
+A plugin's page has three tabs:
+
+- **Overview**: the description, a preview of the page it adds, and facts. Facts include the version, source, license and the first characters of the manifest's digest.
+- **Permissions**: what the plugin can reach, described below.
+- **What it adds**: its tabs, its actions, and what setup asks for.
+
+### Trust
+
+| Trust | Where it comes from |
+| --- | --- |
+| Official | Ships with WeManageIt and is maintained by WeHostIt. |
+| Private catalog | A signed catalog your organization runs. |
+| Community | A signed catalog you added. WeHostIt has not reviewed it. |
+| Uploaded | A bundle file an administrator uploaded. |
+
+For anything other than Official, the review warns that WeHostIt has not reviewed the plugin.
+
+### Installing, updating and uninstalling
+
+**Review & install** opens the review. It shows:
+
+- what the plugin adds;
+- which hosts it can reach;
+- which secrets it stores;
+- how many actions can change things;
+- that it has no access to WeManageIt itself.
+
+**Install** queues a `plugin.install` execution. It appears in Executions and Activity. The execution:
+
+1. fetches the bundle (from a catalog, it checks the bundle's SHA-256 against the signed index);
+2. checks that the bundle's manifest is exactly the one you reviewed;
+3. installs it.
+
+If the catalog changed after you opened the review, installing is refused and you review again.
+
+When a catalog offers a newer version, the plugin appears under **Updates**. The update review lists what is new compared with the installed version: new hosts, new actions and new setup fields. An update keeps the plugin's connection and asks for a new connection test. Official plugins update with WeManageIt: a new Core version that carries a newer official plugin offers it as an update. The installed version keeps running until you install the update.
+
+**Uninstall** removes the plugin's page and its saved connection, including secrets. Nothing the plugin changed in other systems is undone.
+
+### Catalogs
+
+**Marketplace → Catalogs** lists WeManageIt's own catalog and the ones you add. To add one, choose **Add catalog** and enter:
+
+- **Index address**: the catalog's `index.json` over HTTPS. Plain HTTP is accepted only for this machine, for testing.
+- **Publisher's public key**: `ed25519:` followed by base64.
+- **Trust**: Community, or Private for your organization's own catalog.
+
+How a catalog is checked:
+
+- **When it is added**: WeManageIt reads `index.json.sig` beside the index and refuses the catalog unless the signature matches the key.
+- **On Refresh**: the index is fetched and checked again. If that fails, the last verified index is kept and the error is shown.
+- **Removing a catalog** leaves its installed plugins installed.
+
+**Official IDs are reserved.** A catalog that offers a plugin with an official plugin's ID is ignored for that plugin, and a note says so. Between catalogs, the one added first keeps an ID.
+
+**Install from file** uploads a `.wmip` bundle. It is checked and shown for review like any other plugin, and it stays staged for a day.
+
+## Using an installed plugin
+
+Installed plugins appear in the Integrations navigation with their page title. A plugin's address is `#plugin/<id>/<tab>`, so tabs can be linked to.
+
+- **Setup.** Until the plugin is connected, its page shows the setup panel.
+  - **Save and test** saves the settings and runs the plugin's connection test.
+  - Settings are encrypted at rest.
+  - A secret is never shown again; leave it blank to keep it.
+  - If the test fails, the panel stays open and shows the plugin's message.
+  - **Connection** in the header reopens the panel.
+- **Tables** read the plugin's data when they open.
+  - **Refresh** reads it again, and **Search** filters the rows.
+  - A table with **filters**, such as a log type or a DNS zone, reads when you choose **Show**.
+  - Values that are not known show as a dash, never as zero.
+- **Row actions** are in each row's **⋯** menu. A plugin can limit an action to some rows; for example, **Enable** appears only on disabled mailboxes. Actions that ask for input or confirmation open a dialog; others run at once and report their outcome above the table.
+- **Forms** run a handler. A form that returns text, such as a CSV export, shows it with **Copy** and **Download**.
+
+Every call to a handler that changes things is recorded in Activity as `plugin.call` with its outcome. Saving a connection, installing, uninstalling and catalog changes are recorded too.
+
+## Official plugins
+
+### Mailcow
+
+Manages a [mailcow](https://mailcow.email) installation through its API.
+
+**Setup.** In mailcow, open **System → Configuration → Access → API**. Enable a **read-write** key, and add Core's address to the key's allowed IPs. In WeManageIt, enter mailcow's web address and the key.
+
+**Tabs:**
+
+- **Overview**: version, containers and mail storage.
+- **Domains**: add, enable, disable and delete.
+- **Mailboxes**: add, set the quota, change the password, enable, disable and delete.
+- **Aliases**: add, enable, disable and delete.
+- **DKIM**: each domain's key and the TXT record to publish, and key generation.
+- **Quarantine**: release and delete.
+- **Queue**: flush, and delete queued messages.
+- **Logs**: Postfix, Dovecot, SOGo, Rspamd history, Netfilter, API, ACME, watchdog, autodiscover and rate limits.
+- **Security**: Fail2ban settings and bans.
+- **Sync jobs**: IMAP sync jobs.
+- **Tools**: what mailcow's own interface lacks: import mailboxes from CSV (bad lines are reported and skipped), export them as CSV without passwords, and set one quota for every mailbox in a domain.
+
+### Cloudflare
+
+Uses an API token with Zone:Read, DNS:Edit and Cache Purge:Purge. Its tabs:
+
+- **Zones**: zones and their name servers, and purging a zone's cache.
+- **DNS records**: list, add and delete the records of a zone you enter.
+- **Cache**: purge chosen addresses.
+
+## What a plugin can and cannot do
+
+- **Network**: handlers reach only the hosts in the manifest's `egress`. That is fixed host names, or the host of an address entered in setup. Nothing else, including WeManageIt's own API.
+- **Files**: handlers read only the plugin's own files. They cannot write files.
+- **Environment**: handlers run in Deno with no environment variables, no subprocesses, and no remote or npm imports.
+- **Secrets**: a plugin's connection values are passed only to its own handlers and are never returned to the browser.
+- **Time and size**:
+  - read handlers stop after 30 seconds and changes after 2 minutes;
+  - a result can be up to 8 MiB;
+  - a bundle can be up to 5 MiB, with up to 200 files of up to 1 MiB each.
+- **WeManageIt**: plugins have no access to servers, containers, stacks, secrets or other plugins. Every page is drawn by Core, so a plugin cannot run code in the browser.
+
+Deno must be installed on Core. It is in the Core image; set `DENO_BIN` elsewhere.
+
+## Writing a plugin
+
+```sh
+wmi plugin init my-plugin      # plugin.json and handlers/main.ts with a working example
+wmi plugin check my-plugin     # validate the manifest and that every handler file exists
+wmi plugin pack my-plugin      # write dev.example.my-plugin-0.1.0.wmip and print its sha256
+wmi plugin install dev.example.my-plugin-0.1.0.wmip          # shows the review
+wmi plugin install dev.example.my-plugin-0.1.0.wmip --yes    # installs it on Core
+```
+
+A plugin is a directory with `plugin.json` at its root and the files its handlers use. Hidden files are not packed.
+
+### plugin.json
+
+| Field | |
+| --- | --- |
+| `id` | 3–64 lowercase letters, digits, dots and hyphens. Use a domain you control, such as `dev.example.mailcow`. |
+| `name`, `publisher`, `summary`, `description`, `license`, `homepage` | Shown in the Marketplace. |
+| `version` | `major.minor.patch`. A higher version is offered as an update. |
+| `category` | `mail`, `dns`, `monitoring`, `storage`, `notifications`, `identity` or `other`. |
+| `api` | `1`. |
+| `connection` | `fields` for the setup panel, and `test`, a read handler that checks them. |
+| `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. |
+| `handlers` | Name → `file`, `export`, `mode` (`read` or `write`) and a `label` for write handlers. |
+| `page` | `title` and `tabs`; each tab has an `id`, a `label` and `sections`. |
+
+Unknown fields are refused, so typos are caught by `wmi plugin check`.
+
+**Fields** (in setup, action dialogs, forms and table filters):
+
+- `id`, `label`, `type`, `required`, `hint`, `placeholder`, `options` (for `select`) and `default`.
+- Types: `text`, `url`, `secret`, `number`, `select`, `textarea`, `boolean` and `email`.
+- Handlers receive numbers and booleans as such.
+
+**Sections:**
+
+- **`table`**:
+  - `source`, a read handler that returns an array of rows;
+  - `columns`;
+  - `key`, the field naming a row;
+  - `search`;
+  - `filters`, fields whose values are added to the handler's input;
+  - `toolbar` actions and row `actions`;
+  - `empty`, the text shown when there are no rows.
+- **`facts`**: `source`, a read handler that returns an object, and `items`.
+- **`form`**: `fields`, `handler`, `submit` and `help`. A `write` handler's `{ "message": "…" }` is shown as the outcome; a handler's `{ "text": "…" }` is shown with Copy and Download.
+
+**Columns:**
+
+- `key` and `label`.
+- `format`: `text`, `mono`, `number`, `bytes`, `date` (ISO), `status`, `bool` or `list`.
+- `tones` maps a status value to `good`, `warn`, `bad` or `neutral`. The words always show.
+
+**Actions** call write handlers. The input is built in order:
+
+1. `args`: fixed values;
+2. `bind`: input field to row key;
+3. `fields`: what the dialog asks for.
+
+`when` (row key to value) shows a row action only on matching rows. `confirm` asks first, and `danger` marks a destructive action.
+
+### Handlers
+
+```ts
+type Ctx = { connection: { url: string; token: string }; handler: string };
+
+export async function items(args: Record<string, unknown>, ctx: Ctx) {
+  const res = await fetch(`${ctx.connection.url}/items`, {
+    headers: { Authorization: `Bearer ${ctx.connection.token}` },
+  });
+  if (!res.ok) throw new Error(`The service answered ${res.status}`);
+  return await res.json(); // rows for a table
+}
+```
+
+How handlers behave:
+
+- **Input**: a handler receives its input and a context holding the connection values.
+- **Output**: it returns JSON.
+- **Errors**: a thrown error becomes the message the page shows. Write it for the administrator reading it.
+- **Logging**: `console.log` goes to the handler's logs, which the page shows only when the handler fails.
+- **Imports**: handlers may import their own files (`./lib.ts`), but nothing remote.
+- **No setup gate**: Core runs a handler only after every required setup field has a value.
+
+### Publishing a catalog
+
+```sh
+wmi plugin keygen --out catalog.key     # once; prints the public key to share
+wmi plugin pack my-plugin --out site/my-plugin-1.0.0.wmip
+wmi plugin index site --key catalog.key --name "Example plugins"
+```
+
+`index` writes `site/index.json`, which lists each bundle with its manifest and SHA-256, and `site/index.json.sig`. Serve the directory over HTTPS. Administrators add `https://…/index.json` with your public key.
+
+To release a new version, pack it, run `index` again and upload both files. Keep the private key secret and backed up: losing it means administrators must add a new key.
+
+## API
+
+| Route | Does |
+| --- | --- |
+| `GET /api/marketplace` | Offers, installed plugins, catalogs and notes |
+| `GET/POST /api/marketplace/catalogs`, `DELETE /api/marketplace/catalogs/{id}`, `POST …/{id}/refresh` | Catalogs |
+| `POST /api/plugins/uploads` | Stage a `.wmip` for review |
+| `POST /api/plugins/install` | Queue an install or update of a reviewed offer (source, id, version, digest) |
+| `GET /api/plugins`, `GET/DELETE /api/plugins/{id}` | Installed plugins |
+| `PUT /api/plugins/{id}/connection`, `POST …/connection/test` | Setup |
+| `POST /api/plugins/{id}/call/{handler}` | Run a handler |
+
+See [openapi.json](openapi.json).
+
+## Not yet supported
+
+- **Contributions beyond a page.** Plugins add a page; they cannot yet add Flow steps, triggers or alert channels.
+- **WeManageIt access.** Plugins cannot use WeManageIt's API, or reach hosts through an agent: Core must reach the service directly.
+- **One connection per plugin.** Several connections, such as two mailcow servers, are not supported.
+- **Process start-up on every call.** Each handler call starts a Deno process, which adds a short delay.
+- **Self-signed certificates.** Services must have certificates that Deno trusts.
+- **No review service.** Catalogs carry their publisher's trust; WeHostIt does not review community plugins.

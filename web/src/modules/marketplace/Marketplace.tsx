@@ -1,0 +1,1513 @@
+// Marketplace: find, review and install plugins that add integrations.
+// Official plugins ship with WeManageIt; signed catalogs and uploaded
+// bundles add more. Installing runs as an execution after a review of what
+// the plugin adds and what it can reach.
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  ArrowRight,
+  BadgeCheck,
+  BookMarked,
+  Compass,
+  Download,
+  ExternalLink,
+  FileUp,
+  Lock,
+  PackageCheck,
+  RefreshCw,
+  Search,
+  Trash2,
+  Upload as UploadIcon,
+  Users,
+} from "lucide-react";
+import { api, message } from "../../lib/api";
+import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import {
+  Ago,
+  Facts,
+  Panel,
+  ResourceHeader,
+  Status,
+  Tabs,
+} from "../../components/workspace";
+import {
+  adds,
+  categories,
+  categoryLabel,
+  compareVersions,
+  lands,
+  monogram,
+  pluginsChanged,
+  reaches,
+  tierLabel,
+  tiers,
+  writes,
+  type Catalog,
+  type Installed,
+  type Job,
+  type Manifest,
+  type Market,
+  type Offer,
+  type Tier,
+  type Upload,
+} from "./types";
+import "./marketplace.css";
+
+type View =
+  | { kind: "discover" }
+  | { kind: "installed" }
+  | { kind: "updates" }
+  | { kind: "catalogs" }
+  | { kind: "category"; id: string }
+  | { kind: "tier"; id: Tier };
+
+const tierIcons = {
+  official: BadgeCheck,
+  private: Lock,
+  community: Users,
+  local: FileUp,
+};
+
+// Entry joins what can be installed with what is.
+type Entry = {
+  offer?: Offer;
+  installed?: Installed;
+  manifest: Manifest;
+  update: boolean;
+};
+
+function Trust({ tier }: { tier: Tier }) {
+  const Icon = tierIcons[tier] ?? Users;
+  return (
+    <span className={"trust " + tier}>
+      <Icon size={16} aria-hidden="true" />
+      {tierLabel(tier)}
+    </span>
+  );
+}
+
+function PluginIcon({ name, large }: { name: string; large?: boolean }) {
+  return (
+    <span
+      className={large ? "plugin-icon large" : "plugin-icon"}
+      aria-hidden="true"
+    >
+      {monogram(name)}
+    </span>
+  );
+}
+
+function matches(e: Entry, q: string) {
+  const m = e.manifest;
+  const text = [
+    m.name,
+    m.publisher,
+    m.summary,
+    categoryLabel(m.category),
+    ...Object.values(m.handlers).map((h) => h.label ?? ""),
+    ...(m.page?.tabs.map((t) => t.label) ?? []),
+  ]
+    .join(" ")
+    .toLowerCase();
+  return q
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((w) => text.includes(w));
+}
+
+const tierOrder: Tier[] = ["official", "private", "community", "local"];
+const tierOf = (e: Entry) => e.installed?.tier ?? e.offer?.tier ?? "community";
+
+export default function Marketplace({
+  onOpenPlugin,
+}: {
+  onOpenPlugin: (id: string) => void;
+}) {
+  const [market, setMarket] = useState<Market | null>(null),
+    [error, setError] = useState(""),
+    [view, setView] = useState<View>({ kind: "discover" }),
+    [query, setQuery] = useState(""),
+    [sort, setSort] = useState<"name" | "trust">("name"),
+    [selected, setSelected] = useState<string | null>(null),
+    [reviewing, setReviewing] = useState<{
+      offer: Offer;
+      installed?: Installed;
+    } | null>(null);
+  const scroll = useRef(0);
+  async function load() {
+    try {
+      setMarket(await api<Market>("/marketplace"));
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+
+  // Plugin pages open over the list and add a history entry, so browser
+  // Back returns to the list as it was.
+  useEffect(() => {
+    const onPop = () => {
+      const id = (history.state as { marketplacePlugin?: string } | null)
+        ?.marketplacePlugin;
+      setSelected(id ?? null);
+      if (!id) requestAnimationFrame(() => window.scrollTo(0, scroll.current));
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  function open(id: string) {
+    if (!selected) scroll.current = window.scrollY;
+    history.pushState({ marketplacePlugin: id }, "", location.hash);
+    setSelected(id);
+    window.scrollTo(0, 0);
+  }
+  function close() {
+    if (
+      (history.state as { marketplacePlugin?: string } | null)
+        ?.marketplacePlugin
+    )
+      history.back();
+    else setSelected(null);
+  }
+
+  const entries = useMemo<Entry[]>(() => {
+    if (!market) return [];
+    const out = new Map<string, Entry>();
+    for (const o of market.offers)
+      out.set(o.manifest.id, { offer: o, manifest: o.manifest, update: false });
+    for (const i of market.installed) {
+      const e = out.get(i.id);
+      if (e) {
+        e.installed = i;
+        e.update = compareVersions(e.offer!.manifest.version, i.version) > 0;
+      } else
+        out.set(i.id, { installed: i, manifest: i.manifest, update: false });
+    }
+    return [...out.values()];
+  }, [market]);
+
+  const entry = entries.find((e) => e.manifest.id === selected) ?? null;
+  const review = (e: Entry) =>
+    e.offer && setReviewing({ offer: e.offer, installed: e.installed });
+
+  if (error && !market)
+    return (
+      <div className="market">
+        <MarketHead query={query} onQuery={setQuery} />
+        <ErrorBox error={error} />
+      </div>
+    );
+  return (
+    <div className="market">
+      {entry && (
+        <PluginDetail
+          entry={entry}
+          onBack={close}
+          onReview={() => review(entry)}
+          onOpen={() => onOpenPlugin(entry.manifest.id)}
+          onRemoved={async () => {
+            await load();
+            pluginsChanged();
+            close();
+          }}
+        />
+      )}
+      <div hidden={!!entry}>
+        <MarketHead query={query} onQuery={setQuery} />
+        {market?.notes.map((n) => (
+          <p className="market-note" key={n}>
+            <Status tone="warn">{n}</Status>
+          </p>
+        ))}
+        <div className="market-body">
+          <Rail
+            view={view}
+            onView={setView}
+            entries={entries}
+            catalogs={market?.catalogs.length ?? 0}
+          />
+          <div className="market-main">
+            {!market ? (
+              <p className="muted">Loading the Marketplace…</p>
+            ) : view.kind === "catalogs" && !query ? (
+              <Catalogs
+                catalogs={market.catalogs}
+                onChanged={load}
+                onUploaded={(u) =>
+                  setReviewing({
+                    offer: {
+                      manifest: u.manifest,
+                      digest: u.digest,
+                      tier: "local",
+                      source: u.source,
+                      sourceName: "Uploaded file",
+                      size: u.size,
+                    },
+                    installed: market.installed.find(
+                      (i) => i.id === u.manifest.id,
+                    ),
+                  })
+                }
+              />
+            ) : (
+              <Listing
+                view={view}
+                entries={entries}
+                query={query.trim()}
+                sort={sort}
+                onSort={setSort}
+                onView={setView}
+                onOpen={open}
+                onReview={review}
+                onLaunch={onOpenPlugin}
+                onClear={() => setQuery("")}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+      {reviewing && (
+        <Review
+          offer={reviewing.offer}
+          installed={reviewing.installed}
+          onClose={() => setReviewing(null)}
+          onInstalled={async () => {
+            await load();
+            pluginsChanged();
+          }}
+          onOpen={(id) => {
+            setReviewing(null);
+            onOpenPlugin(id);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function MarketHead({
+  query,
+  onQuery,
+}: {
+  query: string;
+  onQuery: (q: string) => void;
+}) {
+  return (
+    <header className="market-head">
+      <div>
+        <h1>Marketplace</h1>
+        <p>Plugins that add integrations to WeManageIt.</p>
+      </div>
+      <label className="market-search">
+        <Search size={18} aria-hidden="true" />
+        <span className="sr-only">Search plugins</span>
+        <input
+          type="search"
+          value={query}
+          placeholder="Search plugins, publishers, actions…"
+          onChange={(e) => onQuery(e.target.value)}
+        />
+      </label>
+    </header>
+  );
+}
+
+function Rail({
+  view,
+  onView,
+  entries,
+  catalogs,
+}: {
+  view: View;
+  onView: (v: View) => void;
+  entries: Entry[];
+  catalogs: number;
+}) {
+  const is = (v: View) =>
+    v.kind === view.kind &&
+    (!("id" in v) || ("id" in view && view.id === v.id));
+  const item = (v: View, label: string, Icon?: typeof Compass, n?: number) => (
+    <li key={v.kind + ("id" in v ? v.id : "")}>
+      <button
+        type="button"
+        aria-current={is(v) ? "true" : undefined}
+        onClick={() => onView(v)}
+      >
+        {Icon && <Icon size={16} aria-hidden="true" />}
+        <span>{label}</span>
+        {n !== undefined && n > 0 && <span className="rail-count">{n}</span>}
+      </button>
+    </li>
+  );
+  const used = categories.filter((c) =>
+    entries.some((e) => e.manifest.category === c.id),
+  );
+  const present = tiers.filter((t) => entries.some((e) => tierOf(e) === t.id));
+  return (
+    <nav className="market-rail" aria-label="Marketplace sections">
+      <ul>
+        {item({ kind: "discover" }, "Discover", Compass)}
+        {item(
+          { kind: "installed" },
+          "Installed",
+          PackageCheck,
+          entries.filter((e) => e.installed).length,
+        )}
+        {item(
+          { kind: "updates" },
+          "Updates",
+          RefreshCw,
+          entries.filter((e) => e.update).length,
+        )}
+        {item({ kind: "catalogs" }, "Catalogs", BookMarked, catalogs)}
+      </ul>
+      {used.length > 0 && (
+        <>
+          <h2>Categories</h2>
+          <ul>
+            {used.map((c) =>
+              item(
+                { kind: "category", id: c.id },
+                c.label,
+                undefined,
+                entries.filter((e) => e.manifest.category === c.id).length,
+              ),
+            )}
+          </ul>
+        </>
+      )}
+      {present.length > 0 && (
+        <>
+          <h2>Trust</h2>
+          <ul>
+            {present.map((t) =>
+              item(
+                { kind: "tier", id: t.id },
+                t.label,
+                tierIcons[t.id],
+                entries.filter((e) => tierOf(e) === t.id).length,
+              ),
+            )}
+          </ul>
+        </>
+      )}
+    </nav>
+  );
+}
+
+function Listing({
+  view,
+  entries,
+  query,
+  sort,
+  onSort,
+  onView,
+  onOpen,
+  onReview,
+  onLaunch,
+  onClear,
+}: {
+  view: View;
+  entries: Entry[];
+  query: string;
+  sort: "name" | "trust";
+  onSort: (s: "name" | "trust") => void;
+  onView: (v: View) => void;
+  onOpen: (id: string) => void;
+  onReview: (e: Entry) => void;
+  onLaunch: (id: string) => void;
+  onClear: () => void;
+}) {
+  const scoped = useMemo(() => {
+    const base =
+      view.kind === "category"
+        ? entries.filter((e) => e.manifest.category === view.id)
+        : view.kind === "tier"
+          ? entries.filter((e) => tierOf(e) === view.id)
+          : view.kind === "installed"
+            ? entries.filter((e) => e.installed)
+            : view.kind === "updates"
+              ? entries.filter((e) => e.update)
+              : entries;
+    const found = query ? base.filter((e) => matches(e, query)) : base;
+    return [...found].sort((a, b) =>
+      sort === "trust"
+        ? tierOrder.indexOf(tierOf(a)) - tierOrder.indexOf(tierOf(b)) ||
+          a.manifest.name.localeCompare(b.manifest.name)
+        : a.manifest.name.localeCompare(b.manifest.name),
+    );
+  }, [view, entries, query, sort]);
+
+  if (view.kind === "installed" && !query && !scoped.length)
+    return (
+      <Empty title="No plugins installed">
+        Plugins you install appear here and as their own pages in Integrations.
+      </Empty>
+    );
+  if (view.kind === "updates" && !query && !scoped.length)
+    return (
+      <Empty title="Everything is up to date">
+        Newer versions of installed plugins appear here. Each update is reviewed
+        again before it installs.
+      </Empty>
+    );
+
+  if (view.kind === "discover" && !query) {
+    const lead =
+      entries.find((e) => e.manifest.id === "wemanageit.mailcow") ??
+      entries.find((e) => e.manifest.page && tierOf(e) === "official") ??
+      entries[0];
+    if (!lead)
+      return (
+        <Empty title="No plugins yet">
+          Add a catalog or upload a plugin bundle under Catalogs.
+        </Empty>
+      );
+    return (
+      <>
+        <Spotlight
+          entry={lead}
+          onOpen={onOpen}
+          onReview={onReview}
+          onLaunch={onLaunch}
+        />
+        {shelves(entries).map((c) => {
+          const all = c.entries;
+          return (
+            <section
+              className="shelf"
+              key={c.label}
+              aria-labelledby={"shelf-" + (c.id ?? "all")}
+            >
+              <header>
+                <h2 id={"shelf-" + (c.id ?? "all")}>{c.label}</h2>
+                {all.length > 3 && c.id && (
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => onView({ kind: "category", id: c.id! })}
+                  >
+                    See all {all.length}
+                    <ArrowRight size={16} aria-hidden="true" />
+                  </button>
+                )}
+              </header>
+              <div className={c.id ? "plugin-grid shelf-row" : "plugin-grid"}>
+                {(c.id ? all.slice(0, 3) : all).map((e) => (
+                  <PluginCard key={e.manifest.id} entry={e} onOpen={onOpen} />
+                ))}
+              </div>
+            </section>
+          );
+        })}
+      </>
+    );
+  }
+
+  const title =
+    view.kind === "category"
+      ? categoryLabel(view.id)
+      : view.kind === "tier"
+        ? tierLabel(view.id)
+        : view.kind === "installed"
+          ? "Installed"
+          : view.kind === "updates"
+            ? "Updates"
+            : query
+              ? "Search results"
+              : "All plugins";
+  const detail =
+    view.kind === "tier" ? tiers.find((t) => t.id === view.id)?.detail : null;
+  return (
+    <section className="shelf" aria-labelledby="market-results">
+      <header>
+        <div>
+          <h2 id="market-results">{title}</h2>
+          <p role="status">
+            {query
+              ? `${scoped.length} ${scoped.length === 1 ? "plugin matches" : "plugins match"} “${query}”`
+              : `${scoped.length} ${scoped.length === 1 ? "plugin" : "plugins"}`}
+            {detail && ` · ${detail}`}
+          </p>
+        </div>
+        <label className="market-sort">
+          Sort by
+          <select
+            value={sort}
+            onChange={(e) => onSort(e.target.value as "name" | "trust")}
+          >
+            <option value="name">Name</option>
+            <option value="trust">Trust</option>
+          </select>
+        </label>
+      </header>
+      {scoped.length ? (
+        <div className="plugin-grid">
+          {scoped.map((e) => (
+            <PluginCard key={e.manifest.id} entry={e} onOpen={onOpen} />
+          ))}
+        </div>
+      ) : (
+        <Empty
+          title="No plugins match"
+          action={
+            <button type="button" onClick={onClear}>
+              Clear search
+            </button>
+          }
+        >
+          Try a product name, a category such as “DNS”, or something a plugin
+          does, such as “mailbox”.
+        </Empty>
+      )}
+    </section>
+  );
+}
+
+// shelves groups plugins for Discover: a shelf per category with two or
+// more, and one shelf for the rest. With no larger category, one shelf.
+function shelves(entries: Entry[]) {
+  const groups = categories
+    .map((c) => ({
+      id: c.id as string | undefined,
+      label: c.label,
+      entries: entries.filter((e) => e.manifest.category === c.id),
+    }))
+    .filter((g) => g.entries.length);
+  const big = groups.filter((g) => g.entries.length > 1);
+  const rest = groups
+    .filter((g) => g.entries.length === 1)
+    .flatMap((g) => g.entries);
+  if (!big.length) return [{ id: undefined, label: "All plugins", entries }];
+  return rest.length
+    ? [...big, { id: undefined, label: "More plugins", entries: rest }]
+    : big;
+}
+
+function InstallState({ entry }: { entry: Entry }) {
+  if (entry.update)
+    return (
+      <Status tone="warn">Update to {entry.offer!.manifest.version}</Status>
+    );
+  if (entry.installed) return <Status tone="good">Installed</Status>;
+  return null;
+}
+
+function PluginCard({
+  entry,
+  onOpen,
+}: {
+  entry: Entry;
+  onOpen: (id: string) => void;
+}) {
+  const m = entry.manifest;
+  return (
+    <article className="plugin-card">
+      <div className="plugin-card-top">
+        <PluginIcon name={m.name} />
+        <div>
+          <h3>
+            <button type="button" onClick={() => onOpen(m.id)}>
+              {m.name}
+            </button>
+          </h3>
+          <p className="plugin-by">
+            <Trust tier={tierOf(entry)} />
+            <span>{m.publisher}</span>
+          </p>
+        </div>
+      </div>
+      <p className="plugin-summary">{m.summary}</p>
+      <p className="plugin-adds">
+        <strong>{lands(m)}</strong>
+        <span className="plugin-adds-line">
+          <span>{adds(m).join(" · ")}</span>
+          <InstallState entry={entry} />
+        </span>
+      </p>
+    </article>
+  );
+}
+
+function Spotlight({
+  entry,
+  onOpen,
+  onReview,
+  onLaunch,
+}: {
+  entry: Entry;
+  onOpen: (id: string) => void;
+  onReview: (e: Entry) => void;
+  onLaunch: (id: string) => void;
+}) {
+  const m = entry.manifest;
+  return (
+    <section className="spotlight" aria-labelledby="spotlight-name">
+      <div className="spotlight-text">
+        <div className="spotlight-id">
+          <PluginIcon name={m.name} large />
+          <div>
+            <h2 id="spotlight-name">{m.name}</h2>
+            <p className="plugin-by">
+              <Trust tier={tierOf(entry)} />
+              <span>{m.publisher}</span>
+              <span>v{m.version}</span>
+              <InstallState entry={entry} />
+            </p>
+          </div>
+        </div>
+        <p className="spotlight-summary">{m.description || m.summary}</p>
+        <ul className="adds-list" aria-label="What it adds">
+          {adds(m).map((a) => (
+            <li key={a}>{a}</li>
+          ))}
+        </ul>
+        <div className="spotlight-actions">
+          {entry.installed && !entry.update ? (
+            <>
+              {m.page && (
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => onLaunch(m.id)}
+                >
+                  <ExternalLink size={16} aria-hidden="true" />
+                  Open {m.page.title}
+                </button>
+              )}
+              <button type="button" onClick={() => onOpen(m.id)}>
+                Details
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => onReview(entry)}
+              >
+                <Download size={16} aria-hidden="true" />
+                {entry.update ? "Review update" : "Review & install"}
+              </button>
+              <button type="button" onClick={() => onOpen(m.id)}>
+                Details
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+      <LandsIn manifest={m} />
+    </section>
+  );
+}
+
+// LandsIn previews the Integrations page a plugin adds, so people see where
+// it will live before they install it. Rows are an outline, not data.
+function LandsIn({ manifest: m }: { manifest: Manifest }) {
+  if (!m.page)
+    return (
+      <figure className="lands-in none">
+        <figcaption>
+          No page of its own; its handlers run where WeManageIt calls them.
+        </figcaption>
+      </figure>
+    );
+  const shown = m.page.tabs.slice(0, 4);
+  const more = m.page.tabs.length - shown.length;
+  return (
+    <figure className="lands-in">
+      <figcaption>
+        Lands in <strong>Integrations › {m.page.title}</strong>
+        <span> · preview</span>
+      </figcaption>
+      <div className="lands-frame" aria-hidden="true">
+        <span className="lands-crumb">Integrations / {m.page.title}</span>
+        <span className="lands-title">{m.page.title}</span>
+        <span className="lands-tabs">
+          {shown.map((t, i) => (
+            <span key={t.id} className={i === 0 ? "on" : ""}>
+              {t.label}
+            </span>
+          ))}
+          {more > 0 && <span className="more">+{more} more</span>}
+        </span>
+        {m.page.tabs.slice(0, 6).map((t) => {
+          const s = t.sections[0];
+          const parts = (s?.columns ?? s?.items ?? s?.fields ?? []).map(
+            (c) => c.label,
+          );
+          return (
+            <span className="lands-row" key={t.id}>
+              <span className="lands-tab">{t.label}</span>
+              <span>
+                {s?.type === "form"
+                  ? `${s.title ?? "Form"}: ${parts.join(", ")}`
+                  : parts.slice(0, 4).join(" · ") +
+                    (parts.length > 4 ? ` +${parts.length - 4}` : "")}
+              </span>
+            </span>
+          );
+        })}
+      </div>
+    </figure>
+  );
+}
+
+function PluginDetail({
+  entry,
+  onBack,
+  onReview,
+  onOpen,
+  onRemoved,
+}: {
+  entry: Entry;
+  onBack: () => void;
+  onReview: () => void;
+  onOpen: () => void;
+  onRemoved: () => Promise<void>;
+}) {
+  const [tab, setTab] = useState("overview"),
+    [removing, setRemoving] = useState(false);
+  const m = entry.manifest,
+    i = entry.installed;
+  useEffect(() => setTab("overview"), [m.id]);
+  return (
+    <div className="plugin-page">
+      <ResourceHeader
+        crumbs={[
+          { label: "Integrations" },
+          { label: "Marketplace", onClick: onBack },
+          { label: m.name },
+        ]}
+        title={m.name}
+        kind="Plugin"
+        meta={
+          <>
+            <Trust tier={tierOf(entry)} /> · {m.publisher} · v{m.version}
+            {i && (
+              <>
+                {" · "}
+                <InstallState entry={entry} />
+              </>
+            )}
+          </>
+        }
+        actions={
+          <>
+            {i && m.page && (
+              <button
+                type="button"
+                className={entry.update ? "" : "primary"}
+                onClick={onOpen}
+              >
+                <ExternalLink size={16} aria-hidden="true" />
+                Open {m.page.title}
+              </button>
+            )}
+            {(!i || entry.update) && entry.offer && (
+              <button type="button" className="primary" onClick={onReview}>
+                <Download size={16} aria-hidden="true" />
+                {entry.update ? "Review update" : "Review & install"}
+              </button>
+            )}
+            {i && (
+              <button type="button" onClick={() => setRemoving(true)}>
+                <Trash2 size={16} aria-hidden="true" />
+                Uninstall
+              </button>
+            )}
+          </>
+        }
+      />
+      <Tabs
+        label={m.name + " sections"}
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "overview", label: "Overview" },
+          { id: "permissions", label: "Permissions" },
+          { id: "adds", label: "What it adds" },
+        ]}
+      >
+        {tab === "overview" && (
+          <div className="plugin-overview">
+            <div className="plugin-overview-main">
+              <p className="plugin-description">{m.description || m.summary}</p>
+              <LandsIn manifest={m} />
+            </div>
+            <Panel title="Facts">
+              <Facts
+                items={[
+                  ["Publisher", m.publisher],
+                  ["Trust", <Trust tier={tierOf(entry)} />],
+                  ["From", entry.offer?.sourceName ?? i?.sourceName],
+                  ["Category", categoryLabel(m.category)],
+                  [
+                    "Version",
+                    entry.update
+                      ? `${i!.version} installed · ${m.version} available`
+                      : (i?.version ?? m.version),
+                  ],
+                  [
+                    "Installed",
+                    i ? (
+                      <>
+                        by {i.installedBy}, <Ago at={i.installedAt} />
+                      </>
+                    ) : (
+                      "No"
+                    ),
+                  ],
+                  ["License", m.license],
+                  [
+                    "Homepage",
+                    m.homepage ? (
+                      <a
+                        href={m.homepage}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {m.homepage}
+                      </a>
+                    ) : (
+                      ""
+                    ),
+                  ],
+                  [
+                    "Manifest digest",
+                    <code>
+                      {(entry.offer?.digest ?? i?.digest ?? "").slice(0, 16)}…
+                    </code>,
+                  ],
+                ]}
+              />
+            </Panel>
+          </div>
+        )}
+        {tab === "permissions" && (
+          <Panel title="What it can reach">
+            <AccessList manifest={m} />
+          </Panel>
+        )}
+        {tab === "adds" && <AddsPanel manifest={m} />}
+      </Tabs>
+      {removing && i && (
+        <Uninstall
+          plugin={i}
+          onClose={() => setRemoving(false)}
+          onDone={async () => {
+            setRemoving(false);
+            await onRemoved();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function AccessList({ manifest: m }: { manifest: Manifest }) {
+  const secrets = (m.connection.fields ?? []).filter(
+    (f) => f.type === "secret",
+  );
+  const hosts = reaches(m);
+  const w = writes(m);
+  return (
+    <ul className="access-list">
+      <li>
+        <div>
+          <strong>Network</strong>
+          <span>
+            {hosts.length ? `Only ${hosts.join(", ")}` : "No network access"}
+          </span>
+        </div>
+        <Status tone="neutral">
+          {hosts.length ? "Declared hosts" : "None"}
+        </Status>
+      </li>
+      <li>
+        <div>
+          <strong>Secrets</strong>
+          <span>
+            {secrets.length
+              ? `${secrets.map((f) => f.label).join(", ")}: encrypted in the vault, passed only to its own handlers, never shown in the browser.`
+              : "It stores no secrets."}
+          </span>
+        </div>
+        <Status tone="neutral">{secrets.length ? "Its own" : "None"}</Status>
+      </li>
+      <li>
+        <div>
+          <strong>Changes</strong>
+          <span>
+            {w
+              ? `${w} action${w === 1 ? "" : "s"} can change things in the systems it reaches. Each is recorded in Activity.`
+              : "It only reads."}
+          </span>
+        </div>
+        <Status tone={w ? "warn" : "good"}>
+          {w ? "Can change things" : "Read only"}
+        </Status>
+      </li>
+      <li>
+        <div>
+          <strong>WeManageIt</strong>
+          <span>
+            No access to WeManageIt's API, servers, containers or other plugins.
+          </span>
+        </div>
+        <Status tone="good">None</Status>
+      </li>
+      <li>
+        <div>
+          <strong>Sandbox</strong>
+          <span>
+            Handlers run in Deno with no environment variables and read access
+            to the plugin's own files only.
+          </span>
+        </div>
+        <Status tone="good">Always</Status>
+      </li>
+    </ul>
+  );
+}
+
+function AddsPanel({ manifest: m }: { manifest: Manifest }) {
+  const actions = Object.values(m.handlers)
+    .filter((h) => h.mode === "write")
+    .map((h) => h.label ?? h.export)
+    .sort();
+  const fields = m.connection.fields ?? [];
+  return (
+    <div className="adds-groups">
+      {m.page && (
+        <Panel
+          title={`Integrations › ${m.page.title}`}
+          meta={`${m.page.tabs.length} tabs`}
+        >
+          <ul className="adds-items">
+            {m.page.tabs.map((t) => (
+              <li key={t.id}>{t.label}</li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+      {actions.length > 0 && (
+        <Panel title="Actions" meta={`${actions.length}`}>
+          <ul className="adds-items">
+            {actions.map((a) => (
+              <li key={a}>{a}</li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+      {fields.length > 0 && (
+        <Panel title="Setup asks for">
+          <ul className="adds-items">
+            {fields.map((f) => (
+              <li key={f.id}>
+                {f.label}
+                {f.type === "secret" && " (secret)"}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+    </div>
+  );
+}
+
+// changes lists what an update adds to what an administrator already
+// allowed: hosts, actions and setup fields.
+function changes(next: Manifest, prev: Manifest) {
+  const out: string[] = [];
+  const hosts = new Set(prev.egress ?? []);
+  for (const h of next.egress ?? [])
+    if (!hosts.has(h))
+      out.push(`Reaches a new host: ${reaches({ ...next, egress: [h] })[0]}`);
+  for (const [name, h] of Object.entries(next.handlers))
+    if (h.mode === "write" && prev.handlers[name]?.mode !== "write")
+      out.push(`New action: ${h.label ?? name}`);
+  const fields = new Set((prev.connection.fields ?? []).map((f) => f.id));
+  for (const f of next.connection.fields ?? [])
+    if (!fields.has(f.id)) out.push(`Setup asks for ${f.label}`);
+  return out;
+}
+
+function Review({
+  offer,
+  installed,
+  onClose,
+  onInstalled,
+  onOpen,
+}: {
+  offer: Offer;
+  installed?: Installed;
+  onClose: () => void;
+  onInstalled: () => Promise<void>;
+  onOpen: (id: string) => void;
+}) {
+  const m = offer.manifest;
+  const [job, setJob] = useState<Job | null>(null),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const delta = installed ? changes(m, installed.manifest) : [];
+  const finished =
+    job?.state === "succeeded" ||
+    job?.state === "failed" ||
+    job?.state === "cancelled";
+  useEffect(() => {
+    if (!job || finished) return;
+    const t = setTimeout(async () => {
+      try {
+        const next = await api<Job>("/jobs/" + job.id);
+        setJob(next);
+        if (next.state === "succeeded") await onInstalled();
+      } catch (e) {
+        setError(message(e));
+      }
+    }, 800);
+    return () => clearTimeout(t);
+  }, [job]);
+  async function install() {
+    setBusy(true);
+    setError("");
+    try {
+      setJob(
+        await api<Job>("/plugins/install", "POST", {
+          source: offer.source,
+          id: m.id,
+          version: m.version,
+          digest: offer.digest,
+        }),
+      );
+    } catch (e) {
+      setError(message(e));
+      setBusy(false);
+    }
+  }
+  const done = job?.state === "succeeded",
+    failed = job?.state === "failed" || job?.state === "cancelled";
+  return (
+    <Modal
+      title={
+        installed && installed.version !== m.version
+          ? `Review the update to ${m.name} ${m.version}`
+          : `Review ${m.name} before installing`
+      }
+      onClose={onClose}
+      wide
+    >
+      <div className="review">
+        <div className="review-id">
+          <PluginIcon name={m.name} />
+          <div>
+            <strong>
+              {m.name} {m.version}
+            </strong>
+            <p className="plugin-by">
+              <Trust tier={offer.tier} />
+              <span>{m.publisher}</span>
+              <span>from {offer.sourceName}</span>
+            </p>
+          </div>
+        </div>
+        {offer.tier !== "official" && (
+          <p className="review-warning">
+            <Status tone="warn">
+              WeHostIt has not reviewed this plugin. Install it only if you
+              trust {m.publisher}.
+            </Status>
+          </p>
+        )}
+        {installed && (
+          <section aria-labelledby="review-delta">
+            <h3 id="review-delta">Changes from {installed.version}</h3>
+            {delta.length ? (
+              <ul className="adds-items">
+                {delta.map((d) => (
+                  <li key={d}>{d}</li>
+                ))}
+              </ul>
+            ) : (
+              <p>
+                It reaches the same hosts and asks for nothing new. Its
+                connection is kept.
+              </p>
+            )}
+          </section>
+        )}
+        <section aria-labelledby="review-adds">
+          <h3 id="review-adds">It adds</h3>
+          <p>
+            {m.page
+              ? `A page at Integrations › ${m.page.title} with ${m.page.tabs.map((t) => t.label).join(", ")}.`
+              : "No page of its own."}{" "}
+            {writes(m)
+              ? `${writes(m)} action${writes(m) === 1 ? "" : "s"} that can change things in the systems it reaches.`
+              : "It only reads."}
+          </p>
+        </section>
+        <section aria-labelledby="review-reach">
+          <h3 id="review-reach">It can reach</h3>
+          <AccessList manifest={m} />
+        </section>
+        <div className="review-foot">
+          {job ? (
+            <div className="review-job" role="status">
+              {done ? (
+                <Status tone="good">
+                  Installed {m.name} {m.version}.
+                </Status>
+              ) : failed ? (
+                <Status tone="bad">Installation {job.state}.</Status>
+              ) : (
+                <Status tone="unknown">Installing… ({job.state})</Status>
+              )}
+              {job.output && (
+                <pre className="review-log">{job.output.trim()}</pre>
+              )}
+            </div>
+          ) : (
+            <p className="review-blocked">
+              Installing runs as an execution: the bundle is checked against the
+              digest you reviewed, then added. It is recorded in Activity.
+            </p>
+          )}
+          <ErrorBox error={error} />
+          <div className="review-actions">
+            <button type="button" onClick={onClose}>
+              {done ? "Close" : "Cancel"}
+            </button>
+            {done && m.page ? (
+              <button
+                type="button"
+                className="primary"
+                onClick={() => onOpen(m.id)}
+              >
+                Open {m.page.title}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="primary"
+                disabled={busy && !failed}
+                onClick={install}
+              >
+                {installed ? `Update to ${m.version}` : `Install ${m.name}`}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function Uninstall({
+  plugin,
+  onClose,
+  onDone,
+}: {
+  plugin: Installed;
+  onClose: () => void;
+  onDone: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  return (
+    <Modal title={`Uninstall ${plugin.manifest.name}?`} onClose={onClose}>
+      <p>
+        This removes its page from Integrations and deletes its saved
+        connection, including secrets. Nothing it changed in{" "}
+        {reaches(plugin.manifest, plugin.values).join(", ") || "other systems"}{" "}
+        is undone.
+      </p>
+      <ErrorBox error={error} />
+      <div className="review-actions">
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="danger"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await api(`/plugins/${encodeURIComponent(plugin.id)}`, "DELETE");
+              await onDone();
+            } catch (e) {
+              setError(message(e));
+              setBusy(false);
+            }
+          }}
+        >
+          Uninstall
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function Catalogs({
+  catalogs,
+  onChanged,
+  onUploaded,
+}: {
+  catalogs: Catalog[];
+  onChanged: () => Promise<void>;
+  onUploaded: (u: Upload) => void;
+}) {
+  const [adding, setAdding] = useState(false),
+    [name, setName] = useState(""),
+    [url, setUrl] = useState(""),
+    [key, setKey] = useState(""),
+    [tier, setTier] = useState<"community" | "private">("community"),
+    [busy, setBusy] = useState(""),
+    [error, setError] = useState("");
+  const file = useRef<HTMLInputElement>(null);
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    setBusy("add");
+    setError("");
+    try {
+      await api("/marketplace/catalogs", "POST", {
+        name,
+        url,
+        publicKey: key,
+        tier,
+      });
+      setAdding(false);
+      setName("");
+      setUrl("");
+      setKey("");
+      await onChanged();
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy("");
+    }
+  }
+  async function act(id: string, kind: "refresh" | "remove") {
+    setBusy(id);
+    setError("");
+    try {
+      await api(
+        `/marketplace/catalogs/${id}${kind === "refresh" ? "/refresh" : ""}`,
+        kind === "refresh" ? "POST" : "DELETE",
+      );
+    } catch (err) {
+      setError(message(err));
+    }
+    await onChanged();
+    setBusy("");
+  }
+  async function upload(f: File) {
+    setBusy("upload");
+    setError("");
+    try {
+      const res = await fetch("/api/plugins/uploads", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "X-WMI-Request": "1",
+        },
+        body: f,
+      });
+      const data = await res
+        .json()
+        .catch(() => ({ error: "The server returned an unreadable response" }));
+      if (!res.ok) throw new Error(data.error || "Upload failed");
+      onUploaded(data as Upload);
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy("");
+      if (file.current) file.current.value = "";
+    }
+  }
+  return (
+    <section className="shelf" aria-labelledby="catalogs-title">
+      <header>
+        <div>
+          <h2 id="catalogs-title">Catalogs</h2>
+          <p>
+            Signed catalogs add plugins beyond WeManageIt's own. Each index is
+            checked against its publisher's key, and each bundle against the
+            index.
+          </p>
+        </div>
+        <div className="catalog-tools">
+          <input
+            ref={file}
+            type="file"
+            accept=".wmip"
+            hidden
+            aria-label="Plugin bundle"
+            onChange={(e) =>
+              e.target.files?.[0] && void upload(e.target.files[0])
+            }
+          />
+          <button
+            type="button"
+            disabled={busy === "upload"}
+            onClick={() => file.current?.click()}
+          >
+            <UploadIcon size={16} aria-hidden="true" />
+            {busy === "upload" ? "Checking…" : "Install from file"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setAdding(!adding)}
+            aria-expanded={adding}
+          >
+            Add catalog
+          </button>
+        </div>
+      </header>
+      <ErrorBox error={error} />
+      {adding && (
+        <Panel title="Add a catalog">
+          <form className="catalog-form" onSubmit={add}>
+            <Field label="Name">
+              <input
+                value={name}
+                required
+                maxLength={60}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </Field>
+            <Field
+              label="Index address"
+              hint="The catalog's index.json over https. Its signature is read from the same address with .sig added."
+            >
+              <input
+                type="url"
+                value={url}
+                required
+                placeholder="https://plugins.example.com/index.json"
+                onChange={(e) => setUrl(e.target.value)}
+              />
+            </Field>
+            <Field
+              label="Publisher's public key"
+              hint="Starts with ed25519:. Ask the publisher for it, or run wmi plugin keygen for your own catalog."
+            >
+              <input
+                value={key}
+                required
+                placeholder="ed25519:…"
+                onChange={(e) => setKey(e.target.value)}
+              />
+            </Field>
+            <Field label="Trust">
+              <select
+                value={tier}
+                onChange={(e) =>
+                  setTier(e.target.value as "community" | "private")
+                }
+              >
+                <option value="community">
+                  Community: someone else's catalog
+                </option>
+                <option value="private">
+                  Private: your organization's own catalog
+                </option>
+              </select>
+            </Field>
+            <div className="review-actions">
+              <button type="button" onClick={() => setAdding(false)}>
+                Cancel
+              </button>
+              <button type="submit" disabled={busy === "add"}>
+                {busy === "add" ? "Checking the signature…" : "Add catalog"}
+              </button>
+            </div>
+          </form>
+        </Panel>
+      )}
+      <Panel title="Sources" flush>
+        <div className="table-scroll" tabIndex={0}>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Catalog</th>
+                <th scope="col">Trust</th>
+                <th scope="col">Plugins</th>
+                <th scope="col">Checked</th>
+                <th scope="col">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">
+                  WeManageIt
+                  <small className="catalog-url">
+                    Official plugins that ship with this version
+                  </small>
+                </th>
+                <td>
+                  <Trust tier="official" />
+                </td>
+                <td>Built in</td>
+                <td>
+                  <Status tone="good">Part of Core</Status>
+                </td>
+                <td />
+              </tr>
+              {catalogs.map((c) => (
+                <tr key={c.id}>
+                  <th scope="row">
+                    {c.name}
+                    <small className="catalog-url">{c.url}</small>
+                  </th>
+                  <td>
+                    <Trust tier={c.tier} />
+                  </td>
+                  <td>{c.plugins}</td>
+                  <td>
+                    {c.error ? (
+                      <Status tone="bad">{c.error}</Status>
+                    ) : c.fetchedAt ? (
+                      <Status tone="good">
+                        <Ago at={c.fetchedAt} />
+                      </Status>
+                    ) : (
+                      <Status tone="unknown">Never</Status>
+                    )}
+                  </td>
+                  <td className="catalog-actions">
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Refresh ${c.name}`}
+                      disabled={busy === c.id}
+                      onClick={() => act(c.id, "refresh")}
+                    >
+                      <RefreshCw size={16} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Remove ${c.name}`}
+                      disabled={busy === c.id}
+                      onClick={() => act(c.id, "remove")}
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+    </section>
+  );
+}

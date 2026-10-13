@@ -1,0 +1,433 @@
+// Package pluginkit defines WeManageIt plugins: the manifest a plugin ships,
+// how it is checked, packed into a bundle, and listed in a signed catalog.
+// It has no server dependencies, so Core and the wmi CLI share it.
+package pluginkit
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"path"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// API is the plugin API version this Core implements.
+const API = 1
+
+// ManifestFile is the manifest's name at the root of a plugin.
+const ManifestFile = "plugin.json"
+
+// Manifest describes a plugin: who made it, what it connects to, the
+// Integrations page it adds and the handlers that page calls.
+type Manifest struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Version     string `json:"version"`
+	Publisher   string `json:"publisher"`
+	Summary     string `json:"summary"`
+	Description string `json:"description,omitempty"`
+	Category    string `json:"category"`
+	License     string `json:"license"`
+	Homepage    string `json:"homepage,omitempty"`
+	// API is the plugin API version the plugin was written for.
+	API        int        `json:"api"`
+	Connection Connection `json:"connection"`
+	// Egress lists the only hosts handlers may reach: a host or host:port,
+	// or {field} for the host of a url field in the connection.
+	Egress   []string           `json:"egress"`
+	Page     *Page              `json:"page,omitempty"`
+	Handlers map[string]Handler `json:"handlers"`
+}
+
+// Connection is the setup panel: the fields an administrator fills in, and
+// the read handler that tests them.
+type Connection struct {
+	Fields []Field `json:"fields"`
+	Test   string  `json:"test,omitempty"`
+}
+
+// Field is one input: in the setup panel, or asked for by an action.
+type Field struct {
+	ID          string   `json:"id"`
+	Label       string   `json:"label"`
+	Type        string   `json:"type"`
+	Required    bool     `json:"required,omitempty"`
+	Hint        string   `json:"hint,omitempty"`
+	Placeholder string   `json:"placeholder,omitempty"`
+	Options     []Option `json:"options,omitempty"`
+	Default     any      `json:"default,omitempty"`
+}
+
+// Option is one choice of a select field.
+type Option struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+}
+
+// Handler is an exported function in one of the plugin's files. Read
+// handlers fill views; write handlers change things and are recorded.
+type Handler struct {
+	File   string `json:"file"`
+	Export string `json:"export"`
+	Mode   string `json:"mode"`
+	Label  string `json:"label,omitempty"`
+}
+
+// Page is the plugin's page under Integrations.
+type Page struct {
+	Title string `json:"title"`
+	Tabs  []Tab  `json:"tabs"`
+}
+
+// Tab is one tab of the page, made of sections drawn by Core.
+type Tab struct {
+	ID       string `json:"id"`
+	Label    string `json:"label"`
+	Sections []View `json:"sections"`
+}
+
+// View is a section Core draws: a table or facts filled by a read handler,
+// or a form that submits to a write handler.
+type View struct {
+	Type  string `json:"type"`
+	Title string `json:"title,omitempty"`
+	// Source is the read handler for a table or facts, and Args its input.
+	Source string         `json:"source,omitempty"`
+	Args   map[string]any `json:"args,omitempty"`
+	// Filters are inputs above a table whose values join Args.
+	Filters []Field `json:"filters,omitempty"`
+	// Table: its columns, the field naming a row, whether it is searchable,
+	// and actions on the whole table (Toolbar) or on a row (Actions).
+	Columns []Column `json:"columns,omitempty"`
+	Key     string   `json:"key,omitempty"`
+	Search  bool     `json:"search,omitempty"`
+	Toolbar []Action `json:"toolbar,omitempty"`
+	Actions []Action `json:"actions,omitempty"`
+	Empty   string   `json:"empty,omitempty"`
+	// Facts: the values shown.
+	Items []Column `json:"items,omitempty"`
+	// Form: its fields, the handler it submits to and its button. A read
+	// handler's result is shown as text, such as an export.
+	Fields  []Field `json:"fields,omitempty"`
+	Handler string  `json:"handler,omitempty"`
+	Submit  string  `json:"submit,omitempty"`
+	Help    string  `json:"help,omitempty"`
+}
+
+// Column is a value in a table row or a fact. Tones colour a status: value
+// to good, warn, bad or neutral; the words always show.
+type Column struct {
+	Key    string            `json:"key"`
+	Label  string            `json:"label"`
+	Format string            `json:"format,omitempty"`
+	Tones  map[string]string `json:"tones,omitempty"`
+}
+
+// Action calls a write handler. Its input is Args, then the row values
+// Bind names (input field to row key), then the Fields it asks for. When
+// shows a row action only on rows whose values match (row key to value).
+type Action struct {
+	Label   string            `json:"label"`
+	Handler string            `json:"handler"`
+	Fields  []Field           `json:"fields,omitempty"`
+	Args    map[string]any    `json:"args,omitempty"`
+	Bind    map[string]string `json:"bind,omitempty"`
+	When    map[string]string `json:"when,omitempty"`
+	Confirm string            `json:"confirm,omitempty"`
+	Danger  bool              `json:"danger,omitempty"`
+}
+
+var (
+	idPattern      = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$`)
+	versionPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$`)
+	namePattern    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,63}$`)
+	tabPattern     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
+	hostPattern    = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*(:[0-9]{1,5})?$`)
+)
+
+// Categories are the Marketplace's shelves.
+var Categories = []string{"mail", "dns", "monitoring", "storage", "notifications", "identity", "other"}
+
+var fieldTypes = map[string]bool{"text": true, "url": true, "secret": true, "number": true, "select": true, "textarea": true, "boolean": true, "email": true}
+var formats = map[string]bool{"": true, "text": true, "mono": true, "number": true, "bytes": true, "date": true, "status": true, "bool": true, "list": true}
+var tones = map[string]bool{"good": true, "warn": true, "bad": true, "neutral": true}
+
+// Problems lists what is wrong with a manifest. files are the plugin's
+// file names, so handlers must name a file it ships; nil skips that check.
+func (m *Manifest) Problems(files map[string]bool) []string {
+	var out []string
+	bad := func(format string, a ...any) { out = append(out, fmt.Sprintf(format, a...)) }
+	if len(m.ID) < 3 || len(m.ID) > 64 || !idPattern.MatchString(m.ID) {
+		bad("id must be 3-64 lowercase letters, digits, dots and hyphens, such as dev.example.mailcow")
+	}
+	if !versionPattern.MatchString(m.Version) {
+		bad("version must be major.minor.patch, such as 1.0.0")
+	}
+	text := func(name, v string, max int) {
+		if strings.TrimSpace(v) == "" || len(v) > max {
+			bad("%s is required, up to %d characters", name, max)
+		}
+	}
+	text("name", m.Name, 60)
+	text("publisher", m.Publisher, 80)
+	text("summary", m.Summary, 160)
+	text("license", m.License, 60)
+	if len(m.Description) > 2000 {
+		bad("description is up to 2000 characters")
+	}
+	if !contains(Categories, m.Category) {
+		bad("category must be one of %s", strings.Join(Categories, ", "))
+	}
+	if m.API != API {
+		bad("api must be %d; this WeManageIt implements plugin API %d", API, API)
+	}
+	if len(m.Handlers) == 0 || len(m.Handlers) > 200 {
+		bad("handlers: declare 1-200 handlers")
+	}
+	for name, h := range m.Handlers {
+		if !namePattern.MatchString(name) {
+			bad("handler %q: names start with a letter and use letters, digits and _", name)
+		}
+		if !validFile(h.File) {
+			bad("handler %q: file must be a relative .ts or .js path inside the plugin", name)
+		} else if files != nil && !files[h.File] {
+			bad("handler %q: %s is not in the plugin", name, h.File)
+		}
+		if !namePattern.MatchString(h.Export) {
+			bad("handler %q: export must name a function", name)
+		}
+		if h.Mode != "read" && h.Mode != "write" {
+			bad("handler %q: mode must be read or write", name)
+		}
+	}
+	handler := func(where, name, mode string) {
+		h, ok := m.Handlers[name]
+		switch {
+		case !ok:
+			bad("%s: handler %q is not declared", where, name)
+		case mode != "" && h.Mode != mode:
+			bad("%s: handler %q must be a %s handler", where, name, mode)
+		}
+	}
+	fields := func(where string, list []Field) map[string]Field {
+		seen := map[string]Field{}
+		for _, f := range list {
+			w := where + " field " + strconv.Quote(f.ID)
+			if !namePattern.MatchString(f.ID) {
+				bad("%s: ids start with a letter and use letters, digits and _", w)
+			}
+			if _, dup := seen[f.ID]; dup {
+				bad("%s: duplicate id", w)
+			}
+			seen[f.ID] = f
+			if strings.TrimSpace(f.Label) == "" {
+				bad("%s: label is required", w)
+			}
+			if !fieldTypes[f.Type] {
+				bad("%s: type must be text, url, secret, number, select, textarea, boolean or email", w)
+			}
+			if f.Type == "select" && len(f.Options) == 0 {
+				bad("%s: a select needs options", w)
+			}
+		}
+		return seen
+	}
+	conn := fields("connection", m.Connection.Fields)
+	if m.Connection.Test != "" {
+		handler("connection test", m.Connection.Test, "read")
+	}
+	if len(m.Egress) > 20 {
+		bad("egress: up to 20 hosts")
+	}
+	for _, e := range m.Egress {
+		if strings.HasPrefix(e, "{") {
+			f, ok := conn[strings.Trim(e, "{}")]
+			if !strings.HasSuffix(e, "}") || !ok || f.Type != "url" {
+				bad("egress %q: {field} must name a url field of the connection", e)
+			}
+		} else if !validHost(e) {
+			bad("egress %q: use a host name or host:port, without a scheme or path", e)
+		}
+	}
+	if m.Page != nil {
+		text("page title", m.Page.Title, 40)
+		if len(m.Page.Tabs) == 0 || len(m.Page.Tabs) > 20 {
+			bad("page: declare 1-20 tabs")
+		}
+		tabs := map[string]bool{}
+		for _, t := range m.Page.Tabs {
+			where := "tab " + strconv.Quote(t.ID)
+			if !tabPattern.MatchString(t.ID) || tabs[t.ID] {
+				bad("%s: ids are unique lowercase letters, digits and hyphens", where)
+			}
+			tabs[t.ID] = true
+			if strings.TrimSpace(t.Label) == "" {
+				bad("%s: label is required", where)
+			}
+			if len(t.Sections) == 0 {
+				bad("%s: add at least one section", where)
+			}
+			for i, v := range t.Sections {
+				w := fmt.Sprintf("%s section %d", where, i+1)
+				switch v.Type {
+				case "table":
+					handler(w, v.Source, "read")
+					if len(v.Columns) == 0 {
+						bad("%s: a table needs columns", w)
+					}
+					columns(w, v.Columns, bad)
+					fields(w+" filter", v.Filters)
+					for _, a := range append(append([]Action{}, v.Toolbar...), v.Actions...) {
+						aw := w + " action " + strconv.Quote(a.Label)
+						if strings.TrimSpace(a.Label) == "" {
+							bad("%s: label is required", aw)
+						}
+						handler(aw, a.Handler, "write")
+						fields(aw, a.Fields)
+					}
+				case "facts":
+					handler(w, v.Source, "read")
+					if len(v.Items) == 0 {
+						bad("%s: facts need items", w)
+					}
+					columns(w, v.Items, bad)
+				case "form":
+					handler(w, v.Handler, "")
+					if len(v.Fields) == 0 {
+						bad("%s: a form needs fields", w)
+					}
+					fields(w, v.Fields)
+				default:
+					bad("%s: type must be table, facts or form", w)
+				}
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func columns(where string, list []Column, bad func(string, ...any)) {
+	for _, c := range list {
+		if c.Key == "" || strings.TrimSpace(c.Label) == "" {
+			bad("%s: every column needs a key and a label", where)
+		}
+		if !formats[c.Format] {
+			bad("%s column %q: format must be text, mono, number, bytes, date, status, bool or list", where, c.Key)
+		}
+		for _, t := range c.Tones {
+			if !tones[t] {
+				bad("%s column %q: tones are good, warn, bad or neutral", where, c.Key)
+			}
+		}
+	}
+}
+
+func contains(list []string, v string) bool {
+	for _, x := range list {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}
+
+func validFile(name string) bool {
+	if name == "" || strings.Contains(name, "\\") || path.IsAbs(name) || path.Clean(name) != name || strings.HasPrefix(name, "..") {
+		return false
+	}
+	return strings.HasSuffix(name, ".ts") || strings.HasSuffix(name, ".js")
+}
+
+func validHost(h string) bool {
+	if !hostPattern.MatchString(h) {
+		return false
+	}
+	if host, port, err := net.SplitHostPort(h); err == nil {
+		n, _ := strconv.Atoi(port)
+		return host != "" && n > 0 && n < 65536
+	}
+	return true
+}
+
+// Validate reports the manifest's problems as one error.
+func (m *Manifest) Validate(files map[string]bool) error {
+	if p := m.Problems(files); len(p) > 0 {
+		return errors.New(strings.Join(p, "; "))
+	}
+	return nil
+}
+
+// Parse reads a manifest, refusing unknown fields so typos are caught.
+func Parse(b []byte) (*Manifest, error) {
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	var m Manifest
+	if err := d.Decode(&m); err != nil {
+		return nil, fmt.Errorf("plugin.json: %w", err)
+	}
+	return &m, nil
+}
+
+// Digest is the SHA-256 of the manifest's canonical JSON: what an
+// administrator reviewed, compared again when the bundle is installed.
+func (m *Manifest) Digest() string {
+	b, _ := json.Marshal(m)
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// Hosts resolves Egress against connection values: the hosts handlers may
+// reach. A {field} that is empty or not a URL is left out.
+func (m *Manifest) Hosts(values map[string]string) []string {
+	out := []string{}
+	for _, e := range m.Egress {
+		if strings.HasPrefix(e, "{") {
+			if h := URLHost(values[strings.Trim(e, "{}")]); h != "" {
+				out = append(out, h)
+			}
+			continue
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// Writes counts the write handlers.
+func (m *Manifest) Writes() int {
+	n := 0
+	for _, h := range m.Handlers {
+		if h.Mode == "write" {
+			n++
+		}
+	}
+	return n
+}
+
+// CompareVersions orders major.minor.patch versions: -1, 0 or 1.
+func CompareVersions(a, b string) int {
+	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < 3; i++ {
+		var x, y int
+		if i < len(pa) {
+			x, _ = strconv.Atoi(pa[i])
+		}
+		if i < len(pb) {
+			y, _ = strconv.Atoi(pb[i])
+		}
+		if x != y {
+			if x < y {
+				return -1
+			}
+			return 1
+		}
+	}
+	return 0
+}

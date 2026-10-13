@@ -62,6 +62,9 @@ func (m *Module) userStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	if !m.guardAdministrators(w, r, id, false) {
+		return
+	}
 	if id == platform.CurrentUser(r).ID && in.Status != "active" {
 		platform.Error(w, 409, "You cannot disable your own account")
 		return
@@ -166,6 +169,9 @@ func (m *Module) deleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	if !m.guardAdministrators(w, r, id, false) {
+		return
+	}
 	if id == platform.CurrentUser(r).ID {
 		platform.Error(w, 409, "You cannot delete your own account")
 		return
@@ -493,6 +499,11 @@ func (m *Module) offboard(w http.ResponseWriter, r *http.Request) {
 	if in.Reason == "" || len(in.Reason) > 300 {
 		platform.Error(w, 400, "Give a reason (up to 300 characters); it is kept with the record")
 		return
+	}
+	for _, id := range in.UserIDs {
+		if !m.guardAdministrators(w, r, id, false) {
+			return
+		}
 	}
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {

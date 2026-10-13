@@ -240,7 +240,9 @@ func TestAutomationWorkspaces(t *testing.T) {
 		t.Fatalf("settings %+v", opsWS)
 	}
 	call(operator, "POST", "/api/workspaces/"+ops+"/items/action/"+cleanup+"/move", map[string]any{"workspaceId": workspaces.DefaultID}, 403)
-	call(operator, "PUT", "/api/actions/"+cleanup, map[string]any{"name": "cleanup", "script": "x", "version": 1}, 403)
+	// People outside the workspace cannot change items (workspace admins,
+	// developers and folder owners can; see TestWorkspaceRolesAndItemPermissions).
+	call(outsider, "PUT", "/api/actions/"+cleanup, map[string]any{"name": "cleanup", "script": "x", "version": 1}, 403)
 
 	// The catalog with tags, filters and item details.
 	call(admin, "PUT", "/api/resources/action/"+cleanup, map[string]any{"description": "", "tags": []string{"disk"}, "links": []any{}}, 200)

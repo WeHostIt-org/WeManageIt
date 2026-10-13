@@ -599,6 +599,15 @@ impl Client {
         self.call("GET", &crate::path("/api/environments/{id}/containers/{container}/logs", &[("id", id), ("container", container)]), query, None).await
     }
 
+    /// List a container's processes.
+    ///
+    /// docker top: titles and one row per process. For operators and above, or people with the processes permission on the server.
+    ///
+    /// `GET /api/environments/{id}/containers/{container}/processes` · requires operator or administrator.
+    pub async fn list_container_s_processes(&self, id: &str, container: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/containers/{container}/processes", &[("id", id), ("container", container)]), query, None).await
+    }
+
     /// Inspect a container.
     ///
     /// Raw Docker inspection with environment values masked. reveal=true shows them to administrators unless Settings forbid it, and is audited. Readable by the role chosen in Settings (administrators by default).
@@ -1060,6 +1069,134 @@ impl Client {
     /// `GET /api/environments/{id}/host/devices` · requires administrator.
     pub async fn list_host_p_c_i_devices(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/environments/{id}/host/devices", &[("id", id)]), query, None).await
+    }
+
+    /// Read the Marketplace.
+    ///
+    /// Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest), installed plugins, catalogs, and notes about plugins a catalog offers under an ID another source already provides. Official plugins ship with WeManageIt; catalog plugins carry their catalog's tier (community or private).
+    ///
+    /// `GET /api/marketplace` · requires administrator.
+    pub async fn read_marketplace(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/marketplace", query, None).await
+    }
+
+    /// List plugin catalogs.
+    ///
+    /// Signed catalogs added by administrators, with when each was last fetched and the last error.
+    ///
+    /// `GET /api/marketplace/catalogs` · requires administrator.
+    pub async fn list_plugin_catalogs(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/marketplace/catalogs", query, None).await
+    }
+
+    /// Add a plugin catalog.
+    ///
+    /// url is the index.json address (https, or http to this machine); its ed25519 signature is read from url + .sig and checked against publicKey (ed25519: and base64) before the catalog is saved. tier is community (default) or private for your organization's own catalog. Audited.
+    ///
+    /// `POST /api/marketplace/catalogs` · requires administrator.
+    ///
+    /// Body schema: `PluginCatalogInput` in the OpenAPI contract.
+    pub async fn add_plugin_catalog<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/marketplace/catalogs", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a plugin catalog.
+    ///
+    /// Installed plugins from it stay installed. Audited.
+    ///
+    /// `DELETE /api/marketplace/catalogs/{id}` · requires administrator.
+    pub async fn remove_plugin_catalog(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/marketplace/catalogs/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Refresh a plugin catalog.
+    ///
+    /// Fetches and verifies the index again. On failure the last verified index is kept and the error recorded.
+    ///
+    /// `POST /api/marketplace/catalogs/{id}/refresh` · requires administrator.
+    pub async fn refresh_plugin_catalog(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/marketplace/catalogs/{id}/refresh", &[("id", id)]), &[], None).await
+    }
+
+    /// Upload a plugin bundle.
+    ///
+    /// The body is a .wmip bundle (gzipped tar, at most 5 MiB). It is checked and staged for review for a day; install it with source upload:<id>. Official plugin IDs are refused.
+    ///
+    /// `POST /api/plugins/uploads` · requires administrator.
+    ///
+    /// Body schema: `PluginBundle` in the OpenAPI contract.
+    pub async fn upload_plugin_bundle<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/plugins/uploads", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Install or update a plugin.
+    ///
+    /// Queues plugin.install for the offer reviewed: source (builtin, a catalog ID, or upload:<id>), id, version and the manifest digest the review showed. 409 when the offer changed since. The execution downloads the bundle, checks its sha256 against the signed catalog and its manifest against the digest, then installs it; an update keeps the connection.
+    ///
+    /// `POST /api/plugins/install` · requires administrator.
+    ///
+    /// Body schema: `PluginInstallInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn install_or_update_plugin<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/plugins/install", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List installed plugins.
+    ///
+    /// Each with its manifest (page, handlers, connection fields), source and tier. Secret connection values are never returned: saved names the secret fields with a value; configured says every required field has one.
+    ///
+    /// `GET /api/plugins` · requires administrator.
+    pub async fn list_installed_plugins(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/plugins", query, None).await
+    }
+
+    /// Read an installed plugin.
+    ///
+    /// As in the list. 404 when it is not installed.
+    ///
+    /// `GET /api/plugins/{id}` · requires administrator.
+    pub async fn read_installed_plugin(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/plugins/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Uninstall a plugin.
+    ///
+    /// Removes the plugin, its page and its saved connection. Nothing it changed in other systems is undone. Audited.
+    ///
+    /// `DELETE /api/plugins/{id}` · requires administrator.
+    pub async fn uninstall_plugin(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/plugins/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Save a plugin's connection.
+    ///
+    /// values are the manifest's connection fields; a blank secret keeps the saved one. Encrypted at rest. revision must be current (409 otherwise). Clears the last test. Audited.
+    ///
+    /// `PUT /api/plugins/{id}/connection` · requires administrator.
+    ///
+    /// Body schema: `PluginConnectionInput` in the OpenAPI contract.
+    pub async fn save_plugin_s_connection<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/plugins/{id}/connection", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Test a plugin's connection.
+    ///
+    /// Runs the manifest's test handler and records the outcome.
+    ///
+    /// `POST /api/plugins/{id}/connection/test` · requires administrator.
+    pub async fn test_plugin_s_connection(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/plugins/{id}/connection/test", &[("id", id)]), &[], None).await
+    }
+
+    /// Call a plugin handler.
+    ///
+    /// Runs the handler in Deno with no environment, read access to the plugin's own files only and network access to the hosts its manifest declares. Reads time out after 30 seconds, writes after 2 minutes. A handler's own failure is returned as error with the end of its logs; 409 when the plugin is not connected. Write handlers are audited with their outcome.
+    ///
+    /// `POST /api/plugins/{id}/call/{handler}` · requires administrator.
+    ///
+    /// Body schema: `PluginCallInput` in the OpenAPI contract.
+    pub async fn call_plugin_handler<B: Serialize + ?Sized>(&self, id: &str, handler: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/plugins/{id}/call/{handler}", &[("id", id), ("handler", handler)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// List Pangolin connections.
@@ -2999,7 +3136,7 @@ impl Client {
 
     /// Update an app.
     ///
-    /// Current version required. Without files, the files stay. access members or anonymous; runAs publisher (whoever deployed it) or viewer (administrators only); tables are what the app may select, insert, update and delete, through connections in shared secrets.
+    /// Current version required. Without files, the files stay. access members, anonymous or guests (members, and guest accounts from settings.guestProviders, 1-10 provider IDs, optionally only those in settings.guestGroups; runAs must be publisher); runAs publisher (whoever deployed it) or viewer (administrators only); tables are what the app may select, insert, update and delete, through connections in shared secrets.
     ///
     /// `PUT /api/apps/{id}` · requires administrator.
     ///
@@ -4311,7 +4448,7 @@ impl Client {
 
     /// Change a member's role.
     ///
-    /// Workspace administrators and administrators. role is admin (manages members, invitations, settings and folders) or viewer.
+    /// Workspace administrators and administrators. role is admin (manages members, invitations, settings, folders and permissions, and every item), developer (creates, edits, tests, deploys and runs items), operator (runs items and reads their runs) or viewer (reads).
     ///
     /// `PUT /api/workspaces/{id}/members/{user}` · requires any role.
     ///
@@ -4385,7 +4522,7 @@ impl Client {
 
     /// Create a folder.
     ///
-    /// Workspace administrators and administrators. owners are member user IDs who manage the folder with the workspace administrators.
+    /// Workspace administrators and administrators. owners are member user IDs who manage the folder, edit its items and share it with the workspace administrators. restricted hides its items from members who are not workspace administrators, owners or named in its permissions.
     ///
     /// `POST /api/workspaces/{id}/folders` · requires any role.
     ///
@@ -4436,13 +4573,42 @@ impl Client {
 
     /// Put an item in a folder.
     ///
-    /// Workspace administrators and administrators. folderId null takes it out of its folder.
+    /// Workspace administrators, administrators and people who may edit the item. folderId null takes it out of its folder.
     ///
     /// `PUT /api/workspaces/{id}/items/{kind}/{item}/folder` · requires any role.
     ///
     /// Body schema: `WorkspaceFolderAssignment` in the OpenAPI contract.
     pub async fn put_item_in_folder<B: Serialize + ?Sized>(&self, id: &str, kind: &str, item: &str, body: &B) -> Result<Value> {
         self.call("PUT", &crate::path("/api/workspaces/{id}/items/{kind}/{item}/folder", &[("id", id), ("kind", kind), ("item", item)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List folder and item permissions.
+    ///
+    /// Members. target limits it to one folder or item.
+    ///
+    /// `GET /api/workspaces/{id}/permissions` · requires any role.
+    pub async fn list_folder_and_item_permissions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/permissions", &[("id", id)]), query, None).await
+    }
+
+    /// Share a folder or item.
+    ///
+    /// Workspace administrators and the owners of the folder (or of the item's folder). principal is a member (user:<id>) or a workspace group (group:<id>); level read, run or write. Permissions raise a member's role on the folder's items or the item, and open restricted folders. Sharing again changes the level.
+    ///
+    /// `POST /api/workspaces/{id}/permissions` · requires any role.
+    ///
+    /// Body schema: `WorkspacePermissionInput` in the OpenAPI contract.
+    pub async fn share_folder_or_item<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/permissions", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a folder or item permission.
+    ///
+    /// Workspace administrators and the folder's owners.
+    ///
+    /// `DELETE /api/workspaces/{id}/permissions/{permission}` · requires any role.
+    pub async fn remove_folder_or_item_permission(&self, id: &str, permission: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/workspaces/{id}/permissions/{permission}", &[("id", id), ("permission", permission)]), &[], None).await
     }
 
     /// Move an item to another workspace.
@@ -6324,11 +6490,103 @@ impl Client {
 
     /// Read activity history.
     ///
-    /// Newest first, 200 per page. before=<id> continues after the last entry shown.
+    /// Newest first, 200 per page (limit 1–500). before=<id> continues after the last entry shown. Filters: actor (exact), action (exact, or a prefix ending in . or *), resource (substring), outcome (exact, or failure for anything but success), category (change, identity, execution, request, access, authentication, authorization), q (text in any field or the details), from and to (RFC 3339 or YYYY-MM-DD).
     ///
     /// `GET /api/audit` · requires administrator.
     pub async fn read_activity_history(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/audit", query, None).await
+    }
+
+    /// List audit filter values.
+    ///
+    /// Actors and actions that appear in the trail, and the categories.
+    ///
+    /// `GET /api/audit/facets` · requires administrator.
+    pub async fn list_audit_filter_values(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/audit/facets", query, None).await
+    }
+
+    /// Export activity history.
+    ///
+    /// The entries matching the same filters as GET /api/audit, oldest first, up to 100000 (limit), as format=jsonl (default) or csv, with sequence numbers and digests. Audited.
+    ///
+    /// `GET /api/audit/export` · requires administrator.
+    pub async fn export_activity_history(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/audit/export", query, None).await
+    }
+
+    /// Verify the audit chain.
+    ///
+    /// Seals finished entries, then recomputes every digest from the anchor: removed entries show as missing sequence numbers, changed ones as digests that do not match. Audited.
+    ///
+    /// `GET /api/audit/verify` · requires administrator.
+    pub async fn verify_audit_chain(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/audit/verify", query, None).await
+    }
+
+    /// Read audit settings.
+    ///
+    /// `GET /api/audit/settings` · requires administrator.
+    pub async fn read_audit_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/audit/settings", query, None).await
+    }
+
+    /// Save audit settings.
+    ///
+    /// retentionDays 30–3650, or 0 to keep everything; entries are pruned only after every enabled destination forwarded them, and the chain continues from the last pruned digest. recordReads records reads of logs, inspections, sources, file contents, exports and terminals. Current version required.
+    ///
+    /// `PUT /api/audit/settings` · requires administrator.
+    ///
+    /// Body schema: `AuditSettings` in the OpenAPI contract.
+    pub async fn save_audit_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/audit/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List audit destinations.
+    ///
+    /// Syslog servers and HTTP collectors that receive the trail, with their position, lag and last error. Header values are never returned.
+    ///
+    /// `GET /api/audit/destinations` · requires administrator.
+    pub async fn list_audit_destinations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/audit/destinations", query, None).await
+    }
+
+    /// Create an audit destination.
+    ///
+    /// kind syslog (address host:port, transport udp, tcp or tls with RFC 6587 octet counting, format rfc5424, cef or json) or http (an http(s) URL, format json lines or splunk HEC, optional header such as Authorization, write-only). categories limits what is sent; sources are audit and service (Core and worker logs). New destinations start at the newest entry unless backfill is set. Delivery is at least once: the position moves only after the destination accepts a batch.
+    ///
+    /// `POST /api/audit/destinations` · requires administrator.
+    ///
+    /// Body schema: `AuditDestinationInput` in the OpenAPI contract.
+    pub async fn create_audit_destination<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/audit/destinations", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update an audit destination.
+    ///
+    /// Current version required. An empty headerValue keeps the saved one unless clearHeader is set.
+    ///
+    /// `PUT /api/audit/destinations/{id}` · requires administrator.
+    ///
+    /// Body schema: `AuditDestinationInput` in the OpenAPI contract.
+    pub async fn update_audit_destination<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/audit/destinations/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an audit destination.
+    ///
+    /// `DELETE /api/audit/destinations/{id}` · requires administrator.
+    pub async fn delete_audit_destination(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/audit/destinations/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Send a test entry.
+    ///
+    /// 502 with the destination's error when it does not accept it.
+    ///
+    /// `POST /api/audit/destinations/{id}/test` · requires administrator.
+    pub async fn send_test_entry(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/audit/destinations/{id}/test", &[("id", id)]), &[], None).await
     }
 
     /// List resources.

@@ -1,0 +1,281 @@
+package pluginkit
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/url"
+	"path"
+	"sort"
+	"strings"
+)
+
+// Limits on a bundle: its packed size, file count and each file's size.
+const (
+	MaxBundle = 5 << 20
+	MaxFiles  = 200
+	MaxFile   = 1 << 20
+)
+
+// Bundle is a plugin's files, with its parsed manifest.
+type Bundle struct {
+	Manifest *Manifest
+	Files    map[string][]byte
+}
+
+// Load reads a plugin from a directory tree: plugin.json and the files
+// handlers use. Hidden files and directories are skipped.
+func Load(fsys fs.FS) (*Bundle, error) {
+	files := map[string][]byte{}
+	err := fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if p != "." && strings.HasPrefix(d.Name(), ".") {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return fmt.Errorf("%s: only regular files can be packed", p)
+		}
+		b, err := fs.ReadFile(fsys, p)
+		if err != nil {
+			return err
+		}
+		files[p] = b
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return fromFiles(files)
+}
+
+func fromFiles(files map[string][]byte) (*Bundle, error) {
+	raw, ok := files[ManifestFile]
+	if !ok {
+		return nil, errors.New("plugin.json is missing")
+	}
+	if len(files) > MaxFiles {
+		return nil, fmt.Errorf("a plugin has up to %d files", MaxFiles)
+	}
+	names := map[string]bool{}
+	for name, b := range files {
+		if len(b) > MaxFile {
+			return nil, fmt.Errorf("%s is larger than 1 MiB", name)
+		}
+		names[name] = true
+	}
+	m, err := Parse(raw)
+	if err != nil {
+		return nil, err
+	}
+	if err = m.Validate(names); err != nil {
+		return nil, err
+	}
+	return &Bundle{Manifest: m, Files: files}, nil
+}
+
+// Pack writes the bundle as a gzipped tar with files in name order and no
+// timestamps, so the same files always pack to the same bytes.
+func (b *Bundle) Pack() ([]byte, error) {
+	var buf bytes.Buffer
+	gz, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	tw := tar.NewWriter(gz)
+	names := make([]string, 0, len(b.Files))
+	for name := range b.Files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		body := b.Files[name]
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg, Format: tar.FormatPAX}); err != nil {
+			return nil, err
+		}
+		if _, err := tw.Write(body); err != nil {
+			return nil, err
+		}
+	}
+	if err := tw.Close(); err != nil {
+		return nil, err
+	}
+	if err := gz.Close(); err != nil {
+		return nil, err
+	}
+	if buf.Len() > MaxBundle {
+		return nil, errors.New("the packed plugin is larger than 5 MiB")
+	}
+	return buf.Bytes(), nil
+}
+
+// Read unpacks and checks a bundle. Only regular files with clean relative
+// names are accepted.
+func Read(packed []byte) (*Bundle, error) {
+	if len(packed) > MaxBundle {
+		return nil, errors.New("the plugin is larger than 5 MiB")
+	}
+	gz, err := gzip.NewReader(bytes.NewReader(packed))
+	if err != nil {
+		return nil, errors.New("this is not a plugin bundle (.wmip)")
+	}
+	tr := tar.NewReader(io.LimitReader(gz, 4*MaxBundle))
+	files := map[string][]byte{}
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, errors.New("the plugin bundle is damaged")
+		}
+		if h.Typeflag == tar.TypeDir {
+			continue
+		}
+		name := strings.TrimPrefix(h.Name, "./")
+		if h.Typeflag != tar.TypeReg || name == "" || path.IsAbs(name) || path.Clean(name) != name || strings.HasPrefix(name, "..") || strings.Contains(name, "\\") {
+			return nil, fmt.Errorf("%s: bundles hold only regular files inside the plugin", h.Name)
+		}
+		if _, dup := files[name]; dup {
+			return nil, fmt.Errorf("%s appears twice", name)
+		}
+		if h.Size > MaxFile || len(files) >= MaxFiles {
+			return nil, errors.New("the plugin has too many or too large files")
+		}
+		body, err := io.ReadAll(io.LimitReader(tr, MaxFile+1))
+		if err != nil {
+			return nil, errors.New("the plugin bundle is damaged")
+		}
+		files[name] = body
+	}
+	return fromFiles(files)
+}
+
+// SHA256 is the hex digest catalogs list for a bundle.
+func SHA256(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// URLHost is the host (with a non-default port) of an http or https URL.
+func URLHost(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" {
+		return ""
+	}
+	return u.Host
+}
+
+// Loopback reports whether a URL's host is this machine, where plain http
+// is allowed for testing catalogs.
+func Loopback(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	h := u.Hostname()
+	if h == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
+}
+
+// Index is a catalog: plugins a publisher offers, each with its manifest,
+// so they can be reviewed before anything is downloaded.
+type Index struct {
+	Name    string  `json:"name"`
+	Plugins []Entry `json:"plugins"`
+}
+
+// Entry is one plugin version in a catalog. Bundle is resolved against the
+// index's address; SHA256 must match the bundle's bytes.
+type Entry struct {
+	Manifest Manifest `json:"manifest"`
+	Bundle   string   `json:"bundle"`
+	SHA256   string   `json:"sha256"`
+	Size     int      `json:"size"`
+}
+
+// KeyPrefix marks a catalog public key.
+const KeyPrefix = "ed25519:"
+
+// GenerateKey makes a catalog signing key pair, as text.
+func GenerateKey(rand io.Reader) (public, private string, err error) {
+	pub, priv, err := ed25519.GenerateKey(rand)
+	if err != nil {
+		return "", "", err
+	}
+	return KeyPrefix + base64.StdEncoding.EncodeToString(pub), KeyPrefix + base64.StdEncoding.EncodeToString(priv.Seed()), nil
+}
+
+func decodeKey(s string, size int) ([]byte, error) {
+	b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(strings.TrimSpace(s), KeyPrefix))
+	if !strings.HasPrefix(strings.TrimSpace(s), KeyPrefix) || err != nil || len(b) != size {
+		return nil, errors.New("keys look like ed25519: followed by base64")
+	}
+	return b, nil
+}
+
+// ParsePublicKey checks a catalog's public key.
+func ParsePublicKey(s string) (ed25519.PublicKey, error) {
+	b, err := decodeKey(s, ed25519.PublicKeySize)
+	return ed25519.PublicKey(b), err
+}
+
+// Sign signs an index's exact bytes with a private key from GenerateKey.
+// The signature is base64, saved next to the index as index.json.sig.
+func Sign(index []byte, private string) (string, error) {
+	seed, err := decodeKey(private, ed25519.SeedSize)
+	if err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(ed25519.Sign(ed25519.NewKeyFromSeed(seed), index)), nil
+}
+
+// Verify checks an index's signature and parses it. Every entry's
+// manifest must be valid and name its bundle and digest.
+func Verify(index []byte, signature, public string) (*Index, error) {
+	key, err := ParsePublicKey(public)
+	if err != nil {
+		return nil, err
+	}
+	sig, err := base64.StdEncoding.DecodeString(strings.TrimSpace(signature))
+	if err != nil || !ed25519.Verify(key, index, sig) {
+		return nil, errors.New("the catalog's signature does not match its public key")
+	}
+	var x Index
+	if err = json.Unmarshal(index, &x); err != nil {
+		return nil, errors.New("the catalog index is not valid JSON")
+	}
+	seen := map[string]bool{}
+	for i := range x.Plugins {
+		e := &x.Plugins[i]
+		if err := e.Manifest.Validate(nil); err != nil {
+			return nil, fmt.Errorf("catalog entry %s: %w", e.Manifest.ID, err)
+		}
+		key := e.Manifest.ID + "@" + e.Manifest.Version
+		if seen[key] {
+			return nil, fmt.Errorf("catalog lists %s twice", key)
+		}
+		seen[key] = true
+		if e.Bundle == "" || len(e.SHA256) != 64 {
+			return nil, fmt.Errorf("catalog entry %s names no bundle or digest", key)
+		}
+	}
+	return &x, nil
+}

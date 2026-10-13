@@ -185,7 +185,7 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 					matches = append(matches, find(part.field, part.text, q, matchesPerHit-len(matches))...)
 				}
 			}
-			if len(matches) > 0 {
+			if len(matches) > 0 && (u.Role == "admin" || m.levelOf(r, src.kind, res.ID) > 0) {
 				res.Matches = matches
 				out = append(out, res)
 			}
