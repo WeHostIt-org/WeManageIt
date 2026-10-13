@@ -48,7 +48,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, setupToke
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.auth.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema+policySchema+lifecycleSchema+assuranceSchema+privilegeSchema+permissionSchema+serviceSchema+federationSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema+policySchema+lifecycleSchema+assuranceSchema+privilegeSchema+permissionSchema+serviceSchema+federationSchema+scimSchema); err != nil {
 		return nil, err
 	}
 	if err = seedRoles(ctx, tx); err != nil {
@@ -352,6 +352,13 @@ func (m *Module) RegisterSecurity(private, public *http.ServeMux) {
 	private.HandleFunc("GET /api/iam/jwt-issuers/{id}/revocations", m.revocations)
 	private.HandleFunc("POST /api/iam/jwt-issuers/{id}/revocations", m.revoke)
 	public.HandleFunc("POST /api/auth/federation/token", m.exchange)
+	private.HandleFunc("GET /api/iam/scim", m.listConnectors)
+	private.HandleFunc("POST /api/iam/scim", m.saveConnector)
+	private.HandleFunc("PUT /api/iam/scim/{id}", m.saveConnector)
+	private.HandleFunc("DELETE /api/iam/scim/{id}", m.removeConnector)
+	private.HandleFunc("POST /api/iam/scim/{id}/token", m.rotateConnector)
+	private.HandleFunc("GET /api/iam/scim/{id}/report", m.connectorReport)
+	m.RegisterSCIM(public)
 }
 func validOrigin(raw string) bool {
 	u, err := url.Parse(raw)

@@ -69,6 +69,26 @@ Each provider records its last successful and last failed sign-in with the reaso
 
 **Migration** moves people from one provider to another, for example to a new tenant. List each person with the **exact subject** the new provider reports for them: emails and names are never matched, and the old provider's subjects are never reinterpreted. **Preview** reports conflicts: someone not linked to the source, a subject or person already linked at the target, or a duplicate. **Migrate** is all or nothing. It adds the new identities (the old ones stay until removed) and can move the roles and workspace grants the old provider gave. Every migration can be **rolled back**, which removes the identities it added and returns role ownership.
 
+## SCIM provisioning
+
+Identity providers such as Microsoft Entra ID and Okta create, update, deactivate and group accounts through SCIM 2.0 (RFC 7643, 7644). Under **Identity & access → Provisioning**, make a connector and give the provider:
+
+- the **tenant URL** `https://<your WeManageIt>/scim/v2`;
+- the connector's **secret token** (`wmis_…`, shown once; **New token** replaces it at once).
+
+Each connector has its own token and sees only the accounts and groups it created:
+
+- **Users**: `userName` (3–64 characters), `externalId`, `displayName`, `name` and a primary email are kept; extension attributes such as the enterprise user's department are accepted and ignored. Creating a user whose `userName` already exists here, or whose `externalId` the connector already used, answers 409: SCIM never adopts an existing account by name or email. New accounts are viewers; roles come from groups and role mappings.
+- **Filters and paging**: `attribute eq "value"` on `userName`, `externalId`, `id`, `emails.value` and `displayName` (users) or `displayName`, `externalId` and `id` (groups); `startIndex` and `count` (up to 200). Groups honour `excludedAttributes=members`.
+- **PUT and PATCH** apply in one transaction: an operation WeManageIt cannot apply rejects the whole request and changes nothing. PATCH accepts case-insensitive `op` values and booleans sent as strings, as Entra ID sends them.
+- **Deactivation and deletion** go through the same steps as an administrator ([offboarding](#offboarding)): the connector's **Suspend** setting suspends the account and ends its sessions (reactivating lifts only a suspension SCIM made, never one an administrator made), and **Offboard** runs the full offboarding (sessions, keys, grants, memberships, queued work), after which SCIM can never reactivate the account. Deleting also stops the connector managing it; the account and its history stay. The last active administrator is never deprovisioned.
+- **Groups** become [instance groups](PERMISSIONS.md#groups) (source `scim:<connector>`). Members must be accounts the connector provisioned. The connector adds and removes only the memberships it owns; people added by hand or by role mappings stay through any PUT or PATCH. An administrator can give a SCIM group a role, permissions and role templates; its name stays with the provider. Deleting a group in the provider removes it with its permissions.
+- **Signing in**: set the connector's sign-in provider and **identity claim**, the claim that carries the SCIM `externalId` (for Entra ID, `oid`). At an account's first sign-in through that provider, the account is linked by that exact value; without an identity claim nothing is linked automatically, and nothing is ever matched by name or email.
+- **Compare** lists the accounts by status, and drift: accounts suspended or reactivated here against what the provider last sent, and members added to its groups outside SCIM.
+- `ServiceProviderConfig`, `ResourceTypes` and `Schemas` describe what is supported; bulk operations, sorting, ETags and password changes are not.
+
+Every SCIM change is audited with the actor `scim:<connector>`; refused tokens are recorded as failed authentication.
+
 ## Invitations
 
 **Identity & access → Invitations** invites one person with access chosen in advance: viewer or operator (administrator is never granted by invitation), roles in automation workspaces, and optionally an **account expiry** some days after acceptance, for contractors. An invitation is valid for 1–30 days. The link (`PUBLIC_ORIGIN/?invite=…`) is shown once; only its hash is stored. An invitation bound to a provider is accepted by signing in with that provider, which proves the identity, and works even when the provider is invitation-only. An unbound invitation can also be accepted by choosing a local username and password. Invitations can be revoked; each is used once.

@@ -555,6 +555,21 @@ func (m *Module) providerCallback(w http.ResponseWriter, r *http.Request) {
 	var id string
 	err = tx.QueryRow(ctx, `SELECT user_id FROM auth_identities WHERE provider_id=$1 AND subject=$2`, p.ID, subject).Scan(&id)
 	if err != nil {
+		// An account a SCIM connector provisioned is linked when the
+		// provider's identity claim carries its externalId.
+		if matched := m.scimMatch(ctx, tx, p.ID, claims); matched != "" {
+			if _, err = tx.Exec(ctx, `INSERT INTO auth_identities(id,user_id,provider_id,subject) VALUES($1,$2,$3,$4)`, platform.ID(), matched, p.ID, subject); err != nil {
+				fail("", "")
+				return
+			}
+			if err = platform.WriteAudit(ctx, tx, platform.AuditEntry{Actor: "scim", Action: "auth.identity.link", Resource: matched, Outcome: "linked a SCIM-provisioned account at first sign-in through " + p.Name, Category: "identity"}); err != nil {
+				fail("", "")
+				return
+			}
+			id, err = matched, nil
+		}
+	}
+	if err != nil {
 		created, outcome := m.provisionSSO(ctx, tx, p, flow, claims)
 		if created == "" {
 			fail("", outcome)

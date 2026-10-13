@@ -12,7 +12,7 @@ A group (team) holds people. Each membership records where it comes from:
 | --- | --- |
 | Manual | Administrators and the group's **managers** (people named on the group, who need not be administrators) |
 | `provider:<id>` | [Role mappings](AUTHENTICATION.md) of a sign-in or directory provider, at sign-in and synchronization |
-| `scim:<id>` | A SCIM client |
+| `scim:<id>` | A [SCIM connector](AUTHENTICATION.md#scim-provisioning) |
 
 Each source changes only its own memberships: removing a provider-managed membership by hand is refused, and a manual membership is never removed by a provider.
 

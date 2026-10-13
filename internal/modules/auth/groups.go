@@ -441,7 +441,8 @@ func (m *Module) changeMember(w http.ResponseWriter, r *http.Request, add bool) 
 		err = m.recomputeGroupRole(ctx, tx, user)
 	}
 	if err == nil {
-		_, err = tx.Exec(ctx, `UPDATE users SET privilege_epoch=privilege_epoch+1 WHERE id::text=$1`, user)
+		// Rotate the member's session tokens, unless they made the change.
+		_, err = tx.Exec(ctx, `UPDATE users SET privilege_epoch=privilege_epoch+1 WHERE id::text=$1 AND id::text<>$2`, user, actor.ID)
 	}
 	if err == nil {
 		err = platform.AuditTx(ctx, tx, r, action, g.ID, "success", nil, map[string]string{"group": g.Name, "user": username})

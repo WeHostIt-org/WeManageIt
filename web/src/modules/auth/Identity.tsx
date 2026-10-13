@@ -31,6 +31,7 @@ import { PangolinRoles } from "./IdentityPangolin";
 import { AccessInspector, Invitations } from "./IdentityAccessTools";
 import { AccessControl, UserPrivileges } from "./IdentityPermissions";
 import { ServiceAccounts } from "./IdentityServices";
+import { ScimConnectors } from "./IdentitySCIM";
 type Provider = IdentityProvider;
 
 export type Session = {
@@ -251,6 +252,7 @@ export default function Identity() {
           },
           { id: "access", label: "Groups & permissions" },
           { id: "services", label: "Service accounts" },
+          { id: "scim", label: "Provisioning" },
           { id: "mappings", label: "Role mappings" },
           { id: "invitations", label: "Invitations" },
           { id: "reviews", label: "Access reviews" },
@@ -290,6 +292,7 @@ export default function Identity() {
             }))}
           />
         )}
+        {tab === "scim" && <ScimConnectors providers={providers} />}
         {tab === "mappings" && (
           <Mappings
             providers={providers}
