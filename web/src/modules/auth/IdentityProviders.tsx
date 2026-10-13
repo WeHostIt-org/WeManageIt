@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { FlaskConical, PlugZap, RotateCcw } from "lucide-react";
+import { FlaskConical, PlugZap, Plus, RotateCcw } from "lucide-react";
+import { ConnectionForm, SyncDirectory } from "./IdentityConnection";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import {
@@ -61,16 +62,24 @@ const roles = ["viewer", "operator", "admin"];
 export function ProviderList({
   providers,
   onOpen,
+  onAdd,
 }: {
   providers: IdentityProvider[];
   onOpen: (id: string) => void;
+  onAdd: () => void;
 }) {
+  const add = (
+    <button type="button" className="primary" onClick={onAdd}>
+      <Plus size={16} aria-hidden="true" />
+      Add identity provider
+    </button>
+  );
   if (providers.length === 0)
     return (
-      <Panel title="Identity providers">
+      <Panel title="Identity providers" action={add}>
         <p className="muted">
-          No providers yet. Add OIDC, Google, GitHub, LDAP or Active Directory
-          sign-in under Security, then configure policy here.
+          No providers yet. Add OpenID Connect, Google, GitHub, LDAP or Active
+          Directory sign-in; local passwords keep working alongside them.
         </p>
       </Panel>
     );
@@ -78,6 +87,7 @@ export function ProviderList({
     <Panel
       title="Identity providers"
       meta={`${providers.filter((p) => p.enabled).length} of ${providers.length} enabled`}
+      action={add}
       flush
     >
       <div className="table-scroll">
@@ -145,12 +155,14 @@ export function ProviderDetail({
   id,
   providers,
   workspaces,
+  publicURL,
   onBack,
   onChanged,
 }: {
   id: string;
   providers: IdentityProvider[];
   workspaces: WorkspaceRef[];
+  publicURL: string;
   onBack: () => void;
   onChanged: () => Promise<void>;
 }) {
@@ -203,6 +215,7 @@ export function ProviderDetail({
             label: "Health & diagnostics",
             badge: p.warnings?.length ? p.warnings.length : undefined,
           },
+          { id: "connection", label: "Connection" },
           { id: "policy", label: "Sign-in policy" },
           {
             id: "credentials",
@@ -213,6 +226,17 @@ export function ProviderDetail({
         ]}
       >
         {tab === "overview" && <Overview p={p} onChanged={onChanged} />}
+        {tab === "connection" && (
+          <div className="identity-detail">
+            <SyncDirectory p={p} onDone={onChanged} />
+            <ConnectionForm
+              key={p.id + ":" + p.version}
+              provider={p}
+              publicURL={publicURL}
+              onSaved={onChanged}
+            />
+          </div>
+        )}
         {tab === "policy" && (
           <PolicyForm p={p} workspaces={workspaces} onChanged={onChanged} />
         )}
