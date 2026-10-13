@@ -14,6 +14,7 @@ import (
 
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sandbox"
 	"wemanageit/internal/sharedvalues"
 )
 
@@ -256,6 +257,20 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		return err
 	}
 	p.Arguments = inputs
+	prof, err := m.isolation(ctx, p.Settings, rt)
+	if err != nil {
+		return err
+	}
+	if prof.Active() {
+		fmt.Fprintln(out, prof.Describe())
+	}
+	// A container sandbox runs a Deno Action in a container instead.
+	if rt.Kind == "deno" && prof.Mode == "container" {
+		if p.Manifest != nil {
+			return errors.New("Locked Deno dependencies install on Core; use a process sandbox for this Action")
+		}
+		rt = Runtime{ID: "deno", Label: "TypeScript (Deno, in a container sandbox)", Kind: "container", Image: denoImage, Language: "typescript"}
+	}
 	switch rt.Kind {
 	case "ssh":
 		result, err := m.runSSH(ctx, p, out)
@@ -280,18 +295,26 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 			vars = append(vars, k+"="+v)
 		}
 		fmt.Fprintf(out, "Running Action %q with %s\n", p.Name, rt.Label)
-		result, err := m.runContainer(ctx, rt, p, vars, out)
+		result, err := m.runContainer(ctx, rt, p, vars, prof, out)
 		m.saveResult(ctx, p, result, out)
 		return err
 	}
-	return m.runDeno(ctx, p, out)
+	return m.runDeno(ctx, p, prof, out)
 }
 
 // runDeno runs a TypeScript Action on Core with Deno.
-func (m *Module) runDeno(ctx context.Context, p payload, out io.Writer) error {
+func (m *Module) runDeno(ctx context.Context, p payload, prof sandbox.Profile, out io.Writer) error {
+	if prof.Mode == "process" {
+		if err := sandbox.Available(); err != nil {
+			return err
+		}
+	}
 	deno, err := exec.LookPath(m.Deno)
 	if err != nil {
 		return errors.New("Deno is not installed on Core. Install Deno 2 or set DENO_BIN.")
+	}
+	if deno, err = filepath.Abs(deno); err != nil {
+		return err
 	}
 	dir, err := os.MkdirTemp("", "wmi-action-*")
 	if err != nil {
@@ -337,9 +360,14 @@ func (m *Module) runDeno(ctx context.Context, p payload, out io.Writer) error {
 	defer done()
 	result := filepath.Join(dir, "result.json")
 	args := append(append([]string{"run", "--quiet", "--no-prompt", "--no-config"}, lockFlags...),
-		"--allow-net", "--allow-run", "--allow-env=WMI_API_URL,WMI_TOKEN,WMI_ARGS,WMI_ORDER,WMI_MAIN,WMI_RESULT,WMI_WORKFLOW,WMI_WORKFLOW_STATE,WMI_WORKFLOW_OUT,WMI_TASK,WMI_TASK_ARGS,WMI_WORKFLOW_RUN,WMI_WORKFLOW_RESUME_SECRET,WMI_WORKFLOW_RESUME_BASE",
-		"--allow-read="+dir, "--allow-write="+dir, "main.ts")
-	cmd := exec.CommandContext(ctx, deno, args...)
+		sandbox.DenoFlags(prof, dir, apiHost(m.APIBase), denoPermissions)...)
+	args = append(args, "main.ts")
+	command := append([]string{deno}, args...)
+	if prof.Mode == "process" {
+		// The sandbox sees Deno's own directory and its module cache.
+		command = sandbox.Wrap(prof, dir, map[string]bool{filepath.Dir(deno): false, m.DenoDir: true}, command, false)
+	}
+	cmd := exec.CommandContext(ctx, command[0], command[1:]...)
 	cmd.Dir = dir
 	cmd.Env = append(append(denoEnv(dir, m.DenoDir), "WMI_RESULT="+result), runEnv(p, strings.TrimRight(m.APIBase, "/"), secret)...)
 	if p.Workflow != nil {

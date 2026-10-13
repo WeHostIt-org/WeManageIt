@@ -32,6 +32,9 @@ type Module struct {
 	// ProjectsDir holds the files of projects deployed with their
 	// repository's files (Core's local engine, or an agent's -projects).
 	ProjectsDir string
+	// Policy, when set, checks a deployment's Compose files against the
+	// governance policies of the environment's groups before deploying.
+	Policy func(ctx context.Context, env environments.Environment, project string, files []string, out io.Writer) error
 }
 type Stack struct {
 	ID            string        `json:"id"`

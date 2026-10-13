@@ -49,14 +49,21 @@ type RepositoryResource struct {
 	After           []string `toml:"after,omitempty"`
 }
 type StackResource struct {
-	Name        string   `toml:"name"`
-	Project     string   `toml:"project,omitempty"`
-	Environment string   `toml:"environment"`
-	Compose     string   `toml:"compose,multiline,omitempty"`
-	File        string   `toml:"file,omitempty"`
-	Repository  string   `toml:"repository,omitempty"`
-	Deploy      *bool    `toml:"deploy,omitempty"`
-	After       []string `toml:"after,omitempty"`
+	Name        string `toml:"name"`
+	Project     string `toml:"project,omitempty"`
+	Environment string `toml:"environment,omitempty"`
+	// Group deploys the stack to every Docker environment in an environment
+	// or Edge group, instead of one environment.
+	Group string `toml:"group,omitempty"`
+	// ConfigDir holds per-group and per-device variables for group stacks:
+	// groups/<group>.env and devices/<environment>.env in the sync's
+	// repository, substituted into the Compose file.
+	ConfigDir  string   `toml:"config_dir,omitempty"`
+	Compose    string   `toml:"compose,multiline,omitempty"`
+	File       string   `toml:"file,omitempty"`
+	Repository string   `toml:"repository,omitempty"`
+	Deploy     *bool    `toml:"deploy,omitempty"`
+	After      []string `toml:"after,omitempty"`
 }
 type DeploymentResource struct {
 	Name        string            `toml:"name"`
@@ -176,8 +183,11 @@ func (d Document) validate() error {
 		}
 	}
 	for _, s := range d.Stacks {
-		if s.Environment == "" {
-			return fmt.Errorf("stack %q: environment is required", s.Name)
+		if (s.Environment == "") == (s.Group == "") {
+			return fmt.Errorf("stack %q: set exactly one of environment or group", s.Name)
+		}
+		if s.ConfigDir != "" && (s.Group == "" || strings.Contains(s.ConfigDir, "..") || strings.HasPrefix(s.ConfigDir, "/")) {
+			return fmt.Errorf("stack %q: config_dir is a relative directory, for group stacks", s.Name)
 		}
 		if !stacks.ValidProject(s.ProjectName()) {
 			return fmt.Errorf("stack %q: use a lowercase Compose project name, or set project", s.Name)

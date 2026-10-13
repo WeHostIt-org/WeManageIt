@@ -10,8 +10,10 @@ import (
 	"sort"
 	"strings"
 	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/modules/fleets"
 	gitmodule "wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/pangolin"
+	"wemanageit/internal/params"
 )
 
 // Step is one planned change, in apply order. Exported fields are what administrators review;
@@ -162,33 +164,43 @@ func (m *Module) build(ctx context.Context, s Sync, pins map[string]string) (pla
 	st.plan = plan
 	for _, n := range order {
 		var step Step
+		var steps []Step
 		switch n.Kind {
 		case "repository":
 			step, err = m.planRepository(ctx, st, doc.Repositories[n.Index])
 		case "deployment":
 			step, err = m.planDeployment(st, doc.Deployments[n.Index])
 		case "stack":
-			step, err = m.planStack(ctx, st, doc.Stacks[n.Index])
+			if doc.Stacks[n.Index].Group != "" {
+				steps, err = m.planGroupStack(ctx, st, doc.Stacks[n.Index])
+			} else {
+				step, err = m.planStack(ctx, st, doc.Stacks[n.Index])
+			}
 		case "pangolin_blueprint":
 			step, err = m.planBlueprint(ctx, st, doc.Blueprints[n.Index])
 		}
 		if err != nil {
 			return nil, ws, err
 		}
-		o, ok := st.owned[step.Kind+"|"+step.key]
-		if ok && o.Sync != s.ID {
-			return nil, ws, fmt.Errorf("%s %q is managed by another resource sync", step.Kind, step.Name)
+		if steps == nil {
+			steps = []Step{step}
 		}
-		if st.declared[step.Kind+"|"+step.key] {
-			return nil, ws, fmt.Errorf("%s %q targets the same resource as another declaration", step.Kind, step.Name)
+		for _, step := range steps {
+			o, ok := st.owned[step.Kind+"|"+step.key]
+			if ok && o.Sync != s.ID {
+				return nil, ws, fmt.Errorf("%s %q is managed by another resource sync", step.Kind, step.Name)
+			}
+			if st.declared[step.Kind+"|"+step.key] {
+				return nil, ws, fmt.Errorf("%s %q targets the same resource as another declaration", step.Kind, step.Name)
+			}
+			st.declared[step.Kind+"|"+step.key] = true
+			if !ok && step.Action != "create" {
+				step.Adopt = true
+				step.Notes = append(step.Notes, "Adopts the existing "+step.Kind+" into this sync.")
+			}
+			step.After = n.After
+			plan.Steps = append(plan.Steps, step)
 		}
-		st.declared[step.Kind+"|"+step.key] = true
-		if !ok && step.Action != "create" {
-			step.Adopt = true
-			step.Notes = append(step.Notes, "Adopts the existing "+step.Kind+" into this sync.")
-		}
-		step.After = n.After
-		plan.Steps = append(plan.Steps, step)
 	}
 	m.planOrphans(ctx, st)
 	for _, step := range plan.Steps {
@@ -375,6 +387,91 @@ func (m *Module) planStack(ctx context.Context, st *state, s StackResource) (Ste
 	if err != nil {
 		return Step{}, err
 	}
+	return m.planStackOn(ctx, st, s, e, nil)
+}
+
+// planGroupStack plans a stack on every Docker environment of an
+// environment or Edge group. Variables come from the sync repository's
+// config_dir: groups/<group>.env, then devices/<environment>.env.
+func (m *Module) planGroupStack(ctx context.Context, st *state, s StackResource) ([]Step, error) {
+	var groupID string
+	if err := m.DB.QueryRow(ctx, `SELECT id::text FROM fleet_groups WHERE name=$1`, s.Group).Scan(&groupID); err != nil {
+		return nil, fmt.Errorf("stack %q: environment group %q not found", s.Name, s.Group)
+	}
+	rows, err := m.DB.Query(ctx, `SELECT e.name FROM `+fleets.MemberRows+` gm JOIN environments e ON e.id=gm.environment_id
+ WHERE gm.group_id::text=$1 AND e.kind='docker' ORDER BY e.name`, groupID)
+	if err != nil {
+		return nil, err
+	}
+	names := []string{}
+	for rows.Next() {
+		var name string
+		if err = rows.Scan(&name); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	rows.Close()
+	if len(names) == 0 {
+		return nil, fmt.Errorf("stack %q: group %q has no Docker environments", s.Name, s.Group)
+	}
+	tree := st.workspace.trees[""]
+	dir := strings.Trim(s.ConfigDir, "/")
+	read := func(sub, name string) (map[string]string, error) {
+		if dir == "" {
+			return nil, nil
+		}
+		listed, err := tree.List(dir + "/" + sub)
+		if err != nil {
+			return nil, nil // the directory is optional
+		}
+		want := dir + "/" + sub + "/" + name + ".env"
+		for _, p := range listed {
+			if p != want {
+				continue
+			}
+			text, err := tree.Read(p)
+			if err != nil {
+				return nil, err
+			}
+			vars, err := params.ParseEnv(text)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %s", p, err)
+			}
+			return vars, nil
+		}
+		return nil, nil
+	}
+	groupVars, err := read("groups", s.Group)
+	if err != nil {
+		return nil, fmt.Errorf("stack %q: %s", s.Name, err)
+	}
+	steps := []Step{}
+	for _, name := range names {
+		e, err := st.environment("stack", s.Name, name)
+		if err != nil {
+			return nil, err
+		}
+		deviceVars, err := read("devices", name)
+		if err != nil {
+			return nil, fmt.Errorf("stack %q: %s", s.Name, err)
+		}
+		vars := params.Merge(map[string]string{"WMI_GROUP": s.Group, "WMI_ENVIRONMENT": name}, groupVars, deviceVars)
+		step, err := m.planStackOn(ctx, st, s, e, vars)
+		if err != nil {
+			return nil, err
+		}
+		step.Notes = append(step.Notes, "Group "+s.Group+".")
+		steps = append(steps, step)
+	}
+	return steps, nil
+}
+
+// planStackOn plans a stack on one environment. vars, for group stacks,
+// are substituted into the Compose file first.
+func (m *Module) planStackOn(ctx context.Context, st *state, s StackResource, e environment, vars map[string]string) (Step, error) {
+	var err error
 	project := s.ProjectName()
 	content := s.Compose
 	if s.File != "" {
@@ -386,6 +483,11 @@ func (m *Module) planStack(ctx context.Context, st *state, s StackResource) (Ste
 		}
 		if content, err = tree.Read(s.File); err != nil {
 			return Step{}, fmt.Errorf("stack %q: %s", s.Name, err)
+		}
+	}
+	if vars != nil {
+		if content, _, err = params.Interpolate(content, vars, params.Options{Keep: true}); err != nil {
+			return Step{}, fmt.Errorf("stack %q on %s: %s", s.Name, e.Name, err)
 		}
 	}
 	if strings.TrimSpace(content) == "" || len(content) > 256*1024 {

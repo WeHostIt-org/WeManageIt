@@ -142,6 +142,19 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			return err
 		}
 	}
+	// Governance policies check the definition and its inline override
+	// files; host files are read on the server and cannot be checked here.
+	if in.Action == "deploy" && m.Policy != nil {
+		files := []string{in.Definition}
+		if in.Options != nil {
+			for _, f := range in.Options.Configuration.Files {
+				files = append(files, f.Content)
+			}
+		}
+		if err := m.Policy(ctx, in.Environment, in.Name, files, output); err != nil {
+			return err
+		}
+	}
 	// The vulnerability gate checks a deployment's images first, running
 	// Compose pull and images actions of this same deployment.
 	if in.Action == "deploy" && m.Gate != nil {

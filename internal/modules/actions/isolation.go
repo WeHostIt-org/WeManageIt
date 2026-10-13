@@ -1,0 +1,162 @@
+package actions
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+
+	"wemanageit/internal/platform"
+	"wemanageit/internal/sandbox"
+)
+
+// Isolation is the instance's script isolation: the sandbox Actions get
+// when they choose none, and whether every run must be sandboxed.
+type Isolation struct {
+	Required bool            `json:"required"`
+	Default  sandbox.Profile `json:"default"`
+	// Process reports whether Core can run process sandboxes, and why not
+	// (read only).
+	Process string `json:"process,omitempty"`
+}
+
+// denoImage runs Deno Actions in container sandboxes unless the Action
+// names another image.
+const denoImage = "denoland/deno:2.5.4"
+
+// denoPermissions are the variables the Deno wrapper reads.
+const denoPermissions = "WMI_API_URL,WMI_TOKEN,WMI_ARGS,WMI_ORDER,WMI_MAIN,WMI_RESULT,WMI_WORKFLOW,WMI_WORKFLOW_STATE,WMI_WORKFLOW_OUT,WMI_TASK,WMI_TASK_ARGS,WMI_WORKFLOW_RUN,WMI_WORKFLOW_RESUME_SECRET,WMI_WORKFLOW_RESUME_BASE"
+
+func (m *Module) registerIsolation(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/actions/isolation", m.getIsolation)
+	mux.HandleFunc("PUT /api/actions/isolation", m.saveIsolation)
+}
+
+func (m *Module) isolationSettings(ctx context.Context) (Isolation, error) {
+	var raw []byte
+	var out Isolation
+	err := m.DB.QueryRow(ctx, `SELECT value FROM settings WHERE key='scriptIsolation'`).Scan(&raw)
+	if err != nil {
+		return out, nil // never configured: no sandbox, not required
+	}
+	if err = json.Unmarshal(raw, &out); err != nil {
+		return out, errors.New("Could not read the script isolation settings")
+	}
+	return out, nil
+}
+
+func (m *Module) getIsolation(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	s, err := m.isolationSettings(r.Context())
+	if err != nil {
+		platform.Error(w, 500, err.Error())
+		return
+	}
+	if err := sandbox.Available(); err != nil {
+		s.Process = err.Error()
+	} else {
+		s.Process = "available"
+	}
+	platform.JSON(w, 200, s)
+}
+
+func (m *Module) saveIsolation(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in Isolation
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if err := in.Default.Normalize(); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	// Required without a default is allowed: every Action must then choose
+	// its own sandbox.
+	in.Process = ""
+	b, _ := json.Marshal(in)
+	if _, err := m.DB.Exec(r.Context(), `INSERT INTO settings(key,value) VALUES('scriptIsolation',$1) ON CONFLICT(key) DO UPDATE SET value=$1`, b); err != nil {
+		platform.Error(w, 500, "Could not save the script isolation settings")
+		return
+	}
+	platform.Audit(m.DB, r, "actions.isolation.save", "scriptIsolation", "success")
+	m.getIsolation(w, r)
+}
+
+// checkSandbox validates an Action's sandbox for its runtime and routing.
+func checkSandbox(p sandbox.Profile, rt Runtime, s Settings) error {
+	if err := p.Normalize(); err != nil {
+		return err
+	}
+	switch {
+	case rt.Kind == "sql" || rt.Kind == "ssh":
+		return errors.New("SQL and SSH Actions run their statements and commands elsewhere; they take no sandbox")
+	case p.Mode == "container" && s.Tag != "":
+		return errors.New("Container sandboxes run on a Docker server from Core; remove the worker tag, or use a process sandbox on the worker")
+	case p.Network == "allowlist" && rt.Kind != "deno":
+		return errors.New("Network allowlists are enforced by Deno; use full or no network for " + rt.Label)
+	}
+	return nil
+}
+
+// isolation is the sandbox a run gets: the Action's own, else the
+// instance default. SQL and SSH runs are never sandboxed: their work
+// happens on the database or the remote host.
+func (m *Module) isolation(ctx context.Context, s Settings, rt Runtime) (sandbox.Profile, error) {
+	if rt.Kind == "sql" || rt.Kind == "ssh" {
+		return sandbox.Profile{}, nil
+	}
+	cfg, err := m.isolationSettings(ctx)
+	if err != nil {
+		return sandbox.Profile{}, err
+	}
+	p := cfg.Default
+	if s.Sandbox != nil && s.Sandbox.Active() {
+		p = *s.Sandbox
+	}
+	if !p.Active() {
+		if cfg.Required {
+			return p, errors.New("Script isolation is required: give this Action a sandbox, or set a default under Actions → Isolation")
+		}
+		return p, nil
+	}
+	// A default chosen for every runtime adapts to the ones it cannot
+	// serve as it is.
+	if p.Network == "allowlist" && rt.Kind != "deno" {
+		return p, errors.New("Network allowlists are enforced by Deno; " + rt.Label + " needs full or no network in its sandbox")
+	}
+	if err := p.Normalize(); err != nil {
+		return p, err
+	}
+	return p, nil
+}
+
+// apiHost is the host:port of a WeManageIt API URL, for Deno allowlists.
+func apiHost(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return u.Host
+}
+
+// denoFiles are the files a Deno run needs: the client, the script, the
+// wrapper, shared modules and workflow helpers.
+func (m *Module) denoFiles(p payload) map[string]string {
+	_, client := m.Client()
+	files := map[string]string{"wmi.js": client, "action.ts": p.Script, "main.ts": denoWrapper}
+	for name, body := range p.Shared {
+		files[name] = body
+	}
+	if p.Workflow != nil {
+		for name, body := range workflowFiles("deno", p.Workflow) {
+			files[name] = body
+		}
+		files["main.ts"] = denoWorkflowWrapper
+	}
+	return files
+}

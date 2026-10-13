@@ -11,16 +11,16 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 188 | 136 |
-| Automation | 216 | 117 |
+| Infrastructure | 208 | 116 |
+| Automation | 219 | 114 |
 | Git, GitOps and integrations | 94 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 37 | 57 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **639** | **332** |
+| **Total** | **662** | **309** |
 
-Also: 57 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 60 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -319,6 +319,36 @@ Also: 57 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-1192 — Linkable server, stack and container workspaces that keep the list underneath, with stack source and ownership (`/api/stacks/{id}/source`) and container runtime summaries.
 - [x] WMI-1193 — Kubernetes cluster, namespace, workload, pod and container hierarchy with read-only endpoints, pod logs and controller ownership.
 
+#### Fleets, Edge and environment groups
+
+[Fleets](FLEETS.md) · Live check: `FLEET-LIVE`
+
+- [x] WMI-0317 — Environment groups for stage (dev/staging/prod), customer, site, business unit or other segmentation, by chosen environments and matching tags (any or all), with encrypted group variables; tags remain a separate feature.
+- [x] WMI-0439 — Centralized registry access control: registries limited to environment groups as well as environments, with environment, then group, then global precedence and one scope per address.
+- [x] WMI-0440 — Registry governance policies across fleets: allowed registry hosts, digest pinning and no latest tag, reported or enforced on Compose deploys and container pulls of a group's environments.
+- [x] WMI-0584 — Fleet governance policies targeting groups: combined strictest rules, report-only or enforced, scheduled and on-demand checks of saved stacks and cluster workloads, drift detection against fleet deployments and manual or automatic remediation.
+- [x] WMI-0587 — Docker setup policies: privileged mode and security profiles, host namespaces, bind mounts outside allowed paths, devices, capabilities, sysctls, restart policy, memory limit and required labels.
+- [x] WMI-0588 — Kubernetes setup policies for manifests and running workloads: namespaces, privileged containers and escalation, host namespaces, hostPath, resource limits, non-root, Service types and required labels.
+- [x] WMI-0619 — Per-group and per-device Git-managed configuration: groups/<group>.env and devices/<environment>.env in fleet deployments' and Resource syncs' configuration directories, layered over saved group and device variables.
+- [x] WMI-0620 — Fleet deployments: one Compose definition rendered per environment with variables, reviewed per environment (create, update with diff, unchanged, blocked) and deployed as one execution per environment, including asynchronous Edge agents.
+- [x] WMI-0621 — Edge groups of agent-managed servers only, and targeting of groups or selected environments by fleet deployments, Edge jobs and policies.
+- [x] WMI-0623 — Distributed stacks from Git: fleet deployments from a repository with automatic reconciliation when the branch moves or a target drifts, and Resource sync stacks targeting a group.
+- [x] WMI-0626 — Edge jobs: a script run across selected servers in a short-lived container or on the host (privileged, chrooted), one execution per server with output and exit status.
+- [x] WMI-0628 — Scheduled Edge jobs with cron schedules and time zones, pause, run history, skipped servers with reasons and cancellation of unfinished runs.
+- [x] WMI-0637 — Group-wide access: viewer or operator grants on every environment of a group, letting operators deploy fleet deployments and run Edge jobs there.
+
+#### Application templates
+
+[Application templates](TEMPLATES.md) · Live check: `TPL-LIVE`
+
+- [x] WMI-0441 — Built-in Compose and Kubernetes application templates, and community templates imported from Portainer-format template lists (URL or pasted), with skipped entries and their reasons.
+- [x] WMI-0443 — Parameterized custom Docker/Compose templates (text, number, yes/no, password and choice parameters), substituted inside parsed YAML values so values cannot change the file's structure, deployed as Compose stacks.
+- [x] WMI-0444 — Parameterized custom Kubernetes templates deployed with server-side apply into a chosen namespace created when missing, and removed by deleting the applied objects.
+- [x] WMI-0445 — Predefined parameter values, on templates and per catalog entry, that people deploying can neither see nor change.
+- [x] WMI-0446 — Published internal catalogs of templates with predefined values, limited to environment groups.
+- [x] WMI-0447 — Self-service deployment from published catalogs by operators of a group's environments, with their own deployments listed, followed and removed.
+- [x] WMI-0599 — Self-service guardrails from governance policies: disable, allowed catalogs, name prefix, per-person limit and administrator approval, plus enforced policy checks of rendered definitions.
+
 ### Automation
 
 #### Jobs & Executions
@@ -585,6 +615,14 @@ Also: 57 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0999 — Run native Windows workers.
 - [x] WMI-1000 — Execute scripts through configured SSH hosts.
 - [x] WMI-1032 — Operate separate server and worker processes (`wmi-worker`).
+
+#### Script isolation
+
+[Script isolation](SCRIPT-ISOLATION.md) · Live check: `ISO-LIVE`
+
+- [x] WMI-1024 — Process sandboxes for Deno on Core and Deno and native runs on Linux workers: bubblewrap namespaces, Deno permissions without subprocesses, a minimal environment, and refusal (never a silent fallback) where unavailable, including on workers that predate sandboxes.
+- [x] WMI-1025 — Sandbox filesystem and network configuration: extra read-only and writable host paths with sensitive paths refused, network off or a Deno host allowlist, memory, CPU and process limits, per Action or as an instance default, with an optional requirement.
+- [x] WMI-1026 — Container sandboxes: container runtimes and Deno Actions in containers with capabilities dropped, no privilege escalation, optional read-only root filesystem, OCI runtime such as gVisor, non-root user, resource limits and network off.
 
 #### Versions, Git sync and promotion
 
@@ -1152,32 +1190,6 @@ Also: 57 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [ ] WMI-0603 — Optionally allow custom templates.
 - [ ] WMI-0604 — Optionally permit manifest URLs.
 
-#### Fleets, Edge and environment groups
-
-- [ ] WMI-0317 — Create environment groups for dev/staging/prod, customer, site or business-unit segmentation; tags remain a separate implemented feature.
-- [ ] WMI-0439 — Centralized registry access control.
-- [ ] WMI-0440 — Registry governance policies across fleets.
-- [ ] WMI-0584 — Define fleet governance policies, target environment groups, apply consistent multi-environment configuration and detect/remediate policy drift; reuse implemented GitOps reconciliation where applicable.
-- [ ] WMI-0587 — Docker setup policies.
-- [ ] WMI-0588 — Kubernetes setup policies.
-- [ ] WMI-0599 — Guardrails for self-service deployments.
-- [ ] WMI-0619 — Per-device/per-group Git-managed configuration in BE.
-- [ ] WMI-0620 — Deploy Compose/stack definitions to many Edge environments.
-- [ ] WMI-0621 — Create Edge groups and target groups or selected environments for distributed workload deployment.
-- [ ] WMI-0623 — Source distributed Edge stacks from Git and reconcile them through GitOps.
-- [ ] WMI-0626 — Execute jobs/scripts across selected Edge nodes.
-- [ ] WMI-0628 — Schedule and manage Edge jobs.
-- [ ] WMI-0637 — Group-wide access.
-
-#### Application templates
-
-- [ ] WMI-0441 — Built-in/community application templates.
-- [ ] WMI-0443 — Create and deploy parameterized custom Docker/Compose application templates.
-- [ ] WMI-0444 — Create and deploy parameterized custom Kubernetes application templates.
-- [ ] WMI-0445 — Predefined parameters for users.
-- [ ] WMI-0446 — Publish internal application catalogs.
-- [ ] WMI-0447 — Self-service app deployment.
-
 ### Automation
 
 #### Triggers
@@ -1349,14 +1361,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/resources_and_types); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/variables_and_secrets); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/workspace_secret_encryption).
 
-#### Script isolation
-
-- [ ] WMI-1024 — Isolate script execution with supported process sandboxing.
-- [ ] WMI-1025 — Configure sandbox filesystem and network access.
-- [ ] WMI-1026 — Run workloads inside configured container sandboxes.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/audit_logs); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/security_isolation); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/ai_sandbox).
-
 #### Component catalog
 
 - [ ] WMI-1041 — Discover reusable community scripts, flows, apps and resource types.
@@ -1524,6 +1528,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] CS-LIVE — Verify host-file and multi-file stacks on an upgraded Linux agent, shared bindings, service-only actions, import, cancellation/restart and volume preservation.
 - [ ] CVE-LIVE — Validate authorized scans and reviewed mitigation on real host/package and container ecosystems, including changed tags/digests, private registries, updates requiring reboot, restored application data and finding closure after rescanning.
 - [ ] DEP-LIVE — Resolve and install every ecosystem's packages inside the runtimes' default images on real local-socket, TLS and agent-managed Docker servers (including Cargo, NuGet, CRAN and Ansible Galaxy), from private registries of each kind with real credentials, and distribute caches through AWS S3 and another S3-compatible service between servers.
+- [ ] FLEET-LIVE — Run fleet deployments, Git reconciliation and scheduled Edge jobs (container and host access) across real standard and asynchronous agents on intermittent links; enforce policies on real deploys, pulls and Kubernetes clusters; and use group-scoped private registries.
 - [ ] FLOW-LIVE — Run Flows whose steps use container runtimes on real local-socket, TLS and agent-managed Docker servers; long runs near the execution timeout and across a Core restart; large parallel loops under the worker limit; and OpenFlow documents exported from Windmill.
 - [ ] GA-LIVE — Verify polling against GitHub, GitLab and self-hosted providers over long periods, real Compose redeploys and drift correction, change windows across daylight-saving changes, deferred webhooks, and several Core replicas.
 - [ ] GI-LIVE — Verify real provider integrations and Git-backed Docker deployments in the deployed test environment.
@@ -1534,6 +1539,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] IMG-LIVE — Verify image listing, layers, removal, pruning and update checks on real local-socket, TLS and agent engines, with multi-architecture images from Docker Hub and GHCR and large inventories.
 - [ ] IMGUP-LIVE — Verify scheduled checks against real registries (Docker Hub rate limits, GHCR, ECR) with multi-architecture images, automatic container and stack redeploys on real engines and upgraded agents, and notifications to real Slack, Mattermost and Discord webhooks; health-checked rollback to the previous image on real engines and agents, and held data decisions after a failed update.
 - [ ] IMPORT-LIVE — Import real Komodo (API and exported TOML) and Portainer CE/BE installations onto real Docker hosts and agent-managed servers, including Edge environments, private registries and Git accounts, large inventories, and deploying the imported workloads.
+- [ ] ISO-LIVE — Run sandboxed Actions on a Linux Core image with bubblewrap and on Linux workers (Debian, Alpine), with network off and allowlists, extra paths and memory limits; run container sandboxes with runsc and read-only roots on real Docker servers; and confirm older workers refuse sandboxed runs.
 - [ ] K8S-PROTECT-LIVE — In real clusters with CSI drivers (k3s with Longhorn, EKS EBS, GKE PD): snapshot plans, application quiescing, restore drills into isolated namespaces and restores of PVCs, with snapshot classes and retention.
 - [ ] LOGS-LIVE — Verify logs, Compose service logs, inspection masking, one-off commands, docker run options (limits, GPUs, devices, health checks) and build deployments on real Docker engines and agent-managed servers.
 - [ ] MON-LIVE — Compare monitoring readings with top/free/df on real Linux agents under load, and verify collection across agent and Core restarts, threshold alerts and long-term retention/pruning.
@@ -1557,6 +1563,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] SV-LIVE — Verify shared-value rotation/removal, Docker runtime environments, Compose build arguments and BuildKit secret mounts on a real Linux host and upgraded agent.
 - [ ] TERM-LIVE — Verify host shells on a real Linux agent with the systemd drop-in, container terminals on real Docker engines through an agent and over TLS, browser terminals behind a TLS reverse proxy, and `wmi ssh`/`wmi exec` from Linux, macOS and Windows terminals.
 - [ ] TLS-LIVE — Serve Core over HTTPS in the Docker image and on a Linux host with a generated certificate trusted on real browsers and phones, uploaded public-CA certificates, certbot-renewed files, the HTTP redirect and HSTS; and check environment restrictions against real Docker engines and agents with Compose files using overrides, env files and interpolation.
+- [ ] TPL-LIVE — Deploy built-in, custom and imported community templates to real Docker hosts and agent-managed servers and to real clusters (k3s, EKS, GKE, AKS) with server-side apply; import the public community template lists; run self-service deployments with approval and limits; and remove them.
 - [ ] TRG-LIVE — Answer approval links behind a real public URL and reverse proxy, with waits of days across Core restarts; poll real external systems from Schedule checks and run their handlers; call routes and webhook endpoints from real providers (GitHub signatures, partner tokens) and stream through proxies that buffer; serve a full static site; and run all of these with container runtimes on real Docker servers and agents.
 - [ ] VOL-LIVE — Verify volume management on real Docker engines and agents, NFS and plugin volume drivers, attaching volumes to running containers, and browsing volume data through a real agent with host management.
 - [ ] WEBSITES-LIVE — Onboard WeHostIt's public site end to end: extraction review, content and price edits, review, publish, CI image, redeploy by commit tag, release history and a failed-build path, without changing anything outside the reviewed changes.
