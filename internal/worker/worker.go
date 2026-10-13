@@ -25,6 +25,7 @@ import (
 	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/workers"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sandbox"
 	"wemanageit/internal/version"
 )
 
@@ -366,12 +367,20 @@ func (w *Worker) run(ctx context.Context, p actions.Package, job string, out *ou
 			return false, nil, nil, 0
 		}
 	}
-	if len(p.Command) == 0 {
+	command := p.Command
+	if p.Sandbox != nil {
+		if err := sandbox.Available(); err != nil {
+			fmt.Fprintln(out, "This Action must run in a process sandbox. "+err.Error()+".")
+			return false, nil, nil, 0
+		}
+		command = p.SandboxedCommand
+	}
+	if len(command) == 0 {
 		fmt.Fprintln(out, "Nothing to run")
 		return false, nil, nil, 0
 	}
-	args := make([]string, len(p.Command))
-	for i, c := range p.Command {
+	args := make([]string, len(command))
+	for i, c := range command {
 		args[i] = strings.ReplaceAll(c, "{dir}", slash)
 	}
 	name := args[0]
@@ -393,12 +402,30 @@ func (w *Worker) run(ctx context.Context, p actions.Package, job string, out *ou
 		runCtx, cancel = context.WithTimeout(runCtx, time.Duration(p.TimeoutSeconds)*time.Second)
 		defer cancel()
 	}
+	own := make([]string, 0, len(p.Env))
+	for _, e := range p.Env {
+		own = append(own, strings.ReplaceAll(e, "{dir}", slash))
+	}
+	env := append(os.Environ(), own...)
+	if p.Sandbox != nil {
+		// The interpreter's directory is visible read-only; nothing from
+		// the worker's environment but PATH and the locale goes in.
+		resolved, err := exec.LookPath(name)
+		if err == nil {
+			resolved, err = filepath.Abs(resolved)
+		}
+		if err != nil {
+			fmt.Fprintln(out, err)
+			return false, nil, nil, 0
+		}
+		wrapped := sandbox.Wrap(*p.Sandbox, dir, map[string]bool{filepath.Dir(resolved): false}, append([]string{resolved}, args[1:]...), filepath.Base(name) != "deno")
+		name, args = wrapped[0], wrapped
+		env = sandbox.Env(os.Environ(), dir, own)
+		fmt.Fprintln(out, p.Sandbox.Describe())
+	}
 	cmd := exec.CommandContext(runCtx, name, args[1:]...)
 	cmd.Dir = dir
-	cmd.Env = os.Environ()
-	for _, e := range p.Env {
-		cmd.Env = append(cmd.Env, strings.ReplaceAll(e, "{dir}", slash))
-	}
+	cmd.Env = env
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.WaitDelay = 5 * time.Second
 	platform.IsolateCommand(cmd)

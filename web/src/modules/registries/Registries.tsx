@@ -30,6 +30,7 @@ type Registry = {
   secretFile: string;
   hasCA: boolean;
   environmentIds: string[];
+  groupIds: string[];
   version: number;
   updatedAt: string;
   updatedBy: string;
@@ -48,6 +49,7 @@ type Draft = {
   hasCA: boolean;
   hasSecret: boolean;
   environmentIds: string[];
+  groupIds: string[];
 };
 
 // Presets: fixed addresses, placeholders and what each provider calls its credentials.
@@ -128,6 +130,7 @@ const blank = (): Draft => ({
   hasCA: false,
   hasSecret: false,
   environmentIds: [],
+  groupIds: [],
 });
 
 export default function Registries({
@@ -140,7 +143,8 @@ export default function Registries({
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
-    [remove, setRemove] = useState(false);
+    [remove, setRemove] = useState(false),
+    [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
   async function load() {
     try {
       setRegistries(await api<Registry[]>("/registries"));
@@ -148,6 +152,11 @@ export default function Registries({
       setError(message(e));
     }
   }
+  useEffect(() => {
+    api<{ id: string; name: string }[]>("/fleets/groups")
+      .then(setGroups)
+      .catch(() => setGroups([]));
+  }, []);
   useEffect(() => {
     void load();
   }, []);
@@ -167,6 +176,7 @@ export default function Registries({
       hasCA: r.hasCA,
       hasSecret: r.hasSecret,
       environmentIds: r.environmentIds,
+      groupIds: r.groupIds ?? [],
     });
     setError("");
     setNotice("");
@@ -184,6 +194,7 @@ export default function Registries({
         username: draft.username,
         secretFile: draft.useFile ? draft.secretFile : "",
         environmentIds: draft.environmentIds,
+        groupIds: draft.groupIds,
         version: draft.version,
       };
       if (!draft.useFile && draft.secret) body.secret = draft.secret;
@@ -269,9 +280,22 @@ export default function Registries({
               <small>
                 {providers[r.provider].label} · {r.address}
               </small>
-              <Badge tone={r.environmentIds.length ? "warn" : "good"}>
-                {r.environmentIds.length
-                  ? `${r.environmentIds.length} environment${r.environmentIds.length > 1 ? "s" : ""}`
+              <Badge
+                tone={
+                  r.environmentIds.length || r.groupIds?.length
+                    ? "warn"
+                    : "good"
+                }
+              >
+                {r.environmentIds.length || r.groupIds?.length
+                  ? [
+                      r.environmentIds.length &&
+                        `${r.environmentIds.length} environment${r.environmentIds.length > 1 ? "s" : ""}`,
+                      r.groupIds?.length &&
+                        `${r.groupIds.length} group${r.groupIds.length > 1 ? "s" : ""}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
                   : "All environments"}
               </Badge>
             </button>
@@ -419,10 +443,28 @@ export default function Registries({
               <fieldset className="registry-scope">
                 <legend>Use for</legend>
                 <p className="muted">
-                  Leave every environment unchecked to use these credentials
-                  everywhere. A registry limited to an environment takes
-                  priority there.
+                  Leave every environment and group unchecked to use these
+                  credentials everywhere. A registry limited to an
+                  environment takes priority there, then one limited to a
+                  group the environment belongs to.
                 </p>
+                {groups.map((g) => (
+                  <label key={g.id} className="check">
+                    <input
+                      type="checkbox"
+                      checked={draft.groupIds.includes(g.id)}
+                      onChange={(ev) =>
+                        setDraft({
+                          ...draft,
+                          groupIds: ev.target.checked
+                            ? [...draft.groupIds, g.id]
+                            : draft.groupIds.filter((id) => id !== g.id),
+                        })
+                      }
+                    />
+                    {g.name} <span className="muted">(group)</span>
+                  </label>
+                ))}
                 {environments.map((e) => (
                   <label key={e.id} className="check">
                     <input

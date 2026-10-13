@@ -3251,6 +3251,30 @@
     "Status": 200
   },
   {
+    "Name": "readScriptIsolation",
+    "Method": "GET",
+    "Path": "/api/actions/isolation",
+    "Title": "Read script isolation",
+    "Note": "The sandbox Actions get when they choose none, whether every run must be sandboxed, and process: whether Core can run process sandboxes (available, or why not).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ScriptIsolation",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "setScriptIsolation",
+    "Method": "PUT",
+    "Path": "/api/actions/isolation",
+    "Title": "Set script isolation",
+    "Note": "default is a sandbox profile: mode process (bubblewrap namespaces around Deno on Core or a native run on a Linux worker, with Deno's permissions) or container (a container with no capabilities, no privilege escalation and the limits below, on a Docker server; Deno Actions then run in denoland/deno); network full, none or allowlist (hosts; Deno only); readPaths and writePaths on the host; memoryMb, cpus, pids; and for containers readOnlyRoot, runtime (such as runsc) and user. An Action's own settings.sandbox replaces the default. required refuses runs without a sandbox. SQL and SSH Actions are never sandboxed. Workers that predate sandboxes refuse sandboxed runs.",
+    "Access": "admin",
+    "Input": "ScriptIsolation",
+    "Output": "ScriptIsolation",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readActionsRuntime",
     "Method": "GET",
     "Path": "/api/actions/runtime",
@@ -4237,6 +4261,574 @@
     "Status": 200
   },
   {
+    "Name": "listEnvironmentGroups",
+    "Method": "GET",
+    "Path": "/api/fleets/groups",
+    "Title": "List environment groups",
+    "Note": "Administrators see every group; others see the groups they were granted access to, without variables or access lists. members are the environments the group holds now: those chosen explicitly plus those whose tags match (any or all of matchTags). Edge groups only hold agent-managed servers. role is the caller's: admin, operator or viewer.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FleetGroup[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createEnvironmentGroup",
+    "Method": "POST",
+    "Path": "/api/fleets/groups",
+    "Title": "Create an environment group",
+    "Note": "kind environment or edge; purpose stage, customer, site, business-unit or other. environmentIds and matchTags (matchMode any or all) choose the members. variables are per-group configuration, stored encrypted, substituted into fleet deployments for the group's environments. Tags remain separate from groups.",
+    "Access": "admin",
+    "Input": "FleetGroupInput",
+    "Output": "FleetGroup",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateEnvironmentGroup",
+    "Method": "PUT",
+    "Path": "/api/fleets/groups/{id}",
+    "Title": "Update an environment group",
+    "Note": "Current version required; 409 when the group changed.",
+    "Access": "admin",
+    "Input": "FleetGroupInput",
+    "Output": "FleetGroup",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteEnvironmentGroup",
+    "Method": "DELETE",
+    "Path": "/api/fleets/groups/{id}",
+    "Title": "Delete an environment group",
+    "Note": "409 while a fleet deployment, policy or Edge job targets it. Environments are unaffected.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setGroupWideAccess",
+    "Method": "PUT",
+    "Path": "/api/fleets/groups/{id}/access",
+    "Title": "Set group-wide access",
+    "Note": "Replaces who may use every environment in the group: viewer sees its fleet deployments and Edge jobs, operator also deploys them, runs Edge jobs and deploys catalog applications to the group. Platform viewers never operate, whatever the grant.",
+    "Access": "admin",
+    "Input": "FleetAccessInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewGroupMembers",
+    "Method": "POST",
+    "Path": "/api/fleets/preview",
+    "Title": "Preview group members",
+    "Note": "The environments a draft group would hold. Changes nothing.",
+    "Access": "admin",
+    "Input": "FleetGroupInput",
+    "Output": "FleetMember[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readDeviceVariables",
+    "Method": "GET",
+    "Path": "/api/fleets/devices/{id}/variables",
+    "Title": "Read device variables",
+    "Note": "An environment's own variables, layered over its groups' in fleet deployments.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FleetVariables",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setDeviceVariables",
+    "Method": "PUT",
+    "Path": "/api/fleets/devices/{id}/variables",
+    "Title": "Set device variables",
+    "Note": "Replaces the environment's variables (up to 200), stored encrypted.",
+    "Access": "admin",
+    "Input": "FleetVariables",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listFleetDeployments",
+    "Method": "GET",
+    "Path": "/api/fleets/deployments",
+    "Title": "List fleet deployments",
+    "Note": "Administrators see every deployment; others see those on environments they can access, without the definition or variables. targets are the environments deployed to, with their last execution's state.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FleetDeployment[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createFleetDeployment",
+    "Method": "POST",
+    "Path": "/api/fleets/deployments",
+    "Title": "Create a fleet deployment",
+    "Note": "One Compose project on every Docker environment of groupIds plus environmentIds. source inline (compose) or git (repositoryId and file; configDir holds groups/\u003cgroup\u003e.env and devices/\u003cenvironment\u003e.env). Variables layer: the deployment's, WMI_ENVIRONMENT, WMI_ENVIRONMENT_ID, WMI_DEPLOYMENT and WMI_GROUPS, each targeted group's variables then its Git file, then the environment's device variables then its Git file. autoReconcile redeploys when the branch moves or a target drifts. Saving does not deploy.",
+    "Access": "admin",
+    "Input": "FleetDeployment",
+    "Output": "FleetDeployment",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateFleetDeployment",
+    "Method": "PUT",
+    "Path": "/api/fleets/deployments/{id}",
+    "Title": "Update a fleet deployment",
+    "Note": "Current version required.",
+    "Access": "admin",
+    "Input": "FleetDeployment",
+    "Output": "FleetDeployment",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteFleetDeployment",
+    "Method": "DELETE",
+    "Path": "/api/fleets/deployments/{id}",
+    "Title": "Delete a fleet deployment",
+    "Note": "Forgets the deployment. Saved stacks and running services on its environments are left as they are.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "planFleetDeployment",
+    "Method": "GET",
+    "Path": "/api/fleets/deployments/{id}/plan",
+    "Title": "Plan a fleet deployment",
+    "Note": "Administrators, or operators of every targeted environment. Renders the definition for each environment and compares it with the saved stack: create, update (with a diff), unchanged or blocked (a Kubernetes cluster, another fleet deployment of the same project, a substitution error or an enforced governance policy). missing lists variables left for Compose. Changes nothing.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FleetPlan",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deployFleetDeployment",
+    "Method": "POST",
+    "Path": "/api/fleets/deployments/{id}/deploy",
+    "Title": "Deploy a fleet deployment",
+    "Note": "Administrators, or operators of every targeted environment. Saves each environment's rendered definition as its Compose stack and queues a deploy there, one execution per environment. environmentIds limits it to some targets; redeploy includes unchanged ones; commit pins a Git commit. Blocked targets are skipped with their reason.",
+    "Access": "user",
+    "Input": "FleetDeployInput",
+    "Output": "FleetStarted",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listGovernancePolicies",
+    "Method": "GET",
+    "Path": "/api/fleets/policies",
+    "Title": "List governance policies",
+    "Note": "Each with its last report: findings per environment, fleet deployment drift and problems.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FleetPolicy[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createGovernancePolicy",
+    "Method": "POST",
+    "Path": "/api/fleets/policies",
+    "Title": "Create a governance policy",
+    "Note": "Rules for every environment in groupIds: registries (allowed hosts, digests, no latest), docker setup (privileged, host namespaces, bind mounts outside allowed paths, devices, capabilities, sysctls, restart policy, memory limit, labels), kubernetes setup (namespaces, privileged, host namespaces, hostPath, resource limits, non-root, service types, labels) and selfService guardrails for the application catalog. enforce blocks Compose deployments, container pulls and catalog deployments that break it; otherwise it only reports. autoRemediate redeploys drifted fleet deployment targets when checked. Several policies combine, the strictest winning.",
+    "Access": "admin",
+    "Input": "FleetPolicy",
+    "Output": "FleetPolicy",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateGovernancePolicy",
+    "Method": "PUT",
+    "Path": "/api/fleets/policies/{id}",
+    "Title": "Update a governance policy",
+    "Note": "Current version required. Clears the last report.",
+    "Access": "admin",
+    "Input": "FleetPolicy",
+    "Output": "FleetPolicy",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteGovernancePolicy",
+    "Method": "DELETE",
+    "Path": "/api/fleets/policies/{id}",
+    "Title": "Delete a governance policy",
+    "Note": "Nothing deployed changes.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkGovernancePolicy",
+    "Method": "POST",
+    "Path": "/api/fleets/policies/{id}/check",
+    "Title": "Check a governance policy",
+    "Note": "Checks the saved stacks of the groups' Docker environments and the workloads and Services of their Kubernetes clusters (outside kube-* namespaces) against the rules, and compares fleet deployments with what is saved on their targets: changed, missing or pending. Policies are also checked every 5 minutes.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FleetReport",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "remediateDrift",
+    "Method": "POST",
+    "Path": "/api/fleets/policies/{id}/remediate",
+    "Title": "Remediate drift",
+    "Note": "Deploys the expected definitions again on the groups' environments that drifted from their fleet deployments. Rule findings need a change to the definition and are not remediated.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FleetRemediation",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "testPolicyRules",
+    "Method": "POST",
+    "Path": "/api/fleets/policies/test",
+    "Title": "Test policy rules",
+    "Note": "Checks a Compose file (kind compose) or Kubernetes manifest (kind kubernetes) against draft rules. Changes nothing.",
+    "Access": "admin",
+    "Input": "FleetRulesTest",
+    "Output": "FleetFinding[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listEdgeJobs",
+    "Method": "GET",
+    "Path": "/api/fleets/edge-jobs",
+    "Title": "List Edge jobs",
+    "Note": "Administrators see every job; others the jobs on servers they can access. lastRun is the latest run with each server's execution state.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FleetEdgeJob[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createEdgeJob",
+    "Method": "POST",
+    "Path": "/api/fleets/edge-jobs",
+    "Title": "Create an Edge job",
+    "Note": "A shell script (up to 64 KiB) run with sh -c on every Docker server of groupIds plus environmentIds, in a short-lived container of image (default alpine:3.22). hostAccess runs it privileged with the host's PID and network namespaces, chrooted into the host's root filesystem. schedule is an optional five-field cron expression in timezone; enabled pauses it. timeoutSeconds 10–86400.",
+    "Access": "admin",
+    "Input": "FleetEdgeJob",
+    "Output": "FleetEdgeJob",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateEdgeJob",
+    "Method": "PUT",
+    "Path": "/api/fleets/edge-jobs/{id}",
+    "Title": "Update an Edge job",
+    "Note": "Current version required. Saving recalculates the next run.",
+    "Access": "admin",
+    "Input": "FleetEdgeJob",
+    "Output": "FleetEdgeJob",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteEdgeJob",
+    "Method": "DELETE",
+    "Path": "/api/fleets/edge-jobs/{id}",
+    "Title": "Delete an Edge job",
+    "Note": "Deletes its run history; executions already queued continue.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "runEdgeJob",
+    "Method": "POST",
+    "Path": "/api/fleets/edge-jobs/{id}/run",
+    "Title": "Run an Edge job",
+    "Note": "Administrators, or operators of every targeted server. Queues one execution per server; asynchronous agents run it at their next check-in. A server still running the job from an earlier run, or a Kubernetes cluster, is recorded as skipped with the reason.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FleetEdgeRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listEdgeJobRuns",
+    "Method": "GET",
+    "Path": "/api/fleets/edge-jobs/{id}/runs",
+    "Title": "List Edge job runs",
+    "Note": "The 50 latest runs, newest first, each with its servers' execution states; output is in Jobs \u0026 Executions.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FleetEdgeRun[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "cancelEdgeJobRun",
+    "Method": "POST",
+    "Path": "/api/fleets/edge-runs/{id}/cancel",
+    "Title": "Cancel an Edge job run",
+    "Note": "Cancels the run's executions that have not finished.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FleetCancelled",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listApplicationTemplates",
+    "Method": "GET",
+    "Path": "/api/templates",
+    "Title": "List application templates",
+    "Note": "Built-in templates (IDs builtin:\u003cname\u003e, read-only), community templates imported from template lists, and custom templates, by title. kind compose or kubernetes. Parameters have a type (text, number, boolean, select or password), a default, options and preset: a predefined value people deploying cannot change or see.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AppTemplate[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createApplicationTemplate",
+    "Method": "POST",
+    "Path": "/api/templates",
+    "Title": "Create an application template",
+    "Note": "name is a unique slug that no built-in template uses. The definition is a Compose file or Kubernetes manifest; ${PARAMETER} references are substituted inside YAML values after parsing, so a value never changes the file's structure, and references to other names stay for Compose. The definition must render and parse with the defaults.",
+    "Access": "admin",
+    "Input": "AppTemplate",
+    "Output": "AppTemplate",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateApplicationTemplate",
+    "Method": "PUT",
+    "Path": "/api/templates/{id}",
+    "Title": "Update an application template",
+    "Note": "Current version required. Built-in templates cannot be changed.",
+    "Access": "admin",
+    "Input": "AppTemplate",
+    "Output": "AppTemplate",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteApplicationTemplate",
+    "Method": "DELETE",
+    "Path": "/api/templates/{id}",
+    "Title": "Delete an application template",
+    "Note": "Deployments made from it are unaffected. Built-in templates cannot be deleted.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewRenderedTemplate",
+    "Method": "POST",
+    "Path": "/api/templates/{id}/preview",
+    "Title": "Preview a rendered template",
+    "Note": "Renders the definition with the values over the defaults. Changes nothing.",
+    "Access": "admin",
+    "Input": "AppTemplateValues",
+    "Output": "AppTemplateRendered",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "importCommunityTemplates",
+    "Method": "POST",
+    "Path": "/api/templates/import",
+    "Title": "Import community templates",
+    "Note": "Reads a Portainer-format template list (versions 2 and 3) from an https url or pasted json. Container templates become Compose templates named community-\u003ctitle\u003e, with their environment variables as parameters; importing again replaces them. Stack templates that read their Compose file from Git are skipped with the reason.",
+    "Access": "admin",
+    "Input": "AppTemplateImport",
+    "Output": "AppTemplateImported",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listCatalogs",
+    "Method": "GET",
+    "Path": "/api/templates/catalogs",
+    "Title": "List catalogs",
+    "Note": "Administrators see every catalog with its templates and predefined values; others see published catalogs, with the templates' definitions and predefined values hidden.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AppCatalog[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createCatalog",
+    "Method": "POST",
+    "Path": "/api/templates/catalogs",
+    "Title": "Create a catalog",
+    "Note": "entries are templates with presets: predefined parameter values people deploying cannot change or see. groupIds limits where the catalog deploys (empty: any environment the person operates through a group). Published catalogs are visible to everyone; self-service deployments from them run as the administrator who last saved the catalog.",
+    "Access": "admin",
+    "Input": "AppCatalog",
+    "Output": "AppCatalog",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateCatalog",
+    "Method": "PUT",
+    "Path": "/api/templates/catalogs/{id}",
+    "Title": "Update a catalog",
+    "Note": "Current version required.",
+    "Access": "admin",
+    "Input": "AppCatalog",
+    "Output": "AppCatalog",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteCatalog",
+    "Method": "DELETE",
+    "Path": "/api/templates/catalogs/{id}",
+    "Title": "Delete a catalog",
+    "Note": "Deployments made from it are kept.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deployApplication",
+    "Method": "POST",
+    "Path": "/api/templates/deploy",
+    "Title": "Deploy an application",
+    "Note": "Administrators deploy any template anywhere. Operators deploy from a published catalog (catalogId) to environments they operate through group access, within the catalog's groups and the guardrails of the environment's policies: disabled, allowed catalogs, a name prefix, a per-person limit and approval (the deployment is then pending until an administrator approves it). Values are checked against the parameters; presets cannot be changed. Enforced policies check the rendered definition. Compose templates become a stack named name; Kubernetes templates are applied with server-side apply in namespace (default: name), created when missing, on clusters connected with credentials.",
+    "Access": "user",
+    "Input": "AppDeployInput",
+    "Output": "AppDeployment",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "listApplicationDeployments",
+    "Method": "GET",
+    "Path": "/api/templates/deployments",
+    "Title": "List application deployments",
+    "Note": "Your own deployments; administrators see everyone's. Removed deployments are kept for 7 days. execution is the state of the latest execution.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AppDeployment[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "removeApplication",
+    "Method": "DELETE",
+    "Path": "/api/templates/deployments/{id}",
+    "Title": "Remove an application",
+    "Note": "The requester or an administrator. Withdraws a pending request, or takes the application down: Compose down (volumes are kept) and the stack forgotten, or the Kubernetes objects deleted.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AppDeployment",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "approveApplicationDeployment",
+    "Method": "POST",
+    "Path": "/api/templates/deployments/{id}/approve",
+    "Title": "Approve an application deployment",
+    "Note": "Deploys a pending self-service request as the approving administrator.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AppDeployment",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "rejectApplicationDeployment",
+    "Method": "POST",
+    "Path": "/api/templates/deployments/{id}/reject",
+    "Title": "Reject an application deployment",
+    "Note": "note tells the requester why.",
+    "Access": "admin",
+    "Input": "AppReject",
+    "Output": "AppDeployment",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listContainerRegistries",
     "Method": "GET",
     "Path": "/api/registries",
@@ -4253,7 +4845,7 @@
     "Method": "POST",
     "Path": "/api/registries",
     "Title": "Create a container registry",
-    "Note": "provider dockerhub, ghcr, quay, gitlab, google, azure, ecr or custom. Give secret (stored encrypted) or secretFile (read on Core when used). environmentIds limits the registry to those environments; empty applies everywhere. One registry per address and environment.",
+    "Note": "provider dockerhub, ghcr, quay, gitlab, google, azure, ecr or custom. Give secret (stored encrypted) or secretFile (read on Core when used). environmentIds and groupIds (environment groups) limit the registry to those environments; both empty applies everywhere. An environment's own registry wins over a group's, which wins over a global one. One registry per address and scope.",
     "Access": "admin",
     "Input": "ContainerRegistryInput",
     "Output": "ContainerRegistry",

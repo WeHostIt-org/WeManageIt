@@ -402,7 +402,11 @@ func (m *Module) RemoteDigest(ctx context.Context, environmentID, image string) 
 	if err != nil {
 		return "", err
 	}
-	c, err := m.open(ctx, `address=$2 AND `+scoped+` ORDER BY cardinality(environment_ids)=0, name LIMIT 1`, environmentID, host)
+	groups, err := m.groupsOf(ctx, environmentID)
+	if err != nil {
+		return "", err
+	}
+	c, err := m.open(ctx, `address=$2 AND `+scoped(3)+` ORDER BY `+specific+`, name LIMIT 1`, environmentID, host, groups)
 	if errors.Is(err, pgx.ErrNoRows) {
 		c, err = &credential{Registry: Registry{Address: host, Name: host}}, nil
 	}
