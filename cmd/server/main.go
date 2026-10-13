@@ -64,6 +64,10 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	// The official plugin catalog; overridden to test a catalog or until
+	// this build carries the official key.
+	app.Plugins.OfficialURL = get("WMI_OFFICIAL_CATALOG_URL", app.Plugins.OfficialURL)
+	app.Plugins.OfficialKey = get("WMI_OFFICIAL_CATALOG_KEY", app.Plugins.OfficialKey)
 	listen := get("LISTEN_ADDR", "127.0.0.1:8080")
 	local := ""
 	if tlsOn {

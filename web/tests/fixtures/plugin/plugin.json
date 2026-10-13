@@ -1,0 +1,132 @@
+{
+  "id": "dev.wemanageit.fixture-mail",
+  "name": "Fixture Mail",
+  "version": "1.0.0",
+  "publisher": "WeManageIt tests",
+  "summary": "A test plugin for the browser suite: mailboxes on an in-process stand-in.",
+  "category": "mail",
+  "license": "AGPL-3.0-only",
+  "api": 1,
+  "connection": {
+    "fields": [
+      {
+        "id": "url",
+        "label": "Service address",
+        "type": "url",
+        "required": true
+      },
+      { "id": "apiKey", "label": "API key", "type": "secret", "required": true }
+    ],
+    "test": "status"
+  },
+  "egress": ["{url}"],
+  "handlers": {
+    "status": {
+      "file": "handlers/mail.ts",
+      "export": "status",
+      "mode": "read"
+    },
+    "mailboxes": {
+      "file": "handlers/mail.ts",
+      "export": "mailboxes",
+      "mode": "read"
+    },
+    "setMailbox": {
+      "file": "handlers/mail.ts",
+      "export": "setMailbox",
+      "mode": "write",
+      "label": "Enable or disable a mailbox"
+    },
+    "deleteMailbox": {
+      "file": "handlers/mail.ts",
+      "export": "deleteMailbox",
+      "mode": "write",
+      "label": "Delete mailbox"
+    },
+    "exportCsv": {
+      "file": "handlers/mail.ts",
+      "export": "exportCsv",
+      "mode": "read"
+    }
+  },
+  "page": {
+    "title": "Fixture Mail",
+    "tabs": [
+      {
+        "id": "overview",
+        "label": "Overview",
+        "sections": [
+          {
+            "type": "facts",
+            "title": "Service",
+            "source": "status",
+            "items": [
+              { "key": "version", "label": "Version", "format": "mono" }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "mailboxes",
+        "label": "Mailboxes",
+        "sections": [
+          {
+            "type": "table",
+            "title": "Mailboxes",
+            "source": "mailboxes",
+            "key": "username",
+            "search": true,
+            "columns": [
+              { "key": "username", "label": "Address" },
+              { "key": "name", "label": "Name" },
+              {
+                "key": "status",
+                "label": "Status",
+                "format": "status",
+                "tones": { "Active": "good", "Disabled": "neutral" }
+              }
+            ],
+            "actions": [
+              {
+                "label": "Disable",
+                "handler": "setMailbox",
+                "bind": { "username": "username" },
+                "args": { "active": "0" },
+                "when": { "status": "Active" }
+              },
+              {
+                "label": "Enable",
+                "handler": "setMailbox",
+                "bind": { "username": "username" },
+                "args": { "active": "1" },
+                "when": { "status": "Disabled" }
+              },
+              {
+                "label": "Delete",
+                "handler": "deleteMailbox",
+                "bind": { "username": "username" },
+                "confirm": "Delete this mailbox and all of its mail? This cannot be undone.",
+                "danger": true
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "tools",
+        "label": "Tools",
+        "sections": [
+          {
+            "type": "form",
+            "title": "Export mailboxes",
+            "handler": "exportCsv",
+            "submit": "Export as CSV",
+            "fields": [
+              { "id": "domain", "label": "Only this domain", "type": "text" }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

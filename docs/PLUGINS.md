@@ -4,7 +4,7 @@ Plugins add integrations to WeManageIt. An installed plugin gets its own page un
 
 Plugins come from three places:
 
-- **WeManageIt's own catalog**: official plugins that ship with Core (Mailcow and Cloudflare).
+- **WeManageIt's official catalog**: plugins maintained by WeHostIt in the [wemanageit-plugins](https://git.wehostit.org/wehostit_staff/wemanageit-plugins) repository (Mailcow and Cloudflare). Every installation lists it under Catalogs; it needs an access token.
 - **Signed catalogs** an administrator adds.
 - **Bundle files** an administrator uploads.
 
@@ -31,7 +31,7 @@ A plugin's page has three tabs:
 
 | Trust | Where it comes from |
 | --- | --- |
-| Official | Ships with WeManageIt and is maintained by WeHostIt. |
+| Official | Published and signed by WeHostIt in its official catalog. |
 | Private catalog | A signed catalog your organization runs. |
 | Community | A signed catalog you added. WeHostIt has not reviewed it. |
 | Uploaded | A bundle file an administrator uploaded. |
@@ -56,17 +56,35 @@ For anything other than Official, the review warns that WeHostIt has not reviewe
 
 If the catalog changed after you opened the review, installing is refused and you review again.
 
-When a catalog offers a newer version, the plugin appears under **Updates**. The update review lists what is new compared with the installed version: new hosts, new actions and new setup fields. An update keeps the plugin's connection and asks for a new connection test. Official plugins update with WeManageIt: a new Core version that carries a newer official plugin offers it as an update. The installed version keeps running until you install the update.
+When a catalog offers a newer version, the plugin appears under **Updates**. The update review lists what is new compared with the installed version: new hosts, new actions and new setup fields. An update keeps the plugin's connection and asks for a new connection test. Official plugins update when WeHostIt publishes a new version to the official catalog; WeManageIt reads the catalog again when it is more than six hours old, or when you choose **Refresh**. The installed version keeps running until you install the update.
 
 **Uninstall** removes the plugin's page and its saved connection, including secrets. Nothing the plugin changed in other systems is undone.
 
 ### Catalogs
 
-**Marketplace → Catalogs** lists WeManageIt's own catalog and the ones you add. To add one, choose **Add catalog** and enter:
+**Marketplace → Catalogs** lists the official catalog and the ones you add.
+
+### The official catalog
+
+WeHostIt publishes the official catalog from the [wemanageit-plugins](https://git.wehostit.org/wehostit_staff/wemanageit-plugins) repository to that project's GitLab package registry. The registry is private, so the catalog needs a token:
+
+1. Ask WeHostIt for a deploy token with `read_package_registry` for wemanageit-plugins.
+2. Open **Catalogs → WeManageIt**, choose the key icon (**Access token**), select **GitLab deploy token** and enter it.
+
+Until then, the Marketplace explains that official plugins need a token.
+
+- **The token** is encrypted, never shown again, and only sent to the catalog's own host.
+- **The catalog's address and public key** are part of WeManageIt. `WMI_OFFICIAL_CATALOG_URL` and `WMI_OFFICIAL_CATALOG_KEY` override them, for testing a catalog or before a build carries the official key.
+- **The official catalog cannot be removed.** Clear its token to stop using it.
+
+### Other catalogs
+
+To add one, choose **Add catalog** and enter:
 
 - **Index address**: the catalog's `index.json` over HTTPS. Plain HTTP is accepted only for this machine, for testing.
 - **Publisher's public key**: `ed25519:` followed by base64.
 - **Trust**: Community, or Private for your organization's own catalog.
+- **Access token** (optional): for a catalog behind authentication, such as another GitLab package registry. The token can be a GitLab deploy token, a GitLab personal, project or group access token, or a bearer token.
 
 How a catalog is checked:
 
@@ -74,7 +92,7 @@ How a catalog is checked:
 - **On Refresh**: the index is fetched and checked again. If that fails, the last verified index is kept and the error is shown.
 - **Removing a catalog** leaves its installed plugins installed.
 
-**Official IDs are reserved.** A catalog that offers a plugin with an official plugin's ID is ignored for that plugin, and a note says so. Between catalogs, the one added first keeps an ID.
+**Official IDs are reserved.** A catalog that offers a plugin with an official plugin's ID is ignored for that plugin, and a note says so; an upload with one is refused. Between other catalogs, the one added first keeps an ID.
 
 **Install from file** uploads a `.wmip` bundle. It is checked and shown for review like any other plugin, and it stays staged for a day.
 
@@ -98,6 +116,8 @@ Installed plugins appear in the Integrations navigation with their page title. A
 Every call to a handler that changes things is recorded in Activity as `plugin.call` with its outcome. Saving a connection, installing, uninstalling and catalog changes are recorded too.
 
 ## Official plugins
+
+Their source, tests and release notes are in [wemanageit-plugins](https://git.wehostit.org/wehostit_staff/wemanageit-plugins).
 
 ### Mailcow
 
@@ -242,7 +262,7 @@ To release a new version, pack it, run `index` again and upload both files. Keep
 | Route | Does |
 | --- | --- |
 | `GET /api/marketplace` | Offers, installed plugins, catalogs and notes |
-| `GET/POST /api/marketplace/catalogs`, `DELETE /api/marketplace/catalogs/{id}`, `POST …/{id}/refresh` | Catalogs |
+| `GET/POST /api/marketplace/catalogs`, `DELETE /api/marketplace/catalogs/{id}`, `POST …/{id}/refresh`, `PUT …/{id}/token` | Catalogs and their access tokens |
 | `POST /api/plugins/uploads` | Stage a `.wmip` for review |
 | `POST /api/plugins/install` | Queue an install or update of a reviewed offer (source, id, version, digest) |
 | `GET /api/plugins`, `GET/DELETE /api/plugins/{id}` | Installed plugins |

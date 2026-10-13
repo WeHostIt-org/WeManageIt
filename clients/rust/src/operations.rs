@@ -1073,7 +1073,7 @@ impl Client {
 
     /// Read the Marketplace.
     ///
-    /// Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest), installed plugins, catalogs, and notes about plugins a catalog offers under an ID another source already provides. Official plugins ship with WeManageIt; catalog plugins carry their catalog's tier (community or private).
+    /// Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest), installed plugins, catalogs, and notes: why official plugins are missing, or a plugin a catalog offers under an ID another source already provides. Every installation has the official catalog (official, tier official), published by WeHostIt and read with a token; it is fetched when it is more than six hours old. Other catalogs carry their tier (community or private).
     ///
     /// `GET /api/marketplace` · requires administrator.
     pub async fn read_marketplace(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -1082,7 +1082,7 @@ impl Client {
 
     /// List plugin catalogs.
     ///
-    /// Signed catalogs added by administrators, with when each was last fetched and the last error.
+    /// The official catalog first, then catalogs added by administrators, with when each was last fetched and the last error. Read tokens are never returned.
     ///
     /// `GET /api/marketplace/catalogs` · requires administrator.
     pub async fn list_plugin_catalogs(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -1091,7 +1091,7 @@ impl Client {
 
     /// Add a plugin catalog.
     ///
-    /// url is the index.json address (https, or http to this machine); its ed25519 signature is read from url + .sig and checked against publicKey (ed25519: and base64) before the catalog is saved. tier is community (default) or private for your organization's own catalog. Audited.
+    /// url is the index.json address (https, or http to this machine); its ed25519 signature is read from url + .sig and checked against publicKey (ed25519: and base64) before the catalog is saved. tier is community (default) or private for your organization's own catalog. token and tokenType set an optional read token, as for PUT .../token. The official catalog's name and address are refused. Audited.
     ///
     /// `POST /api/marketplace/catalogs` · requires administrator.
     ///
@@ -1102,11 +1102,22 @@ impl Client {
 
     /// Remove a plugin catalog.
     ///
-    /// Installed plugins from it stay installed. Audited.
+    /// Installed plugins from it stay installed. The official catalog cannot be removed. Audited.
     ///
     /// `DELETE /api/marketplace/catalogs/{id}` · requires administrator.
     pub async fn remove_plugin_catalog(&self, id: &str) -> Result<Value> {
         self.call("DELETE", &crate::path("/api/marketplace/catalogs/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Set a plugin catalog's read token.
+    ///
+    /// Sets or (with an empty token) clears the token sent when reading a catalog behind authentication, such as the official catalog in WeHostIt's GitLab package registry. tokenType is deploy (Deploy-Token header, the default), private (PRIVATE-TOKEN, for GitLab personal, project or group access tokens) or bearer. The token is encrypted, never returned (tokenSaved says one is saved) and only sent to the catalog's own host. The catalog is then fetched again; 400 when that fails, with the token kept. Audited.
+    ///
+    /// `PUT /api/marketplace/catalogs/{id}/token` · requires administrator.
+    ///
+    /// Body schema: `PluginTokenInput` in the OpenAPI contract.
+    pub async fn set_plugin_catalog_s_read_token<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/marketplace/catalogs/{id}/token", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Refresh a plugin catalog.
@@ -1131,7 +1142,7 @@ impl Client {
 
     /// Install or update a plugin.
     ///
-    /// Queues plugin.install for the offer reviewed: source (builtin, a catalog ID, or upload:<id>), id, version and the manifest digest the review showed. 409 when the offer changed since. The execution downloads the bundle, checks its sha256 against the signed catalog and its manifest against the digest, then installs it; an update keeps the connection.
+    /// Queues plugin.install for the offer reviewed: source (a catalog ID, or upload:<id>), id, version and the manifest digest the review showed. 409 when the offer changed since. The execution downloads the bundle, checks its sha256 against the signed catalog and its manifest against the digest, then installs it; an update keeps the connection.
     ///
     /// `POST /api/plugins/install` · requires administrator.
     ///
