@@ -12,15 +12,15 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
 | Infrastructure | 194 | 130 |
-| Automation | 216 | 117 |
+| Automation | 219 | 114 |
 | Git, GitOps and integrations | 94 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 33 | 61 |
 | Websites | 17 | 5 |
 | Platform | 1 | 21 |
-| **Total** | **637** | **334** |
+| **Total** | **640** | **331** |
 
-Also: 54 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 55 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -591,6 +591,14 @@ Also: 54 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0999 — Run native Windows workers.
 - [x] WMI-1000 — Execute scripts through configured SSH hosts.
 - [x] WMI-1032 — Operate separate server and worker processes (`wmi-worker`).
+
+#### Script isolation
+
+[Script isolation](SCRIPT-ISOLATION.md) · Live check: `ISO-LIVE`
+
+- [x] WMI-1024 — Process sandboxes for Deno on Core and Deno and native runs on Linux workers: bubblewrap namespaces, Deno permissions without subprocesses, a minimal environment, and refusal (never a silent fallback) where unavailable, including on workers that predate sandboxes.
+- [x] WMI-1025 — Sandbox filesystem and network configuration: extra read-only and writable host paths with sensitive paths refused, network off or a Deno host allowlist, memory, CPU and process limits, per Action or as an instance default, with an optional requirement.
+- [x] WMI-1026 — Container sandboxes: container runtimes and Deno Actions in containers with capabilities dropped, no privilege escalation, optional read-only root filesystem, OCI runtime such as gVisor, non-root user, resource limits and network off.
 
 #### Versions, Git sync and promotion
 
@@ -1331,14 +1339,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/resources_and_types); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/variables_and_secrets); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/workspace_secret_encryption).
 
-#### Script isolation
-
-- [ ] WMI-1024 — Isolate script execution with supported process sandboxing.
-- [ ] WMI-1025 — Configure sandbox filesystem and network access.
-- [ ] WMI-1026 — Run workloads inside configured container sandboxes.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/audit_logs); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/security_isolation); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/ai_sandbox).
-
 #### Component catalog
 
 - [ ] WMI-1041 — Discover reusable community scripts, flows, apps and resource types.
@@ -1529,6 +1529,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] IMG-LIVE — Verify image listing, layers, removal, pruning and update checks on real local-socket, TLS and agent engines, with multi-architecture images from Docker Hub and GHCR and large inventories.
 - [ ] IMGUP-LIVE — Verify scheduled checks against real registries (Docker Hub rate limits, GHCR, ECR) with multi-architecture images, automatic container and stack redeploys on real engines and upgraded agents, and notifications to real Slack, Mattermost and Discord webhooks; health-checked rollback to the previous image on real engines and agents, and held data decisions after a failed update.
 - [ ] IMPORT-LIVE — Import real Komodo (API and exported TOML) and Portainer CE/BE installations onto real Docker hosts and agent-managed servers, including Edge environments, private registries and Git accounts, large inventories, and deploying the imported workloads.
+- [ ] ISO-LIVE — Run sandboxed Actions on a Linux Core image with bubblewrap and on Linux workers (Debian, Alpine), with network off and allowlists, extra paths and memory limits; run container sandboxes with runsc and read-only roots on real Docker servers; and confirm older workers refuse sandboxed runs.
 - [ ] K8S-PROTECT-LIVE — In real clusters with CSI drivers (k3s with Longhorn, EKS EBS, GKE PD): snapshot plans, application quiescing, restore drills into isolated namespaces and restores of PVCs, with snapshot classes and retention.
 - [ ] LOGS-LIVE — Verify logs, Compose service logs, inspection masking, one-off commands, docker run options (limits, GPUs, devices, health checks) and build deployments on real Docker engines and agent-managed servers.
 - [ ] MON-LIVE — Compare monitoring readings with top/free/df on real Linux agents under load, and verify collection across agent and Core restarts, threshold alerts and long-term retention/pruning.

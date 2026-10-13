@@ -3251,6 +3251,30 @@
     "Status": 200
   },
   {
+    "Name": "readScriptIsolation",
+    "Method": "GET",
+    "Path": "/api/actions/isolation",
+    "Title": "Read script isolation",
+    "Note": "The sandbox Actions get when they choose none, whether every run must be sandboxed, and process: whether Core can run process sandboxes (available, or why not).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ScriptIsolation",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "setScriptIsolation",
+    "Method": "PUT",
+    "Path": "/api/actions/isolation",
+    "Title": "Set script isolation",
+    "Note": "default is a sandbox profile: mode process (bubblewrap namespaces around Deno on Core or a native run on a Linux worker, with Deno's permissions) or container (a container with no capabilities, no privilege escalation and the limits below, on a Docker server; Deno Actions then run in denoland/deno); network full, none or allowlist (hosts; Deno only); readPaths and writePaths on the host; memoryMb, cpus, pids; and for containers readOnlyRoot, runtime (such as runsc) and user. An Action's own settings.sandbox replaces the default. required refuses runs without a sandbox. SQL and SSH Actions are never sandboxed. Workers that predate sandboxes refuse sandboxed runs.",
+    "Access": "admin",
+    "Input": "ScriptIsolation",
+    "Output": "ScriptIsolation",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readActionsRuntime",
     "Method": "GET",
     "Path": "/api/actions/runtime",

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/sandbox"
 )
 
 // streamLogs copies a container's multiplexed stdout and stderr to out as
@@ -142,7 +143,7 @@ func request(ctx context.Context, e *containers.Engine, client *http.Client, met
 // runContainer runs a script in a short-lived container: pull the image if
 // the server lacks it, create the container, copy /work in, start it,
 // stream its output, read /work/result.json and remove it, whatever happens.
-func (m *Module) runContainer(ctx context.Context, rt Runtime, p payload, env []string, out io.Writer) ([]byte, error) {
+func (m *Module) runContainer(ctx context.Context, rt Runtime, p payload, env []string, prof sandbox.Profile, out io.Writer) ([]byte, error) {
 	if m.Engine == nil {
 		return nil, errors.New("Container runtimes are unavailable")
 	}
@@ -166,16 +167,31 @@ func (m *Module) runContainer(ctx context.Context, rt Runtime, p payload, env []
 			return nil, err
 		}
 	}
-	files, command := entry(rt, p)
+	var files map[string]string
+	var command []string
 	links := map[string]string{}
-	depEnv, mounts, err := m.containerDeps(ctx, e, rt, image, p, files, links, out)
-	if err != nil {
-		return nil, err
+	var depEnv []string
+	var mounts []mount
+	if rt.ID == "deno" {
+		// Deno in a container sandbox: the wrapper and client as on Core,
+		// with the sandbox's permissions.
+		files = m.denoFiles(p)
+		command = append(append([]string{"deno", "run", "--quiet", "--no-prompt", "--no-config"}, sandbox.DenoFlags(prof, "/work", apiHost(m.PublicURL(ctx)), denoPermissions)...), "/work/main.ts")
+		depEnv = []string{"DENO_DIR=/tmp/deno", "NO_COLOR=1", "DENO_NO_UPDATE_CHECK=1"}
+	} else {
+		files, command = entry(rt, p)
+		if depEnv, mounts, err = m.containerDeps(ctx, e, rt, image, p, files, links, out); err != nil {
+			return nil, err
+		}
 	}
+	host := map[string]any{"Init": true, "Mounts": mountsConfig(mounts)}
 	config := map[string]any{
 		"Image": image, "WorkingDir": "/work", "Env": append(append(append([]string{"HOME=/tmp"}, rt.env...), env...), depEnv...),
 		"Labels":     map[string]string{"wemanageit.action": p.ActionID, "wemanageit.job": p.Job},
-		"HostConfig": map[string]any{"Init": true, "Mounts": mountsConfig(mounts)},
+		"HostConfig": host,
+	}
+	if prof.Active() {
+		sandbox.HostConfig(prof, config, host, mountsConfig(mounts), "/work")
 	}
 	if rt.ID == "container" && p.Settings.Command != "" {
 		command = []string{"sh", "-c", p.Settings.Command}

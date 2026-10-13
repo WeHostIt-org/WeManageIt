@@ -2254,6 +2254,25 @@ class Operations:
         """
         return self.call("GET", "/api/actions", query, None)
 
+    def read_script_isolation(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read script isolation.
+
+        The sandbox Actions get when they choose none, whether every run must be sandboxed, and process: whether Core can run process sandboxes (available, or why not).
+
+        ``GET /api/actions/isolation`` · requires administrator.
+        """
+        return self.call("GET", "/api/actions/isolation", query, None)
+
+    def set_script_isolation(self, body: Any) -> Any:
+        """Set script isolation.
+
+        default is a sandbox profile: mode process (bubblewrap namespaces around Deno on Core or a native run on a Linux worker, with Deno's permissions) or container (a container with no capabilities, no privilege escalation and the limits below, on a Docker server; Deno Actions then run in denoland/deno); network full, none or allowlist (hosts; Deno only); readPaths and writePaths on the host; memoryMb, cpus, pids; and for containers readOnlyRoot, runtime (such as runsc) and user. An Action's own settings.sandbox replaces the default. required refuses runs without a sandbox. SQL and SSH Actions are never sandboxed. Workers that predate sandboxes refuse sandboxed runs.
+
+        ``PUT /api/actions/isolation`` · requires administrator.
+        Body schema: ``ScriptIsolation`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/actions/isolation", None, body)
+
     def read_actions_runtime(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the Actions runtime.
 
