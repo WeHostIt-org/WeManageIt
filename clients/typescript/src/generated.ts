@@ -121,8 +121,8 @@ export type ComposeService = { containers: ({ Id: string; Image: string; Labels:
 export type ContainerDefinition = { input: ContainerInput; revision: string; };
 export type ContainerInput = { args?: string[] | null; bindings?: Record<string, string> | null; build?: string; command?: string[] | null; env?: string[] | null; image?: string; labels?: Record<string, string> | null; mounts?: ({ readOnly?: boolean; source?: string; target?: string; type?: string; })[] | null; name?: string; network?: string; ports?: ({ bind?: string; container?: number; host?: number; protocol?: string; })[] | null; pull?: boolean; restart?: string; start?: boolean; };
 export type ContainerPage = { items: Record<string, unknown>; limit: number; offset: number; states: Record<string, unknown>; total: number; };
-export type ContainerRegistry = { address: string; environmentIds: string[] | null; hasCA: boolean; hasSecret: boolean; id: string; name: string; provider: "dockerhub" | "ghcr" | "quay" | "gitlab" | "google" | "azure" | "ecr" | "custom"; secretFile: string; updatedAt: string; updatedBy: string; username: string; version: number; };
-export type ContainerRegistryInput = { address: string; ca?: string; environmentIds?: string[] | null; name: string; provider: "dockerhub" | "ghcr" | "quay" | "gitlab" | "google" | "azure" | "ecr" | "custom"; secret?: string; secretFile?: string; username: string; version?: number; };
+export type ContainerRegistry = { address: string; environmentIds: string[] | null; groupIds: string[] | null; hasCA: boolean; hasSecret: boolean; id: string; name: string; provider: "dockerhub" | "ghcr" | "quay" | "gitlab" | "google" | "azure" | "ecr" | "custom"; secretFile: string; updatedAt: string; updatedBy: string; username: string; version: number; };
+export type ContainerRegistryInput = { address: string; ca?: string; environmentIds?: string[] | null; groupIds?: string[] | null; name: string; provider: "dockerhub" | "ghcr" | "quay" | "gitlab" | "google" | "azure" | "ecr" | "custom"; secret?: string; secretFile?: string; username: string; version?: number; };
 export type ContainerReplacement = { args?: string[] | null; bindings?: Record<string, string> | null; build?: string; command?: string[] | null; confirm: true; env?: string[] | null; image: string; labels?: Record<string, string> | null; mounts?: ({ readOnly?: boolean; source?: string; target?: string; type?: string; })[] | null; name: string; network?: string; ports?: ({ bind?: string; container?: number; host?: number; protocol?: string; })[] | null; pull?: boolean; restart?: string; revision: string; start?: boolean; };
 export type ContainerSummary = { cpuLimit: number; created: string; error: string; exitCode: number; finishedAt: string | null; health: string; id: string; image: string; imageId: string; memoryLimit: number; mounts: ({ destination: string; name: string; readOnly: boolean; source: string; type: string; })[] | null; name: string; networks: ({ ip: string; name: string; })[] | null; ports: ({ hostIp: string; private: number; protocol: string; public: number; })[] | null; project: string; restartCount: number; restartPolicy: string; service: string; startedAt: string | null; state: string; status: string; usage: { at: string; cpu: number; memoryLimit: number; memoryUsed: number; } | null; };
 export type CreateUser = { password: string; role: "viewer" | "operator" | "admin"; username: string; };
@@ -156,6 +156,24 @@ export type ExecInput = { args?: string[] | null; command?: string; shell?: bool
 export type File = string;
 export type FindingDetail = { advisory: string; aliases: string[] | null; artifact: { id: string; kind: string; name: string; os: string; platform: string; }; bucket: string; disputeNote: string; disputed: boolean; dueAt: string | null; ecosystem: string; epss: number | null; events: ({ actor: string; at: string; detail: string; kind: string; })[] | null; evidence: Record<string, { adapter: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; fixed: string; seenAt: string; severity: string; source: string; status: string; version: string; }> | null; exception: { approvedBy: string; expiresAt: string | null; id: string; justification: string; kind: string; } | null; firstSeen: string; fixed: string; id: string; ingress: string; installed: string; kev: boolean; lastSeen: string; overdue: boolean; owner: { id: string; username: string; }; package: string; priority: number; published: string | null; purl: string; rationale: ({ asOf: string | null; detail: string; factor: string; points: number; source: string; })[] | null; resolvedAt: string | null; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scanners: string[] | null; score: number; severity: string; source: string; sourceUrl: string; status: string; title: string; uncertain: string; url: string; workflow: string; workflowNote: string; };
 export type FindingPage = { items: ({ advisory: string; aliases: string[] | null; artifact: { id: string; kind: string; name: string; os: string; platform: string; }; bucket: string; disputeNote: string; disputed: boolean; dueAt: string | null; ecosystem: string; epss: number | null; exception: { approvedBy: string; expiresAt: string | null; id: string; justification: string; kind: string; } | null; firstSeen: string; fixed: string; id: string; ingress: string; installed: string; kev: boolean; lastSeen: string; overdue: boolean; owner: { id: string; username: string; }; package: string; priority: number; published: string | null; purl: string; rationale: ({ asOf: string | null; detail: string; factor: string; points: number; source: string; })[] | null; resolvedAt: string | null; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scanners: string[] | null; score: number; severity: string; source: string; sourceUrl: string; status: string; title: string; uncertain: string; url: string; workflow: string; workflowNote: string; })[] | null; total: number; };
+export type FleetAccessInput = { grants?: FleetGrant[]; };
+export type FleetCancelled = { cancelled: number; };
+export type FleetDeployInput = { commit?: string; environmentIds?: string[]; redeploy?: boolean; };
+export type FleetDeployment = { autoReconcile?: boolean; commit?: string; compose?: string; configDir?: string; description?: string; environmentIds?: string[] | null; file?: string; groupIds?: string[] | null; id?: string; name?: string; project?: string; reconciledAt?: string | null; repositoryId?: string; source?: string; targets?: ({ commit?: string; deployedAt?: string | null; deployedBy?: string; digest?: string; environment?: string; environmentId?: string; jobId?: string; state?: string; })[] | null; updatedAt?: string; updatedBy?: string; variables?: Record<string, string> | null; version?: number; };
+export type FleetEdgeJob = { description?: string; enabled?: boolean; environmentIds?: string[] | null; groupIds?: string[] | null; hostAccess?: boolean; id?: string; image?: string; lastRun?: { actor?: string; id?: string; startedAt?: string; summary?: Record<string, number> | null; targets?: ({ environment?: string; environmentId?: string; executionId?: string; problem?: string; state?: string; })[] | null; trigger?: string; } | null; name?: string; nextRun?: string | null; schedule?: string; script?: string; timeoutSeconds?: number; timezone?: string; updatedAt?: string; updatedBy?: string; version?: number; };
+export type FleetEdgeRun = { actor: string; id: string; startedAt: string; summary: Record<string, number> | null; targets: ({ environment: string; environmentId: string; executionId: string; problem: string; state: string; })[] | null; trigger: string; };
+export type FleetFinding = { message: string; resource: string; rule: string; };
+export type FleetGrant = { role: string; userId: string; username?: string; };
+export type FleetGroup = { access: ({ role: string; userId: string; username: string; })[] | null; description: string; environmentIds: string[] | null; id: string; kind: string; matchMode: string; matchTags: string[] | null; members: ({ edge: boolean; explicit: boolean; id: string; kind: string; name: string; })[] | null; name: string; purpose: string; role: string; updatedAt: string; updatedBy: string; variables: Record<string, string> | null; version: number; };
+export type FleetGroupInput = { description?: string; environmentIds?: string[] | null; kind?: string; matchMode?: string; matchTags?: string[] | null; name: string; purpose?: string; variables?: Record<string, string> | null; version?: number; };
+export type FleetMember = { edge: boolean; explicit: boolean; id: string; kind: string; name: string; };
+export type FleetPlan = { commit: string; summary: Record<string, number> | null; targets: ({ action: string; diff: string; digest: string; environment: string; environmentId: string; findings: ({ message: string; resource: string; rule: string; })[] | null; missing: string[] | null; problem: string; })[] | null; };
+export type FleetPolicy = { autoRemediate?: boolean; checkedAt?: string | null; description?: string; enforce?: boolean; groupIds?: string[] | null; id?: string; name?: string; report?: { compliant?: number; drift?: ({ deployment?: string; deploymentId?: string; environment?: string; environmentId?: string; state?: string; })[] | null; environments?: number; findings?: ({ environment?: string; environmentId?: string; message?: string; resource?: string; rule?: string; source?: string; })[] | null; problems?: string[] | null; } | null; rules?: { docker?: { allowedBindPaths?: string[] | null; forbidBindMounts?: boolean; forbidCapabilities?: boolean; forbidDevices?: boolean; forbidHostNamespaces?: boolean; forbidPrivileged?: boolean; forbidSysctls?: boolean; requireMemoryLimit?: boolean; requireRestartPolicy?: boolean; requiredLabels?: string[] | null; }; kubernetes?: { allowedNamespaces?: string[] | null; allowedServiceTypes?: string[] | null; forbidDefaultNamespace?: boolean; forbidHostNamespaces?: boolean; forbidHostPath?: boolean; forbidPrivileged?: boolean; requireNonRoot?: boolean; requireResourceLimits?: boolean; requiredLabels?: string[] | null; }; registries?: { allowed?: string[] | null; forbidLatest?: boolean; requireDigest?: boolean; }; selfService?: { allowedCatalogs?: string[] | null; disabled?: boolean; maxPerUser?: number; namePrefix?: string; requireApproval?: boolean; }; }; updatedAt?: string; updatedBy?: string; version?: number; };
+export type FleetRemediation = { jobs: ({ commit: string; deployedAt: string | null; deployedBy: string; digest: string; environment: string; environmentId: string; jobId: string; state: string; })[]; };
+export type FleetReport = { compliant: number; drift: ({ deployment: string; deploymentId: string; environment: string; environmentId: string; state: string; })[] | null; environments: number; findings: ({ environment: string; environmentId: string; message: string; resource: string; rule: string; source: string; })[] | null; problems: string[] | null; };
+export type FleetRulesTest = { kind?: "compose" | "kubernetes"; rules?: { docker?: { allowedBindPaths?: string[] | null; forbidBindMounts?: boolean; forbidCapabilities?: boolean; forbidDevices?: boolean; forbidHostNamespaces?: boolean; forbidPrivileged?: boolean; forbidSysctls?: boolean; requireMemoryLimit?: boolean; requireRestartPolicy?: boolean; requiredLabels?: string[] | null; }; kubernetes?: { allowedNamespaces?: string[] | null; allowedServiceTypes?: string[] | null; forbidDefaultNamespace?: boolean; forbidHostNamespaces?: boolean; forbidHostPath?: boolean; forbidPrivileged?: boolean; requireNonRoot?: boolean; requireResourceLimits?: boolean; requiredLabels?: string[] | null; }; registries?: { allowed?: string[] | null; forbidLatest?: boolean; requireDigest?: boolean; }; selfService?: { allowedCatalogs?: string[] | null; disabled?: boolean; maxPerUser?: number; namePrefix?: string; requireApproval?: boolean; }; }; text?: string; };
+export type FleetStarted = { commit: string; jobs: ({ commit: string; deployedAt: string | null; deployedBy: string; digest: string; environment: string; environmentId: string; jobId: string; state: string; })[] | null; skipped: ({ action: string; diff: string; digest: string; environment: string; environmentId: string; findings: ({ message: string; resource: string; rule: string; })[] | null; missing: string[] | null; problem: string; })[] | null; };
+export type FleetVariables = { variables?: Record<string, string>; };
 export type Flow = { definition: { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; } | null; description: string; folderId: string | null; id: string; lastRun: { actor: string; createdAt: string; finishedAt: string | null; jobId: string; skipped: boolean; state: string; test: boolean; version: number; } | null; name: string; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
 export type FlowCall = { input?: Record<string, unknown> | null; timeoutSeconds?: number; version?: number; };
 export type FlowCallResult = { early: boolean; jobId: string; result: unknown; state: string; };
@@ -2326,6 +2344,174 @@ export interface Operations {
    */
   runCommandInTerminal(id: string, body: TerminalCommand): Promise<TerminalResult>;
   /**
+   * List environment groups.
+   * Administrators see every group; others see the groups they were granted access to, without variables or access lists. members are the environments the group holds now: those chosen explicitly plus those whose tags match (any or all of matchTags). Edge groups only hold agent-managed servers. role is the caller's: admin, operator or viewer.
+   * `GET /api/fleets/groups` · requires any role.
+   */
+  listEnvironmentGroups(query?: Query): Promise<FleetGroup[]>;
+  /**
+   * Create an environment group.
+   * kind environment or edge; purpose stage, customer, site, business-unit or other. environmentIds and matchTags (matchMode any or all) choose the members. variables are per-group configuration, stored encrypted, substituted into fleet deployments for the group's environments. Tags remain separate from groups.
+   * `POST /api/fleets/groups` · requires administrator.
+   */
+  createEnvironmentGroup(body: FleetGroupInput): Promise<FleetGroup>;
+  /**
+   * Update an environment group.
+   * Current version required; 409 when the group changed.
+   * `PUT /api/fleets/groups/{id}` · requires administrator.
+   */
+  updateEnvironmentGroup(id: string, body: FleetGroupInput): Promise<FleetGroup>;
+  /**
+   * Delete an environment group.
+   * 409 while a fleet deployment, policy or Edge job targets it. Environments are unaffected.
+   * `DELETE /api/fleets/groups/{id}` · requires administrator.
+   */
+  deleteEnvironmentGroup(id: string): Promise<OK>;
+  /**
+   * Set group-wide access.
+   * Replaces who may use every environment in the group: viewer sees its fleet deployments and Edge jobs, operator also deploys them, runs Edge jobs and deploys catalog applications to the group. Platform viewers never operate, whatever the grant.
+   * `PUT /api/fleets/groups/{id}/access` · requires administrator.
+   */
+  setGroupWideAccess(id: string, body: FleetAccessInput): Promise<OK>;
+  /**
+   * Preview group members.
+   * The environments a draft group would hold. Changes nothing.
+   * `POST /api/fleets/preview` · requires administrator.
+   */
+  previewGroupMembers(body: FleetGroupInput): Promise<FleetMember[]>;
+  /**
+   * Read device variables.
+   * An environment's own variables, layered over its groups' in fleet deployments.
+   * `GET /api/fleets/devices/{id}/variables` · requires administrator.
+   */
+  readDeviceVariables(id: string, query?: Query): Promise<FleetVariables>;
+  /**
+   * Set device variables.
+   * Replaces the environment's variables (up to 200), stored encrypted.
+   * `PUT /api/fleets/devices/{id}/variables` · requires administrator.
+   */
+  setDeviceVariables(id: string, body: FleetVariables): Promise<OK>;
+  /**
+   * List fleet deployments.
+   * Administrators see every deployment; others see those on environments they can access, without the definition or variables. targets are the environments deployed to, with their last execution's state.
+   * `GET /api/fleets/deployments` · requires any role.
+   */
+  listFleetDeployments(query?: Query): Promise<FleetDeployment[]>;
+  /**
+   * Create a fleet deployment.
+   * One Compose project on every Docker environment of groupIds plus environmentIds. source inline (compose) or git (repositoryId and file; configDir holds groups/<group>.env and devices/<environment>.env). Variables layer: the deployment's, WMI_ENVIRONMENT, WMI_ENVIRONMENT_ID, WMI_DEPLOYMENT and WMI_GROUPS, each targeted group's variables then its Git file, then the environment's device variables then its Git file. autoReconcile redeploys when the branch moves or a target drifts. Saving does not deploy.
+   * `POST /api/fleets/deployments` · requires administrator.
+   */
+  createFleetDeployment(body: FleetDeployment): Promise<FleetDeployment>;
+  /**
+   * Update a fleet deployment.
+   * Current version required.
+   * `PUT /api/fleets/deployments/{id}` · requires administrator.
+   */
+  updateFleetDeployment(id: string, body: FleetDeployment): Promise<FleetDeployment>;
+  /**
+   * Delete a fleet deployment.
+   * Forgets the deployment. Saved stacks and running services on its environments are left as they are.
+   * `DELETE /api/fleets/deployments/{id}` · requires administrator.
+   */
+  deleteFleetDeployment(id: string): Promise<OK>;
+  /**
+   * Plan a fleet deployment.
+   * Administrators, or operators of every targeted environment. Renders the definition for each environment and compares it with the saved stack: create, update (with a diff), unchanged or blocked (a Kubernetes cluster, another fleet deployment of the same project, a substitution error or an enforced governance policy). missing lists variables left for Compose. Changes nothing.
+   * `GET /api/fleets/deployments/{id}/plan` · requires any role.
+   */
+  planFleetDeployment(id: string, query?: Query): Promise<FleetPlan>;
+  /**
+   * Deploy a fleet deployment.
+   * Administrators, or operators of every targeted environment. Saves each environment's rendered definition as its Compose stack and queues a deploy there, one execution per environment. environmentIds limits it to some targets; redeploy includes unchanged ones; commit pins a Git commit. Blocked targets are skipped with their reason.
+   * `POST /api/fleets/deployments/{id}/deploy` · requires any role.
+   */
+  deployFleetDeployment(id: string, body: FleetDeployInput): Promise<Job>;
+  /**
+   * List governance policies.
+   * Each with its last report: findings per environment, fleet deployment drift and problems.
+   * `GET /api/fleets/policies` · requires administrator.
+   */
+  listGovernancePolicies(query?: Query): Promise<FleetPolicy[]>;
+  /**
+   * Create a governance policy.
+   * Rules for every environment in groupIds: registries (allowed hosts, digests, no latest), docker setup (privileged, host namespaces, bind mounts outside allowed paths, devices, capabilities, sysctls, restart policy, memory limit, labels), kubernetes setup (namespaces, privileged, host namespaces, hostPath, resource limits, non-root, service types, labels) and selfService guardrails for the application catalog. enforce blocks Compose deployments, container pulls and catalog deployments that break it; otherwise it only reports. autoRemediate redeploys drifted fleet deployment targets when checked. Several policies combine, the strictest winning.
+   * `POST /api/fleets/policies` · requires administrator.
+   */
+  createGovernancePolicy(body: FleetPolicy): Promise<FleetPolicy>;
+  /**
+   * Update a governance policy.
+   * Current version required. Clears the last report.
+   * `PUT /api/fleets/policies/{id}` · requires administrator.
+   */
+  updateGovernancePolicy(id: string, body: FleetPolicy): Promise<FleetPolicy>;
+  /**
+   * Delete a governance policy.
+   * Nothing deployed changes.
+   * `DELETE /api/fleets/policies/{id}` · requires administrator.
+   */
+  deleteGovernancePolicy(id: string): Promise<OK>;
+  /**
+   * Check a governance policy.
+   * Checks the saved stacks of the groups' Docker environments and the workloads and Services of their Kubernetes clusters (outside kube-* namespaces) against the rules, and compares fleet deployments with what is saved on their targets: changed, missing or pending. Policies are also checked every 5 minutes.
+   * `POST /api/fleets/policies/{id}/check` · requires administrator.
+   */
+  checkGovernancePolicy(id: string): Promise<FleetReport>;
+  /**
+   * Remediate drift.
+   * Deploys the expected definitions again on the groups' environments that drifted from their fleet deployments. Rule findings need a change to the definition and are not remediated.
+   * `POST /api/fleets/policies/{id}/remediate` · requires administrator.
+   */
+  remediateDrift(id: string): Promise<Job>;
+  /**
+   * Test policy rules.
+   * Checks a Compose file (kind compose) or Kubernetes manifest (kind kubernetes) against draft rules. Changes nothing.
+   * `POST /api/fleets/policies/test` · requires administrator.
+   */
+  testPolicyRules(body: FleetRulesTest): Promise<FleetFinding[]>;
+  /**
+   * List Edge jobs.
+   * Administrators see every job; others the jobs on servers they can access. lastRun is the latest run with each server's execution state.
+   * `GET /api/fleets/edge-jobs` · requires any role.
+   */
+  listEdgeJobs(query?: Query): Promise<FleetEdgeJob[]>;
+  /**
+   * Create an Edge job.
+   * A shell script (up to 64 KiB) run with sh -c on every Docker server of groupIds plus environmentIds, in a short-lived container of image (default alpine:3.22). hostAccess runs it privileged with the host's PID and network namespaces, chrooted into the host's root filesystem. schedule is an optional five-field cron expression in timezone; enabled pauses it. timeoutSeconds 10–86400.
+   * `POST /api/fleets/edge-jobs` · requires administrator.
+   */
+  createEdgeJob(body: FleetEdgeJob): Promise<FleetEdgeJob>;
+  /**
+   * Update an Edge job.
+   * Current version required. Saving recalculates the next run.
+   * `PUT /api/fleets/edge-jobs/{id}` · requires administrator.
+   */
+  updateEdgeJob(id: string, body: FleetEdgeJob): Promise<FleetEdgeJob>;
+  /**
+   * Delete an Edge job.
+   * Deletes its run history; executions already queued continue.
+   * `DELETE /api/fleets/edge-jobs/{id}` · requires administrator.
+   */
+  deleteEdgeJob(id: string): Promise<OK>;
+  /**
+   * Run an Edge job.
+   * Administrators, or operators of every targeted server. Queues one execution per server; asynchronous agents run it at their next check-in. A server still running the job from an earlier run, or a Kubernetes cluster, is recorded as skipped with the reason.
+   * `POST /api/fleets/edge-jobs/{id}/run` · requires any role.
+   */
+  runEdgeJob(id: string): Promise<Job>;
+  /**
+   * List Edge job runs.
+   * The 50 latest runs, newest first, each with its servers' execution states; output is in Jobs & Executions.
+   * `GET /api/fleets/edge-jobs/{id}/runs` · requires any role.
+   */
+  listEdgeJobRuns(id: string, query?: Query): Promise<FleetEdgeRun[]>;
+  /**
+   * Cancel an Edge job run.
+   * Cancels the run's executions that have not finished.
+   * `POST /api/fleets/edge-runs/{id}/cancel` · requires any role.
+   */
+  cancelEdgeJobRun(id: string): Promise<FleetCancelled>;
+  /**
    * List container registries.
    * Passwords, tokens and CA certificates are never returned; secretFile shows only the path on Core.
    * `GET /api/registries` · requires administrator.
@@ -2333,7 +2519,7 @@ export interface Operations {
   listContainerRegistries(query?: Query): Promise<ContainerRegistry[]>;
   /**
    * Create a container registry.
-   * provider dockerhub, ghcr, quay, gitlab, google, azure, ecr or custom. Give secret (stored encrypted) or secretFile (read on Core when used). environmentIds limits the registry to those environments; empty applies everywhere. One registry per address and environment.
+   * provider dockerhub, ghcr, quay, gitlab, google, azure, ecr or custom. Give secret (stored encrypted) or secretFile (read on Core when used). environmentIds and groupIds (environment groups) limit the registry to those environments; both empty applies everywhere. An environment's own registry wins over a group's, which wins over a global one. One registry per address and scope.
    * `POST /api/registries` · requires administrator.
    */
   createContainerRegistry(body: ContainerRegistryInput): Promise<ContainerRegistry>;
@@ -3831,6 +4017,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   backUpProxmoxGuest: ["POST","/api/proxmox/{id}/backups",["id"],true],
   browseBackupSnapshot: ["GET","/api/backup-snapshots/{id}/browse",["id"],false],
   browseHostDirectory: ["GET","/api/environments/{id}/host/files",["id"],false],
+  cancelEdgeJobRun: ["POST","/api/fleets/edge-runs/{id}/cancel",["id"],false],
   cancelExecution: ["POST","/api/jobs/{id}/cancel",["id"],false],
   cancelFlowRun: ["POST","/api/flow-runs/{job}/cancel",["job"],false],
   cancelScheduledPackageUpdate: ["POST","/api/host-update-runs/{id}/cancel",["id"],false],
@@ -3843,6 +4030,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkBackupRepositorySIntegrity: ["POST","/api/backup-repositories/{id}/verify",["id"],true],
   checkFlowDefinition: ["POST","/api/flows/check",[],true],
   checkForNewRelease: ["POST","/api/versions/check",[],false],
+  checkGovernancePolicy: ["POST","/api/fleets/policies/{id}/check",["id"],false],
   checkImagesForUpdates: ["POST","/api/environments/{id}/images/updates",["id"],false],
   checkPendingPackageUpdates: ["POST","/api/environments/{id}/host/updates/check",["id"],false],
   closePromotion: ["POST","/api/promotions/{id}/close",["id"],false],
@@ -3862,13 +4050,17 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createDependencySet: ["POST","/api/action-dependency-sets",[],true],
   createDockerNetwork: ["POST","/api/environments/{id}/networks",["id"],true],
   createDockerVolume: ["POST","/api/environments/{id}/volumes",["id"],true],
+  createEdgeJob: ["POST","/api/fleets/edge-jobs",[],true],
   createEnvironment: ["POST","/api/environments",[],true],
+  createEnvironmentGroup: ["POST","/api/fleets/groups",[],true],
   createEventTrigger: ["POST","/api/triggers",[],true],
+  createFleetDeployment: ["POST","/api/fleets/deployments",[],true],
   createFlow: ["POST","/api/flows",[],true],
   createFolder: ["POST","/api/workspaces/{id}/folders",["id"],true],
   createGitAccount: ["POST","/api/git/accounts",[],true],
   createGitRepository: ["POST","/api/git/repositories",[],true],
   createGitWebhookTrigger: ["POST","/api/webhooks",[],true],
+  createGovernancePolicy: ["POST","/api/fleets/policies",[],true],
   createGroup: ["POST","/api/workspaces/{id}/groups",["id"],true],
   createHTTPRoute: ["POST","/api/http-routes",[],true],
   createImageBuild: ["POST","/api/builds",[],true],
@@ -3894,13 +4086,17 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteContainerRegistry: ["DELETE","/api/registries/{id}",["id"],true],
   deleteDatabaseBackup: ["DELETE","/api/backups/{name}",["name"],false],
   deleteDependencySet: ["DELETE","/api/action-dependency-sets/{id}",["id"],false],
+  deleteEdgeJob: ["DELETE","/api/fleets/edge-jobs/{id}",["id"],false],
+  deleteEnvironmentGroup: ["DELETE","/api/fleets/groups/{id}",["id"],false],
   deleteEventTrigger: ["DELETE","/api/triggers/{id}",["id"],true],
+  deleteFleetDeployment: ["DELETE","/api/fleets/deployments/{id}",["id"],false],
   deleteFlow: ["DELETE","/api/flows/{id}",["id"],true],
   deleteFolder: ["DELETE","/api/workspaces/{id}/folders/{folder}",["id","folder"],true],
   deleteGitAccount: ["DELETE","/api/git/accounts/{id}",["id"],false],
   deleteGitOpsAutomation: ["DELETE","/api/gitops/automations/{kind}/{id}",["kind","id"],true],
   deleteGitRepository: ["DELETE","/api/git/repositories/{id}",["id"],false],
   deleteGitWebhookTrigger: ["DELETE","/api/webhooks/{id}",["id"],true],
+  deleteGovernancePolicy: ["DELETE","/api/fleets/policies/{id}",["id"],false],
   deleteGroup: ["DELETE","/api/workspaces/{id}/groups/{group}",["id","group"],true],
   deleteHTTPRoute: ["DELETE","/api/http-routes/{id}",["id"],true],
   deleteImageBuild: ["DELETE","/api/builds/{id}",["id"],false],
@@ -3918,6 +4114,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteWorkspace: ["DELETE","/api/workspaces/{id}",["id"],true],
   deployApp: ["POST","/api/apps/{id}/deploy",["id"],true],
   deployDraft: ["POST","/api/actions/{id}/deploy",["id"],true],
+  deployFleetDeployment: ["POST","/api/fleets/deployments/{id}/deploy",["id"],true],
   deployWebsiteRelease: ["POST","/api/websites/sites/{id}/releases/{release}/deploy",["id","release"],false],
   deployWorkspaceFromGitNow: ["POST","/api/workspaces/{id}/git/pull",["id"],false],
   discardDraft: ["DELETE","/api/actions/{id}/draft",["id"],false],
@@ -3986,11 +4183,15 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listDockerContainers: ["GET","/api/environments/{id}/containers",["id"],false],
   listDockerNetworks: ["GET","/api/environments/{id}/networks",["id"],false],
   listDockerVolumes: ["GET","/api/environments/{id}/volumes",["id"],false],
+  listEdgeJobRuns: ["GET","/api/fleets/edge-jobs/{id}/runs",["id"],false],
+  listEdgeJobs: ["GET","/api/fleets/edge-jobs",[],false],
+  listEnvironmentGroups: ["GET","/api/fleets/groups",[],false],
   listEnvironments: ["GET","/api/environments",[],false],
   listEventTriggers: ["GET","/api/triggers",[],false],
   listExceptions: ["GET","/api/vulnerabilities/exceptions",[],false],
   listExecutions: ["GET","/api/jobs",[],false],
   listFindings: ["GET","/api/vulnerabilities/findings",[],false],
+  listFleetDeployments: ["GET","/api/fleets/deployments",[],false],
   listFlowRuns: ["GET","/api/flows/{id}/runs",["id"],false],
   listFlowStepLanguages: ["GET","/api/flows/languages",[],false],
   listFlows: ["GET","/api/flows",[],false],
@@ -4000,6 +4201,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listGitOpsAutomation: ["GET","/api/gitops/automations",[],false],
   listGitRepositories: ["GET","/api/git/repositories",[],false],
   listGitWebhookTriggers: ["GET","/api/webhooks",[],false],
+  listGovernancePolicies: ["GET","/api/fleets/policies",[],false],
   listGroups: ["GET","/api/workspaces/{id}/groups",["id"],false],
   listGuestUpdatePlans: ["GET","/api/proxmox/{id}/update-plans",["id"],false],
   listHTTPRoutes: ["GET","/api/http-routes",[],false],
@@ -4073,6 +4275,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   openTerminal: ["POST","/api/terminals",[],true],
   pageDockerContainers: ["GET","/api/environments/{id}/containers/page",["id"],false],
   planBackupRestore: ["POST","/api/backup-restores/plan",[],true],
+  planFleetDeployment: ["GET","/api/fleets/deployments/{id}/plan",["id"],false],
   planGuestUpdate: ["POST","/api/proxmox/{id}/update-plans",["id"],true],
   planMovingWorkload: ["POST","/api/moves/plan",[],true],
   planPangolinRecovery: ["POST","/api/pangolin/recoveries",[],true],
@@ -4081,6 +4284,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewApp: ["POST","/api/apps/{id}/preview",["id"],true],
   previewBackupPolicySSources: ["POST","/api/backup-policies/preview",[],true],
   previewGitPull: ["GET","/api/workspaces/{id}/git/plan",["id"],false],
+  previewGroupMembers: ["POST","/api/fleets/preview",[],true],
   previewPolicySRetention: ["POST","/api/backup-policies/{id}/retention-preview",["id"],true],
   previewPromotion: ["POST","/api/promotions/preview",[],true],
   previewScheduleOccurrences: ["POST","/api/schedules/preview",[],true],
@@ -4128,6 +4332,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readDependencyLock: ["GET","/api/action-dependencies/locks/{key}",["key"],false],
   readDependencySettings: ["GET","/api/action-dependencies/settings",[],false],
   readDeployedVersion: ["GET","/api/actions/{id}/versions/{version}",["id","version"],false],
+  readDeviceVariables: ["GET","/api/fleets/devices/{id}/variables",["id"],false],
   readDockerEngineHealth: ["GET","/api/environments/{id}/health",["id"],false],
   readEachPolicySRecoveryPoints: ["GET","/api/backup-recovery-points",[],false],
   readEditableContainerDefinition: ["GET","/api/environments/{id}/containers/{container}/definition",["id","container"],false],
@@ -4209,6 +4414,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   refreshPromotion: ["POST","/api/promotions/{id}/refresh",["id"],false],
   reject: ["POST","/api/approvals/{id}/reject",["id"],true],
   releaseHeldSnapshot: ["DELETE","/api/backup-snapshots/{id}/hold",["id"],false],
+  remediateDrift: ["POST","/api/fleets/policies/{id}/remediate",["id"],false],
   removeCITest: ["DELETE","/api/ci-tests",[],true],
   removeDependencyCache: ["DELETE","/api/action-dependencies/caches/{environment}/{key}",["environment","key"],false],
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
@@ -4261,6 +4467,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runCommandInContainer: ["POST","/api/environments/{id}/containers/{container}/exec",["id","container"],true],
   runCommandInTerminal: ["POST","/api/terminals/{id}/execute",["id"],true],
   runContainerLifecycleAction: ["POST","/api/environments/{id}/containers/{container}/{action}",["id","container","action"],false],
+  runEdgeJob: ["POST","/api/fleets/edge-jobs/{id}/run",["id"],false],
   runFlow: ["POST","/api/flows/{id}/run",["id"],true],
   runFlowAndWaitForItsResult: ["POST","/api/flows/{id}/call",["id"],true],
   runGitOpsAutomationNow: ["POST","/api/gitops/automations/{kind}/{id}/run",["kind","id"],false],
@@ -4303,6 +4510,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   sendTestPing: ["POST","/api/backup-policies/{id}/healthcheck/test",["id"],false],
   setBackupRepositorySCheckSchedule: ["PUT","/api/backup-repositories/{id}/verify-schedule",["id"],true],
   setBandwidthLimit: ["PUT","/api/backup-limits",[],true],
+  setDeviceVariables: ["PUT","/api/fleets/devices/{id}/variables",["id"],true],
+  setGroupWideAccess: ["PUT","/api/fleets/groups/{id}/access",["id"],true],
   setPangolinEventRetention: ["PUT","/api/pangolin/connections/{id}/events/retention",["id"],true],
   setPersonSEmailAddress: ["PUT","/api/users/{id}/email",["id"],true],
   setPolicySHealthCheck: ["PUT","/api/backup-policies/{id}/healthcheck",["id"],true],
@@ -4318,6 +4527,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testDraft: ["POST","/api/actions/{id}/test",["id"],true],
   testFlowDefinition: ["POST","/api/flows/test",[],true],
   testPangolinConnection: ["POST","/api/pangolin/connections/{id}/test",["id"],false],
+  testPolicyRules: ["POST","/api/fleets/policies/test",[],true],
   testRestoringBackupSnapshot: ["POST","/api/backup-snapshots/{id}/restore-test",["id"],true],
   turnOffAutomaticImageUpdates: ["DELETE","/api/image-updates/policies/{id}",["id"],false],
   turnOnAutomaticImageUpdates: ["PUT","/api/image-updates/policies",[],true],
@@ -4336,15 +4546,19 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateContainerRegistry: ["PUT","/api/registries/{id}",["id"],true],
   updateDependencySet: ["PUT","/api/action-dependency-sets/{id}",["id"],true],
   updateDependencySettings: ["PUT","/api/action-dependencies/settings",[],true],
+  updateEdgeJob: ["PUT","/api/fleets/edge-jobs/{id}",["id"],true],
   updateEnvironment: ["PUT","/api/environments/{id}",["id"],true],
+  updateEnvironmentGroup: ["PUT","/api/fleets/groups/{id}",["id"],true],
   updateEventTrigger: ["PUT","/api/triggers/{id}",["id"],true],
   updateFindingSWorkflow: ["PUT","/api/vulnerabilities/findings/{id}/workflow",["id"],true],
+  updateFleetDeployment: ["PUT","/api/fleets/deployments/{id}",["id"],true],
   updateFlow: ["PUT","/api/flows/{id}",["id"],true],
   updateFolder: ["PUT","/api/workspaces/{id}/folders/{folder}",["id","folder"],true],
   updateForkFromItsParent: ["POST","/api/workspaces/{id}/fork/update",["id"],false],
   updateGitAccount: ["PUT","/api/git/accounts/{id}",["id"],true],
   updateGitRepository: ["PUT","/api/git/repositories/{id}",["id"],true],
   updateGitWebhookTrigger: ["PUT","/api/webhooks/{id}",["id"],true],
+  updateGovernancePolicy: ["PUT","/api/fleets/policies/{id}",["id"],true],
   updateGroup: ["PUT","/api/workspaces/{id}/groups/{group}",["id","group"],true],
   updateGuest: ["POST","/api/proxmox-update-plans/{id}/run",["id"],true],
   updateHTTPRoute: ["PUT","/api/http-routes/{id}",["id"],true],

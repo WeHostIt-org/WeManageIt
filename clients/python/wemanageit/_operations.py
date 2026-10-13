@@ -2942,6 +2942,274 @@ class Operations:
         """
         return self.call("POST", self._path("/api/terminals/{id}/execute", {"id": id}), None, body)
 
+    def list_environment_groups(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List environment groups.
+
+        Administrators see every group; others see the groups they were granted access to, without variables or access lists. members are the environments the group holds now: those chosen explicitly plus those whose tags match (any or all of matchTags). Edge groups only hold agent-managed servers. role is the caller's: admin, operator or viewer.
+
+        ``GET /api/fleets/groups`` · requires any role.
+        """
+        return self.call("GET", "/api/fleets/groups", query, None)
+
+    def create_environment_group(self, body: Any) -> Any:
+        """Create an environment group.
+
+        kind environment or edge; purpose stage, customer, site, business-unit or other. environmentIds and matchTags (matchMode any or all) choose the members. variables are per-group configuration, stored encrypted, substituted into fleet deployments for the group's environments. Tags remain separate from groups.
+
+        ``POST /api/fleets/groups`` · requires administrator.
+        Body schema: ``FleetGroupInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/fleets/groups", None, body)
+
+    def update_environment_group(self, id: str, body: Any) -> Any:
+        """Update an environment group.
+
+        Current version required; 409 when the group changed.
+
+        ``PUT /api/fleets/groups/{id}`` · requires administrator.
+        Body schema: ``FleetGroupInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/fleets/groups/{id}", {"id": id}), None, body)
+
+    def delete_environment_group(self, id: str) -> Any:
+        """Delete an environment group.
+
+        409 while a fleet deployment, policy or Edge job targets it. Environments are unaffected.
+
+        ``DELETE /api/fleets/groups/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/fleets/groups/{id}", {"id": id}), None, None)
+
+    def set_group_wide_access(self, id: str, body: Any) -> Any:
+        """Set group-wide access.
+
+        Replaces who may use every environment in the group: viewer sees its fleet deployments and Edge jobs, operator also deploys them, runs Edge jobs and deploys catalog applications to the group. Platform viewers never operate, whatever the grant.
+
+        ``PUT /api/fleets/groups/{id}/access`` · requires administrator.
+        Body schema: ``FleetAccessInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/fleets/groups/{id}/access", {"id": id}), None, body)
+
+    def preview_group_members(self, body: Any) -> Any:
+        """Preview group members.
+
+        The environments a draft group would hold. Changes nothing.
+
+        ``POST /api/fleets/preview`` · requires administrator.
+        Body schema: ``FleetGroupInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/fleets/preview", None, body)
+
+    def read_device_variables(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read device variables.
+
+        An environment's own variables, layered over its groups' in fleet deployments.
+
+        ``GET /api/fleets/devices/{id}/variables`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/fleets/devices/{id}/variables", {"id": id}), query, None)
+
+    def set_device_variables(self, id: str, body: Any) -> Any:
+        """Set device variables.
+
+        Replaces the environment's variables (up to 200), stored encrypted.
+
+        ``PUT /api/fleets/devices/{id}/variables`` · requires administrator.
+        Body schema: ``FleetVariables`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/fleets/devices/{id}/variables", {"id": id}), None, body)
+
+    def list_fleet_deployments(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List fleet deployments.
+
+        Administrators see every deployment; others see those on environments they can access, without the definition or variables. targets are the environments deployed to, with their last execution's state.
+
+        ``GET /api/fleets/deployments`` · requires any role.
+        """
+        return self.call("GET", "/api/fleets/deployments", query, None)
+
+    def create_fleet_deployment(self, body: Any) -> Any:
+        """Create a fleet deployment.
+
+        One Compose project on every Docker environment of groupIds plus environmentIds. source inline (compose) or git (repositoryId and file; configDir holds groups/<group>.env and devices/<environment>.env). Variables layer: the deployment's, WMI_ENVIRONMENT, WMI_ENVIRONMENT_ID, WMI_DEPLOYMENT and WMI_GROUPS, each targeted group's variables then its Git file, then the environment's device variables then its Git file. autoReconcile redeploys when the branch moves or a target drifts. Saving does not deploy.
+
+        ``POST /api/fleets/deployments`` · requires administrator.
+        Body schema: ``FleetDeployment`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/fleets/deployments", None, body)
+
+    def update_fleet_deployment(self, id: str, body: Any) -> Any:
+        """Update a fleet deployment.
+
+        Current version required.
+
+        ``PUT /api/fleets/deployments/{id}`` · requires administrator.
+        Body schema: ``FleetDeployment`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/fleets/deployments/{id}", {"id": id}), None, body)
+
+    def delete_fleet_deployment(self, id: str) -> Any:
+        """Delete a fleet deployment.
+
+        Forgets the deployment. Saved stacks and running services on its environments are left as they are.
+
+        ``DELETE /api/fleets/deployments/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/fleets/deployments/{id}", {"id": id}), None, None)
+
+    def plan_fleet_deployment(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Plan a fleet deployment.
+
+        Administrators, or operators of every targeted environment. Renders the definition for each environment and compares it with the saved stack: create, update (with a diff), unchanged or blocked (a Kubernetes cluster, another fleet deployment of the same project, a substitution error or an enforced governance policy). missing lists variables left for Compose. Changes nothing.
+
+        ``GET /api/fleets/deployments/{id}/plan`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/fleets/deployments/{id}/plan", {"id": id}), query, None)
+
+    def deploy_fleet_deployment(self, id: str, body: Any) -> Any:
+        """Deploy a fleet deployment.
+
+        Administrators, or operators of every targeted environment. Saves each environment's rendered definition as its Compose stack and queues a deploy there, one execution per environment. environmentIds limits it to some targets; redeploy includes unchanged ones; commit pins a Git commit. Blocked targets are skipped with their reason.
+
+        ``POST /api/fleets/deployments/{id}/deploy`` · requires any role.
+        Body schema: ``FleetDeployInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/fleets/deployments/{id}/deploy", {"id": id}), None, body)
+
+    def list_governance_policies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List governance policies.
+
+        Each with its last report: findings per environment, fleet deployment drift and problems.
+
+        ``GET /api/fleets/policies`` · requires administrator.
+        """
+        return self.call("GET", "/api/fleets/policies", query, None)
+
+    def create_governance_policy(self, body: Any) -> Any:
+        """Create a governance policy.
+
+        Rules for every environment in groupIds: registries (allowed hosts, digests, no latest), docker setup (privileged, host namespaces, bind mounts outside allowed paths, devices, capabilities, sysctls, restart policy, memory limit, labels), kubernetes setup (namespaces, privileged, host namespaces, hostPath, resource limits, non-root, service types, labels) and selfService guardrails for the application catalog. enforce blocks Compose deployments, container pulls and catalog deployments that break it; otherwise it only reports. autoRemediate redeploys drifted fleet deployment targets when checked. Several policies combine, the strictest winning.
+
+        ``POST /api/fleets/policies`` · requires administrator.
+        Body schema: ``FleetPolicy`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/fleets/policies", None, body)
+
+    def update_governance_policy(self, id: str, body: Any) -> Any:
+        """Update a governance policy.
+
+        Current version required. Clears the last report.
+
+        ``PUT /api/fleets/policies/{id}`` · requires administrator.
+        Body schema: ``FleetPolicy`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/fleets/policies/{id}", {"id": id}), None, body)
+
+    def delete_governance_policy(self, id: str) -> Any:
+        """Delete a governance policy.
+
+        Nothing deployed changes.
+
+        ``DELETE /api/fleets/policies/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/fleets/policies/{id}", {"id": id}), None, None)
+
+    def check_governance_policy(self, id: str) -> Any:
+        """Check a governance policy.
+
+        Checks the saved stacks of the groups' Docker environments and the workloads and Services of their Kubernetes clusters (outside kube-* namespaces) against the rules, and compares fleet deployments with what is saved on their targets: changed, missing or pending. Policies are also checked every 5 minutes.
+
+        ``POST /api/fleets/policies/{id}/check`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/fleets/policies/{id}/check", {"id": id}), None, None)
+
+    def remediate_drift(self, id: str) -> Any:
+        """Remediate drift.
+
+        Deploys the expected definitions again on the groups' environments that drifted from their fleet deployments. Rule findings need a change to the definition and are not remediated.
+
+        ``POST /api/fleets/policies/{id}/remediate`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/fleets/policies/{id}/remediate", {"id": id}), None, None)
+
+    def test_policy_rules(self, body: Any) -> Any:
+        """Test policy rules.
+
+        Checks a Compose file (kind compose) or Kubernetes manifest (kind kubernetes) against draft rules. Changes nothing.
+
+        ``POST /api/fleets/policies/test`` · requires administrator.
+        Body schema: ``FleetRulesTest`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/fleets/policies/test", None, body)
+
+    def list_edge_jobs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Edge jobs.
+
+        Administrators see every job; others the jobs on servers they can access. lastRun is the latest run with each server's execution state.
+
+        ``GET /api/fleets/edge-jobs`` · requires any role.
+        """
+        return self.call("GET", "/api/fleets/edge-jobs", query, None)
+
+    def create_edge_job(self, body: Any) -> Any:
+        """Create an Edge job.
+
+        A shell script (up to 64 KiB) run with sh -c on every Docker server of groupIds plus environmentIds, in a short-lived container of image (default alpine:3.22). hostAccess runs it privileged with the host's PID and network namespaces, chrooted into the host's root filesystem. schedule is an optional five-field cron expression in timezone; enabled pauses it. timeoutSeconds 10–86400.
+
+        ``POST /api/fleets/edge-jobs`` · requires administrator.
+        Body schema: ``FleetEdgeJob`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/fleets/edge-jobs", None, body)
+
+    def update_edge_job(self, id: str, body: Any) -> Any:
+        """Update an Edge job.
+
+        Current version required. Saving recalculates the next run.
+
+        ``PUT /api/fleets/edge-jobs/{id}`` · requires administrator.
+        Body schema: ``FleetEdgeJob`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/fleets/edge-jobs/{id}", {"id": id}), None, body)
+
+    def delete_edge_job(self, id: str) -> Any:
+        """Delete an Edge job.
+
+        Deletes its run history; executions already queued continue.
+
+        ``DELETE /api/fleets/edge-jobs/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/fleets/edge-jobs/{id}", {"id": id}), None, None)
+
+    def run_edge_job(self, id: str) -> Any:
+        """Run an Edge job.
+
+        Administrators, or operators of every targeted server. Queues one execution per server; asynchronous agents run it at their next check-in. A server still running the job from an earlier run, or a Kubernetes cluster, is recorded as skipped with the reason.
+
+        ``POST /api/fleets/edge-jobs/{id}/run`` · requires any role.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/fleets/edge-jobs/{id}/run", {"id": id}), None, None)
+
+    def list_edge_job_runs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Edge job runs.
+
+        The 50 latest runs, newest first, each with its servers' execution states; output is in Jobs & Executions.
+
+        ``GET /api/fleets/edge-jobs/{id}/runs`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/fleets/edge-jobs/{id}/runs", {"id": id}), query, None)
+
+    def cancel_edge_job_run(self, id: str) -> Any:
+        """Cancel an Edge job run.
+
+        Cancels the run's executions that have not finished.
+
+        ``POST /api/fleets/edge-runs/{id}/cancel`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/fleets/edge-runs/{id}/cancel", {"id": id}), None, None)
+
     def list_container_registries(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List container registries.
 
@@ -2954,7 +3222,7 @@ class Operations:
     def create_container_registry(self, body: Any) -> Any:
         """Create a container registry.
 
-        provider dockerhub, ghcr, quay, gitlab, google, azure, ecr or custom. Give secret (stored encrypted) or secretFile (read on Core when used). environmentIds limits the registry to those environments; empty applies everywhere. One registry per address and environment.
+        provider dockerhub, ghcr, quay, gitlab, google, azure, ecr or custom. Give secret (stored encrypted) or secretFile (read on Core when used). environmentIds and groupIds (environment groups) limit the registry to those environments; both empty applies everywhere. An environment's own registry wins over a group's, which wins over a global one. One registry per address and scope.
 
         ``POST /api/registries`` · requires administrator.
         Body schema: ``ContainerRegistryInput`` in the OpenAPI contract.

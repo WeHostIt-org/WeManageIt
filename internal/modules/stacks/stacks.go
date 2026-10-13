@@ -29,6 +29,9 @@ type Module struct {
 	Gate func(ctx context.Context, env environments.Environment, project string, compose func(action string, out io.Writer) error, out io.Writer) error
 	// Owner reports the Resource Sync or Git repository managing a stack.
 	Owner OwnerLookup
+	// Policy, when set, checks a deployment's Compose files against the
+	// governance policies of the environment's groups before deploying.
+	Policy func(ctx context.Context, env environments.Environment, project string, files []string, out io.Writer) error
 }
 type Stack struct {
 	ID            string        `json:"id"`

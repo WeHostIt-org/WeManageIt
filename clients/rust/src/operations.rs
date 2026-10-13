@@ -3079,6 +3079,287 @@ impl Client {
         self.call("POST", &crate::path("/api/terminals/{id}/execute", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List environment groups.
+    ///
+    /// Administrators see every group; others see the groups they were granted access to, without variables or access lists. members are the environments the group holds now: those chosen explicitly plus those whose tags match (any or all of matchTags). Edge groups only hold agent-managed servers. role is the caller's: admin, operator or viewer.
+    ///
+    /// `GET /api/fleets/groups` · requires any role.
+    pub async fn list_environment_groups(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/fleets/groups", query, None).await
+    }
+
+    /// Create an environment group.
+    ///
+    /// kind environment or edge; purpose stage, customer, site, business-unit or other. environmentIds and matchTags (matchMode any or all) choose the members. variables are per-group configuration, stored encrypted, substituted into fleet deployments for the group's environments. Tags remain separate from groups.
+    ///
+    /// `POST /api/fleets/groups` · requires administrator.
+    ///
+    /// Body schema: `FleetGroupInput` in the OpenAPI contract.
+    pub async fn create_environment_group<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/fleets/groups", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update an environment group.
+    ///
+    /// Current version required; 409 when the group changed.
+    ///
+    /// `PUT /api/fleets/groups/{id}` · requires administrator.
+    ///
+    /// Body schema: `FleetGroupInput` in the OpenAPI contract.
+    pub async fn update_environment_group<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/fleets/groups/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an environment group.
+    ///
+    /// 409 while a fleet deployment, policy or Edge job targets it. Environments are unaffected.
+    ///
+    /// `DELETE /api/fleets/groups/{id}` · requires administrator.
+    pub async fn delete_environment_group(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/fleets/groups/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Set group-wide access.
+    ///
+    /// Replaces who may use every environment in the group: viewer sees its fleet deployments and Edge jobs, operator also deploys them, runs Edge jobs and deploys catalog applications to the group. Platform viewers never operate, whatever the grant.
+    ///
+    /// `PUT /api/fleets/groups/{id}/access` · requires administrator.
+    ///
+    /// Body schema: `FleetAccessInput` in the OpenAPI contract.
+    pub async fn set_group_wide_access<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/fleets/groups/{id}/access", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Preview group members.
+    ///
+    /// The environments a draft group would hold. Changes nothing.
+    ///
+    /// `POST /api/fleets/preview` · requires administrator.
+    ///
+    /// Body schema: `FleetGroupInput` in the OpenAPI contract.
+    pub async fn preview_group_members<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/fleets/preview", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read device variables.
+    ///
+    /// An environment's own variables, layered over its groups' in fleet deployments.
+    ///
+    /// `GET /api/fleets/devices/{id}/variables` · requires administrator.
+    pub async fn read_device_variables(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/fleets/devices/{id}/variables", &[("id", id)]), query, None).await
+    }
+
+    /// Set device variables.
+    ///
+    /// Replaces the environment's variables (up to 200), stored encrypted.
+    ///
+    /// `PUT /api/fleets/devices/{id}/variables` · requires administrator.
+    ///
+    /// Body schema: `FleetVariables` in the OpenAPI contract.
+    pub async fn set_device_variables<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/fleets/devices/{id}/variables", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List fleet deployments.
+    ///
+    /// Administrators see every deployment; others see those on environments they can access, without the definition or variables. targets are the environments deployed to, with their last execution's state.
+    ///
+    /// `GET /api/fleets/deployments` · requires any role.
+    pub async fn list_fleet_deployments(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/fleets/deployments", query, None).await
+    }
+
+    /// Create a fleet deployment.
+    ///
+    /// One Compose project on every Docker environment of groupIds plus environmentIds. source inline (compose) or git (repositoryId and file; configDir holds groups/<group>.env and devices/<environment>.env). Variables layer: the deployment's, WMI_ENVIRONMENT, WMI_ENVIRONMENT_ID, WMI_DEPLOYMENT and WMI_GROUPS, each targeted group's variables then its Git file, then the environment's device variables then its Git file. autoReconcile redeploys when the branch moves or a target drifts. Saving does not deploy.
+    ///
+    /// `POST /api/fleets/deployments` · requires administrator.
+    ///
+    /// Body schema: `FleetDeployment` in the OpenAPI contract.
+    pub async fn create_fleet_deployment<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/fleets/deployments", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a fleet deployment.
+    ///
+    /// Current version required.
+    ///
+    /// `PUT /api/fleets/deployments/{id}` · requires administrator.
+    ///
+    /// Body schema: `FleetDeployment` in the OpenAPI contract.
+    pub async fn update_fleet_deployment<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/fleets/deployments/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a fleet deployment.
+    ///
+    /// Forgets the deployment. Saved stacks and running services on its environments are left as they are.
+    ///
+    /// `DELETE /api/fleets/deployments/{id}` · requires administrator.
+    pub async fn delete_fleet_deployment(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/fleets/deployments/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Plan a fleet deployment.
+    ///
+    /// Administrators, or operators of every targeted environment. Renders the definition for each environment and compares it with the saved stack: create, update (with a diff), unchanged or blocked (a Kubernetes cluster, another fleet deployment of the same project, a substitution error or an enforced governance policy). missing lists variables left for Compose. Changes nothing.
+    ///
+    /// `GET /api/fleets/deployments/{id}/plan` · requires any role.
+    pub async fn plan_fleet_deployment(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/fleets/deployments/{id}/plan", &[("id", id)]), query, None).await
+    }
+
+    /// Deploy a fleet deployment.
+    ///
+    /// Administrators, or operators of every targeted environment. Saves each environment's rendered definition as its Compose stack and queues a deploy there, one execution per environment. environmentIds limits it to some targets; redeploy includes unchanged ones; commit pins a Git commit. Blocked targets are skipped with their reason.
+    ///
+    /// `POST /api/fleets/deployments/{id}/deploy` · requires any role.
+    ///
+    /// Body schema: `FleetDeployInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn deploy_fleet_deployment<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/fleets/deployments/{id}/deploy", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List governance policies.
+    ///
+    /// Each with its last report: findings per environment, fleet deployment drift and problems.
+    ///
+    /// `GET /api/fleets/policies` · requires administrator.
+    pub async fn list_governance_policies(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/fleets/policies", query, None).await
+    }
+
+    /// Create a governance policy.
+    ///
+    /// Rules for every environment in groupIds: registries (allowed hosts, digests, no latest), docker setup (privileged, host namespaces, bind mounts outside allowed paths, devices, capabilities, sysctls, restart policy, memory limit, labels), kubernetes setup (namespaces, privileged, host namespaces, hostPath, resource limits, non-root, service types, labels) and selfService guardrails for the application catalog. enforce blocks Compose deployments, container pulls and catalog deployments that break it; otherwise it only reports. autoRemediate redeploys drifted fleet deployment targets when checked. Several policies combine, the strictest winning.
+    ///
+    /// `POST /api/fleets/policies` · requires administrator.
+    ///
+    /// Body schema: `FleetPolicy` in the OpenAPI contract.
+    pub async fn create_governance_policy<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/fleets/policies", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a governance policy.
+    ///
+    /// Current version required. Clears the last report.
+    ///
+    /// `PUT /api/fleets/policies/{id}` · requires administrator.
+    ///
+    /// Body schema: `FleetPolicy` in the OpenAPI contract.
+    pub async fn update_governance_policy<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/fleets/policies/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a governance policy.
+    ///
+    /// Nothing deployed changes.
+    ///
+    /// `DELETE /api/fleets/policies/{id}` · requires administrator.
+    pub async fn delete_governance_policy(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/fleets/policies/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Check a governance policy.
+    ///
+    /// Checks the saved stacks of the groups' Docker environments and the workloads and Services of their Kubernetes clusters (outside kube-* namespaces) against the rules, and compares fleet deployments with what is saved on their targets: changed, missing or pending. Policies are also checked every 5 minutes.
+    ///
+    /// `POST /api/fleets/policies/{id}/check` · requires administrator.
+    pub async fn check_governance_policy(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/fleets/policies/{id}/check", &[("id", id)]), &[], None).await
+    }
+
+    /// Remediate drift.
+    ///
+    /// Deploys the expected definitions again on the groups' environments that drifted from their fleet deployments. Rule findings need a change to the definition and are not remediated.
+    ///
+    /// `POST /api/fleets/policies/{id}/remediate` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn remediate_drift(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/fleets/policies/{id}/remediate", &[("id", id)]), &[], None).await
+    }
+
+    /// Test policy rules.
+    ///
+    /// Checks a Compose file (kind compose) or Kubernetes manifest (kind kubernetes) against draft rules. Changes nothing.
+    ///
+    /// `POST /api/fleets/policies/test` · requires administrator.
+    ///
+    /// Body schema: `FleetRulesTest` in the OpenAPI contract.
+    pub async fn test_policy_rules<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/fleets/policies/test", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Edge jobs.
+    ///
+    /// Administrators see every job; others the jobs on servers they can access. lastRun is the latest run with each server's execution state.
+    ///
+    /// `GET /api/fleets/edge-jobs` · requires any role.
+    pub async fn list_edge_jobs(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/fleets/edge-jobs", query, None).await
+    }
+
+    /// Create an Edge job.
+    ///
+    /// A shell script (up to 64 KiB) run with sh -c on every Docker server of groupIds plus environmentIds, in a short-lived container of image (default alpine:3.22). hostAccess runs it privileged with the host's PID and network namespaces, chrooted into the host's root filesystem. schedule is an optional five-field cron expression in timezone; enabled pauses it. timeoutSeconds 10–86400.
+    ///
+    /// `POST /api/fleets/edge-jobs` · requires administrator.
+    ///
+    /// Body schema: `FleetEdgeJob` in the OpenAPI contract.
+    pub async fn create_edge_job<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/fleets/edge-jobs", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update an Edge job.
+    ///
+    /// Current version required. Saving recalculates the next run.
+    ///
+    /// `PUT /api/fleets/edge-jobs/{id}` · requires administrator.
+    ///
+    /// Body schema: `FleetEdgeJob` in the OpenAPI contract.
+    pub async fn update_edge_job<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/fleets/edge-jobs/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an Edge job.
+    ///
+    /// Deletes its run history; executions already queued continue.
+    ///
+    /// `DELETE /api/fleets/edge-jobs/{id}` · requires administrator.
+    pub async fn delete_edge_job(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/fleets/edge-jobs/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Run an Edge job.
+    ///
+    /// Administrators, or operators of every targeted server. Queues one execution per server; asynchronous agents run it at their next check-in. A server still running the job from an earlier run, or a Kubernetes cluster, is recorded as skipped with the reason.
+    ///
+    /// `POST /api/fleets/edge-jobs/{id}/run` · requires any role.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_edge_job(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/fleets/edge-jobs/{id}/run", &[("id", id)]), &[], None).await
+    }
+
+    /// List Edge job runs.
+    ///
+    /// The 50 latest runs, newest first, each with its servers' execution states; output is in Jobs & Executions.
+    ///
+    /// `GET /api/fleets/edge-jobs/{id}/runs` · requires any role.
+    pub async fn list_edge_job_runs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/fleets/edge-jobs/{id}/runs", &[("id", id)]), query, None).await
+    }
+
+    /// Cancel an Edge job run.
+    ///
+    /// Cancels the run's executions that have not finished.
+    ///
+    /// `POST /api/fleets/edge-runs/{id}/cancel` · requires any role.
+    pub async fn cancel_edge_job_run(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/fleets/edge-runs/{id}/cancel", &[("id", id)]), &[], None).await
+    }
+
     /// List container registries.
     ///
     /// Passwords, tokens and CA certificates are never returned; secretFile shows only the path on Core.
@@ -3090,7 +3371,7 @@ impl Client {
 
     /// Create a container registry.
     ///
-    /// provider dockerhub, ghcr, quay, gitlab, google, azure, ecr or custom. Give secret (stored encrypted) or secretFile (read on Core when used). environmentIds limits the registry to those environments; empty applies everywhere. One registry per address and environment.
+    /// provider dockerhub, ghcr, quay, gitlab, google, azure, ecr or custom. Give secret (stored encrypted) or secretFile (read on Core when used). environmentIds and groupIds (environment groups) limit the registry to those environments; both empty applies everywhere. An environment's own registry wins over a group's, which wins over a global one. One registry per address and scope.
     ///
     /// `POST /api/registries` · requires administrator.
     ///

@@ -11,16 +11,16 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 174 | 150 |
+| Infrastructure | 187 | 137 |
 | Automation | 216 | 117 |
 | Git, GitOps and integrations | 94 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 33 | 61 |
 | Websites | 17 | 5 |
 | Platform | 1 | 21 |
-| **Total** | **617** | **354** |
+| **Total** | **630** | **341** |
 
-Also: 52 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 53 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -294,6 +294,24 @@ Also: 52 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-1191 — Attention queue across alerts, approvals, actionable vulnerabilities, failed executions and expiring certificates (`GET /api/attention`), naming unreadable sources, with the operations overview built on it.
 - [x] WMI-1192 — Linkable server, stack and container workspaces that keep the list underneath, with stack source and ownership (`/api/stacks/{id}/source`) and container runtime summaries.
 - [x] WMI-1193 — Kubernetes cluster, namespace, workload, pod and container hierarchy with read-only endpoints, pod logs and controller ownership.
+
+#### Fleets, Edge and environment groups
+
+[Fleets](FLEETS.md) · Live check: `FLEET-LIVE`
+
+- [x] WMI-0317 — Environment groups for stage (dev/staging/prod), customer, site, business unit or other segmentation, by chosen environments and matching tags (any or all), with encrypted group variables; tags remain a separate feature.
+- [x] WMI-0439 — Centralized registry access control: registries limited to environment groups as well as environments, with environment, then group, then global precedence and one scope per address.
+- [x] WMI-0440 — Registry governance policies across fleets: allowed registry hosts, digest pinning and no latest tag, reported or enforced on Compose deploys and container pulls of a group's environments.
+- [x] WMI-0584 — Fleet governance policies targeting groups: combined strictest rules, report-only or enforced, scheduled and on-demand checks of saved stacks and cluster workloads, drift detection against fleet deployments and manual or automatic remediation.
+- [x] WMI-0587 — Docker setup policies: privileged mode and security profiles, host namespaces, bind mounts outside allowed paths, devices, capabilities, sysctls, restart policy, memory limit and required labels.
+- [x] WMI-0588 — Kubernetes setup policies for manifests and running workloads: namespaces, privileged containers and escalation, host namespaces, hostPath, resource limits, non-root, Service types and required labels.
+- [x] WMI-0619 — Per-group and per-device Git-managed configuration: groups/<group>.env and devices/<environment>.env in fleet deployments' and Resource syncs' configuration directories, layered over saved group and device variables.
+- [x] WMI-0620 — Fleet deployments: one Compose definition rendered per environment with variables, reviewed per environment (create, update with diff, unchanged, blocked) and deployed as one execution per environment, including asynchronous Edge agents.
+- [x] WMI-0621 — Edge groups of agent-managed servers only, and targeting of groups or selected environments by fleet deployments, Edge jobs and policies.
+- [x] WMI-0623 — Distributed stacks from Git: fleet deployments from a repository with automatic reconciliation when the branch moves or a target drifts, and Resource sync stacks targeting a group.
+- [x] WMI-0626 — Edge jobs: a script run across selected servers in a short-lived container or on the host (privileged, chrooted), one execution per server with output and exit status.
+- [x] WMI-0628 — Scheduled Edge jobs with cron schedules and time zones, pause, run history, skipped servers with reasons and cancellation of unfinished runs.
+- [x] WMI-0637 — Group-wide access: viewer or operator grants on every environment of a group, letting operators deploy fleet deployments and run Edge jobs there.
 
 ### Automation
 
@@ -1132,20 +1150,7 @@ Also: 52 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Fleets, Edge and environment groups
 
-- [ ] WMI-0317 — Create environment groups for dev/staging/prod, customer, site or business-unit segmentation; tags remain a separate implemented feature.
-- [ ] WMI-0439 — Centralized registry access control.
-- [ ] WMI-0440 — Registry governance policies across fleets.
-- [ ] WMI-0584 — Define fleet governance policies, target environment groups, apply consistent multi-environment configuration and detect/remediate policy drift; reuse implemented GitOps reconciliation where applicable.
-- [ ] WMI-0587 — Docker setup policies.
-- [ ] WMI-0588 — Kubernetes setup policies.
 - [ ] WMI-0599 — Guardrails for self-service deployments.
-- [ ] WMI-0619 — Per-device/per-group Git-managed configuration in BE.
-- [ ] WMI-0620 — Deploy Compose/stack definitions to many Edge environments.
-- [ ] WMI-0621 — Create Edge groups and target groups or selected environments for distributed workload deployment.
-- [ ] WMI-0623 — Source distributed Edge stacks from Git and reconcile them through GitOps.
-- [ ] WMI-0626 — Execute jobs/scripts across selected Edge nodes.
-- [ ] WMI-0628 — Schedule and manage Edge jobs.
-- [ ] WMI-0637 — Group-wide access.
 
 #### Application templates
 
@@ -1514,6 +1519,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] CS-LIVE — Verify host-file and multi-file stacks on an upgraded Linux agent, shared bindings, service-only actions, import, cancellation/restart and volume preservation.
 - [ ] CVE-LIVE — Validate authorized scans and reviewed mitigation on real host/package and container ecosystems, including changed tags/digests, private registries, updates requiring reboot, restored application data and finding closure after rescanning.
 - [ ] DEP-LIVE — Resolve and install every ecosystem's packages inside the runtimes' default images on real local-socket, TLS and agent-managed Docker servers (including Cargo, NuGet, CRAN and Ansible Galaxy), from private registries of each kind with real credentials, and distribute caches through AWS S3 and another S3-compatible service between servers.
+- [ ] FLEET-LIVE — Run fleet deployments, Git reconciliation and scheduled Edge jobs (container and host access) across real standard and asynchronous agents on intermittent links; enforce policies on real deploys, pulls and Kubernetes clusters; and use group-scoped private registries.
 - [ ] FLOW-LIVE — Run Flows whose steps use container runtimes on real local-socket, TLS and agent-managed Docker servers; long runs near the execution timeout and across a Core restart; large parallel loops under the worker limit; and OpenFlow documents exported from Windmill.
 - [ ] GA-LIVE — Verify polling against GitHub, GitLab and self-hosted providers over long periods, real Compose redeploys and drift correction, change windows across daylight-saving changes, deferred webhooks, and several Core replicas.
 - [ ] GI-LIVE — Verify real provider integrations and Git-backed Docker deployments in the deployed test environment.

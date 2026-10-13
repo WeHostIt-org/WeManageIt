@@ -1,0 +1,138 @@
+/* Fleets: groups, fleet deployments, Edge jobs and policies. Built on the
+   Graphite evolution panels, tables and tabs. */
+.fleets tbody tr[aria-selected="true"] > * {
+  background: var(--panel-raised);
+}
+.fleets .kind-tag {
+  margin-left: 0.5rem;
+}
+.fleets td.capitalize {
+  text-transform: capitalize;
+}
+.fleet-form {
+  display: grid;
+  gap: 1rem;
+}
+.fleet-form fieldset {
+  margin: 0;
+  padding: 0.75rem 1rem 1rem;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  min-width: 0;
+}
+.fleet-form legend {
+  padding: 0 0.375rem;
+  font-weight: 600;
+}
+.fleet-targets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+}
+.fleet-targets fieldset,
+.fleet-checks,
+.fleet-rules {
+  display: grid;
+  gap: 0.5rem;
+  align-content: start;
+}
+.fleet-targets .check .muted {
+  margin-left: auto;
+  font-size: var(--text-detail);
+}
+.fleet-rules > p {
+  margin: 0;
+}
+.fleet-diff,
+.fleet-script pre {
+  margin: 0.5rem 0 0;
+  padding: 0.75rem;
+  max-height: 20rem;
+  overflow: auto;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  background: var(--panel-raised);
+  font-size: var(--text-detail);
+  white-space: pre;
+}
+.fleet-script {
+  margin-top: 1rem;
+}
+.fleet-warning {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--status-warn);
+  border-radius: 8px;
+  color: var(--status-warn);
+}
+.fleet-warning svg {
+  flex: none;
+  margin-top: 0.2rem;
+}
+.fleet-test {
+  display: grid;
+  gap: 0.75rem;
+}
+.fleet-test[open] {
+  padding: 0.75rem 1rem 1rem;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+}
+.fleet-test summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.fleet-test > button {
+  justify-self: start;
+}
+.inline-problem {
+  color: var(--status-bad);
+}
+.edge-runs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.edge-runs > li {
+  padding: var(--row-pad) var(--panel-pad);
+  border-top: 1px solid var(--divider);
+}
+.edge-run-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+}
+.edge-run-head .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+.edge-runs ul {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 0.375rem 1.25rem;
+}
+.edge-runs ul li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  min-width: 0;
+}
+.edge-runs ul li small {
+  flex-basis: 100%;
+}
+@media (max-width: 800px) {
+  .rpanel-aside {
+    width: 100%;
+  }
+}
