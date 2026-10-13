@@ -13,14 +13,14 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | --- | ---: | ---: |
 | Infrastructure | 208 | 116 |
 | Automation | 219 | 114 |
-| Git, GitOps and integrations | 94 | 0 |
+| Git, GitOps and integrations | 100 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 61 | 33 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **686** | **285** |
+| **Total** | **692** | **285** |
 
-Also: 60 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 61 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -809,6 +809,17 @@ Also: 60 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-1143 — Correlate Pangolin site/target health and supported access/admin events with existing monitoring, alerts and audit history. Use authenticated event ingestion where supported and permitted polling otherwise; detect duplicates, gaps and stale data, respect retention/redaction and expose edition limitations. Do not assume event streaming backfills historical logs or create a separate notification system.
 - [x] WMI-1144 — Add connector contract and workflow tests for supported API versions, denied permissions, capability differences, identity mappings, repeated applies, partial failures, stale exposure, configuration-owner conflicts, containment expiry and recovery rollback; reuse existing backup/CVE fixtures and job/security test infrastructure.
 
+#### Mailcow
+
+[Mailcow](MAILCOW.md) · Live check: `MAILCOW-LIVE`
+
+- [x] WMI-1203 — Connect mailcow servers through mailcow's API with a sealed read-write API key, an optional connect address that keeps the certificate's name (private networks such as NetBird), a test that refuses read-only keys and runs doveadm in Dovecot, several servers with a switcher, and a setup panel until the test succeeds.
+- [x] WMI-1204 — Manage every object mailcow's API reads and changes (domains, alias domains, mailboxes, aliases, spam aliases, app passwords, templates, resources, sync jobs, Sieve filters, relayhosts and transport/TLS/BCC/recipient maps, forwarding hosts, DKIM, allow/block lists, rate limits, quarantine, mail queue, Fail2ban, password policy, administrators, OAuth2 clients, identity provider, Rspamd settings and status) with declarative lists and forms, search, bulk edits and actions, JSON for any attribute, typed confirmation before deleting domains and mailboxes, logs, an audited API console and deep links.
+- [x] WMI-1205 — Link a mailbox to a master mailbox: share every folder through Dovecot ACLs (full or read-only), subscribe the master under Shared/<linked>/, and optionally let the master send as it by reading, merging and writing its sender ACL; unlink reverses all three. Links are stored in WeManageIt and applied by per-server executions that pick up changes made while they run.
+- [x] WMI-1206 — Reconcile mailbox links on a per-server schedule and on demand (sharing new folders and restoring changed rights), show each link's status, error and live per-folder rights and subscriptions, keep linked addresses when a sender ACL is replaced, and drop links of deleted mailboxes.
+- [x] WMI-1207 — Mailcow tools: CSV mailbox import with a dry run and generated passwords shown once, bulk password resets, and a DNS check of MX, SPF against the domain's relayhost, mailcow's DKIM key (including a value pasted inside another), DMARC, autodiscover/autoconfig wildcards, the autodiscover SRV record and reverse DNS.
+- [x] WMI-1208 — The Mailcow plugin manifest (Plugin API v1 draft): page, sections and views in the Integrations area, the setup connection, permissions, actions, job and background work, kept in step with the backend and page by tests.
+
 ### Backup & recovery
 
 #### Core database backups
@@ -1534,6 +1545,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] NET-LIVE — Verify network management on real Docker engines and agents, macvlan and ipvlan networks with real parent interfaces, IPv6 networks and connecting running containers.
 - [ ] NOTIFY-LIVE — Deliver backup and maintenance events to real Slack, Discord, n8n and Zapier endpoints from the documented recipes; ping hosted and self-hosted Healthchecks.io; send password-reset mail through real SMTP providers behind a public URL; and observe delivery retries against real outages.
 - [ ] OPS-LIVE — Run event triggers against real services: mail through a real MX relay and IMAP providers, RabbitMQ, Kafka, MQTT and NATS clusters, AWS SQS, Google Pub/Sub, Drive and Calendar, Azure Event Grid subscriptions and a Nextcloud server; workers on real Linux, macOS and Windows machines (GPU hosts, autoscaling through a cloud API, loss and reconnection); SSH hosts; Git sync with a real GitHub App and GitLab project access token rotation; promotion between instances over public TLS; the VS Code extension in VS Code; and MCP from Claude and other AI clients.
+- [ ] MAILCOW-LIVE — Run against a real mailcow-dockerized server reached over a private network with a connect address: every section's lists and forms, the API console, CSV import and password resets; link mailboxes and check SOGo, Thunderbird and a phone client show and send as them, reconcile after creating folders and after changing rights in SOGo, unlink; check sender ACLs on current and older mailcow releases; and compare the DNS check with real Cloudflare zones.
 - [ ] PANGOLIN-LIVE — Verify supported self-hosted editions and Cloud capabilities against real Pangolin deployments: site onboarding/adoption, HTTP and raw TCP/UDP exposure, private-resource access, blueprint reconciliation, proxy authentication, API/CLI/WebSocket operation, interrupted provisioning, target failover and approved CVE containment. Exercise application restoration and self-hosted Pangolin recovery while the proxy is unavailable, record edition/version limits, and cross-reference BK-LIVE, CVE-LIVE, TERM-LIVE and API-LIVE rather than duplicating their acceptance criteria.
 - [ ] PBS-LIVE — Against real Proxmox Backup Server 3.x and 4.x installations with a scoped API token: datastores, namespaces, large snapshot lists, verify, prune and sync job states, tokens without some privileges, fingerprint changes after certificate renewal, and garbage collection while it runs.
 - [ ] PODMAN-LIVE — Run containers, Compose stacks, builds, statistics, terminals, moves and backups on real rootful and rootless Podman 4 and 5 hosts, directly and through agents.

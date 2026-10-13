@@ -58,6 +58,7 @@ import {
   GitMerge,
   Settings2,
   ScrollText,
+  Mail,
 } from "lucide-react";
 import {
   api,
@@ -126,6 +127,7 @@ import Servers from "./modules/agents/Servers";
 import Hosts from "./modules/hosts/Hosts";
 import Proxmox from "./modules/proxmox/Proxmox";
 import Pangolin from "./modules/pangolin/Pangolin";
+import Mailcow from "./modules/mailcow/Mailcow";
 import Sites, { type Site } from "./modules/websites/Sites";
 import Content from "./modules/websites/Content";
 import Changes from "./modules/websites/Changes";
@@ -303,6 +305,7 @@ export default function App() {
         "Versions",
         "Changes & promotion",
         "Delivery settings",
+        "Mailcow",
       ].includes(page)
     )
       go("Overview");
@@ -838,6 +841,7 @@ export default function App() {
           ["Registries", Package] as [Page, typeof Server],
           ["Proxmox", Server] as [Page, typeof Server],
           ["Pangolin", Waypoints] as [Page, typeof Server],
+          ["Mailcow", Mail] as [Page, typeof Server],
           ["Workspace home", LayoutGrid] as [Page, typeof Server],
           ["Executions", History] as [Page, typeof Server],
           ["Git repositories", GitBranch] as [Page, typeof Server],
@@ -1267,6 +1271,7 @@ export default function App() {
             )}
             {page === "Proxmox" && admin && <Proxmox />}
             {page === "Pangolin" && admin && <Pangolin />}
+            {page === "Mailcow" && admin && <Mailcow />}
             {page === "Content" &&
               (() => {
                 const site = sites.find((s) => s.id === siteId);

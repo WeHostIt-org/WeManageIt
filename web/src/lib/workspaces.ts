@@ -64,6 +64,7 @@ export const pageAreas = {
   "Git webhooks": "Integrations",
   "Shared configuration": "Integrations",
   Pangolin: "Integrations",
+  Mailcow: "Integrations",
   Import: "Integrations",
   Sites: "Websites",
   Content: "Websites",
@@ -81,7 +82,11 @@ export function pageFromLocation(): Page {
   )
     return "Security";
   try {
-    const value = decodeURIComponent(location.hash.slice(1));
+    let value = decodeURIComponent(location.hash.slice(1));
+    // Integration pages keep their own section and search after a slash,
+    // such as #Mailcow/mailboxes?q=alice.
+    if (value.startsWith("Mailcow/") || value.startsWith("Mailcow?"))
+      value = "Mailcow";
     if (value === "Settings" || Object.hasOwn(pageAreas, value))
       return value as Page;
   } catch {

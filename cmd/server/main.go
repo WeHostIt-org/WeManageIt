@@ -119,6 +119,9 @@ func main() {
 	// Workspaces that pull their definitions from Git.
 	deliveryDone := make(chan struct{})
 	go func() { defer close(deliveryDone); app.Delivery.Run(workerCtx) }()
+	// Mailcow mailbox links: pending changes and periodic reconciles.
+	mailcowDone := make(chan struct{})
+	go func() { defer close(mailcowDone); app.Mailcow.Run(workerCtx) }()
 	newServer := func(addr string, h http.Handler) *http.Server {
 		return &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 4 * time.Minute, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}
 	}
@@ -232,6 +235,7 @@ func main() {
 	<-retentionDone
 	<-triggersDone
 	<-deliveryDone
+	<-mailcowDone
 	<-logsDone
 	<-resumesDone
 	<-monitoringDone

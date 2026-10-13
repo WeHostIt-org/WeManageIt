@@ -1,0 +1,183 @@
+# Mailcow plugin manifest (Plugin API v1 draft).
+#
+# WeManageIt has no plugin runtime yet, so this plugin ships built in: its
+# backend is internal/modules/mailcow and its page web/src/modules/mailcow.
+# This manifest is what the marketplace will read once it can install
+# plugins from a public Git repository. Until then
+# internal/modules/mailcow's TestManifest keeps it in step with the code:
+# every section, view and kind named here must exist there.
+
+[plugin]
+id = "mailcow"
+name = "Mailcow"
+version = "1.0.0"
+publisher = "WeHostIt"
+summary = "Run every part of mailcow from Integrations, and link mailboxes to a master mailbox."
+description = """
+Connects to mailcow's API and adds a Mailcow page to Integrations: domains, \
+mailboxes, aliases, routing, quarantine, the mail queue, logs, security and \
+Rspamd settings, and sync jobs. Adds CSV import, bulk password reset, DNS \
+checks and an API console, and links mailboxes to a master mailbox: the \
+master's IMAP clients and SOGo show each linked mailbox's folders, and the \
+master can send as its address."""
+requires = "Plugin API v1"
+# Where the marketplace installs and updates this plugin from: a public Git
+# repository and the folder in it. Left empty until the plugin is published.
+repository = ""
+path = "plugins/mailcow"
+
+# What installing the plugin grants it. Reviewed on install and on every
+# update that changes this list.
+[[permissions]]
+id = "vault"
+label = "Store an API key"
+detail = "The mailcow API key is kept encrypted in the vault and never shown again."
+
+[[permissions]]
+id = "network"
+label = "Connect to the mailcow address you enter"
+detail = "Only that host (or its connect address), over HTTPS with its certificate checked."
+
+[[permissions]]
+id = "jobs"
+label = "Run its own actions as executions"
+detail = "Mailbox links are applied as mailcow.links executions in Executions and Activity."
+
+[[permissions]]
+id = "container-exec"
+label = "Run doveadm in Dovecot"
+detail = "On the server you choose, fixed doveadm commands (acl, mailbox list/subscribe, batch) in the Dovecot container, through its agent. Never a shell."
+elevated = true
+
+[[permissions]]
+id = "audit"
+label = "Record changes in Activity"
+detail = "Every change made through mailcow's API is audited with the item it names."
+
+# The connection the setup panel asks for; the page shows only setup until
+# its test succeeds.
+[[contributes.connection]]
+id = "server"
+title = "mailcow server"
+test = "POST /api/mailcow/{id}/test"
+fields = ["name", "url", "apiKey", "connectAddress", "environmentId", "dovecotService", "reconcileHours"]
+secret = ["apiKey"]
+multiple = true
+
+[[contributes.page]]
+id = "mailcow"
+title = "Mailcow"
+area = "Integrations"          # only built-in areas allowed; no new areas
+setup = "connection:server"    # show setup panel until this connection works
+deep-link = "#Mailcow/{section}/{sub}?q={query}&server={server}"
+
+# Sections in tab order. view names a declarative view (Core renders the
+# table and forms in Graphite) from web/src/modules/mailcow/views.ts for
+# each mailcow kind in kinds; entry is a custom section.
+[[contributes.page.section]]
+id = "overview"
+title = "Overview"
+entry = "overview"
+
+[[contributes.page.section]]
+id = "domains"
+title = "Domains"
+kinds = ["domain", "alias-domain", "domain-template", "domain-footer"]
+view = "views.ts#domain"
+
+[[contributes.page.section]]
+id = "mailboxes"
+title = "Mailboxes"
+kinds = ["mailbox", "app-password", "spam-score", "last-login", "mailbox-template"]
+view = "views.ts#mailbox"
+
+[[contributes.page.section]]
+id = "links"
+title = "Linked mailboxes"
+entry = "links"
+
+[[contributes.page.section]]
+id = "aliases"
+title = "Aliases"
+kinds = ["alias", "time-limited-alias"]
+view = "views.ts#alias"
+
+[[contributes.page.section]]
+id = "routing"
+title = "Routing"
+kinds = ["relayhost", "transport", "tls-policy", "bcc", "recipient-map", "fwdhost"]
+view = "views.ts#relayhost"
+
+[[contributes.page.section]]
+id = "quarantine"
+title = "Quarantine"
+kinds = ["quarantine"]
+view = "views.ts#quarantine"
+
+[[contributes.page.section]]
+id = "queue"
+title = "Queue"
+kinds = ["queue"]
+view = "views.ts#queue"
+
+[[contributes.page.section]]
+id = "logs"
+title = "Logs"
+entry = "logs"
+
+[[contributes.page.section]]
+id = "security"
+title = "Security"
+kinds = ["fail2ban", "dkim", "domain-allowlist", "domain-blocklist", "mailbox-allowlist", "mailbox-blocklist", "domain-rate-limit", "mailbox-rate-limit", "password-policy", "admin", "domain-admin", "oauth2-client", "identity-provider"]
+
+[[contributes.page.section]]
+id = "rspamd"
+title = "Rspamd"
+kinds = ["rspamd-setting", "filter", "global-filter", "rspamd-actions", "rspamd-presets", "sieve-presets"]
+
+[[contributes.page.section]]
+id = "sync-jobs"
+title = "Sync jobs"
+kinds = ["sync-job"]
+view = "views.ts#sync-job"
+
+[[contributes.page.section]]
+id = "tools"
+title = "Tools"
+entry = "tools"
+tools = ["import", "passwords", "dns", "console"]
+
+# Actions other features (Procedures, Flows, the API) can call.
+[[contributes.action]]
+id = "link-mailbox"
+title = "Link a mailbox to a master mailbox"
+route = "POST /api/mailcow/{id}/links"
+
+[[contributes.action]]
+id = "reconcile-links"
+title = "Reconcile mailbox links"
+route = "POST /api/mailcow/{id}/links/reconcile"
+
+[[contributes.action]]
+id = "import-mailboxes"
+title = "Import mailboxes from CSV"
+route = "POST /api/mailcow/{id}/import/mailboxes"
+
+[[contributes.action]]
+id = "reset-passwords"
+title = "Reset mailbox passwords"
+route = "POST /api/mailcow/{id}/mailboxes/passwords"
+
+[[contributes.job]]
+kind = "mailcow.links"
+title = "Apply mailbox links"
+
+# Background work Core runs for the plugin.
+[[contributes.background]]
+id = "links"
+title = "Apply pending links and reconcile every link on each server's schedule"
+every = "5m"
+
+[backend]
+routes = "/api/mailcow"
+go-package = "wemanageit/internal/modules/mailcow"

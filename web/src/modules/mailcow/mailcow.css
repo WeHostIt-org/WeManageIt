@@ -1,0 +1,140 @@
+/* Mailcow plugin page: layout only; colours, type and controls are Graphite's. */
+.mailcow-page th small {
+  display: block;
+  font-family: "Segoe UI", sans-serif;
+  font-weight: 400;
+  font-size: 0.875rem;
+  margin-top: 7px;
+  color: var(--text-8c9885);
+}
+.mailcow-page td small {
+  white-space: normal;
+  max-width: 32rem;
+}
+.mailcow-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+}
+.mailcow-subnav {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.mailcow-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--muted);
+}
+.mailcow-search input {
+  min-width: 14rem;
+}
+.mailcow-actions {
+  margin: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.mailcow-pad {
+  margin: 0;
+  padding: 12px 1.25rem;
+}
+.mailcow-row-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+.mailcow-row-actions .icon-button + .icon-button {
+  margin-left: 4px;
+}
+.mailcow-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 0 16px;
+}
+.mailcow-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 14px;
+}
+.mailcow-inline {
+  display: flex;
+  gap: 8px;
+}
+.mailcow-inline input {
+  flex: 1;
+  min-width: 0;
+}
+.mailcow-json {
+  max-height: 28rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 0.85rem;
+}
+.mailcow-details {
+  margin-top: 12px;
+}
+.mailcow-for {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.mailcow-attention {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.mailcow-steps {
+  margin: 0 0 16px;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 6px;
+}
+.mailcow-wrap {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.mailcow-nowrap {
+  white-space: nowrap;
+}
+.mailcow-error {
+  color: var(--bad, inherit);
+  white-space: normal;
+  word-break: break-word;
+}
+.mailcow-master {
+  vertical-align: top;
+}
+.mailcow-master small,
+.mailcow-error {
+  display: block;
+  margin-top: 2px;
+}
+.mailcow-master .text-button {
+  padding: 0;
+  min-height: 0;
+}
+.mailcow-secret {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  user-select: all;
+  word-break: break-all;
+}
+@media (max-width: 800px) {
+  .mailcow-search {
+    margin-left: 0;
+    width: 100%;
+  }
+  .mailcow-search input {
+    min-width: 0;
+    flex: 1;
+  }
+}
