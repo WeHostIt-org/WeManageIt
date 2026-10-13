@@ -29,8 +29,16 @@ type Module struct {
 	// Operations lists the API's operations and the access each needs, to
 	// explain what a role can do.
 	Operations func() []Operation
-	mu         sync.Mutex
-	attempts   map[string][]time.Time
+	// Terminals counts the live terminal sessions a user started, and
+	// ends them when close is set.
+	Terminals func(username string, close bool) int
+	// Notify raises an identity alert through the shared alert pipeline.
+	Notify    func(ctx context.Context, key, level, title, message string, details map[string]string) error
+	policyMu  sync.Mutex
+	policyAt  time.Time
+	policyVal SecurityPolicy
+	mu        sync.Mutex
+	attempts  map[string][]time.Time
 }
 type credentials struct {
 	Username   string `json:"username"`
@@ -60,7 +68,7 @@ func (m *Module) status(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Authentication providers unavailable")
 		return
 	}
-	platform.JSON(w, 200, map[string]any{"setupRequired": n == 0, "registration": settings.Registration && n > 0, "providers": providers})
+	platform.JSON(w, 200, map[string]any{"setupRequired": n == 0, "registration": settings.Registration && n > 0, "providers": providers, "passwordless": n > 0 && m.securityPolicy(r.Context()).Passwordless})
 }
 func (m *Module) setup(w http.ResponseWriter, r *http.Request) {
 	var c credentials
@@ -105,7 +113,7 @@ func (m *Module) setup(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Setup failed")
 		return
 	}
-	r = r.WithContext(platform.WithUser(r.Context(), u))
+	r = r.WithContext(withAMR(platform.WithUser(r.Context(), u), "pwd"))
 	platform.Audit(m.DB, r, "auth.setup", u.ID, "success")
 	m.session(w, r, u)
 }
@@ -159,7 +167,7 @@ func (m *Module) login(w http.ResponseWriter, r *http.Request) {
 	var u platform.User
 	var hash string
 	var epoch int64
-	err := m.DB.QueryRow(r.Context(), "SELECT id,username,password_hash,role,auth_epoch FROM users WHERE username=$1 AND status='active'", strings.TrimSpace(c.Username)).Scan(&u.ID, &u.Username, &hash, &u.Role, &epoch)
+	err := m.DB.QueryRow(r.Context(), "SELECT id,username,password_hash,role,auth_epoch FROM users WHERE username=$1 AND status='active' AND (expires_at IS NULL OR expires_at>now())", strings.TrimSpace(c.Username)).Scan(&u.ID, &u.Username, &hash, &u.Role, &epoch)
 	found := err == nil && hash != ""
 	if !found {
 		hash = "$2a$12$9klj1r1hQnKPXGLRUBQNweJZnIwwlc6fJSJKGiGlGEPmqlhbwfVj2"
@@ -169,8 +177,16 @@ func (m *Module) login(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 401, "Invalid username or password")
 		return
 	}
+	if msg, err := m.enforced(r.Context(), u.ID, "password"); err != nil || msg != "" {
+		platform.Audit(m.DB, r, "auth.login", u.ID, "refused: SSO enforcement")
+		if msg == "" {
+			msg = "Sign-in unavailable"
+		}
+		platform.Error(w, 403, msg)
+		return
+	}
 	r = r.WithContext(platform.WithUser(r.Context(), u))
-	m.primary(w, r.WithContext(context.WithValue(r.Context(), epochProof{}, epoch)), u, false)
+	m.primary(w, r.WithContext(withAMR(context.WithValue(r.Context(), epochProof{}, epoch), "pwd")), u, false)
 }
 func truncate(s string, n int) string {
 	if len(s) > n {
@@ -241,7 +257,18 @@ func (m *Module) issueSession(w http.ResponseWriter, r *http.Request, u platform
 		platform.Error(w, 401, "Account security changed; sign in again")
 		return false
 	}
-	_, err = tx.Exec(r.Context(), "INSERT INTO sessions(token_hash,user_id,expires_at,user_agent,address,method) VALUES($1,$2,$3,$4,$5,$6)", digest(token), u.ID, time.Now().Add(12*time.Hour), truncate(r.UserAgent(), 200), clientAddress(r), signInMethod(r))
+	policy := m.securityPolicy(r.Context())
+	life := time.Duration(policy.SessionHours) * time.Hour
+	provider, _ := r.Context().Value(viaProvider{}).(string)
+	sid, _ := r.Context().Value(ssoSID{}).(string)
+	var providerArg any
+	if provider != "" {
+		providerArg = provider
+		if pol, err := providerPolicy(r.Context(), tx, provider); err == nil && pol.ReauthHours > 0 && time.Duration(pol.ReauthHours)*time.Hour < life {
+			life = time.Duration(pol.ReauthHours) * time.Hour
+		}
+	}
+	_, err = tx.Exec(r.Context(), "INSERT INTO sessions(token_hash,user_id,expires_at,user_agent,address,method,amr,provider_id,sso_sid,privilege_epoch) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,(SELECT privilege_epoch FROM users WHERE id=$2))", digest(token), u.ID, time.Now().Add(life), truncate(r.UserAgent(), 200), clientAddress(r), signInMethod(r), amrOf(r.Context()), providerArg, truncate(sid, 256))
 	if err != nil {
 		platform.Error(w, 500, "Session creation failed")
 		return false
@@ -250,8 +277,10 @@ func (m *Module) issueSession(w http.ResponseWriter, r *http.Request, u platform
 		platform.Error(w, 500, "Session creation failed")
 		return false
 	}
+	_, _ = m.DB.Exec(r.Context(), "UPDATE users SET last_seen_at=now() WHERE id=$1", u.ID)
 	_, _ = m.DB.Exec(r.Context(), "DELETE FROM sessions WHERE expires_at < now()")
-	http.SetCookie(w, &http.Cookie{Name: "wmi_session", Value: token, Path: "/", HttpOnly: true, Secure: m.SecureCookie, SameSite: http.SameSiteStrictMode, MaxAge: 43200})
+	http.SetCookie(w, &http.Cookie{Name: "wmi_session", Value: token, Path: "/", HttpOnly: true, Secure: m.SecureCookie, SameSite: http.SameSiteStrictMode, MaxAge: int(life.Seconds())})
+	m.afterSignIn(r.Context(), u, r.UserAgent(), clientAddress(r))
 	return true
 }
 func (m *Module) logout(w http.ResponseWriter, r *http.Request) {
@@ -272,13 +301,10 @@ func (m *Module) Protect(next http.Handler) http.Handler {
 			platform.Error(w, 401, "Please sign in")
 			return
 		}
-		var u platform.User
-		// Last activity is recorded at most once a minute.
-		err = m.DB.QueryRow(r.Context(), "WITH seen AS (UPDATE sessions SET last_seen=now() WHERE token_hash=$1 AND last_seen<now()-interval '1 minute') SELECT u.id,u.username,u.role FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.status='active'", digest(c.Value)).Scan(&u.ID, &u.Username, &u.Role)
-		if err != nil {
-			platform.Error(w, 401, "Session expired. Please sign in.")
+		r, ok := m.authSession(w, r, c.Value)
+		if !ok {
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(platform.WithUser(r.Context(), u)))
+		next.ServeHTTP(w, r)
 	})
 }

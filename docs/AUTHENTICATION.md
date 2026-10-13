@@ -1,6 +1,6 @@
 # Authentication and enterprise sign-in
 
-Implemented scope: local accounts, GitHub OAuth, Google and generic OIDC, LDAP/Active Directory over verified LDAPS, scheduled directory synchronization, linked identities, TOTP, WebAuthn second factors, recovery codes, API keys, registration and administrator approval. These features have no licensing gate. Role mappings from provider groups, per-user access explanations and session management are also implemented. SAML, SCIM, NTLM, workspace-scoped mappings and passwordless first-factor passkeys are not.
+Implemented scope: local accounts, GitHub OAuth, Google and generic OIDC, LDAP/Active Directory over verified LDAPS, scheduled directory synchronization, linked identities, TOTP, WebAuthn second factors, recovery codes, API keys, registration and administrator approval. These features have no licensing gate. Provider policy (ordering, email-domain routing, tenants, provisioning, SSO enforcement), provider testing, health and credential rotation, provider migration, invitations, role mappings to instance and workspace roles, per-user access explanations, the access inspector and session management are also implemented. Session assurance, factor policies, step-up, passwordless passkeys, provider logout, temporary elevation, emergency access and security alerts are implemented too. SAML, SCIM and NTLM are not.
 
 ## Deployment and initial configuration
 
@@ -9,7 +9,7 @@ Implemented scope: local accounts, GitHub OAuth, Google and generic OIDC, LDAP/A
 3. In **Security → Authentication & SSO**, save the exact public origin, for example `https://manage.example.org`. Paths, query strings and IP addresses are not accepted. HTTP `localhost` is permitted for development only. Passkeys are bound to this hostname; changing it requires reenrollment.
 4. Registration defaults to off, and administrator approval defaults to on. New self-registered or directory-provisioned accounts are viewers. Approve pending accounts in Security. Existing administrator-created accounts retain their roles.
 
-Sensitive security changes require a browser sign-in within five minutes. If the window expires, sign out and sign in again, including the second factor. Disabling an account revokes its sessions and API keys. The last active administrator is protected from disablement.
+Sensitive security changes need a browser sign-in within five minutes, or an in-app confirmation (see [step-up](#factor-policy-and-step-up)). Disabling an account revokes its sessions and API keys. The last active administrator is protected from disablement.
 
 ## OAuth and OIDC
 
@@ -21,7 +21,7 @@ OAuth state is bound to the initiating browser, expires after five minutes and i
 
 Behind a reverse proxy such as [Pangolin](PANGOLIN.md#running-wemanageit-behind-pangolin), the callback is always built from the configured public origin, never from `Host` or `X-Forwarded-Host`, so set the public origin to the address people use. WeManageIt never treats proxy identity headers (`Remote-User`, `Remote-Role`, `X-Forwarded-User` and the like) as authentication. A shared identity provider can sign people in to both Pangolin and WeManageIt, but WeManageIt still checks its own roles.
 
-To connect another login method to an existing account, sign in and use **Linked login methods**. Matching email addresses or usernames never merge accounts automatically. Unknown OAuth/OIDC identities can create accounts only when registration is enabled, with the configured approval policy. Unlinking the last working primary login is rejected.
+To connect another login method to an existing account, sign in and use **Linked login methods**. Matching email addresses or usernames never merge accounts automatically. Unknown OAuth/OIDC identities can create accounts only when the provider's provisioning policy allows it (by default, when registration is enabled) or with an invitation, under the configured approval policy. Unlinking the last working primary login is rejected.
 
 ## LDAP and Active Directory
 
@@ -35,23 +35,119 @@ Synchronization provisions new identities, updates directory metadata, and disab
 
 Only verified LDAPS is supported; cleartext LDAP, StartTLS and NTLM are not available. Narrow the filter deliberately: removing a managed user from the filter disables that account on the next successful synchronization.
 
+## Provider policy
+
+Each provider has a page under **Identity & access → Providers**, with **Health & diagnostics**, **Sign-in policy**, **Credentials** and **Migration**. Connection settings (issuer, client, directory search) stay in Security.
+
+**Sign-in button.** An icon, a sort order and an optional default provider, which is offered first. Several providers of the same type (two Entra ID tenants, two Keycloak realms) sit side by side; each keeps its own identity namespace, so the same subject at two providers is two identities. **Email domains** route people who type their work address on the sign-in page to the right provider. Routing only suggests a provider; it is never evidence of who someone is, and a domain can be routed to one enabled provider only.
+
+**Who it admits.**
+
+- **New accounts:** follow the registration setting, *never* (existing accounts only), *only with an invitation*, or *on first sign-in* (just-in-time). Directories keep their own provisioning setting.
+- **Approval:** follow the global setting, always wait, or activate immediately. Accounts from an invitation are active.
+- **Tenants:** for OIDC and Google, name the claim that carries the tenant or organization (`tid` for Entra ID, `hd` for Google Workspace) and list the allowed values. Other tenants are refused before any account is created.
+
+New accounts start as viewers, or with their invitation's access; role mappings may then grant more.
+
+**Required for.** People who hold the listed roles, or belong to the listed automation workspaces, must sign in with this provider. Their password and any other linked provider are refused, so a weaker login method cannot bypass the policy. **Emergency accounts** are exempt. Saving a policy that requires the provider for administrators is refused unless an active administrator is linked to it or marked as an emergency account, so a policy cannot lock everyone out.
+
+**What mappings may grant.** A **ceiling** caps every rule of the provider (rules above it are refused, and a lowered ceiling caps existing ones). **Refuse sign-in when no rule grants access** makes the provider no-access by default. **Group evidence stays valid** for a number of hours (default 168, at most 2,160); see [Freshness](#freshness). **Credential expiry** records when the client secret or bind password expires, when the provider tells you; a warning appears 30 days before.
+
+## Testing, health and credential rotation
+
+**Check connection** runs discovery and checks the endpoints, the callback address, client credentials or the directory bind, and the CA certificate's expiry, without signing anyone in. **Test sign-in** works before the provider is enabled. For OIDC, Google and GitHub it opens the provider; for directories it asks for a username and password. The result, under **Last test**, shows the subject and claims **redacted** (identifiers that mappings use are shown; personal values such as names and emails are masked), the groups, whether the group list was complete, the tenant, and what the role mappings would grant. A test never creates an account or a session.
+
+Each provider records its last successful and last failed sign-in with the reason. **Needs attention** lists credential and certificate expiry, a provider enabled without a successful test or sign-in, the latest failure and directory sync errors.
+
+**Credentials** rotates secrets without an outage:
+
+1. **Stage** a new client secret or bind password, and optionally a new CA certificate. The live credentials stay in use.
+2. **Test** a sign-in with the staged credentials.
+3. **Promote** them. Promotion is refused until a test with the staged credentials has passed since they were staged. The previous credentials are kept, so **Restore previous** undoes it. Promotion and restore end sign-ins in progress.
+
+## Provider migration
+
+**Migration** moves people from one provider to another, for example to a new tenant. List each person with the **exact subject** the new provider reports for them: emails and names are never matched, and the old provider's subjects are never reinterpreted. **Preview** reports conflicts: someone not linked to the source, a subject or person already linked at the target, or a duplicate. **Migrate** is all or nothing. It adds the new identities (the old ones stay until removed) and can move the roles and workspace grants the old provider gave. Every migration can be **rolled back**, which removes the identities it added and returns role ownership.
+
+## Invitations
+
+**Identity & access → Invitations** invites one person with access chosen in advance: viewer or operator (administrator is never granted by invitation), roles in automation workspaces, and optionally an **account expiry** some days after acceptance, for contractors. An invitation is valid for 1–30 days. The link (`PUBLIC_ORIGIN/?invite=…`) is shown once; only its hash is stored. An invitation bound to a provider is accepted by signing in with that provider, which proves the identity, and works even when the provider is invitation-only. An unbound invitation can also be accepted by choosing a local username and password. Invitations can be revoked; each is used once.
+
+Expired accounts cannot sign in or use API keys. Within a minute they are disabled, and their sessions and keys are removed; an administrator can enable them again.
+
+## Account lifecycle
+
+An account is **pending** (waiting for approval), **active**, **suspended**, **disabled** or **deleted**:
+
+- **Suspend** is a reversible hold, such as for leave: sessions, pending sign-ins and live terminals end, and the account cannot sign in or use its API keys, but its role, memberships and keys stay for when it is reactivated.
+- **Disable** also removes its API keys.
+- **Delete** leaves a tombstone. Personal data, credentials, sessions and memberships go, but the username, linked sign-ins and history stay, so the same provider subject can never sign in to a fresh account. An account that still owns automation or configuration is offboarded first, so its work is handed over.
+
+Every change can carry a reason, kept with the account and in Activity. **Identity & access → Users** lists accounts with their state, last activity (updated at most once a minute, from browser sessions and API keys), expiry and owner, and filters by state.
+
+**Owners.** Each account can have an **owner**: the person accountable for it, such as a manager or the contact for a contractor. Owners can open the access explanation of the accounts they own, read-only, and review them. They change nothing else; only administrators do. The account's page also shows its history: the latest audit events about it or by it.
+
+**Lifecycle** lists the accounts that need a decision: dormant ones (not seen for 30–365 days), accounts expiring within 14 days, accounts waiting for approval, suspended ones, and non-administrator accounts nobody is accountable for.
+
+## Access reviews
+
+**Identity & access → Access reviews** asks people to confirm who should keep access. A review covers active and suspended accounts, optionally only one role, workspace or provider, and is due in 1–90 days. Each account is reviewed by its **owner**, or by the administrator who started the review when it has none; nobody reviews their own access. Owners find their part under **Account & security → Access reviews and people you own**.
+
+Reviewers **retain** or **revoke** each account, with an optional note. Decisions take effect only when an administrator **closes** the review: revoked accounts are then suspended (with the review named as the reason) and their sessions and terminals end. Undecided accounts keep their access. A review that **repeats** every 7–366 days starts its next round when it closes. Every decision and closure is audited.
+
+## Offboarding
+
+Select accounts in **Users** and choose **Offboard** to remove access in one reviewed step. The preview shows, for each account, what ends: sessions, API keys, pending sign-ins, live terminals, workspace memberships, open invitations they created and temporary elevations; their queued and running jobs; and everything they **own** (schedules, Git repositories, procedures, webhooks, GitOps syncs, builds and other configuration, found through every owner column in the database).
+
+- **Transfer what they own** to another active account. Offboarding is refused while something would be left without an owner.
+- **Jobs** are cancelled, or left to finish.
+- A **reason** is required and kept with the record.
+
+Offboarding is all or nothing: if any account is blocked (owned items without a new owner, yourself, or the last active administrator), nothing changes. Offboarded accounts are disabled and marked as offboarded. Their linked sign-ins stay attached, so a provider or a directory sync cannot recreate or reactivate them; reactivating one is a deliberate step, confirmed separately.
+
+**Scope** can instead be a single linked sign-in: that provider identity is removed with the role and workspace grants it gave, and sessions end, while the account and its other sign-ins stay. If the person signs in through that provider again, they arrive as a new account, never back into the old one.
+
+Requests already in progress fail at their next check, because every request re-reads the account.
+
 ## Role mappings
 
-**Identity & access → Role mappings** grants instance roles (viewer, operator, administrator) to members of a provider's groups.
+**Identity & access → Role mappings** grants access to people from what a provider reports about them: the **instance role** (viewer, operator, administrator) and **roles in automation workspaces** (viewer, admin).
 
-1. In the provider's settings, set where its groups come from. For OIDC and Google, this is the **groups claim** in the ID token (often `groups`). For LDAP and Active Directory, it is the **group attribute** (often `memberOf`). GitHub sign-in reports no groups.
+1. In the provider's settings, set where its groups come from. For OIDC and Google, this is the **groups claim** in the ID token (often `groups`). For LDAP and Active Directory, it is the **group attribute** (often `memberOf`); for Active Directory, **Include nested groups** also counts membership through other groups. GitHub sign-in reports no groups.
 2. Add rules. A rule names a group by the **exact value the provider reports**: a group ID, or a DN for directories. Matching is exact and case-sensitive. Prefer stable IDs over display names, which can be renamed or reused. A group *named* "Administrators" grants nothing unless a rule names it.
-3. A rule that grants **administrator** needs explicit confirmation, both in the page and in the API (`allowAdmin`).
+3. For OIDC and Google, a rule can also, or instead, require **claim conditions**: a claim *equals one of* some values, a list claim *contains one of* them, or a claim *is present*. Dots reach nested claims (`org.department`), up to five levels. Conditions are declarative: there is no mapping code. A claim of the wrong type fails the rule, and the test panel says why.
+4. A rule can **deny** instead of grant.
+
+Precedence is fixed:
+
+- **Deny wins:** if a deny rule matches, the provider grants nothing and the sign-in is refused. What it had granted is removed.
+- **Highest wins:** otherwise each target gets the highest role its matching rules grant, capped at the provider's ceiling.
+- **No access by default** (optional per provider): when no rule grants anything, the sign-in is refused.
+
+Administrator grants are guarded twice. A rule that grants administrator needs explicit confirmation (`allowAdmin`), and it stays **awaiting approval**, granting nothing, until **another** administrator approves it. Its author cannot.
 
 How rules apply:
 
-- **When:** at each sign-in through the provider, and at each directory synchronization. **Test and apply** runs the saved rules now, against the groups each user last reported.
-- **Highest wins:** when several rules match, the highest role applies.
-- **Ownership:** each account records where its role came from: *manual* (set by an administrator), *default* (new accounts start as viewers) or *a provider's role mappings*. A mapping raises a role only above what the account has. It changes or removes only a role it granted itself, and never lowers a manual role. When no rule matches any more, a mapped role falls back to viewer.
-- **Safety:** mappings never remove the last active administrator. Pending accounts stay pending: provisioning does not approve anyone.
-- **Test before you apply:** enter the groups a user would report to see which rules match. The same panel lists the users whose role would change, and why. Users who have not signed in since groups were configured have no recorded groups; they are evaluated at their next sign-in.
+- **When:** at each sign-in through the provider, and at each directory synchronization. **Test and apply** runs the saved rules now, against the groups and claims each person last reported.
+- **Ownership:** each account records where its role came from: *manual* (set by an administrator), *default* (new accounts start as viewers) or *a provider's role mappings*. A mapping raises a role only above what the account has. It changes or removes only a role it granted itself, and never lowers a manual role. When no rule matches any more, a mapped role falls back to viewer. Workspace memberships work the same way: a mapping adds, changes and removes only memberships it created, and never touches one added by hand or by invitation.
+- **Incomplete evidence:** a configured groups claim that is missing, malformed, or replaced by an overage pointer (Entra ID's `_claim_names` when someone is in too many groups), or a nested-group lookup that failed, is **incomplete**. It is never taken to mean "no groups": access is left as it was, and the person's page says so.
+- **Safety:** mappings never remove the last active administrator. Pending accounts stay pending: provisioning does not approve anyone. API keys are lowered with the role.
+- **Test before you apply:** test with groups and claims you enter, or with **a person's last sign-in**, which uses what the provider really reported (shown redacted). The result shows the matched rules, what they grant, claim problems and rules whose workspace was deleted, and lists everyone whose access would change, with roles and workspace memberships added and removed. Nothing changes until you apply.
+- **History:** every change to a provider's rules is kept as a version, with who made it and why. **Restore this version** brings an earlier rule set back; restored administrator rules need approval again.
 
-Every applied change is audited with its reason. Rules can be removed at any time; the roles they granted are removed at the next sign-in, synchronization or apply.
+Every applied change is audited with its reason.
+
+### Freshness
+
+Provider-granted access lasts only as long as the provider keeps confirming it. When a person's group evidence from a provider is older than the provider allows (one week by default), the roles and workspace memberships that provider granted are withdrawn within a minute, until the next sign-in or synchronization confirms them again. This is recorded as **stale evidence**, distinct from a verified removal, so access granted by a provider that stopped answering cannot last indefinitely. Manual grants are unaffected.
+
+## Who can access
+
+**Identity & access → Who can access** answers the reverse question to a person's access: who can perform an operation (search by what it does or its API path), or who can reach an automation workspace, and why: a manual role, the default role, a provider's role mappings, a workspace membership or group, an invitation, or instance administration. It also lists accounts whose role would allow it but whose status or expiry blocks them, and how many of each person's API keys can call it. It uses the same decision the server enforces on every HTTP, WebSocket, CLI and API-key request, and notes operations that need a browser session (API keys refused).
+
+## Pangolin roles
+
+WeManageIt identities can be aligned with a Pangolin organization's members and roles: see [Pangolin identity and role alignment](PANGOLIN.md#identity-and-role-alignment). A Pangolin login or role never grants WeManageIt administration.
 
 ## Why someone has access
 
@@ -61,17 +157,50 @@ Every applied change is audited with its reason. Rules can be removed at any tim
 - linked sign-in identities, with the groups each last reported and the rules they match;
 - automation workspace memberships, direct or through a group;
 - sessions, API keys (without secrets) and second factors;
-- the API operations their role cannot call.
+- the API operations their role cannot call;
+- the account itself: state and reason, email, owner, creation, last activity, expiry, recent access reviews and history.
 
 Changing the role there makes it **manual**, so role mappings never lower it. The person's API keys are lowered to the new role if they were higher. **Sign out everywhere** ends all their browser sessions except yours; it does not remove their API keys.
 
 ## Sessions
 
-**Security → Signed-in sessions** lists the browsers signed in to your account: when each signed in and how, when it was last active (updated at most once a minute), its browser and its address. **Sign out** ends any session except the current one. Sessions still last 12 hours.
+Every session records **how it was proven**: a password, an authenticator code, a passkey, a recovery code, single sign-on, and, when a provider's trust policy accepts it, the provider's own second factor. From that it has an **assurance**: one factor, a second factor, or phishing-resistant (a passkey, or a provider's phishing-resistant method).
+
+**Account & security → Signed-in sessions** lists the browsers signed in to your account: when each signed in and how, how strongly, when it was last active (updated at most once a minute), its browser and its address. **Sign out** ends any session except the current one. **Identity & access → Sessions** shows every session of every account to administrators, who can end any of them.
+
+**Identity & access → Security policy → Sessions** sets how long sessions last (1–720 hours, 12 by default) and, optionally, signs people out after 5–1,440 minutes of inactivity. A provider can set a shorter limit for its sessions (**Sign in again after**), for providers that cannot send logouts.
+
+When someone's access changes (a role change, a mapping, an elevation starting or ending), each of their sessions gets a **new token** at its next request, so a token captured before the change stops working; the previous token is honoured for one more minute for requests already in flight. Every request re-reads the account, so revoked roles, suspension and offboarding apply at once.
+
+**Provider logout.** OIDC providers that support back-channel logout can sign people out of WeManageIt: register `PUBLIC_ORIGIN/auth/backchannel/PROVIDER_ID` as the provider's back-channel logout URL. A signed logout token for a session ID ends that session; one for a subject ends all of that person's sessions from the provider. Tokens are verified like ID tokens, must carry the logout event, no nonce and a fresh issue time, and are accepted once.
+
+## Factor policy and step-up
+
+**Identity & access → Security policy → Factors** can require **a second factor** or **a passkey** for each role. A session below its role's requirement can still manage its own account security, but nothing else, until the person confirms with the required factor (a dialog offers it) or sets one up first. A provider's own second factor counts only when its sign-in policy trusts it: list the `acr` or `amr` values that mean a second factor, and those that mean a phishing-resistant one, and optionally how recent the provider sign-in must be (`auth_time`). Missing or untrusted claims count as one factor, never as MFA.
+
+**Step-up.** Account-security changes, role and policy changes, privileged grants and the operations listed under **Security policy → Step-up** need a fresh confirmation. A sign-in within the last five minutes still counts. Otherwise WeManageIt asks you to confirm it's you, in the app, with an authenticator code or a passkey (or your password, when you have no second factor yet). The confirmation produces a **proof bound to that one request** on your session, valid for five minutes and used once; the session also gets a new token. By default destructive restores and backup deletion are listed; **Use recommended** restores that list. Step-up applies to browser sessions; API keys keep their own scope. **Test my second factor** under Account & security runs the same confirmation on its own.
+
+## Passwordless passkeys
+
+When **Security policy → Allow passwordless sign-in** is on, a passkey registered with **Also sign in with this passkey alone** can sign in without a password: **Sign in with a passkey** on the sign-in page. Such passkeys are discoverable credentials with user verification (a PIN or biometric), so they prove two factors and count as phishing-resistant. Other passkeys stay second factors. Provider enforcement still applies, and recovery is unchanged: recovery codes replace a second factor after a password sign-in, and an administrator can reset second factors.
+
+## Temporary elevation
+
+People can ask for a higher role for a limited time under **Account & security → Temporary access**: the role, how long (up to the policy maximum, 240 minutes by default) and why. Administrators get an identity alert and decide under **Identity & access → Elevation**. Nobody approves their own request, each approver counts once, and administrator elevation needs **two approvers** while the policy says so. The requester then **starts** it, confirming it's them; their sessions get the role from their next request until it expires, or until they or an administrator end it. Everything they do meanwhile is listed with the request. When it ends, their sessions get new tokens with the base role and terminals they opened close; queued and running jobs keep the authority they were started with. Unstarted requests lapse after a day (approved) or a week (pending).
+
+## Emergency access
+
+An **emergency account** is an active administrator with a local password and a second factor, marked on its page. Provider enforcement never blocks it, so it works when an identity provider is down; every sign-in raises a **critical** identity alert. Requiring a provider for administrators is refused unless an emergency account or a linked administrator exists, and unmarking the last emergency account is refused while it would lock administrators out. Test the account's second factor at least every 90 days (**Test my second factor**); the security summary flags accounts that have not been tested. Provider outages never turn authentication requirements off.
+
+## Security alerts and summary
+
+Account-security events become **Account security** alerts in the existing alert pipeline: a new authenticator or passkey, a removed factor, new recovery codes, a linked sign-in, a role change, a sign-in from a browser and address the account has not used for 90 days or after several failed passwords, emergency access, and elevation requests and decisions. In the app only administrators and the person concerned see them; alert destinations can select the type like any other.
+
+**Identity & access → Security policy** opens with **Findings**: administrators without a second factor, too many administrators, administrators granted by mappings or dormant for 90 days, people who cannot meet the factor policy yet, failing providers, unused API keys, missing or untested emergency accounts and recent suspicious sign-ins. **Policy history** keeps the before and after of security policy, provider policy and manual role changes, with who made them, for 30–3,650 days.
 
 ## Second factors and recovery
 
-In Security, enroll an authenticator by entering the displayed secret into an authenticator app and confirming its six-digit code. TOTP uses 30-second steps and rejects reused codes. Passkeys require a compatible browser and authenticator with user verification (PIN/biometric/security key). They are a second step after password, directory or federated sign-in.
+In Security, enroll an authenticator by entering the displayed secret into an authenticator app and confirming its six-digit code. TOTP uses 30-second steps and rejects reused codes. Passkeys require a compatible browser and authenticator with user verification (PIN/biometric/security key). They are a second step after password, directory or federated sign-in, or, when registered for it, a [passwordless sign-in](#passwordless-passkeys) on their own.
 
 Save the eight one-time recovery codes outside the workspace. Each replaces a second factor after successful primary authentication. Enrolling a factor or replacing codes invalidates the previous recovery-code set. A failed second-factor attempt consumes the challenge: restart sign-in. Password changes revoke all sessions; factor changes invalidate other sessions and pending sign-ins.
 
@@ -101,7 +230,7 @@ Setting the new password signs out **every session** of the account and cancels 
 
 ## API keys
 
-Create a named key in Security with an expiry of 1–365 days and a role no higher than your own. Copy it once; only its hash is stored. Requests use `Authorization: Bearer wmi_...`. Mutating requests also require `X-WMI-Request: 1` and JSON content type. Effective permission is capped by both the key and account roles. Revocation and account disablement prevent subsequent requests.
+Create a named key in Security with an expiry of 1–365 days and a role no higher than your own. Copy it once; only its hash is stored. Requests use `Authorization: Bearer wmi_...`. Mutating requests also require `X-WMI-Request: 1` and JSON content type. Effective permission is capped by both the key and account roles. Revocation and account disablement prevent subsequent requests. A key records how strongly the session that created it was proven: when the [factor policy](#factor-policy-and-step-up) requires a second factor or a passkey for the key's role, it can only be created from a session that meets it, and keys created before the policy stop working for that role until replaced.
 
 API keys cannot manage authentication, users or account-security routes. Use a recent browser session for those operations. A supplied invalid Authorization header does not fall back to a browser cookie.
 

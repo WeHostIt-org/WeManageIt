@@ -1,0 +1,1362 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { FlaskConical, PlugZap, RotateCcw } from "lucide-react";
+import { api, message } from "../../lib/api";
+import { ErrorBox, Field, Modal } from "../../components/ui";
+import {
+  Ago,
+  Breadcrumbs,
+  Facts,
+  Panel,
+  Status,
+  Tabs,
+} from "../../components/workspace";
+import {
+  isDirectory,
+  kindNames,
+  lines,
+  providerState,
+  provisioningWords,
+  reportsClaims,
+  type Account,
+  type IdentityProvider,
+  type ProviderPolicy,
+  type ProviderTest,
+  type WorkspaceRef,
+} from "./identityTypes";
+
+type Check = { name: string; ok: boolean; detail: string };
+type MigrationItem = {
+  userId: string;
+  subject: string;
+  username: string;
+  status: string;
+  ready: boolean;
+};
+type Migration = {
+  id: string;
+  targetId: string;
+  target: string;
+  items: MigrationItem[];
+  createdBy: string;
+  createdAt: string;
+  rolledBackAt: string | null;
+  rolledBackBy: string;
+};
+
+const icons = [
+  ["", "Default for the type"],
+  ["key", "Key"],
+  ["building", "Building"],
+  ["cloud", "Cloud"],
+  ["shield", "Shield"],
+  ["users", "People"],
+  ["globe", "Globe"],
+  ["github", "GitHub"],
+  ["google", "Google"],
+];
+const roles = ["viewer", "operator", "admin"];
+
+/** The provider table: what each provider is, whether it works, and how
+ * it admits people. */
+export function ProviderList({
+  providers,
+  onOpen,
+}: {
+  providers: IdentityProvider[];
+  onOpen: (id: string) => void;
+}) {
+  if (providers.length === 0)
+    return (
+      <Panel title="Identity providers">
+        <p className="muted">
+          No providers yet. Add OIDC, Google, GitHub, LDAP or Active Directory
+          sign-in under Security, then configure policy here.
+        </p>
+      </Panel>
+    );
+  return (
+    <Panel
+      title="Identity providers"
+      meta={`${providers.filter((p) => p.enabled).length} of ${providers.length} enabled`}
+      flush
+    >
+      <div className="table-scroll">
+        <table>
+          <caption className="sr-only">Identity providers</caption>
+          <thead>
+            <tr>
+              <th scope="col">Provider</th>
+              <th scope="col">Protocol</th>
+              <th scope="col">State</th>
+              <th scope="col">Provisioning</th>
+              <th scope="col">
+                <span className="sr-only">Configure</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...providers]
+              .sort(
+                (a, b) =>
+                  Number(b.policy.default) - Number(a.policy.default) ||
+                  a.policy.order - b.policy.order ||
+                  a.name.localeCompare(b.name),
+              )
+              .map((p) => {
+                const s = providerState(p);
+                return (
+                  <tr key={p.id}>
+                    <th scope="row">
+                      {p.name}
+                      {p.policy.default && (
+                        <span className="kind-tag">Default</span>
+                      )}
+                      <small className="muted session-method">{p.issuer}</small>
+                    </th>
+                    <td>{kindNames[p.kind] ?? p.kind}</td>
+                    <td>
+                      <Status tone={s.tone}>{s.words}</Status>
+                      {(p.warnings?.length ?? 0) > 0 && (
+                        <small className="muted session-method">
+                          {p.warnings!.length} to review
+                        </small>
+                      )}
+                    </td>
+                    <td>{provisioningWords(p)}</td>
+                    <td>
+                      <button type="button" onClick={() => onOpen(p.id)}>
+                        Configure
+                        <span className="sr-only"> {p.name}</span>
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  );
+}
+
+/** A provider's page: health and diagnostics, sign-in policy, credentials
+ * and migration. Connection settings stay in Security. */
+export function ProviderDetail({
+  id,
+  providers,
+  workspaces,
+  onBack,
+  onChanged,
+}: {
+  id: string;
+  providers: IdentityProvider[];
+  workspaces: WorkspaceRef[];
+  onBack: () => void;
+  onChanged: () => Promise<void>;
+}) {
+  const p = providers.find((x) => x.id === id);
+  const [tab, setTab] = useState("overview");
+  if (!p)
+    return (
+      <>
+        <Breadcrumbs
+          items={[
+            { label: "Security & access" },
+            { label: "Identity & access", onClick: onBack },
+            { label: "Provider" },
+          ]}
+        />
+        <p>This provider no longer exists.</p>
+      </>
+    );
+  const s = providerState(p);
+  return (
+    <>
+      <Breadcrumbs
+        items={[
+          { label: "Security & access" },
+          { label: "Identity & access", onClick: onBack },
+          { label: p.name },
+        ]}
+      />
+      <header className="resource-head">
+        <div className="resource-head-row">
+          <div className="resource-identity">
+            <div className="resource-title">
+              <h1>{p.name}</h1>
+              <span className="kind-tag">{kindNames[p.kind] ?? p.kind}</span>
+            </div>
+            <p className="resource-meta">
+              <Status tone={s.tone}>{s.words}</Status> · {provisioningWords(p)}{" "}
+              · version {p.version}
+            </p>
+          </div>
+        </div>
+      </header>
+      <Tabs
+        label={p.name}
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          {
+            id: "overview",
+            label: "Health & diagnostics",
+            badge: p.warnings?.length ? p.warnings.length : undefined,
+          },
+          { id: "policy", label: "Sign-in policy" },
+          {
+            id: "credentials",
+            label: "Credentials",
+            badge: p.staged ? "Staged" : undefined,
+          },
+          { id: "migration", label: "Migration" },
+        ]}
+      >
+        {tab === "overview" && <Overview p={p} onChanged={onChanged} />}
+        {tab === "policy" && (
+          <PolicyForm p={p} workspaces={workspaces} onChanged={onChanged} />
+        )}
+        {tab === "credentials" && <Credentials p={p} onChanged={onChanged} />}
+        {tab === "migration" && <MigrationPanel p={p} providers={providers} />}
+      </Tabs>
+    </>
+  );
+}
+
+function Overview({
+  p,
+  onChanged,
+}: {
+  p: IdentityProvider;
+  onChanged: () => Promise<void>;
+}) {
+  const [checks, setChecks] = useState<Check[] | null>(null),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(""),
+    [directoryTest, setDirectoryTest] = useState(false);
+  const h = p.health;
+  async function check() {
+    setBusy(true);
+    try {
+      setChecks(
+        await api<Check[]>(`/authentication/providers/${p.id}/check`, "POST"),
+      );
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function test(staged = false) {
+    if (isDirectory(p.kind)) return setDirectoryTest(true);
+    setBusy(true);
+    try {
+      const r = await api<{ url: string }>(
+        `/authentication/providers/${p.id}/test`,
+        "POST",
+        { staged },
+      );
+      location.assign(r.url);
+    } catch (e) {
+      setError(message(e));
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="identity-detail">
+      <ErrorBox error={error} />
+      {(p.warnings?.length ?? 0) > 0 && (
+        <Panel title="Needs attention" meta={`${p.warnings!.length}`}>
+          <ul className="identity-list">
+            {p.warnings!.map((w) => (
+              <li key={w}>
+                <Status tone="warn">{w}</Status>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+      <div className="identity-columns">
+        <Panel
+          title="Health"
+          action={
+            <div className="button-row">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void check()}
+              >
+                <PlugZap size={16} aria-hidden="true" />
+                Check connection
+              </button>
+              <button type="button" disabled={busy} onClick={() => void test()}>
+                <FlaskConical size={16} aria-hidden="true" />
+                Test sign-in
+              </button>
+            </div>
+          }
+        >
+          <Facts
+            items={[
+              ["Enabled", p.enabled ? "Yes" : "No: only test sign-ins work"],
+              [
+                "Last successful sign-in",
+                h.lastSuccess ? <Ago at={h.lastSuccess} /> : "None recorded",
+              ],
+              [
+                "Last failure",
+                h.lastFailure ? (
+                  <>
+                    <Ago at={h.lastFailure} /> · {h.lastError}
+                  </>
+                ) : (
+                  "None recorded"
+                ),
+              ],
+              isDirectory(p.kind)
+                ? [
+                    "Directory sync",
+                    p.syncError ? (
+                      <Status tone="bad">{p.syncError}</Status>
+                    ) : p.lastSync ? (
+                      <Ago at={p.lastSync} />
+                    ) : (
+                      "Never"
+                    ),
+                  ]
+                : ["Issuer", p.issuer],
+              [
+                "Groups from",
+                p.directory.groups ? (
+                  <code>{p.directory.groups}</code>
+                ) : (
+                  "Not read"
+                ),
+              ],
+              [
+                "Group evidence stays valid",
+                `${p.policy.entitlementHours || 168} hours`,
+              ],
+            ]}
+          />
+          <p className="muted identity-note">
+            Test sign-ins work before the provider is enabled. They record the
+            claims the provider sends, redacted, and never create an account or
+            a session.
+          </p>
+          {checks && (
+            <ul className="identity-list" aria-label="Connection checks">
+              {checks.map((c) => (
+                <li key={c.name}>
+                  <Status tone={c.ok ? "good" : "bad"}>{c.name}</Status>
+                  <small className="muted"> · {c.detail}</small>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+        <TestResult test={h.test} p={p} />
+      </div>
+      {directoryTest && (
+        <DirectoryTest
+          p={p}
+          onClose={() => setDirectoryTest(false)}
+          onDone={onChanged}
+        />
+      )}
+    </div>
+  );
+}
+
+function TestResult({
+  test,
+  p,
+}: {
+  test: ProviderTest | null;
+  p: IdentityProvider;
+}) {
+  if (!test)
+    return (
+      <Panel title="Last test">
+        <p className="muted">
+          Not tested yet. A test sign-in shows exactly what {p.name} reports and
+          what the role mappings would grant.
+        </p>
+      </Panel>
+    );
+  const ev = test.mapping;
+  return (
+    <Panel
+      title="Last test"
+      meta={
+        <>
+          {test.by || "An administrator"}, <Ago at={test.at} />
+        </>
+      }
+    >
+      <Facts
+        items={[
+          [
+            "Outcome",
+            test.ok ? (
+              <Status tone="good">
+                Signed in{test.staged ? " with staged credentials" : ""}
+              </Status>
+            ) : (
+              <Status tone="bad">{test.error}</Status>
+            ),
+          ],
+          ["Subject", test.subject || undefined],
+          [
+            "Tenant",
+            p.policy.tenantClaim ? (
+              <Status tone={test.tenantAllowed ? "good" : "bad"}>
+                {test.tenant || "Missing"}
+                {test.tenantAllowed ? " · allowed" : " · not allowed"}
+              </Status>
+            ) : undefined,
+          ],
+          [
+            "Groups",
+            !p.directory.groups
+              ? undefined
+              : test.groupsComplete
+                ? `${test.groups?.length ?? 0} reported`
+                : "Incomplete: access would be left unchanged",
+          ],
+          [
+            "Mappings would grant",
+            !ev
+              ? undefined
+              : ev.denied
+                ? "Nothing: a deny rule matches"
+                : [
+                    ev.role ? `instance ${ev.role}` : "",
+                    ...Object.values(ev.workspaces ?? {}).map(
+                      (r) => `workspace ${r}`,
+                    ),
+                  ]
+                    .filter(Boolean)
+                    .join(", ") || "Nothing",
+          ],
+        ]}
+      />
+      {(test.groups?.length ?? 0) > 0 && (
+        <ul className="chip-list" aria-label="Groups reported">
+          {test.groups!.map((g) => (
+            <li key={g}>
+              <code>{g}</code>
+            </li>
+          ))}
+        </ul>
+      )}
+      {(test.claims?.length ?? 0) > 0 && (
+        <details>
+          <summary>{test.claims!.length} claims, redacted</summary>
+          <div className="table-scroll">
+            <table>
+              <caption className="sr-only">Claims</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Claim</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                {test.claims!.map((c) => (
+                  <tr key={c.name}>
+                    <th scope="row">
+                      <code>{c.name}</code>
+                    </th>
+                    <td>{c.type}</td>
+                    <td className="identity-claim">{c.value}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+    </Panel>
+  );
+}
+
+function DirectoryTest({
+  p,
+  onClose,
+  onDone,
+}: {
+  p: IdentityProvider;
+  onClose: () => void;
+  onDone: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    try {
+      await api(`/authentication/providers/${p.id}/test`, "POST", {
+        staged: f.get("staged") === "on",
+        username: f.get("username"),
+        password: f.get("password"),
+      });
+      await onDone();
+      onClose();
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={`Test sign-in to ${p.name}`} onClose={onClose}>
+      <form className="form-stack" onSubmit={submit}>
+        <ErrorBox error={error} />
+        <p>
+          Checks a directory account&apos;s password and reads its groups. No
+          account or session is created.
+        </p>
+        <Field label="Directory username">
+          <input name="username" autoComplete="off" required />
+        </Field>
+        <Field label="Password">
+          <input name="password" type="password" autoComplete="off" required />
+        </Field>
+        {p.staged && (
+          <label className="check">
+            <input type="checkbox" name="staged" />
+            Use the staged credentials
+          </label>
+        )}
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" disabled={busy}>
+            Test sign-in
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function PolicyForm({
+  p,
+  workspaces,
+  onChanged,
+}: {
+  p: IdentityProvider;
+  workspaces: WorkspaceRef[];
+  onChanged: () => Promise<void>;
+}) {
+  const [policy, setPolicy] = useState<ProviderPolicy>(p.policy),
+    [mfaValues, setMfaValues] = useState((p.policy.mfaValues ?? []).join("\n")),
+    [phrValues, setPhrValues] = useState(
+      (p.policy.phishingResistantValues ?? []).join("\n"),
+    ),
+    [domains, setDomains] = useState((p.policy.domains ?? []).join("\n")),
+    [tenants, setTenants] = useState((p.policy.tenants ?? []).join("\n")),
+    [busy, setBusy] = useState(false),
+    [notice, setNotice] = useState(""),
+    [error, setError] = useState("");
+  useEffect(() => setPolicy(p.policy), [p.policy]);
+  const set = (patch: Partial<ProviderPolicy>) =>
+    setPolicy((x) => ({ ...x, ...patch }));
+  const toggle = (list: string[] | null, v: string, on: boolean) =>
+    on ? [...(list ?? []), v] : (list ?? []).filter((x) => x !== v);
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api(`/authentication/providers/${p.id}`, "PUT", {
+        ...p,
+        policy: {
+          ...policy,
+          domains: lines(domains),
+          tenants: lines(tenants),
+          mfaValues: lines(mfaValues),
+          phishingResistantValues: lines(phrValues),
+        },
+      });
+      await onChanged();
+      setNotice("Sign-in policy saved.");
+      setError("");
+    } catch (err) {
+      setError(message(err));
+      setNotice("");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const sso = reportsClaims(p.kind);
+  return (
+    <form className="identity-detail" onSubmit={save}>
+      <ErrorBox error={error} />
+      {notice && (
+        <p className="success" role="status">
+          {notice}
+        </p>
+      )}
+      <Panel title="Sign-in button">
+        <div className="identity-form-grid">
+          <Field label="Icon">
+            <select
+              value={policy.icon}
+              onChange={(e) => set({ icon: e.target.value })}
+            >
+              {icons.map(([v, l]) => (
+                <option key={v} value={v}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Order" hint="Lower numbers come first.">
+            <input
+              type="number"
+              min={0}
+              max={999}
+              value={policy.order}
+              onChange={(e) => set({ order: Number(e.target.value) })}
+            />
+          </Field>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={policy.default}
+              onChange={(e) => set({ default: e.target.checked })}
+            />
+            Offer this provider first
+          </label>
+          <Field
+            label="Email domains"
+            hint="One per line. People who enter an address at these domains are pointed here. This is a convenience, never proof of identity."
+          >
+            <textarea
+              rows={3}
+              value={domains}
+              onChange={(e) => setDomains(e.target.value)}
+            />
+          </Field>
+        </div>
+      </Panel>
+      <Panel title="Who it admits">
+        <div className="identity-form-grid">
+          {!isDirectory(p.kind) ? (
+            <Field label="New accounts">
+              <select
+                value={policy.provisioning}
+                onChange={(e) =>
+                  set({
+                    provisioning: e.target
+                      .value as ProviderPolicy["provisioning"],
+                  })
+                }
+              >
+                <option value="">Follow the registration setting</option>
+                <option value="off">Never: existing accounts only</option>
+                <option value="invite">Only with an invitation</option>
+                <option value="jit">On first sign-in</option>
+              </select>
+            </Field>
+          ) : (
+            <p className="muted">
+              Directory accounts are provisioned by the directory&apos;s own
+              setting under Security.
+            </p>
+          )}
+          {!isDirectory(p.kind) && (
+            <Field label="Approval for new accounts">
+              <select
+                value={policy.approval}
+                onChange={(e) =>
+                  set({
+                    approval: e.target.value as ProviderPolicy["approval"],
+                  })
+                }
+              >
+                <option value="">Follow the approval setting</option>
+                <option value="required">Always wait for approval</option>
+                <option value="none">Activate immediately</option>
+              </select>
+            </Field>
+          )}
+          {sso && (
+            <>
+              <Field
+                label="Tenant claim"
+                hint="Such as tid (Entra ID) or hd (Google). Leave empty to accept every tenant."
+              >
+                <input
+                  value={policy.tenantClaim}
+                  onChange={(e) => set({ tenantClaim: e.target.value })}
+                />
+              </Field>
+              <Field label="Allowed tenants" hint="One per line.">
+                <textarea
+                  rows={2}
+                  value={tenants}
+                  onChange={(e) => setTenants(e.target.value)}
+                />
+              </Field>
+            </>
+          )}
+        </div>
+        <p className="muted identity-note">
+          New accounts start as viewers (or with an invitation&apos;s access);
+          role mappings may then grant more.
+        </p>
+      </Panel>
+      <Panel title="Required for">
+        <p className="muted identity-note">
+          People listed here must sign in with {p.name}: passwords and other
+          linked providers are refused. Emergency accounts are exempt.
+        </p>
+        <fieldset className="identity-checks">
+          <legend>Roles</legend>
+          {roles.map((r) => (
+            <label key={r} className="check">
+              <input
+                type="checkbox"
+                checked={(policy.enforceRoles ?? []).includes(r)}
+                onChange={(e) =>
+                  set({
+                    enforceRoles: toggle(
+                      policy.enforceRoles,
+                      r,
+                      e.target.checked,
+                    ),
+                  })
+                }
+              />
+              {r}
+            </label>
+          ))}
+        </fieldset>
+        {workspaces.length > 0 && (
+          <fieldset className="identity-checks">
+            <legend>Members of these workspaces</legend>
+            {workspaces.map((w) => (
+              <label key={w.id} className="check">
+                <input
+                  type="checkbox"
+                  checked={(policy.enforceWorkspaces ?? []).includes(w.id)}
+                  onChange={(e) =>
+                    set({
+                      enforceWorkspaces: toggle(
+                        policy.enforceWorkspaces,
+                        w.id,
+                        e.target.checked,
+                      ),
+                    })
+                  }
+                />
+                {w.name}
+              </label>
+            ))}
+          </fieldset>
+        )}
+      </Panel>
+      <Panel title="What mappings may grant">
+        <div className="identity-form-grid">
+          <Field
+            label="Ceiling"
+            hint="Rules can never grant more than this, whatever they say."
+          >
+            <select
+              value={policy.maxRole}
+              onChange={(e) => set({ maxRole: e.target.value })}
+            >
+              <option value="">Administrator (rules must confirm it)</option>
+              <option value="operator">Operator</option>
+              <option value="viewer">Viewer</option>
+            </select>
+          </Field>
+          <Field
+            label="Group evidence stays valid for (hours)"
+            hint="Provider-granted access is withdrawn when the provider has not confirmed it for this long. 0 means 168 (a week)."
+          >
+            <input
+              type="number"
+              min={0}
+              max={2160}
+              value={policy.entitlementHours}
+              onChange={(e) =>
+                set({ entitlementHours: Number(e.target.value) })
+              }
+            />
+          </Field>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={policy.requireMapping}
+              onChange={(e) => set({ requireMapping: e.target.checked })}
+            />
+            Refuse sign-in when no rule grants access
+          </label>
+          <Field
+            label="Credential expiry"
+            hint="When the client secret or bind password expires, if the provider says. A warning appears 30 days before."
+          >
+            <input
+              type="date"
+              value={policy.secretExpires}
+              onChange={(e) => set({ secretExpires: e.target.value })}
+            />
+          </Field>
+        </div>
+      </Panel>
+      <Panel title="Sign-in strength and logout">
+        {sso && (
+          <>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={policy.trustMfa}
+                onChange={(e) => set({ trustMfa: e.target.checked })}
+              />
+              Trust {p.name}&apos;s own second factor, when its claims say it
+              was used
+            </label>
+            {policy.trustMfa && (
+              <div className="identity-form-grid">
+                <Field
+                  label="acr or amr values meaning a second factor"
+                  hint="One per line, such as mfa or otp."
+                >
+                  <textarea
+                    rows={2}
+                    value={mfaValues}
+                    onChange={(e) => setMfaValues(e.target.value)}
+                  />
+                </Field>
+                <Field
+                  label="Values meaning a phishing-resistant factor"
+                  hint="Such as hwk or phr."
+                >
+                  <textarea
+                    rows={2}
+                    value={phrValues}
+                    onChange={(e) => setPhrValues(e.target.value)}
+                  />
+                </Field>
+                <Field
+                  label="Only when signed in at the provider within (minutes)"
+                  hint="Checks auth_time; 0 does not check."
+                >
+                  <input
+                    type="number"
+                    min={0}
+                    max={1440}
+                    value={policy.maxAuthAgeMinutes}
+                    onChange={(e) =>
+                      set({ maxAuthAgeMinutes: Number(e.target.value) })
+                    }
+                  />
+                </Field>
+              </div>
+            )}
+            <p className="muted identity-note">
+              Without trust, or when the claims are missing, a sign-in through{" "}
+              {p.name} counts as one factor. Logouts at {p.name} end WeManageIt
+              sessions when it sends back-channel logouts to{" "}
+              <code>/auth/backchannel/{p.id}</code>.
+            </p>
+          </>
+        )}
+        <Field
+          label="Sign in again after (hours)"
+          hint="Caps sessions from this provider, for providers that cannot send logouts. 0 uses the session policy."
+        >
+          <input
+            type="number"
+            min={0}
+            max={720}
+            value={policy.reauthHours}
+            onChange={(e) => set({ reauthHours: Number(e.target.value) })}
+          />
+        </Field>
+      </Panel>
+      <div className="form-actions">
+        <button className="primary" disabled={busy}>
+          Save sign-in policy
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function Credentials({
+  p,
+  onChanged,
+}: {
+  p: IdentityProvider;
+  onChanged: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false),
+    [notice, setNotice] = useState(""),
+    [error, setError] = useState(""),
+    [confirm, setConfirm] = useState<"promote" | "rollback" | null>(null);
+  const directory = isDirectory(p.kind);
+  const t = p.health.test;
+  const stagedPassed = !!(p.staged && t?.ok && t.staged);
+  async function act(
+    path: string,
+    method: string,
+    body: unknown,
+    done: string,
+  ) {
+    setBusy(true);
+    try {
+      await api(
+        `/authentication/providers/${p.id}/rotation${path}`,
+        method,
+        body,
+      );
+      await onChanged();
+      setNotice(done);
+      setError("");
+    } catch (e) {
+      setError(message(e));
+      setNotice("");
+    } finally {
+      setBusy(false);
+      setConfirm(null);
+    }
+  }
+  async function stage(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    await act(
+      "",
+      "PUT",
+      {
+        clientSecret: f.get("clientSecret") ?? "",
+        bindPassword: f.get("bindPassword") ?? "",
+        ca: f.get("ca") ?? "",
+      },
+      "Staged. Test a sign-in with the staged credentials, then promote them.",
+    );
+    form.reset();
+  }
+  async function testStaged() {
+    if (directory) {
+      setNotice(
+        "Use Test sign-in on Health & diagnostics and tick Use the staged credentials.",
+      );
+      return;
+    }
+    setBusy(true);
+    try {
+      const r = await api<{ url: string }>(
+        `/authentication/providers/${p.id}/test`,
+        "POST",
+        { staged: true },
+      );
+      location.assign(r.url);
+    } catch (e) {
+      setError(message(e));
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="identity-detail">
+      <ErrorBox error={error} />
+      {notice && (
+        <p className="success" role="status">
+          {notice}
+        </p>
+      )}
+      <Panel title="Rotation">
+        <ol className="identity-steps">
+          <li>
+            <Status tone={p.staged ? "good" : "neutral"}>
+              {p.staged ? "New credentials staged" : "Nothing staged"}
+            </Status>
+            <small className="muted">
+              The live credentials stay in use until promotion.
+            </small>
+          </li>
+          <li>
+            <Status
+              tone={stagedPassed ? "good" : p.staged ? "warn" : "neutral"}
+            >
+              {stagedPassed
+                ? "Test with staged credentials passed"
+                : p.staged
+                  ? "Not tested with the staged credentials"
+                  : "Test"}
+            </Status>
+          </li>
+          <li>
+            <Status tone={p.rollback ? "good" : "neutral"}>
+              {p.rollback
+                ? "Previous credentials kept for rollback"
+                : "Promote"}
+            </Status>
+          </li>
+        </ol>
+        <div className="button-row">
+          {p.staged && (
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void testStaged()}
+              >
+                <FlaskConical size={16} aria-hidden="true" />
+                Test staged credentials
+              </button>
+              <button
+                type="button"
+                className="primary"
+                disabled={busy || !stagedPassed}
+                onClick={() => setConfirm("promote")}
+              >
+                Promote
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  void act(
+                    "",
+                    "DELETE",
+                    undefined,
+                    "Staged credentials discarded.",
+                  )
+                }
+              >
+                Discard
+              </button>
+            </>
+          )}
+          {p.rollback && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setConfirm("rollback")}
+            >
+              <RotateCcw size={16} aria-hidden="true" />
+              Restore previous
+            </button>
+          )}
+        </div>
+      </Panel>
+      <Panel title="Stage new credentials">
+        <form className="identity-form-grid" onSubmit={stage}>
+          {directory ? (
+            <Field label="New search-account password">
+              <input name="bindPassword" type="password" autoComplete="off" />
+            </Field>
+          ) : (
+            <Field label="New client secret">
+              <input name="clientSecret" type="password" autoComplete="off" />
+            </Field>
+          )}
+          <Field
+            label="New CA certificate (PEM)"
+            hint="Only when the provider's certificate authority changes."
+          >
+            <textarea name="ca" rows={3} spellCheck={false} />
+          </Field>
+          <div className="form-actions">
+            <button disabled={busy}>Stage</button>
+          </div>
+        </form>
+      </Panel>
+      {confirm && (
+        <Modal
+          title={
+            confirm === "promote"
+              ? `Use the staged credentials for ${p.name}?`
+              : `Restore the previous credentials for ${p.name}?`
+          }
+          onClose={() => setConfirm(null)}
+        >
+          <p>
+            Sign-ins already in progress must start again. The credentials being
+            replaced are kept, so this can be undone.
+          </p>
+          <div className="form-actions">
+            <button type="button" onClick={() => setConfirm(null)}>
+              Cancel
+            </button>
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() =>
+                void (confirm === "promote"
+                  ? act(
+                      "/promote",
+                      "POST",
+                      undefined,
+                      "Promoted. The previous credentials are kept for rollback.",
+                    )
+                  : act(
+                      "/rollback",
+                      "POST",
+                      undefined,
+                      "Previous credentials restored.",
+                    ))
+              }
+            >
+              {confirm === "promote" ? "Promote" : "Restore previous"}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function MigrationPanel({
+  p,
+  providers,
+}: {
+  p: IdentityProvider;
+  providers: IdentityProvider[];
+}) {
+  const others = providers.filter((x) => x.id !== p.id);
+  const [target, setTarget] = useState(others[0]?.id ?? ""),
+    [transfer, setTransfer] = useState(true),
+    [text, setText] = useState(""),
+    [users, setUsers] = useState<Account[]>([]),
+    [preview, setPreview] = useState<{
+      ready: boolean;
+      items: MigrationItem[];
+    } | null>(null),
+    [history, setHistory] = useState<Migration[]>([]),
+    [busy, setBusy] = useState(false),
+    [notice, setNotice] = useState(""),
+    [error, setError] = useState(""),
+    [rollback, setRollback] = useState<Migration | null>(null);
+  async function load() {
+    try {
+      const [u, h] = await Promise.all([
+        api<Account[]>("/authentication/users"),
+        api<Migration[]>(`/authentication/providers/${p.id}/migrations`),
+      ]);
+      setUsers(u);
+      setHistory(h);
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, [p.id]);
+  function plan() {
+    const byName = new Map(users.map((u) => [u.username, u.id]));
+    return {
+      targetId: target,
+      transferRoles: transfer,
+      items: text
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .map((l) => {
+          const [name, ...rest] = l.split(/\s+/);
+          return { userId: byName.get(name) ?? name, subject: rest.join(" ") };
+        }),
+    };
+  }
+  async function run(apply: boolean) {
+    setBusy(true);
+    setNotice("");
+    try {
+      if (apply) {
+        await api(
+          `/authentication/providers/${p.id}/migrations`,
+          "POST",
+          plan(),
+        );
+        setNotice(
+          "Migrated. The source identities stay until you remove them.",
+        );
+        setPreview(null);
+        setText("");
+        await load();
+      } else {
+        setPreview(
+          await api(
+            `/authentication/providers/${p.id}/migrations/preview`,
+            "POST",
+            plan(),
+          ),
+        );
+      }
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (others.length === 0)
+    return (
+      <Panel title="Migrate to another provider">
+        <p className="muted">Add the provider you are moving to first.</p>
+      </Panel>
+    );
+  return (
+    <div className="identity-detail">
+      <ErrorBox error={error} />
+      {notice && (
+        <p className="success" role="status">
+          {notice}
+        </p>
+      )}
+      <Panel title="Migrate to another provider">
+        <p className="muted identity-note">
+          Each person needs the exact subject the new provider reports for them.
+          Emails and names are never matched, and existing subjects are never
+          reinterpreted.
+        </p>
+        <div className="identity-form-grid">
+          <Field label="Target provider">
+            <select
+              value={target}
+              onChange={(e) => {
+                setTarget(e.target.value);
+                setPreview(null);
+              }}
+            >
+              {others.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={transfer}
+              onChange={(e) => setTransfer(e.target.checked)}
+            />
+            Move roles and workspace grants {p.name} gave them
+          </label>
+          <Field
+            label="People"
+            hint="One per line: username, a space, then their subject at the target."
+          >
+            <textarea
+              rows={5}
+              spellCheck={false}
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                setPreview(null);
+              }}
+            />
+          </Field>
+        </div>
+        <div className="button-row">
+          <button
+            type="button"
+            disabled={busy || !text.trim()}
+            onClick={() => void run(false)}
+          >
+            Preview
+          </button>
+          <button
+            type="button"
+            className="primary"
+            disabled={busy || !preview?.ready}
+            onClick={() => void run(true)}
+          >
+            Migrate {preview?.items.length ?? 0}
+          </button>
+        </div>
+        {preview && (
+          <ul className="identity-list identity-result" aria-label="Preview">
+            {preview.items.map((i, n) => (
+              <li key={n}>
+                <Status tone={i.ready ? "good" : "bad"}>
+                  {i.username || i.userId}
+                </Status>{" "}
+                → <code>{i.subject || "no subject"}</code>
+                <small className="muted"> · {i.status}</small>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+      <Panel title="Migration history" meta={`${history.length}`}>
+        {history.length === 0 ? (
+          <p className="muted">No migrations.</p>
+        ) : (
+          <ul className="identity-list">
+            {history.map((h) => (
+              <li key={h.id}>
+                <strong>
+                  {h.items.length} to {h.target}
+                </strong>{" "}
+                <small className="muted">
+                  {h.createdBy}, <Ago at={h.createdAt} />
+                  {h.rolledBackAt && ` · rolled back by ${h.rolledBackBy}`}
+                </small>{" "}
+                {!h.rolledBackAt && (
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => setRollback(h)}
+                  >
+                    Roll back
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+      {rollback && (
+        <Modal
+          title={`Roll back the move of ${rollback.items.length} to ${rollback.target}?`}
+          onClose={() => setRollback(null)}
+        >
+          <p>
+            The identities this migration added are removed, and role ownership
+            it moved goes back to {p.name}.
+          </p>
+          <div className="form-actions">
+            <button type="button" onClick={() => setRollback(null)}>
+              Cancel
+            </button>
+            <button
+              className="danger"
+              disabled={busy}
+              onClick={() =>
+                void (async () => {
+                  setBusy(true);
+                  try {
+                    await api(
+                      `/authentication/migrations/${rollback.id}/rollback`,
+                      "POST",
+                    );
+                    setNotice("Migration rolled back.");
+                    await load();
+                  } catch (e) {
+                    setError(message(e));
+                  } finally {
+                    setBusy(false);
+                    setRollback(null);
+                  }
+                })()
+              }
+            >
+              Roll back
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}

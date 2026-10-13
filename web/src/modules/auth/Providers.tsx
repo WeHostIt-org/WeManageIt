@@ -11,6 +11,7 @@ type Directory = {
   syncMinutes: number;
   // groups is the OIDC claim or directory attribute with a user's groups.
   groups?: string;
+  nestedGroups?: boolean;
 };
 type Provider = {
   id: string;
@@ -567,6 +568,25 @@ export default function Providers() {
                   }
                 />
               </Field>
+            )}
+            {edit.kind === "ad" && edit.directory.groups && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={!!edit.directory.nestedGroups}
+                  onChange={(e) =>
+                    setEdit({
+                      ...edit,
+                      directory: {
+                        ...edit.directory,
+                        nestedGroups: e.target.checked,
+                      },
+                    })
+                  }
+                />
+                Include nested groups (membership through other groups counts; a
+                failed lookup leaves access unchanged)
+              </label>
             )}
             <Field
               label="Private CA certificate (optional)"

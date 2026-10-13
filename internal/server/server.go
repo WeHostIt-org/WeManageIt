@@ -172,6 +172,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	pangolinModule.Environments = env
 	pangolinModule.Jobs = queue
+	pangolinModule.Recent = a.Recent
 	pangolinModule.Register(private)
 	pangolinModule.RegisterPublic(public)
 	containerModule := &containers.Module{DB: db, Environments: env, Jobs: queue, RegistryAuth: registryModule.EngineAuth, RemoteDigest: registryModule.RemoteDigest}
@@ -210,6 +211,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	terminalModule.Agent = agentModule.Terminal
 	terminalModule.Secure = secure
 	terminalModule.Register(private)
+	a.Terminals = terminalModule.Owned
 	stackModule := &stacks.Module{DB: db, Vault: vault, Environments: env, Jobs: queue, RegistryConfig: registryModule.DockerConfig}
 	// Projects deployed with their repository's files on Core's own engine.
 	if dir := os.Getenv("DATA_DIR"); dir != "" {
@@ -328,6 +330,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	alertModule.Register(private)
+	a.Notify = func(ctx context.Context, key, level, title, message string, details map[string]string) error {
+		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.Identity, Level: level, Title: title, Message: message, Details: details})
+	}
 	a.SendMail = func(ctx context.Context, s auth.MailServer, to, subject, body string) error {
 		return alertModule.SendMail(ctx, alerts.Destination{Host: s.Host, Port: s.Port, Security: s.Security, Username: s.Username, Password: s.Password, From: s.From, To: []string{to}}, subject, body)
 	}

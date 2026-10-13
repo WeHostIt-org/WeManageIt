@@ -28,11 +28,16 @@ type DirectoryConfig struct {
 	// Groups is the OIDC claim or directory attribute that lists a user's
 	// groups, for role mappings; empty reads no groups.
 	Groups string `json:"groups"`
+	// NestedGroups (Active Directory) expands groups transitively with the
+	// in-chain matching rule, so membership through nested groups counts.
+	NestedGroups bool `json:"nestedGroups"`
 }
 type directoryEntry struct {
 	Subject, Name string
 	Disabled      bool
 	Groups        []string
+	// Incomplete is set when the group list could not be read in full.
+	Incomplete bool
 }
 
 var attributeName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{0,63}$`)
@@ -119,7 +124,7 @@ func parseDirectoryEntry(p Provider, e *ldap.Entry) (directoryEntry, error) {
 	if p.Directory.Groups != "" {
 		groups = e.GetAttributeValues(p.Directory.Groups)
 	}
-	return directoryEntry{base64.RawURLEncoding.EncodeToString(raw), name, disabled, groups}, nil
+	return directoryEntry{Subject: base64.RawURLEncoding.EncodeToString(raw), Name: name, Disabled: disabled, Groups: groups}, nil
 }
 func directorySearch(ctx context.Context, p Provider, s providerSecret, username, password string) ([]directoryEntry, error) {
 	conn, closeConn, err := directoryConn(ctx, p, s)
@@ -142,6 +147,7 @@ func directorySearch(ctx context.Context, p Provider, s providerSecret, username
 		if err != nil || entry.Disabled {
 			return nil, errors.New("Directory account is disabled or unavailable")
 		}
+		expandGroups(conn, p, result.Entries[0].DN, &entry)
 		if err = conn.Bind(result.Entries[0].DN, password); err != nil {
 			return nil, errors.New("Invalid directory credentials")
 		}
@@ -168,6 +174,7 @@ func directorySearch(ctx context.Context, p Provider, s providerSecret, username
 				return nil, errors.New("Duplicate directory identity")
 			}
 			seen[entry.Subject] = true
+			expandGroups(conn, p, e.DN, &entry)
 			out = append(out, entry)
 			if len(out) > 5000 {
 				return nil, errors.New("Directory scan exceeds 5000 accounts; narrow the filter")
@@ -269,8 +276,16 @@ func (m *Module) directoryLogin(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "Account is not provisioned; contact an administrator")
 		return
 	}
-	if _, err = m.applyMappings(ctx, tx, id, p.ID, entries[0].Groups, p.Directory.Groups != ""); err != nil {
+	d, err := m.applyMappings(ctx, tx, id, p.ID, Subject{Groups: entries[0].Groups, Complete: !entries[0].Incomplete}, p.Directory.Groups != "")
+	if err != nil {
 		platform.Error(w, 500, "Sign-in unavailable")
+		return
+	}
+	if d.Denied || d.NoAccess {
+		if tx.Commit(ctx) == nil {
+			platform.Audit(m.DB, r, "auth.directory", p.ID, "refused: "+d.Reason)
+		}
+		platform.Error(w, 403, "Your directory groups do not grant access to WeManageIt")
 		return
 	}
 	if _, err = tx.Exec(ctx, `UPDATE auth_identities SET last_login=now() WHERE user_id=$1 AND provider_id=$2`, id, p.ID); err != nil {
@@ -281,12 +296,18 @@ func (m *Module) directoryLogin(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Sign-in unavailable")
 		return
 	}
+	m.recordHealth(ctx, p.ID, true, "")
+	if msg, err := m.enforced(ctx, id, p.ID); err != nil || msg != "" {
+		platform.Audit(m.DB, r, "auth.directory", p.ID, "refused: SSO enforcement")
+		platform.Error(w, 403, msg)
+		return
+	}
 	u, err := m.currentUser(ctx, id)
 	if err != nil {
 		platform.Error(w, 403, "Account is awaiting approval or disabled")
 		return
 	}
-	m.primary(w, r, u, false)
+	m.primary(w, r.WithContext(withAMR(context.WithValue(r.Context(), viaProvider{}, p.ID), "pwd")), u, false)
 }
 
 func (m *Module) linkDirectory(w http.ResponseWriter, r *http.Request) {
@@ -382,7 +403,7 @@ func (m *Module) applyDirectorySnapshot(ctx context.Context, p Provider, entries
 			_ = tx.QueryRow(ctx, `SELECT user_id FROM auth_identities WHERE provider_id=$1 AND subject=$2`, p.ID, entry.Subject).Scan(&id)
 		}
 		if id != "" && p.Directory.Groups != "" && !entry.Disabled {
-			if _, err = m.applyMappings(ctx, tx, id, p.ID, entry.Groups, true); err != nil {
+			if _, err = m.applyMappings(ctx, tx, id, p.ID, Subject{Groups: entry.Groups, Complete: !entry.Incomplete}, true); err != nil {
 				return 0, err
 			}
 		}
@@ -459,6 +480,7 @@ func (m *Module) RunDirectorySync(ctx context.Context) {
 			return
 		case <-ticker.C:
 		}
+		m.maintain(ctx)
 		rows, err := m.DB.Query(ctx, `SELECT id FROM auth_providers WHERE enabled AND kind IN ('ldap','ad') AND (directory->>'syncMinutes')::integer>0 AND (last_sync IS NULL OR last_sync<now()-make_interval(mins=>(directory->>'syncMinutes')::integer))`)
 		if err != nil {
 			continue
@@ -487,4 +509,24 @@ func (m *Module) RunDirectorySync(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// expandGroups replaces an Active Directory user's direct groups with every
+// group they belong to through nesting. On failure the list is marked
+// incomplete, so it is never mistaken for "no groups".
+func expandGroups(conn *ldap.Conn, p Provider, dn string, e *directoryEntry) {
+	if p.Kind != "ad" || !p.Directory.NestedGroups || p.Directory.Groups == "" {
+		return
+	}
+	filter := "(member:1.2.840.113556.1.4.1941:=" + ldap.EscapeFilter(dn) + ")"
+	result, err := conn.Search(ldap.NewSearchRequest(p.Directory.BaseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 1000, 15, false, filter, []string{"distinguishedName"}, nil))
+	if err != nil {
+		e.Incomplete = true
+		return
+	}
+	groups := []string{}
+	for _, g := range result.Entries {
+		groups = append(groups, g.DN)
+	}
+	e.Groups = groups
 }

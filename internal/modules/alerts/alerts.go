@@ -50,12 +50,18 @@ const (
 	BackupMaintenance = "backup_maintenance"
 	// PangolinHealth is a Pangolin site offline or target unhealthy.
 	PangolinHealth = "pangolin_health"
-	Test           = "test"
+	// Identity is an account-security event: a new second factor or
+	// recovery codes, a linked sign-in, a privilege change, a suspicious
+	// sign-in, emergency access or temporary elevation. Only
+	// administrators and the person it concerns (Details["userId"]) see
+	// it in the app.
+	Identity = "identity"
+	Test     = "test"
 )
 
 // Types lists the alert types rules can select. Swarm alerts arrive with
 // Swarm support.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, PangolinHealth}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, PangolinHealth, Identity}
 
 // Kinds lists the destinations an Alerter can deliver to.
 var Kinds = []string{"slack", "discord", "telegram", "ntfy", "gotify", "apprise", "email", "webhook"}
@@ -486,7 +492,8 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
  COALESCE((SELECT json_agg(json_build_object('alerter',x.name,'event',d.event,'state',d.state,'attempts',d.attempts,'error',d.last_error,'sentAt',d.sent_at) ORDER BY d.id)
   FROM alert_deliveries d JOIN alerters x ON x.id=d.alerter_id WHERE d.alert_id=a.id),'[]')
  FROM alerts a LEFT JOIN environments e ON e.id=a.environment_id
- WHERE $1='all' OR a.resolved_at IS NULL ORDER BY (a.resolved_at IS NULL) DESC,a.started_at DESC,a.id DESC LIMIT $2`, state, limit)
+ WHERE ($1='all' OR a.resolved_at IS NULL) AND (a.type<>'identity' OR $3 OR a.details->>'userId'=$4)
+ ORDER BY (a.resolved_at IS NULL) DESC,a.started_at DESC,a.id DESC LIMIT $2`, state, limit, platform.CurrentUser(r).Role == "admin", platform.CurrentUser(r).ID)
 	if err != nil {
 		platform.Error(w, 500, "Could not load alerts")
 		return

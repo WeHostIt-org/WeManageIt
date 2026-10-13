@@ -232,7 +232,8 @@ try {
   ).toBeVisible();
   await go(page, "Identity & access");
   await page
-    .getByRole("button", { name: "Why pending-member has access" })
+    .getByRole("table", { name: "Accounts" })
+    .getByRole("button", { name: "pending-member", exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "pending-member" }),

@@ -357,6 +357,251 @@
     "Status": 200
   },
   {
+    "Name": "checkProviderSConnection",
+    "Method": "POST",
+    "Path": "/api/authentication/providers/{id}/check",
+    "Title": "Check a provider's connection",
+    "Note": "Discovery, endpoints, callback address, client credentials or directory bind, and CA validity, without signing anyone in. staged=true checks staged credentials.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProviderCheck[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewMovingPeopleToAnotherProvider",
+    "Method": "POST",
+    "Path": "/api/authentication/providers/{id}/migrations/preview",
+    "Title": "Preview moving people to another provider",
+    "Note": "Each person needs an explicit subject at the target; emails and names are never matched. Lists conflicts (already linked, not linked to the source, listed twice). Changes nothing.",
+    "Access": "admin",
+    "Input": "ProviderMigration",
+    "Output": "ProviderMigrationPreview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProviderMigrations",
+    "Method": "GET",
+    "Path": "/api/authentication/providers/{id}/migrations",
+    "Title": "List provider migrations",
+    "Note": "",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProviderMigrationRecord[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listRoleMappingHistory",
+    "Method": "GET",
+    "Path": "/api/authentication/mappings/versions",
+    "Title": "List role mapping history",
+    "Note": "provider selects the provider. Each version is the full rule set after one change, with who made it and why.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "MappingVersion[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listInvitations",
+    "Method": "GET",
+    "Path": "/api/authentication/invitations",
+    "Title": "List invitations",
+    "Note": "Tokens are never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Invitation[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "inspectWhoCanUseResource",
+    "Method": "GET",
+    "Path": "/api/authentication/access",
+    "Title": "Inspect who can use a resource",
+    "Note": "method and path (a concrete path or the catalog template) name an operation; workspace names an automation workspace. Lists holders with where their access comes from, and accounts blocked by status or expiry. Without parameters, lists the operation catalog.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ResourceAccess",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "previewOffboarding",
+    "Method": "POST",
+    "Path": "/api/authentication/offboarding/preview",
+    "Title": "Preview offboarding",
+    "Note": "Per account: sessions, API keys, pending sign-ins, live terminals, queued and running jobs, workspace memberships, open invitations they created, active elevations, linked identities and everything they own (found through owner columns), with why it cannot proceed (owned items without transferTo, yourself, the last administrator). providerId limits it to one linked sign-in.",
+    "Access": "admin",
+    "Input": "OffboardInput",
+    "Output": "OffboardImpact[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "reportAccountLifecycle",
+    "Method": "GET",
+    "Path": "/api/authentication/lifecycle",
+    "Title": "Report account lifecycle",
+    "Note": "dormantDays (default 90): active accounts not seen for that long; accounts expiring within 14 days; pending, suspended and ownerless (non-administrator) accounts.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Lifecycle",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAccessReviews",
+    "Method": "GET",
+    "Path": "/api/authentication/reviews",
+    "Title": "List access reviews",
+    "Note": "Open reviews first, with progress counts.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AccessReview[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readAccessReview",
+    "Method": "GET",
+    "Path": "/api/authentication/reviews/{id}",
+    "Title": "Read an access review",
+    "Note": "With every item, its snapshot at the start, decision, note and who decided.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AccessReview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "decideReviewItem",
+    "Method": "PUT",
+    "Path": "/api/authentication/reviews/{id}/items/{user}",
+    "Title": "Decide a review item",
+    "Note": "retain or revoke, with an optional note. The assigned reviewer or an administrator decides while the review is open; nobody decides about their own account (403). Takes effect when the review closes.",
+    "Access": "user",
+    "Input": "ReviewDecision",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "user"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readSecurityPolicy",
+    "Method": "GET",
+    "Path": "/api/authentication/policy",
+    "Title": "Read the security policy",
+    "Note": "Session lifetimes, factor requirements by role, passwordless sign-in, step-up operations, elevation limits and history retention.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecurityPolicy",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listSecurityPolicyChanges",
+    "Method": "GET",
+    "Path": "/api/authentication/policy/history",
+    "Title": "List security policy changes",
+    "Note": "Before and after of security policy, provider policy and manual role changes, with who made them. kind filters. Kept for historyDays.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PolicyChange[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "summarizeIdentitySecurity",
+    "Method": "GET",
+    "Path": "/api/authentication/security-summary",
+    "Title": "Summarize identity security",
+    "Note": "Administrators (without a second factor, granted by mappings, dormant), people who cannot meet the factor policy, failing providers, unused API keys, emergency accounts and when they were last tested, local administrators, elevations and suspicious sign-ins, with findings in words.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecuritySummary",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listEverySession",
+    "Method": "GET",
+    "Path": "/api/authentication/sessions",
+    "Title": "List every session",
+    "Note": "Signed-in sessions of every account, with browser, address, method and assurance. Tokens are never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AdminSession[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listElevationRequests",
+    "Method": "GET",
+    "Path": "/api/authentication/elevations",
+    "Title": "List elevation requests",
+    "Note": "Every request with its approvals, state and timing, and the audited actions taken while it was active.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Elevation[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readPangolinIdentityAlignment",
+    "Method": "GET",
+    "Path": "/api/pangolin/connections/{id}/identity",
+    "Title": "Read Pangolin identity alignment",
+    "Note": "Verified provider links, approved person links, role bindings, whether the edition gives people several roles (learned at the first assignment) and recent reconcile runs.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PangolinIdentity",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "planPangolinRoleAlignment",
+    "Method": "POST",
+    "Path": "/api/pangolin/connections/{id}/identity/plan",
+    "Title": "Plan Pangolin role alignment",
+    "Note": "Reads both sides and changes nothing: changes (add or remove a role, remove an organization membership, import grants), drift, blocked items with reasons (missing or renamed roles, collisions, unlinked holders, single-role editions, active containments), corresponding and unlinked people, and what each role reaches, raw TCP/UDP resources apart.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PangolinRolePlan",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listRoleReconcileRuns",
+    "Method": "GET",
+    "Path": "/api/pangolin/connections/{id}/identity/runs",
+    "Title": "List role reconcile runs",
+    "Note": "",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PangolinRoleRun[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listEnvironments",
     "Method": "GET",
     "Path": "/api/environments",

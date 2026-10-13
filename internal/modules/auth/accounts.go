@@ -60,91 +60,51 @@ func (m *Module) registerUser(w http.ResponseWriter, r *http.Request) {
 	platform.Audit(m.DB, r, "auth.register", "local", status)
 	platform.JSON(w, 201, map[string]any{"pending": approval, "message": "Account created"})
 }
+
+// AuthUser is an account in the Identity & access list.
+type AuthUser struct {
+	ID           string     `json:"id"`
+	Username     string     `json:"username"`
+	Role         string     `json:"role"`
+	RoleSource   string     `json:"roleSource"`
+	Status       string     `json:"status"`
+	StatusReason string     `json:"statusReason"`
+	Email        string     `json:"email"`
+	Owner        string     `json:"owner"`
+	OwnerID      string     `json:"ownerId"`
+	LastSeen     *time.Time `json:"lastSeen"`
+	ExpiresAt    *time.Time `json:"expiresAt"`
+	Offboarded   *time.Time `json:"offboarded"`
+	MFA          bool       `json:"mfa"`
+	Emergency    bool       `json:"emergency"`
+}
+
 func (m *Module) authUsers(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT id,username,role,status FROM users ORDER BY username`)
+	rows, err := m.DB.Query(r.Context(), `SELECT u.id,u.username,u.role,u.role_source,u.status,u.status_reason,u.email,COALESCE(o.username,''),COALESCE(u.owner_id::text,''),u.last_seen_at,u.expires_at,u.offboarded_at,
+ EXISTS(SELECT 1 FROM auth_totp t WHERE t.user_id=u.id) OR EXISTS(SELECT 1 FROM auth_passkeys p WHERE p.user_id=u.id),u.emergency
+ FROM users u LEFT JOIN users o ON o.id=u.owner_id ORDER BY u.username`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load users")
 		return
 	}
 	defer rows.Close()
-	out := []map[string]string{}
+	out := []AuthUser{}
 	for rows.Next() {
-		var id, name, role, status string
-		if rows.Scan(&id, &name, &role, &status) != nil {
+		var u AuthUser
+		if rows.Scan(&u.ID, &u.Username, &u.Role, &u.RoleSource, &u.Status, &u.StatusReason, &u.Email, &u.Owner, &u.OwnerID, &u.LastSeen, &u.ExpiresAt, &u.Offboarded, &u.MFA, &u.Emergency) != nil {
 			platform.Error(w, 500, "Could not read users")
 			return
 		}
-		out = append(out, map[string]string{"id": id, "username": name, "role": role, "status": status})
+		out = append(out, u)
 	}
 	if rows.Err() != nil {
 		platform.Error(w, 500, "Could not load users")
 		return
 	}
 	platform.JSON(w, 200, out)
-}
-func (m *Module) userStatus(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
-		return
-	}
-	var in struct {
-		Status string `json:"status"`
-	}
-	if !platform.Decode(w, r, &in) {
-		return
-	}
-	if in.Status != "active" && in.Status != "disabled" {
-		platform.Error(w, 400, "Choose active or disabled")
-		return
-	}
-	id := r.PathValue("id")
-	if id == platform.CurrentUser(r).ID && in.Status != "active" {
-		platform.Error(w, 409, "You cannot disable your own account")
-		return
-	}
-	tx, err := m.DB.Begin(r.Context())
-	if err != nil {
-		platform.Error(w, 500, "Could not update user")
-		return
-	}
-	defer tx.Rollback(r.Context())
-	if _, err = tx.Exec(r.Context(), `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.auth.users'))`); err != nil {
-		platform.Error(w, 500, "Could not update user")
-		return
-	}
-	var role string
-	if err = tx.QueryRow(r.Context(), `SELECT role FROM users WHERE id=$1 FOR UPDATE`, id).Scan(&role); err != nil {
-		platform.Error(w, 404, "User not found")
-		return
-	}
-	if role == "admin" && in.Status != "active" {
-		var others int
-		if err = tx.QueryRow(r.Context(), `SELECT count(*) FROM users WHERE role='admin' AND status='active' AND id<>$1`, id).Scan(&others); err != nil || others == 0 {
-			platform.Error(w, 409, "Keep at least one active administrator")
-			return
-		}
-	}
-	if _, err = tx.Exec(r.Context(), `UPDATE users SET status=$2,auth_epoch=auth_epoch+1 WHERE id=$1`, id, in.Status); err == nil {
-		_, err = tx.Exec(r.Context(), `DELETE FROM sessions WHERE user_id=$1`, id)
-	}
-	if err == nil {
-		_, err = tx.Exec(r.Context(), `DELETE FROM auth_challenges WHERE user_id=$1`, id)
-	}
-	if err == nil && in.Status == "disabled" {
-		_, err = tx.Exec(r.Context(), `DELETE FROM auth_api_keys WHERE user_id=$1`, id)
-	}
-	if err != nil {
-		platform.Error(w, 500, "Could not update user")
-		return
-	}
-	if err = tx.Commit(r.Context()); err != nil {
-		platform.Error(w, 500, "Could not update user")
-		return
-	}
-	platform.Audit(m.DB, r, "user."+in.Status, id, "success")
-	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 func roleRank(role string) int {
 	switch role {
@@ -180,8 +140,8 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 		return
 	}
 	var u platform.User
-	var keyRole, id string
-	err := m.DB.QueryRow(r.Context(), `SELECT u.id,u.username,u.role,k.role,k.id FROM auth_api_keys k JOIN users u ON u.id=k.user_id WHERE k.digest=$1 AND k.expires_at>now() AND u.status='active'`, digest(token)).Scan(&u.ID, &u.Username, &u.Role, &keyRole, &id)
+	var keyRole, id, keyAssurance string
+	err := m.DB.QueryRow(r.Context(), `SELECT u.id,u.username,u.role,k.role,k.id,k.assurance FROM auth_api_keys k JOIN users u ON u.id=k.user_id WHERE k.digest=$1 AND k.expires_at>now() AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`, digest(token)).Scan(&u.ID, &u.Username, &u.Role, &keyRole, &id, &keyAssurance)
 	if err != nil {
 		platform.Error(w, 401, "API key is expired or revoked")
 		return
@@ -189,7 +149,13 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 	if roleRank(keyRole) < roleRank(u.Role) {
 		u.Role = keyRole
 	}
-	_, _ = m.DB.Exec(r.Context(), `UPDATE auth_api_keys SET last_used=now() WHERE id=$1`, id)
+	// Keys made before a factor policy applied to their role stop working
+	// until replaced from a session that meets it.
+	if need := m.securityPolicy(r.Context()).required(u.Role); assuranceRank[keyAssurance] < assuranceRank[need] {
+		platform.Error(w, 403, "This API key was created without the factor its role now requires; create a new one")
+		return
+	}
+	_, _ = m.DB.Exec(r.Context(), `WITH k AS (UPDATE auth_api_keys SET last_used=now() WHERE id=$1 RETURNING user_id) UPDATE users SET last_seen_at=now() WHERE id IN (SELECT user_id FROM k) AND (last_seen_at IS NULL OR last_seen_at<now()-interval '1 minute')`, id)
 	next.ServeHTTP(w, r.WithContext(platform.WithUser(r.Context(), u)))
 }
 func (m *Module) apiKeys(w http.ResponseWriter, r *http.Request) {
@@ -232,6 +198,16 @@ func (m *Module) createAPIKey(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Use a name, expiry of 1–365 days and a role no higher than your own")
 		return
 	}
+	// A key carries the assurance of the session that made it: a session
+	// below what the key's role requires cannot mint a key to get around
+	// the factor policy.
+	var amr []string
+	_ = m.DB.QueryRow(r.Context(), `SELECT amr FROM sessions WHERE token_hash=$1`, digest(cookieValue(r, "wmi_session"))).Scan(&amr)
+	assurance, need := Assurance(amr), m.securityPolicy(r.Context()).required(in.Role)
+	if assuranceRank[assurance] < assuranceRank[need] {
+		platform.JSON(w, 403, map[string]any{"error": "Keys with this role need a session confirmed with " + map[string]string{"mfa": "a second factor", "phishing-resistant": "a passkey"}[need], "assurance": need, "stepUp": true, "operation": ""})
+		return
+	}
 	token := "wmi_" + randomToken()
 	id := platform.ID()
 	tx, err := m.factorTx(r)
@@ -240,7 +216,7 @@ func (m *Module) createAPIKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
-	_, err = tx.Exec(r.Context(), `INSERT INTO auth_api_keys(id,user_id,name,digest,role,expires_at) VALUES($1,$2,$3,$4,$5,$6)`, id, u.ID, in.Name, digest(token), in.Role, time.Now().Add(time.Duration(in.Days)*24*time.Hour))
+	_, err = tx.Exec(r.Context(), `INSERT INTO auth_api_keys(id,user_id,name,digest,role,expires_at,assurance) VALUES($1,$2,$3,$4,$5,$6,$7)`, id, u.ID, in.Name, digest(token), in.Role, time.Now().Add(time.Duration(in.Days)*24*time.Hour), assurance)
 	if err != nil {
 		platform.Error(w, 500, "Could not create API key")
 		return

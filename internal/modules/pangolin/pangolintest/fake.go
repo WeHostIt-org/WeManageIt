@@ -128,6 +128,10 @@ type Server struct {
 	Private   []*PrivateResource
 	Domains   []*Domain
 	RoleList  []*Role
+	// Users are organization members; SingleRole answers as editions
+	// that give each person one role.
+	Users      []*User
+	SingleRole bool
 	// Legacy serves only the older /resource routes, as releases before
 	// the public-resource names did.
 	Legacy bool
@@ -308,7 +312,7 @@ type route struct {
 }
 
 func (s *Server) route(method, path string, r *http.Request, key Key, body map[string]any) answer {
-	for _, rt := range append(s.routes(), s.writeRoutes()...) {
+	for _, rt := range append(append(s.routes(), s.writeRoutes()...), s.userRoutes()...) {
 		patterns := []string{rt.pattern}
 		// Both names of resource routes, unless legacy.
 		if strings.Contains(rt.pattern, "public-resource") {

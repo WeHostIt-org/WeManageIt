@@ -10,16 +10,23 @@ const encode = (b: ArrayBuffer | null) =>
         .replace(/\//g, "_")
         .replace(/=+$/, "")
     : null;
-export async function passkey(register: boolean, name = "") {
+
+export type Ceremony = {
+  challenge: string;
+  options: { publicKey: Record<string, any> };
+};
+
+/** ceremony runs a WebAuthn registration or assertion the server began,
+ * and posts the result to finish with the challenge header. */
+export async function ceremony<T = any>(
+  start: Ceremony,
+  finish: string,
+  register: boolean,
+): Promise<T> {
   if (!window.PublicKeyCredential || !navigator.credentials)
     throw new Error(
       "Passkeys require a supported browser and HTTPS (or localhost).",
     );
-  const prefix = register ? "/me/passkeys" : "/auth/factor/passkey";
-  const start = await api<{
-    challenge: string;
-    options: { publicKey: Record<string, any> };
-  }>(prefix + "/begin", "POST", register ? { name } : {});
   const options: Record<string, any> = {
     ...start.options.publicKey,
     challenge: decode(start.options.publicKey.challenge),
@@ -32,10 +39,10 @@ export async function passkey(register: boolean, name = "") {
     options.excludeCredentials = (
       start.options.publicKey.excludeCredentials || []
     ).map((c: any) => ({ ...c, id: decode(c.id) }));
-  } else {
-    options.allowCredentials = (
-      start.options.publicKey.allowCredentials || []
-    ).map((c: any) => ({ ...c, id: decode(c.id) }));
+  } else if (start.options.publicKey.allowCredentials) {
+    options.allowCredentials = start.options.publicKey.allowCredentials.map(
+      (c: any) => ({ ...c, id: decode(c.id) }),
+    );
   }
   const credential = (await (register
     ? navigator.credentials.create({
@@ -72,7 +79,7 @@ export async function passkey(register: boolean, name = "") {
             ),
           },
   };
-  const result = await fetch("/api" + prefix + "/finish", {
+  const result = await fetch("/api" + finish, {
     method: "POST",
     credentials: "same-origin",
     headers: {
@@ -85,4 +92,26 @@ export async function passkey(register: boolean, name = "") {
   const data = await result.json();
   if (!result.ok) throw new Error(data.error || "Passkey verification failed");
   return data;
+}
+
+/** passkey registers a passkey (optionally for passwordless sign-in) or
+ * completes a second-factor sign-in with one. */
+export async function passkey(
+  register: boolean,
+  name = "",
+  passwordless = false,
+) {
+  const prefix = register ? "/me/passkeys" : "/auth/factor/passkey";
+  const start = await api<Ceremony>(
+    prefix + "/begin",
+    "POST",
+    register ? { name, passwordless } : {},
+  );
+  return ceremony(start, prefix + "/finish", register);
+}
+
+/** passwordlessSignIn signs in with a discoverable passkey alone. */
+export async function passwordlessSignIn() {
+  const start = await api<Ceremony>("/auth/passkey/begin", "POST", {});
+  return ceremony(start, "/auth/passkey/finish", false);
 }

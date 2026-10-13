@@ -269,6 +269,179 @@ impl Client {
         self.call("POST", "/api/authentication/mappings/simulate", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Check a provider's connection.
+    ///
+    /// Discovery, endpoints, callback address, client credentials or directory bind, and CA validity, without signing anyone in. staged=true checks staged credentials.
+    ///
+    /// `POST /api/authentication/providers/{id}/check` · requires administrator.
+    pub async fn check_provider_s_connection(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/authentication/providers/{id}/check", &[("id", id)]), &[], None).await
+    }
+
+    /// Preview moving people to another provider.
+    ///
+    /// Each person needs an explicit subject at the target; emails and names are never matched. Lists conflicts (already linked, not linked to the source, listed twice). Changes nothing.
+    ///
+    /// `POST /api/authentication/providers/{id}/migrations/preview` · requires administrator.
+    ///
+    /// Body schema: `ProviderMigration` in the OpenAPI contract.
+    pub async fn preview_moving_people_to_another_provider<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/authentication/providers/{id}/migrations/preview", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List provider migrations.
+    ///
+    /// `GET /api/authentication/providers/{id}/migrations` · requires administrator.
+    pub async fn list_provider_migrations(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/authentication/providers/{id}/migrations", &[("id", id)]), query, None).await
+    }
+
+    /// List role mapping history.
+    ///
+    /// provider selects the provider. Each version is the full rule set after one change, with who made it and why.
+    ///
+    /// `GET /api/authentication/mappings/versions` · requires administrator.
+    pub async fn list_role_mapping_history(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/authentication/mappings/versions", query, None).await
+    }
+
+    /// List invitations.
+    ///
+    /// Tokens are never returned.
+    ///
+    /// `GET /api/authentication/invitations` · requires administrator.
+    pub async fn list_invitations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/authentication/invitations", query, None).await
+    }
+
+    /// Inspect who can use a resource.
+    ///
+    /// method and path (a concrete path or the catalog template) name an operation; workspace names an automation workspace. Lists holders with where their access comes from, and accounts blocked by status or expiry. Without parameters, lists the operation catalog.
+    ///
+    /// `GET /api/authentication/access` · requires administrator.
+    pub async fn inspect_who_can_use_resource(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/authentication/access", query, None).await
+    }
+
+    /// Preview offboarding.
+    ///
+    /// Per account: sessions, API keys, pending sign-ins, live terminals, queued and running jobs, workspace memberships, open invitations they created, active elevations, linked identities and everything they own (found through owner columns), with why it cannot proceed (owned items without transferTo, yourself, the last administrator). providerId limits it to one linked sign-in.
+    ///
+    /// `POST /api/authentication/offboarding/preview` · requires administrator.
+    ///
+    /// Body schema: `OffboardInput` in the OpenAPI contract.
+    pub async fn preview_offboarding<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/authentication/offboarding/preview", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Report account lifecycle.
+    ///
+    /// dormantDays (default 90): active accounts not seen for that long; accounts expiring within 14 days; pending, suspended and ownerless (non-administrator) accounts.
+    ///
+    /// `GET /api/authentication/lifecycle` · requires administrator.
+    pub async fn report_account_lifecycle(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/authentication/lifecycle", query, None).await
+    }
+
+    /// List access reviews.
+    ///
+    /// Open reviews first, with progress counts.
+    ///
+    /// `GET /api/authentication/reviews` · requires administrator.
+    pub async fn list_access_reviews(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/authentication/reviews", query, None).await
+    }
+
+    /// Read an access review.
+    ///
+    /// With every item, its snapshot at the start, decision, note and who decided.
+    ///
+    /// `GET /api/authentication/reviews/{id}` · requires administrator.
+    pub async fn read_access_review(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/authentication/reviews/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Decide a review item.
+    ///
+    /// retain or revoke, with an optional note. The assigned reviewer or an administrator decides while the review is open; nobody decides about their own account (403). Takes effect when the review closes.
+    ///
+    /// `PUT /api/authentication/reviews/{id}/items/{user}` · requires any role.
+    ///
+    /// Body schema: `ReviewDecision` in the OpenAPI contract.
+    pub async fn decide_review_item<B: Serialize + ?Sized>(&self, id: &str, user: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/authentication/reviews/{id}/items/{user}", &[("id", id), ("user", user)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the security policy.
+    ///
+    /// Session lifetimes, factor requirements by role, passwordless sign-in, step-up operations, elevation limits and history retention.
+    ///
+    /// `GET /api/authentication/policy` · requires administrator.
+    pub async fn read_security_policy(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/authentication/policy", query, None).await
+    }
+
+    /// List security policy changes.
+    ///
+    /// Before and after of security policy, provider policy and manual role changes, with who made them. kind filters. Kept for historyDays.
+    ///
+    /// `GET /api/authentication/policy/history` · requires administrator.
+    pub async fn list_security_policy_changes(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/authentication/policy/history", query, None).await
+    }
+
+    /// Summarize identity security.
+    ///
+    /// Administrators (without a second factor, granted by mappings, dormant), people who cannot meet the factor policy, failing providers, unused API keys, emergency accounts and when they were last tested, local administrators, elevations and suspicious sign-ins, with findings in words.
+    ///
+    /// `GET /api/authentication/security-summary` · requires administrator.
+    pub async fn summarize_identity_security(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/authentication/security-summary", query, None).await
+    }
+
+    /// List every session.
+    ///
+    /// Signed-in sessions of every account, with browser, address, method and assurance. Tokens are never returned.
+    ///
+    /// `GET /api/authentication/sessions` · requires administrator.
+    pub async fn list_every_session(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/authentication/sessions", query, None).await
+    }
+
+    /// List elevation requests.
+    ///
+    /// Every request with its approvals, state and timing, and the audited actions taken while it was active.
+    ///
+    /// `GET /api/authentication/elevations` · requires administrator.
+    pub async fn list_elevation_requests(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/authentication/elevations", query, None).await
+    }
+
+    /// Read Pangolin identity alignment.
+    ///
+    /// Verified provider links, approved person links, role bindings, whether the edition gives people several roles (learned at the first assignment) and recent reconcile runs.
+    ///
+    /// `GET /api/pangolin/connections/{id}/identity` · requires administrator.
+    pub async fn read_pangolin_identity_alignment(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pangolin/connections/{id}/identity", &[("id", id)]), query, None).await
+    }
+
+    /// Plan Pangolin role alignment.
+    ///
+    /// Reads both sides and changes nothing: changes (add or remove a role, remove an organization membership, import grants), drift, blocked items with reasons (missing or renamed roles, collisions, unlinked holders, single-role editions, active containments), corresponding and unlinked people, and what each role reaches, raw TCP/UDP resources apart.
+    ///
+    /// `POST /api/pangolin/connections/{id}/identity/plan` · requires administrator.
+    pub async fn plan_pangolin_role_alignment(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/connections/{id}/identity/plan", &[("id", id)]), &[], None).await
+    }
+
+    /// List role reconcile runs.
+    ///
+    /// `GET /api/pangolin/connections/{id}/identity/runs` · requires administrator.
+    pub async fn list_role_reconcile_runs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pangolin/connections/{id}/identity/runs", &[("id", id)]), query, None).await
+    }
+
     /// List environments.
     ///
     /// Never returns TLS credentials.

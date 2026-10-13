@@ -116,12 +116,12 @@ func TestRegistrationApprovalDisableAndAPIKeys(t *testing.T) {
 	f.call(t, "PUT", "/api/authentication/settings", AuthSettings{PublicURL: "https://manage.example.org", Registration: true, Approval: true}, f.admin, 200)
 	f.call(t, "POST", "/api/auth/register", in, nil, 201)
 	f.login(t, "new-user", 401)
-	accounts := decode[[]map[string]string](t, f.call(t, "GET", "/api/authentication/users", nil, f.admin, 200))
+	accounts := decode[[]AuthUser](t, f.call(t, "GET", "/api/authentication/users", nil, f.admin, 200))
 	id := ""
 	for _, u := range accounts {
-		if u["username"] == "new-user" {
-			id = u["id"]
-			if u["status"] != "pending" || u["role"] != "viewer" {
+		if u.Username == "new-user" {
+			id = u.ID
+			if u.Status != "pending" || u.Role != "viewer" {
 				t.Fatal(u)
 			}
 		}

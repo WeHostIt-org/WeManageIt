@@ -1,8 +1,65 @@
 import { useState, useEffect, type FormEvent } from "react";
-import { ArrowRight, ShieldCheck, Server, Layers3 } from "lucide-react";
+import {
+  ArrowRight,
+  Building2,
+  Cloud,
+  Globe,
+  KeyRound,
+  Layers3,
+  Mail,
+  Server,
+  Shield,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 import { api, message, type User } from "../../lib/api";
 import { Brand, Field, ErrorBox } from "../../components/ui";
-import { passkey } from "./passkeys";
+import { passkey, passwordlessSignIn } from "./passkeys";
+
+type SignInProvider = {
+  id: string;
+  name: string;
+  kind: string;
+  icon?: string;
+  default?: boolean;
+};
+type Offer = {
+  role: string;
+  providerId: string;
+  provider: string;
+  expiresAt: string;
+  note: string;
+  workspaces: number;
+  accountDays: number;
+};
+const providerIcons = {
+  key: KeyRound,
+  building: Building2,
+  cloud: Cloud,
+  shield: Shield,
+  users: Users,
+  globe: Globe,
+  github: KeyRound,
+  google: Globe,
+};
+function ProviderIcon({ p }: { p: SignInProvider }) {
+  const Icon =
+    providerIcons[(p.icon || p.kind) as keyof typeof providerIcons] ?? KeyRound;
+  return <Icon size={18} aria-hidden="true" />;
+}
+// Outcomes of a provider sign-in, as the server reports them.
+const outcomes: Record<string, string> = {
+  failed:
+    "Single sign-on failed. Check provider configuration or link this login method from your existing account.",
+  tenant:
+    "Your organization is not allowed to sign in with this provider. Ask an administrator which provider to use.",
+  "no-access":
+    "Your groups at the provider do not grant access to WeManageIt. Ask an administrator for access.",
+  "sso-required":
+    "Your access requires a different sign-in provider. Use the provider your administrator set for your role.",
+  "not-provisioned":
+    "There is no WeManageIt account for this sign-in. Ask an administrator for an invitation.",
+};
 export default function Auth({
   setup,
   onLogin,
@@ -15,9 +72,12 @@ export default function Auth({
     [notice, setNotice] = useState(""),
     [registration, setRegistration] = useState(false),
     [register, setRegister] = useState(false),
-    [providers, setProviders] = useState<
-      { id: string; name: string; kind: string }[]
-    >([]),
+    [providers, setProviders] = useState<SignInProvider[]>([]),
+    [invite, setInvite] = useState(
+      () => new URLSearchParams(location.search).get("invite") ?? "",
+    ),
+    [offer, setOffer] = useState<Offer | null>(null),
+    [passwordless, setPasswordless] = useState(false),
     [directory, setDirectory] = useState(""),
     [mfa, setMfa] = useState<{ totp: boolean; passkey: boolean } | null>(null),
     // A reset link's token, read before the address is cleaned up.
@@ -67,12 +127,15 @@ export default function Auth({
   }
   useEffect(() => {
     if (setup) return;
-    void api<{ registration: boolean; providers: typeof providers }>(
-      "/auth/status",
-    )
+    void api<{
+      registration: boolean;
+      providers: typeof providers;
+      passwordless?: boolean;
+    }>("/auth/status")
       .then((s) => {
         setRegistration(s.registration);
         setProviders(s.providers);
+        setPasswordless(!!s.passwordless);
       })
       .catch((e) => setError(message(e)));
     const auth = new URLSearchParams(location.search).get("auth");
@@ -80,10 +143,14 @@ export default function Auth({
       void api<{ totp: boolean; passkey: boolean }>("/auth/challenge")
         .then(setMfa)
         .catch((e) => setError(message(e)));
-    if (auth === "failed")
-      setError(
-        "Single sign-on failed. Check provider configuration or link this login method from your existing account.",
-      );
+    if (auth && outcomes[auth]) setError(outcomes[auth]);
+    if (invite)
+      void api<Offer>("/auth/invitations/" + encodeURIComponent(invite))
+        .then(setOffer)
+        .catch((e) => {
+          setInvite("");
+          setError(message(e));
+        });
     if (auth === "pending")
       setNotice(
         "Your account is awaiting approval or has been disabled. Contact an administrator.",
@@ -102,6 +169,84 @@ export default function Auth({
       location.assign(result.url);
     } catch (e) {
       setError(message(e));
+      setBusy(false);
+    }
+  }
+  async function signInWithPasskey() {
+    setBusy(true);
+    setError("");
+    try {
+      onLogin(await passwordlessSignIn());
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function route(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const email = new FormData(e.currentTarget).get("email");
+    setBusy(true);
+    setError("");
+    try {
+      const r = await api<{ id?: string; kind?: string; name?: string }>(
+        "/auth/route",
+        "POST",
+        { email },
+      );
+      setBusy(false);
+      if (!r.id) {
+        setNotice(
+          "No sign-in provider is set up for that address. Sign in with your username.",
+        );
+      } else if (r.kind === "ldap" || r.kind === "ad") {
+        setDirectory(r.id);
+        setNotice(`Sign in with your ${r.name} username and password.`);
+      } else {
+        await provider(r.id);
+      }
+    } catch (err) {
+      setError(message(err));
+      setBusy(false);
+    }
+  }
+  async function acceptInvite(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    setError("");
+    try {
+      await api(
+        "/auth/invitations/" + encodeURIComponent(invite) + "/accept",
+        "POST",
+        {
+          username: f.get("username"),
+          password: f.get("password"),
+        },
+      );
+      setInvite("");
+      setOffer(null);
+      setNotice(
+        "Account created. Sign in with your new username and password.",
+      );
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function inviteProvider(id: string) {
+    setBusy(true);
+    setError("");
+    try {
+      const r = await api<{ url: string }>(
+        "/auth/invitations/" + encodeURIComponent(invite) + "/start",
+        "POST",
+        { providerId: id },
+      );
+      location.assign(r.url);
+    } catch (err) {
+      setError(message(err));
       setBusy(false);
     }
   }
@@ -234,7 +379,87 @@ export default function Auth({
             {notice}
           </div>
         )}
-        {reset && !setup ? (
+        {offer && !setup ? (
+          <div className="auth-invite">
+            <h3>You are invited</h3>
+            <p className="muted">
+              You will join as{" "}
+              {offer.role === "operator" ? "an operator" : "a viewer"}
+              {offer.workspaces > 0 &&
+                ` with access to ${offer.workspaces} automation workspace${offer.workspaces === 1 ? "" : "s"}`}
+              {offer.accountDays > 0 &&
+                `. The account expires ${offer.accountDays} days after you accept`}
+              .{offer.note && ` “${offer.note}”`}
+            </p>
+            <ErrorBox error={error} />
+            {offer.providerId ? (
+              <button
+                className="primary full"
+                disabled={busy}
+                onClick={() => void inviteProvider(offer.providerId)}
+              >
+                Accept with {offer.provider}
+              </button>
+            ) : (
+              <>
+                <form onSubmit={acceptInvite} aria-label="Create your account">
+                  <Field label="Choose a username">
+                    <input
+                      name="username"
+                      required
+                      minLength={3}
+                      maxLength={64}
+                      autoComplete="username"
+                      autoFocus
+                    />
+                  </Field>
+                  <Field label="Choose a password" hint="12 to 72 characters.">
+                    <input
+                      name="password"
+                      type="password"
+                      required
+                      minLength={12}
+                      maxLength={72}
+                      autoComplete="new-password"
+                    />
+                  </Field>
+                  <button className="primary full" disabled={busy}>
+                    Create account
+                  </button>
+                </form>
+                {providers.some(
+                  (p) => p.kind !== "ldap" && p.kind !== "ad",
+                ) && (
+                  <div className="auth-providers">
+                    {providers
+                      .filter((p) => p.kind !== "ldap" && p.kind !== "ad")
+                      .map((p) => (
+                        <button
+                          className="full"
+                          key={p.id}
+                          disabled={busy}
+                          onClick={() => void inviteProvider(p.id)}
+                        >
+                          <ProviderIcon p={p} />
+                          Accept with {p.name}
+                        </button>
+                      ))}
+                  </div>
+                )}
+              </>
+            )}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setInvite("");
+                setOffer(null);
+              }}
+            >
+              I already have an account
+            </button>
+          </div>
+        ) : reset && !setup ? (
           <form onSubmit={confirmReset} aria-label="Choose a new password">
             <h3>Choose a new password</h3>
             <ErrorBox error={error} />
@@ -399,8 +624,18 @@ export default function Auth({
                 <ArrowRight size={18} />
               </button>
             </form>
-            {!setup && !register && (
+            {!setup && !register && (providers.length > 0 || passwordless) && (
               <div className="auth-providers">
+                {passwordless && (
+                  <button
+                    className="full"
+                    disabled={busy}
+                    onClick={() => void signInWithPasskey()}
+                  >
+                    <KeyRound size={18} aria-hidden="true" />
+                    Sign in with a passkey
+                  </button>
+                )}
                 {providers
                   .filter((p) => p.kind !== "ldap" && p.kind !== "ad")
                   .map((p) => (
@@ -410,9 +645,26 @@ export default function Auth({
                       disabled={busy}
                       onClick={() => provider(p.id)}
                     >
+                      <ProviderIcon p={p} />
                       Continue with {p.name}
                     </button>
                   ))}
+                {providers.length > 0 && (
+                  <form className="auth-route" onSubmit={route}>
+                    <Field label="Or continue with your work email">
+                      <input
+                        name="email"
+                        type="email"
+                        required
+                        autoComplete="email"
+                      />
+                    </Field>
+                    <button disabled={busy}>
+                      <Mail size={16} aria-hidden="true" />
+                      Continue
+                    </button>
+                  </form>
+                )}
               </div>
             )}
             {!setup && !register && (

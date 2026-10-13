@@ -256,6 +256,176 @@ class Operations:
         """
         return self.call("POST", "/api/authentication/mappings/simulate", None, body)
 
+    def check_provider_s_connection(self, id: str) -> Any:
+        """Check a provider's connection.
+
+        Discovery, endpoints, callback address, client credentials or directory bind, and CA validity, without signing anyone in. staged=true checks staged credentials.
+
+        ``POST /api/authentication/providers/{id}/check`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/authentication/providers/{id}/check", {"id": id}), None, None)
+
+    def preview_moving_people_to_another_provider(self, id: str, body: Any) -> Any:
+        """Preview moving people to another provider.
+
+        Each person needs an explicit subject at the target; emails and names are never matched. Lists conflicts (already linked, not linked to the source, listed twice). Changes nothing.
+
+        ``POST /api/authentication/providers/{id}/migrations/preview`` · requires administrator.
+        Body schema: ``ProviderMigration`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/authentication/providers/{id}/migrations/preview", {"id": id}), None, body)
+
+    def list_provider_migrations(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List provider migrations.
+
+        ``GET /api/authentication/providers/{id}/migrations`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/authentication/providers/{id}/migrations", {"id": id}), query, None)
+
+    def list_role_mapping_history(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List role mapping history.
+
+        provider selects the provider. Each version is the full rule set after one change, with who made it and why.
+
+        ``GET /api/authentication/mappings/versions`` · requires administrator.
+        """
+        return self.call("GET", "/api/authentication/mappings/versions", query, None)
+
+    def list_invitations(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List invitations.
+
+        Tokens are never returned.
+
+        ``GET /api/authentication/invitations`` · requires administrator.
+        """
+        return self.call("GET", "/api/authentication/invitations", query, None)
+
+    def inspect_who_can_use_resource(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Inspect who can use a resource.
+
+        method and path (a concrete path or the catalog template) name an operation; workspace names an automation workspace. Lists holders with where their access comes from, and accounts blocked by status or expiry. Without parameters, lists the operation catalog.
+
+        ``GET /api/authentication/access`` · requires administrator.
+        """
+        return self.call("GET", "/api/authentication/access", query, None)
+
+    def preview_offboarding(self, body: Any) -> Any:
+        """Preview offboarding.
+
+        Per account: sessions, API keys, pending sign-ins, live terminals, queued and running jobs, workspace memberships, open invitations they created, active elevations, linked identities and everything they own (found through owner columns), with why it cannot proceed (owned items without transferTo, yourself, the last administrator). providerId limits it to one linked sign-in.
+
+        ``POST /api/authentication/offboarding/preview`` · requires administrator.
+        Body schema: ``OffboardInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/authentication/offboarding/preview", None, body)
+
+    def report_account_lifecycle(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Report account lifecycle.
+
+        dormantDays (default 90): active accounts not seen for that long; accounts expiring within 14 days; pending, suspended and ownerless (non-administrator) accounts.
+
+        ``GET /api/authentication/lifecycle`` · requires administrator.
+        """
+        return self.call("GET", "/api/authentication/lifecycle", query, None)
+
+    def list_access_reviews(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List access reviews.
+
+        Open reviews first, with progress counts.
+
+        ``GET /api/authentication/reviews`` · requires administrator.
+        """
+        return self.call("GET", "/api/authentication/reviews", query, None)
+
+    def read_access_review(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an access review.
+
+        With every item, its snapshot at the start, decision, note and who decided.
+
+        ``GET /api/authentication/reviews/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/authentication/reviews/{id}", {"id": id}), query, None)
+
+    def decide_review_item(self, id: str, user: str, body: Any) -> Any:
+        """Decide a review item.
+
+        retain or revoke, with an optional note. The assigned reviewer or an administrator decides while the review is open; nobody decides about their own account (403). Takes effect when the review closes.
+
+        ``PUT /api/authentication/reviews/{id}/items/{user}`` · requires any role.
+        Body schema: ``ReviewDecision`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/authentication/reviews/{id}/items/{user}", {"id": id, "user": user}), None, body)
+
+    def read_security_policy(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the security policy.
+
+        Session lifetimes, factor requirements by role, passwordless sign-in, step-up operations, elevation limits and history retention.
+
+        ``GET /api/authentication/policy`` · requires administrator.
+        """
+        return self.call("GET", "/api/authentication/policy", query, None)
+
+    def list_security_policy_changes(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List security policy changes.
+
+        Before and after of security policy, provider policy and manual role changes, with who made them. kind filters. Kept for historyDays.
+
+        ``GET /api/authentication/policy/history`` · requires administrator.
+        """
+        return self.call("GET", "/api/authentication/policy/history", query, None)
+
+    def summarize_identity_security(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Summarize identity security.
+
+        Administrators (without a second factor, granted by mappings, dormant), people who cannot meet the factor policy, failing providers, unused API keys, emergency accounts and when they were last tested, local administrators, elevations and suspicious sign-ins, with findings in words.
+
+        ``GET /api/authentication/security-summary`` · requires administrator.
+        """
+        return self.call("GET", "/api/authentication/security-summary", query, None)
+
+    def list_every_session(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List every session.
+
+        Signed-in sessions of every account, with browser, address, method and assurance. Tokens are never returned.
+
+        ``GET /api/authentication/sessions`` · requires administrator.
+        """
+        return self.call("GET", "/api/authentication/sessions", query, None)
+
+    def list_elevation_requests(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List elevation requests.
+
+        Every request with its approvals, state and timing, and the audited actions taken while it was active.
+
+        ``GET /api/authentication/elevations`` · requires administrator.
+        """
+        return self.call("GET", "/api/authentication/elevations", query, None)
+
+    def read_pangolin_identity_alignment(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Pangolin identity alignment.
+
+        Verified provider links, approved person links, role bindings, whether the edition gives people several roles (learned at the first assignment) and recent reconcile runs.
+
+        ``GET /api/pangolin/connections/{id}/identity`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/pangolin/connections/{id}/identity", {"id": id}), query, None)
+
+    def plan_pangolin_role_alignment(self, id: str) -> Any:
+        """Plan Pangolin role alignment.
+
+        Reads both sides and changes nothing: changes (add or remove a role, remove an organization membership, import grants), drift, blocked items with reasons (missing or renamed roles, collisions, unlinked holders, single-role editions, active containments), corresponding and unlinked people, and what each role reaches, raw TCP/UDP resources apart.
+
+        ``POST /api/pangolin/connections/{id}/identity/plan`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/pangolin/connections/{id}/identity/plan", {"id": id}), None, None)
+
+    def list_role_reconcile_runs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List role reconcile runs.
+
+        ``GET /api/pangolin/connections/{id}/identity/runs`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/pangolin/connections/{id}/identity/runs", {"id": id}), query, None)
+
     def list_environments(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List environments.
 

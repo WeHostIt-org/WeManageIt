@@ -1316,6 +1316,121 @@ tbody th[scope="row"] {
 .identity-detail .inline-form .field {
   flex: 0 1 18rem;
 }
+
+/* Identity forms: fields in an even grid that collapses on narrow screens. */
+.identity-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: 0.875rem 1.25rem;
+  align-items: start;
+}
+.identity-form-grid > .check {
+  align-self: center;
+}
+.identity-form-grid .form-actions,
+.identity-wide {
+  grid-column: 1 / -1;
+}
+.identity-checks {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+}
+.identity-checks legend {
+  padding: 0;
+  margin-bottom: 0.375rem;
+  font-size: var(--text-detail);
+  color: var(--secondary);
+  width: 100%;
+}
+.identity-inline-select {
+  display: grid;
+  grid-template-columns: minmax(6rem, auto) auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+.identity-matches {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--divider);
+}
+.identity-matches .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.identity-steps {
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.5rem;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+}
+.identity-steps li {
+  display: grid;
+  gap: 0.125rem;
+  padding: 0.625rem 0.875rem;
+}
+.identity-steps li + li {
+  border-top: 1px solid var(--divider);
+}
+.identity-conditions {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 0.625rem;
+}
+.identity-conditions legend {
+  padding: 0;
+  margin-bottom: 0.375rem;
+  font-size: var(--text-detail);
+  color: var(--secondary);
+}
+.identity-conditions > .text-button {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.identity-condition {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(9rem, 1fr) minmax(0, 2fr) auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+@media (max-width: 800px) {
+  .identity-condition {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .identity-condition > button {
+    justify-self: start;
+  }
+}
+.identity-claim {
+  font-family: var(--font-mono, "Cascadia Code", Consolas, monospace);
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+.identity-secret {
+  display: block;
+  padding: 0.75rem;
+  margin: 0.75rem 0;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  background: var(--canvas);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.identity-apply {
+  justify-self: start;
+}
 .session-method {
   display: block;
 }
@@ -1353,6 +1468,106 @@ span.status-text {
     grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
     align-items: start;
   }
+}
+
+/* Sign-in: provider buttons lead with their icon; email routing and
+   invitations sit below a quiet divider. */
+.auth-providers {
+  display: grid;
+  margin-top: 0.75rem;
+}
+.auth-providers > .full {
+  justify-content: flex-start;
+  gap: 0.625rem;
+}
+.auth-form .auth-route {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--divider);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+.auth-route .field {
+  margin: 0;
+}
+.auth-route button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.auth-invite {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+.auth-invite h3,
+.auth-invite p {
+  margin: 0;
+}
+.auth-invite form {
+  margin-top: 0.5rem;
+}
+@media (max-width: 420px) {
+  .auth-form .auth-route {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.identity-note {
+  margin: 0.75rem 0;
+}
+.identity-form-grid > .identity-admin {
+  color: var(--status-warn);
+}
+th[scope="row"] .session-method {
+  overflow-wrap: anywhere;
+  font-weight: 400;
+}
+.identity-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  padding: var(--row-pad) 1.25rem;
+  border-bottom: 1px solid var(--divider);
+}
+.identity-filters .field {
+  flex: 0 1 16rem;
+  margin: 0;
+}
+.button-row [aria-pressed="true"] {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+td > input[type="checkbox"] {
+  width: 1rem;
+  min-height: 1rem;
+  height: 1rem;
+  padding: 0;
+  margin: 0.25rem 0 0;
+  accent-color: var(--cyan);
+}
+.step-up {
+  display: grid;
+  gap: 0.875rem;
+}
+.step-up p {
+  margin: 0;
+}
+.step-up > .primary {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.identity-inline-check {
+  margin: 0;
+}
+.identity-subhead {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 650;
 }
 
 /* Environment security restrictions */
