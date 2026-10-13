@@ -15,10 +15,10 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 94 | 0 |
 | Backup & recovery | 82 | 0 |
-| Security & access | 86 | 8 |
+| Security & access | 88 | 6 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **711** | **260** |
+| **Total** | **713** | **258** |
 
 Also: 61 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -1041,6 +1041,8 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-0249 — Optional resource mode, where permissions are the boundary for non-administrators, with transparent mode giving everyone read access.
 - [x] WMI-0927 — Manage super administrators and the built-in DevOps role (settings, audit and service logs read-only, workers) from each person's page.
 - [x] WMI-0937 — Instance groups as role-mapping targets: provider groups and claims add people to groups through the shared mapping engine, with source ownership, ceilings, and confirmation plus a second administrator's approval for groups that grant administrator.
+- [x] WMI-0928 — Workspace admin, developer, operator and viewer roles: developers create, edit, test, deploy and run items, operators run them, viewers read; requests are raised per item and runs carry the delegation, re-checked when they start and inherited by Flow and Procedure steps, with Action credentials acting with the person's own access.
+- [x] WMI-0930 — Folder and item permissions (read, run, write) for members and workspace groups, shared by workspace admins and folder owners, and restricted folders that hide their items from members not named, in the catalog, details, search, item operations and queued runs.
 
 ### Websites
 
@@ -1438,8 +1440,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_
 
 #### Permissions and roles
 
-- [ ] WMI-0928 — Manage workspace admin, developer and operator roles.
-- [ ] WMI-0930 — Apply granular folder and item permissions.
 - [ ] WMI-0935 — Authenticate with SAML using maintained protocol libraries, validated signatures/issuer/audience/destination and bounded assertion replay protection, metadata/certificate rotation and compatibility tests; apply the shared provisioning, mapping and assurance policies. Source product labels this EE; no WeManageIt licensing gate is implied.
 - [ ] WMI-0936 — Provision users and synchronize groups through SCIM 2.0 with scoped connector credentials, stable external IDs, idempotent create/update/PATCH, deactivation, pagination and reconciliation. Define attribute/membership ownership and partial-failure handling; reuse lifecycle revocation in WMI-1155 rather than creating a second offboarding path. Source product EE label does not imply a WeManageIt licensing gate.
 - [ ] WMI-0938 — Create scoped service accounts with an accountable owner, purpose, expiry, last-used metadata, independent suspension/revocation and credential rotation with bounded overlap; distinguish automation identities from personal accounts and apply existing secret/audit controls. Source product EE label does not imply a WeManageIt licensing gate.

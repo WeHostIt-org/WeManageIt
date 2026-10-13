@@ -11,6 +11,8 @@ import {
   type Invitation,
   type Member,
   type Workspace,
+  memberRoles,
+  roleLabel,
 } from "./shared";
 
 // Settings holds a workspace's settings, members and invitations, and
@@ -191,17 +193,18 @@ export default function Settings({
                                   api(`${base}/members/${m.userId}`, "PUT", {
                                     role: e.target.value,
                                   }),
-                                `${m.username} is now ${e.target.value === "admin" ? "a workspace admin" : "a viewer"}.`,
+                                `${m.username} is now ${roleLabel(e.target.value).toLowerCase()}.`,
                               )
                             }
                           >
-                            <option value="viewer">Viewer</option>
-                            <option value="admin">Workspace admin</option>
+                            {memberRoles.map((r) => (
+                              <option key={r.role} value={r.role}>
+                                {r.label}
+                              </option>
+                            ))}
                           </select>
-                        ) : m.role === "admin" ? (
-                          "Workspace admin"
                         ) : (
-                          "Viewer"
+                          roleLabel(m.role)
                         )}
                       </td>
                       <td>
@@ -267,8 +270,11 @@ export default function Settings({
                     setInvite({ ...invite, role: e.target.value })
                   }
                 >
-                  <option value="viewer">Viewer</option>
-                  <option value="admin">Workspace admin</option>
+                  {memberRoles.map((r) => (
+                    <option key={r.role} value={r.role} title={r.hint}>
+                      {r.label}
+                    </option>
+                  ))}
                 </select>
               </Field>
               <button className="primary">
@@ -293,8 +299,7 @@ export default function Settings({
                 {invitations.map((i) => (
                   <li key={i.id}>
                     <span>
-                      {i.username} as{" "}
-                      {i.role === "admin" ? "workspace admin" : "viewer"} ·
+                      {i.username} as {roleLabel(i.role).toLowerCase()} ·
                       expires {when(i.expiresAt)}
                     </span>
                     <button

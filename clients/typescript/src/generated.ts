@@ -572,9 +572,9 @@ export type WorkerToken = { token: string; };
 export type WorkflowRun = { actionId: string; actor: string; createdAt: string; error: string; finishedAt: string | null; id: string; name: string; replayJob: string | null; replays: number; result: unknown; state: string; tasks: ({ approvalId: string; error: string; finishedAt: string | null; jobId: string | null; kind: string; name: string; replay: number; result: unknown; seq: number; startedAt: string; state: string; wakeAt: string | null; })[] | null; test: boolean; updatedAt: string; version: number; };
 export type WorkflowUpdate = { dueAt?: string | null; note?: string; ownerId?: string | null; resetDue?: boolean; state?: string; };
 export type Workspace = { color: string; createdAt: string; createdBy: string; default: boolean; description: string; id: string; items: number; members: number; name: string; role: string; trashDays: number; version: number; };
-export type WorkspaceFolder = { canManage: boolean; createdAt: string; createdBy: string; description: string; id: string; items: number; name: string; owners: ({ id: string; username: string; })[] | null; version: number; workspaceId: string; };
+export type WorkspaceFolder = { canManage: boolean; createdAt: string; createdBy: string; description: string; id: string; items: number; name: string; owners: ({ id: string; username: string; })[] | null; restricted: boolean; version: number; workspaceId: string; };
 export type WorkspaceFolderAssignment = { folderId?: string | null; };
-export type WorkspaceFolderInput = { description?: string; name: string; owners?: string[] | null; version?: number; };
+export type WorkspaceFolderInput = { description?: string; name: string; owners?: string[] | null; restricted?: boolean; version?: number; };
 export type WorkspaceGroup = { createdAt: string; createdBy: string; description: string; id: string; members: ({ id: string; username: string; })[] | null; name: string; version: number; workspaceId: string; };
 export type WorkspaceGroupInput = { description?: string; members?: string[] | null; name: string; version?: number; };
 export type WorkspaceInput = { color?: string; description?: string; name: string; trashDays?: number; version?: number; };
@@ -587,6 +587,8 @@ export type WorkspaceList = (Record<string, unknown>)[];
 export type WorkspaceMembers = { invitations: ({ createdAt: string; expiresAt: string; id: string; invitedBy: string; role: string; userId: string; username: string; workspace: string; workspaceId: string; })[] | null; members: ({ addedAt: string; addedBy: string; role: string; userId: string; username: string; })[] | null; };
 export type WorkspaceMove = { workspaceId: string; };
 export type WorkspaceMoveResult = { moved: ({ description: string; detail: string; folder: string; folderId: string | null; id: string; kind: string; lastRun: { actor: string; at: string; id: string; state: string; } | null; name: string; tags: string[] | null; updatedAt: string; updatedBy: string; })[] | null; };
+export type WorkspacePermission = { createdAt: string; createdBy: string; id: string; level: string; principal: string; principalName: string; targetId: string; targetKind: string; targetName: string; };
+export type WorkspacePermissionInput = { level: string; principal: string; targetId: string; targetKind: string; };
 export type WorkspaceRole = { role: string; };
 export type WorkspaceSearchResult = { folder: string; id: string; kind: string; matches: ({ field: string; line: number; snippet: string; })[] | null; name: string; tags: string[] | null; workspace: string; workspaceId: string; };
 export type WorkspaceTrashEntry = { deletedAt: string; deletedBy: string; folder: string; id: string; itemId: string; kind: string; name: string; purgeAt: string; };
@@ -3194,7 +3196,7 @@ export interface Operations {
   listWorkspaceMembers(id: string, query?: Query): Promise<WorkspaceMembers>;
   /**
    * Change a member's role.
-   * Workspace administrators and administrators. role is admin (manages members, invitations, settings and folders) or viewer.
+   * Workspace administrators and administrators. role is admin (manages members, invitations, settings, folders and permissions, and every item), developer (creates, edits, tests, deploys and runs items), operator (runs items and reads their runs) or viewer (reads).
    * `PUT /api/workspaces/{id}/members/{user}` · requires any role.
    */
   changeMemberSRole(id: string, user: string, body: WorkspaceRole): Promise<OK>;
@@ -3241,7 +3243,7 @@ export interface Operations {
   listFolders(id: string, query?: Query): Promise<WorkspaceFolder[]>;
   /**
    * Create a folder.
-   * Workspace administrators and administrators. owners are member user IDs who manage the folder with the workspace administrators.
+   * Workspace administrators and administrators. owners are member user IDs who manage the folder, edit its items and share it with the workspace administrators. restricted hides its items from members who are not workspace administrators, owners or named in its permissions.
    * `POST /api/workspaces/{id}/folders` · requires any role.
    */
   createFolder(id: string, body: WorkspaceFolderInput): Promise<WorkspaceFolder>;
@@ -3271,10 +3273,28 @@ export interface Operations {
   readWorkspaceItem(id: string, kind: string, item: string, query?: Query): Promise<WorkspaceItemDetail>;
   /**
    * Put an item in a folder.
-   * Workspace administrators and administrators. folderId null takes it out of its folder.
+   * Workspace administrators, administrators and people who may edit the item. folderId null takes it out of its folder.
    * `PUT /api/workspaces/{id}/items/{kind}/{item}/folder` · requires any role.
    */
   putItemInFolder(id: string, kind: string, item: string, body: WorkspaceFolderAssignment): Promise<OK>;
+  /**
+   * List folder and item permissions.
+   * Members. target limits it to one folder or item.
+   * `GET /api/workspaces/{id}/permissions` · requires any role.
+   */
+  listFolderAndItemPermissions(id: string, query?: Query): Promise<WorkspacePermission[]>;
+  /**
+   * Share a folder or item.
+   * Workspace administrators and the owners of the folder (or of the item's folder). principal is a member (user:<id>) or a workspace group (group:<id>); level read, run or write. Permissions raise a member's role on the folder's items or the item, and open restricted folders. Sharing again changes the level.
+   * `POST /api/workspaces/{id}/permissions` · requires any role.
+   */
+  shareFolderOrItem(id: string, body: WorkspacePermissionInput): Promise<OK>;
+  /**
+   * Remove a folder or item permission.
+   * Workspace administrators and the folder's owners.
+   * `DELETE /api/workspaces/{id}/permissions/{permission}` · requires any role.
+   */
+  removeFolderOrItemPermission(id: string, permission: string): Promise<OK>;
   /**
    * Move an item to another workspace.
    * Leaves its folder behind. A Procedure takes its Schedules along; a Schedule moves with its Procedure (409). 409 when a name is taken in the destination.
@@ -4755,6 +4775,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listFlowRuns: ["GET","/api/flows/{id}/runs",["id"],false],
   listFlowStepLanguages: ["GET","/api/flows/languages",[],false],
   listFlows: ["GET","/api/flows",[],false],
+  listFolderAndItemPermissions: ["GET","/api/workspaces/{id}/permissions",["id"],false],
   listFolders: ["GET","/api/workspaces/{id}/folders",["id"],false],
   listGateDecisions: ["GET","/api/vulnerabilities/gate",[],false],
   listGitAccounts: ["GET","/api/git/accounts",[],false],
@@ -5000,6 +5021,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeDependencyCache: ["DELETE","/api/action-dependencies/caches/{environment}/{key}",["environment","key"],false],
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
   removeDockerVolume: ["DELETE","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
+  removeFolderOrItemPermission: ["DELETE","/api/workspaces/{id}/permissions/{permission}",["id","permission"],false],
   removeImage: ["DELETE","/api/environments/{id}/images/{image}",["id","image"],true],
   removePangolinConnection: ["DELETE","/api/pangolin/connections/{id}",["id"],false],
   removeProxmoxBackupServer: ["DELETE","/api/pbs/{id}",["id"],false],
@@ -5102,6 +5124,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setRepositorySReplication: ["PUT","/api/backup-repositories/{id}/replication",["id"],true],
   setScriptIsolation: ["PUT","/api/actions/isolation",[],true],
   setSecurityRestrictions: ["PUT","/api/environments/{id}/security",["id"],true],
+  shareFolderOrItem: ["POST","/api/workspaces/{id}/permissions",["id"],true],
   shareRunWithPublicLink: ["POST","/api/jobs/{id}/links",["id"],true],
   simulateRoleMappings: ["POST","/api/authentication/mappings/simulate",[],true],
   snapshotPlanSClaims: ["POST","/api/kubernetes-protection/{plan}/snapshot",["plan"],false],

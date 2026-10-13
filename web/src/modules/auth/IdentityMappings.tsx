@@ -46,7 +46,7 @@ type Version = {
 };
 
 const instanceRoles = ["viewer", "operator", "admin"];
-const workspaceRoles = ["viewer", "admin"];
+const workspaceRoles = ["viewer", "operator", "developer", "admin"];
 const ops: [string, string][] = [
   ["equals", "equals one of"],
   ["contains", "list contains one of"],

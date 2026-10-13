@@ -272,7 +272,7 @@ func digest(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeT
 func (m *Module) VerifyToken(ctx context.Context, token string) (platform.User, bool) {
 	var u platform.User
 	err := m.DB.QueryRow(ctx, `SELECT u.id,u.username,u.role FROM action_tokens t JOIN jobs j ON j.id=t.job_id JOIN users u ON u.id=t.user_id
-WHERE t.digest=$1 AND t.expires_at>now() AND j.state='running' AND NOT j.cancel_requested AND u.status='active' AND u.role='admin'`, digest(token)).Scan(&u.ID, &u.Username, &u.Role)
+WHERE t.digest=$1 AND t.expires_at>now() AND j.state='running' AND NOT j.cancel_requested AND u.status='active'`, digest(token)).Scan(&u.ID, &u.Username, &u.Role)
 	return u, err == nil
 }
 

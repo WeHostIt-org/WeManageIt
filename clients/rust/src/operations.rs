@@ -4320,7 +4320,7 @@ impl Client {
 
     /// Change a member's role.
     ///
-    /// Workspace administrators and administrators. role is admin (manages members, invitations, settings and folders) or viewer.
+    /// Workspace administrators and administrators. role is admin (manages members, invitations, settings, folders and permissions, and every item), developer (creates, edits, tests, deploys and runs items), operator (runs items and reads their runs) or viewer (reads).
     ///
     /// `PUT /api/workspaces/{id}/members/{user}` · requires any role.
     ///
@@ -4394,7 +4394,7 @@ impl Client {
 
     /// Create a folder.
     ///
-    /// Workspace administrators and administrators. owners are member user IDs who manage the folder with the workspace administrators.
+    /// Workspace administrators and administrators. owners are member user IDs who manage the folder, edit its items and share it with the workspace administrators. restricted hides its items from members who are not workspace administrators, owners or named in its permissions.
     ///
     /// `POST /api/workspaces/{id}/folders` · requires any role.
     ///
@@ -4445,13 +4445,42 @@ impl Client {
 
     /// Put an item in a folder.
     ///
-    /// Workspace administrators and administrators. folderId null takes it out of its folder.
+    /// Workspace administrators, administrators and people who may edit the item. folderId null takes it out of its folder.
     ///
     /// `PUT /api/workspaces/{id}/items/{kind}/{item}/folder` · requires any role.
     ///
     /// Body schema: `WorkspaceFolderAssignment` in the OpenAPI contract.
     pub async fn put_item_in_folder<B: Serialize + ?Sized>(&self, id: &str, kind: &str, item: &str, body: &B) -> Result<Value> {
         self.call("PUT", &crate::path("/api/workspaces/{id}/items/{kind}/{item}/folder", &[("id", id), ("kind", kind), ("item", item)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List folder and item permissions.
+    ///
+    /// Members. target limits it to one folder or item.
+    ///
+    /// `GET /api/workspaces/{id}/permissions` · requires any role.
+    pub async fn list_folder_and_item_permissions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/permissions", &[("id", id)]), query, None).await
+    }
+
+    /// Share a folder or item.
+    ///
+    /// Workspace administrators and the owners of the folder (or of the item's folder). principal is a member (user:<id>) or a workspace group (group:<id>); level read, run or write. Permissions raise a member's role on the folder's items or the item, and open restricted folders. Sharing again changes the level.
+    ///
+    /// `POST /api/workspaces/{id}/permissions` · requires any role.
+    ///
+    /// Body schema: `WorkspacePermissionInput` in the OpenAPI contract.
+    pub async fn share_folder_or_item<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/permissions", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a folder or item permission.
+    ///
+    /// Workspace administrators and the folder's owners.
+    ///
+    /// `DELETE /api/workspaces/{id}/permissions/{permission}` · requires any role.
+    pub async fn remove_folder_or_item_permission(&self, id: &str, permission: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/workspaces/{id}/permissions/{permission}", &[("id", id), ("permission", permission)]), &[], None).await
     }
 
     /// Move an item to another workspace.

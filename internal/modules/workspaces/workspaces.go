@@ -25,7 +25,8 @@ type Workspace struct {
 	Default     bool      `json:"default"`
 	CreatedAt   time.Time `json:"createdAt"`
 	CreatedBy   string    `json:"createdBy"`
-	// Role is the caller's: owner (administrators), admin or viewer.
+	// Role is the caller's: owner (administrators), admin, developer,
+	// operator or viewer.
 	Role    string `json:"role"`
 	Items   int    `json:"items"`
 	Members int    `json:"members"`

@@ -118,7 +118,7 @@ func (m *Module) authorize(next http.Handler) http.Handler {
 		}
 		// 4. Lists.
 		if listed {
-			has := e.hasKind(list.kind) || (policy.Mode == "resources" && policy.Transparent)
+			has := e.hasKind(list.kind) || (policy.Mode == "resources" && policy.Transparent) || (isWorkspaceKind(list.kind) && m.memberAnywhere(ctx, u.ID))
 			switch {
 			case policy.Mode == "resources":
 				if roleRank(u.Role) >= roleRank(need) || has {
@@ -129,6 +129,9 @@ func (m *Module) authorize(next http.Handler) http.Handler {
 				m.serveAs(w, r, next, u, need, "list:"+list.kind, &list)
 				return
 			}
+		}
+		if m.workspaceAccess(w, r, next, u, op, need) {
+			return
 		}
 		// Creating a resource on a server needs write there in resource
 		// mode, and is allowed with it in roles mode.
@@ -278,6 +281,9 @@ func (m *Module) classify(r *http.Request, op Operation) (resourceTarget, bool) 
 	if len(t) != len(p) || len(t) < 3 {
 		return resourceTarget{}, false
 	}
+	if target, ok := classifyItem(r, t, p); ok {
+		return target, true
+	}
 	get := r.Method == http.MethodGet
 	level := func(execute ...string) string {
 		if get {
@@ -355,9 +361,8 @@ func (m *Module) classify(r *http.Request, op Operation) (resourceTarget, bool) 
 	return resourceTarget{}, false
 }
 
-// serverReferences reads the servers a JSON request body names
-// (environmentId, environmentIds), leaving the body for the handler.
-func serverReferences(r *http.Request) []string {
+// jsonBody reads a JSON object request body, leaving it for the handler.
+func jsonBody(r *http.Request) map[string]any {
 	if r.Body == nil || r.Body == http.NoBody {
 		return nil
 	}
@@ -371,6 +376,22 @@ func serverReferences(r *http.Request) []string {
 	}
 	var body map[string]any
 	if json.Unmarshal(buf, &body) != nil {
+		return nil
+	}
+	return body
+}
+
+// bodyField reads one string field of a JSON request body.
+func bodyField(r *http.Request, key string) string {
+	s, _ := jsonBody(r)[key].(string)
+	return s
+}
+
+// serverReferences reads the servers a JSON request body names
+// (environmentId, environmentIds), leaving the body for the handler.
+func serverReferences(r *http.Request) []string {
+	body := jsonBody(r)
+	if body == nil {
 		return nil
 	}
 	out := []string{}
@@ -410,6 +431,10 @@ var listRoutes = map[string]listRoute{
 	"GET /api/backup-policies":  {"backup-policy", "id"},
 	"GET /api/git/repositories": {"repository", "id"},
 	"GET /api/terminals":        {"server", "environmentId"},
+	"GET /api/actions":          {"action", "id"},
+	"GET /api/flows":            {"flow", "id"},
+	"GET /api/apps":             {"app", "id"},
+	"GET /api/schedules":        {"schedule", "id"},
 	"GET /api/resources":        {"*", "id"},
 	"GET /api/search":           {"*", "id"},
 }
@@ -485,6 +510,7 @@ func (m *Module) filterList(ctx context.Context, u platform.User, route listRout
 // effective is what a person's permissions, groups and role templates
 // give them, with where each part comes from.
 type effective struct {
+	UserID string
 	Grants []SourcedGrant
 	// Rights maps each right to where it comes from.
 	Rights map[string][]string
@@ -508,7 +534,7 @@ func (e effective) hasKind(kind string) bool {
 
 // effectiveFor loads a person's grants and rights.
 func (m *Module) effectiveFor(ctx context.Context, userID string) (effective, error) {
-	e := effective{Grants: []SourcedGrant{}, Rights: map[string][]string{}}
+	e := effective{UserID: userID, Grants: []SourcedGrant{}, Rights: map[string][]string{}}
 	principals := principalsOf(ctx, m.DB, userID)
 	names := map[string]string{"user:" + userID: "direct"}
 	if rows, err := m.DB.Query(ctx, `SELECT 'group:'||id::text,name FROM iam_groups WHERE 'group:'||id::text=ANY($1)`, principals); err == nil {
@@ -600,6 +626,11 @@ func (m *Module) permitsNamed(ctx context.Context, e effective, policy AccessSet
 		return false
 	}
 	level, specific, _ := m.levelOn(ctx, e, policy, t.Kind, t.ID, name)
+	// Workspace items take their level from workspace roles and folder and
+	// item permissions; Procedures from either.
+	if isWorkspaceKind(t.Kind) && e.UserID != "" {
+		level = max(level, m.itemLevel(ctx, e.UserID, t.Kind, t.ID))
+	}
 	return level >= levelRank(t.Level) && (t.Specific == "" || specific[t.Specific])
 }
 
@@ -624,6 +655,9 @@ func (m *Module) Permits(ctx context.Context, userID, grant string) bool {
 	parts := strings.Split(grant, ":")
 	if len(parts) < 3 {
 		return false
+	}
+	if parts[0] == "workspace" {
+		return m.workspaceGrant(ctx, userID, parts[1], parts[2])
 	}
 	t := resourceTarget{Kind: parts[0], ID: parts[1], Level: parts[2]}
 	if len(parts) > 3 {

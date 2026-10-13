@@ -152,6 +152,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='workspaces' AND version=6)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaRoles); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -190,6 +198,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/workspaces/{id}/trash/{entry}/restore", m.restore)
 	mux.HandleFunc("DELETE /api/workspaces/{id}/trash/{entry}", m.purge)
 	mux.HandleFunc("GET /api/actions/{id}/collaborate", m.collaborate)
+	mux.HandleFunc("GET /api/workspaces/{id}/permissions", m.permissions)
+	mux.HandleFunc("POST /api/workspaces/{id}/permissions", m.grant)
+	mux.HandleFunc("DELETE /api/workspaces/{id}/permissions/{permission}", m.revokePermission)
 }
 
 // Start removes trash entries past their workspace's retention every hour.
@@ -210,15 +221,17 @@ func (m *Module) Start(ctx context.Context) {
 
 // access is what a user may do in a workspace.
 type access struct {
-	// Role is admin or viewer for members, and owner for administrators,
-	// who have every workspace.
+	// Role is admin, developer, operator or viewer for members, and owner
+	// for instance administrators, who have every workspace.
 	Role string
 }
 
 // Manage covers members, invitations, settings and folders.
 func (a access) Manage() bool { return a.Role == "owner" || a.Role == "admin" }
 
-// Items covers creating, editing, moving, restoring and deleting items.
+// Items covers moving items between workspaces and the trash, which stay
+// with instance administrators. Developers edit items through their own
+// operations (see ItemLevel).
 func (a access) Items() bool { return a.Role == "owner" }
 
 var errNoWorkspace = errors.New("workspace not found")

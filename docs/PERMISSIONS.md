@@ -148,6 +148,6 @@ These need a browser session (not an API key) and, for changes, a sign-in within
 
 ## Limits
 
-- Resource kinds are those listed above. Workspace items (Actions, Flows, apps, Procedures and Schedules in workspaces) follow their [workspace roles](WORKSPACES.md).
+- Resource kinds are those listed above. Workspace items (Actions, Flows, apps, Procedures and Schedules in workspaces) follow their [workspace roles and folder and item permissions](WORKSPACES.md#who-can-do-what); Procedures take the higher of both.
 - A raised request checks the servers its body names in `environmentId`, `environmentIds` and `serverId`; other references are checked by the module as for an administrator.
 - Background work that runs as a saved owner (Schedules, automation, fleets) still needs that owner to be an administrator.

@@ -178,6 +178,10 @@ func EvaluateSubject(rules []RoleMapping, providerID string, s Subject, ceiling 
 func workspaceRank(role string) int {
 	switch role {
 	case "admin":
+		return 4
+	case "developer":
+		return 3
+	case "operator":
 		return 2
 	case "viewer":
 		return 1
@@ -697,7 +701,7 @@ func (in *MappingInput) validate() error {
 	case !workspace && roleRank(in.Role) == 0:
 		return errors.New("Choose viewer, operator or admin")
 	case workspace && workspaceRank(in.Role) == 0:
-		return errors.New("Choose workspace viewer or admin")
+		return errors.New("Choose workspace viewer, operator, developer or admin")
 	case !workspace && !group && in.Role == "admin" && !in.AllowAdmin:
 		return errors.New("Granting administrator needs explicit confirmation (allowAdmin)")
 	}
