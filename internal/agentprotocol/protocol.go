@@ -36,6 +36,14 @@ type Task struct {
 //   - run: run Script in the checkout;
 //   - remove: delete the checkout.
 //
+// ComposeTree is the body of a "compose-tree" task: the commit's tar archive
+// (Task.Artifact) is synced into <projects directory>/<Task.Project>, then
+// Compose runs Task.Action with File, a path inside it.
+type ComposeTree struct {
+	File, Commit string
+	DockerConfig json.RawMessage
+}
+
 // Build is the body of a "build" task: an imagebuild.Spec, run in the
 // task's archive (Task.Artifact) or a context on the server, with registry
 // credentials as a Docker config.json.

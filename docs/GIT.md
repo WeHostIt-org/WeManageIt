@@ -16,7 +16,18 @@ The worker uses temporary bare Git repositories, an isolated Git environment, ve
 
 Set a repository-relative Compose file path, Docker environment and project name. **Deploy** fetches the configured branch/pin and passes that exact fetched file to the existing Compose worker. It runs `up -d --remove-orphans`; the UI asks for confirmation. A saved snapshot alone does not deploy anything. A configured project may adopt/update an existing project with the same name.
 
-Supported scope is a single self-contained, image-based Compose file up to 256 KiB. Regular files only: symlinks, directories and submodules are rejected. Companion files, `.env`, relative build contexts, includes, multiple Compose files, LFS and submodule content are not supplied. Absolute bind paths still refer to the Docker host. Use the existing Compose configuration conventions and verify your workload during deployment testing.
+By default only the Compose file is sent: a single self-contained, image-based file up to 256 KiB. Regular files only: symlinks, directories and submodules are rejected. Companion files, `.env`, relative build contexts, includes, LFS and submodule content are not supplied. Absolute bind paths still refer to the Docker host. To use relative paths, deploy with the repository's files (below).
+
+### Deploying with the repository's files
+
+Turn on **Deploy with the repository's files** (`repositoryFiles`) to deploy the whole commit. Core fetches the commit and sends it as an archive; the files are kept in a project directory on the server, and Compose runs the Compose file there. Relative bind mounts (`./conf/nginx.conf:/etc/nginx/nginx.conf`), `env_file`, `.env` interpolation, `configs`, `include` and build contexts then resolve.
+
+- **Where:** on agent servers, `<-projects directory>/<project>` (the agent must run with `-projects`; see [AGENT-SETUP.md](AGENT-SETUP.md#projects-with-repository-files)). With Core's local engine socket, `$DATA_DIR/projects/<environment>/<project>` on Core; when Core runs in a container, that directory must be mounted at the same path on the host so the engine sees it. Remote Docker connections over TLS cannot hold the files and are refused when saving.
+- **Updates:** each deployment rewrites changed files in place, so a container bind-mounting a single file sees the new content; files deleted upstream are removed; files the containers created in the directory (data, caches) are kept. `.wmi-project.json` records the commit and its files.
+- **Restrictions:** environment security restrictions are checked against the Compose file with the project's `.env` values.
+- **Limits:** up to 2 GiB and 200,000 files per commit. Submodules and LFS content are still not included, and symbolic links may not point outside the repository. Resource Syncs set it with `repository_files = true`.
+
+Use the existing Compose configuration conventions and verify your workload during deployment testing.
 
 Repository jobs with a deployment target use the existing endpoint/project resource lock, including sync-only jobs for that repository. They conflict with ordinary Compose jobs targeting that same project. Repositories without deployment targets use a repository-ID lock. Different endpoints/projects can run concurrently. Locks do not coordinate external Docker/Git clients or endpoint aliases.
 

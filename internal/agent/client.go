@@ -48,6 +48,9 @@ type Config struct {
 	// Checkouts is the directory repository checkouts are written to; empty
 	// disables checkouts and their scripts.
 	Checkouts string
+	// Projects is the directory Compose projects deployed with their
+	// repository's files are kept in; empty disables them.
+	Projects string
 	// Builds allows image builds (and their pre-build commands) on this server.
 	Builds bool
 	// Backups allows restic backups of paths and Docker volumes the agent
@@ -95,8 +98,8 @@ func New(config Config) (*Client, error) {
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
 		return nil, errors.New("Core must be an HTTPS origin")
 	}
-	if !filepath.IsAbs(config.Socket) || !filepath.IsAbs(config.StateFile) || (config.HostRoot != "" && !filepath.IsAbs(config.HostRoot)) || (config.Checkouts != "" && !filepath.IsAbs(config.Checkouts)) {
-		return nil, errors.New("Socket, identity file, host root and checkouts directory must be absolute paths")
+	if !filepath.IsAbs(config.Socket) || !filepath.IsAbs(config.StateFile) || (config.HostRoot != "" && !filepath.IsAbs(config.HostRoot)) || (config.Checkouts != "" && !filepath.IsAbs(config.Checkouts)) || (config.Projects != "" && !filepath.IsAbs(config.Projects)) {
+		return nil, errors.New("Socket, identity file, host root, checkouts and projects directories must be absolute paths")
 	}
 	config.Core = strings.TrimRight(config.Core, "/")
 	useBundled(&config)
@@ -491,6 +494,8 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.kubernetes(ctx, task, out)
 	case "checkout":
 		err = c.checkout(ctx, task, out)
+	case "compose-tree":
+		err = c.composeTree(ctx, task, out)
 	case "build":
 		err = c.build(ctx, task, out)
 	case "backup":

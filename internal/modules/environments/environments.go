@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 	"wemanageit/internal/platform"
@@ -25,6 +26,8 @@ type Environment struct {
 	Kind string `json:"kind"`
 	// Connection describes agent-managed servers.
 	Connection *Connection `json:"connection,omitempty"`
+	// Security restricts what may run on a Docker environment.
+	Security Security `json:"security"`
 }
 
 // Connection is an agent's connection mode. Asynchronous agents check in on an
@@ -56,8 +59,12 @@ type Module struct {
 	AgentTransport http.RoundTripper
 	AgentCompose   func(context.Context, string, string, string, string, io.Writer) error
 	AgentComposeV2 func(context.Context, string, string, string, string, []byte, io.Writer) error
-	AgentHost      func(ctx context.Context, id, action, path string) (*http.Response, error)
-	AgentStats     func(ctx context.Context, id string) (*http.Response, error)
+	// AgentComposeTree runs Compose on an agent in a project directory
+	// holding a commit's files: id, action, project, Compose file, commit,
+	// local archive path and registry config.
+	AgentComposeTree func(ctx context.Context, id, action, project, file, commit, archive string, dockerConfig []byte, out io.Writer) error
+	AgentHost        func(ctx context.Context, id, action, path string) (*http.Response, error)
+	AgentStats       func(ctx context.Context, id string) (*http.Response, error)
 	// AgentAsleep reports whether an asynchronous agent is between check-ins.
 	AgentAsleep func(ctx context.Context, id string) bool
 	// KubernetesHealth summarises a cluster in the engine health shape.
@@ -69,7 +76,17 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/environments", m.save)
 	mux.HandleFunc("PUT /api/environments/{id}", m.save)
 	mux.HandleFunc("DELETE /api/environments/{id}", m.remove)
+	mux.HandleFunc("PUT /api/environments/{id}/security", m.security)
 }
+
+// localSocket lists the engine sockets Core may use on its own host:
+// Docker's and Podman's, rootful and rootless. Other paths are refused so an
+// environment cannot point Core at an arbitrary local socket.
+var localSocket = regexp.MustCompile(`^(/var)?/run/(docker\.sock|podman/podman\.sock)$|^/run/user/[0-9]{1,10}/(docker\.sock|podman/podman\.sock)$`)
+
+// LocalSocket reports whether path is an allowed local engine socket.
+func LocalSocket(path string) bool { return localSocket.MatchString(path) }
+
 func Validate(in Input) error {
 	if len(strings.TrimSpace(in.Name)) < 1 || len(in.Name) > 80 {
 		return errors.New("Name must contain 1–80 characters")
@@ -90,8 +107,8 @@ func Validate(in Input) error {
 	}
 	switch u.Scheme {
 	case "unix":
-		if u.Host != "" || u.Path != "/var/run/docker.sock" {
-			return errors.New("Local socket must be unix:///var/run/docker.sock")
+		if u.Host != "" || !LocalSocket(u.Path) {
+			return errors.New("Use a local engine socket: unix:///var/run/docker.sock, unix:///run/podman/podman.sock, or a rootless one under /run/user/<uid>/")
 		}
 	case "https":
 		if u.Hostname() == "" || (u.Path != "" && u.Path != "/") {
@@ -163,7 +180,7 @@ func TLSConfig(c TLSCredentials) (*tls.Config, error) {
 	return &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, Certificates: []tls.Certificate{pair}}, nil
 }
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
-	rows, err := m.DB.Query(r.Context(), `SELECT e.id,e.name,e.endpoint,e.tags,e.tls_secret<>'',e.kind,a.mode,a.checkin_seconds,a.snapshot_at,a.last_seen
+	rows, err := m.DB.Query(r.Context(), `SELECT e.id,e.name,e.endpoint,e.tags,e.tls_secret<>'',e.kind,e.security,a.mode,a.checkin_seconds,a.snapshot_at,a.last_seen
  FROM environments e LEFT JOIN agents a ON a.id=e.id ORDER BY e.name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load environments")
@@ -176,7 +193,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		var mode *string
 		var seconds *int
 		var snapshotAt, seen *time.Time
-		if err = rows.Scan(&e.ID, &e.Name, &e.Endpoint, &e.Tags, &e.HasTLS, &e.Kind, &mode, &seconds, &snapshotAt, &seen); err != nil {
+		if err = rows.Scan(&e.ID, &e.Name, &e.Endpoint, &e.Tags, &e.HasTLS, &e.Kind, &e.Security, &mode, &seconds, &snapshotAt, &seen); err != nil {
 			platform.Error(w, 500, "Could not read environment")
 			return
 		}
@@ -287,7 +304,7 @@ func (m *Module) Create(ctx context.Context, in Input) (Environment, error) {
 func (m *Module) Get(ctx context.Context, id string) (Environment, *TLSCredentials, error) {
 	var e Environment
 	var secret string
-	err := m.DB.QueryRow(ctx, "SELECT id,name,endpoint,tags,tls_secret,kind FROM environments WHERE id=$1", id).Scan(&e.ID, &e.Name, &e.Endpoint, &e.Tags, &secret, &e.Kind)
+	err := m.DB.QueryRow(ctx, "SELECT id,name,endpoint,tags,tls_secret,kind,security FROM environments WHERE id=$1", id).Scan(&e.ID, &e.Name, &e.Endpoint, &e.Tags, &secret, &e.Kind, &e.Security)
 	if err != nil {
 		return e, nil, err
 	}

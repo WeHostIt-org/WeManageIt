@@ -44,15 +44,19 @@ Scripts inherit the unit's sandbox and can write only below `/var/lib/wemanageit
 All checkout routes are for administrators.
 
 - `GET /api/checkouts`
-- `POST /api/checkouts`, `PUT /api/checkouts/{id}` (current `version` required) and `DELETE /api/checkouts/{id}`. Fields: `name`, `repositoryId`, `environmentId`, `onClone`, `onPull`, `command` and `env`.
+- `POST /api/checkouts`, `PUT /api/checkouts/{id}` (current `version` required) and `DELETE /api/checkouts/{id}`. Fields: `name`, `repositoryId`, `environmentId` or `builderId`, `onClone`, `onPull`, `command` and `env`.
 - `POST /api/checkouts/{id}/pull`, `/run` (optional `{"command": "…"}`) and `/remove` queue executions (202).
 
 See the [OpenAPI contract](openapi.json). With the CLI, use for example `wmi call queueCheckoutOperation <id> pull --wait`.
 
+## On Builders and from webhooks
+
+A checkout can run on a [Builder](BUILDERS.md) instead of one server. Each pull or run then takes a server from the Builder, clones afresh (running the on-clone script), runs the command for **Run**, and removes the directory. Several can run at once across the Builder.
+
+A Git webhook with the **Pull checkout** action pulls the pushed commit (see [WEBHOOKS.md](WEBHOOKS.md)). On a Builder with a saved command, each push runs that command after the fresh clone, which makes a checkout a small CI job.
+
 ## Not included
 
-- **Builder infrastructure (WMI-0130):** builders and build pools are separate, planned work, so checkouts run on the server that holds them.
-- **Builds and webhooks (WMI-0139):** image builds from checkouts and Git webhook triggers for checkouts are planned with builds.
 - **Repository history on the server:** checkouts carry no Git history, and changes made on the server are not pushed back.
 
 ## Verification

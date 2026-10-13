@@ -29,6 +29,7 @@ func main() {
 	flag.DurationVar(&config.CheckinInterval, "checkin", 5*time.Minute, "Check-in interval in async mode, 30s to 24h")
 	flag.BoolVar(&config.Kubernetes, "kubernetes", false, "Run inside a Kubernetes cluster and serve read-only Kubernetes API requests with the pod's service account")
 	flag.StringVar(&config.Checkouts, "checkouts", "", "Directory for repository checkouts from Core; their on-clone, on-pull and run scripts run as this agent's user. Disabled when empty")
+	flag.StringVar(&config.Projects, "projects", "", "Directory for Compose projects deployed with their Git repository's files, so relative paths resolve; their Compose files can build and mount from it. Disabled when empty")
 	flag.BoolVar(&config.Builds, "builds", false, "Allow Docker image builds from Core, including their pre-build commands, which run as this agent's user")
 	flag.BoolVar(&config.Backups, "backups", false, "Allow restic backups of paths and Docker volumes this agent can read, to repositories set in Core")
 	flag.BoolVar(&config.BackupCommands, "backup-commands", false, "Also allow backup hooks and command sources (such as database dumps), which run as this agent's user")

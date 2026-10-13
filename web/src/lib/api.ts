@@ -12,6 +12,7 @@ export type Environment = {
   tags: string[];
   hasTLS: boolean;
   kind: "docker" | "kubernetes";
+  security: Security;
   connection?: {
     mode: "standard" | "async";
     checkinSeconds: number;
@@ -20,9 +21,21 @@ export type Environment = {
     asleep: boolean;
   };
 };
+// Security restricts what may run on a Docker environment.
+export type Security = {
+  denyBindMounts: boolean;
+  denyPrivileged: boolean;
+  denyHostNamespaces: boolean;
+  denyDevices: boolean;
+  denyCapabilities: boolean;
+  denyTerminals: boolean;
+};
 export type Health = {
   name: string;
   version: string;
+  // engine is Docker or Podman, with its Docker API version.
+  engine?: string;
+  apiVersion?: string;
   os: string;
   cpus: number;
   memory: number;
@@ -221,6 +234,7 @@ export type ResourceKind =
   | "repository"
   | "checkout"
   | "build"
+  | "builder"
   | "sync"
   | "automation"
   | "procedure"

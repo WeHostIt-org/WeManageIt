@@ -305,5 +305,71 @@ func TestCheckouts(t *testing.T) {
 	}
 	call(admin, "POST", "/api/checkouts/"+checkout+"/build", nil, 400)
 	call(admin, "DELETE", "/api/checkouts/"+checkout, nil, 200)
+
+	// On a Builder, each run takes a server, clones afresh, runs the command
+	// and leaves nothing behind. Pools for checkouts need agents.
+	mixed := id(call(admin, "POST", "/api/builders", map[string]any{"name": "mixed", "kind": "servers", "environmentIds": []string{server, local}}, 200))
+	pool := id(call(admin, "POST", "/api/builders", map[string]any{"name": "agents", "kind": "servers", "environmentIds": []string{server}}, 200))
+	call(viewer, "GET", "/api/builders", nil, 403)
+	ci := map[string]any{"name": "tools-ci", "repositoryId": repo, "builderId": mixed, "onClone": `echo "fresh $WMI_COMMIT"`, "command": "sh scripts/build.sh ci", "env": map[string]string{"TOKEN": "s3cret"}}
+	call(admin, "POST", "/api/checkouts", ci, 400)
+	ci["builderId"], ci["environmentId"] = pool, server
+	call(admin, "POST", "/api/checkouts", ci, 400)
+	delete(ci, "environmentId")
+	onBuilder := id(call(admin, "POST", "/api/checkouts", ci, 200))
+	state, output = wait(call(admin, "POST", "/api/checkouts/"+onBuilder+"/run", nil, 202))
+	expect(state, output, "succeeded", "Builder agents: running on builder-01", "fresh "+second, "building ci with s3cret")
+	if _, err := os.Stat(filepath.Join(checkoutsDir, "tools-ci")); err == nil {
+		t.Fatal("builder checkout left its directory")
+	}
+	state, output = wait(call(admin, "POST", "/api/checkouts/"+onBuilder+"/pull", nil, 202))
+	expect(state, output, "succeeded", "fresh "+second)
+	call(admin, "POST", "/api/checkouts/"+onBuilder+"/remove", nil, 400)
+	var builderList []struct {
+		Name    string
+		Servers []struct {
+			Name   string
+			Online *bool
+		}
+	}
+	json.Unmarshal(call(admin, "GET", "/api/builders", nil, 200), &builderList)
+	if len(builderList) != 2 || builderList[0].Name != "agents" || len(builderList[0].Servers) != 1 || builderList[0].Servers[0].Online == nil || !*builderList[0].Servers[0].Online {
+		t.Fatalf("builders %+v", builderList)
+	}
+	// A Git webhook pulls the pushed commit on the Builder and runs the
+	// saved command.
+	hookedRepo := id(call(admin, "POST", "/api/git/repositories", map[string]any{"name": "ops-tools-ci", "url": gitServer.URL + "/tools.git", "provider": "gitlab", "accountId": account, "branch": "main"}, 200))
+	hooked := id(call(admin, "POST", "/api/checkouts", map[string]any{"name": "tools-hook", "repositoryId": hookedRepo, "builderId": pool, "command": `echo "built by webhook at $WMI_COMMIT"`}, 200))
+	call(admin, "POST", "/api/webhooks", map[string]any{"name": "wrong", "repositoryId": hookedRepo, "action": "checkout.pull", "targetId": onBuilder, "enabled": true}, 400)
+	var trigger struct {
+		ID      string
+		Version int
+	}
+	json.Unmarshal(call(admin, "POST", "/api/webhooks", map[string]any{"name": "tools-ci", "repositoryId": hookedRepo, "action": "checkout.pull", "targetId": hooked, "enabled": true}, 200), &trigger)
+	var secret struct{ Secret string }
+	json.Unmarshal(call(admin, "POST", "/api/webhooks/"+trigger.ID+"/secret", map[string]int{"version": trigger.Version}, 200), &secret)
+	body, _ := json.Marshal(map[string]any{"ref": "refs/heads/main", "after": second, "project": map[string]string{"git_http_url": gitServer.URL + "/tools.git"}, "repository": map[string]string{"clone_url": gitServer.URL + "/tools.git"}})
+	req, _ := http.NewRequestWithContext(ctx, "POST", srv.URL+"/hooks/automation/"+trigger.ID, bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Gitlab-Event", "Push Hook")
+	req.Header.Set("X-Gitlab-Event-UUID", "delivery-1")
+	req.Header.Set("X-Gitlab-Token", secret.Secret)
+	res, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	delivered, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 202 {
+		t.Fatalf("webhook: %d %s", res.StatusCode, delivered)
+	}
+	state, output = wait(delivered)
+	expect(state, output, "succeeded", "commit "+second[:12], "built by webhook at "+second)
+
+	call(admin, "DELETE", "/api/builders/"+pool, nil, 409)
+	call(admin, "DELETE", "/api/checkouts/"+hooked, nil, 200)
+	call(admin, "DELETE", "/api/checkouts/"+onBuilder, nil, 200)
+	call(admin, "DELETE", "/api/builders/"+pool, nil, 200)
+	call(admin, "DELETE", "/api/builders/"+mixed, nil, 200)
 	call(admin, "DELETE", "/api/git/repositories/"+repo, nil, 200)
 }

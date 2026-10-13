@@ -86,10 +86,10 @@ func (m *Module) AccountIDs(ctx context.Context) (map[string]string, error) {
 // writeRepo inserts a repository, or updates one at the expected version and clears its snapshot.
 func writeRepo(ctx context.Context, q execer, id string, in Repo, owner string, insert bool) (int64, error) {
 	if insert {
-		tag, err := q.Exec(ctx, `INSERT INTO git_repositories(id,name,url,provider,account_id,branch,commit_pin,compose_path,environment_id,project,webhook,auto_deploy,owner_id) VALUES($1,$2,$3,$4,NULLIF($5,'')::uuid,$6,$7,$8,NULLIF($9,'')::uuid,$10,$11,$12,$13)`, id, in.Name, in.URL, in.Provider, in.AccountID, in.Branch, in.Commit, in.ComposePath, in.EnvironmentID, in.Project, in.Webhook, in.AutoDeploy, owner)
+		tag, err := q.Exec(ctx, `INSERT INTO git_repositories(id,name,url,provider,account_id,branch,commit_pin,compose_path,environment_id,project,webhook,auto_deploy,owner_id,repository_files) VALUES($1,$2,$3,$4,NULLIF($5,'')::uuid,$6,$7,$8,NULLIF($9,'')::uuid,$10,$11,$12,$13,$14)`, id, in.Name, in.URL, in.Provider, in.AccountID, in.Branch, in.Commit, in.ComposePath, in.EnvironmentID, in.Project, in.Webhook, in.AutoDeploy, owner, in.RepositoryFiles)
 		return tag.RowsAffected(), err
 	}
-	tag, err := q.Exec(ctx, `UPDATE git_repositories SET name=$2,url=$3,provider=$4,account_id=NULLIF($5,'')::uuid,branch=$6,commit_pin=$7,compose_path=$8,environment_id=NULLIF($9,'')::uuid,project=$10,webhook=$11,auto_deploy=$12,version=version+1,last_commit='',snapshot='',synced_at=NULL,owner_id=$13 WHERE id=$1 AND version=$14`, id, in.Name, in.URL, in.Provider, in.AccountID, in.Branch, in.Commit, in.ComposePath, in.EnvironmentID, in.Project, in.Webhook, in.AutoDeploy, owner, in.Version)
+	tag, err := q.Exec(ctx, `UPDATE git_repositories SET name=$2,url=$3,provider=$4,account_id=NULLIF($5,'')::uuid,branch=$6,commit_pin=$7,compose_path=$8,environment_id=NULLIF($9,'')::uuid,project=$10,webhook=$11,auto_deploy=$12,version=version+1,last_commit='',snapshot='',synced_at=NULL,owner_id=$13,repository_files=$15 WHERE id=$1 AND version=$14`, id, in.Name, in.URL, in.Provider, in.AccountID, in.Branch, in.Commit, in.ComposePath, in.EnvironmentID, in.Project, in.Webhook, in.AutoDeploy, owner, in.Version, in.RepositoryFiles)
 	return tag.RowsAffected(), err
 }
 

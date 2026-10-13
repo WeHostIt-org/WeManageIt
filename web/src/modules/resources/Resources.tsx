@@ -32,6 +32,7 @@ export const kindLabels: Record<ResourceKind, string> = {
   repository: "Git repository",
   checkout: "Checkout",
   build: "Image build",
+  builder: "Builder",
   sync: "Resource sync",
   automation: "GitOps automation",
   procedure: "Procedure",

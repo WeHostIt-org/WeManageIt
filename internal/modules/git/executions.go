@@ -87,6 +87,9 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if err != nil || current.Version != in.Repo.Version {
 		return errors.New("Repository configuration changed or was deleted; submit a new execution")
 	}
+	if in.Deploy && in.Repo.RepositoryFiles && in.RefreshStackID == "" {
+		return m.deployTree(ctx, in, out)
+	}
 	fetch := m.fetch
 	if fetch == nil {
 		fetch = fetchRepository

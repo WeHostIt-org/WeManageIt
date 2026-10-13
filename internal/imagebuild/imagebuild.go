@@ -42,6 +42,10 @@ type Spec struct {
 	// Images are the full references to tag; the first is the main one.
 	Images []string `json:"images"`
 	Push   bool     `json:"push"`
+	// Legacy uses docker build without BuildKit, for engines such as
+	// Podman whose Docker-compatible API has no BuildKit sessions. Build
+	// secrets need BuildKit, so they are refused.
+	Legacy bool `json:"legacy,omitempty"`
 }
 
 var (
@@ -77,6 +81,9 @@ func Validate(s Spec) error {
 		if !argName.MatchString(k) || len(v) > 8192 || strings.ContainsAny(v, "\x00\r\n") {
 			return fmt.Errorf("Build argument %q needs a name of letters, digits and _ and a one-line value", k)
 		}
+	}
+	if s.Legacy && len(s.Secrets) > 0 {
+		return errors.New("This engine builds without BuildKit, which build secrets need; remove the secrets or build on a Docker engine")
 	}
 	for k, v := range s.Secrets {
 		if !secretID.MatchString(k) || len(v) > 64<<10 || strings.ContainsRune(v, 0) {
@@ -160,10 +167,14 @@ func Run(ctx context.Context, s Spec, source string, env []string, command Comma
 		}
 	}
 	args := []string{"build"}
-	if s.Builder != "docker" {
+	if s.Builder != "docker" && !s.Legacy {
 		args = []string{"buildx", "build"}
 	}
-	args = append(args, "--progress", "plain", "--file", dockerfile)
+	// The classic builder without BuildKit has no --progress.
+	if !s.Legacy {
+		args = append(args, "--progress", "plain")
+	}
+	args = append(args, "--file", dockerfile)
 	for _, img := range s.Images {
 		args = append(args, "--tag", img)
 	}
@@ -179,7 +190,9 @@ func Run(ctx context.Context, s Spec, source string, env []string, command Comma
 		args = append(args, "--secret", "id="+k+",env="+name)
 		buildEnv = append(buildEnv, name+"="+s.Secrets[k])
 	}
-	if s.Builder == "docker" {
+	if s.Legacy {
+		buildEnv = append(buildEnv, "DOCKER_BUILDKIT=0")
+	} else if s.Builder == "docker" {
 		// Secrets need BuildKit; the classic builder ignores them.
 		buildEnv = append(buildEnv, "DOCKER_BUILDKIT=1")
 	} else if s.Push {
@@ -189,11 +202,11 @@ func Run(ctx context.Context, s Spec, source string, env []string, command Comma
 	}
 	args = append(args, s.Flags...)
 	args = append(args, dir)
-	fmt.Fprintf(out, "Building %s with %s.\n", strings.Join(s.Images, ", "), map[bool]string{true: "docker build", false: "docker buildx build"}[s.Builder == "docker"])
+	fmt.Fprintf(out, "Building %s with %s.\n", strings.Join(s.Images, ", "), map[bool]string{true: "docker build", false: "docker buildx build"}[s.Builder == "docker" || s.Legacy])
 	if err := run(ctx, command, out, dir, buildEnv, "docker", args...); err != nil {
 		return fmt.Errorf("The build failed: %w", err)
 	}
-	if s.Push && s.Builder == "docker" {
+	if s.Push && (s.Builder == "docker" || s.Legacy) {
 		for _, img := range s.Images {
 			fmt.Fprintf(out, "Pushing %s.\n", img)
 			if err := run(ctx, command, out, dir, env, "docker", "push", img); err != nil {

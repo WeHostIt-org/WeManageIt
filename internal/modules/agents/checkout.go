@@ -61,6 +61,26 @@ func (m *Module) Build(ctx context.Context, id string, spec, dockerConfig []byte
 	return err
 }
 
+// ComposeTree runs Compose on an agent in a project directory holding a
+// commit's files; archive is the commit's local tar file.
+func (m *Module) ComposeTree(ctx context.Context, id, action, project, file, commit, archive string, dockerConfig []byte, out io.Writer) error {
+	body, err := json.Marshal(agentprotocol.ComposeTree{File: file, Commit: commit, DockerConfig: dockerConfig})
+	if err != nil {
+		return err
+	}
+	ctx = context.WithValue(ctx, artifactKey{}, archive)
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: "compose-tree", Action: action, Project: project, Body: body, Artifact: true})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return errors.New("This server's agent predates deployments with repository files. Upgrade the agent and start it with -projects")
+		}
+		return err
+	}
+	defer response.Body.Close()
+	_, err = io.Copy(out, response.Body)
+	return err
+}
+
 // artifact streams a pending task's file to the agent it was sent to.
 func (m *Module) artifact(w http.ResponseWriter, id string, body []byte) {
 	var in struct{ ID string }

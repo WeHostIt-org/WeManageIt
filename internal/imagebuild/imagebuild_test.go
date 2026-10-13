@@ -99,6 +99,31 @@ func TestDockerBuilderInlineDockerfile(t *testing.T) {
 	}
 }
 
+// TestLegacyBuild is how builds run on Podman: docker build with BuildKit
+// off, pushing each tag afterwards, and no build secrets.
+func TestLegacyBuild(t *testing.T) {
+	src, log := source(t), filepath.Join(t.TempDir(), "log")
+	var out bytes.Buffer
+	spec := Spec{Builder: "buildx", Legacy: true, Context: "app", Dockerfile: "Dockerfile", Images: []string{"app:1"}, Push: true}
+	if err := Run(context.Background(), spec, src, BaseEnv(t.TempDir()), fake(log), &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	b, _ := os.ReadFile(log)
+	got := string(b)
+	for _, want := range []string{"CMD docker build --file ", "ENV DOCKER_BUILDKIT=0", "CMD docker push app:1"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("log lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "buildx") || strings.Contains(got, "--progress") || strings.Contains(got, "--push") {
+		t.Fatalf("unexpected arguments:\n%s", got)
+	}
+	spec.Secrets = map[string]string{"npm": "x"}
+	if err := Validate(spec); err == nil || !strings.Contains(err.Error(), "BuildKit") {
+		t.Fatalf("legacy secrets: %v", err)
+	}
+}
+
 func TestFailuresAndValidation(t *testing.T) {
 	src := source(t)
 	var out bytes.Buffer

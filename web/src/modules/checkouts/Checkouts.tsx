@@ -15,6 +15,7 @@ import {
   DetailsEditor,
   useResourceDetails,
 } from "../resources/Resources";
+import { RunsOn, useBuilders, type Builder } from "../builders/Builders";
 
 export type Checkout = {
   id: string;
@@ -23,6 +24,8 @@ export type Checkout = {
   repository: string;
   environmentId: string;
   server: string;
+  builderId: string;
+  builderName: string;
   onClone: string;
   onPull: string;
   command: string;
@@ -41,6 +44,8 @@ const blank = (): Checkout => ({
   repository: "",
   environmentId: "",
   server: "",
+  builderId: "",
+  builderName: "",
   onClone: "",
   onPull: "",
   command: "",
@@ -70,19 +75,23 @@ function CheckoutForm({
   checkout,
   repositories,
   servers,
+  builders,
   onClose,
   onSaved,
 }: {
   checkout: Checkout;
   repositories: Repository[];
   servers: Server[];
+  builders: Builder[];
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [form, setForm] = useState({
       ...checkout,
       repositoryId: checkout.repositoryId || repositories[0]?.id || "",
-      environmentId: checkout.environmentId || servers[0]?.id || "",
+      environmentId: checkout.builderId
+        ? ""
+        : checkout.environmentId || servers[0]?.id || "",
     }),
     [variables, setVariables] = useState(toLines(checkout.env)),
     [error, setError] = useState(""),
@@ -143,21 +152,21 @@ function CheckoutForm({
               ))}
             </select>
           </Field>
-          <Field
-            label="Server"
-            hint="A server running the agent with -checkouts enabled."
-          >
-            <select
-              value={form.environmentId}
-              onChange={(e) => set({ environmentId: e.target.value })}
-            >
-              {servers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </Field>
+          <RunsOn
+            label="Runs on"
+            hint={
+              form.builderId
+                ? "Each pull or run takes a server from the Builder, clones afresh and removes the directory afterwards."
+                : "A server running the agent with -checkouts enabled, or a Builder."
+            }
+            environments={servers}
+            builders={builders}
+            environmentId={form.environmentId}
+            builderId={form.builderId}
+            onChange={(environmentId, builderId) =>
+              set({ environmentId, builderId })
+            }
+          />
         </div>
         {moved && (
           <p className="notice">
@@ -243,6 +252,7 @@ export default function Checkouts() {
     [job, setJob] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const builders = useBuilders();
   const { details, reload } = useResourceDetails(
     "checkout",
     checkouts.map((c) => c.id).join(),
@@ -291,7 +301,8 @@ export default function Checkouts() {
       setBusy(false);
     }
   }
-  const ready = repositories.length > 0 && servers.length > 0;
+  const ready =
+    repositories.length > 0 && (servers.length > 0 || builders.length > 0);
   return (
     <>
       <SectionTitle
@@ -325,11 +336,18 @@ export default function Checkouts() {
                 <div>
                   <h2>{c.name}</h2>
                   <small>
-                    {c.repository} → {c.server}
+                    {c.repository} →{" "}
+                    {c.builderId ? "Builder " + c.builderName : c.server}
                   </small>
                 </div>
                 <Badge tone={c.lastCommit ? "good" : "neutral"}>
-                  {c.lastCommit ? "Checked out" : "Not pulled"}
+                  {c.builderId
+                    ? c.lastCommit
+                      ? "Last run " + c.lastCommit.slice(0, 7)
+                      : "Not run"
+                    : c.lastCommit
+                      ? "Checked out"
+                      : "Not pulled"}
                 </Badge>
               </div>
               <Details
@@ -364,7 +382,7 @@ export default function Checkouts() {
                   disabled={busy}
                   onClick={() => void queue(c, "pull")}
                 >
-                  {c.lastCommit ? "Pull" : "Clone"}
+                  {c.builderId ? "Clone" : c.lastCommit ? "Pull" : "Clone"}
                 </button>
                 <button
                   disabled={busy}
@@ -376,11 +394,13 @@ export default function Checkouts() {
                   Run…
                 </button>
                 <button onClick={() => setEditing(c)}>Edit</button>
-                <button
-                  onClick={() => setConfirm({ kind: "remove", checkout: c })}
-                >
-                  Remove from server
-                </button>
+                {!c.builderId && (
+                  <button
+                    onClick={() => setConfirm({ kind: "remove", checkout: c })}
+                  >
+                    Remove from server
+                  </button>
+                )}
                 <button
                   onClick={() => setConfirm({ kind: "delete", checkout: c })}
                 >
@@ -396,6 +416,7 @@ export default function Checkouts() {
           checkout={editing}
           repositories={repositories}
           servers={servers}
+          builders={builders}
           onClose={() => setEditing(null)}
           onSaved={() => void load()}
         />
@@ -413,7 +434,11 @@ export default function Checkouts() {
           >
             <Field
               label="Command"
-              hint={`Runs with sh in the checkout on ${running.server}, as the agent's user.`}
+              hint={
+                running.builderId
+                  ? `Clones afresh on a server from Builder ${running.builderName}, then runs with sh in the checkout.`
+                  : `Runs with sh in the checkout on ${running.server}, as the agent's user.`
+              }
             >
               <textarea
                 className="mono"

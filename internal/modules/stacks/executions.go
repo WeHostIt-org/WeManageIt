@@ -27,6 +27,14 @@ type execution struct {
 	Environment environments.Environment
 	TLS         *environments.TLSCredentials
 	Options     *ExecutionOptions
+	// Archive, when set, is a local tar of the commit's files; Compose runs
+	// File (relative to the archive) in a project directory holding them.
+	Archive string `json:",omitempty"`
+	File    string `json:",omitempty"`
+	Commit  string `json:",omitempty"`
+	// RegistryConfig is the Docker config.json an agent receives with a
+	// repository-files task.
+	RegistryConfig []byte `json:",omitempty"`
 }
 
 type ExecutionOptions struct {
@@ -129,6 +137,11 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			}
 		}
 	}
+	if in.Action == "deploy" {
+		if err := checkRestrictions(in); err != nil {
+			return err
+		}
+	}
 	// Governance policies check the definition and its inline override
 	// files; host files are read on the server and cannot be checked here.
 	if in.Action == "deploy" && m.Policy != nil {
@@ -161,6 +174,17 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 	dockerConfig, err := m.dockerConfig(ctx, in)
 	if err != nil {
 		return err
+	}
+	if in.Archive != "" {
+		switch {
+		case strings.HasPrefix(in.Environment.Endpoint, "agent://"):
+			if m.Environments == nil || m.Environments.AgentComposeTree == nil {
+				return errors.New("Agent transport unavailable")
+			}
+			return m.Environments.AgentComposeTree(ctx, strings.TrimPrefix(in.Environment.Endpoint, "agent://"), in.Action, in.Name, in.File, in.Commit, in.Archive, dockerConfig, output)
+		case !strings.HasPrefix(in.Environment.Endpoint, "unix://"):
+			return errors.New("Repository files need a server running the agent, or Core's local engine socket")
+		}
 	}
 	if strings.HasPrefix(in.Environment.Endpoint, "agent://") {
 		// Credentials need the versioned task; older definitions upgrade to it only when used.
@@ -217,6 +241,14 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 	}
 	base := []string{"compose", "--ansi", "never", "--project-name", in.Name, "--file", file}
 	workingDir := dir
+	if in.Archive != "" {
+		project, err := m.materialize(in, output)
+		if err != nil {
+			return err
+		}
+		base = []string{"compose", "--ansi", "never", "--project-name", in.Name, "--file", project}
+		workingDir = filepath.Dir(project)
+	}
 	if in.Options != nil {
 		c := in.Options.Configuration
 		if c.Source == "host" {
@@ -297,6 +329,12 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 func (m *Module) dockerConfig(ctx context.Context, in execution) ([]byte, error) {
 	if m.RegistryConfig != nil {
 		return m.RegistryConfig(ctx, in.Environment.ID)
+	}
+	if len(in.RegistryConfig) > 0 {
+		if len(in.RegistryConfig) > 256<<10 || !json.Valid(in.RegistryConfig) {
+			return nil, errors.New("Invalid registry credentials")
+		}
+		return in.RegistryConfig, nil
 	}
 	if in.Options == nil || len(in.Options.DockerConfig) == 0 {
 		return nil, nil
