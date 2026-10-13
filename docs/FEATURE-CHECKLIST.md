@@ -15,12 +15,12 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 216 | 117 |
 | Git, GitOps and integrations | 94 | 0 |
 | Backup & recovery | 82 | 0 |
-| Security & access | 33 | 61 |
+| Security & access | 37 | 57 |
 | Websites | 17 | 5 |
-| Platform | 1 | 21 |
-| **Total** | **617** | **354** |
+| Platform | 5 | 17 |
+| **Total** | **625** | **346** |
 
-Also: 52 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 53 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -905,6 +905,15 @@ Also: 52 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-1127 — Validate the full discovery-to-remediation lifecycle against known-vulnerable/fixed fixtures, distro backports, stale advisories, false-positive exceptions, denied approvals, failed backup gates and failed rollback; separately verify representative real hosts, registries and workloads.
 - [x] WMI-1198 — Contextual vulnerability links: server, stack and container pages open the canonical findings filtered by image.
 
+#### Docker security controls
+
+[TLS and environment security](TLS.md#environment-security-restrictions) · Live check: `TLS-LIVE`
+
+- [x] WMI-0413 — Restrict bind mounts per environment. Delivered by WMI-0665; restrictions apply to everyone, and only administrators can create containers.
+- [x] WMI-0414 — Restrict privileged mode per environment. Delivered by WMI-0665.
+- [x] WMI-0415 — Restrict host namespaces, devices, added capabilities, security options and sysctls per environment. Delivered by WMI-0665.
+- [x] WMI-0417 — Environment-level security options. Delivered by WMI-0665.
+
 ### Websites
 
 #### Websites
@@ -936,6 +945,15 @@ Also: 52 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 [Backup administration](BACKUP-ADMINISTRATION.md) · Live check: `HELM-LIVE`
 
 - [x] WMI-0670 — Deploy Core and agents with a Helm chart (`deploy/helm/wemanageit`).
+
+#### TLS
+
+[TLS and environment security](TLS.md) · Live check: `TLS-LIVE`
+
+- [x] WMI-0660 — Native Core HTTPS (`TLS=on` or certificate files): TLS 1.2+ with HTTP/2, secure cookies by default, a loopback-only HTTP listener for health checks and Actions, an optional HTTP-to-HTTPS redirect and optional HSTS. Certificate changes apply without a restart.
+- [x] WMI-0661 — Custom certificates: upload a PEM chain and key in Settings (chain order, key match, key strength and validity checked; key stored encrypted), or read certificate files that are reloaded when they change. Settings shows the source, names, issuer, expiry and fingerprint with warnings; expiry within 14 days reaches the attention queue.
+- [x] WMI-0662 — Self-signed certificates from a persistent local certificate authority, generated on first start for configured hostnames, regenerated on demand (DNS names, wildcards, IP addresses; 1–825 days) and renewed 30 days before expiry; the authority downloads for trusting on devices.
+- [x] WMI-0665 — Per-environment security restrictions on Docker environments, refusing bind mounts, privileged containers, host namespaces, host devices, added capabilities/security options/sysctls, and terminals for everyone. Enforced on container create and replace, in Core's Docker client for every created container, on Compose deployments (all files, with variables) and on terminals; audited.
 
 ## Remaining
 
@@ -1430,13 +1448,6 @@ Extend the existing providers, linked identities, TOTP, WebAuthn and API keys ra
 
 Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-control/create-user), [Pangolin IdP provisioning and role mappings](https://docs.pangolin.net/manage/identity-providers/auto-provisioning), [Pangolin Integration API](https://docs.pangolin.net/manage/integration-api), [OIDC Core](https://openid.net/specs/openid-connect-core-1_0-18.html), [SCIM 2.0](https://www.rfc-editor.org/info/rfc7644/), [OWASP session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [OWASP MFA guidance](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html).
 
-#### Docker security controls
-
-- [ ] WMI-0413 — Disable/restrict bind mounts for non-admin users.
-- [ ] WMI-0414 — Restrict privileged-mode use.
-- [ ] WMI-0415 — Restrict host namespace access and other high-risk Docker capabilities in supported policy/configuration surfaces.
-- [ ] WMI-0417 — Environment-level setup/security options.
-
 ### Websites
 
 #### Websites
@@ -1458,13 +1469,6 @@ Sites keep their own framework, components and styling; nothing is converted to 
 - [ ] WMI-1189 — Add browser tests for the Websites UI flows (API, permissions, publishing, releases and extraction are covered by `TestWebsites` and unit tests).
 
 ### Platform
-
-#### TLS
-
-- [ ] WMI-0660 — Add native Core HTTPS serving beyond the existing supported TLS reverse-proxy deployment.
-- [ ] WMI-0661 — Custom certificates.
-- [ ] WMI-0662 — Self-signed certificate support.
-- [ ] WMI-0665 — Environment-specific security restrictions.
 
 #### Deployment and hosting
 
@@ -1544,6 +1548,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] SA-LIVE — Verify scheduled multi-host Procedures, restart recovery, pause/resume and configured timezones in the deployed environment.
 - [ ] SV-LIVE — Verify shared-value rotation/removal, Docker runtime environments, Compose build arguments and BuildKit secret mounts on a real Linux host and upgraded agent.
 - [ ] TERM-LIVE — Verify host shells on a real Linux agent with the systemd drop-in, container terminals on real Docker engines through an agent and over TLS, browser terminals behind a TLS reverse proxy, and `wmi ssh`/`wmi exec` from Linux, macOS and Windows terminals.
+- [ ] TLS-LIVE — Serve Core over HTTPS in the Docker image and on a Linux host with a generated certificate trusted on real browsers and phones, uploaded public-CA certificates, certbot-renewed files, the HTTP redirect and HSTS; and check environment restrictions against real Docker engines and agents with Compose files using overrides, env files and interpolation.
 - [ ] TRG-LIVE — Answer approval links behind a real public URL and reverse proxy, with waits of days across Core restarts; poll real external systems from Schedule checks and run their handlers; call routes and webhook endpoints from real providers (GitHub signatures, partner tokens) and stream through proxies that buffer; serve a full static site; and run all of these with container runtimes on real Docker servers and agents.
 - [ ] VOL-LIVE — Verify volume management on real Docker engines and agents, NFS and plugin volume drivers, attaching volumes to running containers, and browsing volume data through a real agent with host management.
 - [ ] WEBSITES-LIVE — Onboard WeHostIt's public site end to end: extraction review, content and price edits, review, publish, CI image, redeploy by commit tag, release history and a failed-build path, without changing anything outside the reviewed changes.

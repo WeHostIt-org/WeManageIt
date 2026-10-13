@@ -292,6 +292,16 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/environments/{id}", {"id": id}), None, None)
 
+    def set_security_restrictions(self, id: str, body: Any) -> Any:
+        """Set security restrictions.
+
+        Docker environments only (404 otherwise). Each deny flag refuses, for everyone including administrators: bind mounts (named volumes stay allowed), privileged containers, host network/PID/IPC/UTS/user namespaces, host devices and GPUs, added capabilities with security options and sysctls, and container and server terminals and commands. Container creates and replacements answer 403; Compose deployments, Git deployments, Resource Syncs, Procedures and moves fail with the reason. Audited.
+
+        ``PUT /api/environments/{id}/security`` · requires administrator.
+        Body schema: ``EnvironmentSecurity`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/environments/{id}/security", {"id": id}), None, body)
+
     def read_docker_engine_health(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Docker engine health.
 
@@ -4124,6 +4134,44 @@ class Operations:
         ``GET /api/settings`` · requires any role.
         """
         return self.call("GET", "/api/settings", query, None)
+
+    def read_core_s_h_t_t_p_s_certificate(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Core's HTTPS certificate.
+
+        Whether Core serves HTTPS (started with TLS=on or TLS_CERT_FILE), where its certificate comes from (files, custom, generated or none), the certificate and the local certificate authority, with warnings such as expiry within 14 days or hostnames it does not cover. Private keys are never returned.
+
+        ``GET /api/tls`` · requires administrator.
+        """
+        return self.call("GET", "/api/tls", query, None)
+
+    def upload_certificate(self, body: Any) -> Any:
+        """Upload a certificate.
+
+        PEM certificate (server certificate first, then intermediates in order) and its unencrypted PEM key: RSA of at least 2048 bits, ECDSA or Ed25519. Expired or not yet valid certificates are refused. Served to new connections at once. 409 when the version is stale or Core reads certificate files. Audited.
+
+        ``PUT /api/tls/certificate`` · requires administrator.
+        Body schema: ``TLSUpload`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/tls/certificate", None, body)
+
+    def generate_certificate(self, body: Any) -> Any:
+        """Generate a certificate.
+
+        Issues a certificate for hostnames (1–20 DNS names, wildcards or IP addresses) valid for days (1–825, default 365) from the local certificate authority, created on first use and kept, so devices that trust it keep trusting new certificates. Generated certificates renew themselves 30 days before expiry. 409 when the version is stale or Core reads certificate files. Audited.
+
+        ``POST /api/tls/generate`` · requires administrator.
+        Body schema: ``TLSGenerate`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/tls/generate", None, body)
+
+    def download_local_certificate_authority(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Download the local certificate authority.
+
+        The CA certificate (application/x-pem-file) to trust on devices. 404 before one exists.
+
+        ``GET /api/tls/authority`` · requires any role.
+        """
+        return self.call("GET", "/api/tls/authority", query, None)
 
     def save_workspace_settings(self, body: Any) -> Any:
         """Save workspace settings.

@@ -129,6 +129,11 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			}
 		}
 	}
+	if in.Action == "deploy" {
+		if err := checkRestrictions(in); err != nil {
+			return err
+		}
+	}
 	// The vulnerability gate checks a deployment's images first, running
 	// Compose pull and images actions of this same deployment.
 	if in.Action == "deploy" && m.Gate != nil {

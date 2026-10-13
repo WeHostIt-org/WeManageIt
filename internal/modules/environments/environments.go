@@ -25,6 +25,8 @@ type Environment struct {
 	Kind string `json:"kind"`
 	// Connection describes agent-managed servers.
 	Connection *Connection `json:"connection,omitempty"`
+	// Security restricts what may run on a Docker environment.
+	Security Security `json:"security"`
 }
 
 // Connection is an agent's connection mode. Asynchronous agents check in on an
@@ -69,6 +71,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/environments", m.save)
 	mux.HandleFunc("PUT /api/environments/{id}", m.save)
 	mux.HandleFunc("DELETE /api/environments/{id}", m.remove)
+	mux.HandleFunc("PUT /api/environments/{id}/security", m.security)
 }
 func Validate(in Input) error {
 	if len(strings.TrimSpace(in.Name)) < 1 || len(in.Name) > 80 {
@@ -163,7 +166,7 @@ func TLSConfig(c TLSCredentials) (*tls.Config, error) {
 	return &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, Certificates: []tls.Certificate{pair}}, nil
 }
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
-	rows, err := m.DB.Query(r.Context(), `SELECT e.id,e.name,e.endpoint,e.tags,e.tls_secret<>'',e.kind,a.mode,a.checkin_seconds,a.snapshot_at,a.last_seen
+	rows, err := m.DB.Query(r.Context(), `SELECT e.id,e.name,e.endpoint,e.tags,e.tls_secret<>'',e.kind,e.security,a.mode,a.checkin_seconds,a.snapshot_at,a.last_seen
  FROM environments e LEFT JOIN agents a ON a.id=e.id ORDER BY e.name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load environments")
@@ -176,7 +179,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		var mode *string
 		var seconds *int
 		var snapshotAt, seen *time.Time
-		if err = rows.Scan(&e.ID, &e.Name, &e.Endpoint, &e.Tags, &e.HasTLS, &e.Kind, &mode, &seconds, &snapshotAt, &seen); err != nil {
+		if err = rows.Scan(&e.ID, &e.Name, &e.Endpoint, &e.Tags, &e.HasTLS, &e.Kind, &e.Security, &mode, &seconds, &snapshotAt, &seen); err != nil {
 			platform.Error(w, 500, "Could not read environment")
 			return
 		}
@@ -287,7 +290,7 @@ func (m *Module) Create(ctx context.Context, in Input) (Environment, error) {
 func (m *Module) Get(ctx context.Context, id string) (Environment, *TLSCredentials, error) {
 	var e Environment
 	var secret string
-	err := m.DB.QueryRow(ctx, "SELECT id,name,endpoint,tags,tls_secret,kind FROM environments WHERE id=$1", id).Scan(&e.ID, &e.Name, &e.Endpoint, &e.Tags, &secret, &e.Kind)
+	err := m.DB.QueryRow(ctx, "SELECT id,name,endpoint,tags,tls_secret,kind,security FROM environments WHERE id=$1", id).Scan(&e.ID, &e.Name, &e.Endpoint, &e.Tags, &secret, &e.Kind, &e.Security)
 	if err != nil {
 		return e, nil, err
 	}

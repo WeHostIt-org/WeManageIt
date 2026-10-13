@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 	"wemanageit/internal/modules/environments"
@@ -20,6 +21,26 @@ type Engine struct {
 	HTTP   *http.Client
 	Base   string
 	Prefix string
+	// Name and Security are the environment's; every container create and
+	// exec through the engine is checked against Security.
+	Name     string
+	Security environments.Security
+}
+
+var execPath = regexp.MustCompile(`^/containers/[^/]+/exec$`)
+
+// restricted refuses requests that the environment's restrictions forbid.
+func (e *Engine) restricted(method, path string, body any) error {
+	if method != "POST" || !e.Security.Any() {
+		return nil
+	}
+	switch op := strings.SplitN(path, "?", 2)[0]; {
+	case op == "/containers/create":
+		return e.Security.CheckContainer(e.Name, body)
+	case execPath.MatchString(op):
+		return e.Security.CheckTerminal(e.Name)
+	}
+	return nil
 }
 
 func NewEngine(ctx context.Context, e environments.Environment, c *environments.TLSCredentials, agents ...http.RoundTripper) (*Engine, error) {
@@ -61,7 +82,7 @@ func NewEngine(ctx context.Context, e environments.Environment, c *environments.
 		transport.TLSClientConfig = cfg
 	}
 	client := &http.Client{Transport: roundTripper, Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	engine := &Engine{HTTP: client, Base: base}
+	engine := &Engine{HTTP: client, Base: base, Name: e.Name, Security: e.Security}
 	var version struct {
 		APIVersion string `json:"ApiVersion"`
 	}
@@ -84,6 +105,9 @@ func NewEngine(ctx context.Context, e environments.Environment, c *environments.
 }
 func (e *Engine) Close() { e.HTTP.CloseIdleConnections() }
 func (e *Engine) Call(ctx context.Context, method, path string, body any) ([]byte, error) {
+	if err := e.restricted(method, path, body); err != nil {
+		return nil, err
+	}
 	var input io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)

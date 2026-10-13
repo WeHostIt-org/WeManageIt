@@ -307,6 +307,17 @@ impl Client {
         self.call("DELETE", &crate::path("/api/environments/{id}", &[("id", id)]), &[], None).await
     }
 
+    /// Set security restrictions.
+    ///
+    /// Docker environments only (404 otherwise). Each deny flag refuses, for everyone including administrators: bind mounts (named volumes stay allowed), privileged containers, host network/PID/IPC/UTS/user namespaces, host devices and GPUs, added capabilities with security options and sysctls, and container and server terminals and commands. Container creates and replacements answer 403; Compose deployments, Git deployments, Resource Syncs, Procedures and moves fail with the reason. Audited.
+    ///
+    /// `PUT /api/environments/{id}/security` · requires administrator.
+    ///
+    /// Body schema: `EnvironmentSecurity` in the OpenAPI contract.
+    pub async fn set_security_restrictions<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/security", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read Docker engine health.
     ///
     /// `GET /api/environments/{id}/health` · requires any role.
@@ -4313,6 +4324,46 @@ impl Client {
     /// `GET /api/settings` · requires any role.
     pub async fn read_workspace_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/settings", query, None).await
+    }
+
+    /// Read Core's HTTPS certificate.
+    ///
+    /// Whether Core serves HTTPS (started with TLS=on or TLS_CERT_FILE), where its certificate comes from (files, custom, generated or none), the certificate and the local certificate authority, with warnings such as expiry within 14 days or hostnames it does not cover. Private keys are never returned.
+    ///
+    /// `GET /api/tls` · requires administrator.
+    pub async fn read_core_s_h_t_t_p_s_certificate(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/tls", query, None).await
+    }
+
+    /// Upload a certificate.
+    ///
+    /// PEM certificate (server certificate first, then intermediates in order) and its unencrypted PEM key: RSA of at least 2048 bits, ECDSA or Ed25519. Expired or not yet valid certificates are refused. Served to new connections at once. 409 when the version is stale or Core reads certificate files. Audited.
+    ///
+    /// `PUT /api/tls/certificate` · requires administrator.
+    ///
+    /// Body schema: `TLSUpload` in the OpenAPI contract.
+    pub async fn upload_certificate<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/tls/certificate", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Generate a certificate.
+    ///
+    /// Issues a certificate for hostnames (1–20 DNS names, wildcards or IP addresses) valid for days (1–825, default 365) from the local certificate authority, created on first use and kept, so devices that trust it keep trusting new certificates. Generated certificates renew themselves 30 days before expiry. 409 when the version is stale or Core reads certificate files. Audited.
+    ///
+    /// `POST /api/tls/generate` · requires administrator.
+    ///
+    /// Body schema: `TLSGenerate` in the OpenAPI contract.
+    pub async fn generate_certificate<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/tls/generate", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Download the local certificate authority.
+    ///
+    /// The CA certificate (application/x-pem-file) to trust on devices. 404 before one exists.
+    ///
+    /// `GET /api/tls/authority` · requires any role.
+    pub async fn download_local_certificate_authority(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/tls/authority", query, None).await
     }
 
     /// Save workspace settings.

@@ -12,6 +12,7 @@ export type Environment = {
   tags: string[];
   hasTLS: boolean;
   kind: "docker" | "kubernetes";
+  security: Security;
   connection?: {
     mode: "standard" | "async";
     checkinSeconds: number;
@@ -19,6 +20,15 @@ export type Environment = {
     lastSeen: string;
     asleep: boolean;
   };
+};
+// Security restricts what may run on a Docker environment.
+export type Security = {
+  denyBindMounts: boolean;
+  denyPrivileged: boolean;
+  denyHostNamespaces: boolean;
+  denyDevices: boolean;
+  denyCapabilities: boolean;
+  denyTerminals: boolean;
 };
 export type Health = {
   name: string;

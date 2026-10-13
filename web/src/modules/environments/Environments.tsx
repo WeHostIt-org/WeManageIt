@@ -1,5 +1,13 @@
 import { useState, type FormEvent } from "react";
-import { Plus, Server, ArrowUpRight, Pencil, Trash2 } from "lucide-react";
+import {
+  Plus,
+  Server,
+  ArrowUpRight,
+  Pencil,
+  Trash2,
+  ShieldCheck,
+} from "lucide-react";
+import { SecurityRestrictions, restrictionSummary } from "./Restrictions";
 import {
   api,
   message,
@@ -407,7 +415,8 @@ export default function Environments({
     [remove, setRemove] = useState<Environment | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
-    [describing, setDescribing] = useState<Resource | null>(null);
+    [describing, setDescribing] = useState<Resource | null>(null),
+    [securing, setSecuring] = useState<Environment | null>(null);
   const { details, reload } = useResourceDetails(
     "environment",
     environments.map((e) => e.id).join(),
@@ -477,6 +486,14 @@ export default function Environments({
                 .
               </p>
             )}
+            {restrictionSummary(e.security) && (
+              <p className="restriction-summary">
+                <ShieldCheck size={16} aria-hidden="true" />
+                <span>
+                  Refuses {restrictionSummary(e.security).toLowerCase()}
+                </span>
+              </p>
+            )}
             <div className="tags">
               {e.tags.map((t) => (
                 <span key={t}>{t}</span>
@@ -524,6 +541,16 @@ export default function Environments({
               </button>
               {admin && (
                 <div className="button-row">
+                  {e.kind === "docker" && (
+                    <button
+                      className="icon-button"
+                      title="Security restrictions"
+                      aria-label={"Security restrictions for " + e.name}
+                      onClick={() => setSecuring(e)}
+                    >
+                      <ShieldCheck size={16} />
+                    </button>
+                  )}
                   <button
                     className="icon-button"
                     title="Edit environment"
@@ -569,6 +596,13 @@ export default function Environments({
         <EnvironmentForm
           existing={edit === true ? undefined : edit}
           onClose={() => setEdit(null)}
+          onSaved={onRefresh}
+        />
+      )}
+      {securing && (
+        <SecurityRestrictions
+          environment={securing}
+          onClose={() => setSecuring(null)}
           onSaved={onRefresh}
         />
       )}

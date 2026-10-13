@@ -280,6 +280,11 @@ func (m *Module) queueContainer(w http.ResponseWriter, r *http.Request, replace 
 		payload.Config = config
 		kind = "container.replace"
 	}
+	// The engine checks again when the execution creates the container.
+	if err := env.Security.CheckContainer(env.Name, config); err != nil {
+		platform.Error(w, 403, err.Error())
+		return
+	}
 	j, err := m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), kind, containerResource(env.Endpoint), request.Name+" · "+env.Name, payload)
 	jobs.Accepted(w, j, err)
 }

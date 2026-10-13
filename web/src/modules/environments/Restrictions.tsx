@@ -1,0 +1,107 @@
+import { useState, type FormEvent } from "react";
+import { api, message, type Environment, type Security } from "../../lib/api";
+import { Modal, ErrorBox } from "../../components/ui";
+
+// The restrictions, in the order they are shown, with what each refuses.
+export const restrictions: [keyof Security, string, string][] = [
+  [
+    "denyBindMounts",
+    "Bind mounts",
+    "Host paths mounted into containers. Named volumes stay allowed.",
+  ],
+  ["denyPrivileged", "Privileged containers", "Full access to the host."],
+  [
+    "denyHostNamespaces",
+    "Host namespaces",
+    "The host's network, process, IPC, UTS and user namespaces.",
+  ],
+  ["denyDevices", "Host devices", "Device mappings, device rules and GPUs."],
+  [
+    "denyCapabilities",
+    "Added capabilities",
+    "Extra kernel capabilities, security options such as unconfined profiles, and sysctls.",
+  ],
+  [
+    "denyTerminals",
+    "Terminals and commands",
+    "Container and server terminals, and one-off commands.",
+  ],
+];
+
+// restrictionSummary names the restrictions that are on, or "" when none are.
+export function restrictionSummary(s: Security | undefined) {
+  if (!s) return "";
+  const on = restrictions.filter(([k]) => s[k]).map(([, label]) => label);
+  return on.length ? on.join(", ") : "";
+}
+
+// SecurityRestrictions edits what an environment refuses to run, for
+// everyone including administrators.
+export function SecurityRestrictions({
+  environment,
+  onClose,
+  onSaved,
+}: {
+  environment: Environment;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [form, setForm] = useState<Security>({ ...environment.security }),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/environments/${environment.id}/security`, "PUT", form);
+      onSaved();
+      onClose();
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal
+      title={"Security restrictions · " + environment.name}
+      onClose={onClose}
+    >
+      <form onSubmit={save}>
+        <p className="muted">
+          Refused on this environment for everyone, administrators included:
+          container edits, Compose stacks, Git deployments, Resource Syncs,
+          Procedures and moves. Existing containers keep running; replacing one
+          that breaks a restriction is refused. Changes are recorded in
+          Activity.
+        </p>
+        <fieldset className="restriction-list">
+          <legend>Refuse</legend>
+          {restrictions.map(([key, label, hint]) => (
+            <label className="check" key={key}>
+              <input
+                type="checkbox"
+                checked={form[key]}
+                onChange={(e) => setForm({ ...form, [key]: e.target.checked })}
+              />
+              <span>
+                {label}
+                <small>{hint}</small>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <ErrorBox error={error} />
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" disabled={busy}>
+            Save restrictions
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

@@ -1062,3 +1062,16 @@ Branch `feature/graphite-evolution`, merge request !70. Covers stages A–F of [
   DESIGN.md was then rewritten from the shipped code. After the fixes, action-authoring, actions, action-runtimes, delivery, backup-policies and operations pass again. resources.mjs still fails at the earlier area-navigation step, which predates this work.
 
 Not covered here: a real Proxmox Backup Server (PBS-LIVE), real identity providers reporting groups (IAM-LIVE), and Pangolin role mapping, which is proposed and not built.
+
+## TLS and environment restrictions — 2026-10-12
+
+Verified locally on Windows with Go 1.26.9, PostgreSQL in disposable schemas, Node.js and headless Microsoft Edge.
+
+- `internal/modules/certificates`: generated certificates from a persistent local authority served over a real TLS listener and trusted by a client holding only the authority; restart keeps the certificate; keys stored only sealed; uploads refused when expired, mismatched, out of order, weak (RSA 1024) or not PEM; stale versions refused; uploaded and wildcard certificates served to new connections without a restart; hostname warnings; renewal near expiry; certificate files reloaded on change, a broken file keeping the last good certificate; role checks and the authority download.
+- `internal/server` `TestHTTPSListeners`: the loopback-only listener, HTTP-to-HTTPS redirects (301/308, IPv6, ports) and HSTS.
+- `internal/modules/environments`: container create bodies and Compose files (overrides, short and long volume syntax, interpolation including defaults and `$$`) against each restriction.
+- `internal/server` `TestEnvironmentRestrictions`: administrator-only changes, 403s for each restricted container setting, an allowed named volume, an unrestricted second environment, refused exec and terminals, a Compose deployment failing before Compose runs, and lifting restrictions.
+- The complete `internal/server` suite passed (795 s) with these changes.
+- A built Core with `TLS=on` served HTTPS with a certificate issued by its local authority, answered health checks on the loopback listener and redirected plain HTTP. The Settings panel and the restrictions dialog were captured at 1440 px and 390 px without horizontal overflow; one batch of fixes (checkbox sizing, link colour, issuer name) was confirmed in a second capture.
+
+Not covered here (`TLS-LIVE`): browsers and phones trusting the authority, public-CA certificates, certbot renewals, and restrictions on real Docker engines and agents.

@@ -26,7 +26,7 @@ Windows PowerShell:
 
 The script generates a random database password locally, pulls the server image and starts the application and PostgreSQL from `compose.yaml`. Open **http://localhost:8080**. Get the first-run setup token from `docker compose logs app`, create your administrator account, then connect `unix:///var/run/docker.sock` in **Environments**. The setup token changes on restart until setup is complete.
 
-The app listens on localhost by default. To share it with other people, use an HTTPS reverse proxy, preserve the original Host header, and set `SECURE_COOKIES=true` in the application service. Publishing ports, mounting storage, and the initial database connection are installation concerns; supported day-to-day settings are in the UI.
+The app listens on localhost by default. To share it with other people, use an HTTPS reverse proxy, preserve the original Host header, and set `SECURE_COOKIES=true` in the application service. Core can also serve HTTPS itself with `TLS=on`, using a generated, uploaded or file-based certificate; see [TLS and environment security](docs/TLS.md). Publishing ports, mounting storage, and the initial database connection are installation concerns; supported day-to-day settings are in the UI.
 
 ### Install it as an app
 

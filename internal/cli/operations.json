@@ -409,6 +409,20 @@
     "Status": 200
   },
   {
+    "Name": "setSecurityRestrictions",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/security",
+    "Title": "Set security restrictions",
+    "Note": "Docker environments only (404 otherwise). Each deny flag refuses, for everyone including administrators: bind mounts (named volumes stay allowed), privileged containers, host network/PID/IPC/UTS/user namespaces, host devices and GPUs, added capabilities with security options and sysctls, and container and server terminals and commands. Container creates and replacements answer 403; Compose deployments, Git deployments, Resource Syncs, Procedures and moves fail with the reason. Audited.",
+    "Access": "admin",
+    "Input": "EnvironmentSecurity",
+    "Output": "EnvironmentSecurity",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readDockerEngineHealth",
     "Method": "GET",
     "Path": "/api/environments/{id}/health",
@@ -5939,6 +5953,54 @@
     "Access": "user",
     "Input": "",
     "Output": "Settings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readCoreSHTTPSCertificate",
+    "Method": "GET",
+    "Path": "/api/tls",
+    "Title": "Read Core's HTTPS certificate",
+    "Note": "Whether Core serves HTTPS (started with TLS=on or TLS_CERT_FILE), where its certificate comes from (files, custom, generated or none), the certificate and the local certificate authority, with warnings such as expiry within 14 days or hostnames it does not cover. Private keys are never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TLSStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "uploadCertificate",
+    "Method": "PUT",
+    "Path": "/api/tls/certificate",
+    "Title": "Upload a certificate",
+    "Note": "PEM certificate (server certificate first, then intermediates in order) and its unencrypted PEM key: RSA of at least 2048 bits, ECDSA or Ed25519. Expired or not yet valid certificates are refused. Served to new connections at once. 409 when the version is stale or Core reads certificate files. Audited.",
+    "Access": "admin",
+    "Input": "TLSUpload",
+    "Output": "TLSStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "generateCertificate",
+    "Method": "POST",
+    "Path": "/api/tls/generate",
+    "Title": "Generate a certificate",
+    "Note": "Issues a certificate for hostnames (1–20 DNS names, wildcards or IP addresses) valid for days (1–825, default 365) from the local certificate authority, created on first use and kept, so devices that trust it keep trusting new certificates. Generated certificates renew themselves 30 days before expiry. 409 when the version is stale or Core reads certificate files. Audited.",
+    "Access": "admin",
+    "Input": "TLSGenerate",
+    "Output": "TLSStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "downloadLocalCertificateAuthority",
+    "Method": "GET",
+    "Path": "/api/tls/authority",
+    "Title": "Download the local certificate authority",
+    "Note": "The CA certificate (application/x-pem-file) to trust on devices. 404 before one exists.",
+    "Access": "user",
+    "Input": "",
+    "Output": "PEMFile",
     "Params": [],
     "Status": 200
   },

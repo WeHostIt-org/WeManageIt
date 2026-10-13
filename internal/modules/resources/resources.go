@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -34,6 +35,9 @@ type Module struct {
 	// Backups counts enabled backup policies, those needing attention, and
 	// those whose last run failed.
 	Backups func(ctx context.Context) (policies, attention, failing int, err error)
+	// CoreCertificate is when Core's HTTPS certificate expires, or nil when
+	// Core serves plain HTTP.
+	CoreCertificate func() *time.Time
 	// Approvals lists the waiting approvals a user may answer.
 	Approvals func(ctx context.Context, u platform.User) ([]WaitingApproval, error)
 	// Vulnerabilities counts the open findings in a user's scope that call

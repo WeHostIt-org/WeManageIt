@@ -11,8 +11,10 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
+	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/server"
 	"wemanageit/internal/version"
@@ -56,17 +58,46 @@ func main() {
 	if count == 0 {
 		log.Printf("First-run setup token (required only once): %s", token)
 	}
-	app, err := server.New(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", "false") == "true")
+	// TLS=on (or certificate files) serves HTTPS natively; see docs/TLS.md.
+	tlsOn := get("TLS", "off") == "on" || os.Getenv("TLS_CERT_FILE") != ""
+	app, err := server.New(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", map[bool]string{true: "true", false: "false"}[tlsOn]) == "true")
 	if err != nil {
 		log.Fatal(err)
 	}
-	// Actions call back into this server on its own listening address.
 	listen := get("LISTEN_ADDR", "127.0.0.1:8080")
+	local := ""
+	if tlsOn {
+		var names []string
+		if raw := os.Getenv("TLS_HOSTNAMES"); raw != "" {
+			if names, err = certificates.Hostnames(strings.Split(raw, ",")); err != nil {
+				log.Fatal("TLS_HOSTNAMES: ", err)
+			}
+		}
+		app.Certificates.Options = certificates.Options{Enabled: true, CertFile: os.Getenv("TLS_CERT_FILE"), KeyFile: os.Getenv("TLS_KEY_FILE"), Hostnames: names}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		err = app.Certificates.Start(ctx)
+		cancel()
+		if err != nil {
+			log.Fatal("TLS: ", err)
+		}
+		app.Certificates.Serving = true
+		// Health checks and Actions on this machine use a plain HTTP
+		// listener that only accepts loopback connections.
+		local = get("LOCAL_ADDR", "127.0.0.1:8081")
+		if h, _, err := net.SplitHostPort(local); err != nil || !net.ParseIP(h).IsLoopback() {
+			log.Fatal("LOCAL_ADDR must be a loopback address and port, such as 127.0.0.1:8081")
+		}
+	}
+	// Actions call back into this server on its own listening address.
 	host, port, _ := net.SplitHostPort(listen)
 	if host == "" || host == "0.0.0.0" || host == "::" {
 		host = "127.0.0.1"
 	}
-	app.Actions.APIBase = get("ACTIONS_API_URL", "http://"+net.JoinHostPort(host, port))
+	base := "http://" + net.JoinHostPort(host, port)
+	if local != "" {
+		base = "http://" + local
+	}
+	app.Actions.APIBase = get("ACTIONS_API_URL", base)
 	app.Actions.Deno = get("DENO_BIN", "deno")
 	if dir, err := filepath.Abs(filepath.Join(get("DATA_DIR", "data"), "deno")); err == nil {
 		app.Actions.DenoDir = dir
@@ -88,7 +119,29 @@ func main() {
 	// Workspaces that pull their definitions from Git.
 	deliveryDone := make(chan struct{})
 	go func() { defer close(deliveryDone); app.Delivery.Run(workerCtx) }()
-	srv := &http.Server{Addr: get("LISTEN_ADDR", "127.0.0.1:8080"), Handler: app, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 4 * time.Minute, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}
+	newServer := func(addr string, h http.Handler) *http.Server {
+		return &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 4 * time.Minute, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}
+	}
+	srv := newServer(listen, app)
+	// extra are the loopback and redirect listeners that run beside HTTPS.
+	var extra []*http.Server
+	if tlsOn {
+		srv.Handler = server.Transport(app, get("TLS_HSTS", "false") == "true")
+		srv.TLSConfig = app.Certificates.TLSConfig()
+		extra = append(extra, newServer(local, server.LoopbackOnly(app)))
+		if addr := os.Getenv("HTTP_REDIRECT_ADDR"); addr != "" {
+			extra = append(extra, newServer(addr, server.RedirectHTTPS(port)))
+		}
+		go app.Certificates.Run(workerCtx)
+	}
+	for _, s := range extra {
+		go func() {
+			log.Printf("Also listening on %s (plain HTTP)", s.Addr)
+			if err := s.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+				log.Printf("HTTP listener %s stopped: %v", s.Addr, err)
+			}
+		}()
+	}
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
 	directoryDone := make(chan struct{})
@@ -140,10 +193,19 @@ func main() {
 		stopWorker()
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
+		for _, s := range extra {
+			_ = s.Shutdown(ctx)
+		}
 		_ = srv.Shutdown(ctx)
 	}()
-	log.Printf("WeManageIt %s listening on %s", version.Version, srv.Addr)
-	if err = srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	if tlsOn {
+		log.Printf("WeManageIt %s listening on %s (HTTPS)", version.Version, srv.Addr)
+		err = srv.ListenAndServeTLS("", "")
+	} else {
+		log.Printf("WeManageIt %s listening on %s", version.Version, srv.Addr)
+		err = srv.ListenAndServe()
+	}
+	if err != nil && err != http.ErrServerClosed {
 		log.Printf("HTTP server stopped: %v", err)
 	}
 	stopWorker()
