@@ -46,6 +46,7 @@ import (
 	"wemanageit/internal/modules/moves"
 	"wemanageit/internal/modules/pangolin"
 	"wemanageit/internal/modules/pbs"
+	"wemanageit/internal/modules/plugins"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/proxmox"
 	"wemanageit/internal/modules/registries"
@@ -784,6 +785,14 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	appModule.Guests, appModule.IsGuest = a.GuestAccess, a.IsGuest
 	appModule.GuestProviders = func(ctx context.Context, ids []string) any { return a.GuestProviders(ctx, ids) }
 	appModule.Register(private, public)
+	// Plugins add Integrations pages whose handlers run in Deno like Actions.
+	pluginModule, err := plugins.New(migrationCtx, db, vault, queue)
+	if err != nil {
+		return nil, err
+	}
+	pluginModule.Deno = func() string { return actionModule.Deno }
+	pluginModule.DenoDir = actionModule.DenoDir
+	pluginModule.Register(private)
 	scheduleModule.PrepareFlow = func(ctx context.Context, id string, args map[string]any, loose bool) (schedules.Starter, int, error) {
 		start, v, err := flowModule.PrepareScheduled(ctx, id, args, loose)
 		return start, v, err

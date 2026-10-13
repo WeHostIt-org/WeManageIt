@@ -1028,6 +1028,129 @@ class Operations:
         """
         return self.call("GET", self._path("/api/environments/{id}/host/devices", {"id": id}), query, None)
 
+    def read_marketplace(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Marketplace.
+
+        Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest), installed plugins, catalogs, and notes about plugins a catalog offers under an ID another source already provides. Official plugins ship with WeManageIt; catalog plugins carry their catalog's tier (community or private).
+
+        ``GET /api/marketplace`` · requires administrator.
+        """
+        return self.call("GET", "/api/marketplace", query, None)
+
+    def list_plugin_catalogs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List plugin catalogs.
+
+        Signed catalogs added by administrators, with when each was last fetched and the last error.
+
+        ``GET /api/marketplace/catalogs`` · requires administrator.
+        """
+        return self.call("GET", "/api/marketplace/catalogs", query, None)
+
+    def add_plugin_catalog(self, body: Any) -> Any:
+        """Add a plugin catalog.
+
+        url is the index.json address (https, or http to this machine); its ed25519 signature is read from url + .sig and checked against publicKey (ed25519: and base64) before the catalog is saved. tier is community (default) or private for your organization's own catalog. Audited.
+
+        ``POST /api/marketplace/catalogs`` · requires administrator.
+        Body schema: ``PluginCatalogInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/marketplace/catalogs", None, body)
+
+    def remove_plugin_catalog(self, id: str) -> Any:
+        """Remove a plugin catalog.
+
+        Installed plugins from it stay installed. Audited.
+
+        ``DELETE /api/marketplace/catalogs/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/marketplace/catalogs/{id}", {"id": id}), None, None)
+
+    def refresh_plugin_catalog(self, id: str) -> Any:
+        """Refresh a plugin catalog.
+
+        Fetches and verifies the index again. On failure the last verified index is kept and the error recorded.
+
+        ``POST /api/marketplace/catalogs/{id}/refresh`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/marketplace/catalogs/{id}/refresh", {"id": id}), None, None)
+
+    def upload_plugin_bundle(self, body: Any) -> Any:
+        """Upload a plugin bundle.
+
+        The body is a .wmip bundle (gzipped tar, at most 5 MiB). It is checked and staged for review for a day; install it with source upload:<id>. Official plugin IDs are refused.
+
+        ``POST /api/plugins/uploads`` · requires administrator.
+        Body schema: ``PluginBundle`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/plugins/uploads", None, body)
+
+    def install_or_update_plugin(self, body: Any) -> Any:
+        """Install or update a plugin.
+
+        Queues plugin.install for the offer reviewed: source (builtin, a catalog ID, or upload:<id>), id, version and the manifest digest the review showed. 409 when the offer changed since. The execution downloads the bundle, checks its sha256 against the signed catalog and its manifest against the digest, then installs it; an update keeps the connection.
+
+        ``POST /api/plugins/install`` · requires administrator.
+        Body schema: ``PluginInstallInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/plugins/install", None, body)
+
+    def list_installed_plugins(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List installed plugins.
+
+        Each with its manifest (page, handlers, connection fields), source and tier. Secret connection values are never returned: saved names the secret fields with a value; configured says every required field has one.
+
+        ``GET /api/plugins`` · requires administrator.
+        """
+        return self.call("GET", "/api/plugins", query, None)
+
+    def read_installed_plugin(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an installed plugin.
+
+        As in the list. 404 when it is not installed.
+
+        ``GET /api/plugins/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/plugins/{id}", {"id": id}), query, None)
+
+    def uninstall_plugin(self, id: str) -> Any:
+        """Uninstall a plugin.
+
+        Removes the plugin, its page and its saved connection. Nothing it changed in other systems is undone. Audited.
+
+        ``DELETE /api/plugins/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/plugins/{id}", {"id": id}), None, None)
+
+    def save_plugin_s_connection(self, id: str, body: Any) -> Any:
+        """Save a plugin's connection.
+
+        values are the manifest's connection fields; a blank secret keeps the saved one. Encrypted at rest. revision must be current (409 otherwise). Clears the last test. Audited.
+
+        ``PUT /api/plugins/{id}/connection`` · requires administrator.
+        Body schema: ``PluginConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/plugins/{id}/connection", {"id": id}), None, body)
+
+    def test_plugin_s_connection(self, id: str) -> Any:
+        """Test a plugin's connection.
+
+        Runs the manifest's test handler and records the outcome.
+
+        ``POST /api/plugins/{id}/connection/test`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/plugins/{id}/connection/test", {"id": id}), None, None)
+
+    def call_plugin_handler(self, id: str, handler: str, body: Any) -> Any:
+        """Call a plugin handler.
+
+        Runs the handler in Deno with no environment, read access to the plugin's own files only and network access to the hosts its manifest declares. Reads time out after 30 seconds, writes after 2 minutes. A handler's own failure is returned as error with the end of its logs; 409 when the plugin is not connected. Write handlers are audited with their outcome.
+
+        ``POST /api/plugins/{id}/call/{handler}`` · requires administrator.
+        Body schema: ``PluginCallInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/plugins/{id}/call/{handler}", {"id": id, "handler": handler}), None, body)
+
     def list_pangolin_connections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Pangolin connections.
 

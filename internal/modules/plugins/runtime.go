@@ -1,0 +1,377 @@
+package plugins
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+
+	"wemanageit/internal/platform"
+	"wemanageit/internal/pluginkit"
+)
+
+// wrapper runs one handler: it reads the call from stdin, keeps stdout for
+// the result (console output goes to stderr) and reports errors as data.
+const wrapper = `const text = await new Response(Deno.stdin.readable).text();
+const call = JSON.parse(text);
+for (const k of ["log", "info", "debug", "table"]) console[k] = (...a) => console.error(...a);
+const write = (v) => Deno.stdout.write(new TextEncoder().encode(JSON.stringify(v)));
+try {
+  const mod = await import("./" + call.file);
+  const fn = mod[call.export];
+  if (typeof fn !== "function") throw new Error(call.file + " does not export " + call.export);
+  const result = await fn(call.args ?? {}, { connection: call.connection, handler: call.handler });
+  await write({ ok: true, result: result === undefined ? null : result });
+} catch (e) {
+  await write({ ok: false, error: String(e?.message ?? e) });
+}
+`
+
+const wrapperFile = "__wmi_plugin_main.js"
+
+// Result is what a handler returned, or the error it reported.
+type Result struct {
+	Result json.RawMessage `json:"result,omitempty"`
+	Error  string          `json:"error,omitempty"`
+	// Logs is the end of what the handler printed, kept when it failed.
+	Logs string `json:"logs,omitempty"`
+}
+
+// Run calls a handler of an installed plugin with the plugin's saved
+// connection. The handler runs in Deno with no environment, read access to
+// the plugin's own files only, and network access to the declared hosts.
+func (m *Module) Run(ctx context.Context, id, handler string, args map[string]any) (Result, error) {
+	var packed []byte
+	if err := m.DB.QueryRow(ctx, `SELECT bundle FROM plugins WHERE id=$1`, id).Scan(&packed); err != nil {
+		return Result{}, errNotInstalled
+	}
+	p, values, err := m.Plugin(ctx, id)
+	if err != nil {
+		return Result{}, err
+	}
+	h, ok := p.Manifest.Handlers[handler]
+	if !ok {
+		return Result{}, fmt.Errorf("%s has no handler %q", p.Manifest.Name, handler)
+	}
+	if !p.Configured {
+		return Result{}, fmt.Errorf("Connect %s first: its setup is incomplete", p.Manifest.Name)
+	}
+	b, err := pluginkit.Read(packed)
+	if err != nil {
+		return Result{}, err
+	}
+	timeout := m.ReadTimeout
+	if h.Mode == "write" {
+		timeout = m.WriteTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	return m.execute(ctx, b, handler, h, args, values)
+}
+
+func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, h pluginkit.Handler, args map[string]any, values map[string]string) (Result, error) {
+	deno, err := exec.LookPath(m.Deno())
+	if err != nil {
+		return Result{}, errors.New("Deno is not installed on Core, so plugins cannot run. Install Deno 2 or set DENO_BIN.")
+	}
+	dir, err := os.MkdirTemp("", "wmi-plugin-*")
+	if err != nil {
+		return Result{}, err
+	}
+	defer os.RemoveAll(dir)
+	files := map[string][]byte{wrapperFile: []byte(wrapper)}
+	for name, body := range b.Files {
+		files[name] = body
+	}
+	for name, body := range files {
+		target := filepath.Join(dir, filepath.FromSlash(name))
+		if err = os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+			return Result{}, err
+		}
+		if err = os.WriteFile(target, body, 0o600); err != nil {
+			return Result{}, err
+		}
+	}
+	connection := map[string]any{}
+	for _, f := range b.Manifest.Connection.Fields {
+		connection[f.ID] = fieldValue(f, values[f.ID])
+	}
+	input, err := json.Marshal(map[string]any{"file": h.File, "export": h.Export, "handler": name, "args": args, "connection": connection})
+	if err != nil {
+		return Result{}, err
+	}
+	flags := []string{"run", "--quiet", "--no-prompt", "--no-config", "--no-remote", "--no-npm", "--no-lock", "--allow-read=" + dir}
+	if hosts := b.Manifest.Hosts(values); len(hosts) > 0 {
+		flags = append(flags, "--allow-net="+strings.Join(hosts, ","))
+	}
+	cmd := exec.CommandContext(ctx, deno, append(flags, wrapperFile)...)
+	cmd.Dir = dir
+	denoDir := m.DenoDir
+	if denoDir == "" {
+		denoDir = filepath.Join(os.TempDir(), "wemanageit-plugin-deno")
+	}
+	cmd.Env = []string{"DENO_DIR=" + denoDir, "NO_COLOR=1", "DENO_NO_UPDATE_CHECK=1", "HOME=" + dir}
+	if runtime.GOOS == "windows" {
+		// Windows networking needs the system root.
+		cmd.Env = append(cmd.Env, "SystemRoot="+os.Getenv("SystemRoot"), "USERPROFILE="+dir)
+	}
+	var stdout limited
+	var stderr limited
+	stdout.max, stderr.max = 8<<20, 16<<10
+	cmd.Stdin = bytes.NewReader(input)
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	cmd.WaitDelay = 5 * time.Second
+	platform.IsolateCommand(cmd)
+	runErr := cmd.Run()
+	if ctx.Err() != nil {
+		return Result{}, errors.New("The plugin did not answer in time")
+	}
+	var reply struct {
+		OK     bool            `json:"ok"`
+		Result json.RawMessage `json:"result"`
+		Error  string          `json:"error"`
+	}
+	if stdout.over || json.Unmarshal(stdout.Bytes(), &reply) != nil {
+		msg := "The plugin's handler failed"
+		if runErr != nil {
+			msg += ": " + runErr.Error()
+		}
+		if stdout.over {
+			msg = "The plugin returned more than 8 MiB"
+		}
+		return Result{Error: msg, Logs: tail(stderr.String())}, nil
+	}
+	if !reply.OK {
+		return Result{Error: reply.Error, Logs: tail(stderr.String())}, nil
+	}
+	return Result{Result: reply.Result}, nil
+}
+
+// fieldValue gives handlers numbers and booleans as such.
+func fieldValue(f pluginkit.Field, v string) any {
+	switch f.Type {
+	case "number":
+		if n, err := strconv.ParseFloat(v, 64); err == nil {
+			return n
+		}
+		return nil
+	case "boolean":
+		return v == "true"
+	}
+	return v
+}
+
+func tail(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) > 4000 {
+		s = "…" + s[len(s)-4000:]
+	}
+	return s
+}
+
+// limited keeps up to max bytes and notes when more arrived.
+type limited struct {
+	bytes.Buffer
+	max  int
+	over bool
+}
+
+func (l *limited) Write(p []byte) (int, error) {
+	if room := l.max - l.Len(); room < len(p) {
+		l.over = true
+		if room > 0 {
+			l.Buffer.Write(p[:room])
+		}
+		return len(p), nil
+	}
+	return l.Buffer.Write(p)
+}
+
+// CallInput is a handler call's input.
+type CallInput struct {
+	Args map[string]any `json:"args"`
+}
+
+// call runs a handler for the plugin's page. Write handlers are recorded
+// in Activity with their outcome.
+func (m *Module) call(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in CallInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	id, handler := r.PathValue("id"), r.PathValue("handler")
+	p, _, err := m.Plugin(r.Context(), id)
+	if err != nil {
+		platform.Error(w, 404, err.Error())
+		return
+	}
+	h, ok := p.Manifest.Handlers[handler]
+	if !ok {
+		platform.Error(w, 404, fmt.Sprintf("%s has no handler %q", p.Manifest.Name, handler))
+		return
+	}
+	res, err := m.Run(r.Context(), id, handler, in.Args)
+	if err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
+	if h.Mode == "write" {
+		outcome := "success"
+		if res.Error != "" {
+			outcome = "failure: " + res.Error
+			if len(outcome) > 300 {
+				outcome = outcome[:300]
+			}
+		}
+		platform.Audit(m.DB, r, "plugin.call", id+"/"+handler, outcome)
+	}
+	platform.JSON(w, 200, res)
+}
+
+// ConnectionInput saves a plugin's connection. A blank secret keeps the
+// saved one. Revision must be the plugin's current revision.
+type ConnectionInput struct {
+	Values   map[string]string `json:"values"`
+	Revision int               `json:"revision"`
+}
+
+func (m *Module) saveConnection(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in ConnectionInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	id := r.PathValue("id")
+	p, old, err := m.Plugin(r.Context(), id)
+	if err != nil {
+		platform.Error(w, 404, err.Error())
+		return
+	}
+	values, err := checkValues(p.Manifest.Connection.Fields, in.Values, old)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	raw, _ := json.Marshal(values)
+	tag, err := m.DB.Exec(r.Context(), `UPDATE plugins SET connection=$3,revision=revision+1,tested_at=NULL,test_ok=NULL,test_error='' WHERE id=$1 AND revision=$2`, id, in.Revision, m.Vault.Seal(string(raw)))
+	if err != nil {
+		platform.Error(w, 500, "Could not save the connection")
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		platform.Error(w, 409, "The plugin changed since you opened its settings; reload and try again")
+		return
+	}
+	platform.Audit(m.DB, r, "plugin.connection", id, "success")
+	platform.JSON(w, 200, map[string]int{"revision": in.Revision + 1})
+}
+
+// checkValues validates connection values against the fields. Blank
+// secrets keep old values; unknown fields are refused.
+func checkValues(fields []pluginkit.Field, in, old map[string]string) (map[string]string, error) {
+	known := map[string]pluginkit.Field{}
+	for _, f := range fields {
+		known[f.ID] = f
+	}
+	for k := range in {
+		if _, ok := known[k]; !ok {
+			return nil, fmt.Errorf("Unknown setting %q", k)
+		}
+	}
+	out := map[string]string{}
+	for _, f := range fields {
+		v := strings.TrimSpace(in[f.ID])
+		if f.Type == "secret" && v == "" {
+			v = old[f.ID]
+		}
+		if len(v) > 16<<10 {
+			return nil, fmt.Errorf("%s is too long", f.Label)
+		}
+		if v == "" {
+			if f.Required {
+				return nil, fmt.Errorf("%s is required", f.Label)
+			}
+			continue
+		}
+		switch f.Type {
+		case "url":
+			u, err := url.Parse(v)
+			if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
+				return nil, fmt.Errorf("%s must be an http or https address", f.Label)
+			}
+			v = strings.TrimRight(v, "/")
+		case "number":
+			if _, err := strconv.ParseFloat(v, 64); err != nil {
+				return nil, fmt.Errorf("%s must be a number", f.Label)
+			}
+		case "boolean":
+			if v != "true" && v != "false" {
+				return nil, fmt.Errorf("%s must be true or false", f.Label)
+			}
+		case "select":
+			ok := false
+			for _, o := range f.Options {
+				ok = ok || o.Value == v
+			}
+			if !ok {
+				return nil, fmt.Errorf("Choose one of the options for %s", f.Label)
+			}
+		}
+		out[f.ID] = v
+	}
+	return out, nil
+}
+
+// TestResult is the outcome of a connection test.
+type TestResult struct {
+	OK     bool            `json:"ok"`
+	Error  string          `json:"error,omitempty"`
+	Result json.RawMessage `json:"result,omitempty"`
+	At     time.Time       `json:"at"`
+}
+
+func (m *Module) testConnection(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	id := r.PathValue("id")
+	p, _, err := m.Plugin(r.Context(), id)
+	if err != nil {
+		platform.Error(w, 404, err.Error())
+		return
+	}
+	t := TestResult{At: time.Now()}
+	if p.Manifest.Connection.Test == "" {
+		t.OK = p.Configured
+		if !t.OK {
+			t.Error = "Fill in the required settings"
+		}
+	} else {
+		res, err := m.Run(r.Context(), id, p.Manifest.Connection.Test, nil)
+		switch {
+		case err != nil:
+			t.Error = err.Error()
+		case res.Error != "":
+			t.Error = res.Error
+		default:
+			t.OK, t.Result = true, res.Result
+		}
+	}
+	_, _ = m.DB.Exec(r.Context(), `UPDATE plugins SET tested_at=$2,test_ok=$3,test_error=$4 WHERE id=$1`, id, t.At, t.OK, t.Error)
+	platform.JSON(w, 200, t)
+}

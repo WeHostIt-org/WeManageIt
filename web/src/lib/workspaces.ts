@@ -58,6 +58,9 @@ export const pageAreas = {
   Security: "Security & access",
   Vulnerabilities: "Security & access",
   "Identity & access": "Security & access",
+  Marketplace: "Integrations",
+  // An installed plugin's page: #plugin/<id>/<tab>.
+  Plugin: "Integrations",
   API: "Integrations",
   Registries: "Integrations",
   "Git repositories": "Integrations",
@@ -80,6 +83,7 @@ export function pageFromLocation(): Page {
     !location.hash
   )
     return "Security";
+  if (location.hash.startsWith("#plugin/")) return "Plugin";
   try {
     const value = decodeURIComponent(location.hash.slice(1));
     if (value === "Settings" || Object.hasOwn(pageAreas, value))
@@ -89,6 +93,26 @@ export function pageFromLocation(): Page {
   }
   return "Overview";
 }
+
+// pluginFromLocation reads an installed plugin's page link,
+// #plugin/<id>/<tab>.
+export function pluginFromLocation(): { id: string; tab: string } | null {
+  if (!location.hash.startsWith("#plugin/")) return null;
+  try {
+    const [, id, tab] = location.hash
+      .slice(1)
+      .split("/")
+      .map(decodeURIComponent);
+    return id ? { id, tab: tab ?? "" } : null;
+  } catch {
+    return null;
+  }
+}
+
+export const pluginHash = (id: string, tab = "") =>
+  "#plugin/" +
+  encodeURIComponent(id) +
+  (tab ? "/" + encodeURIComponent(tab) : "");
 
 // Resource pages have their own links: #server/<environment>/<tab>,
 // #stack/<stack>/<tab> and #container/<environment>/<name>/<tab>. Their list

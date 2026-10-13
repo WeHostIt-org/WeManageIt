@@ -124,6 +124,23 @@ wmi call queuePublicImagePull <id> -d '{"image":"nginx:alpine"}' --wait
 
 Path parameters follow the operation name in order. `-d` takes JSON, `@file` or `-`. Responses are printed as JSON. `--wait` follows an execution that the call queued. This covers modifying any resource the API manages. Changes are versioned exactly as in the browser, so include the current `version` in update bodies.
 
+## Plugins
+
+`wmi plugin` writes, checks, bundles and signs plugins locally, and reviews and installs them on Core. See [Plugins](PLUGINS.md#writing-a-plugin).
+
+```sh
+wmi plugin init my-plugin                  # plugin.json and handlers/main.ts
+wmi plugin check my-plugin
+wmi plugin pack my-plugin --out site/my-plugin-1.0.0.wmip
+wmi plugin keygen --out catalog.key        # prints the public key
+wmi plugin index site --key catalog.key --name "Example plugins"
+wmi plugin list
+wmi plugin install site/my-plugin-1.0.0.wmip        # prints the review
+wmi plugin install site/my-plugin-1.0.0.wmip --yes  # installs and follows the execution
+wmi plugin install wemanageit.mailcow --yes         # from the Marketplace
+wmi plugin uninstall wemanageit.mailcow --yes
+```
+
 ## Migrating from Komodo or Portainer
 
 For a full import with a reviewed plan, use **Administration → Import** in the app ([Import](IMPORT.md)).

@@ -1,0 +1,903 @@
+/* Marketplace: Graphite storefront. A page rail beside a spotlight and
+   category shelves; plugin pages open over the list. */
+.market {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+
+.market-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+}
+.market-head h1 {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.market-head p {
+  margin: 0.25rem 0 0;
+  color: var(--secondary);
+}
+.market-search {
+  position: relative;
+  flex: 0 1 36rem;
+  min-width: min(100%, 16rem);
+}
+.market-search svg {
+  position: absolute;
+  left: 0.875rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--secondary);
+  pointer-events: none;
+}
+.market-search input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.625rem 0.875rem 0.625rem 2.625rem;
+  border: 1px solid var(--control-edge);
+  background: var(--panel);
+}
+.market-search input:focus-visible {
+  outline-offset: 1px;
+}
+
+.market-note {
+  display: flex;
+  gap: 0.625rem;
+  align-items: flex-start;
+  margin: 1rem 0 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--secondary);
+  font-size: var(--text-data);
+}
+.market-note svg {
+  flex: none;
+  margin-top: 0.2rem;
+  color: var(--cyan);
+}
+.market-note strong {
+  color: var(--foreground);
+}
+
+.market-body {
+  display: grid;
+  grid-template-columns: 13.5rem minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+  margin-top: 1.5rem;
+}
+
+/* Page rail */
+.market-rail {
+  position: sticky;
+  top: 1rem;
+}
+.market-rail ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.market-rail h2 {
+  margin: 1.375rem 0.625rem 0.375rem;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-weight: 600;
+}
+.market-rail button {
+  width: 100%;
+  min-height: 2.375rem;
+  justify-content: flex-start;
+  gap: 0.625rem;
+  padding: 0.5rem 0.625rem;
+  border: 0;
+  background: none;
+  color: var(--secondary);
+  font-size: var(--text-data);
+  text-align: left;
+}
+.market-rail button:hover:not(:disabled) {
+  background: var(--panel-raised);
+  color: var(--foreground);
+}
+.market-rail button[aria-current] {
+  background: var(--selected);
+  color: var(--cyan);
+  font-weight: 600;
+}
+.market-rail button span:first-of-type {
+  flex: 1;
+}
+.rail-count {
+  flex: none;
+  min-width: 1.5rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--panel-raised);
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-weight: 400;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.market-main {
+  min-width: 0;
+  display: grid;
+  gap: 2.25rem;
+  align-content: start;
+}
+
+/* Trust and identity */
+.trust {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--secondary);
+  font-weight: 550;
+  white-space: nowrap;
+}
+.trust.official svg,
+.trust.verified svg {
+  color: var(--cyan);
+}
+.plugin-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--panel-raised);
+  color: var(--cyan);
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+.plugin-icon.large {
+  width: 4rem;
+  height: 4rem;
+  border-radius: 14px;
+  font-size: 1.5rem;
+}
+.plugin-by {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin: 0.25rem 0 0;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+
+/* Spotlight */
+.spotlight {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--panel);
+  overflow: hidden;
+}
+.spotlight-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.75rem;
+}
+.spotlight-id {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+.spotlight h2 {
+  margin: 0;
+  font-size: 1.625rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.spotlight-summary {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--secondary);
+  line-height: 1.55;
+}
+.adds-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.adds-list li {
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--panel-raised);
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.spotlight-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: auto;
+  padding-top: 0.5rem;
+}
+.spotlight-actions button,
+.resource-actions .primary {
+  gap: 0.5rem;
+}
+.spotlight .lands-in {
+  margin: 0;
+  border-left: 1px solid var(--divider);
+  border-radius: 0;
+  background: var(--canvas);
+  padding: 1.25rem 1.5rem 1.5rem;
+}
+
+/* Lands in: a miniature of the Integrations page a plugin adds */
+.lands-in {
+  margin: 0;
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+}
+.lands-in figcaption {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.lands-in figcaption strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.lands-in.none figcaption {
+  padding: 1rem;
+  border: 1px dashed var(--divider);
+  border-radius: 8px;
+  font-size: var(--text-data);
+}
+.lands-frame {
+  display: grid;
+  align-content: start;
+  padding: 1rem 1.125rem 0.5rem;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 0.8125rem;
+  overflow: hidden;
+}
+.lands-crumb {
+  color: var(--secondary);
+  font-size: 0.75rem;
+}
+.lands-title {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+.lands-tabs {
+  display: flex;
+  gap: 1.125rem;
+  border-bottom: 1px solid var(--divider);
+  color: var(--secondary);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.lands-tabs > span {
+  padding-bottom: 0.5rem;
+}
+.lands-tabs .more {
+  margin-left: auto;
+  flex: none;
+}
+.lands-tabs .on {
+  color: var(--cyan);
+  box-shadow: inset 0 -2px var(--cyan);
+}
+.lands-row {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, 0.6fr) 1fr;
+  gap: 0.75rem;
+  padding: 0.625rem 0;
+  border-bottom: 1px solid var(--divider);
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+.lands-row:last-child {
+  border-bottom: 0;
+}
+
+/* Shelves and cards */
+.shelf {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.shelf > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.shelf h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+.shelf > header p {
+  margin: 0.25rem 0 0;
+  color: var(--secondary);
+  font-size: var(--text-data);
+}
+.shelf .text-button {
+  gap: 0.375rem;
+  min-height: 0;
+  padding: 0.25rem 0;
+  font-size: var(--text-data);
+}
+.shelf .text-button:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
+}
+.market-sort {
+  display: inline-flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--secondary);
+  font-size: var(--text-data);
+}
+.market-sort select {
+  border: 1px solid var(--control-edge);
+  padding: 0.375rem 0.625rem;
+}
+
+.plugin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
+  gap: 1rem;
+}
+.shelf-row {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.plugin-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 9.875rem;
+  padding: 1rem;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--panel);
+  transition:
+    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.plugin-card:hover {
+  border-color: var(--control-edge);
+  background: var(--panel-raised);
+}
+.plugin-card:has(:focus-visible) {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+}
+.plugin-card-top {
+  display: flex;
+  gap: 0.875rem;
+  align-items: center;
+  min-width: 0;
+}
+.plugin-card-top > div {
+  min-width: 0;
+}
+.plugin-card h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+}
+.plugin-card h3 button {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font-weight: inherit;
+  text-align: left;
+}
+.plugin-card h3 button:hover:not(:disabled) {
+  background: none;
+}
+/* The name's button covers the whole card, so any part of it opens. */
+.plugin-card h3 button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+}
+.plugin-card h3 button:focus-visible {
+  outline: none;
+}
+.plugin-summary {
+  margin: 0;
+  color: var(--secondary);
+  font-size: var(--text-data);
+  line-height: 1.45;
+}
+.plugin-adds {
+  margin: auto 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--divider);
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+
+/* Plugin page */
+.plugin-page {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+/* Wide tabs and tables scroll inside themselves, never the page. */
+.plugin-page > *,
+.plugin-page .tab-panel,
+.plugin-sections > * {
+  min-width: 0;
+}
+.plugin-page .resource-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+.plugin-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+  gap: var(--gap);
+  align-items: start;
+}
+.plugin-overview-main {
+  display: grid;
+  gap: 1.5rem;
+  min-width: 0;
+}
+.plugin-description {
+  margin: 0;
+  max-width: 68ch;
+  line-height: 1.6;
+}
+.access-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.access-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.375rem 1.5rem;
+  padding: var(--row-pad) 0;
+  border-bottom: 1px solid var(--divider);
+}
+.access-list li:first-child {
+  padding-top: 0;
+}
+.access-list li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.access-list li > div {
+  display: grid;
+  gap: 0.125rem;
+  flex: 1 1 18rem;
+}
+.access-list span {
+  color: var(--secondary);
+  font-size: var(--text-data);
+}
+.access-list .status-text {
+  font-size: var(--text-data);
+}
+.adds-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: var(--gap);
+  align-items: start;
+}
+.adds-items {
+  margin: 0;
+  padding-left: 1.125rem;
+  display: grid;
+  gap: 0.375rem;
+  font-size: var(--text-data);
+}
+
+/* Review dialog */
+.review {
+  display: grid;
+  gap: 1.25rem;
+}
+.review-id {
+  display: flex;
+  gap: 0.875rem;
+  align-items: center;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--divider);
+}
+.review h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+  font-weight: 650;
+}
+.review section > p {
+  margin: 0;
+  color: var(--secondary);
+  line-height: 1.5;
+}
+.plugin-adds strong {
+  display: block;
+  color: var(--foreground);
+  font-weight: 550;
+}
+/* The decision stays in view while the permissions scroll. */
+.review-foot {
+  position: sticky;
+  bottom: -27px;
+  display: grid;
+  gap: 1rem;
+  margin: 0 -27px -27px;
+  padding: 1rem 27px 27px;
+  border-top: 1px solid var(--divider);
+  background: var(--panel);
+}
+.review-blocked {
+  display: flex;
+  gap: 0.625rem;
+  align-items: flex-start;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  background: var(--canvas);
+  color: var(--secondary);
+  font-size: var(--text-data);
+}
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+.lands-row .lands-tab {
+  color: var(--cyan);
+}
+.plugin-meta-facts > span + span::before {
+  content: " · ";
+}
+.plugin-page .resource-meta {
+  column-gap: 0.75rem;
+}
+/* Row actions stay reachable when a wide table scrolls. */
+.plugin-row-actions {
+  position: sticky;
+  right: 0;
+  background: var(--panel);
+}
+.plugin-fields.inline .field {
+  margin: 0;
+}
+.plugin-adds-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+}
+.plugin-adds .status-text {
+  font-size: var(--text-detail);
+}
+.review-warning {
+  margin: 0;
+}
+.review-job {
+  display: grid;
+  gap: 0.5rem;
+}
+.review-log {
+  margin: 0;
+  max-height: 9rem;
+  overflow: auto;
+  padding: 0.75rem;
+  border-radius: 8px;
+  background: var(--canvas);
+  font:
+    var(--text-detail) / 1.5 "Cascadia Code",
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+}
+
+/* Catalogs */
+.catalog-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.catalog-tools button,
+.plugin-table-tools button,
+.plugin-output-tools button,
+.plugin-table-filters button,
+.plugin-failure button {
+  gap: 0.5rem;
+}
+.catalog-form {
+  display: grid;
+  gap: 1rem;
+  max-width: 44rem;
+}
+.catalog-url {
+  display: block;
+  margin-top: 0.125rem;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.catalog-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+
+/* An installed plugin's page */
+.plugin-sections {
+  display: grid;
+  gap: var(--gap);
+}
+.plugin-setup form {
+  display: grid;
+  gap: 1rem;
+  max-width: 44rem;
+}
+.plugin-setup-intro {
+  margin: 0;
+  color: var(--secondary);
+}
+.plugin-setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+.plugin-fields {
+  display: grid;
+  gap: 1rem;
+}
+.plugin-fields.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+.plugin-fields.inline .field {
+  min-width: 10rem;
+}
+.plugin-required {
+  color: var(--secondary);
+  font-weight: 400;
+}
+.plugin-check label {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.plugin-table-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.plugin-table-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  padding: var(--row-pad) 1.25rem;
+  border-bottom: 1px solid var(--divider);
+}
+.plugin-filter-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+.plugin-search {
+  position: relative;
+  flex: 0 1 18rem;
+  min-width: min(100%, 12rem);
+}
+.plugin-search svg {
+  position: absolute;
+  left: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--secondary);
+  pointer-events: none;
+}
+.plugin-search input {
+  width: 100%;
+  padding-left: 2.25rem;
+  border: 1px solid var(--control-edge);
+}
+.plugin-notice,
+.plugin-empty {
+  margin: 0;
+  padding: var(--row-pad) 1.25rem;
+}
+.plugin-notice {
+  border-bottom: 1px solid var(--divider);
+}
+.plugin-empty {
+  color: var(--secondary);
+}
+.plugin-row-actions {
+  width: 1%;
+  text-align: right;
+}
+.plugin-row-actions .icon-button {
+  width: 2.25rem;
+  height: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0;
+}
+.plugin-more {
+  margin: 0;
+  padding: var(--row-pad) 1.25rem;
+  border-top: 1px solid var(--divider);
+}
+.plugin-failure {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+.plugin-failure pre,
+.plugin-output pre {
+  margin: 0;
+  max-height: 18rem;
+  overflow: auto;
+  padding: 0.75rem;
+  border-radius: 8px;
+  background: var(--canvas);
+  font:
+    var(--text-detail) / 1.5 "Cascadia Code",
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.plugin-action,
+.plugin-form {
+  display: grid;
+  gap: 1rem;
+}
+.plugin-form {
+  max-width: 44rem;
+}
+.plugin-action > p,
+.plugin-form > p {
+  margin: 0;
+}
+.plugin-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+.plugin-result {
+  display: grid;
+  gap: 0.25rem;
+}
+.plugin-result p {
+  margin: 0;
+  color: var(--secondary);
+  font-size: var(--text-data);
+}
+.plugin-output {
+  display: grid;
+  gap: 0.5rem;
+}
+.plugin-output-tools {
+  display: flex;
+  gap: 0.5rem;
+}
+td code,
+th code,
+.facts code {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1100px) {
+  .shelf-row {
+    grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
+  }
+  .spotlight,
+  .plugin-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .spotlight .lands-in {
+    border-left: 0;
+    border-top: 1px solid var(--divider);
+  }
+}
+@media (max-width: 900px) {
+  .market-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+  /* The rail becomes one row of filter chips that scrolls on its own. */
+  .market-rail {
+    position: static;
+    display: flex;
+    gap: 0.5rem;
+    margin: 0 -0.25rem;
+    padding: 0.25rem 0.25rem 0.625rem;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .market-rail h2 {
+    display: none;
+  }
+  .market-rail ul {
+    display: flex;
+    flex: none;
+    gap: 0.5rem;
+  }
+  .market-rail li {
+    flex: none;
+  }
+  .market-rail button {
+    width: auto;
+    min-height: 2.25rem;
+    border: 1px solid var(--control-edge);
+    border-radius: 999px;
+    padding: 0.25rem 0.75rem;
+    white-space: nowrap;
+  }
+  .market-rail button[aria-current] {
+    border-color: var(--cyan);
+  }
+}
+@media (max-width: 560px) {
+  .spotlight-text {
+    padding: 1.25rem;
+  }
+  .spotlight .lands-in {
+    padding: 1rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plugin-card {
+    transition: none;
+  }
+}

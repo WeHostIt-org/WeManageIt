@@ -320,6 +320,7 @@ export type MappingRestore = { pending: number; rules: number; };
 export type MappingSimulation = { claims?: Record<string, unknown> | null; groups?: string[] | null; providerId: string; rules?: ({ allowAdmin?: boolean; conditions?: ({ claim?: string; op?: string; values?: string[] | null; })[] | null; effect?: string; group?: string; note?: string; providerId?: string; role?: string; target?: string; })[] | null | null; userId?: string; };
 export type MappingSimulationResult = { affected: ({ before: string; decision: { added: string[] | null; changed: boolean; denied: boolean; noAccess: boolean; reason: string; removed: string[] | null; role: string; source: string; stale: boolean; }; groups: string[] | null; userId: string; username: string; })[] | null; incomplete: number; missing: string[] | null; subject: { capped: boolean; denied: boolean; groups: Record<string, boolean> | null; matched: ({ allowAdmin: boolean; approvedBy: string; conditions: ({ claim: string; op: string; values: string[] | null; })[] | null; createdAt: string; createdBy: string; effect: string; group: string; id: string; note: string; provider: string; providerId: string; role: string; status: string; target: string; targetName: string; })[] | null; problems: string[] | null; role: string; workspaces: Record<string, string> | null; }; subjectClaims: ({ name: string; type: string; value: string; })[] | null; unread: number; };
 export type MappingVersion = { actor: string; createdAt: string; id: number; reason: string; rules: ({ allowAdmin: boolean; approvedBy: string; conditions: ({ claim: string; op: string; values: string[] | null; })[] | null; createdAt: string; createdBy: string; effect: string; group: string; id: string; note: string; provider: string; providerId: string; role: string; status: string; target: string; targetName: string; })[] | null; };
+export type Marketplace = { catalogs: ({ error: string; fetchedAt: string | null; id: string; name: string; plugins: number; publicKey: string; tier: string; url: string; })[] | null; installed: ({ configured: boolean; digest: string; id: string; installedAt: string; installedBy: string; manifest: { api: number; category: string; connection: { fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; test: string; }; description: string; egress: string[] | null; handlers: Record<string, { export: string; file: string; label: string; mode: string; }> | null; homepage: string; id: string; license: string; name: string; page: { tabs: ({ id: string; label: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; empty: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; filters: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; search: boolean; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; type: string; })[] | null; })[] | null; title: string; } | null; publisher: string; summary: string; version: string; }; revision: number; saved: string[] | null; sha256: string; source: string; sourceName: string; testError: string; testOk: boolean | null; testedAt: string | null; tier: string; updatedAt: string; values: Record<string, string> | null; version: string; })[] | null; notes: string[] | null; offers: ({ digest: string; manifest: { api: number; category: string; connection: { fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; test: string; }; description: string; egress: string[] | null; handlers: Record<string, { export: string; file: string; label: string; mode: string; }> | null; homepage: string; id: string; license: string; name: string; page: { tabs: ({ id: string; label: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; empty: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; filters: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; search: boolean; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; type: string; })[] | null; })[] | null; title: string; } | null; publisher: string; summary: string; version: string; }; size: number; source: string; sourceName: string; tier: string; })[] | null; };
 export type Me = { displayName: string; id: string; role: string; username: string; };
 export type Message = { message?: string; };
 export type MetricHistory = { bucketSeconds: number; range: "1h" | "6h" | "24h" | "7d" | "30d"; series: ({ environmentId: string; points: ({ at: string; cpu: number; disk: number | null; memory: number; })[] | null; })[] | null; };
@@ -400,6 +401,17 @@ export type PermissionInput = { expiresAt?: string | null; kind?: string; level?
 export type PlanApproval = { digest: string; };
 export type PlanRequest = { filter?: { artifact?: string; environment?: string; priority?: string[] | null; severity?: string[] | null; }; name: string; };
 export type PlanReview = { note?: string; };
+export type Plugin = { configured: boolean; digest: string; id: string; installedAt: string; installedBy: string; manifest: { api: number; category: string; connection: { fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; test: string; }; description: string; egress: string[] | null; handlers: Record<string, { export: string; file: string; label: string; mode: string; }> | null; homepage: string; id: string; license: string; name: string; page: { tabs: ({ id: string; label: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; empty: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; filters: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; search: boolean; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; type: string; })[] | null; })[] | null; title: string; } | null; publisher: string; summary: string; version: string; }; revision: number; saved: string[] | null; sha256: string; source: string; sourceName: string; testError: string; testOk: boolean | null; testedAt: string | null; tier: string; updatedAt: string; values: Record<string, string> | null; version: string; };
+export type PluginBundle = string;
+export type PluginCallInput = { args?: Record<string, unknown> | null; };
+export type PluginCatalog = { error: string; fetchedAt: string | null; id: string; name: string; plugins: number; publicKey: string; tier: string; url: string; };
+export type PluginCatalogInput = { name: string; publicKey: string; tier?: string; url: string; };
+export type PluginConnectionInput = { revision: number; values: Record<string, string> | null; };
+export type PluginInstallInput = { digest: string; id: string; source: string; version: string; };
+export type PluginResult = { error: string; logs: string; result: unknown; };
+export type PluginRevision = { revision: number; };
+export type PluginTest = { at: string; error: string; ok: boolean; result: unknown; };
+export type PluginUpload = { digest: string; id: string; manifest: { api: number; category: string; connection: { fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; test: string; }; description: string; egress: string[] | null; handlers: Record<string, { export: string; file: string; label: string; mode: string; }> | null; homepage: string; id: string; license: string; name: string; page: { tabs: ({ id: string; label: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; empty: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; filters: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; search: boolean; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; type: string; })[] | null; })[] | null; title: string; } | null; publisher: string; summary: string; version: string; }; sha256: string; size: number; source: string; };
 export type PolicyChange = { actor: string; after: unknown; before: unknown; createdAt: string; id: number; kind: string; target: string; };
 export type Procedure = { description?: string; folderId?: string | null; hasSecret?: boolean; id?: string; name?: string; stages?: ({ name?: string; steps?: ({ action?: string; arguments?: Record<string, unknown> | null; image?: string; tags?: string[] | null; targets?: string[] | null; })[] | null; })[] | null; version?: number; webhook?: boolean; workspaceId?: string; };
 export type ProcedureTarget = { id: string; kind: string; name: string; tags: string[] | null; };
@@ -1257,6 +1269,84 @@ export interface Operations {
    * `GET /api/environments/{id}/host/devices` · requires administrator.
    */
   listHostPCIDevices(id: string, query?: Query): Promise<PCIDevice[]>;
+  /**
+   * Read the Marketplace.
+   * Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest), installed plugins, catalogs, and notes about plugins a catalog offers under an ID another source already provides. Official plugins ship with WeManageIt; catalog plugins carry their catalog's tier (community or private).
+   * `GET /api/marketplace` · requires administrator.
+   */
+  readMarketplace(query?: Query): Promise<Marketplace>;
+  /**
+   * List plugin catalogs.
+   * Signed catalogs added by administrators, with when each was last fetched and the last error.
+   * `GET /api/marketplace/catalogs` · requires administrator.
+   */
+  listPluginCatalogs(query?: Query): Promise<PluginCatalog[]>;
+  /**
+   * Add a plugin catalog.
+   * url is the index.json address (https, or http to this machine); its ed25519 signature is read from url + .sig and checked against publicKey (ed25519: and base64) before the catalog is saved. tier is community (default) or private for your organization's own catalog. Audited.
+   * `POST /api/marketplace/catalogs` · requires administrator.
+   */
+  addPluginCatalog(body: PluginCatalogInput): Promise<ID>;
+  /**
+   * Remove a plugin catalog.
+   * Installed plugins from it stay installed. Audited.
+   * `DELETE /api/marketplace/catalogs/{id}` · requires administrator.
+   */
+  removePluginCatalog(id: string): Promise<OK>;
+  /**
+   * Refresh a plugin catalog.
+   * Fetches and verifies the index again. On failure the last verified index is kept and the error recorded.
+   * `POST /api/marketplace/catalogs/{id}/refresh` · requires administrator.
+   */
+  refreshPluginCatalog(id: string): Promise<OK>;
+  /**
+   * Upload a plugin bundle.
+   * The body is a .wmip bundle (gzipped tar, at most 5 MiB). It is checked and staged for review for a day; install it with source upload:<id>. Official plugin IDs are refused.
+   * `POST /api/plugins/uploads` · requires administrator.
+   */
+  uploadPluginBundle(body: PluginBundle): Promise<PluginUpload>;
+  /**
+   * Install or update a plugin.
+   * Queues plugin.install for the offer reviewed: source (builtin, a catalog ID, or upload:<id>), id, version and the manifest digest the review showed. 409 when the offer changed since. The execution downloads the bundle, checks its sha256 against the signed catalog and its manifest against the digest, then installs it; an update keeps the connection.
+   * `POST /api/plugins/install` · requires administrator.
+   */
+  installOrUpdatePlugin(body: PluginInstallInput): Promise<Job>;
+  /**
+   * List installed plugins.
+   * Each with its manifest (page, handlers, connection fields), source and tier. Secret connection values are never returned: saved names the secret fields with a value; configured says every required field has one.
+   * `GET /api/plugins` · requires administrator.
+   */
+  listInstalledPlugins(query?: Query): Promise<Plugin[]>;
+  /**
+   * Read an installed plugin.
+   * As in the list. 404 when it is not installed.
+   * `GET /api/plugins/{id}` · requires administrator.
+   */
+  readInstalledPlugin(id: string, query?: Query): Promise<Plugin>;
+  /**
+   * Uninstall a plugin.
+   * Removes the plugin, its page and its saved connection. Nothing it changed in other systems is undone. Audited.
+   * `DELETE /api/plugins/{id}` · requires administrator.
+   */
+  uninstallPlugin(id: string): Promise<OK>;
+  /**
+   * Save a plugin's connection.
+   * values are the manifest's connection fields; a blank secret keeps the saved one. Encrypted at rest. revision must be current (409 otherwise). Clears the last test. Audited.
+   * `PUT /api/plugins/{id}/connection` · requires administrator.
+   */
+  savePluginSConnection(id: string, body: PluginConnectionInput): Promise<PluginRevision>;
+  /**
+   * Test a plugin's connection.
+   * Runs the manifest's test handler and records the outcome.
+   * `POST /api/plugins/{id}/connection/test` · requires administrator.
+   */
+  testPluginSConnection(id: string): Promise<PluginTest>;
+  /**
+   * Call a plugin handler.
+   * Runs the handler in Deno with no environment, read access to the plugin's own files only and network access to the hosts its manifest declares. Reads time out after 30 seconds, writes after 2 minutes. A handler's own failure is returned as error with the end of its logs; 409 when the plugin is not connected. Write handlers are audited with their outcome.
+   * `POST /api/plugins/{id}/call/{handler}` · requires administrator.
+   */
+  callPluginHandler(id: string, handler: string, body: PluginCallInput): Promise<PluginResult>;
   /**
    * List Pangolin connections.
    * Pangolin organizations reached through the Integration API. API keys and CA certificates are never returned: keySaved says a key is saved, keyValue names the shared value holding it instead, privateCa says a CA is pinned. test is the last connection test.
@@ -4555,6 +4645,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
   addOrReplaceWebsiteImage: ["PUT","/api/websites/sites/{id}/assets/file",["id"],true],
   addPangolinConnection: ["POST","/api/pangolin/connections",[],true],
+  addPluginCatalog: ["POST","/api/marketplace/catalogs",[],true],
   addProposalToWebsiteDraft: ["POST","/api/websites/sites/{id}/extractions/{extraction}/apply",["id","extraction"],false],
   addProxmoxBackupServer: ["POST","/api/pbs",[],true],
   addProxmoxCluster: ["POST","/api/proxmox",[],true],
@@ -4577,6 +4668,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   backUpProxmoxGuest: ["POST","/api/proxmox/{id}/backups",["id"],true],
   browseBackupSnapshot: ["GET","/api/backup-snapshots/{id}/browse",["id"],false],
   browseHostDirectory: ["GET","/api/environments/{id}/host/files",["id"],false],
+  callPluginHandler: ["POST","/api/plugins/{id}/call/{handler}",["id","handler"],true],
   cancelEdgeJobRun: ["POST","/api/fleets/edge-runs/{id}/cancel",["id"],false],
   cancelExecution: ["POST","/api/jobs/{id}/cancel",["id"],false],
   cancelFlowRun: ["POST","/api/flow-runs/{job}/cancel",["job"],false],
@@ -4736,6 +4828,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   inspectDockerVolume: ["GET","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
   inspectImage: ["GET","/api/environments/{id}/images/{image}/inspect",["id","image"],false],
   inspectWhoCanUseResource: ["GET","/api/authentication/access",[],false],
+  installOrUpdatePlugin: ["POST","/api/plugins/install",[],true],
   inviteAccountToWorkspace: ["POST","/api/workspaces/{id}/invitations",["id"],true],
   issueBackupDownloadTicket: ["POST","/api/backup-snapshots/{id}/download",["id"],true],
   issueWorkerGroupToken: ["POST","/api/worker-groups/{name}/token",["name"],false],
@@ -4805,6 +4898,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listHostPCIDevices: ["GET","/api/environments/{id}/host/devices",["id"],false],
   listImageBuilds: ["GET","/api/builds",[],false],
   listImports: ["GET","/api/imports",[],false],
+  listInstalledPlugins: ["GET","/api/plugins",[],false],
   listInvitations: ["GET","/api/authentication/invitations",[],false],
   listItemVersions: ["GET","/api/item-versions",[],false],
   listKubeconfigContexts: ["POST","/api/kubeconfig/contexts",[],true],
@@ -4820,6 +4914,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listPangolinRecoveries: ["GET","/api/pangolin/connections/{id}/recoveries",["id"],false],
   listPangolinSiteConnectors: ["GET","/api/pangolin/connections/{id}/connectors",["id"],false],
   listPhysicalDisks: ["GET","/api/environments/{id}/host/disks",["id"],false],
+  listPluginCatalogs: ["GET","/api/marketplace/catalogs",[],false],
   listProcedureTargets: ["GET","/api/procedures/targets",[],false],
   listProcedures: ["GET","/api/procedures",[],false],
   listPromotions: ["GET","/api/promotions",[],false],
@@ -4964,6 +5059,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readImageLayers: ["GET","/api/environments/{id}/images/{image}/history",["id","image"],false],
   readImageUpdateStatus: ["GET","/api/image-updates",[],false],
   readImportPlan: ["GET","/api/imports/{id}",["id"],false],
+  readInstalledPlugin: ["GET","/api/plugins/{id}",["id"],false],
   readItemVersion: ["GET","/api/item-versions/{id}",["id"],false],
   readKubernetesClusterOverview: ["GET","/api/environments/{id}/kubernetes",["id"],false],
   readKubernetesNamespace: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}",["id","ns"],false],
@@ -4971,6 +5067,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readKubernetesWorkload: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}",["id","ns","kind","name"],false],
   readLastPackageUpdateCheck: ["GET","/api/environments/{id}/host/updates",["id"],false],
   readMailServer: ["GET","/api/authentication/mail",[],false],
+  readMarketplace: ["GET","/api/marketplace",[],false],
   readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
   readOpenFlowDocument: ["POST","/api/flows/openflow",[],true],
   readPackageUpdateSettings: ["GET","/api/host-updates/settings",[],false],
@@ -5026,6 +5123,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   redeployItemVersion: ["POST","/api/item-versions/{id}/redeploy",["id"],true],
   refreshAdvisoryDatabase: ["POST","/api/vulnerabilities/refresh",[],false],
   refreshExploitationData: ["POST","/api/vulnerabilities/intel/refresh",[],false],
+  refreshPluginCatalog: ["POST","/api/marketplace/catalogs/{id}/refresh",["id"],false],
   refreshPromotion: ["POST","/api/promotions/{id}/refresh",["id"],false],
   reject: ["POST","/api/approvals/{id}/reject",["id"],true],
   rejectApplicationDeployment: ["POST","/api/templates/deployments/{id}/reject",["id"],true],
@@ -5039,6 +5137,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeFolderOrItemPermission: ["DELETE","/api/workspaces/{id}/permissions/{permission}",["id","permission"],false],
   removeImage: ["DELETE","/api/environments/{id}/images/{image}",["id","image"],true],
   removePangolinConnection: ["DELETE","/api/pangolin/connections/{id}",["id"],false],
+  removePluginCatalog: ["DELETE","/api/marketplace/catalogs/{id}",["id"],false],
   removeProxmoxBackupServer: ["DELETE","/api/pbs/{id}",["id"],false],
   removeProxmoxCluster: ["DELETE","/api/proxmox/{id}",["id"],false],
   removeRemoteInstance: ["DELETE","/api/remote-instances/{id}",["id"],false],
@@ -5108,6 +5207,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveMonitoringSettings: ["PUT","/api/monitoring/settings",[],true],
   savePackageUpdateSettings: ["PUT","/api/host-updates/settings",[],true],
   savePangolinChange: ["POST","/api/pangolin/changes",[],true],
+  savePluginSConnection: ["PUT","/api/plugins/{id}/connection",["id"],true],
   saveReleaseFeed: ["PUT","/api/versions/settings",[],true],
   saveServerAlertThresholds: ["PUT","/api/monitoring/{id}/thresholds",["id"],true],
   saveServiceLogSettings: ["PUT","/api/service-logs/settings",[],true],
@@ -5153,12 +5253,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testDraft: ["POST","/api/actions/{id}/test",["id"],true],
   testFlowDefinition: ["POST","/api/flows/test",[],true],
   testPangolinConnection: ["POST","/api/pangolin/connections/{id}/test",["id"],false],
+  testPluginSConnection: ["POST","/api/plugins/{id}/connection/test",["id"],false],
   testPolicyRules: ["POST","/api/fleets/policies/test",[],true],
   testRestoringBackupSnapshot: ["POST","/api/backup-snapshots/{id}/restore-test",["id"],true],
   turnOffAutomaticImageUpdates: ["DELETE","/api/image-updates/policies/{id}",["id"],false],
   turnOnAutomaticImageUpdates: ["PUT","/api/image-updates/policies",[],true],
   turnTelemetryOnOrOff: ["PUT","/api/telemetry",[],true],
   undoPangolinOperation: ["POST","/api/pangolin/operations/{id}/undo",["id"],false],
+  uninstallPlugin: ["DELETE","/api/plugins/{id}",["id"],false],
   unpublishWorkloadFromPangolin: ["POST","/api/pangolin/connections/{id}/unpublish",["id"],true],
   updateAction: ["PUT","/api/actions/{id}",["id"],true],
   updateAlerter: ["PUT","/api/alerters/{id}",["id"],true],
@@ -5210,6 +5312,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateWorkspace: ["PUT","/api/workspaces/{id}",["id"],true],
   uploadCertificate: ["PUT","/api/tls/certificate",[],true],
   uploadCodebase: ["POST","/api/action-codebases",[],true],
+  uploadPluginBundle: ["POST","/api/plugins/uploads",[],true],
   verifyAuditChain: ["GET","/api/audit/verify",[],false],
   verifyProxmoxBackup: ["POST","/api/proxmox/{id}/backups/verify",["id"],true],
   vulnerabilityOverview: ["GET","/api/vulnerabilities",[],false],
