@@ -1776,3 +1776,24 @@ a.button:hover {
 .panel.attention {
   border-color: var(--danger, #b42318);
 }
+
+/* Groups & permissions. */
+.identity-template {
+  border-top: 1px solid var(--border-dce2da);
+  padding: 12px 0;
+}
+.identity-template h3 {
+  margin: 0 0 4px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.identity-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 8px 4px 0;
+  padding: 2px 4px 2px 10px;
+  border: 1px solid var(--border-dce2da);
+  border-radius: 999px;
+}

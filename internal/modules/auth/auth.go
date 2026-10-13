@@ -33,7 +33,15 @@ type Module struct {
 	// ends them when close is set.
 	Terminals func(username string, close bool) int
 	// Notify raises an identity alert through the shared alert pipeline.
-	Notify    func(ctx context.Context, key, level, title, message string, details map[string]string) error
+	Notify func(ctx context.Context, key, level, title, message string, details map[string]string) error
+	// Terminal finds an open terminal's server and owner, for terminal and
+	// attach permissions.
+	Terminal  func(id string) (environmentID, owner string, ok bool)
+	accessMu  sync.Mutex
+	accessAt  time.Time
+	accessVal AccessSettings
+	opsOnce   sync.Once
+	opsList   []Operation
 	policyMu  sync.Mutex
 	policyAt  time.Time
 	policyVal SecurityPolicy
@@ -104,7 +112,7 @@ func (m *Module) setup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := platform.User{ID: platform.ID(), Username: strings.TrimSpace(c.Username), Role: "admin"}
-	_, err = tx.Exec(r.Context(), "INSERT INTO users(id,username,password_hash,role) VALUES($1,$2,$3,'admin')", u.ID, u.Username, string(hash))
+	_, err = tx.Exec(r.Context(), "INSERT INTO users(id,username,password_hash,role,super_admin) VALUES($1,$2,$3,'admin',true)", u.ID, u.Username, string(hash))
 	if err != nil {
 		platform.Error(w, 500, "Setup failed")
 		return
@@ -291,6 +299,7 @@ func (m *Module) logout(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 func (m *Module) Protect(next http.Handler) http.Handler {
+	next = m.authorize(next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if authorization := r.Header.Get("Authorization"); authorization != "" {
 			m.protectAPI(next, w, r)

@@ -111,7 +111,7 @@ Requests already in progress fail at their next check, because every request re-
 
 ## Role mappings
 
-**Identity & access → Role mappings** grants access to people from what a provider reports about them: the **instance role** (viewer, operator, administrator) and **roles in automation workspaces** (viewer, admin).
+**Identity & access → Role mappings** grants access to people from what a provider reports about them: the **instance role** (viewer, operator, administrator), **roles in automation workspaces** (viewer, admin) and **membership of instance groups**, which carry their own role, permissions and role templates (see [Permissions](PERMISSIONS.md#groups)).
 
 1. In the provider's settings, set where its groups come from. For OIDC and Google, this is the **groups claim** in the ID token (often `groups`). For LDAP and Active Directory, it is the **group attribute** (often `memberOf`); for Active Directory, **Include nested groups** also counts membership through other groups. GitHub sign-in reports no groups.
 2. Add rules. A rule names a group by the **exact value the provider reports**: a group ID, or a DN for directories. Matching is exact and case-sensitive. Prefer stable IDs over display names, which can be renamed or reused. A group *named* "Administrators" grants nothing unless a rule names it.
@@ -124,12 +124,12 @@ Precedence is fixed:
 - **Highest wins:** otherwise each target gets the highest role its matching rules grant, capped at the provider's ceiling.
 - **No access by default** (optional per provider): when no rule grants anything, the sign-in is refused.
 
-Administrator grants are guarded twice. A rule that grants administrator needs explicit confirmation (`allowAdmin`), and it stays **awaiting approval**, granting nothing, until **another** administrator approves it. Its author cannot.
+Administrator grants are guarded twice. A rule that grants administrator, or adds people to a group that grants administrator, needs explicit confirmation (`allowAdmin`), and it stays **awaiting approval**, granting nothing, until **another** administrator approves it. Its author cannot.
 
 How rules apply:
 
 - **When:** at each sign-in through the provider, and at each directory synchronization. **Test and apply** runs the saved rules now, against the groups and claims each person last reported.
-- **Ownership:** each account records where its role came from: *manual* (set by an administrator), *default* (new accounts start as viewers) or *a provider's role mappings*. A mapping raises a role only above what the account has. It changes or removes only a role it granted itself, and never lowers a manual role. When no rule matches any more, a mapped role falls back to viewer. Workspace memberships work the same way: a mapping adds, changes and removes only memberships it created, and never touches one added by hand or by invitation.
+- **Ownership:** each account records where its role came from: *manual* (set by an administrator), *default* (new accounts start as viewers) or *a provider's role mappings*. A mapping raises a role only above what the account has. It changes or removes only a role it granted itself, and never lowers a manual role. When no rule matches any more, a mapped role falls back to viewer. Workspace and group memberships work the same way: a mapping adds, changes and removes only memberships it created, and never touches one added by hand, by invitation or by SCIM.
 - **Incomplete evidence:** a configured groups claim that is missing, malformed, or replaced by an overage pointer (Entra ID's `_claim_names` when someone is in too many groups), or a nested-group lookup that failed, is **incomplete**. It is never taken to mean "no groups": access is left as it was, and the person's page says so.
 - **Safety:** mappings never remove the last active administrator. Pending accounts stay pending: provisioning does not approve anyone. API keys are lowered with the role.
 - **Test before you apply:** test with groups and claims you enter, or with **a person's last sign-in**, which uses what the provider really reported (shown redacted). The result shows the matched rules, what they grant, claim problems and rules whose workspace was deleted, and lists everyone whose access would change, with roles and workspace memberships added and removed. Nothing changes until you apply.
@@ -142,6 +142,8 @@ Every applied change is audited with its reason.
 Provider-granted access lasts only as long as the provider keeps confirming it. When a person's group evidence from a provider is older than the provider allows (one week by default), the roles and workspace memberships that provider granted are withdrawn within a minute, until the next sign-in or synchronization confirms them again. This is recorded as **stale evidence**, distinct from a verified removal, so access granted by a provider that stopped answering cannot last indefinitely. Manual grants are unaffected.
 
 ## Who can access
+
+For servers, stacks and the other resource kinds, **Groups & permissions** has its own answer: `GET /api/iam/access` lists everyone with a level on one resource and where it comes from ([Permissions](PERMISSIONS.md#who-can-do-what)).
 
 **Identity & access → Who can access** answers the reverse question to a person's access: who can perform an operation (search by what it does or its API path), or who can reach an automation workspace, and why: a manual role, the default role, a provider's role mappings, a workspace membership or group, an invitation, or instance administration. It also lists accounts whose role would allow it but whose status or expiry blocks them, and how many of each person's API keys can call it. It uses the same decision the server enforces on every HTTP, WebSocket, CLI and API-key request, and notes operations that need a browser session (API keys refused).
 

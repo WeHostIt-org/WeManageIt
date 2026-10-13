@@ -577,6 +577,15 @@ class Operations:
         """
         return self.call("GET", self._path("/api/environments/{id}/containers/{container}/logs", {"id": id, "container": container}), query, None)
 
+    def list_container_s_processes(self, id: str, container: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a container's processes.
+
+        docker top: titles and one row per process. For operators and above, or people with the processes permission on the server.
+
+        ``GET /api/environments/{id}/containers/{container}/processes`` · requires operator or administrator.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/containers/{container}/processes", {"id": id, "container": container}), query, None)
+
     def inspect_container(self, id: str, container: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Inspect a container.
 

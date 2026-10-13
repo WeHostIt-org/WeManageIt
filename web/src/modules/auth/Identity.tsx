@@ -29,6 +29,7 @@ import { ProviderDetail, ProviderList } from "./IdentityProviders";
 import { Mappings } from "./IdentityMappings";
 import { PangolinRoles } from "./IdentityPangolin";
 import { AccessInspector, Invitations } from "./IdentityAccessTools";
+import { AccessControl, UserPrivileges } from "./IdentityPermissions";
 type Provider = IdentityProvider;
 
 export type Session = {
@@ -54,6 +55,7 @@ type Access = {
   username: string;
   role: string;
   roleSource: string;
+  roleSourceName?: string;
   status: string;
   explanation: string[];
   identities: {
@@ -108,8 +110,9 @@ const roles = ["viewer", "operator", "admin"];
 const article = (word: string) => (/^[aeiou]/i.test(word) ? "an" : "a");
 
 // source says in words where a role comes from.
-function source(s: string, providers: Provider[]) {
+function source(s: string, providers: Provider[], group = "") {
   if (s === "manual") return "Set by an administrator";
+  if (s.startsWith("group:")) return "From the group " + (group || "(removed)");
   if (s === "default") return "Default for new accounts";
   if (s.startsWith("provider:")) {
     const p = providers.find((x) => x.id === s.slice(9));
@@ -245,6 +248,7 @@ export default function Identity() {
               ? providers.reduce((n, p) => n + (p.warnings?.length ?? 0), 0)
               : undefined,
           },
+          { id: "access", label: "Groups & permissions" },
           { id: "mappings", label: "Role mappings" },
           { id: "invitations", label: "Invitations" },
           { id: "reviews", label: "Access reviews" },
@@ -266,6 +270,14 @@ export default function Identity() {
         )}
         {tab === "providers" && (
           <ProviderList providers={providers} onOpen={setProvider} />
+        )}
+        {tab === "access" && (
+          <AccessControl
+            people={(users ?? []).map((u) => ({
+              id: u.id,
+              username: u.username,
+            }))}
+          />
         )}
         {tab === "mappings" && (
           <Mappings
@@ -375,7 +387,7 @@ function UserAccess({
                   <Status tone={statusTone[a.status] ?? "unknown"}>
                     {statusWords(a)}
                   </Status>{" "}
-                  · {source(a.roleSource, providers)}
+                  · {source(a.roleSource, providers, a.roleSourceName)}
                 </p>
               </div>
             </div>
@@ -416,6 +428,9 @@ function UserAccess({
               </form>
             )}
           </Panel>
+          {a.scope === "admin" && (
+            <UserPrivileges id={id} onChanged={() => void load()} />
+          )}
           <AccountPanel
             a={a}
             users={users}

@@ -227,6 +227,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	terminalModule.Secure = secure
 	terminalModule.Register(private)
 	a.Terminals = terminalModule.Owned
+	a.Terminal = terminalModule.Lookup
 	stackModule := &stacks.Module{DB: db, Vault: vault, Environments: env, Jobs: queue, RegistryConfig: registryModule.DockerConfig}
 	// Projects deployed with their repository's files on Core's own engine.
 	if dir := os.Getenv("DATA_DIR"); dir != "" {
@@ -796,6 +797,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	actionModule.PrepareFlow = flowModule.PrepareCall
 	a.RunTokens = actionModule.VerifyToken
 	a.Operations = apimodule.AuthOperations
+	// Executions queued through a permission or right are checked again
+	// when they start.
+	queue.Delegated = a.Permits
 	resourceModule, err := resources.New(migrationCtx, db)
 	if err != nil {
 		return nil, err

@@ -90,6 +90,11 @@ func (m *Module) Inner(next http.Handler) http.Handler {
 		if body, ok := captureBody(r); ok {
 			details["body"] = body
 		}
+		// A request raised by a permission or right says which one, and
+		// the caller's own role.
+		if d, ok := platform.DelegationFrom(r.Context()); ok {
+			details["delegation"] = map[string]string{"grant": d.Grant, "ownRole": d.Role}
+		}
 		action := "api.request"
 		if category == "access" {
 			action = "api.access"

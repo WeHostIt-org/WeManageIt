@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // Remote executions run on workers that call Core over HTTPS: a worker
@@ -44,10 +46,14 @@ func (m *Module) ClaimRemote(ctx context.Context, worker string, tags []string, 
 	if err != nil {
 		return c, false, nil
 	}
-	var permitted bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM jobs j JOIN users u ON u.id=j.actor_id WHERE j.id=$1 AND u.role='admin' AND u.status='active')`, c.ID).Scan(&permitted); err != nil {
+	var permitted, admin bool
+	var actor, grant string
+	if err = tx.QueryRow(ctx, `SELECT u.status='active',u.role='admin',u.id::text,j.delegation FROM jobs j JOIN users u ON u.id=j.actor_id WHERE j.id=$1`, c.ID).Scan(&permitted, &admin, &actor, &grant); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return c, false, err
 	}
+	// Someone who is not an administrator needs the delegation recorded
+	// when they queued it to still hold.
+	permitted = permitted && (admin || (grant != "" && m.Delegated != nil && m.Delegated(ctx, actor, grant)))
 	if err = audit(ctx, tx, c.Actor, "job.started", c.ID, "running"); err != nil {
 		return c, false, err
 	}

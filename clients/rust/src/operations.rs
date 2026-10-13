@@ -599,6 +599,15 @@ impl Client {
         self.call("GET", &crate::path("/api/environments/{id}/containers/{container}/logs", &[("id", id), ("container", container)]), query, None).await
     }
 
+    /// List a container's processes.
+    ///
+    /// docker top: titles and one row per process. For operators and above, or people with the processes permission on the server.
+    ///
+    /// `GET /api/environments/{id}/containers/{container}/processes` · requires operator or administrator.
+    pub async fn list_container_s_processes(&self, id: &str, container: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/containers/{container}/processes", &[("id", id), ("container", container)]), query, None).await
+    }
+
     /// Inspect a container.
     ///
     /// Raw Docker inspection with environment values masked. reveal=true shows them to administrators unless Settings forbid it, and is audited. Readable by the role chosen in Settings (administrators by default).

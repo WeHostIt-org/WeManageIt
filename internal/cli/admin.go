@@ -172,12 +172,28 @@ func (c *CLI) promote(ctx context.Context, db *pgxpool.Pool, username string) er
 	if err != nil {
 		return err
 	}
-	if role == "admin" && status == "active" {
+	// Promotion is the way back in when no super administrator is left, so
+	// the account becomes one (on databases that have super administrators).
+	var hasSuper, super bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='users' AND column_name='super_admin')`).Scan(&hasSuper); err != nil {
+		return err
+	}
+	if hasSuper {
+		if err = tx.QueryRow(ctx, `SELECT super_admin FROM users WHERE id=$1`, id).Scan(&super); err != nil {
+			return err
+		}
+	}
+	if role == "admin" && status == "active" && (super || !hasSuper) {
 		fmt.Fprintf(c.Stdout, "%s is already an active administrator.\n", username)
 		return nil
 	}
 	if _, err = tx.Exec(ctx, `UPDATE users SET role='admin',status='active' WHERE id=$1`, id); err != nil {
 		return err
+	}
+	if hasSuper {
+		if _, err = tx.Exec(ctx, `UPDATE users SET super_admin=true WHERE id=$1`, id); err != nil {
+			return err
+		}
 	}
 	if err = revoke(ctx, tx, id); err != nil {
 		return err
@@ -188,7 +204,7 @@ func (c *CLI) promote(ctx context.Context, db *pgxpool.Pool, username string) er
 	if err = tx.Commit(ctx); err != nil {
 		return err
 	}
-	fmt.Fprintf(c.Stdout, "%s is now an active administrator (was %s, %s). They must sign in again; existing API keys keep their own role.\n", username, role, status)
+	fmt.Fprintf(c.Stdout, "%s is now an active super administrator (was %s, %s). They must sign in again; existing API keys keep their own role.\n", username, role, status)
 	return nil
 }
 

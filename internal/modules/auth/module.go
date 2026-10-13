@@ -48,7 +48,10 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, setupToke
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.auth.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema+policySchema+lifecycleSchema+assuranceSchema+privilegeSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema+policySchema+lifecycleSchema+assuranceSchema+privilegeSchema+permissionSchema); err != nil {
+		return nil, err
+	}
+	if err = seedRoles(ctx, tx); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -311,6 +314,29 @@ func (m *Module) RegisterSecurity(private, public *http.ServeMux) {
 	public.HandleFunc("POST /auth/backchannel/{id}", m.backchannelLogout)
 	private.HandleFunc("GET /api/me/sessions", m.mySessions)
 	private.HandleFunc("DELETE /api/me/sessions/{id}", m.revokeMySession)
+	private.HandleFunc("GET /api/iam/settings", m.getAccessSettings)
+	private.HandleFunc("PUT /api/iam/settings", m.saveAccessSettings)
+	private.HandleFunc("GET /api/iam/catalog", m.accessCatalog)
+	private.HandleFunc("GET /api/iam/groups", m.listGroups)
+	private.HandleFunc("POST /api/iam/groups", m.saveGroup)
+	private.HandleFunc("PUT /api/iam/groups/{id}", m.saveGroup)
+	private.HandleFunc("DELETE /api/iam/groups/{id}", m.removeGroup)
+	private.HandleFunc("GET /api/iam/groups/{id}/members", m.groupMembers)
+	private.HandleFunc("PUT /api/iam/groups/{id}/members/{user}", m.addMember)
+	private.HandleFunc("DELETE /api/iam/groups/{id}/members/{user}", m.removeMember)
+	private.HandleFunc("GET /api/iam/permissions", m.listPermissions)
+	private.HandleFunc("POST /api/iam/permissions", m.grantPermission)
+	private.HandleFunc("DELETE /api/iam/permissions/{id}", m.revokePermission)
+	private.HandleFunc("GET /api/iam/roles", m.listRoles)
+	private.HandleFunc("POST /api/iam/roles", m.saveRole)
+	private.HandleFunc("PUT /api/iam/roles/{id}", m.saveRole)
+	private.HandleFunc("DELETE /api/iam/roles/{id}", m.removeRole)
+	private.HandleFunc("POST /api/iam/roles/{id}/assignments", m.assignRole)
+	private.HandleFunc("DELETE /api/iam/roles/{id}/assignments/{principal}", m.unassignRole)
+	private.HandleFunc("PUT /api/iam/users/{id}/super-admin", m.setSuperAdmin)
+	private.HandleFunc("PUT /api/iam/users/{id}/devops", m.setDevOps)
+	private.HandleFunc("GET /api/iam/users/{id}/effective", m.effectiveAccess)
+	private.HandleFunc("GET /api/iam/access", m.resourceHolders)
 }
 func validOrigin(raw string) bool {
 	u, err := url.Parse(raw)

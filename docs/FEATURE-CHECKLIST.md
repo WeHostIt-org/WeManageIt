@@ -15,10 +15,10 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 94 | 0 |
 | Backup & recovery | 82 | 0 |
-| Security & access | 68 | 26 |
+| Security & access | 86 | 8 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **693** | **278** |
+| **Total** | **711** | **260** |
 
 Also: 61 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -1019,6 +1019,29 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-0576 — Syslog and SIEM integration: RFC 5424 syslog over UDP, TCP or TLS (RFC 6587 octet counting, custom CA) as JSON or CEF, and HTTP(S) collectors as JSON lines or Splunk HTTP Event Collector with a write-only header; per-destination categories and sources, and retention that waits for every destination.
 - [x] WMI-1022 — Audit filtering by person, event (exact or prefix), resource, result, category, free text in the details and time range, with filter suggestions, paging and the same filters on exports.
 
+#### Permissions and roles
+
+[Permissions](PERMISSIONS.md) · Live check: `IAM-LIVE`
+
+- [x] WMI-0232 — Groups (teams) with membership provenance (manual, provider role mappings, SCIM), delegated managers who change manual members, an optional instance role owned by the group, and shared resource permissions and role templates.
+- [x] WMI-0233 — Super administrators: only they make administrators, change other administrators, make super administrators and hand out identity administration; the first account is one, upgrades promote existing administrators when none exists, one always remains, and `wmi admin promote` restores one.
+- [x] WMI-0235 — Resource-specific permissions on one server, stack, build, repository, checkout, Procedure, registry or backup policy, enforced once per request for sessions, API keys, run tokens, the CLI and WebSockets, with executions re-checked when they start.
+- [x] WMI-0236 — Resource-type-wide permissions (`*`) on every resource of a kind.
+- [x] WMI-0237 — Regular-expression permissions (`re:<expression>`) matched against resource names and IDs.
+- [x] WMI-0238 — Permission levels Read, Execute and Write, mapped from each operation's method and path; a permitted request runs with the role its operation needs, cannot point a resource at a server the person cannot run things on, and never reveals masked values.
+- [x] WMI-0239 — Feature rights (identity, infrastructure, deployments, security analysis, backups, auditing, workers, settings, creating servers and builds) and built-in and custom role templates combining rights with scoped permissions; destructive restores, backup deletion, recovery-material export, remediation approval and the authentication policy are separated rights that, with separation of duties, administrators need too.
+- [x] WMI-0240 — Separate Logs permission for container, service and pod logs.
+- [x] WMI-0241 — Separate Inspect permission for container inspections and image history.
+- [x] WMI-0242 — Separate Terminal permission for opening terminals, one-off commands and your own sessions.
+- [x] WMI-0243 — Separate Attach permission for other people's terminals on a server.
+- [x] WMI-0244 — Separate process-list permission, with a new container process list (`docker top`).
+- [x] WMI-0245 — Create servers right for servers, enrollment keys and clusters.
+- [x] WMI-0246 — Create builds right.
+- [x] WMI-0247 — Default group permissions through the Everyone group's permissions and role templates.
+- [x] WMI-0249 — Optional resource mode, where permissions are the boundary for non-administrators, with transparent mode giving everyone read access.
+- [x] WMI-0927 — Manage super administrators and the built-in DevOps role (settings, audit and service logs read-only, workers) from each person's page.
+- [x] WMI-0937 — Instance groups as role-mapping targets: provider groups and claims add people to groups through the shared mapping engine, with source ownership, ceilings, and confirmation plus a second administrator's approval for groups that grant administrator.
+
 ### Websites
 
 #### Websites
@@ -1415,28 +1438,10 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_
 
 #### Permissions and roles
 
-- [ ] WMI-0232 — Create user groups/teams, manage membership, and grant shared resource permissions; distinguish manual, IdP/directory and SCIM-managed memberships with provenance and delegated administration.
-- [ ] WMI-0233 — Super Administrators.
-- [ ] WMI-0235 — Resource-specific permissions.
-- [ ] WMI-0236 — Resource-type-wide permissions.
-- [ ] WMI-0237 — Regex-based resource permissions.
-- [ ] WMI-0238 — Permission levels including Read, Execute and Write.
-- [ ] WMI-0239 — Add feature-specific rights and reusable role templates for identity administration, infrastructure administration, deployment operations, security analysis, backup operations and auditing; separate destructive restores, backup deletion, recovery-material export, remediation approval and authentication-policy changes. Combine with WMI-0235–0238 scopes instead of granting global administrator access.
-- [ ] WMI-0240 — Separate Logs permission.
-- [ ] WMI-0241 — Separate Inspect permission.
-- [ ] WMI-0242 — Separate Terminal permission.
-- [ ] WMI-0243 — Separate Attach permission.
-- [ ] WMI-0244 — Separate process-list permission.
-- [ ] WMI-0245 — Control who may create servers.
-- [ ] WMI-0246 — Control who may create builds.
-- [ ] WMI-0247 — Default group permissions.
-- [ ] WMI-0249 — Optional transparent/read-access mode.
-- [ ] WMI-0927 — Manage instance superadmin and devops roles.
 - [ ] WMI-0928 — Manage workspace admin, developer and operator roles.
 - [ ] WMI-0930 — Apply granular folder and item permissions.
 - [ ] WMI-0935 — Authenticate with SAML using maintained protocol libraries, validated signatures/issuer/audience/destination and bounded assertion replay protection, metadata/certificate rotation and compatibility tests; apply the shared provisioning, mapping and assurance policies. Source product labels this EE; no WeManageIt licensing gate is implied.
 - [ ] WMI-0936 — Provision users and synchronize groups through SCIM 2.0 with scoped connector credentials, stable external IDs, idempotent create/update/PATCH, deactivation, pagination and reconciliation. Define attribute/membership ownership and partial-failure handling; reuse lifecycle revocation in WMI-1155 rather than creating a second offboarding path. Source product EE label does not imply a WeManageIt licensing gate.
-- [ ] WMI-0937 — Assign instance roles through instance groups using the shared provider-to-team/role mapping engine (WMI-1148–1151); preserve privilege ceilings, explicit ownership and approval of administrative mappings. Source product EE label does not imply a WeManageIt licensing gate.
 - [ ] WMI-0938 — Create scoped service accounts with an accountable owner, purpose, expiry, last-used metadata, independent suspension/revocation and credential rotation with bounded overlap; distinguish automation identities from personal accounts and apply existing secret/audit controls. Source product EE label does not imply a WeManageIt licensing gate.
 - [ ] WMI-0939 — Authenticate external callers using explicitly trusted signed JWT issuers, algorithms, audience and subject constraints with bounded lifetimes and key rotation; never accept arbitrary IdP ID tokens as API credentials. Apply scoped authorization and revocation policy. Source product EE label does not imply a WeManageIt licensing gate.
 - [ ] WMI-0940 — Support identity-provider-authenticated guest application users.

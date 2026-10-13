@@ -149,6 +149,8 @@ func roleVia(role, source, provider string) string {
 		return role + " role from a temporary elevation"
 	case strings.HasPrefix(source, "pangolin:"):
 		return role + " role imported from a Pangolin role binding"
+	case strings.HasPrefix(source, "group:"):
+		return role + " role from a group"
 	}
 	return role + " role (" + source + ")"
 }

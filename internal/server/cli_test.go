@@ -228,7 +228,7 @@ func TestCLIAgainstServer(t *testing.T) {
 	// Local administration connects to the database directly.
 	env["DATABASE_URL"] = u.String()
 	expect(wmi("", "admin", "promote", "nobody"), 1, `no user named "nobody"`)
-	expect(wmi("", "admin", "promote", "bob"), 0, "bob is now an active administrator (was viewer, active)")
+	expect(wmi("", "admin", "promote", "bob"), 0, "bob is now an active super administrator (was viewer, active)")
 	expect(wmi("", "admin", "promote", "bob"), 0, "already an active administrator")
 	var role string
 	if err = db.QueryRow(ctx, `SELECT role FROM users WHERE username='bob'`).Scan(&role); err != nil || role != "admin" {

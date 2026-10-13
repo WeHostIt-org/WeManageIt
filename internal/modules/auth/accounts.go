@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"golang.org/x/crypto/bcrypt"
 	"net"
 	"net/http"
@@ -126,7 +127,7 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 		return
 	}
 	// API keys cannot mint credentials, modify identity settings or bypass MFA.
-	if strings.HasPrefix(r.URL.Path, "/api/auth") || strings.HasPrefix(r.URL.Path, "/api/users") || strings.HasPrefix(r.URL.Path, "/api/me/") {
+	if strings.HasPrefix(r.URL.Path, "/api/auth") || strings.HasPrefix(r.URL.Path, "/api/users") || strings.HasPrefix(r.URL.Path, "/api/me/") || strings.HasPrefix(r.URL.Path, "/api/iam/") {
 		platform.Error(w, 403, "Use a browser session for account security")
 		return
 	}
@@ -146,7 +147,8 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 		platform.Error(w, 401, "API key is expired or revoked")
 		return
 	}
-	if roleRank(keyRole) < roleRank(u.Role) {
+	capped := roleRank(keyRole) < roleRank(u.Role)
+	if capped {
 		u.Role = keyRole
 	}
 	// Keys made before a factor policy applied to their role stop working
@@ -156,8 +158,17 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 		return
 	}
 	_, _ = m.DB.Exec(r.Context(), `WITH k AS (UPDATE auth_api_keys SET last_used=now() WHERE id=$1 RETURNING user_id) UPDATE users SET last_seen_at=now() WHERE id IN (SELECT user_id FROM k) AND (last_seen_at IS NULL OR last_seen_at<now()-interval '1 minute')`, id)
-	next.ServeHTTP(w, r.WithContext(platform.WithUser(r.Context(), u)))
+	ctx := platform.WithUser(r.Context(), u)
+	if capped {
+		// A key below its account's role stays there: permissions do not
+		// raise it.
+		ctx = context.WithValue(ctx, keyCapped{}, true)
+	}
+	next.ServeHTTP(w, r.WithContext(ctx))
 }
+
+type keyCapped struct{}
+
 func (m *Module) apiKeys(w http.ResponseWriter, r *http.Request) {
 	rows, err := m.DB.Query(r.Context(), `SELECT id,name,role,expires_at,COALESCE(last_used::text,'') FROM auth_api_keys WHERE user_id=$1 ORDER BY created_at DESC`, platform.CurrentUser(r).ID)
 	if err != nil {

@@ -145,11 +145,11 @@ These commands recover access when nobody can sign in. They read `DATABASE_URL`,
 docker compose exec app wmi admin reset-password alice              # prompts, or generates a password
 docker compose exec -T app wmi admin reset-password alice --password-stdin < new-password.txt
 docker compose exec app wmi admin reset-password alice --remove-mfa # also removes TOTP, passkeys and recovery codes
-docker compose exec app wmi admin promote alice                     # active administrator
+docker compose exec app wmi admin promote alice                     # active super administrator
 ```
 
 - **Reset password:** sets a 12–72 byte password and signs the user out everywhere. When no password is entered, it generates and prints a temporary one. `--remove-mfa` is for a lost authenticator.
-- **Promote:** makes the account an active administrator and signs it out. Existing API keys keep their own, possibly lower, role. WeManageIt's highest role is administrator; a separate Super Administrator role is still planned (WMI-0233).
+- **Promote:** makes the account an active super administrator and signs it out: the way back in when no super administrator is left (see [Permissions](PERMISSIONS.md#super-administrators)). Existing API keys keep their own, possibly lower, role.
 - **Audit:** both commands write audit events with the actor `wmi-cli`.
 
 ### Database backup, restore and copy

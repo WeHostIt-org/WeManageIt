@@ -7,14 +7,14 @@ WeManageIt records who did what in one audit trail: configuration changes, every
 | Category | What | Written by |
 | --- | --- | --- |
 | `request` | Every API operation that can change something (any method but GET, HEAD and OPTIONS), by sessions, API keys, run tokens and the CLI alike | The audit trail, **before** the operation runs |
-| `access` | Reads of logs, inspections, Compose sources and container definitions, host file contents, snapshots, downloads, exports, secret reveals, and every WebSocket (terminals, co-editing, the WebSocket API) | The audit trail, before the read |
+| `access` | Reads of logs, inspections, Compose sources and container definitions, host file contents, snapshots, downloads, exports, secret reveals, process lists, and every WebSocket (terminals, co-editing, the WebSocket API) | The audit trail, before the read |
 | `change` | Configuration changes with their own wording (`stack.deploy`, `registry.update`, `settings.update` …) | Each module |
 | `identity` | Sign-ins, account, role, factor and policy changes (`auth.*`, `user.*`, `iam.*`) | The authentication module |
 | `execution` | Queued, started, finished and cancelled executions (`job.*`) | Jobs & Executions, in the same transaction as the job |
 | `authentication` | Refused sign-ins and credentials: invalid or expired sessions, API keys and tokens, wrong codes (`auth.failed`) | The audit trail, after the response |
 | `authorization` | Requests refused for permission, missing request protection or cross-origin (`access.denied`) | The audit trail, after the response |
 
-Each entry has the person (name and ID), the connecting address, the action, the resource, the outcome, a category, the time and details.
+Each entry has the person (name and ID), the connecting address, the action, the resource, the outcome, a category, the time and details. A request that a [permission or right](PERMISSIONS.md) raised to a higher role records which one (`delegation`) and the person's own role.
 
 ### Operations are recorded before they run
 
@@ -93,7 +93,7 @@ By default the trail is kept forever. With **Keep entries for** set (30–3650 d
 | `GET`/`PUT /api/audit/settings` | Retention and read recording |
 | `GET`/`POST /api/audit/destinations`, `PUT`/`DELETE …/{id}`, `POST …/{id}/test` | Forwarding |
 
-All need an administrator.
+All need an administrator, or for reading, verifying and exporting the **Auditing** right (the Auditor, Security analyst and DevOps templates in [Permissions](PERMISSIONS.md#rights)).
 
 ## Limits
 

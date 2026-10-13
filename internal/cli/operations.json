@@ -829,6 +829,21 @@
     "Status": 200
   },
   {
+    "Name": "listContainerSProcesses",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/containers/{container}/processes",
+    "Title": "List a container's processes",
+    "Note": "docker top: titles and one row per process. For operators and above, or people with the processes permission on the server.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "Processes",
+    "Params": [
+      "id",
+      "container"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "inspectContainer",
     "Method": "GET",
     "Path": "/api/environments/{id}/containers/{container}/inspect",
