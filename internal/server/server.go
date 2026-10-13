@@ -51,6 +51,7 @@ import (
 	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/modules/templates"
 	"wemanageit/internal/modules/terminals"
 	"wemanageit/internal/modules/triggers"
 	"wemanageit/internal/modules/updates"
@@ -81,7 +82,9 @@ type App struct {
 	// Websites edits and publishes connected websites.
 	Websites *websites.Module
 	// Fleets manages environment groups, fleet deployments and Edge jobs.
-	Fleets     *fleets.Module
+	Fleets *fleets.Module
+	// Templates is the application catalog.
+	Templates  *templates.Module
 	Imports    *imports.Module
 	Moves      *moves.Module
 	Policies   *backuppolicies.Module
@@ -245,6 +248,13 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	registryModule.Groups = fleetModule.GroupsOf
 	stackModule.Policy = fleetModule.ComposePolicy
 	fleetModule.Start(context.Background())
+	templateModule, err := templates.New(migrationCtx, db, vault, queue, stackModule, fleetModule)
+	if err != nil {
+		return nil, err
+	}
+	templateModule.Apply = kubernetesModule.Apply
+	templateModule.Delete = kubernetesModule.Delete
+	templateModule.Register(private)
 	automationModule, err := automation.New(migrationCtx, db, queue, gitModule, syncModule)
 	if err != nil {
 		return nil, err
@@ -909,7 +919,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Pangolin: pangolinModule, Kubernetes: kubernetesModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, Fleets: fleetModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Pangolin: pangolinModule, Kubernetes: kubernetesModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, Fleets: fleetModule, Templates: templateModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

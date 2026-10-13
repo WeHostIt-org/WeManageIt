@@ -3210,6 +3210,151 @@ class Operations:
         """
         return self.call("POST", self._path("/api/fleets/edge-runs/{id}/cancel", {"id": id}), None, None)
 
+    def list_application_templates(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List application templates.
+
+        Built-in templates (IDs builtin:<name>, read-only), community templates imported from template lists, and custom templates, by title. kind compose or kubernetes. Parameters have a type (text, number, boolean, select or password), a default, options and preset: a predefined value people deploying cannot change or see.
+
+        ``GET /api/templates`` · requires administrator.
+        """
+        return self.call("GET", "/api/templates", query, None)
+
+    def create_application_template(self, body: Any) -> Any:
+        """Create an application template.
+
+        name is a unique slug that no built-in template uses. The definition is a Compose file or Kubernetes manifest; ${PARAMETER} references are substituted inside YAML values after parsing, so a value never changes the file's structure, and references to other names stay for Compose. The definition must render and parse with the defaults.
+
+        ``POST /api/templates`` · requires administrator.
+        Body schema: ``AppTemplate`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/templates", None, body)
+
+    def update_application_template(self, id: str, body: Any) -> Any:
+        """Update an application template.
+
+        Current version required. Built-in templates cannot be changed.
+
+        ``PUT /api/templates/{id}`` · requires administrator.
+        Body schema: ``AppTemplate`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/templates/{id}", {"id": id}), None, body)
+
+    def delete_application_template(self, id: str) -> Any:
+        """Delete an application template.
+
+        Deployments made from it are unaffected. Built-in templates cannot be deleted.
+
+        ``DELETE /api/templates/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/templates/{id}", {"id": id}), None, None)
+
+    def preview_rendered_template(self, id: str, body: Any) -> Any:
+        """Preview a rendered template.
+
+        Renders the definition with the values over the defaults. Changes nothing.
+
+        ``POST /api/templates/{id}/preview`` · requires administrator.
+        Body schema: ``AppTemplateValues`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/templates/{id}/preview", {"id": id}), None, body)
+
+    def import_community_templates(self, body: Any) -> Any:
+        """Import community templates.
+
+        Reads a Portainer-format template list (versions 2 and 3) from an https url or pasted json. Container templates become Compose templates named community-<title>, with their environment variables as parameters; importing again replaces them. Stack templates that read their Compose file from Git are skipped with the reason.
+
+        ``POST /api/templates/import`` · requires administrator.
+        Body schema: ``AppTemplateImport`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/templates/import", None, body)
+
+    def list_catalogs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List catalogs.
+
+        Administrators see every catalog with its templates and predefined values; others see published catalogs, with the templates' definitions and predefined values hidden.
+
+        ``GET /api/templates/catalogs`` · requires any role.
+        """
+        return self.call("GET", "/api/templates/catalogs", query, None)
+
+    def create_catalog(self, body: Any) -> Any:
+        """Create a catalog.
+
+        entries are templates with presets: predefined parameter values people deploying cannot change or see. groupIds limits where the catalog deploys (empty: any environment the person operates through a group). Published catalogs are visible to everyone; self-service deployments from them run as the administrator who last saved the catalog.
+
+        ``POST /api/templates/catalogs`` · requires administrator.
+        Body schema: ``AppCatalog`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/templates/catalogs", None, body)
+
+    def update_catalog(self, id: str, body: Any) -> Any:
+        """Update a catalog.
+
+        Current version required.
+
+        ``PUT /api/templates/catalogs/{id}`` · requires administrator.
+        Body schema: ``AppCatalog`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/templates/catalogs/{id}", {"id": id}), None, body)
+
+    def delete_catalog(self, id: str) -> Any:
+        """Delete a catalog.
+
+        Deployments made from it are kept.
+
+        ``DELETE /api/templates/catalogs/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/templates/catalogs/{id}", {"id": id}), None, None)
+
+    def deploy_application(self, body: Any) -> Any:
+        """Deploy an application.
+
+        Administrators deploy any template anywhere. Operators deploy from a published catalog (catalogId) to environments they operate through group access, within the catalog's groups and the guardrails of the environment's policies: disabled, allowed catalogs, a name prefix, a per-person limit and approval (the deployment is then pending until an administrator approves it). Values are checked against the parameters; presets cannot be changed. Enforced policies check the rendered definition. Compose templates become a stack named name; Kubernetes templates are applied with server-side apply in namespace (default: name), created when missing, on clusters connected with credentials.
+
+        ``POST /api/templates/deploy`` · requires any role.
+        Body schema: ``AppDeployInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/templates/deploy", None, body)
+
+    def list_application_deployments(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List application deployments.
+
+        Your own deployments; administrators see everyone's. Removed deployments are kept for 7 days. execution is the state of the latest execution.
+
+        ``GET /api/templates/deployments`` · requires any role.
+        """
+        return self.call("GET", "/api/templates/deployments", query, None)
+
+    def remove_application(self, id: str) -> Any:
+        """Remove an application.
+
+        The requester or an administrator. Withdraws a pending request, or takes the application down: Compose down (volumes are kept) and the stack forgotten, or the Kubernetes objects deleted.
+
+        ``DELETE /api/templates/deployments/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/templates/deployments/{id}", {"id": id}), None, None)
+
+    def approve_application_deployment(self, id: str) -> Any:
+        """Approve an application deployment.
+
+        Deploys a pending self-service request as the approving administrator.
+
+        ``POST /api/templates/deployments/{id}/approve`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/templates/deployments/{id}/approve", {"id": id}), None, None)
+
+    def reject_application_deployment(self, id: str, body: Any) -> Any:
+        """Reject an application deployment.
+
+        note tells the requester why.
+
+        ``POST /api/templates/deployments/{id}/reject`` · requires administrator.
+        Body schema: ``AppReject`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/templates/deployments/{id}/reject", {"id": id}), None, body)
+
     def list_container_registries(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List container registries.
 

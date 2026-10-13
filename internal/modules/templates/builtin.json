@@ -1,0 +1,444 @@
+[
+  {
+    "name": "nginx",
+    "title": "NGINX",
+    "description": "A web server serving static files from a named volume.",
+    "categories": [
+      "web"
+    ],
+    "kind": "compose",
+    "definition": "services:\n  web:\n    image: nginx:${VERSION}\n    restart: unless-stopped\n    ports:\n      - \"${PORT}:80\"\n    volumes:\n      - html:/usr/share/nginx/html:ro\nvolumes:\n  html:\n",
+    "parameters": [
+      {
+        "name": "PORT",
+        "label": "Host port",
+        "type": "number",
+        "default": "8080",
+        "required": true
+      },
+      {
+        "name": "VERSION",
+        "label": "NGINX version",
+        "type": "select",
+        "default": "1.29-alpine",
+        "options": [
+          {
+            "label": "1.29 (Alpine)",
+            "value": "1.29-alpine"
+          },
+          {
+            "label": "1.28 stable (Alpine)",
+            "value": "1.28-alpine"
+          }
+        ]
+      }
+    ],
+    "note": "Copy your site into the html volume, or replace it with a bind mount."
+  },
+  {
+    "name": "postgres",
+    "title": "PostgreSQL",
+    "description": "A PostgreSQL database with its data in a named volume.",
+    "categories": [
+      "database"
+    ],
+    "kind": "compose",
+    "definition": "services:\n  db:\n    image: postgres:${VERSION}\n    restart: unless-stopped\n    environment:\n      POSTGRES_USER: ${USER}\n      POSTGRES_PASSWORD: ${PASSWORD}\n      POSTGRES_DB: ${DATABASE}\n    ports:\n      - \"127.0.0.1:${PORT}:5432\"\n    volumes:\n      - data:/var/lib/postgresql\n    healthcheck:\n      test: [\"CMD-SHELL\", \"pg_isready -U ${USER}\"]\n      interval: 10s\nvolumes:\n  data:\n",
+    "parameters": [
+      {
+        "name": "VERSION",
+        "label": "Version",
+        "type": "select",
+        "default": "18",
+        "options": [
+          {
+            "label": "18",
+            "value": "18"
+          },
+          {
+            "label": "17",
+            "value": "17"
+          },
+          {
+            "label": "16",
+            "value": "16"
+          }
+        ]
+      },
+      {
+        "name": "USER",
+        "label": "User",
+        "default": "app",
+        "required": true
+      },
+      {
+        "name": "PASSWORD",
+        "label": "Password",
+        "type": "password",
+        "required": true
+      },
+      {
+        "name": "DATABASE",
+        "label": "Database",
+        "default": "app",
+        "required": true
+      },
+      {
+        "name": "PORT",
+        "label": "Port on the host's loopback address",
+        "type": "number",
+        "default": "5432",
+        "required": true
+      }
+    ]
+  },
+  {
+    "name": "mariadb",
+    "title": "MariaDB",
+    "description": "A MariaDB database with its data in a named volume.",
+    "categories": [
+      "database"
+    ],
+    "kind": "compose",
+    "definition": "services:\n  db:\n    image: mariadb:11\n    restart: unless-stopped\n    environment:\n      MARIADB_ROOT_PASSWORD: ${ROOT_PASSWORD}\n      MARIADB_DATABASE: ${DATABASE}\n      MARIADB_USER: ${USER}\n      MARIADB_PASSWORD: ${PASSWORD}\n    ports:\n      - \"127.0.0.1:${PORT}:3306\"\n    volumes:\n      - data:/var/lib/mysql\nvolumes:\n  data:\n",
+    "parameters": [
+      {
+        "name": "ROOT_PASSWORD",
+        "label": "Root password",
+        "type": "password",
+        "required": true
+      },
+      {
+        "name": "DATABASE",
+        "label": "Database",
+        "default": "app",
+        "required": true
+      },
+      {
+        "name": "USER",
+        "label": "User",
+        "default": "app",
+        "required": true
+      },
+      {
+        "name": "PASSWORD",
+        "label": "Password",
+        "type": "password",
+        "required": true
+      },
+      {
+        "name": "PORT",
+        "label": "Port on the host's loopback address",
+        "type": "number",
+        "default": "3306",
+        "required": true
+      }
+    ]
+  },
+  {
+    "name": "redis",
+    "title": "Redis",
+    "description": "An in-memory data store with append-only persistence.",
+    "categories": [
+      "database",
+      "cache"
+    ],
+    "kind": "compose",
+    "definition": "services:\n  redis:\n    image: redis:8-alpine\n    restart: unless-stopped\n    command: [\"redis-server\", \"--appendonly\", \"yes\", \"--requirepass\", \"${PASSWORD}\"]\n    ports:\n      - \"127.0.0.1:${PORT}:6379\"\n    volumes:\n      - data:/data\nvolumes:\n  data:\n",
+    "parameters": [
+      {
+        "name": "PASSWORD",
+        "label": "Password",
+        "type": "password",
+        "required": true
+      },
+      {
+        "name": "PORT",
+        "label": "Port on the host's loopback address",
+        "type": "number",
+        "default": "6379",
+        "required": true
+      }
+    ]
+  },
+  {
+    "name": "wordpress",
+    "title": "WordPress",
+    "description": "WordPress with a MariaDB database, each with a named volume.",
+    "categories": [
+      "cms",
+      "web"
+    ],
+    "kind": "compose",
+    "definition": "services:\n  wordpress:\n    image: wordpress:6-apache\n    restart: unless-stopped\n    ports:\n      - \"${PORT}:80\"\n    environment:\n      WORDPRESS_DB_HOST: db\n      WORDPRESS_DB_USER: wordpress\n      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD}\n      WORDPRESS_DB_NAME: wordpress\n    volumes:\n      - site:/var/www/html\n    depends_on: [db]\n  db:\n    image: mariadb:11\n    restart: unless-stopped\n    environment:\n      MARIADB_DATABASE: wordpress\n      MARIADB_USER: wordpress\n      MARIADB_PASSWORD: ${DB_PASSWORD}\n      MARIADB_RANDOM_ROOT_PASSWORD: \"1\"\n    volumes:\n      - db:/var/lib/mysql\nvolumes:\n  site:\n  db:\n",
+    "parameters": [
+      {
+        "name": "PORT",
+        "label": "Host port",
+        "type": "number",
+        "default": "8080",
+        "required": true
+      },
+      {
+        "name": "DB_PASSWORD",
+        "label": "Database password",
+        "type": "password",
+        "required": true
+      }
+    ],
+    "note": "Finish the installation in the browser at the host port."
+  },
+  {
+    "name": "uptime-kuma",
+    "title": "Uptime Kuma",
+    "description": "Self-hosted uptime monitoring with status pages.",
+    "categories": [
+      "monitoring"
+    ],
+    "kind": "compose",
+    "definition": "services:\n  kuma:\n    image: louislam/uptime-kuma:2\n    restart: unless-stopped\n    ports:\n      - \"${PORT}:3001\"\n    volumes:\n      - data:/app/data\nvolumes:\n  data:\n",
+    "parameters": [
+      {
+        "name": "PORT",
+        "label": "Host port",
+        "type": "number",
+        "default": "3001",
+        "required": true
+      }
+    ]
+  },
+  {
+    "name": "gitea",
+    "title": "Gitea",
+    "description": "A lightweight Git service with SQLite storage.",
+    "categories": [
+      "development"
+    ],
+    "kind": "compose",
+    "definition": "services:\n  gitea:\n    image: gitea/gitea:1.24\n    restart: unless-stopped\n    environment:\n      GITEA__server__ROOT_URL: ${ROOT_URL}\n      GITEA__server__SSH_PORT: \"${SSH_PORT}\"\n    ports:\n      - \"${PORT}:3000\"\n      - \"${SSH_PORT}:22\"\n    volumes:\n      - data:/data\nvolumes:\n  data:\n",
+    "parameters": [
+      {
+        "name": "ROOT_URL",
+        "label": "Public URL",
+        "default": "http://localhost:3000/",
+        "required": true
+      },
+      {
+        "name": "PORT",
+        "label": "Web port",
+        "type": "number",
+        "default": "3000",
+        "required": true
+      },
+      {
+        "name": "SSH_PORT",
+        "label": "SSH port",
+        "type": "number",
+        "default": "2222",
+        "required": true
+      }
+    ]
+  },
+  {
+    "name": "grafana",
+    "title": "Grafana",
+    "description": "Dashboards for metrics, logs and traces.",
+    "categories": [
+      "monitoring"
+    ],
+    "kind": "compose",
+    "definition": "services:\n  grafana:\n    image: grafana/grafana:12.2.0\n    restart: unless-stopped\n    environment:\n      GF_SECURITY_ADMIN_USER: admin\n      GF_SECURITY_ADMIN_PASSWORD: ${ADMIN_PASSWORD}\n    ports:\n      - \"${PORT}:3000\"\n    volumes:\n      - data:/var/lib/grafana\nvolumes:\n  data:\n",
+    "parameters": [
+      {
+        "name": "PORT",
+        "label": "Host port",
+        "type": "number",
+        "default": "3000",
+        "required": true
+      },
+      {
+        "name": "ADMIN_PASSWORD",
+        "label": "Administrator password",
+        "type": "password",
+        "required": true
+      }
+    ]
+  },
+  {
+    "name": "prometheus",
+    "title": "Prometheus",
+    "description": "Metrics collection with a time-series database; scrapes itself until configured.",
+    "categories": [
+      "monitoring"
+    ],
+    "kind": "compose",
+    "definition": "services:\n  prometheus:\n    image: prom/prometheus:v3.7.0\n    restart: unless-stopped\n    command: [\"--config.file=/etc/prometheus/prometheus.yml\", \"--storage.tsdb.retention.time=${RETENTION}\"]\n    ports:\n      - \"${PORT}:9090\"\n    volumes:\n      - data:/prometheus\nvolumes:\n  data:\n",
+    "parameters": [
+      {
+        "name": "PORT",
+        "label": "Host port",
+        "type": "number",
+        "default": "9090",
+        "required": true
+      },
+      {
+        "name": "RETENTION",
+        "label": "Retention",
+        "default": "15d",
+        "description": "How long to keep samples, such as 15d or 30d."
+      }
+    ]
+  },
+  {
+    "name": "minio",
+    "title": "MinIO",
+    "description": "S3-compatible object storage with its web console.",
+    "categories": [
+      "storage"
+    ],
+    "kind": "compose",
+    "definition": "services:\n  minio:\n    image: minio/minio:RELEASE.2025-09-07T16-13-09Z\n    restart: unless-stopped\n    command: [\"server\", \"/data\", \"--console-address\", \":9001\"]\n    environment:\n      MINIO_ROOT_USER: ${ROOT_USER}\n      MINIO_ROOT_PASSWORD: ${ROOT_PASSWORD}\n    ports:\n      - \"${API_PORT}:9000\"\n      - \"${CONSOLE_PORT}:9001\"\n    volumes:\n      - data:/data\nvolumes:\n  data:\n",
+    "parameters": [
+      {
+        "name": "ROOT_USER",
+        "label": "Root user",
+        "default": "admin",
+        "required": true
+      },
+      {
+        "name": "ROOT_PASSWORD",
+        "label": "Root password (8 or more characters)",
+        "type": "password",
+        "required": true
+      },
+      {
+        "name": "API_PORT",
+        "label": "S3 API port",
+        "type": "number",
+        "default": "9000",
+        "required": true
+      },
+      {
+        "name": "CONSOLE_PORT",
+        "label": "Console port",
+        "type": "number",
+        "default": "9001",
+        "required": true
+      }
+    ]
+  },
+  {
+    "name": "adminer",
+    "title": "Adminer",
+    "description": "A database administration page for MySQL, PostgreSQL, SQLite and others.",
+    "categories": [
+      "database",
+      "tools"
+    ],
+    "kind": "compose",
+    "definition": "services:\n  adminer:\n    image: adminer:5\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:${PORT}:8080\"\n",
+    "parameters": [
+      {
+        "name": "PORT",
+        "label": "Port on the host's loopback address",
+        "type": "number",
+        "default": "8081",
+        "required": true
+      }
+    ]
+  },
+  {
+    "name": "k8s-web",
+    "title": "Web deployment (Kubernetes)",
+    "description": "A Deployment and Service for any web image, with resource limits.",
+    "categories": [
+      "web",
+      "kubernetes"
+    ],
+    "kind": "kubernetes",
+    "definition": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: ${NAME}\n  labels:\n    app: ${NAME}\nspec:\n  replicas: ${REPLICAS}\n  selector:\n    matchLabels:\n      app: ${NAME}\n  template:\n    metadata:\n      labels:\n        app: ${NAME}\n    spec:\n      containers:\n        - name: web\n          image: ${IMAGE}\n          ports:\n            - containerPort: ${CONTAINER_PORT}\n          resources:\n            requests:\n              cpu: 50m\n              memory: 64Mi\n            limits:\n              cpu: ${CPU}\n              memory: ${MEMORY}\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: ${NAME}\n  labels:\n    app: ${NAME}\nspec:\n  type: ${SERVICE_TYPE}\n  selector:\n    app: ${NAME}\n  ports:\n    - port: 80\n      targetPort: ${CONTAINER_PORT}\n",
+    "parameters": [
+      {
+        "name": "NAME",
+        "label": "Name",
+        "default": "web",
+        "required": true
+      },
+      {
+        "name": "IMAGE",
+        "label": "Image",
+        "default": "nginx:1.29-alpine",
+        "required": true
+      },
+      {
+        "name": "CONTAINER_PORT",
+        "label": "Container port",
+        "type": "number",
+        "default": "80",
+        "required": true
+      },
+      {
+        "name": "REPLICAS",
+        "label": "Replicas",
+        "type": "number",
+        "default": "2",
+        "required": true
+      },
+      {
+        "name": "CPU",
+        "label": "CPU limit",
+        "default": "500m"
+      },
+      {
+        "name": "MEMORY",
+        "label": "Memory limit",
+        "default": "256Mi"
+      },
+      {
+        "name": "SERVICE_TYPE",
+        "label": "Service type",
+        "type": "select",
+        "default": "ClusterIP",
+        "options": [
+          {
+            "label": "ClusterIP",
+            "value": "ClusterIP"
+          },
+          {
+            "label": "NodePort",
+            "value": "NodePort"
+          },
+          {
+            "label": "LoadBalancer",
+            "value": "LoadBalancer"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "k8s-redis",
+    "title": "Redis (Kubernetes)",
+    "description": "A Redis StatefulSet with a persistent volume claim and a Service.",
+    "categories": [
+      "database",
+      "cache",
+      "kubernetes"
+    ],
+    "kind": "kubernetes",
+    "definition": "apiVersion: v1\nkind: Service\nmetadata:\n  name: redis\n  labels:\n    app: redis\nspec:\n  selector:\n    app: redis\n  ports:\n    - port: 6379\n---\napiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: redis\n  labels:\n    app: redis\nspec:\n  serviceName: redis\n  replicas: 1\n  selector:\n    matchLabels:\n      app: redis\n  template:\n    metadata:\n      labels:\n        app: redis\n    spec:\n      securityContext:\n        runAsNonRoot: true\n        runAsUser: 999\n        fsGroup: 999\n      containers:\n        - name: redis\n          image: redis:8-alpine\n          args: [\"--appendonly\", \"yes\"]\n          ports:\n            - containerPort: 6379\n          resources:\n            limits:\n              cpu: 500m\n              memory: ${MEMORY}\n          volumeMounts:\n            - name: data\n              mountPath: /data\n  volumeClaimTemplates:\n    - metadata:\n        name: data\n      spec:\n        accessModes: [ReadWriteOnce]\n        resources:\n          requests:\n            storage: ${STORAGE}\n",
+    "parameters": [
+      {
+        "name": "MEMORY",
+        "label": "Memory limit",
+        "default": "256Mi"
+      },
+      {
+        "name": "STORAGE",
+        "label": "Volume size",
+        "default": "1Gi",
+        "required": true
+      }
+    ]
+  }
+]

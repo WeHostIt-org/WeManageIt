@@ -4609,6 +4609,202 @@
     "Status": 200
   },
   {
+    "Name": "listApplicationTemplates",
+    "Method": "GET",
+    "Path": "/api/templates",
+    "Title": "List application templates",
+    "Note": "Built-in templates (IDs builtin:\u003cname\u003e, read-only), community templates imported from template lists, and custom templates, by title. kind compose or kubernetes. Parameters have a type (text, number, boolean, select or password), a default, options and preset: a predefined value people deploying cannot change or see.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AppTemplate[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createApplicationTemplate",
+    "Method": "POST",
+    "Path": "/api/templates",
+    "Title": "Create an application template",
+    "Note": "name is a unique slug that no built-in template uses. The definition is a Compose file or Kubernetes manifest; ${PARAMETER} references are substituted inside YAML values after parsing, so a value never changes the file's structure, and references to other names stay for Compose. The definition must render and parse with the defaults.",
+    "Access": "admin",
+    "Input": "AppTemplate",
+    "Output": "AppTemplate",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateApplicationTemplate",
+    "Method": "PUT",
+    "Path": "/api/templates/{id}",
+    "Title": "Update an application template",
+    "Note": "Current version required. Built-in templates cannot be changed.",
+    "Access": "admin",
+    "Input": "AppTemplate",
+    "Output": "AppTemplate",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteApplicationTemplate",
+    "Method": "DELETE",
+    "Path": "/api/templates/{id}",
+    "Title": "Delete an application template",
+    "Note": "Deployments made from it are unaffected. Built-in templates cannot be deleted.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewRenderedTemplate",
+    "Method": "POST",
+    "Path": "/api/templates/{id}/preview",
+    "Title": "Preview a rendered template",
+    "Note": "Renders the definition with the values over the defaults. Changes nothing.",
+    "Access": "admin",
+    "Input": "AppTemplateValues",
+    "Output": "AppTemplateRendered",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "importCommunityTemplates",
+    "Method": "POST",
+    "Path": "/api/templates/import",
+    "Title": "Import community templates",
+    "Note": "Reads a Portainer-format template list (versions 2 and 3) from an https url or pasted json. Container templates become Compose templates named community-\u003ctitle\u003e, with their environment variables as parameters; importing again replaces them. Stack templates that read their Compose file from Git are skipped with the reason.",
+    "Access": "admin",
+    "Input": "AppTemplateImport",
+    "Output": "AppTemplateImported",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listCatalogs",
+    "Method": "GET",
+    "Path": "/api/templates/catalogs",
+    "Title": "List catalogs",
+    "Note": "Administrators see every catalog with its templates and predefined values; others see published catalogs, with the templates' definitions and predefined values hidden.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AppCatalog[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createCatalog",
+    "Method": "POST",
+    "Path": "/api/templates/catalogs",
+    "Title": "Create a catalog",
+    "Note": "entries are templates with presets: predefined parameter values people deploying cannot change or see. groupIds limits where the catalog deploys (empty: any environment the person operates through a group). Published catalogs are visible to everyone; self-service deployments from them run as the administrator who last saved the catalog.",
+    "Access": "admin",
+    "Input": "AppCatalog",
+    "Output": "AppCatalog",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateCatalog",
+    "Method": "PUT",
+    "Path": "/api/templates/catalogs/{id}",
+    "Title": "Update a catalog",
+    "Note": "Current version required.",
+    "Access": "admin",
+    "Input": "AppCatalog",
+    "Output": "AppCatalog",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteCatalog",
+    "Method": "DELETE",
+    "Path": "/api/templates/catalogs/{id}",
+    "Title": "Delete a catalog",
+    "Note": "Deployments made from it are kept.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deployApplication",
+    "Method": "POST",
+    "Path": "/api/templates/deploy",
+    "Title": "Deploy an application",
+    "Note": "Administrators deploy any template anywhere. Operators deploy from a published catalog (catalogId) to environments they operate through group access, within the catalog's groups and the guardrails of the environment's policies: disabled, allowed catalogs, a name prefix, a per-person limit and approval (the deployment is then pending until an administrator approves it). Values are checked against the parameters; presets cannot be changed. Enforced policies check the rendered definition. Compose templates become a stack named name; Kubernetes templates are applied with server-side apply in namespace (default: name), created when missing, on clusters connected with credentials.",
+    "Access": "user",
+    "Input": "AppDeployInput",
+    "Output": "AppDeployment",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "listApplicationDeployments",
+    "Method": "GET",
+    "Path": "/api/templates/deployments",
+    "Title": "List application deployments",
+    "Note": "Your own deployments; administrators see everyone's. Removed deployments are kept for 7 days. execution is the state of the latest execution.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AppDeployment[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "removeApplication",
+    "Method": "DELETE",
+    "Path": "/api/templates/deployments/{id}",
+    "Title": "Remove an application",
+    "Note": "The requester or an administrator. Withdraws a pending request, or takes the application down: Compose down (volumes are kept) and the stack forgotten, or the Kubernetes objects deleted.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AppDeployment",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "approveApplicationDeployment",
+    "Method": "POST",
+    "Path": "/api/templates/deployments/{id}/approve",
+    "Title": "Approve an application deployment",
+    "Note": "Deploys a pending self-service request as the approving administrator.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AppDeployment",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "rejectApplicationDeployment",
+    "Method": "POST",
+    "Path": "/api/templates/deployments/{id}/reject",
+    "Title": "Reject an application deployment",
+    "Note": "note tells the requester why.",
+    "Access": "admin",
+    "Input": "AppReject",
+    "Output": "AppDeployment",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listContainerRegistries",
     "Method": "GET",
     "Path": "/api/registries",

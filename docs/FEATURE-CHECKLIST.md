@@ -11,16 +11,16 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 187 | 137 |
+| Infrastructure | 194 | 130 |
 | Automation | 216 | 117 |
 | Git, GitOps and integrations | 94 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 33 | 61 |
 | Websites | 17 | 5 |
 | Platform | 1 | 21 |
-| **Total** | **630** | **341** |
+| **Total** | **637** | **334** |
 
-Also: 53 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 54 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -312,6 +312,18 @@ Also: 53 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0626 — Edge jobs: a script run across selected servers in a short-lived container or on the host (privileged, chrooted), one execution per server with output and exit status.
 - [x] WMI-0628 — Scheduled Edge jobs with cron schedules and time zones, pause, run history, skipped servers with reasons and cancellation of unfinished runs.
 - [x] WMI-0637 — Group-wide access: viewer or operator grants on every environment of a group, letting operators deploy fleet deployments and run Edge jobs there.
+
+#### Application templates
+
+[Application templates](TEMPLATES.md) · Live check: `TPL-LIVE`
+
+- [x] WMI-0441 — Built-in Compose and Kubernetes application templates, and community templates imported from Portainer-format template lists (URL or pasted), with skipped entries and their reasons.
+- [x] WMI-0443 — Parameterized custom Docker/Compose templates (text, number, yes/no, password and choice parameters), substituted inside parsed YAML values so values cannot change the file's structure, deployed as Compose stacks.
+- [x] WMI-0444 — Parameterized custom Kubernetes templates deployed with server-side apply into a chosen namespace created when missing, and removed by deleting the applied objects.
+- [x] WMI-0445 — Predefined parameter values, on templates and per catalog entry, that people deploying can neither see nor change.
+- [x] WMI-0446 — Published internal catalogs of templates with predefined values, limited to environment groups.
+- [x] WMI-0447 — Self-service deployment from published catalogs by operators of a group's environments, with their own deployments listed, followed and removed.
+- [x] WMI-0599 — Self-service guardrails from governance policies: disable, allowed catalogs, name prefix, per-person limit and administrator approval, plus enforced policy checks of rendered definitions.
 
 ### Automation
 
@@ -1148,19 +1160,6 @@ Also: 53 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [ ] WMI-0603 — Optionally allow custom templates.
 - [ ] WMI-0604 — Optionally permit manifest URLs.
 
-#### Fleets, Edge and environment groups
-
-- [ ] WMI-0599 — Guardrails for self-service deployments.
-
-#### Application templates
-
-- [ ] WMI-0441 — Built-in/community application templates.
-- [ ] WMI-0443 — Create and deploy parameterized custom Docker/Compose application templates.
-- [ ] WMI-0444 — Create and deploy parameterized custom Kubernetes application templates.
-- [ ] WMI-0445 — Predefined parameters for users.
-- [ ] WMI-0446 — Publish internal application catalogs.
-- [ ] WMI-0447 — Self-service app deployment.
-
 ### Automation
 
 #### Triggers
@@ -1550,6 +1549,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] SA-LIVE — Verify scheduled multi-host Procedures, restart recovery, pause/resume and configured timezones in the deployed environment.
 - [ ] SV-LIVE — Verify shared-value rotation/removal, Docker runtime environments, Compose build arguments and BuildKit secret mounts on a real Linux host and upgraded agent.
 - [ ] TERM-LIVE — Verify host shells on a real Linux agent with the systemd drop-in, container terminals on real Docker engines through an agent and over TLS, browser terminals behind a TLS reverse proxy, and `wmi ssh`/`wmi exec` from Linux, macOS and Windows terminals.
+- [ ] TPL-LIVE — Deploy built-in, custom and imported community templates to real Docker hosts and agent-managed servers and to real clusters (k3s, EKS, GKE, AKS) with server-side apply; import the public community template lists; run self-service deployments with approval and limits; and remove them.
 - [ ] TRG-LIVE — Answer approval links behind a real public URL and reverse proxy, with waits of days across Core restarts; poll real external systems from Schedule checks and run their handlers; call routes and webhook endpoints from real providers (GitHub signatures, partner tokens) and stream through proxies that buffer; serve a full static site; and run all of these with container runtimes on real Docker servers and agents.
 - [ ] VOL-LIVE — Verify volume management on real Docker engines and agents, NFS and plugin volume drivers, attaching volumes to running containers, and browsing volume data through a real agent with host management.
 - [ ] WEBSITES-LIVE — Onboard WeHostIt's public site end to end: extraction review, content and price edits, review, publish, CI image, redeploy by commit tag, release history and a failed-build path, without changing anything outside the reviewed changes.

@@ -43,9 +43,18 @@ export type App = { access: string; backends: ({ file: string; name: string; run
 export type AppBackendTest = { args?: Record<string, unknown> | null; file?: string; script?: string; };
 export type AppBuild = { backends: string[] | null; createdAt: string; createdBy: string; error: string; finishedAt: string | null; id: string; jobId: string | null; preview: boolean; state: string; version: number; };
 export type AppCallResult = { error: string; jobId: string; result: unknown; };
+export type AppCatalog = { description?: string; entries?: ({ presets?: Record<string, string> | null; templateId?: string; })[] | null; groupIds?: string[] | null; id?: string; name?: string; published?: boolean; templates?: ({ categories?: string[] | null; definition?: string; description?: string; id?: string; kind?: string; logo?: string; name?: string; note?: string; parameters?: ({ default?: string; description?: string; label?: string; name?: string; options?: ({ label?: string; value?: string; })[] | null; preset?: boolean; required?: boolean; type?: string; })[] | null; source?: string; sourceUrl?: string; title?: string; updatedAt?: string | null; updatedBy?: string; version?: number; })[] | null; updatedAt?: string; updatedBy?: string; version?: number; };
+export type AppDeployInput = { catalogId?: string; environmentId: string; name: string; namespace?: string; templateId: string; values?: Record<string, string> | null; };
+export type AppDeployment = { catalogId: string; createdAt: string; decidedBy: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; kind: string; name: string; namespace: string; note: string; requestedBy: string; state: string; templateId: string; templateTitle: string; updatedAt: string; };
 export type AppInput = { access?: string; description?: string; files?: Record<string, string> | null; framework?: string; name: string; path: string; runAs?: string; settings?: { environmentId?: string; timeoutSeconds?: number; }; tables?: ({ columns?: string[] | null; connection?: string; dialect?: string; name?: string; operations?: string[] | null; table?: string; })[] | null; version?: number; workspaceId?: string; };
 export type AppPreview = { files?: Record<string, string>; };
+export type AppReject = { note?: string; };
 export type AppSettings = { anonymous?: boolean; };
+export type AppTemplate = { categories?: string[] | null; definition?: string; description?: string; id?: string; kind?: string; logo?: string; name?: string; note?: string; parameters?: ({ default?: string; description?: string; label?: string; name?: string; options?: ({ label?: string; value?: string; })[] | null; preset?: boolean; required?: boolean; type?: string; })[] | null; source?: string; sourceUrl?: string; title?: string; updatedAt?: string | null; updatedBy?: string; version?: number; };
+export type AppTemplateImport = { json?: string; url?: string; };
+export type AppTemplateImported = { imported: number; skipped: ({ reason: string; title: string; })[]; };
+export type AppTemplateRendered = { definition: string; };
+export type AppTemplateValues = { values?: Record<string, string>; };
 export type AppTemplates = Record<string, Record<string, string>>;
 export type AppTypes = { types: string; };
 export type AppTypesInput = { files?: Record<string, string> | null; tables?: string[] | null; };
@@ -2512,6 +2521,96 @@ export interface Operations {
    */
   cancelEdgeJobRun(id: string): Promise<FleetCancelled>;
   /**
+   * List application templates.
+   * Built-in templates (IDs builtin:<name>, read-only), community templates imported from template lists, and custom templates, by title. kind compose or kubernetes. Parameters have a type (text, number, boolean, select or password), a default, options and preset: a predefined value people deploying cannot change or see.
+   * `GET /api/templates` · requires administrator.
+   */
+  listApplicationTemplates(query?: Query): Promise<AppTemplate[]>;
+  /**
+   * Create an application template.
+   * name is a unique slug that no built-in template uses. The definition is a Compose file or Kubernetes manifest; ${PARAMETER} references are substituted inside YAML values after parsing, so a value never changes the file's structure, and references to other names stay for Compose. The definition must render and parse with the defaults.
+   * `POST /api/templates` · requires administrator.
+   */
+  createApplicationTemplate(body: AppTemplate): Promise<AppTemplate>;
+  /**
+   * Update an application template.
+   * Current version required. Built-in templates cannot be changed.
+   * `PUT /api/templates/{id}` · requires administrator.
+   */
+  updateApplicationTemplate(id: string, body: AppTemplate): Promise<AppTemplate>;
+  /**
+   * Delete an application template.
+   * Deployments made from it are unaffected. Built-in templates cannot be deleted.
+   * `DELETE /api/templates/{id}` · requires administrator.
+   */
+  deleteApplicationTemplate(id: string): Promise<OK>;
+  /**
+   * Preview a rendered template.
+   * Renders the definition with the values over the defaults. Changes nothing.
+   * `POST /api/templates/{id}/preview` · requires administrator.
+   */
+  previewRenderedTemplate(id: string, body: AppTemplateValues): Promise<AppTemplateRendered>;
+  /**
+   * Import community templates.
+   * Reads a Portainer-format template list (versions 2 and 3) from an https url or pasted json. Container templates become Compose templates named community-<title>, with their environment variables as parameters; importing again replaces them. Stack templates that read their Compose file from Git are skipped with the reason.
+   * `POST /api/templates/import` · requires administrator.
+   */
+  importCommunityTemplates(body: AppTemplateImport): Promise<AppTemplateImported>;
+  /**
+   * List catalogs.
+   * Administrators see every catalog with its templates and predefined values; others see published catalogs, with the templates' definitions and predefined values hidden.
+   * `GET /api/templates/catalogs` · requires any role.
+   */
+  listCatalogs(query?: Query): Promise<AppCatalog[]>;
+  /**
+   * Create a catalog.
+   * entries are templates with presets: predefined parameter values people deploying cannot change or see. groupIds limits where the catalog deploys (empty: any environment the person operates through a group). Published catalogs are visible to everyone; self-service deployments from them run as the administrator who last saved the catalog.
+   * `POST /api/templates/catalogs` · requires administrator.
+   */
+  createCatalog(body: AppCatalog): Promise<AppCatalog>;
+  /**
+   * Update a catalog.
+   * Current version required.
+   * `PUT /api/templates/catalogs/{id}` · requires administrator.
+   */
+  updateCatalog(id: string, body: AppCatalog): Promise<AppCatalog>;
+  /**
+   * Delete a catalog.
+   * Deployments made from it are kept.
+   * `DELETE /api/templates/catalogs/{id}` · requires administrator.
+   */
+  deleteCatalog(id: string): Promise<OK>;
+  /**
+   * Deploy an application.
+   * Administrators deploy any template anywhere. Operators deploy from a published catalog (catalogId) to environments they operate through group access, within the catalog's groups and the guardrails of the environment's policies: disabled, allowed catalogs, a name prefix, a per-person limit and approval (the deployment is then pending until an administrator approves it). Values are checked against the parameters; presets cannot be changed. Enforced policies check the rendered definition. Compose templates become a stack named name; Kubernetes templates are applied with server-side apply in namespace (default: name), created when missing, on clusters connected with credentials.
+   * `POST /api/templates/deploy` · requires any role.
+   */
+  deployApplication(body: AppDeployInput): Promise<Job>;
+  /**
+   * List application deployments.
+   * Your own deployments; administrators see everyone's. Removed deployments are kept for 7 days. execution is the state of the latest execution.
+   * `GET /api/templates/deployments` · requires any role.
+   */
+  listApplicationDeployments(query?: Query): Promise<AppDeployment[]>;
+  /**
+   * Remove an application.
+   * The requester or an administrator. Withdraws a pending request, or takes the application down: Compose down (volumes are kept) and the stack forgotten, or the Kubernetes objects deleted.
+   * `DELETE /api/templates/deployments/{id}` · requires any role.
+   */
+  removeApplication(id: string): Promise<AppDeployment>;
+  /**
+   * Approve an application deployment.
+   * Deploys a pending self-service request as the approving administrator.
+   * `POST /api/templates/deployments/{id}/approve` · requires administrator.
+   */
+  approveApplicationDeployment(id: string): Promise<Job>;
+  /**
+   * Reject an application deployment.
+   * note tells the requester why.
+   * `POST /api/templates/deployments/{id}/reject` · requires administrator.
+   */
+  rejectApplicationDeployment(id: string, body: AppReject): Promise<AppDeployment>;
+  /**
    * List container registries.
    * Passwords, tokens and CA certificates are never returned; secretFile shows only the path on Core.
    * `GET /api/registries` · requires administrator.
@@ -4005,6 +4104,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   applyPromotion: ["POST","/api/promotions/{id}/apply",["id"],false],
   applyReviewedResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/apply",["id"],true],
   approve: ["POST","/api/approvals/{id}/approve",["id"],true],
+  approveApplicationDeployment: ["POST","/api/templates/deployments/{id}/approve",["id"],false],
   approveOrRejectException: ["PUT","/api/vulnerabilities/exceptions/{id}/decision",["id"],true],
   approveOrRejectGuestUpdatePlan: ["POST","/api/proxmox-update-plans/{id}/decision",["id"],true],
   approveOrRejectPangolinChange: ["POST","/api/pangolin/changes/{id}/decision",["id"],true],
@@ -4044,7 +4144,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createAction: ["POST","/api/actions",[],true],
   createAlerter: ["POST","/api/alerters",[],true],
   createApp: ["POST","/api/apps",[],true],
+  createApplicationTemplate: ["POST","/api/templates",[],true],
   createBackupPolicy: ["POST","/api/backup-policies",[],true],
+  createCatalog: ["POST","/api/templates/catalogs",[],true],
   createCheckout: ["POST","/api/checkouts",[],true],
   createContainerRegistry: ["POST","/api/registries",[],true],
   createDependencySet: ["POST","/api/action-dependency-sets",[],true],
@@ -4080,8 +4182,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteAction: ["DELETE","/api/actions/{id}",["id"],true],
   deleteAlerter: ["DELETE","/api/alerters/{id}",["id"],false],
   deleteApp: ["DELETE","/api/apps/{id}",["id"],true],
+  deleteApplicationTemplate: ["DELETE","/api/templates/{id}",["id"],false],
   deleteBackupPolicy: ["DELETE","/api/backup-policies/{id}",["id"],false],
   deleteBackupRepository: ["DELETE","/api/backup-repositories/{id}",["id"],false],
+  deleteCatalog: ["DELETE","/api/templates/catalogs/{id}",["id"],false],
   deleteCheckout: ["DELETE","/api/checkouts/{id}",["id"],false],
   deleteContainerRegistry: ["DELETE","/api/registries/{id}",["id"],true],
   deleteDatabaseBackup: ["DELETE","/api/backups/{name}",["name"],false],
@@ -4113,6 +4217,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteWorkerGroup: ["DELETE","/api/worker-groups/{name}",["name"],true],
   deleteWorkspace: ["DELETE","/api/workspaces/{id}",["id"],true],
   deployApp: ["POST","/api/apps/{id}/deploy",["id"],true],
+  deployApplication: ["POST","/api/templates/deploy",[],true],
   deployDraft: ["POST","/api/actions/{id}/deploy",["id"],true],
   deployFleetDeployment: ["POST","/api/fleets/deployments/{id}/deploy",["id"],true],
   deployWebsiteRelease: ["POST","/api/websites/sites/{id}/releases/{release}/deploy",["id","release"],false],
@@ -4144,6 +4249,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   generateRemediationPlan: ["POST","/api/vulnerabilities/plans",[],true],
   getBackupRepositoryQueueSettings: ["GET","/api/backup-repositories/settings",[],false],
   holdSnapshot: ["PUT","/api/backup-snapshots/{id}/hold",["id"],true],
+  importCommunityTemplates: ["POST","/api/templates/import",[],true],
   importDefinitionsIntoWorkspace: ["POST","/api/workspaces/{id}/definitions",["id"],true],
   importKubeconfigContext: ["POST","/api/kubeconfig/import",[],true],
   importPangolinOrganizationSInventory: ["POST","/api/pangolin/connections/{id}/sync",["id"],false],
@@ -4166,6 +4272,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listAlerters: ["GET","/api/alerters",[],false],
   listAlerts: ["GET","/api/alerts",[],false],
   listAppSBuilds: ["GET","/api/apps/{id}/builds",["id"],false],
+  listApplicationDeployments: ["GET","/api/templates/deployments",[],false],
+  listApplicationTemplates: ["GET","/api/templates",[],false],
   listApprovals: ["GET","/api/approvals",[],false],
   listApps: ["GET","/api/apps",[],false],
   listBackupPolicies: ["GET","/api/backup-policies",[],false],
@@ -4173,6 +4281,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listBackupRestoreTests: ["GET","/api/backup-restore-tests",[],false],
   listBackupSnapshots: ["GET","/api/backup-snapshots",[],false],
   listCITests: ["GET","/api/ci-tests",[],false],
+  listCatalogs: ["GET","/api/templates/catalogs",[],false],
   listCheckouts: ["GET","/api/checkouts",[],false],
   listContainerRegistries: ["GET","/api/registries",[],false],
   listContentExtractionProposals: ["GET","/api/websites/sites/{id}/extractions",["id"],false],
@@ -4287,6 +4396,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewGroupMembers: ["POST","/api/fleets/preview",[],true],
   previewPolicySRetention: ["POST","/api/backup-policies/{id}/retention-preview",["id"],true],
   previewPromotion: ["POST","/api/promotions/preview",[],true],
+  previewRenderedTemplate: ["POST","/api/templates/{id}/preview",["id"],true],
   previewScheduleOccurrences: ["POST","/api/schedules/preview",[],true],
   previewTelemetryReport: ["GET","/api/telemetry/preview",[],false],
   proposeContentFilesWithAI: ["POST","/api/websites/sites/{id}/extractions",["id"],false],
@@ -4413,8 +4523,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   refreshExploitationData: ["POST","/api/vulnerabilities/intel/refresh",[],false],
   refreshPromotion: ["POST","/api/promotions/{id}/refresh",["id"],false],
   reject: ["POST","/api/approvals/{id}/reject",["id"],true],
+  rejectApplicationDeployment: ["POST","/api/templates/deployments/{id}/reject",["id"],true],
   releaseHeldSnapshot: ["DELETE","/api/backup-snapshots/{id}/hold",["id"],false],
   remediateDrift: ["POST","/api/fleets/policies/{id}/remediate",["id"],false],
+  removeApplication: ["DELETE","/api/templates/deployments/{id}",["id"],false],
   removeCITest: ["DELETE","/api/ci-tests",[],true],
   removeDependencyCache: ["DELETE","/api/action-dependencies/caches/{environment}/{key}",["environment","key"],false],
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
@@ -4537,10 +4649,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateAction: ["PUT","/api/actions/{id}",["id"],true],
   updateAlerter: ["PUT","/api/alerters/{id}",["id"],true],
   updateApp: ["PUT","/api/apps/{id}",["id"],true],
+  updateApplicationTemplate: ["PUT","/api/templates/{id}",["id"],true],
   updateBackupGate: ["PUT","/api/backup-gate",[],true],
   updateBackupPolicy: ["PUT","/api/backup-policies/{id}",["id"],true],
   updateBackupRepository: ["PUT","/api/backup-repositories/{id}",["id"],true],
   updateBackupRepositoryQueueSettings: ["PUT","/api/backup-repositories/settings",[],true],
+  updateCatalog: ["PUT","/api/templates/catalogs/{id}",["id"],true],
   updateCheckout: ["PUT","/api/checkouts/{id}",["id"],true],
   updateComposeStack: ["PUT","/api/stacks/{id}",["id"],true],
   updateContainerRegistry: ["PUT","/api/registries/{id}",["id"],true],
