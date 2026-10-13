@@ -69,17 +69,21 @@ try {
     });
   // Authentication: exercise the actual browser WebAuthn implementation.
   const security = async () => go(page, "Security");
-  await security();
+  // Sign-in settings and providers live in Identity & access.
+  const providersTab = async () => {
+    await go(page, "Identity & access");
+    await page.getByRole("tab", { name: "Providers" }).click();
+  };
+  await providersTab();
   await page.getByLabel("Public workspace URL", { exact: true }).fill(base);
   await page
     .getByLabel("Allow self-registration (local and SSO)", { exact: true })
     .check();
   await page
-    .getByRole("button", { name: "Save authentication policy", exact: true })
+    .getByRole("button", { name: "Save sign-in settings", exact: true })
     .click();
-  await page
-    .getByText("Authentication policy saved.", { exact: true })
-    .waitFor();
+  await page.getByText("Sign-in settings saved.", { exact: true }).waitFor();
+  await security();
   await page
     .getByRole("button", { name: "Set up authenticator", exact: true })
     .click();
@@ -173,12 +177,14 @@ try {
     ).status(),
     401,
   );
+  await providersTab();
   await page
     .getByRole("button", { name: "Add identity provider", exact: true })
     .click();
   await page
-    .getByLabel("Provider template", { exact: true })
-    .selectOption("google");
+    .getByRole("radiogroup", { name: "Provider template" })
+    .getByText("Google", { exact: true })
+    .click();
   await page
     .getByLabel("OAuth client ID", { exact: true })
     .fill("browser-client");
@@ -188,8 +194,12 @@ try {
   await page
     .getByRole("button", { name: "Save identity provider", exact: true })
     .click();
-  await page.getByRole("dialog").waitFor({ state: "hidden" });
   await page.getByRole("heading", { name: "Google", exact: true }).waitFor();
+  await page
+    .getByRole("navigation", { name: "Breadcrumb" })
+    .getByRole("button", { name: "Identity & access" })
+    .click();
+  await security();
   const registrationContext = await browser.newContext();
   const signup = await registrationContext.newPage();
   await signup.goto(base);
@@ -208,17 +218,17 @@ try {
     )
     .waitFor();
   await page.reload();
-  await security();
-  const member = page
-    .locator(".security-row")
-    .filter({ has: page.getByText("pending-member", { exact: true }) });
-  await member
-    .getByRole("button", { name: "Approve / enable", exact: true })
+  await go(page, "Identity & access");
+  await page
+    .getByRole("region", { name: "Waiting for approval" })
+    .getByRole("button", { name: "Approve pending-member" })
     .click();
   await page
-    .getByRole("button", { name: "Confirm account change", exact: true })
+    .getByRole("dialog")
+    .getByRole("button", { name: "Approve" })
     .click();
-  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await page.getByText("pending-member was approved.").waitFor();
+  await security();
   await signup.getByLabel("Username", { exact: true }).fill("pending-member");
   await signup.getByLabel("Password", { exact: true }).fill(password);
   await signup.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -266,14 +276,20 @@ try {
     .click();
   await page.getByRole("tab", { name: "Role mappings" }).click();
   await expect(page.getByText("does not report groups yet")).toBeVisible();
-  await security();
-  await member
-    .getByRole("button", { name: "Disable account", exact: true })
+  await page.getByRole("tab", { name: "Users" }).click();
+  await page
+    .getByRole("table", { name: "Accounts" })
+    .getByRole("button", { name: "pending-member", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Confirm account change", exact: true })
+    .getByRole("region", { name: "Account" })
+    .getByRole("button", { name: "Disable", exact: true })
     .click();
-  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Disable" })
+    .click();
+  await page.getByText("pending-member is disabled.").waitFor();
   await signup.reload();
   await signup.getByRole("button", { name: "Sign in", exact: true }).waitFor();
   await registrationContext.close();

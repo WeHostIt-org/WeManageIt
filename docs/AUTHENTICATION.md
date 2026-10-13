@@ -6,8 +6,8 @@ Implemented scope: local accounts, GitHub OAuth, Google and generic OIDC, LDAP/A
 
 1. Complete first-administrator setup using the server setup token. Keep a local administrator account available for provider outages.
 2. Serve the workspace through HTTPS and set `SECURE_COOKIES=true` in the server environment. Preserve the original Host and Origin through your proxy. Back up PostgreSQL and the existing vault master key together.
-3. In **Security → Authentication & SSO**, save the exact public origin, for example `https://manage.example.org`. Paths, query strings and IP addresses are not accepted. HTTP `localhost` is permitted for development only. Passkeys are bound to this hostname; changing it requires reenrollment.
-4. Registration defaults to off, and administrator approval defaults to on. New self-registered or directory-provisioned accounts are viewers. Approve pending accounts in Security. Existing administrator-created accounts retain their roles.
+3. In **Identity & access → Providers → Sign-in settings**, save the exact public origin, for example `https://manage.example.org`. Paths, query strings and IP addresses are not accepted. HTTP `localhost` is permitted for development only. Passkeys are bound to this hostname; changing it requires reenrollment.
+4. Registration defaults to off, and administrator approval defaults to on. New self-registered or directory-provisioned accounts are viewers. Approve or decline them under **Identity & access → Users → Waiting for approval**. Existing administrator-created accounts retain their roles.
 
 Sensitive security changes need a browser sign-in within five minutes, or an in-app confirmation (see [step-up](#factor-policy-and-step-up)). Disabling an account revokes its sessions and API keys. The last active administrator is protected from disablement.
 
@@ -37,13 +37,13 @@ Only verified LDAPS is supported; cleartext LDAP, StartTLS and NTLM are not avai
 
 ## Provider policy
 
-Each provider has a page under **Identity & access → Providers**, with **Health & diagnostics**, **Sign-in policy**, **Credentials** and **Migration**. Connection settings (issuer, client, directory search) stay in Security.
+Each provider has a page under **Identity & access → Providers**, with **Health & diagnostics**, **Sign-in policy**, **Credentials** and **Migration**. Its **Connection** tab holds the issuer, client and directory search settings. **Add identity provider** starts from a template (OpenID Connect, Microsoft Entra ID, Google, Keycloak, Authentik, Okta, GitHub, LDAP or Active Directory).
 
 **Sign-in button.** An icon, a sort order and an optional default provider, which is offered first. Several providers of the same type (two Entra ID tenants, two Keycloak realms) sit side by side; each keeps its own identity namespace, so the same subject at two providers is two identities. **Email domains** route people who type their work address on the sign-in page to the right provider. Routing only suggests a provider; it is never evidence of who someone is, and a domain can be routed to one enabled provider only.
 
 **Who it admits.**
 
-- **New accounts:** follow the registration setting, *never* (existing accounts only), *only with an invitation*, or *on first sign-in* (just-in-time). Directories keep their own provisioning setting.
+- **New accounts:** follow the registration setting, _never_ (existing accounts only), _only with an invitation_, or _on first sign-in_ (just-in-time). Directories keep their own provisioning setting.
 - **Approval:** follow the global setting, always wait, or activate immediately. Accounts from an invitation are active.
 - **Tenants:** for OIDC and Google, name the claim that carries the tenant or organization (`tid` for Entra ID, `hd` for Google Workspace) and list the allowed values. Other tenants are refused before any account is created.
 
@@ -114,8 +114,8 @@ Requests already in progress fail at their next check, because every request re-
 **Identity & access → Role mappings** grants access to people from what a provider reports about them: the **instance role** (viewer, operator, administrator) and **roles in automation workspaces** (viewer, admin).
 
 1. In the provider's settings, set where its groups come from. For OIDC and Google, this is the **groups claim** in the ID token (often `groups`). For LDAP and Active Directory, it is the **group attribute** (often `memberOf`); for Active Directory, **Include nested groups** also counts membership through other groups. GitHub sign-in reports no groups.
-2. Add rules. A rule names a group by the **exact value the provider reports**: a group ID, or a DN for directories. Matching is exact and case-sensitive. Prefer stable IDs over display names, which can be renamed or reused. A group *named* "Administrators" grants nothing unless a rule names it.
-3. For OIDC and Google, a rule can also, or instead, require **claim conditions**: a claim *equals one of* some values, a list claim *contains one of* them, or a claim *is present*. Dots reach nested claims (`org.department`), up to five levels. Conditions are declarative: there is no mapping code. A claim of the wrong type fails the rule, and the test panel says why.
+2. Add rules. A rule names a group by the **exact value the provider reports**: a group ID, or a DN for directories. Matching is exact and case-sensitive. Prefer stable IDs over display names, which can be renamed or reused. A group _named_ "Administrators" grants nothing unless a rule names it.
+3. For OIDC and Google, a rule can also, or instead, require **claim conditions**: a claim _equals one of_ some values, a list claim _contains one of_ them, or a claim _is present_. Dots reach nested claims (`org.department`), up to five levels. Conditions are declarative: there is no mapping code. A claim of the wrong type fails the rule, and the test panel says why.
 4. A rule can **deny** instead of grant.
 
 Precedence is fixed:
@@ -129,7 +129,7 @@ Administrator grants are guarded twice. A rule that grants administrator needs e
 How rules apply:
 
 - **When:** at each sign-in through the provider, and at each directory synchronization. **Test and apply** runs the saved rules now, against the groups and claims each person last reported.
-- **Ownership:** each account records where its role came from: *manual* (set by an administrator), *default* (new accounts start as viewers) or *a provider's role mappings*. A mapping raises a role only above what the account has. It changes or removes only a role it granted itself, and never lowers a manual role. When no rule matches any more, a mapped role falls back to viewer. Workspace memberships work the same way: a mapping adds, changes and removes only memberships it created, and never touches one added by hand or by invitation.
+- **Ownership:** each account records where its role came from: _manual_ (set by an administrator), _default_ (new accounts start as viewers) or _a provider's role mappings_. A mapping raises a role only above what the account has. It changes or removes only a role it granted itself, and never lowers a manual role. When no rule matches any more, a mapped role falls back to viewer. Workspace memberships work the same way: a mapping adds, changes and removes only memberships it created, and never touches one added by hand or by invitation.
 - **Incomplete evidence:** a configured groups claim that is missing, malformed, or replaced by an overage pointer (Entra ID's `_claim_names` when someone is in too many groups), or a nested-group lookup that failed, is **incomplete**. It is never taken to mean "no groups": access is left as it was, and the person's page says so.
 - **Safety:** mappings never remove the last active administrator. Pending accounts stay pending: provisioning does not approve anyone. API keys are lowered with the role.
 - **Test before you apply:** test with groups and claims you enter, or with **a person's last sign-in**, which uses what the provider really reported (shown redacted). The result shows the matched rules, what they grant, claim problems and rules whose workspace was deleted, and lists everyone whose access would change, with roles and workspace memberships added and removed. Nothing changes until you apply.
