@@ -10,6 +10,7 @@ Administrators can connect authenticated GitHub, GitLab, Gitea and Forgejo push 
 | Refresh Resource Sync plan | Plan against the pushed commit of the sync's source repository. Additional source repositories retain their configured refs. Does not apply. |
 | Apply reviewed Resource Sync plan | Apply only the saved, administrator-approved plan digest for the exact incoming commit. Existing drift/ownership checks still apply. Review a newer plan and update the trigger before it can apply that plan. |
 | Build image | Build the pushed commit with a saved [image build](BUILDS.md) of this repository. A push arriving while an earlier build from the same build is queued or running cancels it, so only the newest commit finishes. |
+| Pull checkout | Pull the pushed commit into a [checkout](CHECKOUTS.md) of this repository and run its scripts. On a [Builder](BUILDERS.md) with a saved command, clone afresh on a server the Builder chooses and run that command. |
 | Run Flow | Run the saved [Flow](FLOWS.md) with its inputs' defaults, as one execution with its steps as child executions. |
 | Run Procedure | Submit the existing Procedure with its normal immutable target snapshots, ordered stages and cancellation behavior. Its Git steps retain their configured refs; the incoming SHA is not injected into those steps. |
 

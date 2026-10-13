@@ -388,6 +388,57 @@ func TestImageBuilds(t *testing.T) {
 	}
 	expect(logged(), "--label org.opencontainers.image.revision="+third)
 
+	// Builders: a pool of both engines runs simultaneous builds on
+	// different servers. Builder builds push, and cannot use host contexts.
+	pool := id(call("POST", "/api/builders", map[string]any{"name": "pool", "kind": "servers", "environmentIds": []string{local, remote}}, 200))
+	poolBuild := func(name string, extra map[string]any) map[string]any {
+		in := map[string]any{"name": name, "builderId": pool, "source": "inline", "dockerfileContent": "FROM busybox\n", "image": "registry.example.org/team/" + name, "tags": []string{"latest"}, "push": true}
+		for k, v := range extra {
+			in[k] = v
+		}
+		return in
+	}
+	call("POST", "/api/builds", poolBuild("both", map[string]any{"environmentId": local}), 400)
+	call("POST", "/api/builds", poolBuild("unpushed", map[string]any{"push": false}), 400)
+	call("POST", "/api/builds", poolBuild("hosted", map[string]any{"source": "host", "context": hostDir}), 400)
+	call("POST", "/api/builds", poolBuild("nowhere", map[string]any{"builderId": platform.ID()}), 400)
+	poolA := id(call("POST", "/api/builds", poolBuild("pool-a", nil), 200))
+	poolB := id(call("POST", "/api/builds", poolBuild("pool-b", nil), 200))
+	hold(true)
+	runA := id(call("POST", "/api/builds/"+poolA+"/run", nil, 202))
+	runB := id(call("POST", "/api/builds/"+poolB+"/run", nil, 202))
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		if b, _ := os.ReadFile(log); strings.Count(string(b), "CMD docker") >= 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("pool builds did not run at the same time")
+		}
+	}
+	hold(false)
+	stateA, outA := wait(runA)
+	stateB, outB := wait(runB)
+	if stateA != "succeeded" || stateB != "succeeded" {
+		t.Fatalf("pool builds %s %s:\n%s\n%s", stateA, stateB, outA, outB)
+	}
+	ran := outA + outB
+	expect(ran, "Builder pool: running on local", "Builder pool: running on remote")
+	expect(logged(), "DOCKER_HOST=unix:///var/run/docker.sock", "DOCKER_HOST=tcp://", "--tag registry.example.org/team/pool-a:latest", "--push")
+	var listedBuilds []struct{ Name, BuilderID, BuilderName, EnvironmentID string }
+	json.Unmarshal(call("GET", "/api/builds", nil, 200), &listedBuilds)
+	for _, b := range listedBuilds {
+		if b.Name == "pool-a" && (b.BuilderID != pool || b.BuilderName != "pool" || b.EnvironmentID != "") {
+			t.Fatalf("listed %+v", b)
+		}
+	}
+	call("DELETE", "/api/builders/"+pool, nil, 409)
+	if catalog := call("GET", "/api/resources?kind=builder", nil, 200); !bytes.Contains(catalog, []byte(`"context":"Server pool"`)) {
+		t.Fatalf("builder catalog %s", catalog)
+	}
+	call("DELETE", "/api/builds/"+poolA, nil, 200)
+	call("DELETE", "/api/builds/"+poolB, nil, 200)
+	call("DELETE", "/api/builders/"+pool, nil, 200)
+
 	// Repositories with builds cannot be deleted; builds show in Resources.
 	call("DELETE", "/api/git/repositories/"+repo, nil, 409)
 	if catalog := call("GET", "/api/resources?kind=build", nil, 200); !bytes.Contains(catalog, []byte(`"name":"host-app"`)) {

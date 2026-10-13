@@ -26,6 +26,7 @@ import {
 import LineChart from "../../components/LineChart";
 import ContainerActions from "../containers/ContainerActions";
 import LogViewer from "../containers/LogViewer";
+import { ContainerStatistics } from "../containers/Statistics";
 import type { FindingFocus } from "../vulnerabilities/Vulnerabilities";
 import { WorkloadAccess } from "../pangolin/WorkloadAccess";
 
@@ -201,6 +202,7 @@ export default function ContainerWorkspace({
     ...(canLogs ? [{ id: "logs", label: "Logs" }] : []),
     ...(admin ? [{ id: "terminal", label: "Terminal" }] : []),
     ...(canInspect ? [{ id: "configuration", label: "Configuration" }] : []),
+    { id: "statistics", label: "Statistics" },
     { id: "networking", label: "Networking" },
     { id: "storage", label: "Storage" },
   ];
@@ -583,6 +585,14 @@ export default function ContainerWorkspace({
               inline
             />
           </>
+        )}
+        {active === "statistics" && summary && cid && (
+          <ContainerStatistics
+            path={base + "/stats"}
+            name={name}
+            running={running}
+            refreshSeconds={refreshSeconds}
+          />
         )}
         {active === "storage" && summary && (
           <Panel title="Mounts" flush>

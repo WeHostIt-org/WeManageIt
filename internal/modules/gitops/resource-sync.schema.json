@@ -61,18 +61,24 @@
         "project": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
         "webhook": { "type": "boolean", "default": false, "description": "Accept push webhooks. Generate the secret in the UI after applying." },
         "auto_deploy": { "type": "boolean", "default": false, "description": "Deploy on matching pushes. Requires webhook and environment." },
+        "repository_files": { "type": "boolean", "default": false, "description": "Deploy with the commit's files in a project directory on the server, so relative paths resolve. Requires an agent server started with -projects, or Core's local engine." },
         "after": { "$ref": "#/$defs/after" }
       }
     },
     "stack": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "environment"],
-      "oneOf": [{ "required": ["compose"] }, { "required": ["file"] }],
+      "required": ["name"],
+      "allOf": [
+        { "oneOf": [{ "required": ["compose"] }, { "required": ["file"] }] },
+        { "oneOf": [{ "required": ["environment"] }, { "required": ["group"] }] }
+      ],
       "properties": {
         "name": { "$ref": "#/$defs/name" },
         "project": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$", "description": "Compose project name. Defaults to name, which must then be a valid project name." },
         "environment": { "$ref": "#/$defs/environment" },
+        "group": { "type": "string", "minLength": 1, "description": "Name of an environment or Edge group: the stack is deployed to each of its Docker environments instead of one environment." },
+        "config_dir": { "type": "string", "description": "For group stacks: a directory in this sync's repository holding groups/<group>.env and devices/<environment>.env, whose variables are substituted into the Compose file per environment." },
         "compose": { "type": "string", "maxLength": 262144, "description": "Inline Compose definition." },
         "file": { "type": "string", "description": "Repository-relative Compose file, read from this sync's repository or from `repository`." },
         "repository": { "type": "string", "description": "Name of a declared or saved repository supplying `file`. Declared repositories are applied first, and the repository is synced before the stack." },

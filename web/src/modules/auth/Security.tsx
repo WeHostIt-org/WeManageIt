@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, message, type User } from "../../lib/api";
+import { api, confirmIdentity, message, type User } from "../../lib/api";
 import {
   Badge,
   ErrorBox,
@@ -8,8 +8,9 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import { passkey } from "./passkeys";
-import Providers from "./Providers";
 import { SessionList, browser, type Session } from "./Identity";
+import { MyReviews } from "./IdentityLifecycle";
+import { MyElevation } from "./IdentitySecurity";
 import { AccountEmail } from "./AccountEmail";
 import { QRCode } from "./QRCode";
 type Info = {
@@ -99,9 +100,10 @@ export default function Security({ user }: { user: User }) {
   }
   function addPasskey(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const name = String(new FormData(e.currentTarget).get("name"));
+    const f = new FormData(e.currentTarget);
+    const name = String(f.get("name"));
     void run(async () => {
-      const result = await passkey(true, name);
+      const result = await passkey(true, name, f.get("passwordless") === "on");
       setCodes(result.recoveryCodes);
       setNotice("Passkey added. Previous recovery codes were replaced.");
     });
@@ -207,6 +209,11 @@ export default function Security({ user }: { user: User }) {
                   placeholder="Work laptop"
                 />
               </Field>
+              <label className="check">
+                <input name="passwordless" type="checkbox" />
+                Also sign in with this passkey alone, without a password, where
+                the administrator allows it
+              </label>
               <button disabled={busy}>Add passkey</button>
             </form>
           </section>
@@ -231,6 +238,23 @@ export default function Security({ user }: { user: User }) {
               }
             >
               Replace recovery codes
+            </button>
+            <button
+              disabled={busy || (!info.totp && !info.passkey)}
+              onClick={() =>
+                run(async () => {
+                  if (
+                    await confirmIdentity(
+                      "Confirm with your second factor to check it still works.",
+                    )
+                  )
+                    setNotice(
+                      "Second factor confirmed. For an emergency account, this records that emergency access was tested.",
+                    );
+                })
+              }
+            >
+              Test my second factor
             </button>
           </section>
           <AccountEmail />
@@ -376,6 +400,8 @@ export default function Security({ user }: { user: User }) {
               <button disabled={busy}>Create API key</button>
             </form>
           </section>
+          <MyReviews />
+          <MyElevation role={user.role} />
           <section
             className="panel security-sessions"
             aria-labelledby="sessions-title"
@@ -397,7 +423,23 @@ export default function Security({ user }: { user: User }) {
           </section>
         </div>
       )}
-      {user.role === "admin" && <Providers />}
+      {user.role === "admin" && (
+        <section className="panel moved-note" aria-labelledby="sso-moved">
+          <h3 id="sso-moved">Single sign-on and accounts</h3>
+          <p>
+            Identity providers, sign-in settings, approvals and everyone&apos;s
+            access are managed in Identity &amp; access.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              location.hash = "#" + encodeURIComponent("Identity & access");
+            }}
+          >
+            Open Identity &amp; access
+          </button>
+        </section>
+      )}
       {totp && (
         <Modal
           title="Set up your authenticator"

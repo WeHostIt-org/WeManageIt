@@ -11,16 +11,16 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 174 | 150 |
-| Automation | 216 | 117 |
+| Infrastructure | 208 | 116 |
+| Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
-| Security & access | 33 | 61 |
+| Security & access | 61 | 33 |
 | Websites | 17 | 5 |
-| Platform | 1 | 21 |
-| **Total** | **625** | **354** |
+| Platform | 5 | 17 |
+| **Total** | **694** | **285** |
 
-Also: 53 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 61 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -113,6 +113,17 @@ Also: 53 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0032 — Additional `docker run` options, translated into the Engine API: resources, process, health, security, devices, DNS and logging. Options with their own field point to it, and unknown options are refused rather than dropped.
 - [x] WMI-0034 — Deploy directly from a saved image build, redeploying its newest image.
 - [x] WMI-0348 — Configure runtime/resource limits, through the same options.
+
+#### Docker and Podman
+
+[Containers](CONTAINERS.md) · [Podman](PODMAN.md) · [Azure containers](AZURE-CONTAINERS.md) · Live checks: `PODMAN-LIVE`, `ACI-LIVE`
+
+- [x] WMI-0007 — Podman through its Docker-compatible API: engine identified and shown, Podman and rootless local sockets, the `podman` default network predefined, builds without BuildKit on Podman (secrets refused with a reason), and documented differences and limits.
+- [x] WMI-0315 — Azure Container Instances: service-principal connections (encrypted secret, access check), container groups across a subscription with state, address and containers, create (CPU, memory, ports, public IP and DNS label, variables and secure variables, private registry), start, stop, restart, delete, events and logs.
+- [x] WMI-0332 — Kill containers with SIGKILL or a chosen signal.
+- [x] WMI-0334 — Duplicate a container with its full configuration under a new name, shared named volumes, out of its Compose project, with or without its host ports.
+- [x] WMI-0339 — Container statistics: CPU, memory, network and disk I/O rates, processes and per-interface counters per container, and every running container on a server at once.
+- [x] WMI-0363 — Git-backed stacks deployed with the repository's files in a persistent project directory (agent `-projects` or Core's local engine), so relative mounts, env_file, configs, includes and build contexts resolve; files update in place and container data is kept.
 
 #### Logs and inspection
 
@@ -231,6 +242,19 @@ Also: 53 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0100 — Push produced images to configured registries.
 - [x] WMI-0136 — Git webhooks trigger image Builds.
 
+#### Builders
+
+[Builders](BUILDERS.md) · Live check: `BUILDER-LIVE`
+
+- [x] WMI-0101 — Use an existing managed server (Docker engine or agent server) as a Builder.
+- [x] WMI-0102 — Assign multiple servers to a Builder pool, with runs per server.
+- [x] WMI-0103 — Distribute simultaneous builds and checkouts across the pool: the least busy online server with a free slot, waiting while all are busy, with slots freed when executions end.
+- [x] WMI-0104 — Launch temporary AWS EC2 build instances that bootstrap Docker and the agent with a one-time onboarding key, with an instance limit, a dry-run access check and recent instance history.
+- [x] WMI-0105 — AWS Spot instances with an optional maximum price and on-demand fallback when capacity is refused.
+- [x] WMI-0106 — Tear down temporary instances after each run (terminate, forget the server, revoke the key), reap instances of ended executions, and self-terminate at a time limit.
+- [x] WMI-0130 — Run checkouts on Builders: each pull or run clones afresh on a chosen agent server, runs its scripts and removes the directory.
+- [x] WMI-0139 — Git webhook `checkout.pull` action, which on a Builder clones the pushed commit and runs the saved command.
+
 #### Checkouts
 
 [Checkouts](CHECKOUTS.md) · Live check: `CHK-LIVE`
@@ -294,6 +318,36 @@ Also: 53 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-1191 — Attention queue across alerts, approvals, actionable vulnerabilities, failed executions and expiring certificates (`GET /api/attention`), naming unreadable sources, with the operations overview built on it.
 - [x] WMI-1192 — Linkable server, stack and container workspaces that keep the list underneath, with stack source and ownership (`/api/stacks/{id}/source`) and container runtime summaries.
 - [x] WMI-1193 — Kubernetes cluster, namespace, workload, pod and container hierarchy with read-only endpoints, pod logs and controller ownership.
+
+#### Fleets, Edge and environment groups
+
+[Fleets](FLEETS.md) · Live check: `FLEET-LIVE`
+
+- [x] WMI-0317 — Environment groups for stage (dev/staging/prod), customer, site, business unit or other segmentation, by chosen environments and matching tags (any or all), with encrypted group variables; tags remain a separate feature.
+- [x] WMI-0439 — Centralized registry access control: registries limited to environment groups as well as environments, with environment, then group, then global precedence and one scope per address.
+- [x] WMI-0440 — Registry governance policies across fleets: allowed registry hosts, digest pinning and no latest tag, reported or enforced on Compose deploys and container pulls of a group's environments.
+- [x] WMI-0584 — Fleet governance policies targeting groups: combined strictest rules, report-only or enforced, scheduled and on-demand checks of saved stacks and cluster workloads, drift detection against fleet deployments and manual or automatic remediation.
+- [x] WMI-0587 — Docker setup policies: privileged mode and security profiles, host namespaces, bind mounts outside allowed paths, devices, capabilities, sysctls, restart policy, memory limit and required labels.
+- [x] WMI-0588 — Kubernetes setup policies for manifests and running workloads: namespaces, privileged containers and escalation, host namespaces, hostPath, resource limits, non-root, Service types and required labels.
+- [x] WMI-0619 — Per-group and per-device Git-managed configuration: groups/<group>.env and devices/<environment>.env in fleet deployments' and Resource syncs' configuration directories, layered over saved group and device variables.
+- [x] WMI-0620 — Fleet deployments: one Compose definition rendered per environment with variables, reviewed per environment (create, update with diff, unchanged, blocked) and deployed as one execution per environment, including asynchronous Edge agents.
+- [x] WMI-0621 — Edge groups of agent-managed servers only, and targeting of groups or selected environments by fleet deployments, Edge jobs and policies.
+- [x] WMI-0623 — Distributed stacks from Git: fleet deployments from a repository with automatic reconciliation when the branch moves or a target drifts, and Resource sync stacks targeting a group.
+- [x] WMI-0626 — Edge jobs: a script run across selected servers in a short-lived container or on the host (privileged, chrooted), one execution per server with output and exit status.
+- [x] WMI-0628 — Scheduled Edge jobs with cron schedules and time zones, pause, run history, skipped servers with reasons and cancellation of unfinished runs.
+- [x] WMI-0637 — Group-wide access: viewer or operator grants on every environment of a group, letting operators deploy fleet deployments and run Edge jobs there.
+
+#### Application templates
+
+[Application templates](TEMPLATES.md) · Live check: `TPL-LIVE`
+
+- [x] WMI-0441 — Built-in Compose and Kubernetes application templates, and community templates imported from Portainer-format template lists (URL or pasted), with skipped entries and their reasons.
+- [x] WMI-0443 — Parameterized custom Docker/Compose templates (text, number, yes/no, password and choice parameters), substituted inside parsed YAML values so values cannot change the file's structure, deployed as Compose stacks.
+- [x] WMI-0444 — Parameterized custom Kubernetes templates deployed with server-side apply into a chosen namespace created when missing, and removed by deleting the applied objects.
+- [x] WMI-0445 — Predefined parameter values, on templates and per catalog entry, that people deploying can neither see nor change.
+- [x] WMI-0446 — Published internal catalogs of templates with predefined values, limited to environment groups.
+- [x] WMI-0447 — Self-service deployment from published catalogs by operators of a group's environments, with their own deployments listed, followed and removed.
+- [x] WMI-0599 — Self-service guardrails from governance policies: disable, allowed catalogs, name prefix, per-person limit and administrator approval, plus enforced policy checks of rendered definitions.
 
 ### Automation
 
@@ -561,6 +615,14 @@ Also: 53 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0999 — Run native Windows workers.
 - [x] WMI-1000 — Execute scripts through configured SSH hosts.
 - [x] WMI-1032 — Operate separate server and worker processes (`wmi-worker`).
+
+#### Script isolation
+
+[Script isolation](SCRIPT-ISOLATION.md) · Live check: `ISO-LIVE`
+
+- [x] WMI-1024 — Process sandboxes for Deno on Core and Deno and native runs on Linux workers: bubblewrap namespaces, Deno permissions without subprocesses, a minimal environment, and refusal (never a silent fallback) where unavailable, including on workers that predate sandboxes.
+- [x] WMI-1025 — Sandbox filesystem and network configuration: extra read-only and writable host paths with sensitive paths refused, network off or a Deno host allowlist, memory, CPU and process limits, per Action or as an instance default, with an optional requirement.
+- [x] WMI-1026 — Container sandboxes: container runtimes and Deno Actions in containers with capabilities dropped, no privilege escalation, optional read-only root filesystem, OCI runtime such as gVisor, non-root user, resource limits and network off.
 
 #### Versions, Git sync and promotion
 
@@ -893,6 +955,37 @@ Also: 53 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-1201 — Instance role mappings from exact provider group identifiers (OIDC claim, directory attribute), with explicit administrator grants, role-source ownership, last-administrator protection, simulation and on-demand apply. A subset of WMI-1148–1151.
 - [x] WMI-1202 — Identity & access user detail explaining a role's source, identities and groups, workspaces, credentials and denied operations; manual role changes; and session listing and revocation. A subset of WMI-1152, WMI-1153 and WMI-1159.
 
+#### Identity and access management
+
+[Authentication](AUTHENTICATION.md) · Live check: `IAM-LIVE`
+
+- [x] WMI-1145 — Expand existing multi-IdP administration with multiple tenants/realms of the same provider type, friendly names/icons/order, optional default selection and email-domain sign-in routing. Treat routing only as a convenience, not identity evidence; retain explicit issuer/provider namespaces and account linking without email-based merging.
+- [x] WMI-1146 — Add per-provider invitation, registration/JIT provisioning, approval, allowed-tenant/organization and selected-team SSO-enforcement policies, with restricted initial access. Require proof through the configured provider; preserve separately controlled emergency access and prevent alternate linked login methods from bypassing policy.
+- [x] WMI-1147 — Provide a test-before-enable provider flow, redacted claim diagnostics, health/last-success/sync status, known credential-expiry warnings and safe secret/certificate rotation. Support reviewed provider migration with explicit identity remapping, impact preview and rollback; never silently reinterpret existing subject identifiers.
+- [x] WMI-1148 — Map trusted provider groups/claims and directory groups to existing WeManageIt teams, scoped roles and permissions using fixed assignments, a visual rule builder and optional bounded declarative expressions. Support claim-path/type validation, stable group IDs, provider-specific nested-group/overage handling and explicit deny/no-access defaults; no arbitrary executable mapping code. Teams do not exist yet (WMI-0232), so scoped targets are the instance role and automation workspace roles.
+- [x] WMI-1149 — Define deterministic mapping precedence, combination/conflict rules, source-specific grant ownership and administrator-configured privilege ceilings. Require separate approval for identity-administration grants and prevent self-escalation through mapping edits, delegated administration or linking a weaker provider; never copy an external role named Admin into global administration implicitly.
+- [x] WMI-1150 — Preview and simulate mappings against redacted real or synthetic claims, show matched rules and effective grants, validate missing targets and show the affected-user diff before apply. Version mapping policy with audit and rollback; a malformed or incomplete group result must not be mistaken for an authoritative empty membership set.
+- [x] WMI-1151 — Reevaluate provider-managed grants at login and supported synchronization/revocation events with bounded entitlement freshness. Remove only grants owned by the authoritative source, preserve explicitly authorized manual grants, distinguish stale/unavailable evidence from verified removal and prevent stale privilege from surviving indefinitely; apply session/credential invalidation through WMI-1155/WMI-1159.
+- [x] WMI-1152 — Add effective-access inspectors answering what a user can do and who can access a resource, with provider/team/rule/manual-grant provenance, scope, expiry and explicit restrictions. Reuse WMI-0235–0247 permissions and enforce the same decisions on HTTP, WebSocket, CLI and execution dispatch, not just hidden UI controls. Inspects the instance roles and workspace memberships that exist today; resource-level permissions follow with WMI-0235–0247.
+- [x] WMI-1153 — Provide a unified user detail view for account state, owner, linked identities, teams, effective grants, MFA enrollment, sessions, API/service credentials and access history; distinguish pending, active, suspended, disabled and deleted states, and enforce scoped administrative visibility. Teams appear as automation workspace memberships until WMI-0232 adds teams; scoped visibility is administrators plus the account's owner.
+- [x] WMI-1154 — Add expiring invitations with predefined scoped access, contractor expiry, dormant-account reporting and recurring owner/manager access reviews with auditable retain/revoke decisions. Reuse provider provisioning and SCIM instead of duplicating account creation.
+- [x] WMI-1155 — Implement reviewed bulk suspension/offboarding with an impact preview, ownership transfer for schedules/repositories/automations, session/API-key/pending-login revocation and removal of delegated access. Define provider authority over one linked login versus the whole account, address active terminals/streams and queued/running jobs explicitly, and do not let another provider silently recreate or reactivate an offboarded account.
+- [x] WMI-1156 — Extend WebAuthn from second factors to passwordless primary sign-in with discoverable credentials, user verification, multiple named authenticators, enrollment/removal policies and tested recovery; preserve RP-ID/origin binding and existing recent-authentication protections.
+- [x] WMI-1157 — Enforce MFA/authentication-strength policies by team, role and sensitive action, including phishing-resistant methods for selected privileges. Interpret validated IdP acr/amr/auth_time only through an explicit per-provider trust policy; missing/untrusted assurance requires a local step-up or denial, never an assumption that SSO satisfied MFA.
+- [x] WMI-1158 — Add in-app step-up authentication for authentication-policy edits, privileged grants, MFA/recovery changes, destructive restores and other configured sensitive operations. Bind a short-lived proof to the intended operation and reject stale/replayed proofs; replace the current full sign-out/sign-in requirement where safe.
+- [x] WMI-1159 — Add user/admin session and device views, individual/all-session revocation, configurable idle/absolute lifetimes and session rotation after authentication or privilege changes. Integrate supported IdP logout/revocation signals with replay validation and bounded reauthentication when signals are unavailable; apply revoked grants to long-lived streams and cached authorization decisions. Every request re-reads the account (no cached decisions); terminals close on suspension, offboarding and elevation end, and other streams pick up changes when they reconnect.
+- [x] WMI-1160 — Extend existing notifications and audit with new-factor/recovery/linking/privilege-change alerts, suspicious sign-in events and actionable identity-security summaries for excessive privilege, dormant accounts, missing MFA, stale sync and unused credentials. Record before/after policy and approval evidence with redaction and retention; do not create another notification pipeline.
+- [x] WMI-1161 — Add scoped, time-limited privileged-access requests with justification, independent approval, step-up, automatic expiry and usage evidence; support two-person approval for configured critical operations, disallow self-approval and define expiry behavior for existing terminals, streams and queued/running work.
+- [x] WMI-1162 — Define audited emergency local-account policy and provider-outage recovery with alerts on emergency use, tested credentials/factors and safeguards against removing the last recoverable administrator. Test recovery independently of Pangolin and the IdP; outages must never automatically disable authentication requirements. Reuse WMI-1100/WMI-1128 for password and MFA recovery controls.
+- [x] WMI-1163 — Maintain reviewed, organization-scoped identity/role bindings between the upstream IdP, WeManageIt teams/scoped roles and Pangolin organization roles/resource grants. Prefer stable identifiers and explicitly verified subject correspondence; pairwise subjects may differ between clients, so require supported correlation or approved linking rather than email/name equality. Display network reachability separately from WeManageIt action permission.
+- [x] WMI-1164 — Support capability-gated mapping modes: shared-IdP alignment with read-only drift reporting, Pangolin-authoritative role import through authenticated server-side API lookup, or explicit WeManageIt-managed Pangolin assignment. Select one owner per grant, constrain imported privileges and managed objects, and reject circular/bidirectional reconciliation that can recreate revoked access; integrate WMI-1131/WMI-1137. Built on the WMI-1131 adapter (capabilities, editions, retries). Blueprints (WMI-1137) define resources and their roles, not who holds a role, so managed assignments do not compete with blueprint owners.
+- [x] WMI-1165 — Preview IdP claim/group → Pangolin organization/role → resource access alongside the corresponding WeManageIt grants. Validate existing target roles and exact role names, handle rename/delete and unmatched results explicitly, and gate multiple-role assignments on actual edition support. Do not silently broaden access or select an arbitrary role when a single-role edition cannot represent the mapping; offer a reviewed supported alternative or block apply.
+- [x] WMI-1166 — Reconcile grants through existing jobs with before/after evidence, bounded retries and partial-failure reporting; distinguish Pangolin IdP mappings reevaluated at login from continuously refreshed entitlements. Coordinate membership removal, temporary elevation expiry and user suspension across systems, measure revocation delay and expose unsupported session/client revocation rather than claiming immediate termination. Removing one organization membership must not delete the global Pangolin user or unrelated memberships.
+- [x] WMI-1167 — Restrict Pangolin role/resource-policy administration to explicitly authorized WeManageIt scopes and connector permissions; validate organization boundaries, cross-provider collisions, role-union expansion and raw TCP/UDP limitations. Never grant WeManageIt administration from a Pangolin login, same-named role, unvalidated claim or forwarded header; reconcile emergency containment with the configured IdP/blueprint owner so login or GitOps cannot undo it.
+- [x] WMI-1168 — Extend authentication/authorization tests for multi-provider collisions/linking, privilege escalation, role precedence, nested/overage/missing claims, malformed mapping expressions, stale entitlement, SCIM replay/partial failure, offboarding, assurance bypass, step-up replay, session revocation, temporary-elevation expiry and emergency recovery. Add Pangolin contract tests for organization isolation, edition limits, missing/renamed roles, competing owners and partial cross-system revocation; reuse WMI-1144 connector fixtures. SCIM replay and partial-failure cases arrive with SCIM itself (WMI-0936); real providers and Pangolin editions remain under IAM-LIVE.
+
+Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-control/create-user), [Pangolin IdP provisioning and role mappings](https://docs.pangolin.net/manage/identity-providers/auto-provisioning), [Pangolin Integration API](https://docs.pangolin.net/manage/integration-api), [OIDC Core](https://openid.net/specs/openid-connect-core-1_0-18.html), [SCIM 2.0](https://www.rfc-editor.org/info/rfc7644/), [OWASP session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [OWASP MFA guidance](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html).
+
 #### Vulnerabilities
 
 [Vulnerabilities](VULNERABILITIES.md) · Live check: `CVE-LIVE`
@@ -917,6 +1010,15 @@ Also: 53 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-1126 — Apply resource-level access control, credential redaction, audit attribution and data-retention rules to scan results, SBOMs, mitigation plans, backup catalogs and recovery downloads using the existing security framework.
 - [x] WMI-1127 — Validate the full discovery-to-remediation lifecycle against known-vulnerable/fixed fixtures, distro backports, stale advisories, false-positive exceptions, denied approvals, failed backup gates and failed rollback; separately verify representative real hosts, registries and workloads.
 - [x] WMI-1198 — Contextual vulnerability links: server, stack and container pages open the canonical findings filtered by image.
+
+#### Docker security controls
+
+[TLS and environment security](TLS.md#environment-security-restrictions) · Live check: `TLS-LIVE`
+
+- [x] WMI-0413 — Restrict bind mounts per environment. Delivered by WMI-0665; restrictions apply to everyone, and only administrators can create containers.
+- [x] WMI-0414 — Restrict privileged mode per environment. Delivered by WMI-0665.
+- [x] WMI-0415 — Restrict host namespaces, devices, added capabilities, security options and sysctls per environment. Delivered by WMI-0665.
+- [x] WMI-0417 — Environment-level security options. Delivered by WMI-0665.
 
 ### Websites
 
@@ -950,18 +1052,18 @@ Also: 53 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 - [x] WMI-0670 — Deploy Core and agents with a Helm chart (`deploy/helm/wemanageit`).
 
+#### TLS
+
+[TLS and environment security](TLS.md) · Live check: `TLS-LIVE`
+
+- [x] WMI-0660 — Native Core HTTPS (`TLS=on` or certificate files): TLS 1.2+ with HTTP/2, secure cookies by default, a loopback-only HTTP listener for health checks and Actions, an optional HTTP-to-HTTPS redirect and optional HSTS. Certificate changes apply without a restart.
+- [x] WMI-0661 — Custom certificates: upload a PEM chain and key in Settings (chain order, key match, key strength and validity checked; key stored encrypted), or read certificate files that are reloaded when they change. Settings shows the source, names, issuer, expiry and fingerprint with warnings; expiry within 14 days reaches the attention queue.
+- [x] WMI-0662 — Self-signed certificates from a persistent local certificate authority, generated on first start for configured hostnames, regenerated on demand (DNS names, wildcards, IP addresses; 1–825 days) and renewed 30 days before expiry; the authority downloads for trusting on devices.
+- [x] WMI-0665 — Per-environment security restrictions on Docker environments, refusing bind mounts, privileged containers, host namespaces, host devices, added capabilities/security options/sysctls, and terminals for everyone. Enforced on container create and replace, in Core's Docker client for every created container, on Compose deployments (all files, with variables) and on terminals; audited.
+
 ## Remaining
 
 ### Infrastructure
-
-#### Docker and Podman
-
-- [ ] WMI-0007 — Verify and extend Podman compatibility; a configurable Docker-compatible socket alone does not establish support.
-- [ ] WMI-0315 — Azure Container Instances support.
-- [ ] WMI-0332 — Kill containers.
-- [ ] WMI-0334 — Add a duplicate-container workflow (editing/redeployment is implemented).
-- [ ] WMI-0339 — View container statistics.
-- [ ] WMI-0363 — Relative-path support in Git-backed stacks where supported.
 
 #### Docker Swarm
 
@@ -987,17 +1089,6 @@ Also: 53 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [ ] WMI-0425 — Manage Swarm overlay networks.
 - [ ] WMI-0426 — Manage Swarm volumes.
 - [ ] WMI-0430 — Manage Swarm service placement and resource configuration.
-
-#### Builders
-
-- [ ] WMI-0101 — Use an existing managed server as a Builder.
-- [ ] WMI-0102 — Assign multiple servers to a Builder pool.
-- [ ] WMI-0103 — Distribute simultaneous builds across multiple attached build servers.
-- [ ] WMI-0104 — Launch temporary AWS EC2 build instances.
-- [ ] WMI-0105 — AWS Spot Instance support for elastic build capacity.
-- [ ] WMI-0106 — Tear down temporary builders after builds complete.
-- [ ] WMI-0130 — Run checkouts on Builder infrastructure (today they run on the server that holds them).
-- [ ] WMI-0139 — Trigger checkout builds on Builders from Git webhooks.
 
 #### Kubernetes
 
@@ -1142,32 +1233,6 @@ Also: 53 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [ ] WMI-0602 — Optionally retain the web editor.
 - [ ] WMI-0603 — Optionally allow custom templates.
 - [ ] WMI-0604 — Optionally permit manifest URLs.
-
-#### Fleets, Edge and environment groups
-
-- [ ] WMI-0317 — Create environment groups for dev/staging/prod, customer, site or business-unit segmentation; tags remain a separate implemented feature.
-- [ ] WMI-0439 — Centralized registry access control.
-- [ ] WMI-0440 — Registry governance policies across fleets.
-- [ ] WMI-0584 — Define fleet governance policies, target environment groups, apply consistent multi-environment configuration and detect/remediate policy drift; reuse implemented GitOps reconciliation where applicable.
-- [ ] WMI-0587 — Docker setup policies.
-- [ ] WMI-0588 — Kubernetes setup policies.
-- [ ] WMI-0599 — Guardrails for self-service deployments.
-- [ ] WMI-0619 — Per-device/per-group Git-managed configuration in BE.
-- [ ] WMI-0620 — Deploy Compose/stack definitions to many Edge environments.
-- [ ] WMI-0621 — Create Edge groups and target groups or selected environments for distributed workload deployment.
-- [ ] WMI-0623 — Source distributed Edge stacks from Git and reconcile them through GitOps.
-- [ ] WMI-0626 — Execute jobs/scripts across selected Edge nodes.
-- [ ] WMI-0628 — Schedule and manage Edge jobs.
-- [ ] WMI-0637 — Group-wide access.
-
-#### Application templates
-
-- [ ] WMI-0441 — Built-in/community application templates.
-- [ ] WMI-0443 — Create and deploy parameterized custom Docker/Compose application templates.
-- [ ] WMI-0444 — Create and deploy parameterized custom Kubernetes application templates.
-- [ ] WMI-0445 — Predefined parameters for users.
-- [ ] WMI-0446 — Publish internal application catalogs.
-- [ ] WMI-0447 — Self-service app deployment.
 
 ### Automation
 
@@ -1340,14 +1405,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/resources_and_types); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/variables_and_secrets); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/workspace_secret_encryption).
 
-#### Script isolation
-
-- [ ] WMI-1024 — Isolate script execution with supported process sandboxing.
-- [ ] WMI-1025 — Configure sandbox filesystem and network access.
-- [ ] WMI-1026 — Run workloads inside configured container sandboxes.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/audit_logs); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/security_isolation); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/ai_sandbox).
-
 #### Component catalog
 
 - [ ] WMI-1041 — Discover reusable community scripts, flows, apps and resource types.
@@ -1398,58 +1455,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/roles_and_permissions); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/setup_oauth); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/saml_and_scim); [Windmill documentation 4](https://www.windmill.dev/docs/core_concepts/user_tokens); [Windmill documentation 5](https://www.windmill.dev/docs/advanced/external_auth_with_jwt); [Windmill documentation 6](https://www.windmill.dev/docs/core_concepts/oidc).
 
-#### Identity and access management
-
-Extend the existing providers, linked identities, TOTP, WebAuthn and API keys rather than adding parallel systems. Deliver provider mapping and scoped authorization first, lifecycle and session enforcement second, then temporary elevation and workload federation. For Pangolin, prefer a shared upstream IdP with independently enforced application and network permissions; never grant WeManageIt administration from a Pangolin login or forwarded header.
-
-**Provider administration and trustworthy mapping**
-
-- [ ] WMI-1145 — Expand existing multi-IdP administration with multiple tenants/realms of the same provider type, friendly names/icons/order, optional default selection and email-domain sign-in routing. Treat routing only as a convenience, not identity evidence; retain explicit issuer/provider namespaces and account linking without email-based merging.
-- [ ] WMI-1146 — Add per-provider invitation, registration/JIT provisioning, approval, allowed-tenant/organization and selected-team SSO-enforcement policies, with restricted initial access. Require proof through the configured provider; preserve separately controlled emergency access and prevent alternate linked login methods from bypassing policy.
-- [ ] WMI-1147 — Provide a test-before-enable provider flow, redacted claim diagnostics, health/last-success/sync status, known credential-expiry warnings and safe secret/certificate rotation. Support reviewed provider migration with explicit identity remapping, impact preview and rollback; never silently reinterpret existing subject identifiers.
-- [ ] WMI-1148 — Map trusted provider groups/claims and directory groups to existing WeManageIt teams, scoped roles and permissions using fixed assignments, a visual rule builder and optional bounded declarative expressions. Support claim-path/type validation, stable group IDs, provider-specific nested-group/overage handling and explicit deny/no-access defaults; no arbitrary executable mapping code. (Instance roles from exact group identifiers are delivered by WMI-1201; teams, scoped roles and the visual rule builder remain.)
-- [ ] WMI-1149 — Define deterministic mapping precedence, combination/conflict rules, source-specific grant ownership and administrator-configured privilege ceilings. Require separate approval for identity-administration grants and prevent self-escalation through mapping edits, delegated administration or linking a weaker provider; never copy an external role named Admin into global administration implicitly.
-- [ ] WMI-1150 — Preview and simulate mappings against redacted real or synthetic claims, show matched rules and effective grants, validate missing targets and show the affected-user diff before apply. Version mapping policy with audit and rollback; a malformed or incomplete group result must not be mistaken for an authoritative empty membership set. (Simulation with synthetic groups and the affected-user diff are delivered by WMI-1201; redacted real-claim capture remains.)
-- [ ] WMI-1151 — Reevaluate provider-managed grants at login and supported synchronization/revocation events with bounded entitlement freshness. Remove only grants owned by the authoritative source, preserve explicitly authorized manual grants, distinguish stale/unavailable evidence from verified removal and prevent stale privilege from surviving indefinitely; apply session/credential invalidation through WMI-1155/WMI-1159.
-- [ ] WMI-1152 — Add effective-access inspectors answering what a user can do and who can access a resource, with provider/team/rule/manual-grant provenance, scope, expiry and explicit restrictions. Reuse WMI-0235–0247 permissions and enforce the same decisions on HTTP, WebSocket, CLI and execution dispatch, not just hidden UI controls. (Per-user explanations are delivered by WMI-1202; who-can-access-a-resource remains.)
-
-**User lifecycle and delegated administration**
-
-- [ ] WMI-1153 — Provide a unified user detail view for account state, owner, linked identities, teams, effective grants, MFA enrollment, sessions, API/service credentials and access history; distinguish pending, active, suspended, disabled and deleted states, and enforce scoped administrative visibility.
-- [ ] WMI-1154 — Add expiring invitations with predefined scoped access, contractor expiry, dormant-account reporting and recurring owner/manager access reviews with auditable retain/revoke decisions. Reuse provider provisioning and SCIM instead of duplicating account creation.
-- [ ] WMI-1155 — Implement reviewed bulk suspension/offboarding with an impact preview, ownership transfer for schedules/repositories/automations, session/API-key/pending-login revocation and removal of delegated access. Define provider authority over one linked login versus the whole account, address active terminals/streams and queued/running jobs explicitly, and do not let another provider silently recreate or reactivate an offboarded account.
-
-**Authentication assurance, sessions and recovery**
-
-- [ ] WMI-1156 — Extend WebAuthn from second factors to passwordless primary sign-in with discoverable credentials, user verification, multiple named authenticators, enrollment/removal policies and tested recovery; preserve RP-ID/origin binding and existing recent-authentication protections.
-- [ ] WMI-1157 — Enforce MFA/authentication-strength policies by team, role and sensitive action, including phishing-resistant methods for selected privileges. Interpret validated IdP acr/amr/auth_time only through an explicit per-provider trust policy; missing/untrusted assurance requires a local step-up or denial, never an assumption that SSO satisfied MFA.
-- [ ] WMI-1158 — Add in-app step-up authentication for authentication-policy edits, privileged grants, MFA/recovery changes, destructive restores and other configured sensitive operations. Bind a short-lived proof to the intended operation and reject stale/replayed proofs; replace the current full sign-out/sign-in requirement where safe.
-- [ ] WMI-1159 — Add user/admin session and device views, individual/all-session revocation, configurable idle/absolute lifetimes and session rotation after authentication or privilege changes. Integrate supported IdP logout/revocation signals with replay validation and bounded reauthentication when signals are unavailable; apply revoked grants to long-lived streams and cached authorization decisions. (Session listing and revocation are delivered by WMI-1202; device views, configurable lifetimes and rotation remain.)
-- [ ] WMI-1160 — Extend existing notifications and audit with new-factor/recovery/linking/privilege-change alerts, suspicious sign-in events and actionable identity-security summaries for excessive privilege, dormant accounts, missing MFA, stale sync and unused credentials. Record before/after policy and approval evidence with redaction and retention; do not create another notification pipeline.
-- [ ] WMI-1161 — Add scoped, time-limited privileged-access requests with justification, independent approval, step-up, automatic expiry and usage evidence; support two-person approval for configured critical operations, disallow self-approval and define expiry behavior for existing terminals, streams and queued/running work.
-- [ ] WMI-1162 — Define audited emergency local-account policy and provider-outage recovery with alerts on emergency use, tested credentials/factors and safeguards against removing the last recoverable administrator. Test recovery independently of Pangolin and the IdP; outages must never automatically disable authentication requirements. Reuse WMI-1100/WMI-1128 for password and MFA recovery controls.
-
-**Pangolin organization and role alignment**
-
-- [ ] WMI-1163 — Maintain reviewed, organization-scoped identity/role bindings between the upstream IdP, WeManageIt teams/scoped roles and Pangolin organization roles/resource grants. Prefer stable identifiers and explicitly verified subject correspondence; pairwise subjects may differ between clients, so require supported correlation or approved linking rather than email/name equality. Display network reachability separately from WeManageIt action permission.
-- [ ] WMI-1164 — Support capability-gated mapping modes: shared-IdP alignment with read-only drift reporting, Pangolin-authoritative role import through authenticated server-side API lookup, or explicit WeManageIt-managed Pangolin assignment. Select one owner per grant, constrain imported privileges and managed objects, and reject circular/bidirectional reconciliation that can recreate revoked access; integrate WMI-1131/WMI-1137.
-- [ ] WMI-1165 — Preview IdP claim/group → Pangolin organization/role → resource access alongside the corresponding WeManageIt grants. Validate existing target roles and exact role names, handle rename/delete and unmatched results explicitly, and gate multiple-role assignments on actual edition support. Do not silently broaden access or select an arbitrary role when a single-role edition cannot represent the mapping; offer a reviewed supported alternative or block apply.
-- [ ] WMI-1166 — Reconcile grants through existing jobs with before/after evidence, bounded retries and partial-failure reporting; distinguish Pangolin IdP mappings reevaluated at login from continuously refreshed entitlements. Coordinate membership removal, temporary elevation expiry and user suspension across systems, measure revocation delay and expose unsupported session/client revocation rather than claiming immediate termination. Removing one organization membership must not delete the global Pangolin user or unrelated memberships.
-- [ ] WMI-1167 — Restrict Pangolin role/resource-policy administration to explicitly authorized WeManageIt scopes and connector permissions; validate organization boundaries, cross-provider collisions, role-union expansion and raw TCP/UDP limitations. Never grant WeManageIt administration from a Pangolin login, same-named role, unvalidated claim or forwarded header; reconcile emergency containment with the configured IdP/blueprint owner so login or GitOps cannot undo it.
-
-**Validation and deployment acceptance**
-
-- [ ] WMI-1168 — Extend authentication/authorization tests for multi-provider collisions/linking, privilege escalation, role precedence, nested/overage/missing claims, malformed mapping expressions, stale entitlement, SCIM replay/partial failure, offboarding, assurance bypass, step-up replay, session revocation, temporary-elevation expiry and emergency recovery. Add Pangolin contract tests for organization isolation, edition limits, missing/renamed roles, competing owners and partial cross-system revocation; reuse WMI-1144 connector fixtures.
-
-Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-control/create-user), [Pangolin IdP provisioning and role mappings](https://docs.pangolin.net/manage/identity-providers/auto-provisioning), [Pangolin Integration API](https://docs.pangolin.net/manage/integration-api), [OIDC Core](https://openid.net/specs/openid-connect-core-1_0-18.html), [SCIM 2.0](https://www.rfc-editor.org/info/rfc7644/), [OWASP session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [OWASP MFA guidance](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html).
-
-#### Docker security controls
-
-- [ ] WMI-0413 — Disable/restrict bind mounts for non-admin users.
-- [ ] WMI-0414 — Restrict privileged-mode use.
-- [ ] WMI-0415 — Restrict host namespace access and other high-risk Docker capabilities in supported policy/configuration surfaces.
-- [ ] WMI-0417 — Environment-level setup/security options.
-
 ### Websites
 
 #### Websites
@@ -1471,13 +1476,6 @@ Sites keep their own framework, components and styling; nothing is converted to 
 - [ ] WMI-1189 — Add browser tests for the Websites UI flows (API, permissions, publishing, releases and extraction are covered by `TestWebsites` and unit tests).
 
 ### Platform
-
-#### TLS
-
-- [ ] WMI-0660 — Add native Core HTTPS serving beyond the existing supported TLS reverse-proxy deployment.
-- [ ] WMI-0661 — Custom certificates.
-- [ ] WMI-0662 — Self-signed certificate support.
-- [ ] WMI-0665 — Environment-specific security restrictions.
 
 #### Deployment and hosting
 
@@ -1510,6 +1508,7 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/guides/ot
 
 Implementation is complete for these areas, but they have not yet been verified against real servers, clusters and providers. Check each one off only with recorded results; [Verification](VERIFICATION.md) has the automated evidence and its limits.
 
+- [ ] ACI-LIVE — Create, start, stop, restart and delete container groups in a real Azure subscription across regions, with public and private-registry images, DNS labels, quota errors and an expired client secret.
 - [ ] ACT-LIVE — Verify Actions in the Docker image (Alpine Deno package), behind a TLS reverse proxy with ACTIONS_API_URL, with long-running scripts across Core restarts and cancellation of real workloads.
 - [ ] AGENT-PLATFORM-LIVE — Install and run the packaged agent with bundled restic and rclone on real Windows (service), macOS (launchd), Linux armv7 and MIPS devices, backing up and restoring on each.
 - [ ] ALERT-LIVE — Deliver alerts to real Slack, Mattermost, Discord, Telegram, ntfy, Gotify, Apprise and SMTP (STARTTLS and TLS) services; check container, stack and server alerts on real engines and with agents going offline.
@@ -1519,6 +1518,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] BACKUP-POLICY-LIVE — Run backup policies on real agent-managed servers (binary and container installs with host mounts) to local, S3-compatible (AWS, MinIO, B2, R2), SFTP, REST-server and rclone repositories, with large volumes, real database dumps (PostgreSQL, MySQL), hooks that quiesce applications, partial repository failures and restores with the standalone restic CLI.
 - [ ] BK-LIVE — Verify encrypted backup/restore against real local, S3-compatible, SFTP, REST and representative Rclone repositories; exercise shared-repository retention, append-only restrictions, damaged packs, lost agents/Core, Windows paths and recoverability from the standalone backup CLI. Record RPO/RTO and application-level restore results.
 - [ ] BUILD-LIVE — Run builds on real Docker engines and agent servers with Buildx multi-platform builds, BuildKit secrets and pushes to Docker Hub, GHCR and private registries, and webhook bursts from real providers.
+- [ ] BUILDER-LIVE — Launch real EC2 build instances (on-demand and Spot, including interruptions and on-demand fallback) from Amazon Linux, Ubuntu and Debian AMIs with private agent images, run builds and checkouts on them and confirm termination; run server pools of real build servers under concurrent load.
 - [ ] CD-LIVE — Verify live Docker create/edit/redeploy, storage persistence, backup behavior, cancellation and recovery during deployment testing.
 - [ ] CHK-LIVE — Verify checkouts on real Linux servers with the systemd drop-in and its sandbox, large repositories near the archive limit, long-running builds, and agents reconnecting during a transfer.
 - [ ] CLI-LIVE — Verify `wmi` from the Core image (`docker compose exec app wmi admin …`), Linux/macOS/Windows release binaries, interactive no-echo prompts, a private CA through WMI_CA_FILE and long executions followed over a TLS reverse proxy.
@@ -1527,6 +1527,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] CS-LIVE — Verify host-file and multi-file stacks on an upgraded Linux agent, shared bindings, service-only actions, import, cancellation/restart and volume preservation.
 - [ ] CVE-LIVE — Validate authorized scans and reviewed mitigation on real host/package and container ecosystems, including changed tags/digests, private registries, updates requiring reboot, restored application data and finding closure after rescanning.
 - [ ] DEP-LIVE — Resolve and install every ecosystem's packages inside the runtimes' default images on real local-socket, TLS and agent-managed Docker servers (including Cargo, NuGet, CRAN and Ansible Galaxy), from private registries of each kind with real credentials, and distribute caches through AWS S3 and another S3-compatible service between servers.
+- [ ] FLEET-LIVE — Run fleet deployments, Git reconciliation and scheduled Edge jobs (container and host access) across real standard and asynchronous agents on intermittent links; enforce policies on real deploys, pulls and Kubernetes clusters; and use group-scoped private registries.
 - [ ] FLOW-LIVE — Run Flows whose steps use container runtimes on real local-socket, TLS and agent-managed Docker servers; long runs near the execution timeout and across a Core restart; large parallel loops under the worker limit; and OpenFlow documents exported from Windmill.
 - [ ] GA-LIVE — Verify polling against GitHub, GitLab and self-hosted providers over long periods, real Compose redeploys and drift correction, change windows across daylight-saving changes, deferred webhooks, and several Core replicas.
 - [ ] GI-LIVE — Verify real provider integrations and Git-backed Docker deployments in the deployed test environment.
@@ -1537,6 +1538,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] IMG-LIVE — Verify image listing, layers, removal, pruning and update checks on real local-socket, TLS and agent engines, with multi-architecture images from Docker Hub and GHCR and large inventories.
 - [ ] IMGUP-LIVE — Verify scheduled checks against real registries (Docker Hub rate limits, GHCR, ECR) with multi-architecture images, automatic container and stack redeploys on real engines and upgraded agents, and notifications to real Slack, Mattermost and Discord webhooks; health-checked rollback to the previous image on real engines and agents, and held data decisions after a failed update.
 - [ ] IMPORT-LIVE — Import real Komodo (API and exported TOML) and Portainer CE/BE installations onto real Docker hosts and agent-managed servers, including Edge environments, private registries and Git accounts, large inventories, and deploying the imported workloads.
+- [ ] ISO-LIVE — Run sandboxed Actions on a Linux Core image with bubblewrap and on Linux workers (Debian, Alpine), with network off and allowlists, extra paths and memory limits; run container sandboxes with runsc and read-only roots on real Docker servers; and confirm older workers refuse sandboxed runs.
 - [ ] K8S-PROTECT-LIVE — In real clusters with CSI drivers (k3s with Longhorn, EKS EBS, GKE PD): snapshot plans, application quiescing, restore drills into isolated namespaces and restores of PVCs, with snapshot classes and retention.
 - [ ] LOGS-LIVE — Verify logs, Compose service logs, inspection masking, one-off commands, docker run options (limits, GPUs, devices, health checks) and build deployments on real Docker engines and agent-managed servers.
 - [ ] MON-LIVE — Compare monitoring readings with top/free/df on real Linux agents under load, and verify collection across agent and Core restarts, threshold alerts and long-term retention/pruning.
@@ -1546,9 +1548,11 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] NOTIFY-LIVE — Deliver backup and maintenance events to real Slack, Discord, n8n and Zapier endpoints from the documented recipes; ping hosted and self-hosted Healthchecks.io; send password-reset mail through real SMTP providers behind a public URL; and observe delivery retries against real outages.
 - [ ] OPS-LIVE — Run event triggers against real services: mail through a real MX relay and IMAP providers, RabbitMQ, Kafka, MQTT and NATS clusters, AWS SQS, Google Pub/Sub, Drive and Calendar, Azure Event Grid subscriptions and a Nextcloud server; workers on real Linux, macOS and Windows machines (GPU hosts, autoscaling through a cloud API, loss and reconnection); SSH hosts; Git sync with a real GitHub App and GitLab project access token rotation; promotion between instances over public TLS; the VS Code extension in VS Code; and MCP from Claude and other AI clients.
 - [ ] PANGOLIN-LIVE — Verify supported self-hosted editions and Cloud capabilities against real Pangolin deployments: site onboarding/adoption, HTTP and raw TCP/UDP exposure, private-resource access, blueprint reconciliation, proxy authentication, API/CLI/WebSocket operation, interrupted provisioning, target failover and approved CVE containment. Exercise application restoration and self-hosted Pangolin recovery while the proxy is unavailable, record edition/version limits, and cross-reference BK-LIVE, CVE-LIVE, TERM-LIVE and API-LIVE rather than duplicating their acceptance criteria.
-- [ ] PLUGIN-LIVE — Run the official Mailcow plugin against a real mailcow-dockerized installation (read-write key limited by allowed IPs, large domains, DKIM generation, quarantine release, queue actions, sync jobs) and the Cloudflare plugin against a real account with a scoped token; install from a signed catalog served over public HTTPS and from an uploaded bundle on the Linux Core image; update a plugin across WeManageIt upgrades.
 - [ ] PBS-LIVE — Against real Proxmox Backup Server 3.x and 4.x installations with a scoped API token: datastores, namespaces, large snapshot lists, verify, prune and sync job states, tokens without some privileges, fingerprint changes after certificate renewal, and garbage collection while it runs.
+- [ ] PLUGIN-LIVE — Run the official Mailcow plugin against a real mailcow-dockerized installation (read-write key limited by allowed IPs, large domains, DKIM generation, quarantine release, queue actions, sync jobs) and the Cloudflare plugin against a real account with a scoped token; install from a signed catalog served over public HTTPS and from an uploaded bundle on the Linux Core image; update a plugin across WeManageIt upgrades.
+- [ ] PODMAN-LIVE — Run containers, Compose stacks, builds, statistics, terminals, moves and backups on real rootful and rootless Podman 4 and 5 hosts, directly and through agents.
 - [ ] PR-LIVE — Verify multi-host Procedures against real Docker/Compose/Git workloads, stage failures, cancellation, restart recovery and deployed signed-webhook callers.
+- [ ] PROJECTS-LIVE — Deploy Git repositories with their files on real agent servers (systemd and container installs) and Core's local engine, with relative bind mounts, env_file, includes and build contexts, through repeated deployments and Resource Syncs.
 - [ ] PROXMOX-LIVE — Against a real Proxmox VE cluster with a scoped API token: inventory of VMs and LXC containers, guest updates with a second approver, snapshot, upgrade, health checks and rollback, and vzdump backups to real storage verified and restored to a new guest ID.
 - [ ] REG-LIVE — Verify private pulls from real Docker Hub, GHCR, GitLab, Google, Azure and Amazon ECR accounts on direct engines and upgraded agents, including Compose stacks, secret files and token rotation.
 - [ ] RELEASE-GATE — Verify the complete deployment against a live Docker engine and real Compose workloads.
@@ -1558,6 +1562,8 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] SA-LIVE — Verify scheduled multi-host Procedures, restart recovery, pause/resume and configured timezones in the deployed environment.
 - [ ] SV-LIVE — Verify shared-value rotation/removal, Docker runtime environments, Compose build arguments and BuildKit secret mounts on a real Linux host and upgraded agent.
 - [ ] TERM-LIVE — Verify host shells on a real Linux agent with the systemd drop-in, container terminals on real Docker engines through an agent and over TLS, browser terminals behind a TLS reverse proxy, and `wmi ssh`/`wmi exec` from Linux, macOS and Windows terminals.
+- [ ] TLS-LIVE — Serve Core over HTTPS in the Docker image and on a Linux host with a generated certificate trusted on real browsers and phones, uploaded public-CA certificates, certbot-renewed files, the HTTP redirect and HSTS; and check environment restrictions against real Docker engines and agents with Compose files using overrides, env files and interpolation.
+- [ ] TPL-LIVE — Deploy built-in, custom and imported community templates to real Docker hosts and agent-managed servers and to real clusters (k3s, EKS, GKE, AKS) with server-side apply; import the public community template lists; run self-service deployments with approval and limits; and remove them.
 - [ ] TRG-LIVE — Answer approval links behind a real public URL and reverse proxy, with waits of days across Core restarts; poll real external systems from Schedule checks and run their handlers; call routes and webhook endpoints from real providers (GitHub signatures, partner tokens) and stream through proxies that buffer; serve a full static site; and run all of these with container runtimes on real Docker servers and agents.
 - [ ] VOL-LIVE — Verify volume management on real Docker engines and agents, NFS and plugin volume drivers, attaching volumes to running containers, and browsing volume data through a real agent with host management.
 - [ ] WEBSITES-LIVE — Onboard WeHostIt's public site end to end: extraction review, content and price edits, review, publish, CI image, redeploy by commit tag, release history and a failed-build path, without changing anything outside the reviewed changes.

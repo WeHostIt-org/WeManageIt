@@ -58,7 +58,8 @@ func (m *Module) inbox(ctx context.Context, tx pgx.Tx, id int64, e Event, event 
 	_, err := tx.Exec(ctx, `INSERT INTO user_notifications(user_id,alert_id,event,created_at)
  SELECT u.id,$1,$2,$5 FROM users u LEFT JOIN user_notification_settings s ON s.user_id=u.id
  WHERE u.status='active' AND array_position(ARRAY['info','warning','critical'],$3::text)>=array_position(ARRAY['info','warning','critical'],COALESCE(s.min_level,'warning'))
- AND (s.types IS NULL OR cardinality(s.types)=0 OR $4::text=ANY(s.types))`, id, event, e.Level, e.Type, m.now())
+ AND (s.types IS NULL OR cardinality(s.types)=0 OR $4::text=ANY(s.types))
+ AND ($4::text<>'identity' OR u.role='admin' OR u.id::text=$6)`, id, event, e.Level, e.Type, m.now(), e.Details["userId"])
 	return err
 }
 

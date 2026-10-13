@@ -12,6 +12,7 @@ export type Environment = {
   tags: string[];
   hasTLS: boolean;
   kind: "docker" | "kubernetes";
+  security: Security;
   connection?: {
     mode: "standard" | "async";
     checkinSeconds: number;
@@ -20,9 +21,21 @@ export type Environment = {
     asleep: boolean;
   };
 };
+// Security restricts what may run on a Docker environment.
+export type Security = {
+  denyBindMounts: boolean;
+  denyPrivileged: boolean;
+  denyHostNamespaces: boolean;
+  denyDevices: boolean;
+  denyCapabilities: boolean;
+  denyTerminals: boolean;
+};
 export type Health = {
   name: string;
   version: string;
+  // engine is Docker or Podman, with its Docker API version.
+  engine?: string;
+  apiVersion?: string;
   os: string;
   cpus: number;
   memory: number;
@@ -221,6 +234,7 @@ export type ResourceKind =
   | "repository"
   | "checkout"
   | "build"
+  | "builder"
   | "sync"
   | "automation"
   | "procedure"
@@ -288,15 +302,35 @@ export type ContainerPage = {
   limit: number;
   states: Record<string, number>;
 };
+// A step-up handler asks the person to confirm it's them, and resolves
+// with a proof for the operation (empty when the session's assurance was
+// raised instead), or null when they cancel. The app registers one.
+type StepUp = (operation: string, reason: string) => Promise<string | null>;
+let stepUp: StepUp | null = null;
+export function onStepUp(handler: StepUp | null) {
+  stepUp = handler;
+}
+/** confirmIdentity asks the person to confirm it's them now, raising the
+ * session's assurance; it resolves false when they cancel. */
+export async function confirmIdentity(reason: string) {
+  if (!stepUp) return false;
+  return (await stepUp("", reason)) !== null;
+}
 export async function api<T = unknown>(
   path: string,
   method = "GET",
   body?: unknown,
+  proof = "",
 ): Promise<T> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "X-WMI-Request": "1",
+  };
+  if (proof) headers["X-WMI-Step-Up"] = proof;
   const response = await fetch("/api" + path, {
     method,
     credentials: "same-origin",
-    headers: { "Content-Type": "application/json", "X-WMI-Request": "1" },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await response
@@ -305,6 +339,18 @@ export async function api<T = unknown>(
   if (!response.ok) {
     if (response.status === 401 && !path.startsWith("/auth") && path !== "/me")
       window.dispatchEvent(new Event("session-expired"));
+    // Sensitive operations, and sessions below their role's assurance,
+    // ask to confirm it's you; retry once with the proof.
+    if (
+      response.status === 403 &&
+      data.stepUp &&
+      stepUp &&
+      !proof &&
+      !path.startsWith("/me/step-up")
+    ) {
+      const next = await stepUp(data.operation || "", data.error || "");
+      if (next !== null) return api<T>(path, method, body, next || "");
+    }
     throw new Error(data.error || "Request failed");
   }
   return data;

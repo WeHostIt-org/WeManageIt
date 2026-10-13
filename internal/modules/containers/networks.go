@@ -78,8 +78,9 @@ var (
 	networkDriver = regexp.MustCompile(`^[a-z0-9][a-z0-9_./:-]{0,63}$`)
 )
 
-// predefined networks are created by Docker and cannot be removed.
-var predefined = map[string]bool{"bridge": true, "host": true, "none": true}
+// predefined networks are created by the engine and cannot be removed;
+// podman is Podman's default network.
+var predefined = map[string]bool{"bridge": true, "host": true, "none": true, "podman": true}
 
 type rawNetwork struct {
 	ID         string `json:"Id"`
@@ -301,7 +302,7 @@ func (m *Module) removeNetwork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if predefined[r.PathValue("network")] {
-		platform.Error(w, 400, "Docker's predefined networks cannot be removed")
+		platform.Error(w, 400, "The engine's predefined networks cannot be removed")
 		return
 	}
 	e := m.engine(w, r)

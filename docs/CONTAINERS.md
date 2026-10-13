@@ -73,6 +73,18 @@ The options are kept on the container in the `io.wemanageit.run-args` label, so 
 
 When saved [image builds](BUILDS.md) exist, the editor's **Image source** can be a build instead of an image reference (`build` in the API: the build's ID). Each create or redeploy uses the first image the build's last successful run produced, so redeploying picks up the newest build. A build that does not push keeps its image on its own server: deploying it elsewhere is refused until Push is turned on. The container keeps the link in the `io.wemanageit.build` label.
 
+## Kill and signals
+
+**Kill or send a signal** (operators and administrators, running containers) sends SIGKILL, which stops the container at once without a clean shutdown, or another signal to its main process, such as SIGHUP to reload configuration. The API is `POST …/containers/{id}/kill` with an optional `?signal=` name (SIGTERM, HUP) or number (1–64). Kills are recorded in Activity.
+
+## Duplicating a container
+
+**Duplicate** (administrators) creates a new container from a copy of the original's full configuration, including settings the editor does not show, under a new name, as a `container.create` execution. Named volumes and bind mounts are shared with the original; anonymous volumes start empty. The copy is not part of the original's Compose project, gets its own hostname and network addresses, and publishes no host ports unless **Publish the same host ports** is chosen (they must then be free). Environment security restrictions apply to the copy.
+
+## Statistics
+
+A container's **Statistics** tab samples it while open, every refresh interval (at least 5 seconds): CPU (percent of one core), memory without reclaimable cache and its limit, network and disk I/O rates from successive samples, processes, and per-interface counters with errors and drops. A server's **Statistics** tab samples every running container at once, like `docker stats`, sortable by CPU, memory or name; a container whose sample fails says why. The API is `GET …/containers/{id}/stats` and `GET /api/environments/{id}/stats`; counters are cumulative, so compare two samples for rates.
+
 ## Running commands
 
 **Run a command** on a running container (administrators) runs one command without a terminal, like `docker exec`. It runs as a `container.exec` execution, so the output streams into Executions and the CLI can follow it. With **Run with /bin/sh -c**, pipes, variables and quotes work; otherwise the command is split on spaces, or the API's `args` array runs as it is. A user and working directory are optional. A non-zero exit status fails the execution. Cancelling stops following the output; Docker cannot stop an exec, so the command may keep running. Commands follow the **container terminals** switch in Terminal settings. For interactive shells, use [Terminals](TERMINALS.md).

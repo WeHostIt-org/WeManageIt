@@ -44,6 +44,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.Jobs.Handle("container.exec", m.executeExec)
 	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/definition", m.definition)
 	mux.HandleFunc("POST /api/environments/{id}/containers/{container}/replace", m.replace)
+	mux.HandleFunc("POST /api/environments/{id}/containers/{container}/duplicate", m.duplicate)
 	mux.HandleFunc("POST /api/environments/{id}/images/pull", m.pull)
 	mux.HandleFunc("GET /api/environments/{id}/images", m.listImages)
 	mux.HandleFunc("POST /api/environments/{id}/images/prune", m.pruneImages)
@@ -71,6 +72,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/logs", m.logs)
 	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/inspect", m.inspect)
 	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/summary", m.summary)
+	mux.HandleFunc("GET /api/environments/{id}/containers/{container}/stats", m.stats)
+	mux.HandleFunc("GET /api/environments/{id}/stats", m.allStats)
 	mux.HandleFunc("POST /api/environments/{id}/containers/{container}/exec", m.runCommand)
 }
 func (m *Module) engine(w http.ResponseWriter, r *http.Request) *Engine {
@@ -115,7 +118,7 @@ func (m *Module) health(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 502, "Invalid engine response")
 		return
 	}
-	platform.JSON(w, 200, map[string]any{"name": data["Name"], "version": data["ServerVersion"], "os": data["OperatingSystem"], "cpus": data["NCPU"], "memory": data["MemTotal"], "containers": data["Containers"], "running": data["ContainersRunning"]})
+	platform.JSON(w, 200, map[string]any{"name": data["Name"], "version": data["ServerVersion"], "os": data["OperatingSystem"], "cpus": data["NCPU"], "memory": data["MemTotal"], "containers": data["Containers"], "running": data["ContainersRunning"], "engine": e.Product, "apiVersion": e.APIVersion})
 }
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	e := m.engine(w, r)
@@ -140,6 +143,10 @@ func validID(w http.ResponseWriter, r *http.Request) bool {
 	}
 	return true
 }
+
+// signalPattern accepts signal names, with or without SIG, and numbers.
+var signalPattern = regexp.MustCompile(`^(SIG)?[A-Z][A-Z0-9+-]{1,11}$|^([1-9]|[1-5][0-9]|6[0-4])$`)
+
 func (m *Module) action(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin", "operator") || !validID(w, r) {
 		return
@@ -149,6 +156,15 @@ func (m *Module) action(w http.ResponseWriter, r *http.Request) {
 	path := "/containers/" + r.PathValue("container") + "/" + action
 	switch action {
 	case "start", "stop", "restart", "pause", "unpause":
+	case "kill":
+		// kill sends SIGKILL, or the signal given, such as HUP to reload.
+		if sig := r.URL.Query().Get("signal"); sig != "" {
+			if !signalPattern.MatchString(sig) {
+				platform.Error(w, 400, "Use a signal name such as SIGTERM or HUP, or a number from 1 to 64")
+				return
+			}
+			path += "?signal=" + sig
+		}
 	case "remove":
 		if !platform.RequireRole(w, r, "admin") {
 			return

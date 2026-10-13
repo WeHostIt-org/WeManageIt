@@ -48,7 +48,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, setupToke
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.auth.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema+policySchema+lifecycleSchema+assuranceSchema+privilegeSchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -77,10 +77,13 @@ func (m *Module) recent(w http.ResponseWriter, r *http.Request) bool {
 		platform.Error(w, 403, "Sign in again to change account security")
 		return false
 	}
+	if r.Context().Value(stepUpOK{}) == true || m.stepUpProof(r) {
+		return true
+	}
 	var valid bool
 	err = m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM sessions WHERE token_hash=$1 AND user_id=$2 AND authenticated_at>now()-interval '5 minutes' AND expires_at>now())`, digest(cookie.Value), platform.CurrentUser(r).ID).Scan(&valid)
 	if err != nil || !valid {
-		platform.Error(w, 403, "Sign out and sign in again before changing account security (five-minute verification window)")
+		stepUpRequired(w, r, "Confirm it's you to continue: verify with your second factor or password")
 		return false
 	}
 	return true
@@ -132,7 +135,7 @@ func cookieValue(r *http.Request, name string) string {
 	return c.Value
 }
 func (m *Module) currentUser(ctx context.Context, id string) (u platform.User, err error) {
-	err = m.DB.QueryRow(ctx, `SELECT id,username,role FROM users WHERE id=$1 AND status='active'`, id).Scan(&u.ID, &u.Username, &u.Role)
+	err = m.DB.QueryRow(ctx, `SELECT id,username,role FROM users WHERE id=$1 AND status='active' AND (expires_at IS NULL OR expires_at>now())`, id).Scan(&u.ID, &u.Username, &u.Role)
 	return
 }
 func (m *Module) factors(ctx context.Context, id string) (totp, passkey bool, err error) {
@@ -141,7 +144,26 @@ func (m *Module) factors(ctx context.Context, id string) (totp, passkey bool, er
 }
 
 type epochProof struct{}
-type loginProof struct{ Epoch int64 }
+type loginProof struct {
+	Epoch    int64
+	AMR      []string `json:",omitempty"`
+	Provider string   `json:",omitempty"`
+	SID      string   `json:",omitempty"`
+}
+
+type ssoSID struct{}
+
+// resume restores a sign-in's methods and provider for its second factor.
+func (p loginProof) resume(ctx context.Context, method string) context.Context {
+	ctx = context.WithValue(context.WithValue(ctx, epochProof{}, p.Epoch), factorProof{}, true)
+	if p.Provider != "" {
+		ctx = context.WithValue(ctx, viaProvider{}, p.Provider)
+	}
+	if p.SID != "" {
+		ctx = context.WithValue(ctx, ssoSID{}, p.SID)
+	}
+	return withAMR(withAMR(ctx, p.AMR...), method)
+}
 
 func (m *Module) primary(w http.ResponseWriter, r *http.Request, u platform.User, redirect bool) {
 	var proof loginProof
@@ -156,6 +178,9 @@ func (m *Module) primary(w http.ResponseWriter, r *http.Request, u platform.User
 		platform.Error(w, 500, "Could not check account security")
 		return
 	}
+	proof.AMR = amrOf(r.Context())
+	proof.Provider, _ = r.Context().Value(viaProvider{}).(string)
+	proof.SID, _ = r.Context().Value(ssoSID{}).(string)
 	if totp || passkey {
 		token, err := m.challenge(r.Context(), u.ID, "login", proof)
 		if err != nil {
@@ -233,6 +258,57 @@ func (m *Module) RegisterSecurity(private, public *http.ServeMux) {
 	private.HandleFunc("DELETE /api/authentication/mappings/{id}", m.removeMapping)
 	private.HandleFunc("POST /api/authentication/mappings/simulate", m.simulateMappings)
 	private.HandleFunc("POST /api/authentication/providers/{id}/reconcile", m.reconcileMappings)
+	public.HandleFunc("POST /api/auth/route", m.routeProvider)
+	public.HandleFunc("GET /api/auth/invitations/{token}", m.invitationInfo)
+	public.HandleFunc("POST /api/auth/invitations/{token}/accept", m.acceptInvitation)
+	public.HandleFunc("POST /api/auth/invitations/{token}/start", m.startInvitation)
+	private.HandleFunc("POST /api/authentication/providers/{id}/check", m.checkProvider)
+	private.HandleFunc("POST /api/authentication/providers/{id}/test", m.testProvider)
+	private.HandleFunc("PUT /api/authentication/providers/{id}/rotation", m.stageSecret)
+	private.HandleFunc("DELETE /api/authentication/providers/{id}/rotation", m.discardSecret)
+	private.HandleFunc("POST /api/authentication/providers/{id}/rotation/promote", m.promoteSecret)
+	private.HandleFunc("POST /api/authentication/providers/{id}/rotation/rollback", m.rollbackSecret)
+	private.HandleFunc("POST /api/authentication/providers/{id}/migrations/preview", m.previewMigration)
+	private.HandleFunc("POST /api/authentication/providers/{id}/migrations", m.applyMigration)
+	private.HandleFunc("GET /api/authentication/providers/{id}/migrations", m.listMigrations)
+	private.HandleFunc("POST /api/authentication/migrations/{id}/rollback", m.rollbackMigration)
+	private.HandleFunc("POST /api/authentication/mappings/{id}/approve", m.approveMapping)
+	private.HandleFunc("GET /api/authentication/mappings/versions", m.mappingVersions)
+	private.HandleFunc("POST /api/authentication/mappings/versions/{id}/restore", m.restoreMappings)
+	private.HandleFunc("GET /api/authentication/invitations", m.listInvitations)
+	private.HandleFunc("POST /api/authentication/invitations", m.createInvitation)
+	private.HandleFunc("DELETE /api/authentication/invitations/{id}", m.revokeInvitation)
+	private.HandleFunc("GET /api/authentication/access", m.resourceAccess)
+	private.HandleFunc("PUT /api/authentication/users/{id}/owner", m.setOwner)
+	private.HandleFunc("DELETE /api/authentication/users/{id}", m.deleteUser)
+	private.HandleFunc("POST /api/authentication/offboarding/preview", m.previewOffboarding)
+	private.HandleFunc("POST /api/authentication/offboarding", m.offboard)
+	private.HandleFunc("GET /api/authentication/lifecycle", m.lifecycle)
+	private.HandleFunc("GET /api/authentication/reviews", m.reviews)
+	private.HandleFunc("POST /api/authentication/reviews", m.createReview)
+	private.HandleFunc("GET /api/authentication/reviews/{id}", m.review)
+	private.HandleFunc("POST /api/authentication/reviews/{id}/close", m.closeReview)
+	private.HandleFunc("PUT /api/authentication/reviews/{id}/items/{user}", m.decideReview)
+	private.HandleFunc("GET /api/me/reviews", m.myReviews)
+	private.HandleFunc("GET /api/authentication/policy", m.getPolicy)
+	private.HandleFunc("PUT /api/authentication/policy", m.savePolicy)
+	private.HandleFunc("GET /api/authentication/policy/history", m.policyHistory)
+	private.HandleFunc("GET /api/authentication/security-summary", m.securitySummary)
+	private.HandleFunc("GET /api/authentication/sessions", m.allSessions)
+	private.HandleFunc("DELETE /api/authentication/sessions/{id}", m.revokeSession)
+	private.HandleFunc("PUT /api/authentication/users/{id}/emergency", m.setEmergency)
+	private.HandleFunc("GET /api/authentication/elevations", m.listElevations)
+	private.HandleFunc("POST /api/authentication/elevations/{id}/decision", m.decideElevation)
+	private.HandleFunc("GET /api/me/elevations", m.myElevations)
+	private.HandleFunc("POST /api/me/elevations", m.requestElevation)
+	private.HandleFunc("POST /api/me/elevations/{id}/activate", m.activateElevation)
+	private.HandleFunc("DELETE /api/me/elevations/{id}", m.endElevation)
+	private.HandleFunc("GET /api/me/assurance", m.sessionAssurance)
+	private.HandleFunc("POST /api/me/step-up", m.beginStepUp)
+	private.HandleFunc("POST /api/me/step-up/finish", m.finishStepUp)
+	public.HandleFunc("POST /api/auth/passkey/begin", m.beginPasswordless)
+	public.HandleFunc("POST /api/auth/passkey/finish", m.finishPasswordless)
+	public.HandleFunc("POST /auth/backchannel/{id}", m.backchannelLogout)
 	private.HandleFunc("GET /api/me/sessions", m.mySessions)
 	private.HandleFunc("DELETE /api/me/sessions/{id}", m.revokeMySession)
 }

@@ -1316,6 +1316,121 @@ tbody th[scope="row"] {
 .identity-detail .inline-form .field {
   flex: 0 1 18rem;
 }
+
+/* Identity forms: fields in an even grid that collapses on narrow screens. */
+.identity-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: 0.875rem 1.25rem;
+  align-items: start;
+}
+.identity-form-grid > .check {
+  align-self: center;
+}
+.identity-form-grid .form-actions,
+.identity-wide {
+  grid-column: 1 / -1;
+}
+.identity-checks {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+}
+.identity-checks legend {
+  padding: 0;
+  margin-bottom: 0.375rem;
+  font-size: var(--text-detail);
+  color: var(--secondary);
+  width: 100%;
+}
+.identity-inline-select {
+  display: grid;
+  grid-template-columns: minmax(6rem, auto) auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+.identity-matches {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--divider);
+}
+.identity-matches .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.identity-steps {
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.5rem;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+}
+.identity-steps li {
+  display: grid;
+  gap: 0.125rem;
+  padding: 0.625rem 0.875rem;
+}
+.identity-steps li + li {
+  border-top: 1px solid var(--divider);
+}
+.identity-conditions {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 0.625rem;
+}
+.identity-conditions legend {
+  padding: 0;
+  margin-bottom: 0.375rem;
+  font-size: var(--text-detail);
+  color: var(--secondary);
+}
+.identity-conditions > .text-button {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.identity-condition {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(9rem, 1fr) minmax(0, 2fr) auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+@media (max-width: 800px) {
+  .identity-condition {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .identity-condition > button {
+    justify-self: start;
+  }
+}
+.identity-claim {
+  font-family: var(--font-mono, "Cascadia Code", Consolas, monospace);
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+.identity-secret {
+  display: block;
+  padding: 0.75rem;
+  margin: 0.75rem 0;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  background: var(--canvas);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.identity-apply {
+  justify-self: start;
+}
 .session-method {
   display: block;
 }
@@ -1353,4 +1468,380 @@ span.status-text {
     grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
     align-items: start;
   }
+}
+
+/* Sign-in: provider buttons lead with their icon; email routing and
+   invitations sit below a quiet divider. */
+.auth-providers {
+  display: grid;
+  margin-top: 0.75rem;
+}
+.auth-providers > .full {
+  justify-content: flex-start;
+  gap: 0.625rem;
+}
+.auth-form .auth-route {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--divider);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+.auth-route .field {
+  margin: 0;
+}
+.auth-route button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.auth-invite {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+.auth-invite h3,
+.auth-invite p {
+  margin: 0;
+}
+.auth-invite form {
+  margin-top: 0.5rem;
+}
+@media (max-width: 420px) {
+  .auth-form .auth-route {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.identity-note {
+  margin: 0.75rem 0;
+}
+.identity-form-grid > .identity-admin {
+  color: var(--status-warn);
+}
+th[scope="row"] .session-method {
+  overflow-wrap: anywhere;
+  font-weight: 400;
+}
+.identity-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  padding: var(--row-pad) 1.25rem;
+  border-bottom: 1px solid var(--divider);
+}
+.identity-filters .field {
+  flex: 0 1 16rem;
+  margin: 0;
+}
+.button-row [aria-pressed="true"] {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+td > input[type="checkbox"] {
+  width: 1rem;
+  min-height: 1rem;
+  height: 1rem;
+  padding: 0;
+  margin: 0.25rem 0 0;
+  accent-color: var(--cyan);
+}
+.step-up {
+  display: grid;
+  gap: 0.875rem;
+}
+.step-up p {
+  margin: 0;
+}
+.step-up > .primary {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.identity-inline-check {
+  margin: 0;
+}
+.identity-subhead {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 650;
+}
+
+/* Environment security restrictions */
+.restriction-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+  margin: 0.5rem 0 0;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.restriction-summary svg {
+  flex: none;
+  margin-top: 0.125rem;
+  color: var(--cyan);
+}
+.restriction-list {
+  display: grid;
+  gap: 0.25rem;
+  margin: 1rem 0;
+  padding: 0;
+  border: 0;
+}
+.restriction-list legend {
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+.restriction-list .check {
+  align-items: flex-start;
+  margin: 0;
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--divider);
+  font-size: var(--text-body);
+}
+.restriction-list .check input {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  min-height: 1rem;
+  margin: 0.3rem 0 0;
+}
+.restriction-list .check small {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+
+/* Core's HTTPS certificate */
+.https-panel .facts {
+  margin-block: 1rem;
+}
+.https-panel .fingerprint {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0 0 1rem;
+}
+.https-panel .fingerprint span {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.https-panel .fingerprint code {
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+.https-warnings {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+.https-panel details {
+  border-top: 1px solid var(--divider);
+  padding-block: 0.75rem;
+}
+.https-panel summary {
+  cursor: pointer;
+  color: var(--cyan);
+  font-weight: 600;
+}
+.https-panel details form {
+  margin-top: 0.75rem;
+}
+.https-panel a {
+  color: var(--cyan);
+}
+.https-panel a svg {
+  vertical-align: -0.125rem;
+}
+
+/* Builders: servers and instances with their state */
+.builder-servers {
+  display: grid;
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
+}
+.builder-servers li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--divider);
+  font-size: var(--text-data);
+}
+.builder-servers li:last-child {
+  border-bottom: 1px solid var(--divider);
+}
+.builder-detail {
+  flex-basis: 100%;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+/* An option that does not apply here stays visible but reads as off. */
+.segmented label:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Azure Container Instances */
+.aci-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  margin-bottom: var(--gap);
+}
+.aci-toolbar .field {
+  min-width: min(18rem, 100%);
+  margin: 0;
+}
+.aci-container {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+}
+.aci-container legend {
+  padding: 0 0.375rem;
+  font-weight: 600;
+}
+.inline-select {
+  display: inline-flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+td.numeric {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.aci-toolbar .button-row {
+  flex-wrap: wrap;
+}
+.workspace-stack {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+
+/* Identity provider editor: type cards, callback address and a closing
+   action row; pending sign-ups as rows with their decisions. */
+.template-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.5rem), 1fr));
+  gap: 0.625rem;
+}
+.template-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--control-edge);
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--secondary);
+}
+.template-card input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.template-card span {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+.template-card strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.template-card small {
+  font-size: var(--text-detail);
+}
+.template-card:hover {
+  background: var(--panel-raised);
+}
+.template-card.selected {
+  border-color: var(--cyan);
+  background: var(--selected);
+}
+.template-card.selected svg {
+  color: var(--cyan);
+}
+.template-card:has(input:focus-visible) {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+}
+.callback-field {
+  display: grid;
+  gap: 0.375rem;
+}
+.callback-label {
+  font-size: var(--text-detail);
+  color: var(--secondary);
+}
+.callback-value {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.callback-value code {
+  overflow-wrap: anywhere;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--divider);
+  border-radius: 6px;
+  background: var(--canvas);
+}
+.connection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  padding: var(--panel-pad);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.connection-actions .check,
+.connection-actions .form-actions {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.pending-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--divider);
+}
+.pending-list li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.moved-note {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+}
+.moved-note h3,
+.moved-note p {
+  margin: 0;
 }

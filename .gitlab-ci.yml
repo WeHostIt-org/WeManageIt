@@ -62,6 +62,9 @@ variables:
   IMAGE_PLATFORMS: linux/amd64,linux/arm64
   SERVER_IMAGE: $CI_REGISTRY_IMAGE/server
   AGENT_IMAGE: $CI_REGISTRY_IMAGE/agent
+  # Gitaly occasionally answers the runner's ref listing with an HTTP 500;
+  # retry the checkout instead of failing the job.
+  GET_SOURCES_ATTEMPTS: "3"
 
 sast:
   stage: test
@@ -301,24 +304,44 @@ release:
     - |
       for image in server agent; do
         if [ "$image" = server ]; then file=Dockerfile; name=$SERVER_IMAGE; else file=Dockerfile.agent; name=$AGENT_IMAGE; fi
-        # The registry sometimes rejects the multi-platform index with "blob
-        # unknown to registry" for a manifest pushed moments earlier. The
-        # build is cached, so retrying only repeats the push.
-        for attempt in 1 2 3; do
-          if docker buildx build --file "$file" --platform "$IMAGE_PLATFORMS" --build-arg VERSION="$VERSION" \
-            --label "org.opencontainers.image.revision=$CI_COMMIT_SHA" \
-            --label "org.opencontainers.image.source=$CI_PROJECT_URL" \
-            --label "org.opencontainers.image.created=$CI_PIPELINE_CREATED_AT" \
+        # Pushing the multi-platform image in one go makes the registry reject
+        # the index with "blob unknown to registry" for a platform manifest it
+        # has just received, and keeps rejecting it on retries. Push each
+        # platform under its own tag first, then build the index from those
+        # tags. See https://docs.gitlab.com/user/packages/container_registry/troubleshoot_container_registry/
+        sources=""
+        for platform in $(echo "$IMAGE_PLATFORMS" | tr , ' '); do
+          arch_tag="$name:$VERSION-$(echo "${platform#linux/}" | tr / -)"
+          for attempt in 1 2 3; do
+            if docker buildx build --file "$file" --platform "$platform" --build-arg VERSION="$VERSION" \
+              --label "org.opencontainers.image.revision=$CI_COMMIT_SHA" \
+              --label "org.opencontainers.image.source=$CI_PROJECT_URL" \
+              --label "org.opencontainers.image.created=$CI_PIPELINE_CREATED_AT" \
+              --tag "$arch_tag" --push .; then
+              break
+            fi
+            if [ "$attempt" = 3 ]; then
+              echo "Pushing $arch_tag failed three times."
+              exit 1
+            fi
+            echo "Pushing $arch_tag failed (attempt $attempt); retrying in 20 seconds."
+            sleep 20
+          done
+          sources="$sources $arch_tag"
+        done
+        # Creating the index copies nothing, so retrying it is cheap.
+        for attempt in 1 2 3 4 5; do
+          if docker buildx imagetools create \
             --tag "$name:$VERSION" --tag "$name:$VERSION_MINOR" --tag "$name:$VERSION_MAJOR" --tag "$name:latest" \
-            --push .; then
+            $sources; then
             break
           fi
-          if [ "$attempt" = 3 ]; then
-            echo "Pushing $name failed three times."
+          if [ "$attempt" = 5 ]; then
+            echo "Creating the $name index failed five times."
             exit 1
           fi
-          echo "Pushing $name failed (attempt $attempt); retrying in 20 seconds."
-          sleep 20
+          echo "Creating the $name index failed (attempt $attempt); retrying in 30 seconds."
+          sleep 30
         done
       done
     - ./dist/release publish -dir release

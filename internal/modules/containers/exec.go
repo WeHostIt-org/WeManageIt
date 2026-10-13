@@ -78,6 +78,10 @@ func (m *Module) runCommand(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Environment unavailable")
 		return
 	}
+	if err := env.Security.CheckTerminal(env.Name); err != nil {
+		platform.Error(w, 403, err.Error())
+		return
+	}
 	e, err := NewEngine(r.Context(), env, tls, m.agentTransport())
 	if err != nil {
 		platform.Error(w, 502, err.Error())

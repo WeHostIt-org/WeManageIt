@@ -20,6 +20,7 @@ For Git builds:
 A build runs on the environment you choose:
 
 - **Docker engines connected directly** (the local socket or Docker over TLS): Core runs the docker CLI against the engine. The Core image includes the CLI and Buildx. Contexts on the server need the local socket, where Core is the host.
+- **Builders:** a pool of servers, where each build takes the least busy one, or temporary AWS instances started for each build. Builds on a Builder push their images. See [Builders](BUILDERS.md).
 - **Servers running the agent:** the agent builds with the server's own docker CLI. Builds are off unless the agent is started with `-builds`, because pre-build commands run there as the agent's user. With the Ansible role, set `wemanageit_agent_builds: true`; by hand, add `-builds` to ExecStart in a systemd drop-in (see [AGENT-SETUP.md](AGENT-SETUP.md)). Upgrade agents with Core first.
 
 ## Settings
@@ -51,11 +52,10 @@ All build routes are for administrators.
 - `POST /api/builds`, `PUT /api/builds/{id}` (current `version`) and `DELETE /api/builds/{id}`.
 - `POST /api/builds/{id}/run` returns 202 Job, or 409 while the build runs.
 
-Fields: `name`, `environmentId`, `source` (`git`, `inline` or `host`), `repositoryId`, `branch`, `commit`, `context`, `dockerfile`, `dockerfileContent`, `builder`, `args`, `secrets` (an empty value keeps the saved one; omit a name to remove it), `labels`, `flags`, `preBuild`, `image`, `tags` and `push`. See the [OpenAPI contract](openapi.json).
+Fields: `name`, `environmentId` or `builderId`, `source` (`git`, `inline` or `host`), `repositoryId`, `branch`, `commit`, `context`, `dockerfile`, `dockerfileContent`, `builder`, `args`, `secrets` (an empty value keeps the saved one; omit a name to remove it), `labels`, `flags`, `preBuild`, `image`, `tags` and `push`. See the [OpenAPI contract](openapi.json).
 
 ## Not included
 
-- **Builders (WMI-0101–0106):** builder pools, spreading builds across servers, and temporary cloud build instances. A build runs on the one environment it names.
 - **Deploying from a build (WMI-0034):** deploy the pushed image from Compose stacks, containers or [image updates](IMAGE-UPDATES.md).
 - **Shared variables in build settings (WMI-0210).**
 

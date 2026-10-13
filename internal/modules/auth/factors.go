@@ -215,7 +215,7 @@ func (m *Module) factorTx(r *http.Request) (pgx.Tx, error) {
 		return nil, err
 	}
 	var valid bool
-	if err = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM sessions WHERE token_hash=$1 AND user_id=$2 AND expires_at>now() AND authenticated_at>now()-interval '5 minutes')`, digest(cookieValue(r, "wmi_session")), id).Scan(&valid); err != nil || !valid {
+	if err = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM sessions WHERE token_hash=$1 AND user_id=$2 AND expires_at>now() AND (authenticated_at>now()-interval '5 minutes' OR step_up_at>now()-interval '5 minutes'))`, digest(cookieValue(r, "wmi_session")), id).Scan(&valid); err != nil || !valid {
 		tx.Rollback(r.Context())
 		return nil, fmt.Errorf("security session is no longer valid")
 	}
@@ -273,6 +273,7 @@ func (m *Module) finishTOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.Audit(m.DB, r, "auth.totp.enable", id, "success")
+	m.notifyUser(r.Context(), id, "warning", "Authenticator app added for {user}", "An authenticator app was set up for the account. If it was not you, remove it and change your credentials.")
 	platform.JSON(w, 200, map[string]any{"recoveryCodes": codes})
 }
 func (m *Module) loginTOTP(w http.ResponseWriter, r *http.Request) {
@@ -322,7 +323,11 @@ func (m *Module) loginTOTP(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 401, "Account unavailable")
 		return
 	}
-	m.complete(w, r.WithContext(context.WithValue(context.WithValue(r.Context(), epochProof{}, proof.Epoch), factorProof{}, true)), u, false)
+	method := "otp"
+	if len(in.Code) == 20 {
+		method = "rec"
+	}
+	m.complete(w, r.WithContext(proof.resume(r.Context(), method)), u, false)
 }
 
 type factorProof struct{}
@@ -360,6 +365,7 @@ func (m *Module) removeFactor(w http.ResponseWriter, r *http.Request, totp bool)
 		return
 	}
 	platform.Audit(m.DB, r, "auth.factor.remove", id, "success")
+	m.notifyUser(r.Context(), id, "warning", "Second factor removed for {user}", "A second factor was removed from the account.")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 func (m *Module) resetRecovery(w http.ResponseWriter, r *http.Request) {
@@ -388,19 +394,24 @@ func (m *Module) resetRecovery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.Audit(m.DB, r, "auth.recovery.rotate", id, "success")
+	m.notifyUser(r.Context(), id, "info", "New recovery codes for {user}", "New recovery codes were generated; the previous ones no longer work.")
 	platform.JSON(w, 200, map[string]any{"recoveryCodes": codes})
 }
 
 type ceremony struct {
 	Session              wa.SessionData
 	Name, LoginToken, RP string
+	Passwordless         bool `json:",omitempty"`
 }
 
 func (m *Module) beginPasskey(w http.ResponseWriter, r *http.Request) {
 	if !m.recent(w, r) {
 		return
 	}
-	var in struct{ Name string }
+	var in struct {
+		Name         string
+		Passwordless bool
+	}
 	if !platform.Decode(w, r, &in) {
 		return
 	}
@@ -422,12 +433,18 @@ func (m *Module) beginPasskey(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Maximum ten passkeys per account")
 		return
 	}
-	options, session, err := web.BeginRegistration(u)
+	opts := []wa.RegistrationOption{}
+	if in.Passwordless {
+		// Passwordless sign-in needs a discoverable credential with user
+		// verification.
+		opts = append(opts, wa.WithResidentKeyRequirement(protocol.ResidentKeyRequirementRequired), wa.WithAuthenticatorSelection(protocol.AuthenticatorSelection{ResidentKey: protocol.ResidentKeyRequirementRequired, UserVerification: protocol.VerificationRequired}))
+	}
+	options, session, err := web.BeginRegistration(u, opts...)
 	if err != nil {
 		platform.Error(w, 500, "Could not start passkey registration")
 		return
 	}
-	token, err := m.challenge(r.Context(), u.ID, "passkey-register", ceremony{Session: *session, Name: in.Name, RP: web.Config.RPID})
+	token, err := m.challenge(r.Context(), u.ID, "passkey-register", ceremony{Session: *session, Name: in.Name, RP: web.Config.RPID, Passwordless: in.Passwordless})
 	if err != nil {
 		platform.Error(w, 500, "Could not start passkey registration")
 		return
@@ -472,7 +489,7 @@ func (m *Module) finishPasskey(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Passkey origin changed; start registration again")
 		return
 	}
-	if _, err = tx.Exec(r.Context(), `INSERT INTO auth_passkeys(id,user_id,name,rp_id,credential) VALUES($1,$2,$3,$4,$5)`, base64.RawURLEncoding.EncodeToString(cred.ID), id, data.Name, data.RP, raw); err != nil {
+	if _, err = tx.Exec(r.Context(), `INSERT INTO auth_passkeys(id,user_id,name,rp_id,credential,passwordless) VALUES($1,$2,$3,$4,$5,$6)`, base64.RawURLEncoding.EncodeToString(cred.ID), id, data.Name, data.RP, raw, data.Passwordless); err != nil {
 		platform.Error(w, 409, "Passkey is already registered")
 		return
 	}
@@ -489,6 +506,7 @@ func (m *Module) finishPasskey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.Audit(m.DB, r, "auth.passkey.add", id, "success")
+	m.notifyUser(r.Context(), id, "warning", "Passkey added for {user}", "A passkey named “"+data.Name+"” was added. If it was not you, remove it and change your credentials.")
 	platform.JSON(w, 200, map[string]any{"recoveryCodes": codes})
 }
 func (m *Module) beginPasskeyLogin(w http.ResponseWriter, r *http.Request) {
@@ -560,5 +578,6 @@ func (m *Module) finishPasskeyLogin(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 401, "Passkey was removed")
 		return
 	}
-	m.complete(w, r.WithContext(context.WithValue(context.WithValue(r.Context(), epochProof{}, proof.Epoch), factorProof{}, true)), u.User, false)
+	_, _ = m.DB.Exec(r.Context(), `UPDATE auth_passkeys SET last_used=now() WHERE user_id=$1 AND id=$2`, id, base64.RawURLEncoding.EncodeToString(cred.ID))
+	m.complete(w, r.WithContext(proof.resume(r.Context(), "hwk")), u.User, false)
 }

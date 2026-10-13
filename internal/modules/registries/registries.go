@@ -23,18 +23,20 @@ import (
 )
 
 type Registry struct {
-	ID             string    `json:"id"`
-	Name           string    `json:"name"`
-	Provider       string    `json:"provider"`
-	Address        string    `json:"address"`
-	Username       string    `json:"username"`
-	HasSecret      bool      `json:"hasSecret"`
-	SecretFile     string    `json:"secretFile"`
-	HasCA          bool      `json:"hasCA"`
-	EnvironmentIDs []string  `json:"environmentIds"`
-	Version        int       `json:"version"`
-	UpdatedAt      time.Time `json:"updatedAt"`
-	UpdatedBy      string    `json:"updatedBy"`
+	ID             string   `json:"id"`
+	Name           string   `json:"name"`
+	Provider       string   `json:"provider"`
+	Address        string   `json:"address"`
+	Username       string   `json:"username"`
+	HasSecret      bool     `json:"hasSecret"`
+	SecretFile     string   `json:"secretFile"`
+	HasCA          bool     `json:"hasCA"`
+	EnvironmentIDs []string `json:"environmentIds"`
+	// GroupIDs are environment groups whose environments use the registry.
+	GroupIDs  []string  `json:"groupIds"`
+	Version   int       `json:"version"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	UpdatedBy string    `json:"updatedBy"`
 }
 
 // Input creates or updates a registry. Omit secret or ca to keep the stored
@@ -48,6 +50,7 @@ type Input struct {
 	SecretFile     string   `json:"secretFile"`
 	CA             *string  `json:"ca,omitempty"`
 	EnvironmentIDs []string `json:"environmentIds"`
+	GroupIDs       []string `json:"groupIds"`
 	Version        int      `json:"version"`
 }
 
@@ -58,13 +61,17 @@ type Module struct {
 	Transport   http.RoundTripper
 	HubURL      string
 	ECREndpoint func(region string) string
+	// Groups returns the environment groups an environment belongs to, so
+	// registries limited to groups apply to their environments.
+	Groups func(ctx context.Context, environmentID string) ([]string, error)
 }
 
 const schema = `CREATE TABLE IF NOT EXISTS registries(id uuid PRIMARY KEY, name text UNIQUE NOT NULL,
  provider text NOT NULL, address text NOT NULL, username text NOT NULL,
  secret text NOT NULL DEFAULT '', secret_file text NOT NULL DEFAULT '', ca text NOT NULL DEFAULT '',
  environment_ids uuid[] NOT NULL DEFAULT '{}', version integer NOT NULL DEFAULT 1,
- updated_at timestamptz NOT NULL DEFAULT now(), updated_by text NOT NULL);`
+ updated_at timestamptz NOT NULL DEFAULT now(), updated_by text NOT NULL);
+ALTER TABLE registries ADD COLUMN IF NOT EXISTS group_ids uuid[] NOT NULL DEFAULT '{}';`
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
 	tx, err := db.Begin(ctx)
@@ -162,8 +169,8 @@ func validate(in *Input) error {
 		return errors.New("The secret file must be an absolute path on Core")
 	case in.CA != nil && len(*in.CA) > 64<<10:
 		return errors.New("The CA certificate is too large")
-	case len(in.EnvironmentIDs) > 256:
-		return errors.New("Choose at most 256 environments")
+	case len(in.EnvironmentIDs) > 256 || len(in.GroupIDs) > 64:
+		return errors.New("Choose at most 256 environments and 64 groups")
 	}
 	if in.SecretFile != "" {
 		if _, err := os.Stat(in.SecretFile); err != nil {
@@ -173,13 +180,16 @@ func validate(in *Input) error {
 	return nil
 }
 
-const columns = `id,name,provider,address,username,secret<>'',secret_file,ca<>'',environment_ids::text[],version,updated_at,updated_by`
+const columns = `id,name,provider,address,username,secret<>'',secret_file,ca<>'',environment_ids::text[],group_ids::text[],version,updated_at,updated_by`
 
 func scan(row pgx.Row) (Registry, error) {
 	var r Registry
-	err := row.Scan(&r.ID, &r.Name, &r.Provider, &r.Address, &r.Username, &r.HasSecret, &r.SecretFile, &r.HasCA, &r.EnvironmentIDs, &r.Version, &r.UpdatedAt, &r.UpdatedBy)
+	err := row.Scan(&r.ID, &r.Name, &r.Provider, &r.Address, &r.Username, &r.HasSecret, &r.SecretFile, &r.HasCA, &r.EnvironmentIDs, &r.GroupIDs, &r.Version, &r.UpdatedAt, &r.UpdatedBy)
 	if r.EnvironmentIDs == nil {
 		r.EnvironmentIDs = []string{}
+	}
+	if r.GroupIDs == nil {
+		r.GroupIDs = []string{}
 	}
 	return r, err
 }
@@ -204,6 +214,16 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		out = append(out, reg)
 	}
 	platform.JSON(w, 200, out)
+}
+
+// overlapsScope reports whether two registries for one address would both
+// apply to some environment at the same precedence: both global, or sharing
+// an environment or a group.
+func overlapsScope(envsA, groupsA, envsB, groupsB []string) bool {
+	if len(envsA)+len(groupsA) == 0 || len(envsB)+len(groupsB) == 0 {
+		return len(envsA)+len(groupsA) == len(envsB)+len(groupsB)
+	}
+	return (len(envsA) > 0 && len(envsB) > 0 && overlaps(envsA, envsB)) || (len(groupsA) > 0 && len(groupsB) > 0 && overlaps(groupsA, groupsB))
 }
 
 func overlaps(a, b []string) bool {
@@ -250,20 +270,29 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if in.EnvironmentIDs == nil {
 		in.EnvironmentIDs = []string{}
 	}
+	if in.GroupIDs == nil {
+		in.GroupIDs = []string{}
+	}
 	var known int
 	if err = tx.QueryRow(ctx, `SELECT count(*) FROM environments WHERE id::text = ANY($1)`, in.EnvironmentIDs).Scan(&known); err != nil || known != len(in.EnvironmentIDs) {
 		platform.Error(w, 400, "Choose existing environments, each once")
 		return
 	}
-	rows, err := tx.Query(ctx, `SELECT name,environment_ids::text[] FROM registries WHERE address=$1 AND id::text<>$2`, in.Address, id)
+	if len(in.GroupIDs) > 0 {
+		if err = tx.QueryRow(ctx, `SELECT count(*) FROM fleet_groups WHERE id::text = ANY($1)`, in.GroupIDs).Scan(&known); err != nil || known != len(in.GroupIDs) {
+			platform.Error(w, 400, "Choose existing environment groups, each once")
+			return
+		}
+	}
+	rows, err := tx.Query(ctx, `SELECT name,environment_ids::text[],group_ids::text[] FROM registries WHERE address=$1 AND id::text<>$2`, in.Address, id)
 	if err != nil {
 		platform.Error(w, 500, "Could not save the registry")
 		return
 	}
 	for rows.Next() {
 		var name string
-		var scope []string
-		if rows.Scan(&name, &scope) == nil && overlaps(scope, in.EnvironmentIDs) {
+		var scope, groups []string
+		if rows.Scan(&name, &scope, &groups) == nil && overlapsScope(scope, groups, in.EnvironmentIDs, in.GroupIDs) {
 			rows.Close()
 			platform.Error(w, 409, fmt.Sprintf("%s already provides %s credentials for some of these environments; limit one of them to different environments", name, in.Address))
 			return
@@ -284,8 +313,8 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		id = platform.ID()
-		_, err = tx.Exec(ctx, `INSERT INTO registries(id,name,provider,address,username,secret,secret_file,ca,environment_ids,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::uuid[],$10)`,
-			id, in.Name, in.Provider, in.Address, in.Username, secret, in.SecretFile, ca, in.EnvironmentIDs, user)
+		_, err = tx.Exec(ctx, `INSERT INTO registries(id,name,provider,address,username,secret,secret_file,ca,environment_ids,updated_by,group_ids) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::uuid[],$10,$11::uuid[])`,
+			id, in.Name, in.Provider, in.Address, in.Username, secret, in.SecretFile, ca, in.EnvironmentIDs, user, in.GroupIDs)
 	} else {
 		// A secret file replaces a stored secret; a new secret clears the file.
 		var tag interface{ RowsAffected() int64 }
@@ -293,9 +322,9 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
  secret=CASE WHEN $8<>'' THEN '' WHEN $6<>'' THEN $6 ELSE secret END,
  secret_file=CASE WHEN $6<>'' THEN '' ELSE $8 END,
  ca=CASE WHEN $7::boolean THEN $9 ELSE ca END,
- environment_ids=$10::uuid[],version=version+1,updated_at=now(),updated_by=$11
+ environment_ids=$10::uuid[],group_ids=$13::uuid[],version=version+1,updated_at=now(),updated_by=$11
  WHERE id::text=$1 AND version=$12 AND ($6<>'' OR $8<>'' OR secret<>'')`,
-			id, in.Name, in.Provider, in.Address, in.Username, secret, in.CA != nil, in.SecretFile, ca, in.EnvironmentIDs, user, in.Version)
+			id, in.Name, in.Provider, in.Address, in.Username, secret, in.CA != nil, in.SecretFile, ca, in.EnvironmentIDs, user, in.Version, in.GroupIDs)
 		if err == nil && tag.RowsAffected() == 0 {
 			var version int
 			var hasSecret bool
@@ -369,7 +398,7 @@ type credential struct {
 func (m *Module) open(ctx context.Context, where string, args ...any) (*credential, error) {
 	var c credential
 	var secret, ca string
-	err := m.DB.QueryRow(ctx, `SELECT `+columns+`,secret,ca FROM registries WHERE `+where, args...).Scan(&c.ID, &c.Name, &c.Provider, &c.Address, &c.Username, &c.HasSecret, &c.SecretFile, &c.HasCA, &c.EnvironmentIDs, &c.Version, &c.UpdatedAt, &c.UpdatedBy, &secret, &ca)
+	err := m.DB.QueryRow(ctx, `SELECT `+columns+`,secret,ca FROM registries WHERE `+where, args...).Scan(&c.ID, &c.Name, &c.Provider, &c.Address, &c.Username, &c.HasSecret, &c.SecretFile, &c.HasCA, &c.EnvironmentIDs, &c.GroupIDs, &c.Version, &c.UpdatedAt, &c.UpdatedBy, &secret, &ca)
 	if err != nil {
 		return nil, err
 	}
@@ -401,8 +430,22 @@ func (m *Module) open(ctx context.Context, where string, args ...any) (*credenti
 	return &c, nil
 }
 
-// scoped selects registries that apply to an environment, environment-specific first.
-const scoped = `(cardinality(environment_ids)=0 OR $1::uuid = ANY(environment_ids))`
+// scoped selects registries that apply to an environment ($1) in groups
+// ($N): those for every environment, the environment itself or one of its
+// groups. specific orders them environment first, then group, then global.
+func scoped(groups int) string {
+	return fmt.Sprintf(`((cardinality(environment_ids)=0 AND cardinality(group_ids)=0) OR $1::uuid = ANY(environment_ids) OR group_ids && $%d::uuid[])`, groups)
+}
+
+const specific = `NOT ($1::uuid = ANY(environment_ids)), cardinality(environment_ids)=0 AND cardinality(group_ids)=0`
+
+// groupsOf lists an environment's groups, when groups are available.
+func (m *Module) groupsOf(ctx context.Context, environmentID string) ([]string, error) {
+	if m.Groups == nil {
+		return []string{}, nil
+	}
+	return m.Groups(ctx, environmentID)
+}
 
 func serverAddress(c *credential) string {
 	if c.Address == dockerHub {
@@ -414,7 +457,11 @@ func serverAddress(c *credential) string {
 // EngineAuth returns the X-Registry-Auth header for pulling image on an
 // environment, the registry's name, or empty values when no registry applies.
 func (m *Module) EngineAuth(ctx context.Context, environmentID, image string) (string, string, error) {
-	c, err := m.open(ctx, `address=$2 AND `+scoped+` ORDER BY cardinality(environment_ids)=0, name LIMIT 1`, environmentID, ImageHost(image))
+	groups, err := m.groupsOf(ctx, environmentID)
+	if err != nil {
+		return "", "", err
+	}
+	c, err := m.open(ctx, `address=$2 AND `+scoped(3)+` ORDER BY `+specific+`, name LIMIT 1`, environmentID, ImageHost(image), groups)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", nil
 	}
@@ -429,7 +476,11 @@ func (m *Module) EngineAuth(ctx context.Context, environmentID, image string) (s
 // registry that applies to the environment, or nil when none do. Compose
 // reads it through DOCKER_CONFIG.
 func (m *Module) DockerConfig(ctx context.Context, environmentID string) ([]byte, error) {
-	rows, err := m.DB.Query(ctx, `SELECT DISTINCT ON (address) id FROM registries WHERE `+scoped+` ORDER BY address, cardinality(environment_ids)=0, name`, environmentID)
+	groups, err := m.groupsOf(ctx, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := m.DB.Query(ctx, `SELECT DISTINCT ON (address) id FROM registries WHERE `+scoped(2)+` ORDER BY address, `+specific+`, name`, environmentID, groups)
 	if err != nil {
 		return nil, err
 	}

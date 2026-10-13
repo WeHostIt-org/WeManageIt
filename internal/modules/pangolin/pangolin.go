@@ -36,6 +36,8 @@ type Module struct {
 	Vault *platform.Vault
 	// Jobs runs publishing as executions.
 	Jobs *jobs.Module
+	// Recent requires a recent sign-in or a step-up for identity changes.
+	Recent func(w http.ResponseWriter, r *http.Request) bool
 	// Environments finds servers, so workload views check they exist.
 	Environments *environments.Module
 	// Containers lists a server's containers, to map targets to them.
@@ -135,7 +137,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.pangolin.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+adapterSchema+inventorySchema+publishSchema+sitesSchema+changesSchema+containmentSchema+recoverySchema+eventsSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+adapterSchema+inventorySchema+publishSchema+sitesSchema+changesSchema+containmentSchema+recoverySchema+eventsSchema+identitySchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -186,12 +188,24 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/pangolin/changes/{id}/decision", m.decideChange)
 	mux.HandleFunc("POST /api/pangolin/changes/{id}/run", m.runChangeNow)
 	mux.HandleFunc("POST /api/pangolin/changes/{id}/rollback", m.rollbackChange)
+	mux.HandleFunc("GET /api/pangolin/connections/{id}/identity", m.getIdentity)
+	mux.HandleFunc("PUT /api/pangolin/connections/{id}/identity/idp-links", m.saveIdpLink)
+	mux.HandleFunc("DELETE /api/pangolin/connections/{id}/identity/idp-links/{idp}", m.removeIdpLink)
+	mux.HandleFunc("PUT /api/pangolin/connections/{id}/identity/user-links", m.saveUserLink)
+	mux.HandleFunc("DELETE /api/pangolin/connections/{id}/identity/user-links/{user}", m.removeUserLink)
+	mux.HandleFunc("POST /api/pangolin/connections/{id}/identity/bindings", m.saveBinding)
+	mux.HandleFunc("PUT /api/pangolin/connections/{id}/identity/bindings/{binding}", m.saveBinding)
+	mux.HandleFunc("DELETE /api/pangolin/connections/{id}/identity/bindings/{binding}", m.removeBinding)
+	mux.HandleFunc("POST /api/pangolin/connections/{id}/identity/plan", m.planRoles)
+	mux.HandleFunc("POST /api/pangolin/connections/{id}/identity/reconcile", m.reconcileRoles)
+	mux.HandleFunc("GET /api/pangolin/connections/{id}/identity/runs", m.listRoleRuns)
 	if m.Jobs != nil {
 		m.Jobs.Handle("pangolin.change", m.runChange)
 		m.Jobs.Handle("pangolin.recovery", m.runRecovery)
 		m.Jobs.Handle("pangolin.site", m.runSite)
 		m.Jobs.Handle("pangolin.publish", m.runPublish)
 		m.Jobs.Handle("pangolin.unpublish", m.runUnpublish)
+		m.Jobs.Handle("pangolin.roles", m.runRoles)
 	}
 }
 

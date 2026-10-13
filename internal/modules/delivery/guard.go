@@ -23,14 +23,18 @@ type mutation struct {
 	record bool
 }
 
+const uuid = `[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`
+
 var mutations = func() []mutation {
 	var out []mutation
 	for _, k := range Kinds {
 		base := regexp.QuoteMeta(k.api)
 		out = append(out,
 			mutation{"POST", regexp.MustCompile(`^` + base + `$`), k.name, true},
-			mutation{"PUT", regexp.MustCompile(`^` + base + `/([^/]+)$`), k.name, true},
-			mutation{"DELETE", regexp.MustCompile(`^` + base + `/([^/]+)$`), k.name, false})
+			// Item IDs are UUIDs, so settings routes such as
+			// /api/actions/isolation are not taken for items.
+			mutation{"PUT", regexp.MustCompile(`^` + base + `/(` + uuid + `)$`), k.name, true},
+			mutation{"DELETE", regexp.MustCompile(`^` + base + `/(` + uuid + `)$`), k.name, false})
 	}
 	return append(out,
 		mutation{"POST", regexp.MustCompile(`^/api/actions/([^/]+)/deploy$`), "action", true},

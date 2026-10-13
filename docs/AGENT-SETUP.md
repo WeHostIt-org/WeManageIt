@@ -94,7 +94,7 @@ Long polls last up to 20 seconds. Online means an authenticated request within 6
 
 Use one Core replica. Pending jobs persist, but active agent requests are in memory and never replayed after disconnect or restart. Existing job recovery reports interrupted work. This is not HA or exactly-once execution. Revocation/deleting an agent environment invalidates access even for old job snapshots.
 
-The adapter requires Docker API 1.41–1.47. `-socket /absolute/path.sock` can target another Docker-compatible local socket, including Podman for evaluation, but advertised API versions/features may be incompatible. Compose also requires a Docker-compatible `docker compose` executable. Podman parity remains unverified; no full Podman-support claim is made.
+The adapter requires Docker API 1.41–1.47. `-socket /absolute/path.sock` targets another Docker-compatible local socket, such as Podman's `/run/podman/podman.sock`; see [PODMAN.md](PODMAN.md) for what differs. Compose also requires a Docker-compatible `docker compose` executable.
 
 ## Live acceptance
 
@@ -119,6 +119,10 @@ Container terminals work on every agent. Host shells (server terminals) are off 
 ## Checkouts
 
 Repository checkouts are off unless the agent runs with `-checkouts`, because their scripts run commands on the server. Install [deploy/wemanageit-agent-checkouts.conf](../deploy/wemanageit-agent-checkouts.conf) as `/etc/systemd/system/wemanageit-agent.service.d/checkouts.conf` and restart the agent. Scripts inherit the unit's sandbox; add `ReadWritePaths=` for anything they change outside `/var/lib/wemanageit-agent`. See [CHECKOUTS.md](CHECKOUTS.md).
+
+## Projects with repository files
+
+Git repositories set to deploy with their repository's files need the agent's `-projects` directory, where each project's files are kept between deployments. Install [deploy/wemanageit-agent-projects.conf](../deploy/wemanageit-agent-projects.conf) as a drop-in (or set `wemanageit_agent_projects` with the Ansible role) and restart the agent. When the agent runs in a container, mount the directory at the same path on the host and in the container, so bind mounts in the Compose files point at real host paths. See [GIT.md](GIT.md#deploying-with-the-repositorys-files).
 
 ## Image builds
 

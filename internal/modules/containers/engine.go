@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 	"wemanageit/internal/modules/environments"
@@ -20,6 +21,32 @@ type Engine struct {
 	HTTP   *http.Client
 	Base   string
 	Prefix string
+	// Name and Security are the environment's; every container create and
+	// exec through the engine is checked against Security.
+	Name     string
+	Security environments.Security
+	// Product is Docker or Podman (from the engine's version components),
+	// with its Version and API version.
+	Product, Version, APIVersion string
+}
+
+// Podman reports whether the engine is Podman's Docker-compatible API.
+func (e *Engine) Podman() bool { return e.Product == "Podman" }
+
+var execPath = regexp.MustCompile(`^/containers/[^/]+/exec$`)
+
+// restricted refuses requests that the environment's restrictions forbid.
+func (e *Engine) restricted(method, path string, body any) error {
+	if method != "POST" || !e.Security.Any() {
+		return nil
+	}
+	switch op := strings.SplitN(path, "?", 2)[0]; {
+	case op == "/containers/create":
+		return e.Security.CheckContainer(e.Name, body)
+	case execPath.MatchString(op):
+		return e.Security.CheckTerminal(e.Name)
+	}
+	return nil
 }
 
 func NewEngine(ctx context.Context, e environments.Environment, c *environments.TLSCredentials, agents ...http.RoundTripper) (*Engine, error) {
@@ -61,9 +88,11 @@ func NewEngine(ctx context.Context, e environments.Environment, c *environments.
 		transport.TLSClientConfig = cfg
 	}
 	client := &http.Client{Transport: roundTripper, Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	engine := &Engine{HTTP: client, Base: base}
+	engine := &Engine{HTTP: client, Base: base, Name: e.Name, Security: e.Security}
 	var version struct {
 		APIVersion string `json:"ApiVersion"`
+		Version    string
+		Components []struct{ Name, Version string }
 	}
 	b, err := engine.Call(ctx, "GET", "/version", nil)
 	if err != nil {
@@ -72,8 +101,17 @@ func NewEngine(ctx context.Context, e environments.Environment, c *environments.
 	if err = json.Unmarshal(b, &version); err != nil {
 		return nil, err
 	}
+	engine.Product, engine.Version, engine.APIVersion = "Docker", version.Version, version.APIVersion
+	for _, c := range version.Components {
+		if strings.Contains(strings.ToLower(c.Name), "podman") {
+			engine.Product, engine.Version = "Podman", c.Version
+		}
+	}
 	var major, minor int
 	if _, err = fmt.Sscanf(version.APIVersion, "%d.%d", &major, &minor); err != nil || major != 1 || minor < 41 {
+		if engine.Product == "Podman" {
+			return nil, fmt.Errorf("Podman's Docker-compatible API reports version %q; WeManageIt needs API 1.41 or later (Podman 3.4 or later)", version.APIVersion)
+		}
 		return nil, fmt.Errorf("Docker API 1.41 or later is required")
 	}
 	if minor > 47 {
@@ -84,6 +122,9 @@ func NewEngine(ctx context.Context, e environments.Environment, c *environments.
 }
 func (e *Engine) Close() { e.HTTP.CloseIdleConnections() }
 func (e *Engine) Call(ctx context.Context, method, path string, body any) ([]byte, error) {
+	if err := e.restricted(method, path, body); err != nil {
+		return nil, err
+	}
 	var input io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)

@@ -436,7 +436,7 @@ Each run reports its peak memory, and scripts can report progress with `WMI_PROG
 
 ## Sandbox and security
 
-Actions are administrator-only, and so are their run tokens. Deno runs with:
+Actions are administrator-only, and so are their run tokens. A [sandbox](SCRIPT-ISOLATION.md) can limit the network, filesystem and resources of a run, per Action or by default. Without one, Deno runs with:
 
 - `--allow-net`: outbound network, including the WeManageIt API;
 - `--allow-run`: commands are permitted;
@@ -446,7 +446,7 @@ Actions are administrator-only, and so are their run tokens. Deno runs with:
 
 Commands run on **Core**: inside the Core container in the default Docker installation, where the Docker socket is mounted, or on the Core host for a native install. Running commands therefore has the same reach as Core itself. Only give administrator access to people trusted with that. Scripts are encrypted at rest with the master key because they may contain secrets.
 
-Container runtimes run as the image's user (usually root) with the default bridge network and no resource limits. They don't mount the Docker socket or host paths, and they reach only what their network allows. SQL runs on Core with the connection's own database permissions; use a database account limited to what the Action needs.
+Without a sandbox, container runtimes run as the image's user (usually root) with the default bridge network and no resource limits; a container sandbox drops capabilities and sets limits. They don't mount the Docker socket or host paths, and they reach only what their network allows. SQL runs on Core with the connection's own database permissions; use a database account limited to what the Action needs.
 
 ## Installation
 

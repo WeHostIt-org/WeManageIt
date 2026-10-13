@@ -39,7 +39,9 @@ type Module struct {
 	Defer func(ctx context.Context, action, repositoryID, targetID string) (string, error)
 	// BuildTarget reports whether a build reads from the repository.
 	BuildTarget func(ctx context.Context, buildID, repositoryID string) bool
-	slots       chan struct{}
+	// CheckoutTarget reports whether a checkout reads from the repository.
+	CheckoutTarget func(ctx context.Context, checkoutID, repositoryID string) bool
+	slots          chan struct{}
 }
 
 const columns = `id,name,repository_id,action,target_id,plan_digest,enabled,version,secret<>''`
@@ -155,6 +157,10 @@ func (m *Module) validate(ctx context.Context, t Trigger) error {
 	case "build.run":
 		if m.BuildTarget == nil || !m.BuildTarget(ctx, t.TargetID, r.ID) {
 			return errors.New("Choose a build of this repository")
+		}
+	case "checkout.pull":
+		if m.CheckoutTarget == nil || !m.CheckoutTarget(ctx, t.TargetID, r.ID) {
+			return errors.New("Choose a checkout of this repository")
 		}
 	case "gitops.refresh", "gitops.apply":
 		var repo, digest string

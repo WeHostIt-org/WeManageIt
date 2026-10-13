@@ -60,6 +60,16 @@ file = "pangolin/shop.yaml"                     # in the sync's repository, or b
 after = ["stack:web"]
 ```
 
+A stack can target an [environment group](FLEETS.md) instead of one environment: `group = "stores"` plans and deploys it on every Docker environment in the group, one step each, and adding an environment to the group adds a step on the next refresh (leaving the group leaves its stack to pruning). `config_dir` names a directory in the sync's repository whose `groups/<group>.env` and then `devices/<environment>.env` supply variables substituted into the Compose file per environment (`${NAME}`, `${NAME:-default}`; `WMI_GROUP` and `WMI_ENVIRONMENT` are built in, and unknown names are left for Compose):
+
+```toml
+[[stack]]
+name = "pos"
+group = "stores"
+config_dir = "fleet"                            # fleet/groups/stores.env, fleet/devices/<server>.env
+file = "pos/compose.yaml"
+```
+
 Decoding is strict: unknown keys, duplicate names (within a kind, across all files), invalid container settings and unresolved references fail the plan with the file and resource named. Names are case-sensitive; `kind:name` references disambiguate a name used by more than one kind.
 
 **No credentials belong in these files.** Repositories refer to accounts by name; tokens and CA material stay encrypted in WeManageIt. Environments are referenced by name. Compose definitions and deployment `env` values are stored as written, so treat the repository's access control accordingly and prefer secrets mounted on the host.

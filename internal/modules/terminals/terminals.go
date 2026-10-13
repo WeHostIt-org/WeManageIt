@@ -290,6 +290,10 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Environment not found")
 		return
 	}
+	if err := env.Security.CheckTerminal(env.Name); err != nil {
+		platform.Error(w, 403, err.Error())
+		return
+	}
 	agentID, agent := strings.CutPrefix(env.Endpoint, "agent://")
 	if in.Target == "server" && !agent {
 		platform.Error(w, 400, "Server terminals need an agent-managed server; direct engine connections only support container terminals")
@@ -540,4 +544,24 @@ func token() string {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
+}
+
+// Owned counts the live terminal sessions a user started and, when close
+// is set, ends them: offboarding and suspension must not leave a shell
+// running for someone who can no longer sign in.
+func (m *Module) Owned(username string, close bool) int {
+	n := 0
+	m.mu.Lock()
+	for _, s := range m.sessions {
+		s.mu.Lock()
+		if s.info.Owner == username {
+			n++
+		}
+		s.mu.Unlock()
+	}
+	m.mu.Unlock()
+	if close && n > 0 {
+		m.closeWhere(func(i Info) bool { return i.Owner == username })
+	}
+	return n
 }

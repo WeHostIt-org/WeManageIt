@@ -712,7 +712,7 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 					return
 				}
 				var buildEnv string
-				_ = m.DB.QueryRow(ctx, `SELECT environment_id::text FROM builds WHERE id::text=$1`, item.BuildID).Scan(&buildEnv)
+				_ = m.DB.QueryRow(ctx, `SELECT COALESCE(environment_id::text,'') FROM builds WHERE id::text=$1`, item.BuildID).Scan(&buildEnv)
 				pull = buildEnv != p.env.ID
 			}
 			for _, t := range targets {

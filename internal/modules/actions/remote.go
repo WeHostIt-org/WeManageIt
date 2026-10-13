@@ -8,6 +8,7 @@ import (
 	"io"
 	"strings"
 
+	"wemanageit/internal/sandbox"
 	"wemanageit/internal/sharedvalues"
 )
 
@@ -27,6 +28,12 @@ type Package struct {
 	Templates []string `json:"templates,omitempty"`
 	// TimeoutSeconds stops a Flow step sooner than the execution timeout.
 	TimeoutSeconds int `json:"timeoutSeconds,omitempty"`
+	// Sandbox runs the package in a process sandbox. Sandboxed packages
+	// carry their command in SandboxedCommand and leave Command empty, so a
+	// worker that predates sandboxes refuses them instead of running them
+	// without one.
+	Sandbox          *sandbox.Profile `json:"sandbox,omitempty"`
+	SandboxedCommand []string         `json:"sandboxedCommand,omitempty"`
 }
 
 // Remote reports whether a runtime can run on a worker: Deno and the
@@ -57,6 +64,13 @@ func (m *Module) RemotePackage(ctx context.Context, raw []byte, job string) (Pac
 	}
 	if !ok || !Remote(rt.ID) {
 		return Package{}, fmt.Errorf("The %s runtime runs on Core, not on workers", p.Runtime)
+	}
+	prof, err := m.isolation(ctx, p.Settings, rt)
+	if err != nil {
+		return Package{}, err
+	}
+	if prof.Mode == "container" {
+		return Package{}, errors.New("Container sandboxes run on a Docker server from Core; workers run process sandboxes")
 	}
 	_, _ = m.DB.Exec(ctx, `INSERT INTO action_results(job_id,action_id,test,version) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, p.Job, p.ActionID, p.Test, p.Version)
 	inputs, err := m.inputs(ctx, p)
@@ -96,9 +110,7 @@ func (m *Module) RemotePackage(ctx context.Context, raw []byte, job string) (Pac
 		for name, body := range files {
 			pkg.Files[name] = []byte(body)
 		}
-		pkg.Command = []string{"deno", "run", "--quiet", "--no-prompt", "--no-config", "--allow-net", "--allow-run",
-			"--allow-env=WMI_API_URL,WMI_TOKEN,WMI_ARGS,WMI_ORDER,WMI_MAIN,WMI_RESULT,WMI_WORKFLOW,WMI_WORKFLOW_STATE,WMI_WORKFLOW_OUT,WMI_TASK,WMI_TASK_ARGS,WMI_WORKFLOW_RUN,WMI_WORKFLOW_RESUME_SECRET,WMI_WORKFLOW_RESUME_BASE",
-			"--allow-read={dir}", "--allow-write={dir}", "{dir}/main.ts"}
+		pkg.Command = append(append([]string{"deno", "run", "--quiet", "--no-prompt", "--no-config"}, sandbox.DenoFlags(prof, "{dir}", apiHost(api), denoPermissions)...), "{dir}/main.ts")
 		pkg.Env = append(runEnv(p, api, token), "WMI_RESULT={dir}/result.json")
 		if p.Workflow != nil {
 			pkg.Env = append(pkg.Env, workflowEnv(p.Workflow, "{dir}")...)
@@ -138,6 +150,9 @@ func (m *Module) RemotePackage(ctx context.Context, raw []byte, job string) (Pac
 	}
 	if p.Workflow != nil && p.Workflow.Mode == "orchestrate" {
 		pkg.Workflow = "workflow.json"
+	}
+	if prof.Active() {
+		pkg.Sandbox, pkg.SandboxedCommand, pkg.Command = &prof, pkg.Command, nil
 	}
 	return pkg, nil
 }

@@ -37,6 +37,7 @@ type Repo = {
   project: string;
   webhook: boolean;
   autoDeploy: boolean;
+  repositoryFiles: boolean;
   version: number;
   lastCommit: string;
   syncedAt: string;
@@ -202,6 +203,7 @@ function RepoForm({
           project: f.get("project"),
           webhook: hook,
           autoDeploy: hook && f.get("autoDeploy") === "on",
+          repositoryFiles: f.get("repositoryFiles") === "on",
           version: repo?.version ?? 0,
         },
       );
@@ -324,6 +326,20 @@ function RepoForm({
             />
           </Field>
         </div>
+        <label className="git-check">
+          <input
+            name="repositoryFiles"
+            type="checkbox"
+            defaultChecked={repo?.repositoryFiles}
+          />
+          Deploy with the repository's files
+        </label>
+        <p className="editor-hint">
+          Keeps the commit's files in a project directory on the server, so
+          relative bind mounts, env_file, configs, includes and build contexts
+          work. Needs a server whose agent runs with -projects, or Core's local
+          engine. Files the containers create there are kept between deploys.
+        </p>
         <label className="git-check">
           <input
             type="checkbox"
