@@ -112,8 +112,20 @@ CREATE VIEW fleet_group_members AS
  ON (e.id=ANY(g.environment_ids) OR (cardinality(g.match_tags)>0 AND ((g.match_mode='any' AND e.tags && g.match_tags) OR (g.match_mode='all' AND e.tags @> g.match_tags))))
  AND (g.kind<>'edge' OR e.endpoint LIKE 'agent://%');`
 
+// MemberRows resolves group membership: the environments chosen
+// explicitly plus those whose tags match, with Edge groups holding
+// agent-managed servers only. It is a subquery rather than a view because
+// Core database snapshots cover tables only; give it an alias.
+const MemberRows = `(SELECT g.id AS group_id,e.id AS environment_id,e.id=ANY(g.environment_ids) AS explicit FROM fleet_groups g JOIN environments e
+ ON (e.id=ANY(g.environment_ids) OR (cardinality(g.match_tags)>0 AND ((g.match_mode='any' AND e.tags && g.match_tags) OR (g.match_mode='all' AND e.tags @> g.match_tags))))
+ AND (g.kind<>'edge' OR e.endpoint LIKE 'agent://%'))`
+
+// dropView removes the view the first migration creates: snapshots refuse
+// schemas with views.
+const dropView = `DROP VIEW IF EXISTS fleet_group_members;`
+
 // migrations are applied in order; each runs once.
-var migrations = []string{schema, deploymentSchema, policySchema, edgeSchema}
+var migrations = []string{schema, deploymentSchema, policySchema, edgeSchema, dropView}
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module, env *environments.Module, s *stacks.Module, g *gitmodule.Module) (*Module, error) {
 	tx, err := db.Begin(ctx)
@@ -299,7 +311,7 @@ func (m *Module) Accessible(ctx context.Context, u platform.User, role string) (
 	if len(groups) == 0 {
 		return envs, false, nil
 	}
-	rows, err := m.DB.Query(ctx, `SELECT DISTINCT environment_id::text FROM fleet_group_members WHERE group_id::text=ANY($1)`, groups)
+	rows, err := m.DB.Query(ctx, `SELECT DISTINCT environment_id::text FROM `+MemberRows+` members WHERE group_id::text=ANY($1)`, groups)
 	if err != nil {
 		return nil, false, err
 	}
@@ -316,7 +328,7 @@ func (m *Module) Accessible(ctx context.Context, u platform.User, role string) (
 
 // GroupsOf returns the groups an environment belongs to, by ID.
 func (m *Module) GroupsOf(ctx context.Context, environmentID string) ([]string, error) {
-	rows, err := m.DB.Query(ctx, `SELECT group_id::text FROM fleet_group_members WHERE environment_id::text=$1 ORDER BY 1`, environmentID)
+	rows, err := m.DB.Query(ctx, `SELECT group_id::text FROM `+MemberRows+` members WHERE environment_id::text=$1 ORDER BY 1`, environmentID)
 	if err != nil {
 		return nil, err
 	}
@@ -342,7 +354,7 @@ func (m *Module) Members(ctx context.Context, groupIDs, environmentIDs []string)
 		environmentIDs = []string{}
 	}
 	rows, err := m.DB.Query(ctx, `SELECT e.id::text,e.name,e.kind,e.endpoint LIKE 'agent://%',bool_or(e.id::text=ANY($2))
- FROM environments e LEFT JOIN fleet_group_members gm ON gm.environment_id=e.id
+ FROM environments e LEFT JOIN `+MemberRows+` gm ON gm.environment_id=e.id
  WHERE gm.group_id::text=ANY($1) OR e.id::text=ANY($2) GROUP BY e.id,e.name,e.kind,e.endpoint ORDER BY e.name`, groupIDs, environmentIDs)
 	if err != nil {
 		return nil, err
@@ -389,7 +401,7 @@ func (m *Module) loadGroups(ctx context.Context, where string, args ...any) ([]G
 		g.Members, g.Access = []Member{}, []Grant{}
 		byID[g.ID] = g
 	}
-	rows, err = m.DB.Query(ctx, `SELECT gm.group_id::text,e.id::text,e.name,e.kind,e.endpoint LIKE 'agent://%',gm.explicit FROM fleet_group_members gm JOIN environments e ON e.id=gm.environment_id ORDER BY e.name`)
+	rows, err = m.DB.Query(ctx, `SELECT gm.group_id::text,e.id::text,e.name,e.kind,e.endpoint LIKE 'agent://%',gm.explicit FROM `+MemberRows+` gm JOIN environments e ON e.id=gm.environment_id ORDER BY e.name`)
 	if err != nil {
 		return nil, err
 	}

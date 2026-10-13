@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/modules/fleets"
 	gitmodule "wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/pangolin"
 	"wemanageit/internal/params"
@@ -394,7 +395,7 @@ func (m *Module) planGroupStack(ctx context.Context, st *state, s StackResource)
 	if err := m.DB.QueryRow(ctx, `SELECT id::text FROM fleet_groups WHERE name=$1`, s.Group).Scan(&groupID); err != nil {
 		return nil, fmt.Errorf("stack %q: environment group %q not found", s.Name, s.Group)
 	}
-	rows, err := m.DB.Query(ctx, `SELECT e.name FROM fleet_group_members gm JOIN environments e ON e.id=gm.environment_id
+	rows, err := m.DB.Query(ctx, `SELECT e.name FROM `+fleets.MemberRows+` gm JOIN environments e ON e.id=gm.environment_id
  WHERE gm.group_id::text=$1 AND e.kind='docker' ORDER BY e.name`, groupID)
 	if err != nil {
 		return nil, err
