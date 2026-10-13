@@ -222,7 +222,7 @@ func (m *Module) testRules(w http.ResponseWriter, r *http.Request) {
 // rulesFor merges the rules of the policies covering an environment.
 // enforced limits them to enforced policies.
 func (m *Module) rulesFor(ctx context.Context, environmentID string, enforced bool) (Rules, bool, error) {
-	list, err := m.loadPolicies(ctx, `WHERE ($2 OR enforce) AND group_ids && (SELECT coalesce(array_agg(group_id),'{}') FROM fleet_group_members WHERE environment_id::text=$1)`, environmentID, !enforced)
+	list, err := m.loadPolicies(ctx, `WHERE ($2 OR enforce) AND group_ids && (SELECT coalesce(array_agg(group_id),'{}') FROM `+MemberRows+` members WHERE environment_id::text=$1)`, environmentID, !enforced)
 	if err != nil || len(list) == 0 {
 		return Rules{}, false, err
 	}

@@ -152,7 +152,7 @@ func (m *Module) prepare(ctx context.Context, u platform.User, in DeployInput) (
 		}
 		if len(c.GroupIDs) > 0 {
 			var ok bool
-			_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM fleet_group_members WHERE environment_id::text=$1 AND group_id::text=ANY($2))`, in.EnvironmentID, c.GroupIDs).Scan(&ok)
+			_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM `+fleets.MemberRows+` members WHERE environment_id::text=$1 AND group_id::text=ANY($2))`, in.EnvironmentID, c.GroupIDs).Scan(&ok)
 			if !ok {
 				return Deployment{}, &problem{403, "This catalog does not deploy to " + env.name}
 			}
@@ -183,7 +183,7 @@ func (m *Module) prepare(ctx context.Context, u platform.User, in DeployInput) (
 		if rules.MaxPerUser > 0 {
 			var n int
 			_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM app_deployments WHERE requested_by::text=$1 AND state IN ('pending','active') AND environment_id IN
- (SELECT environment_id FROM fleet_group_members WHERE group_id IN (SELECT group_id FROM fleet_group_members WHERE environment_id::text=$2))`, u.ID, in.EnvironmentID).Scan(&n)
+ (SELECT environment_id FROM `+fleets.MemberRows+` members WHERE group_id IN (SELECT group_id FROM `+fleets.MemberRows+` members WHERE environment_id::text=$2))`, u.ID, in.EnvironmentID).Scan(&n)
 			if n >= rules.MaxPerUser {
 				return Deployment{}, &problem{403, fmt.Sprintf("You already have %d deployments here, the most allowed", n)}
 			}
