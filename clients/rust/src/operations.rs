@@ -320,9 +320,41 @@ impl Client {
 
     /// Read Docker engine health.
     ///
+    /// engine is Docker or Podman (from the engine's version components) with its apiVersion.
+    ///
     /// `GET /api/environments/{id}/health` · requires any role.
     pub async fn read_docker_engine_health(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/environments/{id}/health", &[("id", id)]), query, None).await
+    }
+
+    /// Read all running containers' statistics.
+    ///
+    /// One sample per running container, like docker stats: CPU (percent of one core), memory without reclaimable cache and its limit, cumulative network and block I/O, and processes. Sampled eight at a time; a container whose sample fails carries error instead of stats.
+    ///
+    /// `GET /api/environments/{id}/stats` · requires any role.
+    pub async fn read_all_running_containers_statistics(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/stats", &[("id", id)]), query, None).await
+    }
+
+    /// Read a container's statistics.
+    ///
+    /// One sample: CPU, memory, per-interface network counters (bytes, packets, errors, drops), block I/O and processes. Counters are cumulative since the container started; compare samples for rates.
+    ///
+    /// `GET /api/environments/{id}/containers/{container}/stats` · requires any role.
+    pub async fn read_container_s_statistics(&self, id: &str, container: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/containers/{container}/stats", &[("id", id), ("container", container)]), query, None).await
+    }
+
+    /// Duplicate a container.
+    ///
+    /// Queues a container.create execution with a copy of the full configuration, including settings the editor does not show, under name. Named volumes and bind mounts are shared with the original and anonymous volumes start empty; the copy leaves its Compose project and gets its own hostname and addresses. keepPorts keeps the published host ports (which must be free); otherwise none are published. start starts it. Environment restrictions apply (403).
+    ///
+    /// `POST /api/environments/{id}/containers/{container}/duplicate` · requires administrator.
+    ///
+    /// Body schema: `DuplicateInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn duplicate_container<B: Serialize + ?Sized>(&self, id: &str, container: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/containers/{container}/duplicate", &[("id", id), ("container", container)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// List Docker containers.
@@ -378,7 +410,7 @@ impl Client {
 
     /// Run a container lifecycle action.
     ///
-    /// remove requires administrator role and workspace removal setting.
+    /// start, stop, restart, pause, unpause, kill or remove. kill sends SIGKILL, or ?signal= a name (SIGHUP, HUP) or number (1–64). remove requires administrator role and workspace removal setting.
     ///
     /// `POST /api/environments/{id}/containers/{container}/{action}` · requires operator or administrator.
     pub async fn run_container_lifecycle_action(&self, id: &str, container: &str, action: &str) -> Result<Value> {
@@ -1909,11 +1941,119 @@ impl Client {
 
     /// Create a Git repository.
     ///
+    /// repositoryFiles deploys with the commit's files in a project directory on the server, so relative bind mounts, env_file, configs, includes and build contexts resolve; it needs a server whose agent runs with -projects, or Core's local engine.
+    ///
     /// `POST /api/git/repositories` · requires administrator.
     ///
     /// Body schema: `Repository` in the OpenAPI contract.
     pub async fn create_git_repository<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/git/repositories", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Azure connections.
+    ///
+    /// Service principals for Azure Container Instances. Client secrets are never returned; hasSecret says one is saved.
+    ///
+    /// `GET /api/aci/connections` · requires any role.
+    pub async fn list_azure_connections(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/aci/connections", query, None).await
+    }
+
+    /// Create an Azure connection.
+    ///
+    /// tenantId, clientId and subscriptionId (GUIDs), clientSecret (stored encrypted), and the default resourceGroup and location for new container groups. The service principal needs Contributor (or a custom role with Microsoft.ContainerInstance/*) on the resource groups used. Audited.
+    ///
+    /// `POST /api/aci/connections` · requires administrator.
+    ///
+    /// Body schema: `AzureConnection` in the OpenAPI contract.
+    pub async fn create_azure_connection<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/aci/connections", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update an Azure connection.
+    ///
+    /// Current version required. An empty clientSecret keeps the saved one.
+    ///
+    /// `PUT /api/aci/connections/{id}` · requires administrator.
+    ///
+    /// Body schema: `AzureConnection` in the OpenAPI contract.
+    pub async fn update_azure_connection<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/aci/connections/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an Azure connection.
+    ///
+    /// Container groups in Azure are left alone.
+    ///
+    /// `DELETE /api/aci/connections/{id}` · requires administrator.
+    pub async fn delete_azure_connection(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/aci/connections/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Check an Azure connection.
+    ///
+    /// Signs in and lists container groups; ok is false with Azure's error otherwise.
+    ///
+    /// `POST /api/aci/connections/{id}/check` · requires administrator.
+    pub async fn check_azure_connection(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/aci/connections/{id}/check", &[("id", id)]), &[], None).await
+    }
+
+    /// List container groups.
+    ///
+    /// Every container group in the subscription, with state, address, ports and containers (image, CPU, memory, state, restarts).
+    ///
+    /// `GET /api/aci/connections/{id}/groups` · requires any role.
+    pub async fn list_container_groups(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/aci/connections/{id}/groups", &[("id", id)]), query, None).await
+    }
+
+    /// Create a container group.
+    ///
+    /// name, resourceGroup and location (the connection's defaults when empty), restartPolicy (Always, OnFailure or Never), containers (name, image, cpu 0.1–4, memoryGb 0.1–16, ports, env, secrets as secure variables, command), public with an optional dnsLabel, and registry credentials. Tagged managed-by=wemanageit. 409 when the group exists; it is never replaced. Audited.
+    ///
+    /// `POST /api/aci/connections/{id}/groups` · requires administrator.
+    ///
+    /// Body schema: `AzureGroupInput` in the OpenAPI contract.
+    pub async fn create_container_group<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/aci/connections/{id}/groups", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a container group.
+    ///
+    /// With its events.
+    ///
+    /// `GET /api/aci/connections/{id}/groups/{rg}/{name}` · requires any role.
+    pub async fn read_container_group(&self, id: &str, rg: &str, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/aci/connections/{id}/groups/{rg}/{name}", &[("id", id), ("rg", rg), ("name", name)]), query, None).await
+    }
+
+    /// Delete a container group.
+    ///
+    /// Audited.
+    ///
+    /// `DELETE /api/aci/connections/{id}/groups/{rg}/{name}` · requires administrator.
+    pub async fn delete_container_group(&self, id: &str, rg: &str, name: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/aci/connections/{id}/groups/{rg}/{name}", &[("id", id), ("rg", rg), ("name", name)]), &[], None).await
+    }
+
+    /// Start, stop or restart a container group.
+    ///
+    /// start, stop or restart. Azure applies it asynchronously; read the group for its state. Audited.
+    ///
+    /// `POST /api/aci/connections/{id}/groups/{rg}/{name}/{action}` · requires operator or administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn start_stop_or_restart_container_group(&self, id: &str, rg: &str, name: &str, action: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/aci/connections/{id}/groups/{rg}/{name}/{action}", &[("id", id), ("rg", rg), ("name", name), ("action", action)]), &[], None).await
+    }
+
+    /// Read a container group's logs.
+    ///
+    /// tail lines (1–10000, default 200). Limited to the roles allowed to read logs in Settings.
+    ///
+    /// `GET /api/aci/connections/{id}/groups/{rg}/{name}/containers/{container}/logs` · requires any role.
+    pub async fn read_container_group_s_logs(&self, id: &str, rg: &str, name: &str, container: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/aci/connections/{id}/groups/{rg}/{name}/containers/{container}/logs", &[("id", id), ("rg", rg), ("name", name), ("container", container)]), query, None).await
     }
 
     /// Update a Git repository.

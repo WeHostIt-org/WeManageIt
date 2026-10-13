@@ -2,7 +2,6 @@ package stacks
 
 import (
 	"os"
-	"strings"
 )
 
 // checkRestrictions applies the environment's security restrictions to the
@@ -30,12 +29,7 @@ func checkRestrictions(in execution) error {
 				files = append(files, f.Content)
 			}
 		}
-		for _, line := range strings.Split(c.EnvFile, "\n") {
-			line = strings.TrimSpace(line)
-			if k, v, ok := strings.Cut(line, "="); ok && !strings.HasPrefix(line, "#") {
-				values[strings.TrimSpace(strings.TrimPrefix(k, "export "))] = strings.Trim(strings.TrimSpace(v), `"'`)
-			}
-		}
+		values = parseEnv(c.EnvFile)
 		for k, v := range in.Options.Variables {
 			values[k] = v
 		}

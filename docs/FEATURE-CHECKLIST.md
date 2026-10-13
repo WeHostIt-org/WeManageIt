@@ -11,16 +11,16 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 182 | 142 |
+| Infrastructure | 188 | 136 |
 | Automation | 216 | 117 |
 | Git, GitOps and integrations | 94 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 37 | 57 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **633** | **338** |
+| **Total** | **639** | **332** |
 
-Also: 54 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 57 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -113,6 +113,17 @@ Also: 54 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0032 — Additional `docker run` options, translated into the Engine API: resources, process, health, security, devices, DNS and logging. Options with their own field point to it, and unknown options are refused rather than dropped.
 - [x] WMI-0034 — Deploy directly from a saved image build, redeploying its newest image.
 - [x] WMI-0348 — Configure runtime/resource limits, through the same options.
+
+#### Docker and Podman
+
+[Containers](CONTAINERS.md) · [Podman](PODMAN.md) · [Azure containers](AZURE-CONTAINERS.md) · Live checks: `PODMAN-LIVE`, `ACI-LIVE`
+
+- [x] WMI-0007 — Podman through its Docker-compatible API: engine identified and shown, Podman and rootless local sockets, the `podman` default network predefined, builds without BuildKit on Podman (secrets refused with a reason), and documented differences and limits.
+- [x] WMI-0315 — Azure Container Instances: service-principal connections (encrypted secret, access check), container groups across a subscription with state, address and containers, create (CPU, memory, ports, public IP and DNS label, variables and secure variables, private registry), start, stop, restart, delete, events and logs.
+- [x] WMI-0332 — Kill containers with SIGKILL or a chosen signal.
+- [x] WMI-0334 — Duplicate a container with its full configuration under a new name, shared named volumes, out of its Compose project, with or without its host ports.
+- [x] WMI-0339 — Container statistics: CPU, memory, network and disk I/O rates, processes and per-interface counters per container, and every running container on a server at once.
+- [x] WMI-0363 — Git-backed stacks deployed with the repository's files in a persistent project directory (agent `-projects` or Core's local engine), so relative mounts, env_file, configs, includes and build contexts resolve; files update in place and container data is kept.
 
 #### Logs and inspection
 
@@ -972,15 +983,6 @@ Also: 54 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 ### Infrastructure
 
-#### Docker and Podman
-
-- [ ] WMI-0007 — Verify and extend Podman compatibility; a configurable Docker-compatible socket alone does not establish support.
-- [ ] WMI-0315 — Azure Container Instances support.
-- [ ] WMI-0332 — Kill containers.
-- [ ] WMI-0334 — Add a duplicate-container workflow (editing/redeployment is implemented).
-- [ ] WMI-0339 — View container statistics.
-- [ ] WMI-0363 — Relative-path support in Git-backed stacks where supported.
-
 #### Docker Swarm
 
 - [ ] WMI-0063 — Connect multiple Docker Swarms.
@@ -1503,6 +1505,7 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/guides/ot
 
 Implementation is complete for these areas, but they have not yet been verified against real servers, clusters and providers. Check each one off only with recorded results; [Verification](VERIFICATION.md) has the automated evidence and its limits.
 
+- [ ] ACI-LIVE — Create, start, stop, restart and delete container groups in a real Azure subscription across regions, with public and private-registry images, DNS labels, quota errors and an expired client secret.
 - [ ] ACT-LIVE — Verify Actions in the Docker image (Alpine Deno package), behind a TLS reverse proxy with ACTIONS_API_URL, with long-running scripts across Core restarts and cancellation of real workloads.
 - [ ] AGENT-PLATFORM-LIVE — Install and run the packaged agent with bundled restic and rclone on real Windows (service), macOS (launchd), Linux armv7 and MIPS devices, backing up and restoring on each.
 - [ ] ALERT-LIVE — Deliver alerts to real Slack, Mattermost, Discord, Telegram, ntfy, Gotify, Apprise and SMTP (STARTTLS and TLS) services; check container, stack and server alerts on real engines and with agents going offline.
@@ -1541,7 +1544,9 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] OPS-LIVE — Run event triggers against real services: mail through a real MX relay and IMAP providers, RabbitMQ, Kafka, MQTT and NATS clusters, AWS SQS, Google Pub/Sub, Drive and Calendar, Azure Event Grid subscriptions and a Nextcloud server; workers on real Linux, macOS and Windows machines (GPU hosts, autoscaling through a cloud API, loss and reconnection); SSH hosts; Git sync with a real GitHub App and GitLab project access token rotation; promotion between instances over public TLS; the VS Code extension in VS Code; and MCP from Claude and other AI clients.
 - [ ] PANGOLIN-LIVE — Verify supported self-hosted editions and Cloud capabilities against real Pangolin deployments: site onboarding/adoption, HTTP and raw TCP/UDP exposure, private-resource access, blueprint reconciliation, proxy authentication, API/CLI/WebSocket operation, interrupted provisioning, target failover and approved CVE containment. Exercise application restoration and self-hosted Pangolin recovery while the proxy is unavailable, record edition/version limits, and cross-reference BK-LIVE, CVE-LIVE, TERM-LIVE and API-LIVE rather than duplicating their acceptance criteria.
 - [ ] PBS-LIVE — Against real Proxmox Backup Server 3.x and 4.x installations with a scoped API token: datastores, namespaces, large snapshot lists, verify, prune and sync job states, tokens without some privileges, fingerprint changes after certificate renewal, and garbage collection while it runs.
+- [ ] PODMAN-LIVE — Run containers, Compose stacks, builds, statistics, terminals, moves and backups on real rootful and rootless Podman 4 and 5 hosts, directly and through agents.
 - [ ] PR-LIVE — Verify multi-host Procedures against real Docker/Compose/Git workloads, stage failures, cancellation, restart recovery and deployed signed-webhook callers.
+- [ ] PROJECTS-LIVE — Deploy Git repositories with their files on real agent servers (systemd and container installs) and Core's local engine, with relative bind mounts, env_file, includes and build contexts, through repeated deployments and Resource Syncs.
 - [ ] PROXMOX-LIVE — Against a real Proxmox VE cluster with a scoped API token: inventory of VMs and LXC containers, guest updates with a second approver, snapshot, upgrade, health checks and rollback, and vzdump backups to real storage verified and restored to a new guest ID.
 - [ ] REG-LIVE — Verify private pulls from real Docker Hub, GHCR, GitLab, Google, Azure and Amazon ECR accounts on direct engines and upgraded agents, including Compose stacks, secret files and token rotation.
 - [ ] RELEASE-GATE — Verify the complete deployment against a live Docker engine and real Compose workloads.

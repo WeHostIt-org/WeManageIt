@@ -33,6 +33,9 @@ export type Security = {
 export type Health = {
   name: string;
   version: string;
+  // engine is Docker or Podman, with its Docker API version.
+  engine?: string;
+  apiVersion?: string;
   os: string;
   cpus: number;
   memory: number;

@@ -33,18 +33,20 @@ type BlueprintResource struct {
 	After      []string `toml:"after,omitempty"`
 }
 type RepositoryResource struct {
-	Name        string   `toml:"name"`
-	URL         string   `toml:"url"`
-	Provider    string   `toml:"provider"`
-	Account     string   `toml:"account,omitempty"`
-	Branch      string   `toml:"branch,omitempty"`
-	Commit      string   `toml:"commit,omitempty"`
-	ComposePath string   `toml:"compose_path,omitempty"`
-	Environment string   `toml:"environment,omitempty"`
-	Project     string   `toml:"project,omitempty"`
-	Webhook     bool     `toml:"webhook,omitempty"`
-	AutoDeploy  bool     `toml:"auto_deploy,omitempty"`
-	After       []string `toml:"after,omitempty"`
+	Name        string `toml:"name"`
+	URL         string `toml:"url"`
+	Provider    string `toml:"provider"`
+	Account     string `toml:"account,omitempty"`
+	Branch      string `toml:"branch,omitempty"`
+	Commit      string `toml:"commit,omitempty"`
+	ComposePath string `toml:"compose_path,omitempty"`
+	Environment string `toml:"environment,omitempty"`
+	Project     string `toml:"project,omitempty"`
+	Webhook     bool   `toml:"webhook,omitempty"`
+	AutoDeploy  bool   `toml:"auto_deploy,omitempty"`
+	// RepositoryFiles deploys with the commit's files.
+	RepositoryFiles bool     `toml:"repository_files,omitempty"`
+	After           []string `toml:"after,omitempty"`
 }
 type StackResource struct {
 	Name        string   `toml:"name"`

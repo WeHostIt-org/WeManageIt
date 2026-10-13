@@ -258,10 +258,13 @@ func (st *state) renderRepo(r gitmodule.Repo) string {
 		lines = append(lines, "environment = "+st.envNames[r.EnvironmentID], "project = "+r.Project)
 	}
 	lines = append(lines, fmt.Sprintf("webhook = %t", r.Webhook), fmt.Sprintf("auto_deploy = %t", r.AutoDeploy))
+	if r.RepositoryFiles {
+		lines = append(lines, "repository_files = true")
+	}
 	return strings.Join(lines, "\n") + "\n"
 }
 func (m *Module) planRepository(ctx context.Context, st *state, r RepositoryResource) (Step, error) {
-	desired := gitmodule.Repo{Name: r.Name, URL: r.URL, Provider: r.Provider, Branch: r.Branch, Commit: r.Commit, ComposePath: r.ComposePath, Project: r.Project, Webhook: r.Webhook, AutoDeploy: r.AutoDeploy}
+	desired := gitmodule.Repo{Name: r.Name, URL: r.URL, Provider: r.Provider, Branch: r.Branch, Commit: r.Commit, ComposePath: r.ComposePath, Project: r.Project, Webhook: r.Webhook, AutoDeploy: r.AutoDeploy, RepositoryFiles: r.RepositoryFiles}
 	if desired.Branch == "" {
 		desired.Branch = "main"
 	}

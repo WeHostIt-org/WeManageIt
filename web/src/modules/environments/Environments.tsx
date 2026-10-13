@@ -270,7 +270,7 @@ export function EnvironmentForm({
                 ? "Managed by an outbound agent. Connection identity cannot be changed."
                 : type === "kubernetes"
                   ? "HTTPS address of the API server, such as https://k8s.example.com:6443."
-                  : "Use the mounted local socket or an HTTPS Docker API secured with client certificates."
+                  : "Use a mounted local socket (Docker: unix:///var/run/docker.sock; Podman: unix:///run/podman/podman.sock, or a rootless one under /run/user/<uid>/) or an HTTPS Docker API secured with client certificates."
             }
           >
             <input
@@ -471,7 +471,11 @@ export default function Environments({
             <h3>{e.name}</h3>
             <p className="mono endpoint">{e.endpoint}</p>
             <p className="environment-kind">
-              {e.kind === "kubernetes" ? "Kubernetes cluster" : "Docker engine"}
+              {e.kind === "kubernetes"
+                ? "Kubernetes cluster"
+                : health[e.id]?.engine === "Podman"
+                  ? `Podman ${health[e.id].version} (Docker API ${health[e.id].apiVersion})`
+                  : "Docker engine"}
               {e.connection &&
                 (e.connection.mode === "async"
                   ? ` · Async agent, checks in every ${every(e.connection.checkinSeconds)}`

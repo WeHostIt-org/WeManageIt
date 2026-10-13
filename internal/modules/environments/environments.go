@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 	"wemanageit/internal/platform"
@@ -58,8 +59,12 @@ type Module struct {
 	AgentTransport http.RoundTripper
 	AgentCompose   func(context.Context, string, string, string, string, io.Writer) error
 	AgentComposeV2 func(context.Context, string, string, string, string, []byte, io.Writer) error
-	AgentHost      func(ctx context.Context, id, action, path string) (*http.Response, error)
-	AgentStats     func(ctx context.Context, id string) (*http.Response, error)
+	// AgentComposeTree runs Compose on an agent in a project directory
+	// holding a commit's files: id, action, project, Compose file, commit,
+	// local archive path and registry config.
+	AgentComposeTree func(ctx context.Context, id, action, project, file, commit, archive string, dockerConfig []byte, out io.Writer) error
+	AgentHost        func(ctx context.Context, id, action, path string) (*http.Response, error)
+	AgentStats       func(ctx context.Context, id string) (*http.Response, error)
 	// AgentAsleep reports whether an asynchronous agent is between check-ins.
 	AgentAsleep func(ctx context.Context, id string) bool
 	// KubernetesHealth summarises a cluster in the engine health shape.
@@ -73,6 +78,15 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/environments/{id}", m.remove)
 	mux.HandleFunc("PUT /api/environments/{id}/security", m.security)
 }
+
+// localSocket lists the engine sockets Core may use on its own host:
+// Docker's and Podman's, rootful and rootless. Other paths are refused so an
+// environment cannot point Core at an arbitrary local socket.
+var localSocket = regexp.MustCompile(`^(/var)?/run/(docker\.sock|podman/podman\.sock)$|^/run/user/[0-9]{1,10}/(docker\.sock|podman/podman\.sock)$`)
+
+// LocalSocket reports whether path is an allowed local engine socket.
+func LocalSocket(path string) bool { return localSocket.MatchString(path) }
+
 func Validate(in Input) error {
 	if len(strings.TrimSpace(in.Name)) < 1 || len(in.Name) > 80 {
 		return errors.New("Name must contain 1–80 characters")
@@ -93,8 +107,8 @@ func Validate(in Input) error {
 	}
 	switch u.Scheme {
 	case "unix":
-		if u.Host != "" || u.Path != "/var/run/docker.sock" {
-			return errors.New("Local socket must be unix:///var/run/docker.sock")
+		if u.Host != "" || !LocalSocket(u.Path) {
+			return errors.New("Use a local engine socket: unix:///var/run/docker.sock, unix:///run/podman/podman.sock, or a rootless one under /run/user/<uid>/")
 		}
 	case "https":
 		if u.Hostname() == "" || (u.Path != "" && u.Path != "/") {

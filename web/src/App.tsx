@@ -44,6 +44,7 @@ import {
   HardDrive,
   Hammer,
   Factory,
+  Cloud,
   BellRing,
   Siren,
   Tags,
@@ -117,6 +118,7 @@ import Automation from "./modules/gitops/Automation";
 import Checkouts from "./modules/checkouts/Checkouts";
 import Builds from "./modules/builds/Builds";
 import Builders from "./modules/builders/Builders";
+import AzureContainers from "./modules/aci/AzureContainers";
 import ImageUpdates from "./modules/updates/ImageUpdates";
 import Servers from "./modules/agents/Servers";
 import Hosts from "./modules/hosts/Hosts";
@@ -820,6 +822,7 @@ export default function App() {
     ["Networks", Network],
     ["Volumes", HardDrive],
     ["Image updates", BellRing],
+    ["Azure containers", Cloud],
     ["Vulnerabilities", ShieldAlert],
     ...(admin
       ? [
@@ -1346,6 +1349,7 @@ export default function App() {
               </>
             )}
             {page === "Image updates" && <ImageUpdates admin={admin} />}
+            {page === "Azure containers" && <AzureContainers user={user} />}
             {page === "Vulnerabilities" && (
               <Vulnerabilities
                 role={user.role}

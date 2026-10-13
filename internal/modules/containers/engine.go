@@ -25,7 +25,13 @@ type Engine struct {
 	// exec through the engine is checked against Security.
 	Name     string
 	Security environments.Security
+	// Product is Docker or Podman (from the engine's version components),
+	// with its Version and API version.
+	Product, Version, APIVersion string
 }
+
+// Podman reports whether the engine is Podman's Docker-compatible API.
+func (e *Engine) Podman() bool { return e.Product == "Podman" }
 
 var execPath = regexp.MustCompile(`^/containers/[^/]+/exec$`)
 
@@ -85,6 +91,8 @@ func NewEngine(ctx context.Context, e environments.Environment, c *environments.
 	engine := &Engine{HTTP: client, Base: base, Name: e.Name, Security: e.Security}
 	var version struct {
 		APIVersion string `json:"ApiVersion"`
+		Version    string
+		Components []struct{ Name, Version string }
 	}
 	b, err := engine.Call(ctx, "GET", "/version", nil)
 	if err != nil {
@@ -93,8 +101,17 @@ func NewEngine(ctx context.Context, e environments.Environment, c *environments.
 	if err = json.Unmarshal(b, &version); err != nil {
 		return nil, err
 	}
+	engine.Product, engine.Version, engine.APIVersion = "Docker", version.Version, version.APIVersion
+	for _, c := range version.Components {
+		if strings.Contains(strings.ToLower(c.Name), "podman") {
+			engine.Product, engine.Version = "Podman", c.Version
+		}
+	}
 	var major, minor int
 	if _, err = fmt.Sscanf(version.APIVersion, "%d.%d", &major, &minor); err != nil || major != 1 || minor < 41 {
+		if engine.Product == "Podman" {
+			return nil, fmt.Errorf("Podman's Docker-compatible API reports version %q; WeManageIt needs API 1.41 or later (Podman 3.4 or later)", version.APIVersion)
+		}
 		return nil, fmt.Errorf("Docker API 1.41 or later is required")
 	}
 	if minor > 47 {

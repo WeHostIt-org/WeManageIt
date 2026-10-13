@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"wemanageit/internal/modules/aci"
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/agents"
 	"wemanageit/internal/modules/alerts"
@@ -131,6 +132,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	env.AgentTransport = agentModule
 	env.AgentCompose = agentModule.Compose
 	env.AgentComposeV2 = agentModule.ComposeV2
+	env.AgentComposeTree = agentModule.ComposeTree
 	env.AgentHost = agentModule.Host
 	env.AgentStats = agentModule.Stats
 	env.AgentAsleep = agentModule.Asleep
@@ -203,6 +205,12 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	terminalModule.Secure = secure
 	terminalModule.Register(private)
 	stackModule := &stacks.Module{DB: db, Vault: vault, Environments: env, Jobs: queue, RegistryConfig: registryModule.DockerConfig}
+	// Projects deployed with their repository's files on Core's own engine.
+	if dir := os.Getenv("DATA_DIR"); dir != "" {
+		stackModule.ProjectsDir = filepath.Join(dir, "projects")
+	} else {
+		stackModule.ProjectsDir = filepath.Join("data", "projects")
+	}
 	stackModule.Register(private)
 	gitModule, err := gitmodule.New(migrationCtx, db, vault, queue, env, stackModule)
 	if err != nil {
@@ -864,6 +872,12 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	certificateModule.Register(private)
+	// Azure Container Instances, reached as a service principal.
+	aciModule, err := aci.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	aciModule.Register(private)
 	resourceModule.CoreCertificate = certificateModule.Expiry
 	(&apimodule.Module{Handler: Security(a.Protect(guarded)), Secure: secure}).Register(private)
 	public.Handle("/api/", a.Protect(guarded))

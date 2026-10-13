@@ -3,6 +3,7 @@ package agent
 import (
 	"archive/tar"
 	"bytes"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/treesync"
 )
 
 type entry struct {
@@ -79,7 +81,7 @@ func TestExtractCheckout(t *testing.T) {
 			t.Fatal("executable bit lost")
 		}
 	}
-	if _, _, err = extract(root, bytes.NewReader(archive(t, entry{name: "up", link: "../../etc"}))); err == nil || !strings.Contains(err.Error(), "outside the checkout") {
+	if _, _, err = extract(root, bytes.NewReader(archive(t, entry{name: "up", link: "../../etc"}))); err == nil || !strings.Contains(err.Error(), "outside its directory") {
 		t.Fatalf("escaping link: %v", err)
 	}
 	if _, _, err = extract(root, bytes.NewReader(archive(t, entry{name: "abs", link: "/etc/passwd"}))); err == nil {
@@ -161,4 +163,9 @@ func TestCheckoutsThroughAgent(t *testing.T) {
 	if err := core.Checkout(ctx, id, "remove", spec, "", &out); err == nil || !strings.Contains(err.Error(), "Invalid checkout") {
 		t.Fatalf("invalid name: %v", err)
 	}
+}
+
+// extract is the shared checkout extraction with the checkout manifest.
+func extract(tree *os.Root, archive io.Reader) (manifest, []string, error) {
+	return treesync.Extract(tree, archive, manifestFile)
 }

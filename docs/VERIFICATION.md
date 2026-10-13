@@ -1085,3 +1085,14 @@ Not covered here (`TLS-LIVE`): browsers and phones trusting the authority, publi
 - The Image builds page was not rendered on main (its route was lost in a merge); it is restored.
 
 Not covered here (`BUILDER-LIVE`): real EC2 launches and Spot interruptions, first boot on real AMIs, and real build servers under load.
+
+## Docker and Podman — 2026-10-12
+
+- `internal/server` `TestContainerOperations` (fixture engine over mutual TLS): kill with and without signals, invalid signals and roles; statistics for one container (CPU, memory without cache, network, cgroup v2 block I/O, processes) and all running containers with a failing sample reported; duplicating with the full configuration (memory limit, user, environment, labels, restart policy, volumes) without Compose labels or host ports, with kept ports, and refused by environment restrictions; an engine answering as Podman 5.2 (health, predefined `podman` network), an old Podman refused, Podman and rootless sockets accepted and other socket paths refused; Git repositories with repository files refused on a remote engine and saved for a local one.
+- `internal/modules/stacks` `TestRepositoryFiles`: Compose runs in the project directory with the Compose file's directory as working directory, files rewritten in place (same inode), files deleted upstream removed, container files kept, and refusals (no projects directory, missing or escaping file, remote engine, restrictions read with the project's `.env`).
+- `internal/agent` `TestComposeTreeThroughAgent`: a real agent refuses without `-projects`, then syncs the commit into its projects directory; invalid project names and file paths are refused. Agent checkouts pass after moving their extraction into `internal/treesync`.
+- `internal/imagebuild` `TestLegacyBuild`: builds without BuildKit for Podman, pushing afterwards, and refusing secrets.
+- `internal/modules/aci` `TestContainerInstances`: fake Azure sign-in and Resource Manager (see [AZURE-CONTAINERS.md](AZURE-CONTAINERS.md#verification)).
+- Screens (server and container statistics, duplicate and kill dialogs, Azure containers, a Podman environment card) were captured at 1440 px and 390 px against a scratch Core with engine and Azure answers mocked in the browser, since no engine or subscription exists here; one batch of fixes (totals before rates, a full-width interface table, toolbar wrapping, the Podman header) was confirmed in a second capture.
+
+Not covered here: `PODMAN-LIVE`, `ACI-LIVE` and `PROJECTS-LIVE`.

@@ -25,6 +25,7 @@ export const pageAreas = {
   Networks: "Infrastructure",
   Volumes: "Infrastructure",
   "Image updates": "Infrastructure",
+  "Azure containers": "Infrastructure",
   "Compose stacks": "Infrastructure",
   Terminals: "Infrastructure",
   Executions: "Automation",

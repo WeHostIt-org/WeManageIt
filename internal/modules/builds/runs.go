@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"wemanageit/internal/imagebuild"
+	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/jobs"
@@ -231,6 +232,18 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		fmt.Fprintf(out, "Build #%d of %s in %s on the server.\n", number, b.Name, b.Context)
 	}
 	spec := b.spec(number, commit, branch, time.Now())
+	// Podman serves the Docker API without BuildKit: build the classic way.
+	if engine, err := containers.NewEngine(ctx, env, tls, m.Environments.AgentTransport); err == nil {
+		if engine.Podman() {
+			fmt.Fprintf(out, "%s is Podman %s: building with docker build without BuildKit, because Podman's Docker-compatible API has no BuildKit.\n", env.Name, engine.Version)
+			spec.Legacy = true
+			if err = imagebuild.Validate(spec); err != nil {
+				engine.Close()
+				return err
+			}
+		}
+		engine.Close()
+	}
 	encoded, err := json.Marshal(spec)
 	if err != nil {
 		return err
