@@ -1,7 +1,9 @@
 import { api, Ctx, date, list, Row } from "./lib.ts";
+import { imapCheck } from "./links.ts";
 
-// status is the connection test and the Overview: version, containers and
-// mail storage.
+// status is the connection test and the Overview: version, containers,
+// mail storage and, when it is set up, the Dovecot master login that
+// mailbox links use.
 export async function status(_: Row, ctx: Ctx) {
   const [version, containers, vmail] = await Promise.all([
     api(ctx, "GET", "get/status/version"),
@@ -15,7 +17,15 @@ export async function status(_: Row, ctx: Ctx) {
     version: (version as Row).version ?? "Unknown",
     containers: `${running} of ${all.length} running`,
     storage: v.used && v.total ? `${v.used} of ${v.total} used (${v.used_percent ?? "?"})` : "Unknown",
+    links: await links(ctx),
   };
+}
+
+async function links(ctx: Ctx): Promise<string> {
+  const c = ctx.connection as Record<string, unknown>;
+  if (!c.masterUser || !c.masterPassword) return "Not set up (needed for mailbox links)";
+  const first = list(await api(ctx, "GET", "get/mailbox/all").catch(() => []))[0];
+  return first ? imapCheck(ctx, String(first.username)) : "No mailbox to sign in to yet";
 }
 
 export async function containers(_: Row, ctx: Ctx) {

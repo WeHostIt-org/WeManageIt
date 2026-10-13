@@ -157,7 +157,7 @@ try {
   await expect(dialog).toContainText("the mailcow address you enter in setup");
   await expect(dialog).toContainText("No access to WeManageIt's API");
   await dialog.getByRole("button", { name: "Install Mailcow" }).click();
-  await expect(dialog).toContainText("Installed Mailcow 1.0.0.", {
+  await expect(dialog).toContainText("Installed Mailcow 1.1.0.", {
     timeout: 30000,
   });
   await dialog.getByRole("button", { name: "Open Mailcow" }).click();
@@ -186,7 +186,7 @@ try {
   checks.push("setup panel with a failing and a passing test");
 
   // Tabs, tables and row actions come from the manifest.
-  await page.getByRole("tab", { name: "Mailboxes" }).click();
+  await page.getByRole("tab", { name: "Mailboxes", exact: true }).click();
   await expect(page).toHaveURL(/#plugin\/wemanageit\.mailcow\/mailboxes$/);
   const table = page.getByRole("table");
   await expect(table).toContainText("alice@example.com", { timeout: 30000 });
@@ -230,7 +230,7 @@ try {
   checks.push("audited changes");
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("tab", { name: "Mailboxes" }).click();
+  await page.getByRole("tab", { name: "Mailboxes", exact: true }).click();
   await expect(page.getByRole("table")).toContainText("alice@example.com", {
     timeout: 30000,
   });

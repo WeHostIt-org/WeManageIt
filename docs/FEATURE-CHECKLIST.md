@@ -13,12 +13,12 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | --- | ---: | ---: |
 | Infrastructure | 208 | 116 |
 | Automation | 219 | 114 |
-| Git, GitOps and integrations | 102 | 0 |
+| Git, GitOps and integrations | 105 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **727** | **252** |
+| **Total** | **730** | **252** |
 
 Also: 62 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -821,6 +821,9 @@ Also: 62 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-1208 — `wmi plugin init|check|pack|keygen|index|list|install|uninstall` to write, validate, bundle and sign plugins and catalogs, and to review and install them.
 - [x] WMI-1209 — Official Mailcow plugin: domains, DKIM keys, mailboxes, aliases, quarantine, mail queue, logs, Fail2ban and IMAP sync jobs, with CSV import and export and domain-wide quotas.
 - [x] WMI-1210 — Official Cloudflare plugin: zones, DNS records and cache purges.
+- [x] WMI-1211 — Mailcow plugin mailbox links: show a mailbox's folders inside a master mailbox through IMAP ACLs and subscriptions (signed in through mailcow's Dovecot master user), with read-and-change or read-only access and optional send-as by merging the master's sender ACL; keep the link in mailcow's custom attributes; check, change, reconcile and unlink.
+- [x] WMI-1212 — Mailcow plugin routing and access: relayhosts and each domain's relayhost, transport, TLS policy, BCC and recipient maps, alias domains, a domain's allowed and blocked senders, and who a mailbox may send as (keeping linked addresses).
+- [x] WMI-1213 — Mailcow plugin tools: a DNS check (MX, SPF against the relayhost, mailcow's DKIM key, DMARC, autodiscover/autoconfig wildcards, SRV, reverse DNS) over DNS-over-HTTPS, and an audited API console for any mailcow API call.
 
 ### Backup & recovery
 
@@ -1550,7 +1553,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] OPS-LIVE — Run event triggers against real services: mail through a real MX relay and IMAP providers, RabbitMQ, Kafka, MQTT and NATS clusters, AWS SQS, Google Pub/Sub, Drive and Calendar, Azure Event Grid subscriptions and a Nextcloud server; workers on real Linux, macOS and Windows machines (GPU hosts, autoscaling through a cloud API, loss and reconnection); SSH hosts; Git sync with a real GitHub App and GitLab project access token rotation; promotion between instances over public TLS; the VS Code extension in VS Code; and MCP from Claude and other AI clients.
 - [ ] PANGOLIN-LIVE — Verify supported self-hosted editions and Cloud capabilities against real Pangolin deployments: site onboarding/adoption, HTTP and raw TCP/UDP exposure, private-resource access, blueprint reconciliation, proxy authentication, API/CLI/WebSocket operation, interrupted provisioning, target failover and approved CVE containment. Exercise application restoration and self-hosted Pangolin recovery while the proxy is unavailable, record edition/version limits, and cross-reference BK-LIVE, CVE-LIVE, TERM-LIVE and API-LIVE rather than duplicating their acceptance criteria.
 - [ ] PBS-LIVE — Against real Proxmox Backup Server 3.x and 4.x installations with a scoped API token: datastores, namespaces, large snapshot lists, verify, prune and sync job states, tokens without some privileges, fingerprint changes after certificate renewal, and garbage collection while it runs.
-- [ ] PLUGIN-LIVE — Run the official Mailcow plugin against a real mailcow-dockerized installation (read-write key limited by allowed IPs, large domains, DKIM generation, quarantine release, queue actions, sync jobs) and the Cloudflare plugin against a real account with a scoped token; install from a signed catalog served over public HTTPS and from an uploaded bundle on the Linux Core image; update a plugin across WeManageIt upgrades.
+- [ ] PLUGIN-LIVE — Run the official Mailcow plugin against a real mailcow-dockerized installation (read-write key limited by allowed IPs, large domains, DKIM generation, quarantine release, queue actions, sync jobs) and the Cloudflare plugin against a real account with a scoped token; install from a signed catalog served over public HTTPS and from an uploaded bundle on the Linux Core image; update a plugin across WeManageIt upgrades. Link mailboxes on a real mailcow with a Dovecot master user (reached over a private network): check SOGo, Thunderbird and a phone client show and send as them, reconcile after creating folders and after changing rights in SOGo, unlink, and compare the DNS check with real Cloudflare zones.
 - [ ] PODMAN-LIVE — Run containers, Compose stacks, builds, statistics, terminals, moves and backups on real rootful and rootless Podman 4 and 5 hosts, directly and through agents.
 - [ ] PR-LIVE — Verify multi-host Procedures against real Docker/Compose/Git workloads, stage failures, cancellation, restart recovery and deployed signed-webhook callers.
 - [ ] PROJECTS-LIVE — Deploy Git repositories with their files on real agent servers (systemd and container installs) and Core's local engine, with relative bind mounts, env_file, includes and build contexts, through repeated deployments and Resource Syncs.

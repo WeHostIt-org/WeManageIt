@@ -8,6 +8,7 @@ export async function domains(_: Row, ctx: Ctx) {
     aliases: `${d.aliases_in_domain ?? 0} of ${d.max_num_aliases_for_domain ?? "?"}`,
     used: Number(d.quota_used_in_domain ?? d.bytes_total ?? 0),
     quota: Number(d.max_quota_for_domain ?? 0),
+    relayhost: String(d.relayhost ?? "0") === "0" ? "Direct" : String(d.relayhost),
     status: active(d.active),
   }));
 }

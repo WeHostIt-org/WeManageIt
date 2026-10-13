@@ -1,10 +1,10 @@
 {
   "id": "wemanageit.mailcow",
   "name": "Mailcow",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "WeHostIt",
-  "summary": "Run mailcow from Integrations: domains, mailboxes, aliases, quarantine, queue, logs and sync jobs, plus bulk tools.",
-  "description": "Connects to mailcow's API with a read-write API key and adds a Mailcow page to Integrations. Manage domains and DKIM keys, mailboxes, aliases, quarantined mail, the Postfix queue, Fail2ban bans and IMAP sync jobs, and read mailcow's logs. Adds what mailcow's own interface lacks: importing mailboxes from CSV, exporting them, and setting one quota across a domain. Every change is recorded in Activity.",
+  "summary": "Run mailcow from Integrations, and show linked mailboxes inside a master mailbox.",
+  "description": "Connects to mailcow's API with a read-write API key and adds a Mailcow page to Integrations. Manage domains and DKIM keys, mailboxes, aliases, quarantined mail, the Postfix queue, Fail2ban bans and IMAP sync jobs, and read mailcow's logs. Set up routing (relayhosts such as smtp2go, transport, TLS policy, BCC and recipient maps), alias domains, allow and block lists and who may send as a mailbox. Link mailboxes to a master mailbox: signing in as the master shows each linked mailbox's folders and lets it send as its address. Adds what mailcow's own interface lacks: CSV import and export, one quota across a domain, a DNS check and an API console. Every change is recorded in Activity.",
   "category": "mail",
   "license": "AGPL-3.0-only",
   "homepage": "https://mailcow.email",
@@ -12,11 +12,14 @@
   "connection": {
     "fields": [
       { "id": "url", "label": "mailcow address", "type": "url", "required": true, "placeholder": "https://mail.example.com", "hint": "The address of mailcow's web interface." },
-      { "id": "apiKey", "label": "API key", "type": "secret", "required": true, "hint": "In mailcow: System > Configuration > Access > API. Use a read-write key and allow Core's address." }
+      { "id": "apiKey", "label": "API key", "type": "secret", "required": true, "hint": "In mailcow: System > Configuration > Access > API. Use a read-write key and allow Core's address." },
+      { "id": "masterUser", "label": "Dovecot master user", "type": "text", "placeholder": "wemanageit", "hint": "For mailbox links only: DOVECOT_MASTER_USER from mailcow.conf (WeManageIt adds @mailcow.local)." },
+      { "id": "masterPassword", "label": "Dovecot master password", "type": "secret", "hint": "DOVECOT_MASTER_PASS from mailcow.conf." },
+      { "id": "imapPort", "label": "IMAP port", "type": "number", "default": 993, "hint": "IMAPS on mailcow's host, for mailbox links." }
     ],
     "test": "status"
   },
-  "egress": ["{url}"],
+  "egress": ["{url}", "cloudflare-dns.com"],
   "handlers": {
     "status": { "file": "handlers/status.ts", "export": "status", "mode": "read" },
     "containers": { "file": "handlers/status.ts", "export": "containers", "mode": "read" },
@@ -51,7 +54,37 @@
     "syncjobs": { "file": "handlers/mail.ts", "export": "syncjobs", "mode": "read" },
     "addSyncjob": { "file": "handlers/mail.ts", "export": "addSyncjob", "mode": "write", "label": "Add sync job" },
     "setSyncjob": { "file": "handlers/mail.ts", "export": "setSyncjob", "mode": "write", "label": "Enable or disable a sync job" },
-    "deleteSyncjob": { "file": "handlers/mail.ts", "export": "deleteSyncjob", "mode": "write", "label": "Delete sync job" }
+    "deleteSyncjob": { "file": "handlers/mail.ts", "export": "deleteSyncjob", "mode": "write", "label": "Delete sync job" },
+    "links": { "file": "handlers/links.ts", "export": "links", "mode": "read" },
+    "linkMailbox": { "file": "handlers/links.ts", "export": "linkMailbox", "mode": "write", "label": "Link a mailbox to a master mailbox" },
+    "unlinkMailbox": { "file": "handlers/links.ts", "export": "unlinkMailbox", "mode": "write", "label": "Unlink a mailbox" },
+    "reconcileLinks": { "file": "handlers/links.ts", "export": "reconcileLinks", "mode": "write", "label": "Reconcile mailbox links" },
+    "checkLink": { "file": "handlers/links.ts", "export": "checkLink", "mode": "write", "label": "Check a mailbox link" },
+    "setSenders": { "file": "handlers/routing.ts", "export": "setSenders", "mode": "write", "label": "Set who a mailbox may send as" },
+    "setRelayhost": { "file": "handlers/routing.ts", "export": "setRelayhost", "mode": "write", "label": "Set a domain's relayhost" },
+    "relayhosts": { "file": "handlers/routing.ts", "export": "relayhosts", "mode": "read" },
+    "addRelayhost": { "file": "handlers/routing.ts", "export": "addRelayhost", "mode": "write", "label": "Add relayhost" },
+    "deleteRelayhost": { "file": "handlers/routing.ts", "export": "deleteRelayhost", "mode": "write", "label": "Delete relayhost" },
+    "transports": { "file": "handlers/routing.ts", "export": "transports", "mode": "read" },
+    "addTransport": { "file": "handlers/routing.ts", "export": "addTransport", "mode": "write", "label": "Add transport map" },
+    "deleteTransport": { "file": "handlers/routing.ts", "export": "deleteTransport", "mode": "write", "label": "Delete transport map" },
+    "tlsPolicies": { "file": "handlers/routing.ts", "export": "tlsPolicies", "mode": "read" },
+    "addTlsPolicy": { "file": "handlers/routing.ts", "export": "addTlsPolicy", "mode": "write", "label": "Add TLS policy" },
+    "deleteTlsPolicy": { "file": "handlers/routing.ts", "export": "deleteTlsPolicy", "mode": "write", "label": "Delete TLS policy" },
+    "bccMaps": { "file": "handlers/routing.ts", "export": "bccMaps", "mode": "read" },
+    "addBcc": { "file": "handlers/routing.ts", "export": "addBcc", "mode": "write", "label": "Add BCC map" },
+    "deleteBcc": { "file": "handlers/routing.ts", "export": "deleteBcc", "mode": "write", "label": "Delete BCC map" },
+    "recipientMaps": { "file": "handlers/routing.ts", "export": "recipientMaps", "mode": "read" },
+    "addRecipientMap": { "file": "handlers/routing.ts", "export": "addRecipientMap", "mode": "write", "label": "Add recipient map" },
+    "deleteRecipientMap": { "file": "handlers/routing.ts", "export": "deleteRecipientMap", "mode": "write", "label": "Delete recipient map" },
+    "aliasDomains": { "file": "handlers/routing.ts", "export": "aliasDomains", "mode": "read" },
+    "addAliasDomain": { "file": "handlers/routing.ts", "export": "addAliasDomain", "mode": "write", "label": "Add alias domain" },
+    "deleteAliasDomain": { "file": "handlers/routing.ts", "export": "deleteAliasDomain", "mode": "write", "label": "Delete alias domain" },
+    "policies": { "file": "handlers/routing.ts", "export": "policies", "mode": "read" },
+    "addPolicy": { "file": "handlers/routing.ts", "export": "addPolicy", "mode": "write", "label": "Allow or block a sender" },
+    "deletePolicy": { "file": "handlers/routing.ts", "export": "deletePolicy", "mode": "write", "label": "Remove an allowed or blocked sender" },
+    "dnsCheck": { "file": "handlers/tools.ts", "export": "dnsCheck", "mode": "read" },
+    "apiCall": { "file": "handlers/tools.ts", "export": "apiCall", "mode": "write", "label": "Call mailcow's API" }
   },
   "page": {
     "title": "Mailcow",
@@ -67,7 +100,8 @@
             "items": [
               { "key": "version", "label": "Version", "format": "mono" },
               { "key": "containers", "label": "Containers" },
-              { "key": "storage", "label": "Mail storage" }
+              { "key": "storage", "label": "Mail storage" },
+              { "key": "links", "label": "Mailbox links" }
             ]
           },
           {
@@ -102,6 +136,7 @@
               { "key": "mailboxes", "label": "Mailboxes" },
               { "key": "aliases", "label": "Aliases" },
               { "key": "used", "label": "Used", "format": "bytes" },
+              { "key": "relayhost", "label": "Relayhost", "format": "mono" },
               { "key": "status", "label": "Status", "format": "status", "tones": { "Active": "good", "Disabled": "neutral" } }
             ],
             "toolbar": [
@@ -121,6 +156,7 @@
             "actions": [
               { "label": "Disable", "handler": "setDomain", "bind": { "domain": "domain" }, "args": { "active": "0" }, "when": { "status": "Active" } },
               { "label": "Enable", "handler": "setDomain", "bind": { "domain": "domain" }, "args": { "active": "1" }, "when": { "status": "Disabled" } },
+              { "label": "Set relayhost", "handler": "setRelayhost", "bind": { "domain": "domain" }, "fields": [{ "id": "relayhost", "label": "Relayhost ID", "type": "number", "required": true, "default": 0, "hint": "From the Routing tab, such as 1 for smtp2go. 0 delivers directly, which must then pass SPF from mailcow's own address." }] },
               { "label": "Delete", "handler": "deleteDomain", "bind": { "domain": "domain" }, "confirm": "Delete this domain? mailcow refuses while it still has mailboxes or aliases.", "danger": true }
             ]
           }
@@ -144,6 +180,7 @@
               { "key": "quota", "label": "Quota", "format": "bytes" },
               { "key": "messages", "label": "Messages", "format": "number" },
               { "key": "lastLogin", "label": "Last IMAP login", "format": "date" },
+              { "key": "sendAs", "label": "May send as", "format": "list" },
               { "key": "status", "label": "Status", "format": "status", "tones": { "Active": "good", "Disabled": "neutral" } }
             ],
             "toolbar": [
@@ -161,9 +198,57 @@
             "actions": [
               { "label": "Set quota", "handler": "setQuota", "bind": { "username": "username" }, "fields": [{ "id": "quotaMiB", "label": "Quota (MiB)", "type": "number", "required": true }] },
               { "label": "Change password", "handler": "setPassword", "bind": { "username": "username" }, "fields": [{ "id": "password", "label": "New password", "type": "secret", "required": true, "hint": "At least 8 characters." }] },
+              { "label": "Allowed to send as", "handler": "setSenders", "bind": { "username": "username" }, "fields": [{ "id": "senders", "label": "Addresses or @domains", "type": "textarea", "hint": "Replaces the list. Addresses linked to this mailbox with send-as are kept." }] },
+              { "label": "Link to a master mailbox", "handler": "linkMailbox", "bind": { "linked": "username" }, "fields": [{ "id": "master", "label": "Master mailbox", "type": "email", "required": true, "hint": "The mailbox people sign in as; this one's folders appear inside it." }, { "id": "rights", "label": "Master's access", "type": "select", "default": "full", "options": [{ "value": "full", "label": "Read and change" }, { "value": "read", "label": "Read only" }] }, { "id": "sendAs", "label": "The master may send as this address", "type": "boolean", "default": true }] },
               { "label": "Disable", "handler": "setMailbox", "bind": { "username": "username" }, "args": { "active": "0" }, "when": { "status": "Active" } },
               { "label": "Enable", "handler": "setMailbox", "bind": { "username": "username" }, "args": { "active": "1" }, "when": { "status": "Disabled" } },
               { "label": "Delete", "handler": "deleteMailbox", "bind": { "username": "username" }, "confirm": "Delete this mailbox and all of its mail? This cannot be undone.", "danger": true }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "links",
+        "label": "Linked mailboxes",
+        "sections": [
+          {
+            "type": "table",
+            "title": "Linked mailboxes",
+            "source": "links",
+            "key": "linked",
+            "search": true,
+            "empty": "No linked mailboxes. Link one to show it inside another mailbox, such as kyle@example.net inside kyle@example.org.",
+            "columns": [
+              { "key": "master", "label": "Master mailbox", "format": "mono" },
+              { "key": "linked", "label": "Linked mailbox", "format": "mono" },
+              { "key": "access", "label": "Master's access" },
+              { "key": "sendAs", "label": "Send as", "format": "status", "tones": { "Yes": "good", "No": "neutral" } }
+            ],
+            "toolbar": [
+              {
+                "label": "Link mailbox",
+                "handler": "linkMailbox",
+                "fields": [
+                  { "id": "master", "label": "Master mailbox", "type": "email", "required": true, "hint": "The mailbox people sign in as." },
+                  { "id": "linked", "label": "Mailbox to link", "type": "email", "required": true, "hint": "Its folders appear in the master's account under Shared. It must be a mailbox, not an alias." },
+                  { "id": "rights", "label": "Master's access", "type": "select", "default": "full", "options": [{ "value": "full", "label": "Read and change" }, { "value": "read", "label": "Read only" }] },
+                  { "id": "sendAs", "label": "The master may send as the linked address", "type": "boolean", "default": true }
+                ]
+              },
+              { "label": "Reconcile links", "handler": "reconcileLinks", "confirm": "Apply every link again? Folders created since are shared, and rights changed in SOGo are restored." }
+            ],
+            "actions": [
+              { "label": "Check", "handler": "checkLink", "bind": { "linked": "linked" } },
+              {
+                "label": "Change access",
+                "handler": "linkMailbox",
+                "bind": { "linked": "linked", "master": "master" },
+                "fields": [
+                  { "id": "rights", "label": "Master's access", "type": "select", "default": "full", "options": [{ "value": "full", "label": "Read and change" }, { "value": "read", "label": "Read only" }] },
+                  { "id": "sendAs", "label": "The master may send as the linked address", "type": "boolean", "default": true }
+                ]
+              },
+              { "label": "Unlink", "handler": "unlinkMailbox", "bind": { "linked": "linked" }, "confirm": "Stop showing this mailbox inside its master, and stop the master sending as it? Both mailboxes and their mail stay.", "danger": true }
             ]
           }
         ]
@@ -199,6 +284,168 @@
               { "label": "Enable", "handler": "setAlias", "bind": { "id": "id" }, "args": { "active": "1" }, "when": { "status": "Disabled" } },
               { "label": "Delete", "handler": "deleteAlias", "bind": { "id": "id" }, "confirm": "Delete this alias? Mail to it will bounce.", "danger": true }
             ]
+          },
+          {
+            "type": "table",
+            "title": "Alias domains",
+            "source": "aliasDomains",
+            "key": "aliasDomain",
+            "search": true,
+            "empty": "No alias domains. An alias domain receives mail for every address of its target domain.",
+            "columns": [
+              { "key": "aliasDomain", "label": "Alias domain" },
+              { "key": "target", "label": "Target domain" },
+              { "key": "status", "label": "Status", "format": "status", "tones": { "Active": "good", "Disabled": "neutral" } }
+            ],
+            "toolbar": [
+              {
+                "label": "Add alias domain",
+                "handler": "addAliasDomain",
+                "fields": [
+                  { "id": "aliasDomain", "label": "Alias domain", "type": "text", "required": true, "placeholder": "example.net" },
+                  { "id": "target", "label": "Target domain", "type": "text", "required": true, "placeholder": "example.com" }
+                ]
+              }
+            ],
+            "actions": [{ "label": "Delete", "handler": "deleteAliasDomain", "bind": { "aliasDomain": "aliasDomain" }, "confirm": "Delete this alias domain? Mail to it will bounce.", "danger": true }]
+          }
+        ]
+      },
+      {
+        "id": "routing",
+        "label": "Routing",
+        "sections": [
+          {
+            "type": "table",
+            "title": "Relayhosts (sender-dependent transports)",
+            "source": "relayhosts",
+            "key": "id",
+            "search": true,
+            "empty": "No relayhosts. Add one, such as mail.smtp2go.com:2525, and set it on a domain to relay that domain's mail.",
+            "columns": [
+              { "key": "id", "label": "ID", "format": "mono" },
+              { "key": "hostname", "label": "Host", "format": "mono" },
+              { "key": "username", "label": "User", "format": "mono" },
+              { "key": "domains", "label": "Used by domains" },
+              { "key": "mailboxes", "label": "Used by mailboxes" },
+              { "key": "status", "label": "Status", "format": "status", "tones": { "Active": "good", "Disabled": "neutral" } }
+            ],
+            "toolbar": [
+              {
+                "label": "Add relayhost",
+                "handler": "addRelayhost",
+                "fields": [
+                  { "id": "hostname", "label": "Host[:port]", "type": "text", "required": true, "placeholder": "mail.smtp2go.com:2525" },
+                  { "id": "username", "label": "User", "type": "text" },
+                  { "id": "password", "label": "Password", "type": "secret" }
+                ]
+              }
+            ],
+            "actions": [{ "label": "Delete", "handler": "deleteRelayhost", "bind": { "id": "id" }, "confirm": "Delete this entry?", "danger": true }]
+          },
+          {
+            "type": "table",
+            "title": "Transport maps",
+            "source": "transports",
+            "key": "id",
+            "search": true,
+            "empty": "No transport maps.",
+            "columns": [
+              { "key": "destination", "label": "Destination", "format": "mono" },
+              { "key": "nexthop", "label": "Next hop", "format": "mono" },
+              { "key": "username", "label": "User", "format": "mono" },
+              { "key": "status", "label": "Status", "format": "status", "tones": { "Active": "good", "Disabled": "neutral" } }
+            ],
+            "toolbar": [
+              {
+                "label": "Add transport map",
+                "handler": "addTransport",
+                "fields": [
+                  { "id": "destination", "label": "Destination", "type": "text", "required": true, "placeholder": "example.org" },
+                  { "id": "nexthop", "label": "Next hop", "type": "text", "required": true, "placeholder": "[smtp.example.org]:587" },
+                  { "id": "username", "label": "User", "type": "text" },
+                  { "id": "password", "label": "Password", "type": "secret" },
+                  { "id": "mxBased", "label": "MX based", "type": "boolean" }
+                ]
+              }
+            ],
+            "actions": [{ "label": "Delete", "handler": "deleteTransport", "bind": { "id": "id" }, "confirm": "Delete this entry?", "danger": true }]
+          },
+          {
+            "type": "table",
+            "title": "TLS policy maps",
+            "source": "tlsPolicies",
+            "key": "id",
+            "search": true,
+            "empty": "No TLS policies.",
+            "columns": [
+              { "key": "destination", "label": "Destination", "format": "mono" },
+              { "key": "policy", "label": "Policy" },
+              { "key": "parameters", "label": "Parameters", "format": "mono" },
+              { "key": "status", "label": "Status", "format": "status", "tones": { "Active": "good", "Disabled": "neutral" } }
+            ],
+            "toolbar": [
+              {
+                "label": "Add TLS policy",
+                "handler": "addTlsPolicy",
+                "fields": [
+                  { "id": "destination", "label": "Destination", "type": "text", "required": true },
+                  { "id": "policy", "label": "Policy", "type": "select", "default": "encrypt", "options": [{ "value": "encrypt", "label": "encrypt" }, { "value": "dane", "label": "dane" }, { "value": "dane-only", "label": "dane-only" }, { "value": "fingerprint", "label": "fingerprint" }, { "value": "verify", "label": "verify" }, { "value": "secure", "label": "secure" }, { "value": "may", "label": "may" }, { "value": "none", "label": "none" }] },
+                  { "id": "parameters", "label": "Parameters", "type": "text" }
+                ]
+              }
+            ],
+            "actions": [{ "label": "Delete", "handler": "deleteTlsPolicy", "bind": { "id": "id" }, "confirm": "Delete this entry?", "danger": true }]
+          },
+          {
+            "type": "table",
+            "title": "BCC maps",
+            "source": "bccMaps",
+            "key": "id",
+            "search": true,
+            "empty": "No BCC maps.",
+            "columns": [
+              { "key": "address", "label": "Address or domain", "format": "mono" },
+              { "key": "copyTo", "label": "Copy to", "format": "mono" },
+              { "key": "when", "label": "When" },
+              { "key": "status", "label": "Status", "format": "status", "tones": { "Active": "good", "Disabled": "neutral" } }
+            ],
+            "toolbar": [
+              {
+                "label": "Add BCC map",
+                "handler": "addBcc",
+                "fields": [
+                  { "id": "address", "label": "Address or domain", "type": "text", "required": true },
+                  { "id": "copyTo", "label": "Copy to", "type": "email", "required": true },
+                  { "id": "when", "label": "Copy mail", "type": "select", "default": "sender", "options": [{ "value": "sender", "label": "Sent" }, { "value": "rcpt", "label": "Received" }] }
+                ]
+              }
+            ],
+            "actions": [{ "label": "Delete", "handler": "deleteBcc", "bind": { "id": "id" }, "confirm": "Delete this entry?", "danger": true }]
+          },
+          {
+            "type": "table",
+            "title": "Recipient maps",
+            "source": "recipientMaps",
+            "key": "id",
+            "search": true,
+            "empty": "No recipient maps.",
+            "columns": [
+              { "key": "from", "label": "From", "format": "mono" },
+              { "key": "to", "label": "To", "format": "mono" },
+              { "key": "status", "label": "Status", "format": "status", "tones": { "Active": "good", "Disabled": "neutral" } }
+            ],
+            "toolbar": [
+              {
+                "label": "Add recipient map",
+                "handler": "addRecipientMap",
+                "fields": [
+                  { "id": "from", "label": "From", "type": "text", "required": true },
+                  { "id": "to", "label": "To", "type": "email", "required": true }
+                ]
+              }
+            ],
+            "actions": [{ "label": "Delete", "handler": "deleteRecipientMap", "bind": { "id": "id" }, "confirm": "Delete this entry?", "danger": true }]
           }
         ]
       },
@@ -348,6 +595,31 @@
               { "key": "kind", "label": "Ban" },
               { "key": "until", "label": "Until", "format": "date" }
             ]
+          },
+          {
+            "type": "table",
+            "title": "Allowed and blocked senders",
+            "source": "policies",
+            "key": "id",
+            "search": true,
+            "filters": [{ "id": "domain", "label": "Domain", "type": "text", "required": true, "placeholder": "example.com" }],
+            "empty": "No allowed or blocked senders for this domain.",
+            "columns": [
+              { "key": "sender", "label": "Sender", "format": "mono" },
+              { "key": "list", "label": "List", "format": "status", "tones": { "Allowed": "good", "Blocked": "bad" } }
+            ],
+            "toolbar": [
+              {
+                "label": "Add sender",
+                "handler": "addPolicy",
+                "fields": [
+                  { "id": "domain", "label": "Domain", "type": "text", "required": true },
+                  { "id": "sender", "label": "Sender", "type": "text", "required": true, "hint": "An address, *@domain or a pattern." },
+                  { "id": "list", "label": "List", "type": "select", "default": "wl", "options": [{ "value": "wl", "label": "Allow" }, { "value": "bl", "label": "Block" }] }
+                ]
+              }
+            ],
+            "actions": [{ "label": "Remove", "handler": "deletePolicy", "bind": { "id": "id" }, "confirm": "Remove this sender from the list?", "danger": true }]
           }
         ]
       },
@@ -422,6 +694,33 @@
             "fields": [
               { "id": "domain", "label": "Domain", "type": "text", "required": true },
               { "id": "quotaMiB", "label": "Quota (MiB)", "type": "number", "required": true }
+            ]
+          },
+          {
+            "type": "table",
+            "title": "DNS check",
+            "source": "dnsCheck",
+            "key": "type",
+            "filters": [{ "id": "domain", "label": "Domain", "type": "text", "required": true, "placeholder": "example.com" }],
+            "empty": "Enter a domain and choose Show.",
+            "columns": [
+              { "key": "record", "label": "Record", "format": "mono" },
+              { "key": "type", "label": "Type" },
+              { "key": "status", "label": "Result", "format": "status", "tones": { "OK": "good", "Check": "warn", "Wrong": "bad" } },
+              { "key": "hint", "label": "What to do" },
+              { "key": "found", "label": "Found", "format": "mono" },
+              { "key": "expected", "label": "Expected", "format": "mono" }
+            ]
+          },
+          {
+            "type": "form",
+            "title": "API console",
+            "handler": "apiCall",
+            "submit": "Send",
+            "help": "Any call below /api/v1/ for what has no form here: get/ paths read; add/, edit/ and delete/ paths change mailcow and need a JSON body. Every call is recorded in Activity.",
+            "fields": [
+              { "id": "path", "label": "Path", "type": "text", "required": true, "placeholder": "get/domain/all" },
+              { "id": "body", "label": "Body (JSON)", "type": "textarea", "placeholder": "{\"items\": [\"alice@example.com\"], \"attr\": {\"quota\": 2048}}" }
             ]
           }
         ]

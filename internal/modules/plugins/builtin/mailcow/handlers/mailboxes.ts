@@ -10,6 +10,7 @@ export async function mailboxes(_: Row, ctx: Ctx) {
     percent: m.percent_in_use === "- " || m.percent_in_use === undefined ? null : Number(m.percent_in_use),
     messages: Number(m.messages ?? 0),
     lastLogin: date(m.last_imap_login),
+    sendAs: Array.isArray(m.sender_acl) ? m.sender_acl : [],
     status: active(m.active),
   }));
 }
