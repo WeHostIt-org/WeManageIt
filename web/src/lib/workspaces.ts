@@ -30,6 +30,7 @@ export const pageAreas = {
   Executions: "Automation",
   Checkouts: "Automation",
   "Image builds": "Automation",
+  Builders: "Automation",
   "Resource syncs": "Automation",
   "GitOps automation": "Automation",
   Procedures: "Automation",

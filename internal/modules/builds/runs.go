@@ -98,7 +98,8 @@ func (m *Module) ValidWebhookTarget(ctx context.Context, id, repositoryID string
 
 // Targets lists builds for Procedures, with their environment's tags.
 func (m *Module) Targets(ctx context.Context) ([]procedures.Target, error) {
-	rows, err := m.DB.Query(ctx, `SELECT b.id::text,b.name || ' · ' || e.name,e.tags FROM builds b JOIN environments e ON e.id=b.environment_id ORDER BY b.name`)
+	rows, err := m.DB.Query(ctx, `SELECT b.id::text,b.name || ' · ' || COALESCE(e.name,'Builder ' || bl.name),COALESCE(e.tags,'{}') FROM builds b
+ LEFT JOIN environments e ON e.id=b.environment_id LEFT JOIN builders bl ON bl.id=b.builder_id ORDER BY b.name`)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +142,19 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if err != nil || b.Version != in.Version {
 		return errors.New("The build changed or was deleted; start it again")
 	}
-	env, tls, err := m.Environments.Get(ctx, b.EnvironmentID)
+	envID := b.EnvironmentID
+	if b.BuilderID != "" {
+		if m.Builders == nil {
+			return errors.New("Builders are unavailable")
+		}
+		lease, err := m.Builders.Acquire(ctx, b.BuilderID, false, out)
+		if err != nil {
+			return err
+		}
+		defer lease.Release()
+		envID = lease.EnvironmentID
+	}
+	env, tls, err := m.Environments.Get(ctx, envID)
 	if err != nil || env.Kind != "docker" {
 		return errors.New("The build's environment is unavailable")
 	}

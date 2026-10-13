@@ -176,6 +176,9 @@ func main() {
 	go func() { defer close(vulnsDone); app.Vulns.Run(workerCtx) }()
 	pangolinDone := make(chan struct{})
 	go func() { defer close(pangolinDone); app.Pangolin.Run(workerCtx) }()
+	// Builders terminate temporary instances left by ended executions.
+	buildersDone := make(chan struct{})
+	go func() { defer close(buildersDone); app.Builders.Run(workerCtx) }()
 	app.Workspaces.Start(workerCtx)
 	workerDone := make(chan struct{})
 	go func() {
@@ -214,6 +217,7 @@ func main() {
 	<-updatesDone
 	<-vulnsDone
 	<-pangolinDone
+	<-buildersDone
 	<-hostsDone
 	<-versionsDone
 	<-backupsDone

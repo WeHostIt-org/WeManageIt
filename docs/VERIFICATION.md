@@ -1075,3 +1075,13 @@ Verified locally on Windows with Go 1.26.9, PostgreSQL in disposable schemas, No
 - A built Core with `TLS=on` served HTTPS with a certificate issued by its local authority, answered health checks on the loopback listener and redirected plain HTTP. The Settings panel and the restrictions dialog were captured at 1440 px and 390 px without horizontal overflow; one batch of fixes (checkbox sizing, link colour, issuer name) was confirmed in a second capture.
 
 Not covered here (`TLS-LIVE`): browsers and phones trusting the authority, public-CA certificates, certbot renewals, and restrictions on real Docker engines and agents.
+
+## Builders — 2026-10-12
+
+- `internal/modules/builders`: server pools spreading simultaneous runs, waiting for and reusing a freed slot, freeing slots of ended executions, cancelled waits, slots per server and agent-only pools; EC2 against a fake endpoint that checks SigV4 signatures: Spot refused then on-demand, launch parameters and the first-boot script, the instance limit, teardown (terminate, forget, revoke), a boot timeout that still terminates, the reaper, the dry-run check and secrets kept out of listings.
+- `internal/server` `TestImageBuilds`: two builds at once on a pool of two engines ran on different engines and pushed; validation of Builder builds; Builders in Resources; deletion refused while in use.
+- `internal/server` `TestCheckouts`: a checkout on a Builder through a real enrolled agent (fresh clone, command, directory removed), validation of pools without agents, and a GitLab push webhook running the saved command at the pushed commit.
+- The Builders page, Builder form and build form with a Builder were captured at 1440 px and 390 px without horizontal overflow; disabled source options were restyled after the review.
+- The Image builds page was not rendered on main (its route was lost in a merge); it is restored.
+
+Not covered here (`BUILDER-LIVE`): real EC2 launches and Spot interruptions, first boot on real AMIs, and real build servers under load.

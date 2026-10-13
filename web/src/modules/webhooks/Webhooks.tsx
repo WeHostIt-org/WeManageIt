@@ -52,6 +52,7 @@ const actions: Record<string, string> = {
   "procedure.run": "Run Procedure",
   "flow.run": "Run Flow",
   "build.run": "Build image",
+  "checkout.pull": "Pull checkout",
 };
 function Editor({
   trigger,
@@ -61,6 +62,7 @@ function Editor({
   procedures,
   flows,
   builds,
+  checkouts,
   saved,
   close,
 }: {
@@ -71,6 +73,7 @@ function Editor({
   procedures: Target[];
   flows: Target[];
   builds: Target[];
+  checkouts: Target[];
   saved: () => Promise<void>;
   close: () => void;
 }) {
@@ -95,7 +98,9 @@ function Editor({
             ? builds.filter(
                 (b) => b.source === "git" && b.repositoryId === repositoryId,
               )
-            : syncs.filter((s) => s.repositoryId === repositoryId);
+            : action === "checkout.pull"
+              ? checkouts.filter((c) => c.repositoryId === repositoryId)
+              : syncs.filter((s) => s.repositoryId === repositoryId);
   const target = targets.find((t) => t.id === targetId);
   const needsTarget = !action.startsWith("git.");
   async function save(e: FormEvent) {
@@ -227,6 +232,13 @@ function Editor({
             newest commit finishes.
           </p>
         )}
+        {action === "checkout.pull" && (
+          <p>
+            Pulls the pushed commit into the checkout and runs its scripts. On a
+            Builder, each push clones afresh on a server the Builder chooses and
+            then runs the saved command, such as a build or tests.
+          </p>
+        )}
         {action === "gitops.refresh" && (
           <p>
             Builds a plan for the pushed commit. Review and apply it from
@@ -291,7 +303,8 @@ export default function Webhooks() {
     [syncs, setSyncs] = useState<Target[]>([]),
     [procedures, setProcedures] = useState<Target[]>([]),
     [flows, setFlows] = useState<Target[]>([]),
-    [builds, setBuilds] = useState<Target[]>([]);
+    [builds, setBuilds] = useState<Target[]>([]),
+    [checkouts, setCheckouts] = useState<Target[]>([]);
   const [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -307,7 +320,7 @@ export default function Webhooks() {
     [historyBusy, setHistoryBusy] = useState(false),
     [job, setJob] = useState("");
   async function load() {
-    const [t, r, s, g, p, b, f] = await Promise.all([
+    const [t, r, s, g, p, b, f, c] = await Promise.all([
       api<Trigger[]>("/webhooks"),
       api<Repo[]>("/git/repositories"),
       api<Target[]>("/stacks"),
@@ -315,6 +328,7 @@ export default function Webhooks() {
       api<Target[]>("/procedures"),
       api<Target[]>("/builds"),
       api<Target[]>("/flows"),
+      api<Target[]>("/checkouts"),
     ]);
     setTriggers(t);
     setRepos(r);
@@ -323,6 +337,7 @@ export default function Webhooks() {
     setProcedures(p);
     setBuilds(b);
     setFlows(f);
+    setCheckouts(c);
   }
   useEffect(() => {
     load()
@@ -409,6 +424,7 @@ export default function Webhooks() {
               ...procedures,
               ...flows,
               ...builds,
+              ...checkouts,
             ].find((s) => s.id === t.targetId);
             return (
               <article className="webhook-row" key={t.id}>
@@ -462,6 +478,7 @@ export default function Webhooks() {
           procedures={procedures}
           flows={flows}
           builds={builds}
+          checkouts={checkouts}
           saved={load}
           close={() => setEditing(undefined)}
         />

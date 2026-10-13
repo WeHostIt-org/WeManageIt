@@ -16,7 +16,7 @@
     "Method": "POST",
     "Path": "/api/webhooks",
     "Title": "Create a Git webhook trigger",
-    "Note": "Generate a secret separately.",
+    "Note": "Generate a secret separately. action checkout.pull targets a checkout of the repository and pulls the pushed commit; on a Builder with a saved command it runs that command after a fresh clone.",
     "Access": "admin",
     "Input": "WebhookInput",
     "Output": "Webhook",
@@ -2722,7 +2722,7 @@
     "Method": "POST",
     "Path": "/api/checkouts",
     "Title": "Create a checkout",
-    "Note": "name is the directory under the agent's -checkouts directory. environmentId must be a server running the agent. Scripts up to 64 KiB; up to 64 variables (not WMI_*). Saving does not clone.",
+    "Note": "name is the directory under the agent's -checkouts directory. environmentId must be a server running the agent; or set builderId to run on a Builder whose servers all run the agent. Scripts up to 64 KiB; up to 64 variables (not WMI_*). Saving does not clone.",
     "Access": "admin",
     "Input": "CheckoutInput",
     "Output": "IDVersion",
@@ -3176,7 +3176,7 @@
     "Method": "POST",
     "Path": "/api/checkouts/{id}/{action}",
     "Title": "Queue a checkout operation",
-    "Note": "pull fetches the repository's branch or pinned commit in Core, sends it to the server and runs the on-clone script the first time or the on-pull script after. run runs command (or the saved command) in the checkout. remove deletes the checkout from the server. Scripts run as the agent's user.",
+    "Note": "pull fetches the repository's branch or pinned commit in Core, sends it to the server and runs the on-clone script the first time or the on-pull script after. run runs command (or the saved command) in the checkout. remove deletes the checkout from the server. On a Builder, each pull or run takes a server, clones afresh (on-clone script), runs the command for run, then removes the directory; remove is refused. Scripts run as the agent's user.",
     "Access": "admin",
     "Input": "CheckoutRun",
     "Output": "Job",
@@ -3185,6 +3185,72 @@
       "action"
     ],
     "Status": 202
+  },
+  {
+    "Name": "listBuilders",
+    "Method": "GET",
+    "Path": "/api/builders",
+    "Title": "List Builders",
+    "Note": "Server pools with each server's running work and connection, and AWS Builders with their instances from the last 7 days. The AWS secret access key is never returned; hasSecret says whether one is saved.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Builder[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createBuilder",
+    "Method": "POST",
+    "Path": "/api/builders",
+    "Title": "Create a Builder",
+    "Note": "kind servers: environmentIds (1–50 Docker servers or engines) and slots (runs per server at once, 1–16); each run takes the least busy online server with a free slot and waits while all are busy. kind aws: aws.region, accessKeyId, secretAccessKey (write-only), imageId (an AMI; Docker is installed on first boot when missing), instanceType, optional subnetId, securityGroupIds, keyName and instanceProfile; spot with optional spotMaxPrice and onDemandFallback; maxInstances (1–50, default 2); coreUrl (https, default the public URL from Settings) and coreCa; agentImage; setup (a root shell script run before the agent, such as docker login); bootMinutes (2–60) and maxMinutes (10–1440, after which an instance shuts itself down). Each run launches one instance with a one-time onboarding key, waits for its agent, and terminates and forgets it afterwards. Audited.",
+    "Access": "admin",
+    "Input": "BuilderInput",
+    "Output": "IDVersion",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateBuilder",
+    "Method": "PUT",
+    "Path": "/api/builders/{id}",
+    "Title": "Update a Builder",
+    "Note": "Current version required. An empty secretAccessKey keeps the saved one.",
+    "Access": "admin",
+    "Input": "BuilderInput",
+    "Output": "IDVersion",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteBuilder",
+    "Method": "DELETE",
+    "Path": "/api/builders/{id}",
+    "Title": "Delete a Builder",
+    "Note": "409 while builds or checkouts use it, or its instances are not yet terminated.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkBuilder",
+    "Method": "POST",
+    "Path": "/api/builders/{id}/check",
+    "Title": "Check a Builder",
+    "Note": "For AWS, a dry-run launch with the saved settings, which AWS answers without starting anything; for server pools, how many servers can take work.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "BuilderCheck",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
   },
   {
     "Name": "listImageBuilds",
@@ -3203,7 +3269,7 @@
     "Method": "POST",
     "Path": "/api/builds",
     "Title": "Create an image build",
-    "Note": "source git (repositoryId, optional branch and full commit overrides, context and dockerfile in the repository), inline (dockerfileContent) or host (an absolute context on a server running the agent, or on Core with the local socket). builder buildx or docker. tags may use {number}, {commit}, {branch} and {date}. push uses matching registry credentials. Saving does not build.",
+    "Note": "source git (repositoryId, optional branch and full commit overrides, context and dockerfile in the repository), inline (dockerfileContent) or host (an absolute context on a server running the agent, or on Core with the local socket). builder buildx or docker. Set environmentId, or builderId to build on a Builder (Git or inline sources, with push). tags may use {number}, {commit}, {branch} and {date}. push uses matching registry credentials. Saving does not build.",
     "Access": "admin",
     "Input": "ImageBuildInput",
     "Output": "IDVersion",

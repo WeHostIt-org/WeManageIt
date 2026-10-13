@@ -108,11 +108,14 @@ export type BackupSettings = { retention: number; version: number; };
 export type BackupSnapshotPage = { detached: ({ key: string; name: string; snapshots: number; url: string; })[] | null; hosts: string[] | null; items: ({ added: number; bytes: number; files: number; hold: { by: string; expiresAt: string | null; reason: string; } | null; host: string; id: string; jobId: string; lastTest: { at: string; status: string; } | null; paths: string[] | null; policyId: string; policyName: string; provenance: string; recordedAt: string; recordedBy: string; repositoryId: string; repositoryName: string; repositoryUrl: string; runId: string; snapshot: string; source: string; tags: string[] | null; time: string; volume: string; })[] | null; nextCursor: string; };
 export type BackupSyncResult = { queued: string[] | null; skipped: ({ name: string; reason: string; })[] | null; };
 export type BackupVerifySchedule = { environmentId?: string; mode?: string; nextRun?: string | null; sample?: number; schedule: string; timezone?: string; };
+export type Builder = { aws: { accessKeyId: string; agentImage: string; bootMinutes: number; coreCa: string; coreUrl: string; hasSecret: boolean; imageId: string; instanceProfile: string; instanceType: string; keyName: string; maxInstances: number; maxMinutes: number; onDemandFallback: boolean; region: string; secretAccessKey: string; securityGroupIds: string[] | null; setup: string; spot: boolean; spotMaxPrice: string; subnetId: string; } | null; environmentIds: string[] | null; id: string; instances: ({ detail: string; endedAt: string | null; id: string; instanceId: string; jobId: string; launchedAt: string; spot: boolean; state: string; })[] | null; kind: string; name: string; servers: ({ agent: boolean; busy: number; environmentId: string; name: string; online: boolean | null; })[] | null; slots: number; updatedAt: string; updatedBy: string; version: number; };
+export type BuilderCheck = { message: string; ok: boolean; };
+export type BuilderInput = { aws?: { accessKeyId?: string; agentImage?: string; bootMinutes?: number; coreCa?: string; coreUrl?: string; hasSecret?: boolean; imageId?: string; instanceProfile?: string; instanceType?: string; keyName?: string; maxInstances?: number; maxMinutes?: number; onDemandFallback?: boolean; region?: string; secretAccessKey?: string; securityGroupIds?: string[] | null; setup?: string; spot?: boolean; spotMaxPrice?: string; subnetId?: string; } | null; environmentIds?: string[] | null; id?: string; instances?: ({ detail?: string; endedAt?: string | null; id?: string; instanceId?: string; jobId?: string; launchedAt?: string; spot?: boolean; state?: string; })[] | null; kind: string; name: string; servers?: ({ agent?: boolean; busy?: number; environmentId?: string; name?: string; online?: boolean | null; })[] | null; slots?: number; updatedAt?: string; updatedBy?: string; version?: number; };
 export type CIRun = { action: string; actionId: string; createdAt: string; finishedAt: string | null; hash: string; jobId: string; kind: string; name: string; number: number; state: string; };
 export type CITest = { action?: string; actionId: string; kind: string; name: string; workspaceId: string; };
 export type Challenge = { mfaRequired: boolean; passkey: boolean; totp: boolean; };
-export type Checkout = { command: string; env: Record<string, string> | null; environmentId: string; id: string; lastCommit: string; name: string; onClone: string; onPull: string; repository: string; repositoryId: string; server: string; syncedAt: string | null; version: number; };
-export type CheckoutInput = { command?: string; env?: Record<string, unknown>; environmentId: string; name: string; onClone?: string; onPull?: string; repositoryId: string; version?: number; };
+export type Checkout = { builderId: string; builderName: string; command: string; env: Record<string, string> | null; environmentId: string; id: string; lastCommit: string; name: string; onClone: string; onPull: string; repository: string; repositoryId: string; server: string; syncedAt: string | null; version: number; };
+export type CheckoutInput = { builderId?: string; command?: string; env?: Record<string, unknown>; environmentId?: string; name: string; onClone?: string; onPull?: string; repositoryId: string; version?: number; };
 export type CheckoutRun = { command?: string; };
 export type Code = { code: string; };
 export type CodebaseArchive = string;
@@ -199,8 +202,8 @@ export type HostUpdateCheck = { checkedAt: string; command: string; distribution
 export type ID = { id: string; };
 export type IDResponse = { id: string; };
 export type IDVersion = { id: string; version: number; };
-export type ImageBuild = { args: Record<string, string> | null; branch: string; builder: string; commit: string; context: string; dockerfile: string; dockerfileContent: string; environment: string; environmentId: string; flags: string[] | null; id: string; image: string; labels: Record<string, string> | null; lastBuiltAt: string | null; lastCommit: string; lastImages: string[] | null; name: string; number: number; preBuild: string; push: boolean; repository: string; repositoryId: string; secretNames: string[] | null; secrets: Record<string, string> | null; source: string; tags: string[] | null; version: number; };
-export type ImageBuildInput = { args?: Record<string, unknown>; branch?: string; builder?: string; commit?: string; context?: string; dockerfile?: string; dockerfileContent?: string; environmentId: string; flags?: string[]; image: string; labels?: Record<string, unknown>; name: string; preBuild?: string; push?: boolean; repositoryId?: string; secrets?: Record<string, unknown>; source: string; tags?: string[]; version?: number; };
+export type ImageBuild = { args: Record<string, string> | null; branch: string; builder: string; builderId: string; builderName: string; commit: string; context: string; dockerfile: string; dockerfileContent: string; environment: string; environmentId: string; flags: string[] | null; id: string; image: string; labels: Record<string, string> | null; lastBuiltAt: string | null; lastCommit: string; lastImages: string[] | null; name: string; number: number; preBuild: string; push: boolean; repository: string; repositoryId: string; secretNames: string[] | null; secrets: Record<string, string> | null; source: string; tags: string[] | null; version: number; };
+export type ImageBuildInput = { args?: Record<string, unknown>; branch?: string; builder?: string; builderId?: string; commit?: string; context?: string; dockerfile?: string; dockerfileContent?: string; environmentId?: string; flags?: string[]; image: string; labels?: Record<string, unknown>; name: string; preBuild?: string; push?: boolean; repositoryId?: string; secrets?: Record<string, unknown>; source: string; tags?: string[]; version?: number; };
 export type ImageLayer = { comment: string; created: string; createdBy: string; id: string; size: number; tags: string[] | null; };
 export type ImagePrune = { all?: boolean; };
 export type ImagePull = { image: string; };
@@ -491,7 +494,7 @@ export interface Operations {
   listGitWebhookTriggers(query?: Query): Promise<Webhook[]>;
   /**
    * Create a Git webhook trigger.
-   * Generate a secret separately.
+   * Generate a secret separately. action checkout.pull targets a checkout of the repository and pulls the pushed commit; on a Builder with a saved command it runs that command after a fresh clone.
    * `POST /api/webhooks` · requires administrator.
    */
   createGitWebhookTrigger(body: WebhookInput): Promise<Webhook>;
@@ -1663,7 +1666,7 @@ export interface Operations {
   listCheckouts(query?: Query): Promise<Checkout[]>;
   /**
    * Create a checkout.
-   * name is the directory under the agent's -checkouts directory. environmentId must be a server running the agent. Scripts up to 64 KiB; up to 64 variables (not WMI_*). Saving does not clone.
+   * name is the directory under the agent's -checkouts directory. environmentId must be a server running the agent; or set builderId to run on a Builder whose servers all run the agent. Scripts up to 64 KiB; up to 64 variables (not WMI_*). Saving does not clone.
    * `POST /api/checkouts` · requires administrator.
    */
   createCheckout(body: CheckoutInput): Promise<IDVersion>;
@@ -1861,10 +1864,40 @@ export interface Operations {
   replaceWebsiteMembers(id: string, body: WebsiteMembersInput): Promise<OK>;
   /**
    * Queue a checkout operation.
-   * pull fetches the repository's branch or pinned commit in Core, sends it to the server and runs the on-clone script the first time or the on-pull script after. run runs command (or the saved command) in the checkout. remove deletes the checkout from the server. Scripts run as the agent's user.
+   * pull fetches the repository's branch or pinned commit in Core, sends it to the server and runs the on-clone script the first time or the on-pull script after. run runs command (or the saved command) in the checkout. remove deletes the checkout from the server. On a Builder, each pull or run takes a server, clones afresh (on-clone script), runs the command for run, then removes the directory; remove is refused. Scripts run as the agent's user.
    * `POST /api/checkouts/{id}/{action}` · requires administrator.
    */
   queueCheckoutOperation(id: string, action: string, body?: CheckoutRun): Promise<Job>;
+  /**
+   * List Builders.
+   * Server pools with each server's running work and connection, and AWS Builders with their instances from the last 7 days. The AWS secret access key is never returned; hasSecret says whether one is saved.
+   * `GET /api/builders` · requires administrator.
+   */
+  listBuilders(query?: Query): Promise<Builder[]>;
+  /**
+   * Create a Builder.
+   * kind servers: environmentIds (1–50 Docker servers or engines) and slots (runs per server at once, 1–16); each run takes the least busy online server with a free slot and waits while all are busy. kind aws: aws.region, accessKeyId, secretAccessKey (write-only), imageId (an AMI; Docker is installed on first boot when missing), instanceType, optional subnetId, securityGroupIds, keyName and instanceProfile; spot with optional spotMaxPrice and onDemandFallback; maxInstances (1–50, default 2); coreUrl (https, default the public URL from Settings) and coreCa; agentImage; setup (a root shell script run before the agent, such as docker login); bootMinutes (2–60) and maxMinutes (10–1440, after which an instance shuts itself down). Each run launches one instance with a one-time onboarding key, waits for its agent, and terminates and forgets it afterwards. Audited.
+   * `POST /api/builders` · requires administrator.
+   */
+  createBuilder(body: BuilderInput): Promise<IDVersion>;
+  /**
+   * Update a Builder.
+   * Current version required. An empty secretAccessKey keeps the saved one.
+   * `PUT /api/builders/{id}` · requires administrator.
+   */
+  updateBuilder(id: string, body: BuilderInput): Promise<IDVersion>;
+  /**
+   * Delete a Builder.
+   * 409 while builds or checkouts use it, or its instances are not yet terminated.
+   * `DELETE /api/builders/{id}` · requires administrator.
+   */
+  deleteBuilder(id: string): Promise<OK>;
+  /**
+   * Check a Builder.
+   * For AWS, a dry-run launch with the saved settings, which AWS answers without starting anything; for server pools, how many servers can take work.
+   * `POST /api/builders/{id}/check` · requires administrator.
+   */
+  checkBuilder(id: string): Promise<BuilderCheck>;
   /**
    * List image builds.
    * Builds with their source, settings, last commit, images and build number. Secret values are never returned; secretNames lists them.
@@ -1873,7 +1906,7 @@ export interface Operations {
   listImageBuilds(query?: Query): Promise<ImageBuild[]>;
   /**
    * Create an image build.
-   * source git (repositoryId, optional branch and full commit overrides, context and dockerfile in the repository), inline (dockerfileContent) or host (an absolute context on a server running the agent, or on Core with the local socket). builder buildx or docker. tags may use {number}, {commit}, {branch} and {date}. push uses matching registry credentials. Saving does not build.
+   * source git (repositoryId, optional branch and full commit overrides, context and dockerfile in the repository), inline (dockerfileContent) or host (an absolute context on a server running the agent, or on Core with the local socket). builder buildx or docker. Set environmentId, or builderId to build on a Builder (Git or inline sources, with push). tags may use {number}, {commit}, {branch} and {date}. push uses matching registry credentials. Saving does not build.
    * `POST /api/builds` · requires administrator.
    */
   createImageBuild(body: ImageBuildInput): Promise<IDVersion>;
@@ -3876,6 +3909,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeWebsiteRepositoryFile: ["PUT","/api/websites/sites/{id}/code/file",["id"],true],
   checkBackupGate: ["POST","/api/backup-gate/check",[],true],
   checkBackupRepositorySIntegrity: ["POST","/api/backup-repositories/{id}/verify",["id"],true],
+  checkBuilder: ["POST","/api/builders/{id}/check",["id"],false],
   checkFlowDefinition: ["POST","/api/flows/check",[],true],
   checkForNewRelease: ["POST","/api/versions/check",[],false],
   checkImagesForUpdates: ["POST","/api/environments/{id}/images/updates",["id"],false],
@@ -3892,6 +3926,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createAlerter: ["POST","/api/alerters",[],true],
   createApp: ["POST","/api/apps",[],true],
   createBackupPolicy: ["POST","/api/backup-policies",[],true],
+  createBuilder: ["POST","/api/builders",[],true],
   createCheckout: ["POST","/api/checkouts",[],true],
   createContainerRegistry: ["POST","/api/registries",[],true],
   createDependencySet: ["POST","/api/action-dependency-sets",[],true],
@@ -3925,6 +3960,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteApp: ["DELETE","/api/apps/{id}",["id"],true],
   deleteBackupPolicy: ["DELETE","/api/backup-policies/{id}",["id"],false],
   deleteBackupRepository: ["DELETE","/api/backup-repositories/{id}",["id"],false],
+  deleteBuilder: ["DELETE","/api/builders/{id}",["id"],false],
   deleteCheckout: ["DELETE","/api/checkouts/{id}",["id"],false],
   deleteContainerRegistry: ["DELETE","/api/registries/{id}",["id"],true],
   deleteDatabaseBackup: ["DELETE","/api/backups/{name}",["name"],false],
@@ -4012,6 +4048,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listBackupRepositories: ["GET","/api/backup-repositories",[],false],
   listBackupRestoreTests: ["GET","/api/backup-restore-tests",[],false],
   listBackupSnapshots: ["GET","/api/backup-snapshots",[],false],
+  listBuilders: ["GET","/api/builders",[],false],
   listCITests: ["GET","/api/ci-tests",[],false],
   listCheckouts: ["GET","/api/checkouts",[],false],
   listContainerRegistries: ["GET","/api/registries",[],false],
@@ -4370,6 +4407,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateBackupPolicy: ["PUT","/api/backup-policies/{id}",["id"],true],
   updateBackupRepository: ["PUT","/api/backup-repositories/{id}",["id"],true],
   updateBackupRepositoryQueueSettings: ["PUT","/api/backup-repositories/settings",[],true],
+  updateBuilder: ["PUT","/api/builders/{id}",["id"],true],
   updateCheckout: ["PUT","/api/checkouts/{id}",["id"],true],
   updateComposeStack: ["PUT","/api/stacks/{id}",["id"],true],
   updateContainerRegistry: ["PUT","/api/registries/{id}",["id"],true],

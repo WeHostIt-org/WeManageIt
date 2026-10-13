@@ -1442,3 +1442,35 @@ span.status-text {
 .https-panel a svg {
   vertical-align: -0.125rem;
 }
+
+/* Builders: servers and instances with their state */
+.builder-servers {
+  display: grid;
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
+}
+.builder-servers li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--divider);
+  font-size: var(--text-data);
+}
+.builder-servers li:last-child {
+  border-bottom: 1px solid var(--divider);
+}
+.builder-detail {
+  flex-basis: 100%;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+/* An option that does not apply here stays visible but reads as off. */
+.segmented label:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

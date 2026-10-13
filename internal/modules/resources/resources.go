@@ -82,7 +82,7 @@ type Page struct {
 
 // Kinds are the catalogued resource kinds. Environments (including servers)
 // are visible to every role; the rest are administrator resources.
-var Kinds = []string{"environment", "stack", "repository", "checkout", "build", "sync", "automation", "procedure", "action", "flow", "schedule", "registry", "webhook"}
+var Kinds = []string{"environment", "stack", "repository", "checkout", "build", "builder", "sync", "automation", "procedure", "action", "flow", "schedule", "registry", "webhook"}
 
 const schema = `CREATE TABLE resource_metadata(kind text NOT NULL,id text NOT NULL,description text NOT NULL DEFAULT '',
  tags text[] NOT NULL DEFAULT '{}',links jsonb NOT NULL DEFAULT '[]',updated_at timestamptz NOT NULL DEFAULT now(),updated_by text NOT NULL DEFAULT '',
@@ -96,8 +96,9 @@ const catalog = `WITH base(kind,id,name,context,tags,description) AS (
  SELECT 'environment',e.id::text,e.name,CASE WHEN e.kind='kubernetes' THEN 'Kubernetes cluster' WHEN e.endpoint LIKE 'agent://%' THEN 'Server' ELSE 'Docker engine' END,e.tags,'' FROM environments e
  UNION ALL SELECT 'stack',s.id::text,s.name,e.name,NULL::text[],'' FROM stacks s JOIN environments e ON e.id=s.environment_id
  UNION ALL SELECT 'repository',id::text,name,url,NULL,'' FROM git_repositories
- UNION ALL SELECT 'checkout',c.id::text,c.name,e.name,NULL,'' FROM checkouts c JOIN environments e ON e.id=c.environment_id
- UNION ALL SELECT 'build',b.id::text,b.name,e.name,NULL,'' FROM builds b JOIN environments e ON e.id=b.environment_id
+ UNION ALL SELECT 'checkout',c.id::text,c.name,COALESCE(e.name,'Builder '||bl.name),NULL,'' FROM checkouts c LEFT JOIN environments e ON e.id=c.environment_id LEFT JOIN builders bl ON bl.id=c.builder_id
+ UNION ALL SELECT 'build',b.id::text,b.name,COALESCE(e.name,'Builder '||bl.name),NULL,'' FROM builds b LEFT JOIN environments e ON e.id=b.environment_id LEFT JOIN builders bl ON bl.id=b.builder_id
+ UNION ALL SELECT 'builder',id::text,name,CASE kind WHEN 'aws' THEN 'AWS instances' ELSE 'Server pool' END,NULL,'' FROM builders
  UNION ALL SELECT 'sync',id::text,name,path,NULL,'' FROM gitops_syncs
  UNION ALL SELECT 'automation',a.id::text,COALESCE(r.name,g.name,''),CASE a.target_kind WHEN 'sync' THEN 'Resource sync' ELSE 'Git repository' END,NULL,'' FROM gitops_automations a
   LEFT JOIN git_repositories r ON a.target_kind='repository' AND r.id=a.target_id LEFT JOIN gitops_syncs g ON a.target_kind='sync' AND g.id=a.target_id

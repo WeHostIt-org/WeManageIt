@@ -231,6 +231,7 @@ export type ResourceKind =
   | "repository"
   | "checkout"
   | "build"
+  | "builder"
   | "sync"
   | "automation"
   | "procedure"

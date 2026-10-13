@@ -43,6 +43,7 @@ import {
   Network,
   HardDrive,
   Hammer,
+  Factory,
   BellRing,
   Siren,
   Tags,
@@ -115,6 +116,7 @@ import ResourceSyncs from "./modules/gitops/ResourceSyncs";
 import Automation from "./modules/gitops/Automation";
 import Checkouts from "./modules/checkouts/Checkouts";
 import Builds from "./modules/builds/Builds";
+import Builders from "./modules/builders/Builders";
 import ImageUpdates from "./modules/updates/ImageUpdates";
 import Servers from "./modules/agents/Servers";
 import Hosts from "./modules/hosts/Hosts";
@@ -276,6 +278,7 @@ export default function App() {
         "Git repositories",
         "Checkouts",
         "Image builds",
+        "Builders",
         "Resource syncs",
         "GitOps automation",
         "Procedures",
@@ -554,6 +557,7 @@ export default function App() {
     repository: "Git repositories",
     checkout: "Checkouts",
     build: "Image builds",
+    builder: "Builders",
     sync: "Resource syncs",
     automation: "GitOps automation",
     procedure: "Procedures",
@@ -829,6 +833,7 @@ export default function App() {
           ["Git repositories", GitBranch] as [Page, typeof Server],
           ["Checkouts", FolderGit2] as [Page, typeof Server],
           ["Image builds", Hammer] as [Page, typeof Server],
+          ["Builders", Factory] as [Page, typeof Server],
           ["Resource syncs", Workflow] as [Page, typeof Server],
           ["GitOps automation", Repeat] as [Page, typeof Server],
           ["Procedures", Workflow] as [Page, typeof Server],
@@ -1326,6 +1331,10 @@ export default function App() {
               <GitIntegration environments={docker} />
             )}
             {page === "Checkouts" && admin && <Checkouts />}
+            {page === "Image builds" && admin && (
+              <Builds environments={docker} />
+            )}
+            {page === "Builders" && admin && <Builders environments={docker} />}
             {page === "Shared configuration" && admin && (
               <>
                 <SectionTitle

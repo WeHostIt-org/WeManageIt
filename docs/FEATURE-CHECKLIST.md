@@ -11,16 +11,16 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 174 | 150 |
+| Infrastructure | 182 | 142 |
 | Automation | 216 | 117 |
 | Git, GitOps and integrations | 94 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 37 | 57 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **625** | **346** |
+| **Total** | **633** | **338** |
 
-Also: 53 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 54 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -230,6 +230,19 @@ Also: 53 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0099 — Automatically cancel builds when rapid consecutive webhooks arrive (the newest commit is built).
 - [x] WMI-0100 — Push produced images to configured registries.
 - [x] WMI-0136 — Git webhooks trigger image Builds.
+
+#### Builders
+
+[Builders](BUILDERS.md) · Live check: `BUILDER-LIVE`
+
+- [x] WMI-0101 — Use an existing managed server (Docker engine or agent server) as a Builder.
+- [x] WMI-0102 — Assign multiple servers to a Builder pool, with runs per server.
+- [x] WMI-0103 — Distribute simultaneous builds and checkouts across the pool: the least busy online server with a free slot, waiting while all are busy, with slots freed when executions end.
+- [x] WMI-0104 — Launch temporary AWS EC2 build instances that bootstrap Docker and the agent with a one-time onboarding key, with an instance limit, a dry-run access check and recent instance history.
+- [x] WMI-0105 — AWS Spot instances with an optional maximum price and on-demand fallback when capacity is refused.
+- [x] WMI-0106 — Tear down temporary instances after each run (terminate, forget the server, revoke the key), reap instances of ended executions, and self-terminate at a time limit.
+- [x] WMI-0130 — Run checkouts on Builders: each pull or run clones afresh on a chosen agent server, runs its scripts and removes the directory.
+- [x] WMI-0139 — Git webhook `checkout.pull` action, which on a Builder clones the pushed commit and runs the saved command.
 
 #### Checkouts
 
@@ -993,17 +1006,6 @@ Also: 53 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [ ] WMI-0426 — Manage Swarm volumes.
 - [ ] WMI-0430 — Manage Swarm service placement and resource configuration.
 
-#### Builders
-
-- [ ] WMI-0101 — Use an existing managed server as a Builder.
-- [ ] WMI-0102 — Assign multiple servers to a Builder pool.
-- [ ] WMI-0103 — Distribute simultaneous builds across multiple attached build servers.
-- [ ] WMI-0104 — Launch temporary AWS EC2 build instances.
-- [ ] WMI-0105 — AWS Spot Instance support for elastic build capacity.
-- [ ] WMI-0106 — Tear down temporary builders after builds complete.
-- [ ] WMI-0130 — Run checkouts on Builder infrastructure (today they run on the server that holds them).
-- [ ] WMI-0139 — Trigger checkout builds on Builders from Git webhooks.
-
 #### Kubernetes
 
 **Kubernetes environment management**
@@ -1510,6 +1512,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] BACKUP-POLICY-LIVE — Run backup policies on real agent-managed servers (binary and container installs with host mounts) to local, S3-compatible (AWS, MinIO, B2, R2), SFTP, REST-server and rclone repositories, with large volumes, real database dumps (PostgreSQL, MySQL), hooks that quiesce applications, partial repository failures and restores with the standalone restic CLI.
 - [ ] BK-LIVE — Verify encrypted backup/restore against real local, S3-compatible, SFTP, REST and representative Rclone repositories; exercise shared-repository retention, append-only restrictions, damaged packs, lost agents/Core, Windows paths and recoverability from the standalone backup CLI. Record RPO/RTO and application-level restore results.
 - [ ] BUILD-LIVE — Run builds on real Docker engines and agent servers with Buildx multi-platform builds, BuildKit secrets and pushes to Docker Hub, GHCR and private registries, and webhook bursts from real providers.
+- [ ] BUILDER-LIVE — Launch real EC2 build instances (on-demand and Spot, including interruptions and on-demand fallback) from Amazon Linux, Ubuntu and Debian AMIs with private agent images, run builds and checkouts on them and confirm termination; run server pools of real build servers under concurrent load.
 - [ ] CD-LIVE — Verify live Docker create/edit/redeploy, storage persistence, backup behavior, cancellation and recovery during deployment testing.
 - [ ] CHK-LIVE — Verify checkouts on real Linux servers with the systemd drop-in and its sandbox, large repositories near the archive limit, long-running builds, and agents reconnecting during a transfer.
 - [ ] CLI-LIVE — Verify `wmi` from the Core image (`docker compose exec app wmi admin …`), Linux/macOS/Windows release binaries, interactive no-echo prompts, a private CA through WMI_CA_FILE and long executions followed over a TLS reverse proxy.

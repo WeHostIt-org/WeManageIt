@@ -20,7 +20,7 @@ class Operations:
     def create_git_webhook_trigger(self, body: Any) -> Any:
         """Create a Git webhook trigger.
 
-        Generate a secret separately.
+        Generate a secret separately. action checkout.pull targets a checkout of the repository and pulls the pushed commit; on a Builder with a saved command it runs that command after a fresh clone.
 
         ``POST /api/webhooks`` · requires administrator.
         Body schema: ``WebhookInput`` in the OpenAPI contract.
@@ -1887,7 +1887,7 @@ class Operations:
     def create_checkout(self, body: Any) -> Any:
         """Create a checkout.
 
-        name is the directory under the agent's -checkouts directory. environmentId must be a server running the agent. Scripts up to 64 KiB; up to 64 variables (not WMI_*). Saving does not clone.
+        name is the directory under the agent's -checkouts directory. environmentId must be a server running the agent; or set builderId to run on a Builder whose servers all run the agent. Scripts up to 64 KiB; up to 64 variables (not WMI_*). Saving does not clone.
 
         ``POST /api/checkouts`` · requires administrator.
         Body schema: ``CheckoutInput`` in the OpenAPI contract.
@@ -2199,13 +2199,60 @@ class Operations:
     def queue_checkout_operation(self, id: str, action: str, body: Any = None) -> Any:
         """Queue a checkout operation.
 
-        pull fetches the repository's branch or pinned commit in Core, sends it to the server and runs the on-clone script the first time or the on-pull script after. run runs command (or the saved command) in the checkout. remove deletes the checkout from the server. Scripts run as the agent's user.
+        pull fetches the repository's branch or pinned commit in Core, sends it to the server and runs the on-clone script the first time or the on-pull script after. run runs command (or the saved command) in the checkout. remove deletes the checkout from the server. On a Builder, each pull or run takes a server, clones afresh (on-clone script), runs the command for run, then removes the directory; remove is refused. Scripts run as the agent's user.
 
         ``POST /api/checkouts/{id}/{action}`` · requires administrator.
         Body schema: ``CheckoutRun`` in the OpenAPI contract.
         Returns the queued execution; see ``Client.wait_for_job``.
         """
         return self.call("POST", self._path("/api/checkouts/{id}/{action}", {"id": id, "action": action}), None, body)
+
+    def list_builders(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Builders.
+
+        Server pools with each server's running work and connection, and AWS Builders with their instances from the last 7 days. The AWS secret access key is never returned; hasSecret says whether one is saved.
+
+        ``GET /api/builders`` · requires administrator.
+        """
+        return self.call("GET", "/api/builders", query, None)
+
+    def create_builder(self, body: Any) -> Any:
+        """Create a Builder.
+
+        kind servers: environmentIds (1–50 Docker servers or engines) and slots (runs per server at once, 1–16); each run takes the least busy online server with a free slot and waits while all are busy. kind aws: aws.region, accessKeyId, secretAccessKey (write-only), imageId (an AMI; Docker is installed on first boot when missing), instanceType, optional subnetId, securityGroupIds, keyName and instanceProfile; spot with optional spotMaxPrice and onDemandFallback; maxInstances (1–50, default 2); coreUrl (https, default the public URL from Settings) and coreCa; agentImage; setup (a root shell script run before the agent, such as docker login); bootMinutes (2–60) and maxMinutes (10–1440, after which an instance shuts itself down). Each run launches one instance with a one-time onboarding key, waits for its agent, and terminates and forgets it afterwards. Audited.
+
+        ``POST /api/builders`` · requires administrator.
+        Body schema: ``BuilderInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/builders", None, body)
+
+    def update_builder(self, id: str, body: Any) -> Any:
+        """Update a Builder.
+
+        Current version required. An empty secretAccessKey keeps the saved one.
+
+        ``PUT /api/builders/{id}`` · requires administrator.
+        Body schema: ``BuilderInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/builders/{id}", {"id": id}), None, body)
+
+    def delete_builder(self, id: str) -> Any:
+        """Delete a Builder.
+
+        409 while builds or checkouts use it, or its instances are not yet terminated.
+
+        ``DELETE /api/builders/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/builders/{id}", {"id": id}), None, None)
+
+    def check_builder(self, id: str) -> Any:
+        """Check a Builder.
+
+        For AWS, a dry-run launch with the saved settings, which AWS answers without starting anything; for server pools, how many servers can take work.
+
+        ``POST /api/builders/{id}/check`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/builders/{id}/check", {"id": id}), None, None)
 
     def list_image_builds(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List image builds.
@@ -2219,7 +2266,7 @@ class Operations:
     def create_image_build(self, body: Any) -> Any:
         """Create an image build.
 
-        source git (repositoryId, optional branch and full commit overrides, context and dockerfile in the repository), inline (dockerfileContent) or host (an absolute context on a server running the agent, or on Core with the local socket). builder buildx or docker. tags may use {number}, {commit}, {branch} and {date}. push uses matching registry credentials. Saving does not build.
+        source git (repositoryId, optional branch and full commit overrides, context and dockerfile in the repository), inline (dockerfileContent) or host (an absolute context on a server running the agent, or on Core with the local socket). builder buildx or docker. Set environmentId, or builderId to build on a Builder (Git or inline sources, with push). tags may use {number}, {commit}, {branch} and {date}. push uses matching registry credentials. Saving does not build.
 
         ``POST /api/builds`` · requires administrator.
         Body schema: ``ImageBuildInput`` in the OpenAPI contract.
