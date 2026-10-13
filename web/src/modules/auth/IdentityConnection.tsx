@@ -1,0 +1,718 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import {
+  Building2,
+  Copy,
+  GitBranch,
+  Globe,
+  KeyRound,
+  Network,
+  RefreshCw,
+  ShieldCheck,
+  type LucideIcon,
+} from "lucide-react";
+import { api, message } from "../../lib/api";
+import { ErrorBox, Field } from "../../components/ui";
+import { Ago, Breadcrumbs, Panel, Status } from "../../components/workspace";
+import { isDirectory, kindNames, type IdentityProvider } from "./identityTypes";
+
+export type SignInSettings = {
+  publicURL: string;
+  registration: boolean;
+  approval: boolean;
+};
+
+type Directory = {
+  bindDN: string;
+  baseDN: string;
+  userAttribute: string;
+  idAttribute: string;
+  filter: string;
+  provision: boolean;
+  syncMinutes: number;
+  groups?: string;
+  nestedGroups?: boolean;
+};
+
+type Draft = {
+  id: string;
+  name: string;
+  kind: string;
+  issuer: string;
+  clientId: string;
+  enabled: boolean;
+  hasSecret: boolean;
+  hasCA: boolean;
+  directory: Directory;
+};
+
+const emptyDirectory: Directory = {
+  bindDN: "",
+  baseDN: "",
+  userAttribute: "uid",
+  idAttribute: "entryUUID",
+  filter: "(objectClass=person)",
+  provision: false,
+  syncMinutes: 0,
+};
+
+type Template = {
+  name: string;
+  kind: string;
+  issuer: string;
+  blurb: string;
+  icon: LucideIcon;
+  directory?: Partial<Directory>;
+};
+
+// Templates fill defaults; tenants, realms and credentials still come from
+// the provider.
+const templates: Record<string, Template> = {
+  oidc: {
+    name: "OpenID Connect",
+    kind: "oidc",
+    issuer: "",
+    blurb: "Any standard OIDC provider",
+    icon: KeyRound,
+  },
+  entra: {
+    name: "Microsoft Entra ID",
+    kind: "oidc",
+    issuer: "https://login.microsoftonline.com/TENANT-ID/v2.0",
+    blurb: "Work and school accounts",
+    icon: Building2,
+  },
+  google: {
+    name: "Google",
+    kind: "google",
+    issuer: "https://accounts.google.com",
+    blurb: "Google Workspace and accounts",
+    icon: Globe,
+  },
+  keycloak: {
+    name: "Keycloak",
+    kind: "oidc",
+    issuer: "https://identity.example.org/realms/workspace",
+    blurb: "A Keycloak realm",
+    icon: ShieldCheck,
+  },
+  authentik: {
+    name: "Authentik",
+    kind: "oidc",
+    issuer: "https://identity.example.org/application/o/wemanageit/",
+    blurb: "An Authentik application",
+    icon: ShieldCheck,
+  },
+  okta: {
+    name: "Okta",
+    kind: "oidc",
+    issuer: "https://TENANT.okta.com/oauth2/default",
+    blurb: "An Okta authorization server",
+    icon: ShieldCheck,
+  },
+  github: {
+    name: "GitHub",
+    kind: "github",
+    issuer: "https://github.com",
+    blurb: "GitHub accounts; reports no groups",
+    icon: GitBranch,
+  },
+  ldap: {
+    name: "LDAP",
+    kind: "ldap",
+    issuer: "ldaps://directory.example.org:636",
+    blurb: "A directory over LDAPS",
+    icon: Network,
+  },
+  ad: {
+    name: "Active Directory",
+    kind: "ad",
+    issuer: "ldaps://dc.example.org:636",
+    blurb: "Domain controllers over LDAPS",
+    icon: Network,
+    directory: {
+      userAttribute: "sAMAccountName",
+      idAttribute: "objectGUID",
+      filter: "(&(objectCategory=person)(objectClass=user))",
+    },
+  },
+};
+
+function draftFrom(key: string): Draft {
+  const t = templates[key];
+  return {
+    id: "",
+    name: t.name,
+    kind: t.kind,
+    issuer: t.issuer,
+    clientId: "",
+    enabled: false,
+    hasSecret: false,
+    hasCA: false,
+    directory: { ...emptyDirectory, ...(t.directory ?? {}) },
+  };
+}
+
+/** Where the provider sends people back, and passkeys' origin. */
+export function SignInSettingsPanel({
+  settings,
+  onSaved,
+}: {
+  settings: SignInSettings | null;
+  onSaved: () => Promise<void>;
+}) {
+  const [form, setForm] = useState<SignInSettings | null>(settings),
+    [busy, setBusy] = useState(false),
+    [notice, setNotice] = useState(""),
+    [error, setError] = useState("");
+  useEffect(() => setForm(settings), [settings]);
+  if (!form) return null;
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api("/authentication/settings", "PUT", form);
+      await onSaved();
+      setNotice("Sign-in settings saved.");
+      setError("");
+    } catch (err) {
+      setError(message(err));
+      setNotice("");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Panel
+      title="Sign-in settings"
+      meta={
+        form.publicURL ? (
+          <Status tone="good">Public address set</Status>
+        ) : (
+          <Status tone="warn">No public address</Status>
+        )
+      }
+    >
+      <form className="identity-form-grid" onSubmit={save}>
+        <ErrorBox error={error} />
+        {notice && (
+          <p className="success identity-wide" role="status">
+            {notice}
+          </p>
+        )}
+        <Field
+          label="Public workspace URL"
+          hint="The exact HTTPS origin people use, for provider callbacks and passkeys. HTTP localhost is allowed for development."
+        >
+          <input
+            value={form.publicURL}
+            placeholder="https://manage.example.org"
+            onChange={(e) => setForm({ ...form, publicURL: e.target.value })}
+          />
+        </Field>
+        <fieldset className="identity-checks">
+          <legend>New accounts</legend>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={form.registration}
+              onChange={(e) =>
+                setForm({ ...form, registration: e.target.checked })
+              }
+            />
+            Allow self-registration (local and SSO)
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={form.approval}
+              onChange={(e) => setForm({ ...form, approval: e.target.checked })}
+            />
+            Require administrator approval for new accounts
+          </label>
+        </fieldset>
+        <p className="muted identity-wide">
+          New accounts start as viewers. Each provider can override this under
+          its sign-in policy, and directories provision through their own
+          setting.
+        </p>
+        <div className="form-actions identity-wide">
+          <button disabled={busy}>Save sign-in settings</button>
+        </div>
+      </form>
+    </Panel>
+  );
+}
+
+function Section({
+  title,
+  children,
+  meta,
+}: {
+  title: string;
+  children: ReactNode;
+  meta?: ReactNode;
+}) {
+  return (
+    <Panel title={title} meta={meta}>
+      <div className="identity-form-grid">{children}</div>
+    </Panel>
+  );
+}
+
+/** Connection settings for a new or existing provider: what it is, how
+ * WeManageIt reaches it, where groups come from and which CA it trusts. */
+export function ConnectionForm({
+  provider,
+  publicURL,
+  onSaved,
+  onCancel,
+}: {
+  provider?: IdentityProvider;
+  publicURL: string;
+  onSaved: (p: IdentityProvider) => Promise<void> | void;
+  onCancel?: () => void;
+}) {
+  const [template, setTemplate] = useState("oidc"),
+    [draft, setDraft] = useState<Draft>(() =>
+      provider
+        ? {
+            id: provider.id,
+            name: provider.name,
+            kind: provider.kind,
+            issuer: provider.issuer,
+            clientId: provider.clientId,
+            enabled: provider.enabled,
+            hasSecret: provider.hasSecret,
+            hasCA: provider.hasCA,
+            directory: {
+              ...emptyDirectory,
+              ...(provider.directory as Partial<Directory>),
+            },
+          }
+        : draftFrom("oidc"),
+    ),
+    [busy, setBusy] = useState(false),
+    [notice, setNotice] = useState(""),
+    [error, setError] = useState("");
+  const directory = isDirectory(draft.kind);
+  const dir = (patch: Partial<Directory>) =>
+    setDraft({ ...draft, directory: { ...draft.directory, ...patch } });
+  const callback =
+    draft.id && publicURL ? publicURL + "/auth/callback/" + draft.id : "";
+  async function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    try {
+      const saved = await api<IdentityProvider>(
+        "/authentication/providers" + (draft.id ? "/" + draft.id : ""),
+        draft.id ? "PUT" : "POST",
+        {
+          ...(provider ?? {}),
+          ...draft,
+          clientSecret: f.get("clientSecret") || "",
+          bindPassword: f.get("bindPassword") || "",
+          ca: f.get("ca") || "",
+          clearCA: f.get("clearCA") === "on",
+        },
+      );
+      setError("");
+      setNotice("Connection saved.");
+      await onSaved(saved);
+    } catch (err) {
+      setError(message(err));
+      setNotice("");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="identity-detail" onSubmit={save}>
+      <ErrorBox error={error} />
+      {notice && (
+        <p className="success" role="status">
+          {notice}
+        </p>
+      )}
+      {!draft.id && (
+        <Panel title="Provider type">
+          <div
+            className="template-grid"
+            role="radiogroup"
+            aria-label="Provider template"
+          >
+            {Object.entries(templates).map(([key, t]) => {
+              const Icon = t.icon;
+              return (
+                <label
+                  key={key}
+                  className={
+                    "template-card" + (template === key ? " selected" : "")
+                  }
+                >
+                  <input
+                    type="radio"
+                    name="template"
+                    value={key}
+                    checked={template === key}
+                    onChange={() => {
+                      setTemplate(key);
+                      setDraft(draftFrom(key));
+                    }}
+                  />
+                  <Icon size={20} aria-hidden="true" />
+                  <span>
+                    <strong>{t.name}</strong>
+                    <small>{t.blurb}</small>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </Panel>
+      )}
+      <Section title="Provider">
+        <Field
+          label="Provider display name"
+          hint="Shown on the sign-in button."
+        >
+          <input
+            value={draft.name}
+            required
+            maxLength={80}
+            onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+          />
+        </Field>
+        <Field
+          label={directory ? "Directory LDAPS address" : "Issuer address"}
+          hint={
+            draft.id
+              ? "Fixed once saved: it is part of every identity's namespace. Add another provider to change it."
+              : "The provider's exact issuer. Replace example hostnames and tenant IDs."
+          }
+        >
+          <input
+            value={draft.issuer}
+            required
+            disabled={
+              !!draft.id || draft.kind === "github" || draft.kind === "google"
+            }
+            onChange={(e) => setDraft({ ...draft, issuer: e.target.value })}
+          />
+        </Field>
+      </Section>
+      {directory ? (
+        <Section
+          title="Directory search"
+          meta={
+            provider &&
+            (provider.syncError ? (
+              <Status tone="bad">Sync failing</Status>
+            ) : provider.lastSync ? (
+              <Ago at={provider.lastSync} prefix="synced " />
+            ) : undefined)
+          }
+        >
+          <Field label="Search bind DN">
+            <input
+              value={draft.directory.bindDN}
+              required
+              onChange={(e) => dir({ bindDN: e.target.value })}
+            />
+          </Field>
+          <Field
+            label="Search bind password"
+            hint={
+              draft.hasSecret
+                ? "Leave blank to keep the saved password; rotate it under Credentials."
+                : undefined
+            }
+          >
+            <input
+              name="bindPassword"
+              type="password"
+              autoComplete="new-password"
+              required={!draft.hasSecret}
+            />
+          </Field>
+          <Field label="Search base DN">
+            <input
+              value={draft.directory.baseDN}
+              required
+              onChange={(e) => dir({ baseDN: e.target.value })}
+            />
+          </Field>
+          <Field
+            label="Directory user filter"
+            hint="Only the people allowed here. Directory-managed accounts outside it are disabled at the next full sync."
+          >
+            <input
+              value={draft.directory.filter}
+              required
+              onChange={(e) => dir({ filter: e.target.value })}
+            />
+          </Field>
+          <Field label="Directory username attribute">
+            <input
+              value={draft.directory.userAttribute}
+              required
+              onChange={(e) => dir({ userAttribute: e.target.value })}
+            />
+          </Field>
+          <Field
+            label="Immutable ID attribute"
+            hint="entryUUID for LDAP, objectGUID for Active Directory. Fixed once saved."
+          >
+            <input
+              value={draft.directory.idAttribute}
+              required
+              disabled={!!draft.id}
+              onChange={(e) => dir({ idAttribute: e.target.value })}
+            />
+          </Field>
+          <Field
+            label="Automatic synchronization (minutes)"
+            hint="0 turns it off; otherwise 15–1440."
+          >
+            <input
+              type="number"
+              min={0}
+              max={1440}
+              value={draft.directory.syncMinutes}
+              onChange={(e) => dir({ syncMinutes: Number(e.target.value) })}
+            />
+          </Field>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={draft.directory.provision}
+              onChange={(e) => dir({ provision: e.target.checked })}
+            />
+            Provision directory users as viewers
+          </label>
+        </Section>
+      ) : (
+        <Section title="Client">
+          <Field
+            label="OAuth client ID"
+            hint={draft.id ? "Fixed once saved." : undefined}
+          >
+            <input
+              value={draft.clientId}
+              required
+              disabled={!!draft.id}
+              onChange={(e) => setDraft({ ...draft, clientId: e.target.value })}
+            />
+          </Field>
+          <Field
+            label="OAuth client secret"
+            hint={
+              draft.hasSecret
+                ? "Leave blank to keep the saved secret; rotate it under Credentials."
+                : undefined
+            }
+          >
+            <input
+              name="clientSecret"
+              type="password"
+              autoComplete="new-password"
+              required={!draft.hasSecret}
+            />
+          </Field>
+          <div className="identity-wide callback-field">
+            <span className="callback-label">Callback URL</span>
+            {callback ? (
+              <span className="callback-value">
+                <code>{callback}</code>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Copy the callback URL"
+                  onClick={() => void navigator.clipboard?.writeText(callback)}
+                >
+                  <Copy size={16} aria-hidden="true" />
+                </button>
+              </span>
+            ) : (
+              <span className="muted">
+                {publicURL
+                  ? "Shown after saving. Register it with the provider."
+                  : "Set the public workspace URL first; the callback is built from it."}
+              </span>
+            )}
+          </div>
+        </Section>
+      )}
+      {draft.kind !== "github" && (
+        <Section title="Groups">
+          <Field
+            label={
+              directory
+                ? "Group attribute (optional)"
+                : "Groups claim (optional)"
+            }
+            hint={
+              directory
+                ? "The attribute listing a person's groups, such as memberOf. Role mappings match its values exactly."
+                : "The ID token claim listing a person's groups, such as groups. Role mappings match its values exactly; prefer stable group IDs."
+            }
+          >
+            <input
+              value={draft.directory.groups ?? ""}
+              maxLength={256}
+              onChange={(e) => dir({ groups: e.target.value.trim() })}
+            />
+          </Field>
+          {draft.kind === "ad" && draft.directory.groups && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!!draft.directory.nestedGroups}
+                onChange={(e) => dir({ nestedGroups: e.target.checked })}
+              />
+              Include nested groups (a failed lookup leaves access unchanged)
+            </label>
+          )}
+        </Section>
+      )}
+      <Section title="Trust">
+        <Field
+          label="Private CA certificate (optional)"
+          hint={
+            draft.hasCA
+              ? "A private CA is saved. Leave blank to keep it."
+              : "PEM certificate for a private provider. Certificate checks stay on."
+          }
+        >
+          <textarea name="ca" rows={3} spellCheck={false} />
+        </Field>
+        {draft.hasCA && (
+          <label className="check">
+            <input name="clearCA" type="checkbox" />
+            Remove saved private CA
+          </label>
+        )}
+      </Section>
+      <div className="connection-actions">
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={draft.enabled}
+            onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })}
+          />
+          {draft.enabled
+            ? "Enabled: shown on the sign-in page"
+            : "Enable this identity provider"}
+        </label>
+        <div className="form-actions">
+          {onCancel && (
+            <button type="button" disabled={busy} onClick={onCancel}>
+              Cancel
+            </button>
+          )}
+          <button className="primary" disabled={busy}>
+            Save identity provider
+          </button>
+        </div>
+      </div>
+      {!draft.id && (
+        <p className="muted">
+          Tip: leave it disabled, save, then use Test sign-in on the
+          provider&apos;s page before enabling it.
+        </p>
+      )}
+    </form>
+  );
+}
+
+/** A new provider, as its own page. */
+export function NewProvider({
+  publicURL,
+  onBack,
+  onCreated,
+}: {
+  publicURL: string;
+  onBack: () => void;
+  onCreated: (id: string) => Promise<void>;
+}) {
+  return (
+    <>
+      <Breadcrumbs
+        items={[
+          { label: "Security & access" },
+          { label: "Identity & access", onClick: onBack },
+          { label: "Add provider" },
+        ]}
+      />
+      <header className="resource-head">
+        <div className="resource-head-row">
+          <div className="resource-identity">
+            <div className="resource-title">
+              <h1>Add an identity provider</h1>
+            </div>
+            <p className="resource-meta">
+              Choose the type, then connect it. Sign-in policy, tests and
+              mappings follow on its page.
+            </p>
+          </div>
+        </div>
+      </header>
+      <ConnectionForm
+        publicURL={publicURL}
+        onSaved={(p) => onCreated(p.id)}
+        onCancel={onBack}
+      />
+    </>
+  );
+}
+
+/** Synchronizes a directory now. */
+export function SyncDirectory({
+  p,
+  onDone,
+}: {
+  p: IdentityProvider;
+  onDone: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false),
+    [result, setResult] = useState(""),
+    [error, setError] = useState("");
+  if (!isDirectory(p.kind)) return null;
+  return (
+    <div className="button-row">
+      <button
+        type="button"
+        disabled={busy || !p.enabled}
+        title={p.enabled ? undefined : "Enable the provider to synchronize"}
+        onClick={() =>
+          void (async () => {
+            setBusy(true);
+            try {
+              const r = await api<{ accounts: number }>(
+                `/authentication/providers/${p.id}/sync`,
+                "POST",
+                {},
+              );
+              setResult(
+                `Synchronized: ${r.accounts} directory accounts scanned.`,
+              );
+              setError("");
+              await onDone();
+            } catch (e) {
+              setError(message(e));
+            } finally {
+              setBusy(false);
+            }
+          })()
+        }
+      >
+        <RefreshCw size={16} aria-hidden="true" />
+        Sync directory
+      </button>
+      {result && <span role="status">{result}</span>}
+      {error && <Status tone="bad">{error}</Status>}
+    </div>
+  );
+}
+
+export { kindNames };

@@ -8,7 +8,6 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import { passkey } from "./passkeys";
-import Providers from "./Providers";
 import { SessionList, browser, type Session } from "./Identity";
 import { MyReviews } from "./IdentityLifecycle";
 import { MyElevation } from "./IdentitySecurity";
@@ -424,7 +423,23 @@ export default function Security({ user }: { user: User }) {
           </section>
         </div>
       )}
-      {user.role === "admin" && <Providers />}
+      {user.role === "admin" && (
+        <section className="panel moved-note" aria-labelledby="sso-moved">
+          <h3 id="sso-moved">Single sign-on and accounts</h3>
+          <p>
+            Identity providers, sign-in settings, approvals and everyone&apos;s
+            access are managed in Identity &amp; access.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              location.hash = "#" + encodeURIComponent("Identity & access");
+            }}
+          >
+            Open Identity &amp; access
+          </button>
+        </section>
+      )}
       {totp && (
         <Modal
           title="Set up your authenticator"

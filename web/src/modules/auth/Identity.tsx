@@ -28,6 +28,11 @@ import {
 import { ProviderDetail, ProviderList } from "./IdentityProviders";
 import { Mappings } from "./IdentityMappings";
 import { PangolinRoles } from "./IdentityPangolin";
+import {
+  NewProvider,
+  SignInSettingsPanel,
+  type SignInSettings,
+} from "./IdentityConnection";
 import { AccessInspector, Invitations } from "./IdentityAccessTools";
 type Provider = IdentityProvider;
 
@@ -156,6 +161,7 @@ export default function Identity() {
     [providers, setProviders] = useState<IdentityProvider[]>([]),
     [workspaces, setWorkspaces] = useState<WorkspaceRef[]>([]),
     [me, setMe] = useState(""),
+    [settings, setSettings] = useState<SignInSettings | null>(null),
     [open, setOpen] = useState(""),
     [provider, setProvider] = useState(
       () => new URLSearchParams(location.search).get("provider") ?? "",
@@ -164,11 +170,13 @@ export default function Identity() {
     [error, setError] = useState("");
   async function load() {
     try {
-      const [u, p, self] = await Promise.all([
+      const [u, p, self, s] = await Promise.all([
         api<AuthUser[]>("/authentication/users"),
         api<IdentityProvider[]>("/authentication/providers"),
         api<{ username: string }>("/me"),
+        api<SignInSettings>("/authentication/settings"),
       ]);
+      setSettings(s);
       setUsers(u);
       setProviders(p);
       setMe(self.username);
@@ -204,6 +212,20 @@ export default function Identity() {
         }}
       />
     );
+  if (provider === "new")
+    return (
+      <NewProvider
+        publicURL={settings?.publicURL ?? ""}
+        onBack={() => setProvider("")}
+        onCreated={async (id) => {
+          await load();
+          setNotice(
+            "Provider saved. Register its callback with the provider, test a sign-in, then enable it.",
+          );
+          setProvider(id);
+        }}
+      />
+    );
   if (provider)
     return (
       <>
@@ -216,6 +238,7 @@ export default function Identity() {
           id={provider}
           providers={providers}
           workspaces={workspaces}
+          publicURL={settings?.publicURL ?? ""}
           onBack={() => {
             setProvider("");
             setNotice("");
@@ -265,7 +288,14 @@ export default function Identity() {
           />
         )}
         {tab === "providers" && (
-          <ProviderList providers={providers} onOpen={setProvider} />
+          <div className="identity-detail">
+            <ProviderList
+              providers={providers}
+              onOpen={setProvider}
+              onAdd={() => setProvider("new")}
+            />
+            <SignInSettingsPanel settings={settings} onSaved={load} />
+          </div>
         )}
         {tab === "mappings" && (
           <Mappings
@@ -614,7 +644,9 @@ function UserAccess({
             change === "delete"
               ? `Delete ${a.username}?`
               : change === "active"
-                ? `Reactivate ${a.username}?`
+                ? a.status === "pending"
+                  ? `Approve ${a.username}?`
+                  : `Reactivate ${a.username}?`
                 : change === "suspended"
                   ? `Suspend ${a.username}?`
                   : `Disable ${a.username}?`
@@ -630,7 +662,11 @@ function UserAccess({
                   ? "Personal data, credentials, sessions and memberships are removed. The username, linked sign-ins and history stay, so the same sign-in can never create a new account. This cannot be undone. To hand over what they own, offboard them first."
                   : a.offboarded || a.status === "deleted"
                     ? "This account was offboarded. Reactivating it restores sign-in deliberately; memberships and keys removed at offboarding do not come back."
-                    : "They can sign in again with their existing role."}
+                    : a.status === "pending"
+                      ? "They can sign in with the " +
+                        a.role +
+                        " role. Confirm this person should have access."
+                      : "They can sign in again with their existing role."}
           </p>
           {change !== "active" && change !== "delete" && (
             <Field label="Reason (optional)">
@@ -662,7 +698,9 @@ function UserAccess({
                   });
                   setChange(null);
                   return change === "active"
-                    ? `${a.username} is active again.`
+                    ? a.status === "pending"
+                      ? `${a.username} is approved.`
+                      : `${a.username} is active again.`
                     : `${a.username} is ${change}.`;
                 })
               }
@@ -670,7 +708,9 @@ function UserAccess({
               {change === "delete"
                 ? "Delete account"
                 : change === "active"
-                  ? "Reactivate"
+                  ? a.status === "pending"
+                    ? "Approve"
+                    : "Reactivate"
                   : change === "suspended"
                     ? "Suspend"
                     : "Disable"}
@@ -839,7 +879,7 @@ function AccountPanel({
                 disabled={busy}
                 onClick={() => onChange("active")}
               >
-                Reactivate
+                {a.status === "pending" ? "Approve" : "Reactivate"}
               </button>
             )}
             <button

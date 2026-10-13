@@ -1733,3 +1733,115 @@ td.numeric {
   gap: var(--gap);
   min-width: 0;
 }
+
+/* Identity provider editor: type cards, callback address and a closing
+   action row; pending sign-ups as rows with their decisions. */
+.template-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.5rem), 1fr));
+  gap: 0.625rem;
+}
+.template-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--control-edge);
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--secondary);
+}
+.template-card input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.template-card span {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+.template-card strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.template-card small {
+  font-size: var(--text-detail);
+}
+.template-card:hover {
+  background: var(--panel-raised);
+}
+.template-card.selected {
+  border-color: var(--cyan);
+  background: var(--selected);
+}
+.template-card.selected svg {
+  color: var(--cyan);
+}
+.template-card:has(input:focus-visible) {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+}
+.callback-field {
+  display: grid;
+  gap: 0.375rem;
+}
+.callback-label {
+  font-size: var(--text-detail);
+  color: var(--secondary);
+}
+.callback-value {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.callback-value code {
+  overflow-wrap: anywhere;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--divider);
+  border-radius: 6px;
+  background: var(--canvas);
+}
+.connection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  padding: var(--panel-pad);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.connection-actions .check,
+.connection-actions .form-actions {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.pending-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--divider);
+}
+.pending-list li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.moved-note {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+}
+.moved-note h3,
+.moved-note p {
+  margin: 0;
+}
