@@ -15,6 +15,8 @@ export const pageAreas = {
   "Service logs": "Overview",
   Alerts: "Overview",
   Environments: "Infrastructure",
+  Fleets: "Infrastructure",
+  "App templates": "Infrastructure",
   Kubernetes: "Infrastructure",
   Servers: "Infrastructure",
   Hosts: "Infrastructure",

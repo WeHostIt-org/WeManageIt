@@ -4,6 +4,8 @@ import (
 	"errors"
 	"slices"
 	"strings"
+
+	"wemanageit/internal/sandbox"
 )
 
 // Runtime describes how an Action's script runs. Deno runs on Core; SQL
@@ -235,6 +237,8 @@ type Settings struct {
 	// SSH names the Shared configuration secret the ssh runtime connects
 	// with (user@host:port, then a private key or password).
 	SSH string `json:"ssh,omitempty"`
+	// Sandbox isolates the run; nil uses the default isolation.
+	Sandbox *sandbox.Profile `json:"sandbox,omitempty"`
 }
 
 func (s *Settings) normalize() {

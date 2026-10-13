@@ -22,7 +22,7 @@ Releases build `wmi-worker` for Linux, macOS and Windows (amd64 and arm64) next 
 
 ## What runs on workers
 
-Actions in Deno and in container runtimes run on workers **natively**: the worker uses the interpreter on its own PATH instead of a container, so install the runtimes your Actions need, for example with the initialization script. PowerShell runs as `pwsh`. Arguments, environment and shared secrets go to the worker inside the run's encrypted package, and the run's API token is valid while it lasts. SQL and SSH runtimes connect out from Core and cannot take a tag.
+Actions in Deno and in container runtimes run on workers **natively**: the worker uses the interpreter on its own PATH instead of a container, so install the runtimes your Actions need, for example with the initialization script. PowerShell runs as `pwsh`. Arguments, environment and shared secrets go to the worker inside the run's encrypted package, and the run's API token is valid while it lasts. SQL and SSH runtimes connect out from Core and cannot take a tag. Runs with a process [sandbox](SCRIPT-ISOLATION.md) run inside bubblewrap on Linux workers; other workers, and workers that predate sandboxes, refuse them.
 
 Native Windows workers run PowerShell, Deno, Python and other Windows interpreters. Linux runtimes that need a container image do not run there.
 

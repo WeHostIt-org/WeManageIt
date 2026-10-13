@@ -21,8 +21,8 @@
 
 The registry is chosen by the image's host. `nginx` and `team/app` are Docker Hub images, and `ghcr.io/team/app` is a GHCR image.
 
-- **Scope:** a registry can apply to every environment (the default) or only to the environments ticked under **Use for**.
-- **Precedence:** one registry per address may apply everywhere. Others for the same address must name environments, and they take priority there. Overlapping scopes are rejected.
+- **Scope:** a registry can apply to every environment (the default), or only to the environments and [environment groups](FLEETS.md) ticked under **Use for**. A group's registry applies to the environments in the group, including ones that join it later.
+- **Precedence:** one registry per address may apply everywhere. Others for the same address must name environments or groups. An environment's own registry wins, then one limited to a group it belongs to, then the global one. Two registries for one address may not share an environment or a group.
 - **When:** credentials are looked up when the pull runs, never stored with a queued job. Rotating a token therefore affects every later pull, including scheduled Procedures. If Core cannot read a registry's secret (for example a missing secret file), the pull fails with that reason rather than continuing anonymously.
 - **Containers:** the engine receives the credentials for the single pull (Docker's `X-Registry-Auth`). They are not saved on the engine.
 - **Compose:** each run writes a temporary Docker `config.json` holding every registry that applies to the environment, and removes it afterwards. On agent-managed servers, Core sends the same file with that run only.

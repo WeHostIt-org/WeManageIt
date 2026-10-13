@@ -39,6 +39,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/actions/{id}/call", m.call)
 	m.registerDependencies(mux)
 	m.registerWorkflows(mux)
+	m.registerIsolation(mux)
 }
 
 const runColumns = `id,state,actor,cancel_requested,created_at,started_at,finished_at`
@@ -137,6 +138,14 @@ func (m *Module) validateRuntime(ctx context.Context, in *Input) error {
 		return errors.New("SQL and SSH Actions run on Core; leave the worker tag empty")
 	}
 	in.Settings.Tag, in.Settings.Priority, in.Settings.DebounceSeconds = controls.Tag, controls.Priority, controls.DebounceSeconds
+	in.Settings.Sandbox = nil
+	if controls.Sandbox != nil && controls.Sandbox.Active() {
+		rt, _ := RuntimeByID(in.Runtime)
+		if err := checkSandbox(*controls.Sandbox, rt, in.Settings); err != nil {
+			return err
+		}
+		in.Settings.Sandbox = controls.Sandbox
+	}
 	return nil
 }
 
@@ -153,6 +162,17 @@ func (m *Module) validateRuntimeKind(ctx context.Context, in *Input) error {
 	switch rt.Kind {
 	case "deno":
 		in.Settings = Settings{}
+		// A container sandbox runs Deno in a container on a Docker server.
+		if s.Sandbox != nil && s.Sandbox.Mode == "container" {
+			in.Settings = Settings{EnvironmentID: s.EnvironmentID, Image: s.Image}
+			var docker bool
+			if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM environments WHERE id::text=$1 AND kind<>'kubernetes')`, s.EnvironmentID).Scan(&docker) != nil || !docker {
+				return errors.New("Choose the Docker server the container sandbox runs on")
+			}
+			if s.Image != "" && !imageRef.MatchString(s.Image) {
+				return errors.New("Use a valid image reference")
+			}
+		}
 		return nil
 	case "ssh":
 		in.Settings = Settings{SSH: s.SSH, Env: s.Env}

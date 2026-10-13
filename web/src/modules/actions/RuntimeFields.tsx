@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Plus, X } from "lucide-react";
 import { Field } from "../../components/ui";
 import { api, type Environment } from "../../lib/api";
+import { IsolationDialog, SandboxFields, type Sandbox } from "./SandboxFields";
 
 export type RuntimeOption = {
   id: string;
@@ -25,6 +27,8 @@ export type RuntimeSettings = {
   debounceSeconds?: number;
   // ssh names the shared secret with the SSH host and credentials.
   ssh?: string;
+  // sandbox isolates runs; none uses the instance default.
+  sandbox?: Sandbox;
 };
 export const dialectLabels: Record<string, string> = {
   postgresql: "PostgreSQL",
@@ -75,7 +79,8 @@ export function RuntimeFields({
   const set = (patch: Partial<RuntimeSettings>) =>
     onSettings({ ...settings, ...patch });
   const env = Object.entries(settings.env ?? {});
-  const [tags, setTags] = useState<string[]>([]);
+  const [tags, setTags] = useState<string[]>([]),
+    [defaults, setDefaults] = useState(false);
   useEffect(() => {
     void api<{ tags: string[] }[]>("/worker-groups")
       .then((groups) => setTags([...new Set(groups.flatMap((g) => g.tags))]))
@@ -255,6 +260,38 @@ export function RuntimeFields({
           </Field>
         </div>
       </fieldset>
+      {remote && (
+        <fieldset className="runtime-sandbox">
+          <legend>Isolation</legend>
+          <SandboxFields
+            value={settings.sandbox ?? {}}
+            kind={rt?.kind === "deno" ? "deno" : "container"}
+            inherit="Instance default"
+            onChange={(s) => set({ sandbox: s.mode ? s : undefined })}
+          />
+          {rt?.kind === "deno" && settings.sandbox?.mode === "container" && (
+            <div className="form-grid">
+              <Field label="Server" hint="The Docker server the sandbox container runs on.">
+                <select value={settings.environmentId ?? ""} onChange={(e) => set({ environmentId: e.target.value })}>
+                  <option value="">Choose a server</option>
+                  {servers.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Image (optional)">
+                <input value={settings.image ?? ""} placeholder="denoland/deno:2.5.4" onChange={(e) => set({ image: e.target.value })} />
+              </Field>
+            </div>
+          )}
+          <button type="button" className="text-button" onClick={() => setDefaults(true)}>
+            Instance defaults and requirement…
+          </button>
+          {defaults && createPortal(<IsolationDialog onClose={() => setDefaults(false)} />, document.body)}
+        </fieldset>
+      )}
       {rt?.kind === "container" && (
         <>
           <div className="form-grid">

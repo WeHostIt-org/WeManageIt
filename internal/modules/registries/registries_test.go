@@ -352,3 +352,72 @@ func TestRegistries(t *testing.T) {
 		t.Fatalf("audit events %d", audits)
 	}
 }
+
+// TestGroupScope checks precedence: an environment's own registry, then
+// one limited to a group it belongs to, then a global one.
+func TestGroupScope(t *testing.T) {
+	raw := os.Getenv("TEST_DATABASE_URL")
+	if raw == "" {
+		t.Skip("TEST_DATABASE_URL required")
+	}
+	ctx := context.Background()
+	root, err := platform.OpenDatabase(ctx, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	schema := "registries_groups_" + strings.ReplaceAll(platform.ID(), "-", "")
+	if _, err = root.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatal(err)
+	}
+	defer root.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
+	u, _ := url.Parse(raw)
+	q := u.Query()
+	q.Set("search_path", schema)
+	u.RawQuery = q.Encode()
+	db, err := platform.OpenDatabase(ctx, u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	vault, _ := platform.NewVault(bytes.Repeat([]byte{4}, 32))
+	m, err := New(ctx, db, vault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, member, other, group := platform.ID(), platform.ID(), platform.ID(), platform.ID()
+	m.Groups = func(_ context.Context, env string) ([]string, error) {
+		if env == own || env == member {
+			return []string{group}, nil
+		}
+		return []string{}, nil
+	}
+	for _, r := range []struct {
+		user         string
+		envs, groups []string
+	}{{"global", nil, nil}, {"grouped", nil, []string{group}}, {"own", []string{own}, nil}} {
+		if r.envs == nil {
+			r.envs = []string{}
+		}
+		if r.groups == nil {
+			r.groups = []string{}
+		}
+		if _, err = db.Exec(ctx, `INSERT INTO registries(id,name,provider,address,username,secret,environment_ids,group_ids,updated_by) VALUES($1,$2,'custom','registry.example.org',$2,$3,$4,$5,'test')`,
+			platform.ID(), r.user, vault.Seal("secret"), r.envs, r.groups); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for env, want := range map[string]string{own: "own", member: "grouped", other: "global"} {
+		header, name, err := m.EngineAuth(ctx, env, "registry.example.org/app:1")
+		if err != nil || name != want || header == "" {
+			t.Errorf("%s: %q %v, want %s", env, name, err, want)
+		}
+		config, err := m.DockerConfig(ctx, env)
+		if err != nil || !bytes.Contains(config, []byte(base64.StdEncoding.EncodeToString([]byte(want+":secret")))) {
+			t.Errorf("config for %s: %s %v", want, config, err)
+		}
+	}
+	if !overlapsScope(nil, []string{"a"}, nil, []string{"a", "b"}) || overlapsScope([]string{"e"}, nil, nil, []string{"a"}) || !overlapsScope(nil, nil, nil, nil) || overlapsScope(nil, nil, []string{"e"}, nil) {
+		t.Error("overlapsScope")
+	}
+}

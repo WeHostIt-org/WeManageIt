@@ -2528,6 +2528,26 @@ impl Client {
         self.call("GET", "/api/actions", query, None).await
     }
 
+    /// Read script isolation.
+    ///
+    /// The sandbox Actions get when they choose none, whether every run must be sandboxed, and process: whether Core can run process sandboxes (available, or why not).
+    ///
+    /// `GET /api/actions/isolation` · requires administrator.
+    pub async fn read_script_isolation(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/actions/isolation", query, None).await
+    }
+
+    /// Set script isolation.
+    ///
+    /// default is a sandbox profile: mode process (bubblewrap namespaces around Deno on Core or a native run on a Linux worker, with Deno's permissions) or container (a container with no capabilities, no privilege escalation and the limits below, on a Docker server; Deno Actions then run in denoland/deno); network full, none or allowlist (hosts; Deno only); readPaths and writePaths on the host; memoryMb, cpus, pids; and for containers readOnlyRoot, runtime (such as runsc) and user. An Action's own settings.sandbox replaces the default. required refuses runs without a sandbox. SQL and SSH Actions are never sandboxed. Workers that predate sandboxes refuse sandboxed runs.
+    ///
+    /// `PUT /api/actions/isolation` · requires administrator.
+    ///
+    /// Body schema: `ScriptIsolation` in the OpenAPI contract.
+    pub async fn set_script_isolation<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/actions/isolation", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read the Actions runtime.
     ///
     /// TypeScript declarations for the authenticated wmi client and the Deno version on Core (empty when unavailable).
@@ -3252,6 +3272,440 @@ impl Client {
         self.call("POST", &crate::path("/api/terminals/{id}/execute", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List environment groups.
+    ///
+    /// Administrators see every group; others see the groups they were granted access to, without variables or access lists. members are the environments the group holds now: those chosen explicitly plus those whose tags match (any or all of matchTags). Edge groups only hold agent-managed servers. role is the caller's: admin, operator or viewer.
+    ///
+    /// `GET /api/fleets/groups` · requires any role.
+    pub async fn list_environment_groups(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/fleets/groups", query, None).await
+    }
+
+    /// Create an environment group.
+    ///
+    /// kind environment or edge; purpose stage, customer, site, business-unit or other. environmentIds and matchTags (matchMode any or all) choose the members. variables are per-group configuration, stored encrypted, substituted into fleet deployments for the group's environments. Tags remain separate from groups.
+    ///
+    /// `POST /api/fleets/groups` · requires administrator.
+    ///
+    /// Body schema: `FleetGroupInput` in the OpenAPI contract.
+    pub async fn create_environment_group<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/fleets/groups", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update an environment group.
+    ///
+    /// Current version required; 409 when the group changed.
+    ///
+    /// `PUT /api/fleets/groups/{id}` · requires administrator.
+    ///
+    /// Body schema: `FleetGroupInput` in the OpenAPI contract.
+    pub async fn update_environment_group<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/fleets/groups/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an environment group.
+    ///
+    /// 409 while a fleet deployment, policy or Edge job targets it. Environments are unaffected.
+    ///
+    /// `DELETE /api/fleets/groups/{id}` · requires administrator.
+    pub async fn delete_environment_group(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/fleets/groups/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Set group-wide access.
+    ///
+    /// Replaces who may use every environment in the group: viewer sees its fleet deployments and Edge jobs, operator also deploys them, runs Edge jobs and deploys catalog applications to the group. Platform viewers never operate, whatever the grant.
+    ///
+    /// `PUT /api/fleets/groups/{id}/access` · requires administrator.
+    ///
+    /// Body schema: `FleetAccessInput` in the OpenAPI contract.
+    pub async fn set_group_wide_access<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/fleets/groups/{id}/access", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Preview group members.
+    ///
+    /// The environments a draft group would hold. Changes nothing.
+    ///
+    /// `POST /api/fleets/preview` · requires administrator.
+    ///
+    /// Body schema: `FleetGroupInput` in the OpenAPI contract.
+    pub async fn preview_group_members<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/fleets/preview", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read device variables.
+    ///
+    /// An environment's own variables, layered over its groups' in fleet deployments.
+    ///
+    /// `GET /api/fleets/devices/{id}/variables` · requires administrator.
+    pub async fn read_device_variables(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/fleets/devices/{id}/variables", &[("id", id)]), query, None).await
+    }
+
+    /// Set device variables.
+    ///
+    /// Replaces the environment's variables (up to 200), stored encrypted.
+    ///
+    /// `PUT /api/fleets/devices/{id}/variables` · requires administrator.
+    ///
+    /// Body schema: `FleetVariables` in the OpenAPI contract.
+    pub async fn set_device_variables<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/fleets/devices/{id}/variables", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List fleet deployments.
+    ///
+    /// Administrators see every deployment; others see those on environments they can access, without the definition or variables. targets are the environments deployed to, with their last execution's state.
+    ///
+    /// `GET /api/fleets/deployments` · requires any role.
+    pub async fn list_fleet_deployments(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/fleets/deployments", query, None).await
+    }
+
+    /// Create a fleet deployment.
+    ///
+    /// One Compose project on every Docker environment of groupIds plus environmentIds. source inline (compose) or git (repositoryId and file; configDir holds groups/<group>.env and devices/<environment>.env). Variables layer: the deployment's, WMI_ENVIRONMENT, WMI_ENVIRONMENT_ID, WMI_DEPLOYMENT and WMI_GROUPS, each targeted group's variables then its Git file, then the environment's device variables then its Git file. autoReconcile redeploys when the branch moves or a target drifts. Saving does not deploy.
+    ///
+    /// `POST /api/fleets/deployments` · requires administrator.
+    ///
+    /// Body schema: `FleetDeployment` in the OpenAPI contract.
+    pub async fn create_fleet_deployment<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/fleets/deployments", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a fleet deployment.
+    ///
+    /// Current version required.
+    ///
+    /// `PUT /api/fleets/deployments/{id}` · requires administrator.
+    ///
+    /// Body schema: `FleetDeployment` in the OpenAPI contract.
+    pub async fn update_fleet_deployment<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/fleets/deployments/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a fleet deployment.
+    ///
+    /// Forgets the deployment. Saved stacks and running services on its environments are left as they are.
+    ///
+    /// `DELETE /api/fleets/deployments/{id}` · requires administrator.
+    pub async fn delete_fleet_deployment(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/fleets/deployments/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Plan a fleet deployment.
+    ///
+    /// Administrators, or operators of every targeted environment. Renders the definition for each environment and compares it with the saved stack: create, update (with a diff), unchanged or blocked (a Kubernetes cluster, another fleet deployment of the same project, a substitution error or an enforced governance policy). missing lists variables left for Compose. Changes nothing.
+    ///
+    /// `GET /api/fleets/deployments/{id}/plan` · requires any role.
+    pub async fn plan_fleet_deployment(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/fleets/deployments/{id}/plan", &[("id", id)]), query, None).await
+    }
+
+    /// Deploy a fleet deployment.
+    ///
+    /// Administrators, or operators of every targeted environment. Saves each environment's rendered definition as its Compose stack and queues a deploy there, one execution per environment. environmentIds limits it to some targets; redeploy includes unchanged ones; commit pins a Git commit. Blocked targets are skipped with their reason.
+    ///
+    /// `POST /api/fleets/deployments/{id}/deploy` · requires any role.
+    ///
+    /// Body schema: `FleetDeployInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn deploy_fleet_deployment<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/fleets/deployments/{id}/deploy", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List governance policies.
+    ///
+    /// Each with its last report: findings per environment, fleet deployment drift and problems.
+    ///
+    /// `GET /api/fleets/policies` · requires administrator.
+    pub async fn list_governance_policies(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/fleets/policies", query, None).await
+    }
+
+    /// Create a governance policy.
+    ///
+    /// Rules for every environment in groupIds: registries (allowed hosts, digests, no latest), docker setup (privileged, host namespaces, bind mounts outside allowed paths, devices, capabilities, sysctls, restart policy, memory limit, labels), kubernetes setup (namespaces, privileged, host namespaces, hostPath, resource limits, non-root, service types, labels) and selfService guardrails for the application catalog. enforce blocks Compose deployments, container pulls and catalog deployments that break it; otherwise it only reports. autoRemediate redeploys drifted fleet deployment targets when checked. Several policies combine, the strictest winning.
+    ///
+    /// `POST /api/fleets/policies` · requires administrator.
+    ///
+    /// Body schema: `FleetPolicy` in the OpenAPI contract.
+    pub async fn create_governance_policy<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/fleets/policies", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a governance policy.
+    ///
+    /// Current version required. Clears the last report.
+    ///
+    /// `PUT /api/fleets/policies/{id}` · requires administrator.
+    ///
+    /// Body schema: `FleetPolicy` in the OpenAPI contract.
+    pub async fn update_governance_policy<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/fleets/policies/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a governance policy.
+    ///
+    /// Nothing deployed changes.
+    ///
+    /// `DELETE /api/fleets/policies/{id}` · requires administrator.
+    pub async fn delete_governance_policy(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/fleets/policies/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Check a governance policy.
+    ///
+    /// Checks the saved stacks of the groups' Docker environments and the workloads and Services of their Kubernetes clusters (outside kube-* namespaces) against the rules, and compares fleet deployments with what is saved on their targets: changed, missing or pending. Policies are also checked every 5 minutes.
+    ///
+    /// `POST /api/fleets/policies/{id}/check` · requires administrator.
+    pub async fn check_governance_policy(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/fleets/policies/{id}/check", &[("id", id)]), &[], None).await
+    }
+
+    /// Remediate drift.
+    ///
+    /// Deploys the expected definitions again on the groups' environments that drifted from their fleet deployments. Rule findings need a change to the definition and are not remediated.
+    ///
+    /// `POST /api/fleets/policies/{id}/remediate` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn remediate_drift(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/fleets/policies/{id}/remediate", &[("id", id)]), &[], None).await
+    }
+
+    /// Test policy rules.
+    ///
+    /// Checks a Compose file (kind compose) or Kubernetes manifest (kind kubernetes) against draft rules. Changes nothing.
+    ///
+    /// `POST /api/fleets/policies/test` · requires administrator.
+    ///
+    /// Body schema: `FleetRulesTest` in the OpenAPI contract.
+    pub async fn test_policy_rules<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/fleets/policies/test", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Edge jobs.
+    ///
+    /// Administrators see every job; others the jobs on servers they can access. lastRun is the latest run with each server's execution state.
+    ///
+    /// `GET /api/fleets/edge-jobs` · requires any role.
+    pub async fn list_edge_jobs(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/fleets/edge-jobs", query, None).await
+    }
+
+    /// Create an Edge job.
+    ///
+    /// A shell script (up to 64 KiB) run with sh -c on every Docker server of groupIds plus environmentIds, in a short-lived container of image (default alpine:3.22). hostAccess runs it privileged with the host's PID and network namespaces, chrooted into the host's root filesystem. schedule is an optional five-field cron expression in timezone; enabled pauses it. timeoutSeconds 10–86400.
+    ///
+    /// `POST /api/fleets/edge-jobs` · requires administrator.
+    ///
+    /// Body schema: `FleetEdgeJob` in the OpenAPI contract.
+    pub async fn create_edge_job<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/fleets/edge-jobs", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update an Edge job.
+    ///
+    /// Current version required. Saving recalculates the next run.
+    ///
+    /// `PUT /api/fleets/edge-jobs/{id}` · requires administrator.
+    ///
+    /// Body schema: `FleetEdgeJob` in the OpenAPI contract.
+    pub async fn update_edge_job<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/fleets/edge-jobs/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an Edge job.
+    ///
+    /// Deletes its run history; executions already queued continue.
+    ///
+    /// `DELETE /api/fleets/edge-jobs/{id}` · requires administrator.
+    pub async fn delete_edge_job(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/fleets/edge-jobs/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Run an Edge job.
+    ///
+    /// Administrators, or operators of every targeted server. Queues one execution per server; asynchronous agents run it at their next check-in. A server still running the job from an earlier run, or a Kubernetes cluster, is recorded as skipped with the reason.
+    ///
+    /// `POST /api/fleets/edge-jobs/{id}/run` · requires any role.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_edge_job(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/fleets/edge-jobs/{id}/run", &[("id", id)]), &[], None).await
+    }
+
+    /// List Edge job runs.
+    ///
+    /// The 50 latest runs, newest first, each with its servers' execution states; output is in Jobs & Executions.
+    ///
+    /// `GET /api/fleets/edge-jobs/{id}/runs` · requires any role.
+    pub async fn list_edge_job_runs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/fleets/edge-jobs/{id}/runs", &[("id", id)]), query, None).await
+    }
+
+    /// Cancel an Edge job run.
+    ///
+    /// Cancels the run's executions that have not finished.
+    ///
+    /// `POST /api/fleets/edge-runs/{id}/cancel` · requires any role.
+    pub async fn cancel_edge_job_run(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/fleets/edge-runs/{id}/cancel", &[("id", id)]), &[], None).await
+    }
+
+    /// List application templates.
+    ///
+    /// Built-in templates (IDs builtin:<name>, read-only), community templates imported from template lists, and custom templates, by title. kind compose or kubernetes. Parameters have a type (text, number, boolean, select or password), a default, options and preset: a predefined value people deploying cannot change or see.
+    ///
+    /// `GET /api/templates` · requires administrator.
+    pub async fn list_application_templates(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/templates", query, None).await
+    }
+
+    /// Create an application template.
+    ///
+    /// name is a unique slug that no built-in template uses. The definition is a Compose file or Kubernetes manifest; ${PARAMETER} references are substituted inside YAML values after parsing, so a value never changes the file's structure, and references to other names stay for Compose. The definition must render and parse with the defaults.
+    ///
+    /// `POST /api/templates` · requires administrator.
+    ///
+    /// Body schema: `AppTemplate` in the OpenAPI contract.
+    pub async fn create_application_template<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/templates", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update an application template.
+    ///
+    /// Current version required. Built-in templates cannot be changed.
+    ///
+    /// `PUT /api/templates/{id}` · requires administrator.
+    ///
+    /// Body schema: `AppTemplate` in the OpenAPI contract.
+    pub async fn update_application_template<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/templates/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an application template.
+    ///
+    /// Deployments made from it are unaffected. Built-in templates cannot be deleted.
+    ///
+    /// `DELETE /api/templates/{id}` · requires administrator.
+    pub async fn delete_application_template(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/templates/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Preview a rendered template.
+    ///
+    /// Renders the definition with the values over the defaults. Changes nothing.
+    ///
+    /// `POST /api/templates/{id}/preview` · requires administrator.
+    ///
+    /// Body schema: `AppTemplateValues` in the OpenAPI contract.
+    pub async fn preview_rendered_template<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/templates/{id}/preview", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import community templates.
+    ///
+    /// Reads a Portainer-format template list (versions 2 and 3) from an https url or pasted json. Container templates become Compose templates named community-<title>, with their environment variables as parameters; importing again replaces them. Stack templates that read their Compose file from Git are skipped with the reason.
+    ///
+    /// `POST /api/templates/import` · requires administrator.
+    ///
+    /// Body schema: `AppTemplateImport` in the OpenAPI contract.
+    pub async fn import_community_templates<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/templates/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List catalogs.
+    ///
+    /// Administrators see every catalog with its templates and predefined values; others see published catalogs, with the templates' definitions and predefined values hidden.
+    ///
+    /// `GET /api/templates/catalogs` · requires any role.
+    pub async fn list_catalogs(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/templates/catalogs", query, None).await
+    }
+
+    /// Create a catalog.
+    ///
+    /// entries are templates with presets: predefined parameter values people deploying cannot change or see. groupIds limits where the catalog deploys (empty: any environment the person operates through a group). Published catalogs are visible to everyone; self-service deployments from them run as the administrator who last saved the catalog.
+    ///
+    /// `POST /api/templates/catalogs` · requires administrator.
+    ///
+    /// Body schema: `AppCatalog` in the OpenAPI contract.
+    pub async fn create_catalog<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/templates/catalogs", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a catalog.
+    ///
+    /// Current version required.
+    ///
+    /// `PUT /api/templates/catalogs/{id}` · requires administrator.
+    ///
+    /// Body schema: `AppCatalog` in the OpenAPI contract.
+    pub async fn update_catalog<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/templates/catalogs/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a catalog.
+    ///
+    /// Deployments made from it are kept.
+    ///
+    /// `DELETE /api/templates/catalogs/{id}` · requires administrator.
+    pub async fn delete_catalog(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/templates/catalogs/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Deploy an application.
+    ///
+    /// Administrators deploy any template anywhere. Operators deploy from a published catalog (catalogId) to environments they operate through group access, within the catalog's groups and the guardrails of the environment's policies: disabled, allowed catalogs, a name prefix, a per-person limit and approval (the deployment is then pending until an administrator approves it). Values are checked against the parameters; presets cannot be changed. Enforced policies check the rendered definition. Compose templates become a stack named name; Kubernetes templates are applied with server-side apply in namespace (default: name), created when missing, on clusters connected with credentials.
+    ///
+    /// `POST /api/templates/deploy` · requires any role.
+    ///
+    /// Body schema: `AppDeployInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn deploy_application<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/templates/deploy", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List application deployments.
+    ///
+    /// Your own deployments; administrators see everyone's. Removed deployments are kept for 7 days. execution is the state of the latest execution.
+    ///
+    /// `GET /api/templates/deployments` · requires any role.
+    pub async fn list_application_deployments(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/templates/deployments", query, None).await
+    }
+
+    /// Remove an application.
+    ///
+    /// The requester or an administrator. Withdraws a pending request, or takes the application down: Compose down (volumes are kept) and the stack forgotten, or the Kubernetes objects deleted.
+    ///
+    /// `DELETE /api/templates/deployments/{id}` · requires any role.
+    pub async fn remove_application(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/templates/deployments/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Approve an application deployment.
+    ///
+    /// Deploys a pending self-service request as the approving administrator.
+    ///
+    /// `POST /api/templates/deployments/{id}/approve` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn approve_application_deployment(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/templates/deployments/{id}/approve", &[("id", id)]), &[], None).await
+    }
+
+    /// Reject an application deployment.
+    ///
+    /// note tells the requester why.
+    ///
+    /// `POST /api/templates/deployments/{id}/reject` · requires administrator.
+    ///
+    /// Body schema: `AppReject` in the OpenAPI contract.
+    pub async fn reject_application_deployment<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/templates/deployments/{id}/reject", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List container registries.
     ///
     /// Passwords, tokens and CA certificates are never returned; secretFile shows only the path on Core.
@@ -3263,7 +3717,7 @@ impl Client {
 
     /// Create a container registry.
     ///
-    /// provider dockerhub, ghcr, quay, gitlab, google, azure, ecr or custom. Give secret (stored encrypted) or secretFile (read on Core when used). environmentIds limits the registry to those environments; empty applies everywhere. One registry per address and environment.
+    /// provider dockerhub, ghcr, quay, gitlab, google, azure, ecr or custom. Give secret (stored encrypted) or secretFile (read on Core when used). environmentIds and groupIds (environment groups) limit the registry to those environments; both empty applies everywhere. An environment's own registry wins over a group's, which wins over a global one. One registry per address and scope.
     ///
     /// `POST /api/registries` · requires administrator.
     ///

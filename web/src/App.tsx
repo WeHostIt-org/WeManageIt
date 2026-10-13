@@ -50,6 +50,8 @@ import {
   Import as ImportIcon,
   Radio,
   Boxes,
+  Satellite,
+  LayoutTemplate,
   GitCompare,
   GitMerge,
   Settings2,
@@ -141,6 +143,8 @@ import APIExplorer from "./modules/api/APIExplorer";
 import Webhooks from "./modules/webhooks/Webhooks";
 import Terminals from "./modules/terminals/Terminals";
 import Registries from "./modules/registries/Registries";
+import Fleets from "./modules/fleets/Fleets";
+import AppTemplates from "./modules/templates/AppTemplates";
 import Backups from "./modules/backups/Backups";
 import BackupServers from "./modules/pbs/BackupServers";
 import Identity from "./modules/auth/Identity";
@@ -805,6 +809,8 @@ export default function App() {
     ["Overview", LayoutDashboard],
     ["Resources", Tags],
     ["Environments", Server],
+    ["Fleets", Satellite],
+    ["App templates", LayoutTemplate],
     ...(clusters.length ? [["Kubernetes", Ship] as [Page, typeof Server]] : []),
     ["Servers", Server],
     ["Hosts", Cpu],
@@ -1180,6 +1186,12 @@ export default function App() {
             )}
             {page === "Dependencies" && admin && (
               <DependencySettings workspace={workspaceId || undefined} />
+            )}
+            {page === "Fleets" && (
+              <Fleets environments={environments} user={user} />
+            )}
+            {page === "App templates" && (
+              <AppTemplates environments={environments} user={user} />
             )}
             {page === "Registries" && admin && (
               <Registries environments={docker} />
