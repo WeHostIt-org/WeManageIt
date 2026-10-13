@@ -15,12 +15,12 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
-| Security & access | 61 | 33 |
+| Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **694** | **285** |
+| **Total** | **727** | **252** |
 
-Also: 61 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 62 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -1020,6 +1020,49 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-0415 — Restrict host namespaces, devices, added capabilities, security options and sysctls per environment. Delivered by WMI-0665.
 - [x] WMI-0417 — Environment-level security options. Delivered by WMI-0665.
 
+#### Audit
+
+[Audit trail](AUDIT.md) · Live check: `AUDIT-LIVE`
+
+- [x] WMI-0226 — Comprehensive, transactional configuration-change auditing: every API operation that can change something is recorded before it runs and refused if its entry cannot be written, with its route, parameters and redacted JSON body, then completed with its outcome and status; configuration changes written with `platform.AuditTx` commit their entry, with redacted before and after values, in the same transaction as the change.
+- [x] WMI-0227 — Execution auditing for all operations, not only jobs: direct container, stack, terminal and other operations get the same write-ahead entries, sensitive reads (logs, inspections, sources, file contents, downloads, exports, reveals) and WebSockets are recorded as access, and entries cut off by a restart become interrupted.
+- [x] WMI-0572 — Failed-authentication and rejected-authorization logging: every 401 and 403 (invalid sessions, API keys and tokens, wrong factors, missing permissions, missing request protection, cross-origin) is recorded with the person when known, address, path, error and user agent, once per request and at most 20 a minute per address and kind, counting the ones skipped.
+- [x] WMI-0574 — Comprehensive, tamper-evident administrative audit trail: entries are sealed in commit order into an HMAC-SHA-256 chain keyed from the master key; verification reports changed entries and missing sequence numbers, retention keeps an anchor, and exports and forwarded entries carry sequence numbers and digests for comparison with the head.
+- [x] WMI-0575 — Export logs externally: JSON lines and CSV exports of filtered history (oldest first, up to 100,000, formula-safe CSV), and forwarding of the audit trail and Core and worker logs to external destinations with at-least-once delivery, cursors, backoff, lag and a test entry.
+- [x] WMI-0576 — Syslog and SIEM integration: RFC 5424 syslog over UDP, TCP or TLS (RFC 6587 octet counting, custom CA) as JSON or CEF, and HTTP(S) collectors as JSON lines or Splunk HTTP Event Collector with a write-only header; per-destination categories and sources, and retention that waits for every destination.
+- [x] WMI-1022 — Audit filtering by person, event (exact or prefix), resource, result, category, free text in the details and time range, with filter suggestions, paging and the same filters on exports.
+
+#### Permissions and roles
+
+[Permissions](PERMISSIONS.md) · Live check: `IAM-LIVE`
+
+- [x] WMI-0232 — Groups (teams) with membership provenance (manual, provider role mappings, SCIM), delegated managers who change manual members, an optional instance role owned by the group, and shared resource permissions and role templates.
+- [x] WMI-0233 — Super administrators: only they make administrators, change other administrators, make super administrators and hand out identity administration; the first account is one, upgrades promote existing administrators when none exists, one always remains, and `wmi admin promote` restores one.
+- [x] WMI-0235 — Resource-specific permissions on one server, stack, build, repository, checkout, Procedure, registry or backup policy, enforced once per request for sessions, API keys, run tokens, the CLI and WebSockets, with executions re-checked when they start.
+- [x] WMI-0236 — Resource-type-wide permissions (`*`) on every resource of a kind.
+- [x] WMI-0237 — Regular-expression permissions (`re:<expression>`) matched against resource names and IDs.
+- [x] WMI-0238 — Permission levels Read, Execute and Write, mapped from each operation's method and path; a permitted request runs with the role its operation needs, cannot point a resource at a server the person cannot run things on, and never reveals masked values.
+- [x] WMI-0239 — Feature rights (identity, infrastructure, deployments, security analysis, backups, auditing, workers, settings, creating servers and builds) and built-in and custom role templates combining rights with scoped permissions; destructive restores, backup deletion, recovery-material export, remediation approval and the authentication policy are separated rights that, with separation of duties, administrators need too.
+- [x] WMI-0240 — Separate Logs permission for container, service and pod logs.
+- [x] WMI-0241 — Separate Inspect permission for container inspections and image history.
+- [x] WMI-0242 — Separate Terminal permission for opening terminals, one-off commands and your own sessions.
+- [x] WMI-0243 — Separate Attach permission for other people's terminals on a server.
+- [x] WMI-0244 — Separate process-list permission, with a new container process list (`docker top`).
+- [x] WMI-0245 — Create servers right for servers, enrollment keys and clusters.
+- [x] WMI-0246 — Create builds right.
+- [x] WMI-0247 — Default group permissions through the Everyone group's permissions and role templates.
+- [x] WMI-0249 — Optional resource mode, where permissions are the boundary for non-administrators, with transparent mode giving everyone read access.
+- [x] WMI-0927 — Manage super administrators and the built-in DevOps role (settings, audit and service logs read-only, workers) from each person's page.
+- [x] WMI-0937 — Instance groups as role-mapping targets: provider groups and claims add people to groups through the shared mapping engine, with source ownership, ceilings, and confirmation plus a second administrator's approval for groups that grant administrator.
+- [x] WMI-0928 — Workspace admin, developer, operator and viewer roles: developers create, edit, test, deploy and run items, operators run them, viewers read; requests are raised per item and runs carry the delegation, re-checked when they start and inherited by Flow and Procedure steps, with Action credentials acting with the person's own access.
+- [x] WMI-0930 — Folder and item permissions (read, run, write) for members and workspace groups, shared by workspace admins and folder owners, and restricted folders that hide their items from members not named, in the catalog, details, search, item operations and queued runs.
+- [x] WMI-0938 — Service accounts: automation identities that never sign in interactively, with an accountable owner, purpose, expiry, last use, independent suspension, keys capped at the account's role and rotation with a bounded overlap (0–168 hours); they take roles, groups and permissions like people, and every change is audited.
+- [x] WMI-0939 — Trusted JWT issuers: signed tokens act as service accounts only for an exact issuer and audience, allowed algorithms, keys from a JWKS URL, OpenID discovery or a static set (with rotation by key ID), bounded lifetimes, subject and claim rules with role caps, and revocation by token or subject; sign-in ID tokens are refused by audience and nonce.
+- [x] WMI-0941 — CI/CD workload federation: GitHub Actions and GitLab CI tokens restricted by repository, refs, environments and protected refs, with pull-request and merge-request pipelines (fork code) refused unless allowed, exchanged once each for a key lasting at most 60 minutes of the service account's scope.
+- [x] WMI-0936 — SCIM 2.0 provisioning: per-connector bearer tokens that see only their own accounts and groups, stable externalIds, idempotent create (409 on reuse, never adopting accounts by name or email), atomic PUT and PATCH (Entra ID's string booleans), filters and paging, deactivation and deletion through the existing suspension or offboarding (never reactivating an offboarded account), groups with connector-owned memberships and roles, linking at first sign-in by a configured identity claim, drift reports and audit.
+- [x] WMI-0935 — SAML 2.0 sign-in through the maintained crewjam/saml library: signed or encrypted assertions validated for signature, issuer, audience, destination, InResponseTo and time conditions, one-time assertion IDs, no IdP-initiated sign-in, a same-site finish step binding the browser, metadata from a URL refreshed daily or on demand for certificate rotation with expiry warnings, and the shared provisioning, SCIM linking, mapping, enforcement and assurance policies; tested end to end against the library's identity provider.
+- [x] WMI-0940 — Identity-provider guests for apps: a provider policy turns new sign-ins into guest accounts (viewer, no password, untouched by role mappings and groups) limited to app traffic and their own account; apps admit guests from chosen providers and optionally groups, offer their sign-in buttons and return guests to the app; guests cannot use apps whose backends run as the viewer.
+
 ### Websites
 
 #### Websites
@@ -1412,49 +1455,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_hub); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/private_hub); [Edition comparison](https://www.windmill.dev/pricing).
 
-### Security & access
-
-#### Audit
-
-- [ ] WMI-0226 — Make configuration-change auditing comprehensive and transactional (best-effort activity history exists).
-- [ ] WMI-0227 — Extend transactional execution auditing beyond jobs to all operations.
-- [ ] WMI-0572 — Add comprehensive failed-authentication and rejected-authorization logging (successful sign-ins are recorded).
-- [ ] WMI-0574 — Make the administrative audit trail comprehensive and tamper-evident.
-- [ ] WMI-0575 — Export logs externally.
-- [ ] WMI-0576 — Syslog/SIEM integration.
-- [ ] WMI-1022 — Extend audit filtering with actor, resource, event and time-range filters beyond existing paginated activity history.
-
-#### Permissions and roles
-
-- [ ] WMI-0232 — Create user groups/teams, manage membership, and grant shared resource permissions; distinguish manual, IdP/directory and SCIM-managed memberships with provenance and delegated administration.
-- [ ] WMI-0233 — Super Administrators.
-- [ ] WMI-0235 — Resource-specific permissions.
-- [ ] WMI-0236 — Resource-type-wide permissions.
-- [ ] WMI-0237 — Regex-based resource permissions.
-- [ ] WMI-0238 — Permission levels including Read, Execute and Write.
-- [ ] WMI-0239 — Add feature-specific rights and reusable role templates for identity administration, infrastructure administration, deployment operations, security analysis, backup operations and auditing; separate destructive restores, backup deletion, recovery-material export, remediation approval and authentication-policy changes. Combine with WMI-0235–0238 scopes instead of granting global administrator access.
-- [ ] WMI-0240 — Separate Logs permission.
-- [ ] WMI-0241 — Separate Inspect permission.
-- [ ] WMI-0242 — Separate Terminal permission.
-- [ ] WMI-0243 — Separate Attach permission.
-- [ ] WMI-0244 — Separate process-list permission.
-- [ ] WMI-0245 — Control who may create servers.
-- [ ] WMI-0246 — Control who may create builds.
-- [ ] WMI-0247 — Default group permissions.
-- [ ] WMI-0249 — Optional transparent/read-access mode.
-- [ ] WMI-0927 — Manage instance superadmin and devops roles.
-- [ ] WMI-0928 — Manage workspace admin, developer and operator roles.
-- [ ] WMI-0930 — Apply granular folder and item permissions.
-- [ ] WMI-0935 — Authenticate with SAML using maintained protocol libraries, validated signatures/issuer/audience/destination and bounded assertion replay protection, metadata/certificate rotation and compatibility tests; apply the shared provisioning, mapping and assurance policies. Source product labels this EE; no WeManageIt licensing gate is implied.
-- [ ] WMI-0936 — Provision users and synchronize groups through SCIM 2.0 with scoped connector credentials, stable external IDs, idempotent create/update/PATCH, deactivation, pagination and reconciliation. Define attribute/membership ownership and partial-failure handling; reuse lifecycle revocation in WMI-1155 rather than creating a second offboarding path. Source product EE label does not imply a WeManageIt licensing gate.
-- [ ] WMI-0937 — Assign instance roles through instance groups using the shared provider-to-team/role mapping engine (WMI-1148–1151); preserve privilege ceilings, explicit ownership and approval of administrative mappings. Source product EE label does not imply a WeManageIt licensing gate.
-- [ ] WMI-0938 — Create scoped service accounts with an accountable owner, purpose, expiry, last-used metadata, independent suspension/revocation and credential rotation with bounded overlap; distinguish automation identities from personal accounts and apply existing secret/audit controls. Source product EE label does not imply a WeManageIt licensing gate.
-- [ ] WMI-0939 — Authenticate external callers using explicitly trusted signed JWT issuers, algorithms, audience and subject constraints with bounded lifetimes and key rotation; never accept arbitrary IdP ID tokens as API credentials. Apply scoped authorization and revocation policy. Source product EE label does not imply a WeManageIt licensing gate.
-- [ ] WMI-0940 — Support identity-provider-authenticated guest application users.
-- [ ] WMI-0941 — Support short-lived OIDC workload federation for CI/CD with exact issuer/audience/subject restrictions and provider-specific repository, branch and environment conditions; prevent untrusted fork workflows from receiving privileged access and reuse WMI-0938 service-account scopes.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/roles_and_permissions); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/setup_oauth); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/saml_and_scim); [Windmill documentation 4](https://www.windmill.dev/docs/core_concepts/user_tokens); [Windmill documentation 5](https://www.windmill.dev/docs/advanced/external_auth_with_jwt); [Windmill documentation 6](https://www.windmill.dev/docs/core_concepts/oidc).
-
 ### Websites
 
 #### Websites
@@ -1514,6 +1514,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] ALERT-LIVE — Deliver alerts to real Slack, Mattermost, Discord, Telegram, ntfy, Gotify, Apprise and SMTP (STARTTLS and TLS) services; check container, stack and server alerts on real engines and with agents going offline.
 - [ ] API-LIVE — Verify HTTPS/WebSocket proxy upgrades, heartbeat/reconnect, a real external API-key client and live workload completion/cancellation.
 - [ ] APP-LIVE — Build and serve apps on Linux Core with real npm packages (including private registries) behind a reverse proxy and custom TLS; Python backends on real Docker servers and agents; MySQL tables; anonymous apps on a public URL; wmi apps dev on macOS and Linux with npm-installed node_modules; and large apps near the 5 MiB source limit.
+- [ ] AUDIT-LIVE — Forward the audit trail to real rsyslog/syslog-ng over TLS, Splunk HEC, Elastic and Graylog, and confirm CEF parsing in a real SIEM; verify the chain after a production-sized backup restore, and retention with a destination offline for days.
 - [ ] BACKUP-LIVE — Back up and restore a production-sized database with the Docker image (scheduled Procedure, retention, download, `docker compose run` restore and `copy` to a new PostgreSQL server), and restore on a second installation with its master.key.
 - [ ] BACKUP-POLICY-LIVE — Run backup policies on real agent-managed servers (binary and container installs with host mounts) to local, S3-compatible (AWS, MinIO, B2, R2), SFTP, REST-server and rclone repositories, with large volumes, real database dumps (PostgreSQL, MySQL), hooks that quiesce applications, partial repository failures and restores with the standalone restic CLI.
 - [ ] BK-LIVE — Verify encrypted backup/restore against real local, S3-compatible, SFTP, REST and representative Rclone repositories; exercise shared-repository retention, append-only restrictions, damaged packs, lost agents/Core, Windows paths and recoverability from the standalone backup CLI. Record RPO/RTO and application-level restore results.

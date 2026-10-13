@@ -27,6 +27,9 @@ type Module struct {
 	// Finished, when set, is called after an execution ends with its kind
 	// and final state (succeeded, failed or cancelled).
 	Finished func(kind, state string)
+	// Delegated confirms, when an execution starts, that its actor still
+	// holds the permission or right that let them queue it.
+	Delegated func(ctx context.Context, actorID, grant string) bool
 	// beat is when the dispatcher last looked for work (Unix nanoseconds),
 	// for readiness probes.
 	beat atomic.Int64
@@ -42,6 +45,26 @@ func (m *Module) Heartbeat() time.Time {
 }
 
 func (m *Module) Handle(kind string, h Handler) { m.handlers[kind] = h }
+
+// Permitted reports whether an execution may start: its actor is an
+// active administrator, or an active person whose recorded delegation
+// still holds; it was not cancelled; and its parent, if any, is running.
+func (m *Module) Permitted(ctx context.Context, id string) (bool, error) {
+	var admin, ok bool
+	var actor, grant string
+	err := m.DB.QueryRow(ctx, `SELECT u.role='admin',u.id::text,j.delegation,NOT j.cancel_requested AND (j.parent_id IS NULL OR EXISTS(SELECT 1 FROM jobs p WHERE p.id=j.parent_id AND p.state='running' AND NOT p.cancel_requested))
+ FROM jobs j JOIN users u ON u.id=j.actor_id WHERE j.id=$1 AND u.status='active'`, id).Scan(&admin, &actor, &grant, &ok)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil || !ok {
+		return false, err
+	}
+	if admin {
+		return true, nil
+	}
+	return grant != "" && m.Delegated != nil && m.Delegated(ctx, actor, grant), nil
+}
 
 // Run owns the worker lifetime. Only one dispatcher per database/schema may run.
 // An advisory session lock protects startup recovery from a second dispatcher.
@@ -212,8 +235,7 @@ func (m *Module) execute(parent context.Context, owner, id, kind, encrypted stri
 				done <- errors.New("Execution handler failed unexpectedly")
 			}
 		}()
-		var permitted bool
-		err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM jobs j JOIN users u ON u.id=j.actor_id WHERE j.id=$1 AND u.role='admin' AND u.status='active' AND NOT j.cancel_requested AND (j.parent_id IS NULL OR EXISTS(SELECT 1 FROM jobs p WHERE p.id=j.parent_id AND p.state='running' AND NOT p.cancel_requested)))`, id).Scan(&permitted)
+		permitted, err := m.Permitted(ctx, id)
 		if err != nil || !permitted {
 			done <- errors.New("Execution authorization could not be confirmed; no operation was started")
 			return

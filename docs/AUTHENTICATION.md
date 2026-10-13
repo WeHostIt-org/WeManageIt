@@ -23,6 +23,23 @@ Behind a reverse proxy such as [Pangolin](PANGOLIN.md#running-wemanageit-behind-
 
 To connect another login method to an existing account, sign in and use **Linked login methods**. Matching email addresses or usernames never merge accounts automatically. Unknown OAuth/OIDC identities can create accounts only when the provider's provisioning policy allows it (by default, when registration is enabled) or with an invitation, under the configured approval policy. Unlinking the last working primary login is rejected.
 
+## SAML 2.0
+
+SAML identity providers (Shibboleth, ADFS, Entra ID, Okta, Keycloak and others) are added like other providers, with the **SAML 2.0** template. Set the public address first: the service provider's identity is made from it.
+
+1. Give the identity provider's **metadata**: its URL (fetched again every day, and on **Refresh metadata**) or the XML. The identity provider entity ID comes from it.
+2. Save, then give the identity provider WeManageIt's **service provider metadata**, `https://<public address>/auth/saml/<id>/metadata`: its entity ID, its assertion consumer service `…/auth/saml/<id>/acs` (HTTP-POST) and its signing certificate. WeManageIt makes its own key and certificate for each provider (valid five years); assertions encrypted to it are decrypted.
+3. Optionally name the **groups attribute** for role mappings, and a **subject attribute** to use as the stable subject instead of the NameID (prefer a persistent NameID or an immutable ID attribute; never an email address).
+
+Validation uses the maintained crewjam/saml library: the response or assertion must be signed by a certificate in the metadata; the issuer, audience (the service provider entity ID), destination (the ACS), InResponseTo (a request this browser started), NotBefore/NotOnOrAfter and subject confirmation are checked. Beyond that:
+
+- **Replay**: each assertion ID is accepted once, remembered until its NotOnOrAfter.
+- **IdP-initiated sign-in is off**: a response must answer a request WeManageIt sent.
+- **Browser binding**: the identity provider posts across sites, which carries no SameSite cookies, so the ACS validates and holds the result for five minutes and redirects to a same-site finish step that checks the sign-in cookie of the browser that started it.
+- **Certificate rotation**: the identity provider publishes its new signing certificate in its metadata beside the old one, WeManageIt picks it up on the next daily fetch (or **Refresh metadata**), and the provider page warns 30 days before a signing certificate expires.
+
+After validation, a SAML sign-in is like any other provider sign-in: tenant restrictions (from an attribute), invitations and provisioning, [SCIM](#scim-provisioning) linking, [role mappings](#role-mappings) with claim conditions on attributes, SSO enforcement, and [assurance](#factor-policy-and-step-up): the AuthnContextClassRef is treated as `acr` and AuthnInstant as `auth_time`, trusted only as the provider's trust policy says. Attributes are available under their names and friendly names. **Test sign-in** works the same way.
+
 ## LDAP and Active Directory
 
 Configure an `ldaps://` server address, trusted CA if private, read-only search bind DN/password, base DN, user filter and attributes. LDAP defaults use `uid` and `entryUUID`; AD defaults use `sAMAccountName` and binary `objectGUID`. Use an immutable unique identity attribute. Search usernames are escaped before filtering, exactly one entry must match, and the supplied password is verified by binding as that entry. End-user passwords are never stored.
@@ -49,6 +66,8 @@ Each provider has a page under **Identity & access → Providers**, with **Healt
 
 New accounts start as viewers, or with their invitation's access; role mappings may then grant more.
 
+**Guests.** With **Guests** on (not for directories), new sign-ins become guest accounts that use only the apps admitting this provider's guests; see [Apps: Guests](APPS.md#guests).
+
 **Required for.** People who hold the listed roles, or belong to the listed automation workspaces, must sign in with this provider. Their password and any other linked provider are refused, so a weaker login method cannot bypass the policy. **Emergency accounts** are exempt. Saving a policy that requires the provider for administrators is refused unless an active administrator is linked to it or marked as an emergency account, so a policy cannot lock everyone out.
 
 **What mappings may grant.** A **ceiling** caps every rule of the provider (rules above it are refused, and a lowered ceiling caps existing ones). **Refuse sign-in when no rule grants access** makes the provider no-access by default. **Group evidence stays valid** for a number of hours (default 168, at most 2,160); see [Freshness](#freshness). **Credential expiry** records when the client secret or bind password expires, when the provider tells you; a warning appears 30 days before.
@@ -68,6 +87,26 @@ Each provider records its last successful and last failed sign-in with the reaso
 ## Provider migration
 
 **Migration** moves people from one provider to another, for example to a new tenant. List each person with the **exact subject** the new provider reports for them: emails and names are never matched, and the old provider's subjects are never reinterpreted. **Preview** reports conflicts: someone not linked to the source, a subject or person already linked at the target, or a duplicate. **Migrate** is all or nothing. It adds the new identities (the old ones stay until removed) and can move the roles and workspace grants the old provider gave. Every migration can be **rolled back**, which removes the identities it added and returns role ownership.
+
+## SCIM provisioning
+
+Identity providers such as Microsoft Entra ID and Okta create, update, deactivate and group accounts through SCIM 2.0 (RFC 7643, 7644). Under **Identity & access → Provisioning**, make a connector and give the provider:
+
+- the **tenant URL** `https://<your WeManageIt>/scim/v2`;
+- the connector's **secret token** (`wmis_…`, shown once; **New token** replaces it at once).
+
+Each connector has its own token and sees only the accounts and groups it created:
+
+- **Users**: `userName` (3–64 characters), `externalId`, `displayName`, `name` and a primary email are kept; extension attributes such as the enterprise user's department are accepted and ignored. Creating a user whose `userName` already exists here, or whose `externalId` the connector already used, answers 409: SCIM never adopts an existing account by name or email. New accounts are viewers; roles come from groups and role mappings.
+- **Filters and paging**: `attribute eq "value"` on `userName`, `externalId`, `id`, `emails.value` and `displayName` (users) or `displayName`, `externalId` and `id` (groups); `startIndex` and `count` (up to 200). Groups honour `excludedAttributes=members`.
+- **PUT and PATCH** apply in one transaction: an operation WeManageIt cannot apply rejects the whole request and changes nothing. PATCH accepts case-insensitive `op` values and booleans sent as strings, as Entra ID sends them.
+- **Deactivation and deletion** go through the same steps as an administrator ([offboarding](#offboarding)): the connector's **Suspend** setting suspends the account and ends its sessions (reactivating lifts only a suspension SCIM made, never one an administrator made), and **Offboard** runs the full offboarding (sessions, keys, grants, memberships, queued work), after which SCIM can never reactivate the account. Deleting also stops the connector managing it; the account and its history stay. The last active administrator is never deprovisioned.
+- **Groups** become [instance groups](PERMISSIONS.md#groups) (source `scim:<connector>`). Members must be accounts the connector provisioned. The connector adds and removes only the memberships it owns; people added by hand or by role mappings stay through any PUT or PATCH. An administrator can give a SCIM group a role, permissions and role templates; its name stays with the provider. Deleting a group in the provider removes it with its permissions.
+- **Signing in**: set the connector's sign-in provider and **identity claim**, the claim that carries the SCIM `externalId` (for Entra ID, `oid`). At an account's first sign-in through that provider, the account is linked by that exact value; without an identity claim nothing is linked automatically, and nothing is ever matched by name or email.
+- **Compare** lists the accounts by status, and drift: accounts suspended or reactivated here against what the provider last sent, and members added to its groups outside SCIM.
+- `ServiceProviderConfig`, `ResourceTypes` and `Schemas` describe what is supported; bulk operations, sorting, ETags and password changes are not.
+
+Every SCIM change is audited with the actor `scim:<connector>`; refused tokens are recorded as failed authentication.
 
 ## Invitations
 
@@ -111,7 +150,7 @@ Requests already in progress fail at their next check, because every request re-
 
 ## Role mappings
 
-**Identity & access → Role mappings** grants access to people from what a provider reports about them: the **instance role** (viewer, operator, administrator) and **roles in automation workspaces** (viewer, admin).
+**Identity & access → Role mappings** grants access to people from what a provider reports about them: the **instance role** (viewer, operator, administrator), **roles in automation workspaces** (viewer, admin) and **membership of instance groups**, which carry their own role, permissions and role templates (see [Permissions](PERMISSIONS.md#groups)).
 
 1. In the provider's settings, set where its groups come from. For OIDC and Google, this is the **groups claim** in the ID token (often `groups`). For LDAP and Active Directory, it is the **group attribute** (often `memberOf`); for Active Directory, **Include nested groups** also counts membership through other groups. GitHub sign-in reports no groups.
 2. Add rules. A rule names a group by the **exact value the provider reports**: a group ID, or a DN for directories. Matching is exact and case-sensitive. Prefer stable IDs over display names, which can be renamed or reused. A group _named_ "Administrators" grants nothing unless a rule names it.
@@ -124,12 +163,12 @@ Precedence is fixed:
 - **Highest wins:** otherwise each target gets the highest role its matching rules grant, capped at the provider's ceiling.
 - **No access by default** (optional per provider): when no rule grants anything, the sign-in is refused.
 
-Administrator grants are guarded twice. A rule that grants administrator needs explicit confirmation (`allowAdmin`), and it stays **awaiting approval**, granting nothing, until **another** administrator approves it. Its author cannot.
+Administrator grants are guarded twice. A rule that grants administrator, or adds people to a group that grants administrator, needs explicit confirmation (`allowAdmin`), and it stays **awaiting approval**, granting nothing, until **another** administrator approves it. Its author cannot.
 
 How rules apply:
 
 - **When:** at each sign-in through the provider, and at each directory synchronization. **Test and apply** runs the saved rules now, against the groups and claims each person last reported.
-- **Ownership:** each account records where its role came from: _manual_ (set by an administrator), _default_ (new accounts start as viewers) or _a provider's role mappings_. A mapping raises a role only above what the account has. It changes or removes only a role it granted itself, and never lowers a manual role. When no rule matches any more, a mapped role falls back to viewer. Workspace memberships work the same way: a mapping adds, changes and removes only memberships it created, and never touches one added by hand or by invitation.
+- **Ownership:** each account records where its role came from: _manual_ (set by an administrator), _default_ (new accounts start as viewers) or _a provider's role mappings_. A mapping raises a role only above what the account has. It changes or removes only a role it granted itself, and never lowers a manual role. When no rule matches any more, a mapped role falls back to viewer. Workspace and group memberships work the same way: a mapping adds, changes and removes only memberships it created, and never touches one added by hand, by invitation or by SCIM.
 - **Incomplete evidence:** a configured groups claim that is missing, malformed, or replaced by an overage pointer (Entra ID's `_claim_names` when someone is in too many groups), or a nested-group lookup that failed, is **incomplete**. It is never taken to mean "no groups": access is left as it was, and the person's page says so.
 - **Safety:** mappings never remove the last active administrator. Pending accounts stay pending: provisioning does not approve anyone. API keys are lowered with the role.
 - **Test before you apply:** test with groups and claims you enter, or with **a person's last sign-in**, which uses what the provider really reported (shown redacted). The result shows the matched rules, what they grant, claim problems and rules whose workspace was deleted, and lists everyone whose access would change, with roles and workspace memberships added and removed. Nothing changes until you apply.
@@ -142,6 +181,8 @@ Every applied change is audited with its reason.
 Provider-granted access lasts only as long as the provider keeps confirming it. When a person's group evidence from a provider is older than the provider allows (one week by default), the roles and workspace memberships that provider granted are withdrawn within a minute, until the next sign-in or synchronization confirms them again. This is recorded as **stale evidence**, distinct from a verified removal, so access granted by a provider that stopped answering cannot last indefinitely. Manual grants are unaffected.
 
 ## Who can access
+
+For servers, stacks and the other resource kinds, **Groups & permissions** has its own answer: `GET /api/iam/access` lists everyone with a level on one resource and where it comes from ([Permissions](PERMISSIONS.md#who-can-do-what)).
 
 **Identity & access → Who can access** answers the reverse question to a person's access: who can perform an operation (search by what it does or its API path), or who can reach an automation workspace, and why: a manual role, the default role, a provider's role mappings, a workspace membership or group, an invitation, or instance administration. It also lists accounts whose role would allow it but whose status or expiry blocks them, and how many of each person's API keys can call it. It uses the same decision the server enforces on every HTTP, WebSocket, CLI and API-key request, and notes operations that need a browser session (API keys refused).
 
@@ -229,6 +270,8 @@ A request names a username or email address. The answer is always the same, so i
 Setting the new password signs out **every session** of the account and cancels pending sign-ins; second factors stay, so the next sign-in still asks for one. Requests and resets are recorded in Activity. Administrators can still set a password from the command line (`wmi admin reset-password <user>`, see [CLI](CLI.md)), for accounts without email or when mail is down.
 
 ## API keys
+
+Automation that should not belong to a person uses a [service account](PERMISSIONS.md#service-accounts), its keys with rotation, or a [trusted token issuer](PERMISSIONS.md#trusted-token-issuers) such as GitHub Actions and GitLab CI.
 
 Create a named key in Security with an expiry of 1–365 days and a role no higher than your own. Copy it once; only its hash is stored. Requests use `Authorization: Bearer wmi_...`. Mutating requests also require `X-WMI-Request: 1` and JSON content type. Effective permission is capped by both the key and account roles. Revocation and account disablement prevent subsequent requests. A key records how strongly the session that created it was proven: when the [factor policy](#factor-policy-and-step-up) requires a second factor or a passkey for the key's role, it can only be created from a session that meets it, and keys created before the policy stop working for that role until replaced.
 

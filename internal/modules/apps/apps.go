@@ -40,6 +40,13 @@ CREATE TABLE app_build_files(build_id uuid NOT NULL REFERENCES app_builds(id) ON
 INSERT INTO settings(key,value) VALUES('apps','{"anonymous":false}') ON CONFLICT DO NOTHING;
 INSERT INTO module_migrations VALUES('apps',1);`
 
+// schemaGuests (version 2) lets apps admit guests from identity
+// providers.
+const schemaGuests = `
+ALTER TABLE apps DROP CONSTRAINT IF EXISTS apps_access_check;
+ALTER TABLE apps ADD CONSTRAINT apps_access_check CHECK(access IN ('members','anonymous','guests'));
+INSERT INTO module_migrations VALUES('apps',2);`
+
 // Table is a database table an app may use, through a connection in a
 // shared secret.
 type Table struct {
@@ -63,6 +70,11 @@ type Settings struct {
 	EnvironmentID string `json:"environmentId,omitempty"`
 	// TimeoutSeconds bounds each backend call (default 60, at most 300).
 	TimeoutSeconds int `json:"timeoutSeconds,omitempty"`
+	// GuestProviders are the identity providers whose guests a guests app
+	// admits; GuestGroups, when set, admits only members of these groups
+	// (exact values the provider reports).
+	GuestProviders []string `json:"guestProviders,omitempty"`
+	GuestGroups    []string `json:"guestGroups,omitempty"`
 }
 
 // App is a full-code app.
@@ -76,8 +88,9 @@ type App struct {
 	Path      string `json:"path"`
 	Framework string `json:"framework"`
 	Version   int    `json:"version"`
-	// Access is members (signed-in workspace members) or anonymous
-	// (anyone, when anonymous apps are allowed).
+	// Access is members (signed-in workspace members), anonymous (anyone,
+	// when anonymous apps are allowed) or guests (members, and guests
+	// signed in through the providers in Settings.GuestProviders).
 	Access string `json:"access"`
 	// RunAs is publisher (backends run as whoever deployed the app) or
 	// viewer (as the person using it, who must be an administrator).
@@ -146,6 +159,12 @@ type Module struct {
 	// Trash snapshots an item into its workspace's trash before it is
 	// deleted; nil deletes outright.
 	Trash func(ctx context.Context, tx pgx.Tx, kind, id, actor string) error
+	// Guests answers whether a guest account may use an app admitting
+	// these providers' guests (and groups); IsGuest whether an account is
+	// a guest; GuestProviders names the providers for sign-in buttons.
+	Guests         func(ctx context.Context, userID string, providers, groups []string) bool
+	IsGuest        func(ctx context.Context, userID string) bool
+	GuestProviders func(ctx context.Context, ids []string) any
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module, a *actions.Module, dir string) (*Module, error) {
@@ -163,6 +182,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	}
 	if !exists {
 		if _, err = tx.Exec(ctx, schema); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='apps' AND version=2)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaGuests); err != nil {
 			return nil, err
 		}
 	}
@@ -298,10 +325,11 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 }
 
 var (
-	appPath    = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$`)
-	identifier = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,62}$`)
-	tableName  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,62}(\.[A-Za-z_][A-Za-z0-9_]{0,62})?$`)
-	operations = []string{"select", "insert", "update", "delete"}
+	uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	appPath     = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$`)
+	identifier  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,62}$`)
+	tableName   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,62}(\.[A-Za-z_][A-Za-z0-9_]{0,62})?$`)
+	operations  = []string{"select", "insert", "update", "delete"}
 )
 
 func (in *Input) validate() error {
@@ -321,8 +349,14 @@ func (in *Input) validate() error {
 		return errors.New("Use a path of lowercase letters, digits and dashes, such as sales-dashboard")
 	case !slices.Contains(appbuild.Frameworks, in.Framework):
 		return errors.New("Choose React, Svelte or vanilla")
-	case in.Access != "members" && in.Access != "anonymous":
-		return errors.New("Access is members or anonymous")
+	case in.Access != "members" && in.Access != "anonymous" && in.Access != "guests":
+		return errors.New("Access is members, anonymous or guests")
+	case in.Access == "guests" && (len(in.Settings.GuestProviders) == 0 || len(in.Settings.GuestProviders) > 10):
+		return errors.New("Choose 1–10 identity providers whose guests may use the app")
+	case in.Access == "guests" && in.RunAs == "viewer":
+		return errors.New("Apps that admit guests run their backends as the publisher")
+	case len(in.Settings.GuestGroups) > 50:
+		return errors.New("Admit at most 50 guest groups")
 	case in.RunAs != "publisher" && in.RunAs != "viewer":
 		return errors.New("Backends run as the publisher or the viewer")
 	case in.Access == "anonymous" && in.RunAs == "viewer":
@@ -331,6 +365,19 @@ func (in *Input) validate() error {
 		return errors.New("Wait at most 300 seconds for a backend")
 	case len(in.Tables) > 50:
 		return errors.New("An app uses at most 50 tables")
+	}
+	if in.Access != "guests" {
+		in.Settings.GuestProviders, in.Settings.GuestGroups = nil, nil
+	}
+	for _, id := range in.Settings.GuestProviders {
+		if !uuidPattern.MatchString(id) {
+			return errors.New("Guest providers are provider IDs")
+		}
+	}
+	for _, g := range in.Settings.GuestGroups {
+		if g == "" || len(g) > 512 {
+			return errors.New("Name guest groups by their exact values, up to 512 characters")
+		}
 	}
 	names := map[string]bool{}
 	for i := range in.Tables {

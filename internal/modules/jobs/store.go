@@ -153,11 +153,25 @@ INSERT INTO module_migrations VALUES('jobs',3);`); err != nil {
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='jobs' AND version=5)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaDelegation); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Vault: vault, handlers: map[string]Handler{}, routes: map[string]func(string, []byte) Options{}, inspectors: map[string]inspector{}, PollInterval: time.Second}, nil
 }
+
+// schemaDelegation (version 5) records why an execution queued by
+// someone who is not an administrator may run: the permission or right
+// that raised their request.
+const schemaDelegation = `ALTER TABLE jobs ADD COLUMN delegation text NOT NULL DEFAULT '';
+INSERT INTO module_migrations VALUES('jobs',5);`
 
 const schema = `
 CREATE TABLE jobs (
@@ -201,8 +215,15 @@ func (m *Module) Enqueue(ctx context.Context, u platform.User, kind, resource, l
 
 // EnqueueTx permits callers to atomically record delivery deduplication with a job.
 func (m *Module) EnqueueTx(ctx context.Context, tx pgx.Tx, u platform.User, kind, resource, label string, payload any) (Job, error) {
-	if u.Role != "admin" {
+	// A request raised to administrator by a permission or right carries
+	// its delegation; the worker checks it again before running.
+	delegation, delegated := platform.DelegationFrom(ctx)
+	if u.Role != "admin" || (delegated && delegation.Grant == "") {
 		return Job{}, errors.New("Only administrators can enqueue executions")
+	}
+	grant := ""
+	if delegated {
+		grant = delegation.Grant
 	}
 	if _, ok := m.handlers[kind]; !ok {
 		return Job{}, errors.New("Unsupported execution type")
@@ -230,8 +251,8 @@ func (m *Module) EnqueueTx(ctx context.Context, tx pgx.Tx, u platform.User, kind
 	if o.DebounceKey != "" && o.DebounceSeconds > 0 {
 		key = o.DebounceKey
 	}
-	j, err := scan(tx.QueryRow(ctx, `INSERT INTO jobs(id,kind,resource,label,actor_id,actor,payload,tag,priority,debounce_key,run_after) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING `+columns,
-		platform.ID(), kind, resource, label, u.ID, u.Username, m.Vault.Seal(string(b)), o.Tag, o.Priority, key, runAfter))
+	j, err := scan(tx.QueryRow(ctx, `INSERT INTO jobs(id,kind,resource,label,actor_id,actor,payload,tag,priority,debounce_key,run_after,delegation) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING `+columns,
+		platform.ID(), kind, resource, label, u.ID, u.Username, m.Vault.Seal(string(b)), o.Tag, o.Priority, key, runAfter, grant))
 	if err != nil {
 		var pgerr *pgconn.PgError
 		if errors.As(err, &pgerr) && pgerr.Code == "23505" {

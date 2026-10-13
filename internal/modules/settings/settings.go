@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"net/http"
-	"strconv"
 	"strings"
 	"wemanageit/internal/platform"
 )
@@ -70,7 +69,6 @@ func Require(w http.ResponseWriter, r *http.Request, db *pgxpool.Pool, read func
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/settings", m.get)
 	mux.HandleFunc("PUT /api/settings", m.put)
-	mux.HandleFunc("GET /api/audit", m.audit)
 }
 func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 	g, err := Load(r.Context(), m.DB)
@@ -103,42 +101,27 @@ func (m *Module) put(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b, _ := json.Marshal(in)
-	_, err := m.DB.Exec(r.Context(), "UPDATE settings SET value=$1 WHERE key='general'", b)
+	// The change and its audit entry, with the values before and after,
+	// commit together.
+	tx, err := m.DB.Begin(r.Context())
 	if err != nil {
 		platform.Error(w, 500, "Could not save settings")
 		return
 	}
-	platform.Audit(m.DB, r, "settings.update", "general", "success")
-	platform.JSON(w, 200, in)
-}
-func (m *Module) audit(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
-		return
+	defer tx.Rollback(r.Context())
+	var before json.RawMessage
+	if err = tx.QueryRow(r.Context(), "SELECT value FROM settings WHERE key='general' FOR UPDATE").Scan(&before); err == nil {
+		_, err = tx.Exec(r.Context(), "UPDATE settings SET value=$1 WHERE key='general'", b)
 	}
-	// Pages of 200, newest first; before=<id> continues from an entry.
-	before := int64(0)
-	if raw := r.URL.Query().Get("before"); raw != "" {
-		var err error
-		if before, err = strconv.ParseInt(raw, 10, 64); err != nil || before < 1 {
-			platform.Error(w, 400, "before must be an audit entry ID")
-			return
-		}
+	if err == nil {
+		err = platform.AuditTx(r.Context(), tx, r, "settings.update", "general", "success", before, in)
 	}
-	rows, err := m.DB.Query(r.Context(), "SELECT id,actor,action,resource,outcome,created_at::text FROM audit WHERE $1::bigint=0 OR id<$1 ORDER BY id DESC LIMIT 200", before)
+	if err == nil {
+		err = tx.Commit(r.Context())
+	}
 	if err != nil {
-		platform.Error(w, 500, "Could not load audit history")
+		platform.Error(w, 500, "Could not save settings")
 		return
 	}
-	defer rows.Close()
-	out := []map[string]any{}
-	for rows.Next() {
-		var id int64
-		var actor, action, resource, outcome, at string
-		if rows.Scan(&id, &actor, &action, &resource, &outcome, &at) != nil {
-			platform.Error(w, 500, "Could not read history")
-			return
-		}
-		out = append(out, map[string]any{"id": id, "actor": actor, "action": action, "resource": resource, "outcome": outcome, "at": at})
-	}
-	platform.JSON(w, 200, out)
+	platform.JSON(w, 200, in)
 }

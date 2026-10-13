@@ -62,7 +62,7 @@ func TestEvaluatePrecedenceAndConditions(t *testing.T) {
 	for _, bad := range []MappingInput{
 		{Group: "", Role: "viewer"},
 		{Group: "g", Target: "workspace:nope", Role: "viewer"},
-		{Group: "g", Target: "workspace:11111111-1111-4111-8111-111111111111", Role: "operator"},
+		{Group: "g", Target: "workspace:11111111-1111-4111-8111-111111111111", Role: "owner"},
 		{Group: "g", Conditions: []Condition{{Claim: "a..b", Op: "equals", Values: []string{"x"}}}, Role: "viewer"},
 		{Group: "g", Conditions: []Condition{{Claim: "a", Op: "matches", Values: []string{".*"}}}, Role: "viewer"},
 		{Group: "g", Conditions: []Condition{{Claim: "a.b.c.d.e.f", Op: "equals", Values: []string{"x"}}}, Role: "viewer"},

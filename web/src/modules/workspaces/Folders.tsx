@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { FolderPlus, Pencil, Trash2 } from "lucide-react";
+import { FolderPlus, Lock, Pencil, Share2, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { WorkspaceTitle } from "./WorkspaceHome";
@@ -23,6 +23,7 @@ function FolderForm({
     [owners, setOwners] = useState<string[]>(
       folder?.owners.map((o) => o.id) ?? [],
     ),
+    [restricted, setRestricted] = useState(folder?.restricted ?? false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   async function save(e: FormEvent) {
@@ -32,7 +33,13 @@ function FolderForm({
       await api(
         `/workspaces/${workspace.id}/folders` + (folder ? "/" + folder.id : ""),
         folder ? "PUT" : "POST",
-        { name, description, owners, version: folder?.version ?? 0 },
+        {
+          name,
+          description,
+          owners,
+          restricted,
+          version: folder?.version ?? 0,
+        },
       );
       onSaved();
     } catch (e) {
@@ -86,6 +93,15 @@ function FolderForm({
             ))
           )}
         </fieldset>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={restricted}
+            onChange={(e) => setRestricted(e.target.checked)}
+          />
+          Restricted: only workspace admins, owners and people it is shared with
+          see its items
+        </label>
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel
@@ -111,6 +127,7 @@ export default function Folders({
     [members, setMembers] = useState<Member[]>([]),
     [editing, setEditing] = useState<Folder | null | undefined>(undefined),
     [removing, setRemoving] = useState<Folder | null>(null),
+    [sharing, setSharing] = useState<Folder | null>(null),
     [error, setError] = useState("");
   async function load() {
     try {
@@ -166,7 +183,12 @@ export default function Folders({
               {folders.map((f) => (
                 <tr key={f.id}>
                   <td>
-                    <strong>{f.name}</strong>
+                    <strong>
+                      {f.restricted && (
+                        <Lock size={14} aria-label="Restricted" />
+                      )}{" "}
+                      {f.name}
+                    </strong>
                     <small className="muted">{f.description}</small>
                   </td>
                   <td>{f.owners.map((o) => o.username).join(", ") || "—"}</td>
@@ -181,6 +203,13 @@ export default function Folders({
                   <td>
                     {f.canManage && (
                       <span className="button-row">
+                        <button
+                          className="icon-button"
+                          aria-label={"Share " + f.name}
+                          onClick={() => setSharing(f)}
+                        >
+                          <Share2 size={16} />
+                        </button>
                         <button
                           className="icon-button"
                           aria-label={"Edit " + f.name}
@@ -220,6 +249,14 @@ export default function Folders({
           }}
         />
       )}
+      {sharing && (
+        <Sharing
+          workspace={workspace}
+          folder={sharing}
+          members={members}
+          onClose={() => setSharing(null)}
+        />
+      )}
       {removing && (
         <Modal
           title={`Delete ${removing.name}?`}
@@ -252,5 +289,156 @@ export default function Folders({
         </Modal>
       )}
     </>
+  );
+}
+
+type Permission = {
+  id: string;
+  targetKind: string;
+  targetId: string;
+  principal: string;
+  principalName: string;
+  level: "read" | "run" | "write";
+  createdBy: string;
+};
+type WorkspaceGroup = { id: string; name: string };
+
+// Sharing gives members and workspace groups read, run or write on a
+// folder's items, beyond their workspace role.
+function Sharing({
+  workspace,
+  folder,
+  members,
+  onClose,
+}: {
+  workspace: Workspace;
+  folder: Folder;
+  members: Member[];
+  onClose: () => void;
+}) {
+  const [list, setList] = useState<Permission[]>([]),
+    [groups, setGroups] = useState<WorkspaceGroup[]>([]),
+    [principal, setPrincipal] = useState(""),
+    [level, setLevel] = useState("read"),
+    [error, setError] = useState("");
+  const base = `/workspaces/${workspace.id}/permissions`;
+  async function load() {
+    try {
+      const [p, g] = await Promise.all([
+        api<Permission[]>(base + "?target=" + folder.id),
+        api<WorkspaceGroup[]>(`/workspaces/${workspace.id}/groups`),
+      ]);
+      setList(p);
+      setGroups(g);
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, [folder.id]);
+  async function act(work: () => Promise<unknown>) {
+    try {
+      await work();
+      await load();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  return (
+    <Modal title={`Share ${folder.name}`} onClose={onClose} wide>
+      <ErrorBox error={error} />
+      <p className="muted">
+        Permissions raise what people may do with this folder's items: read,
+        run, or write (edit).{" "}
+        {folder.restricted
+          ? "The folder is restricted: other members who are not workspace admins or owners do not see its items."
+          : "Every member also keeps what their workspace role allows."}
+      </p>
+      <form
+        className="inline-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void act(() =>
+            api(base, "POST", {
+              targetKind: "folder",
+              targetId: folder.id,
+              principal,
+              level,
+            }),
+          );
+        }}
+      >
+        <Field label="Share with">
+          <select
+            value={principal}
+            required
+            onChange={(e) => setPrincipal(e.target.value)}
+          >
+            <option value="">Choose…</option>
+            <optgroup label="Groups">
+              {groups.map((g) => (
+                <option key={g.id} value={"group:" + g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Members">
+              {members.map((m) => (
+                <option key={m.userId} value={"user:" + m.userId}>
+                  {m.username}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        </Field>
+        <Field label="May">
+          <select value={level} onChange={(e) => setLevel(e.target.value)}>
+            <option value="read">Read</option>
+            <option value="run">Run</option>
+            <option value="write">Write</option>
+          </select>
+        </Field>
+        <button className="primary" disabled={!principal}>
+          <Share2 size={16} /> Share
+        </button>
+      </form>
+      <div className="table-wrap">
+        <table aria-label="Folder permissions">
+          <thead>
+            <tr>
+              <th>WHO</th>
+              <th>MAY</th>
+              <th>BY</th>
+              <th aria-label="Actions" />
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((p) => (
+              <tr key={p.id}>
+                <td>
+                  {p.principal.startsWith("group:") ? "Group " : ""}
+                  {p.principalName}
+                </td>
+                <td>{p.level}</td>
+                <td>{p.createdBy}</td>
+                <td>
+                  <button
+                    className="icon-button"
+                    aria-label={"Stop sharing with " + p.principalName}
+                    onClick={() =>
+                      void act(() => api(`${base}/${p.id}`, "DELETE"))
+                    }
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Modal>
   );
 }

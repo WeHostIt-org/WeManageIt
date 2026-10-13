@@ -46,7 +46,7 @@ type Version = {
 };
 
 const instanceRoles = ["viewer", "operator", "admin"];
-const workspaceRoles = ["viewer", "admin"];
+const workspaceRoles = ["viewer", "operator", "developer", "admin"];
 const ops: [string, string][] = [
   ["equals", "equals one of"],
   ["contains", "list contains one of"],
@@ -65,6 +65,7 @@ const blankRule = {
 // grantWords says what a rule does, in words.
 export function grantWords(r: Mapping) {
   if (r.effect === "deny") return "Deny all access from this provider";
+  if (r.target.startsWith("group:")) return "Member of " + r.targetName;
   return `${r.targetName === "Instance role" ? "Instance" : r.targetName} ${r.role}`;
 }
 
@@ -105,9 +106,20 @@ export function Mappings({
     [restoring, setRestoring] = useState<Version | null>(null),
     [versions, setVersions] = useState<Version[] | null>(null),
     [busy, setBusy] = useState(false),
+    [teams, setTeams] = useState<
+      { id: string; name: string; role: string; everyone: boolean }[]
+    >([]),
     [notice, setNotice] = useState(""),
     [error, setError] = useState("");
   const provider = providers.find((p) => p.id === providerId);
+  useEffect(() => {
+    // Instance groups are optional targets.
+    void api<{ id: string; name: string; role: string; everyone: boolean }[]>(
+      "/iam/groups",
+    )
+      .then((g) => setTeams(g.filter((x) => !x.everyone)))
+      .catch(() => setTeams([]));
+  }, []);
   const claimsOK = provider ? reportsClaims(provider.kind) : false;
   async function load() {
     if (!providerId) return;
@@ -239,6 +251,12 @@ export function Mappings({
       </Panel>
     );
   const workspaceTarget = form.target.startsWith("workspace:");
+  const groupTarget = teams.find((g) => "group:" + g.id === form.target);
+  // Rules that make someone an administrator, directly or through a group.
+  const grantsAdmin =
+    form.effect === "allow" &&
+    ((form.target === "instance" && form.role === "admin") ||
+      groupTarget?.role === "admin");
   const pending = rules.filter((r) => r.status === "pending");
   return (
     <div className="identity-mappings">
@@ -479,20 +497,28 @@ export function Mappings({
                       Workspace {w.name}
                     </option>
                   ))}
+                  {teams.map((g) => (
+                    <option key={g.id} value={"group:" + g.id}>
+                      Membership of group {g.name}
+                      {g.role ? ` (${g.role})` : ""}
+                    </option>
+                  ))}
                 </select>
               </Field>
-              <Field label="Role">
-                <select
-                  value={form.role}
-                  onChange={(e) => setForm({ ...form, role: e.target.value })}
-                >
-                  {(workspaceTarget ? workspaceRoles : instanceRoles).map(
-                    (r) => (
-                      <option key={r}>{r}</option>
-                    ),
-                  )}
-                </select>
-              </Field>
+              {!groupTarget && (
+                <Field label="Role">
+                  <select
+                    value={form.role}
+                    onChange={(e) => setForm({ ...form, role: e.target.value })}
+                  >
+                    {(workspaceTarget ? workspaceRoles : instanceRoles).map(
+                      (r) => (
+                        <option key={r}>{r}</option>
+                      ),
+                    )}
+                  </select>
+                </Field>
+              )}
             </>
           )}
           <Field label="Note (optional)">
@@ -581,31 +607,21 @@ export function Mappings({
               )}
             </fieldset>
           )}
-          {form.effect === "allow" &&
-            form.target === "instance" &&
-            form.role === "admin" && (
-              <label className="check identity-admin identity-wide">
-                <input
-                  type="checkbox"
-                  checked={form.allowAdmin}
-                  onChange={(e) =>
-                    setForm({ ...form, allowAdmin: e.target.checked })
-                  }
-                />
-                Members become administrators, with full control of every server
-                and secret. Another administrator must approve this rule.
-              </label>
-            )}
+          {grantsAdmin && (
+            <label className="check identity-admin identity-wide">
+              <input
+                type="checkbox"
+                checked={form.allowAdmin}
+                onChange={(e) =>
+                  setForm({ ...form, allowAdmin: e.target.checked })
+                }
+              />
+              Members become administrators, with full control of every server
+              and secret. Another administrator must approve this rule.
+            </label>
+          )}
           <div className="form-actions identity-wide">
-            <button
-              disabled={
-                busy ||
-                (form.effect === "allow" &&
-                  form.target === "instance" &&
-                  form.role === "admin" &&
-                  !form.allowAdmin)
-              }
-            >
+            <button disabled={busy || (grantsAdmin && !form.allowAdmin)}>
               <Plus size={16} aria-hidden="true" />
               Add rule
             </button>

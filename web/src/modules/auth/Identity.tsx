@@ -34,6 +34,9 @@ import {
   type SignInSettings,
 } from "./IdentityConnection";
 import { AccessInspector, Invitations } from "./IdentityAccessTools";
+import { AccessControl, UserPrivileges } from "./IdentityPermissions";
+import { ServiceAccounts } from "./IdentityServices";
+import { ScimConnectors } from "./IdentitySCIM";
 type Provider = IdentityProvider;
 
 export type Session = {
@@ -59,6 +62,7 @@ type Access = {
   username: string;
   role: string;
   roleSource: string;
+  roleSourceName?: string;
   status: string;
   explanation: string[];
   identities: {
@@ -113,8 +117,9 @@ const roles = ["viewer", "operator", "admin"];
 const article = (word: string) => (/^[aeiou]/i.test(word) ? "an" : "a");
 
 // source says in words where a role comes from.
-function source(s: string, providers: Provider[]) {
+function source(s: string, providers: Provider[], group = "") {
   if (s === "manual") return "Set by an administrator";
+  if (s.startsWith("group:")) return "From the group " + (group || "(removed)");
   if (s === "default") return "Default for new accounts";
   if (s.startsWith("provider:")) {
     const p = providers.find((x) => x.id === s.slice(9));
@@ -268,6 +273,9 @@ export default function Identity() {
               ? providers.reduce((n, p) => n + (p.warnings?.length ?? 0), 0)
               : undefined,
           },
+          { id: "access", label: "Groups & permissions" },
+          { id: "services", label: "Service accounts" },
+          { id: "scim", label: "Provisioning" },
           { id: "mappings", label: "Role mappings" },
           { id: "invitations", label: "Invitations" },
           { id: "reviews", label: "Access reviews" },
@@ -297,6 +305,24 @@ export default function Identity() {
             <SignInSettingsPanel settings={settings} onSaved={load} />
           </div>
         )}
+        {tab === "access" && (
+          <AccessControl
+            people={(users ?? []).map((u) => ({
+              id: u.id,
+              username: u.username,
+            }))}
+          />
+        )}
+        {tab === "services" && (
+          <ServiceAccounts
+            people={(users ?? []).map((u) => ({
+              id: u.id,
+              username: u.username,
+              kind: u.kind,
+            }))}
+          />
+        )}
+        {tab === "scim" && <ScimConnectors providers={providers} />}
         {tab === "mappings" && (
           <Mappings
             providers={providers}
@@ -405,7 +431,7 @@ function UserAccess({
                   <Status tone={statusTone[a.status] ?? "unknown"}>
                     {statusWords(a)}
                   </Status>{" "}
-                  · {source(a.roleSource, providers)}
+                  · {source(a.roleSource, providers, a.roleSourceName)}
                 </p>
               </div>
             </div>
@@ -446,6 +472,9 @@ function UserAccess({
               </form>
             )}
           </Panel>
+          {a.scope === "admin" && (
+            <UserPrivileges id={id} onChanged={() => void load()} />
+          )}
           <AccountPanel
             a={a}
             users={users}

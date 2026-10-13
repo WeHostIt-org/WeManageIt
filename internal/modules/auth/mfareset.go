@@ -29,6 +29,9 @@ func (m *Module) resetMFA(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	if !m.guardAdministrators(w, r, id, false) {
+		return
+	}
 	if id == platform.CurrentUser(r).ID {
 		platform.Error(w, 400, "Change your own second factors under Account & security")
 		return

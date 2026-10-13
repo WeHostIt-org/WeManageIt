@@ -10,19 +10,31 @@ Every installation has a **Default** workspace. Actions, Flows, [Apps](APPS.md),
 
 ## Who can do what
 
-| | Administrators | Workspace admins | Viewers | Others |
-|---|---|---|---|---|
-| See the workspace, its items, definitions, runs, folders, members and trash | Every workspace | Yes | Yes | Not found |
-| Search its content | Yes | Yes | Yes | No |
-| Manage members, invitations, settings and folders, and file items in folders | Yes | Yes | No | No |
-| Create, edit, run, move, delete and restore items | Yes | No | No | No |
-| Create and delete workspaces | Yes | No | No | No |
+| | Administrators | Workspace admins | Developers | Operators | Viewers | Others |
+|---|---|---|---|---|---|---|
+| See the workspace, its items, definitions, runs, folders, members and trash | Every workspace | Yes | Yes | Yes | Yes | Not found |
+| Search its content | Yes | Yes | Yes | Yes | Yes | No |
+| Run Actions, Flows and Procedures | Yes | Yes | Yes | Yes | No | No |
+| Create, edit, test and deploy Actions, Flows, apps and Procedures | Yes | Yes | Yes | No | No | No |
+| Manage members, invitations, settings, folders and permissions | Yes | Yes | No | No | No | No |
+| Change Schedules, move items between workspaces, tag them, restore them from the trash | Yes | No | No | No | No | No |
+| Create and delete workspaces | Yes | No | No | No | No | No |
 
-Executions run with administrator authority, so creating, editing and running stay administrator-only; membership gives other people read access. An Action's script is readable by every member of its workspace, so keep secrets in Shared configuration rather than in scripts. Administrators are never members: they have every workspace. Workspaces a person cannot see answer 404, so their names do not leak.
+Workspace roles reach the item operations themselves (`/api/actions/{id}`, `/api/flows/{id}/run` …): the server raises such a request to the role the operation needs, for that one item, and records why (see [Permissions](PERMISSIONS.md#what-a-permission-allows)). Runs queued this way carry that delegation; Jobs checks it again when they start, and the Action's API credentials act with the person's own access, not an administrator's. Steps of a Flow or Procedure inherit the delegation of the run that started them. Schedules run as the administrator who saved them, so changing them stays with administrators.
+
+An Action's script is readable by every member who may read it, so keep secrets in Shared configuration rather than in scripts. Administrators are never members: they have every workspace. Workspaces a person cannot see answer 404, so their names do not leak.
+
+## Folder and item permissions
+
+Folders and items can be shared with members and workspace groups, as **read**, **run** or **write** (edit). Sharing raises what a member's role allows on the folder's items or the item; it never lowers it. Workspace admins share anything; a folder's owners share their folder and its items, and edit its items.
+
+A **restricted** folder hides its items from members who are not workspace admins, its owners, or named in its permissions (directly or through a group): they do not see them in the catalog, details or search, and cannot run or edit them, whatever their role. Runs already queued from such an item stop being permitted.
+
+Permissions are listed under **Folders → Share**, and in the API as `GET /api/workspaces/{id}/permissions`.
 
 ## Members and invitations
 
-Under **Workspace settings**, workspace admins invite an existing account by its exact user name, as a viewer or a workspace admin. The account cannot be browsed from there. The invitation appears on the invitee's **Workspace home**, with a count in the sidebar, until they accept or decline it or it expires after 14 days. Inviting again renews it. New people still join through registration and approval or an identity provider first.
+Under **Workspace settings**, workspace admins invite an existing account by its exact user name, as a viewer, operator, developer or workspace admin. The account cannot be browsed from there. The invitation appears on the invitee's **Workspace home**, with a count in the sidebar, until they accept or decline it or it expires after 14 days. Inviting again renews it. New people still join through registration and approval or an identity provider first.
 
 Workspace admins change roles and remove members; anyone can leave. A member who leaves stops owning the workspace's folders.
 
@@ -38,8 +50,9 @@ Selecting an item shows its details:
 
 - its definition: an Action's script and default arguments, a Flow's steps drawn as a graph, a Procedure's stages, or a Schedule's timing
 - its last 20 runs, with their output and results; a Flow run also shows each step's state on the graph, and members can open its steps' executions
-- for workspace admins, its folder
-- for administrators, **Open in Actions/Flows/Procedures/Schedules**, **Edit tags**, **Move** and **Delete**
+- for workspace admins and people who may edit it, its folder
+- for developers, **Open in Actions/Flows/Procedures**
+- for administrators, also **Edit tags**, **Move** and **Delete**
 
 ## Groups
 
@@ -47,7 +60,7 @@ Workspace admins and administrators name groups of the workspace's members in **
 
 ## Folders
 
-Folders group a workspace's items. Each folder has owners: members who manage it (name, description and owners) together with the workspace admins. Workspace admins file items in folders from the item's details. A folder can only be deleted when it is empty.
+Folders group a workspace's items. Each folder has owners: members who manage it (name, description, owners, restriction and sharing) and edit its items, together with the workspace admins. Workspace admins and people who may edit an item file it in folders from the item's details. A folder can only be deleted when it is empty.
 
 ## Tags
 
@@ -113,7 +126,8 @@ See [API.md](API.md#automation-workspaces).
 ## Not covered yet
 
 - Scripts, flows, apps, agents and data pipelines beyond the existing Actions and Procedures. They will join the same catalog, tags, search and trash.
-- Development and Production pairing, drafts, promotion and run-as identities for non-administrators.
+- Development and Production pairing, drafts and promotion for non-administrators; Schedules saved by non-administrators.
+- Durable workflow tasks started by runs that a workspace role raised (they need an administrator actor).
 - Recent and favourite items, and pinned sidebar entries.
 
 ## Verification

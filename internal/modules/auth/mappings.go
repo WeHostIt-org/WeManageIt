@@ -63,7 +63,8 @@ type RoleMapping struct {
 	ProviderID string `json:"providerId"`
 	Provider   string `json:"provider"`
 	Group      string `json:"group"`
-	// Target is "instance" or "workspace:<id>".
+	// Target is "instance", "workspace:<id>" or "group:<id>" (membership
+	// of an instance group, which may carry an instance role).
 	Target     string      `json:"target"`
 	TargetName string      `json:"targetName"`
 	Effect     string      `json:"effect"`
@@ -104,7 +105,9 @@ type Evaluation struct {
 	Role string `json:"role"`
 	// Workspaces maps workspace IDs to the role granted there.
 	Workspaces map[string]string `json:"workspaces"`
-	Denied     bool              `json:"denied"`
+	// Groups are the instance groups the subject joins.
+	Groups map[string]bool `json:"groups"`
+	Denied bool            `json:"denied"`
 	// Capped is set when the ceiling lowered a grant.
 	Capped bool `json:"capped"`
 	// Problems lists conditions that could not be evaluated, such as a
@@ -121,7 +124,7 @@ func Evaluate(rules []RoleMapping, providerID string, groups []string) Evaluatio
 // any matching deny rule wins; otherwise each target gets the highest
 // role its matching allow rules grant, capped at the ceiling.
 func EvaluateSubject(rules []RoleMapping, providerID string, s Subject, ceiling string) Evaluation {
-	ev := Evaluation{Matched: []RoleMapping{}, Workspaces: map[string]string{}, Problems: []string{}}
+	ev := Evaluation{Matched: []RoleMapping{}, Workspaces: map[string]string{}, Groups: map[string]bool{}, Problems: []string{}}
 	for _, rule := range rules {
 		if rule.ProviderID != providerID || rule.Status == "pending" {
 			continue
@@ -155,6 +158,11 @@ func EvaluateSubject(rules []RoleMapping, providerID string, s Subject, ceiling 
 			}
 			continue
 		}
+		if group, ok := strings.CutPrefix(rule.Target, "group:"); ok {
+			ev.Matched = append(ev.Matched, rule)
+			ev.Groups[group] = true
+			continue
+		}
 		ws := strings.TrimPrefix(rule.Target, "workspace:")
 		ev.Matched = append(ev.Matched, rule)
 		if workspaceRank(role) > workspaceRank(ev.Workspaces[ws]) {
@@ -162,7 +170,7 @@ func EvaluateSubject(rules []RoleMapping, providerID string, s Subject, ceiling 
 		}
 	}
 	if ev.Denied {
-		ev.Role, ev.Workspaces = "", map[string]string{}
+		ev.Role, ev.Workspaces, ev.Groups = "", map[string]string{}, map[string]bool{}
 	}
 	return ev
 }
@@ -170,6 +178,10 @@ func EvaluateSubject(rules []RoleMapping, providerID string, s Subject, ceiling 
 func workspaceRank(role string) int {
 	switch role {
 	case "admin":
+		return 4
+	case "developer":
+		return 3
+	case "operator":
 		return 2
 	case "viewer":
 		return 1
@@ -353,10 +365,25 @@ func (m *Module) mappings(ctx context.Context, q querier, providerID string) ([]
 		return nil, err
 	}
 	names := workspaceNames(ctx, q)
+	groups := map[string]string{}
+	if rows, err := q.Query(ctx, `SELECT id::text,name FROM iam_groups`); err == nil {
+		for rows.Next() {
+			var id, name string
+			if rows.Scan(&id, &name) == nil {
+				groups[id] = name
+			}
+		}
+		rows.Close()
+	}
 	for i := range out {
+		group, isGroup := strings.CutPrefix(out[i].Target, "group:")
 		switch {
 		case out[i].Target == "instance":
 			out[i].TargetName = "Instance role"
+		case isGroup && groups[group] != "":
+			out[i].TargetName = "Group " + groups[group]
+		case isGroup:
+			out[i].TargetName = "Missing group"
 		case names[strings.TrimPrefix(out[i].Target, "workspace:")] != "":
 			out[i].TargetName = "Workspace " + names[strings.TrimPrefix(out[i].Target, "workspace:")]
 		default:
@@ -414,6 +441,12 @@ func (m *Module) applyMappings(ctx context.Context, tx pgx.Tx, userID, providerI
 			}
 		}
 	}
+	// Guests get nothing from role mappings; their groups are kept above
+	// for the apps that admit them.
+	var kind string
+	if err := tx.QueryRow(ctx, `SELECT kind FROM users WHERE id=$1`, userID).Scan(&kind); err == nil && kind == "guest" {
+		return Decision{Role: "viewer", Source: "default", Added: []string{}, Removed: []string{}, Reason: "Guest accounts get no access from role mappings"}, nil
+	}
 	rules, err := m.mappings(ctx, tx, providerID)
 	if err != nil {
 		return Decision{}, err
@@ -461,6 +494,19 @@ func (m *Module) applyMappings(ctx context.Context, tx pgx.Tx, userID, providerI
 	if d.Added, d.Removed, err = applyWorkspaceGrants(ctx, tx, userID, providerID, ev.Workspaces); err != nil {
 		return Decision{}, err
 	}
+	added, removed, err := m.applyGroupGrants(ctx, tx, userID, providerID, ev.Groups)
+	if err != nil {
+		return Decision{}, err
+	}
+	d.Added, d.Removed = append(d.Added, added...), append(d.Removed, removed...)
+	if len(added) > 0 || len(removed) > 0 {
+		if err = m.recomputeGroupRole(ctx, tx, userID); err != nil && !errors.Is(err, errLastAdmin) {
+			return Decision{}, err
+		}
+		if err = tx.QueryRow(ctx, `SELECT role,role_source FROM users WHERE id=$1`, userID).Scan(&d.Role, &d.Source); err != nil {
+			return Decision{}, err
+		}
+	}
 	if d.Changed || len(d.Added) > 0 || len(d.Removed) > 0 {
 		d.Changed = true
 		_, err = tx.Exec(ctx, `INSERT INTO audit(actor,action,resource,outcome) VALUES('role-mapping','auth.mapping.apply',$1,$2)`, userID, decisionSummary(d))
@@ -483,6 +529,54 @@ func decisionSummary(d Decision) string {
 func capKeys(ctx context.Context, tx pgx.Tx, userID, role string) error {
 	_, err := tx.Exec(ctx, `UPDATE auth_api_keys SET role=$2 WHERE user_id::text=$1 AND (CASE role WHEN 'admin' THEN 3 WHEN 'operator' THEN 2 ELSE 1 END)>$3`, userID, role, roleRank(role))
 	return err
+}
+
+// applyGroupGrants brings the group memberships a provider owns in line
+// with its rules. Memberships from people or SCIM are left alone.
+func (m *Module) applyGroupGrants(ctx context.Context, tx pgx.Tx, userID, providerID string, want map[string]bool) (added, removed []string, err error) {
+	added, removed = []string{}, []string{}
+	source := "provider:" + providerID
+	owned := map[string]string{}
+	rows, err := tx.Query(ctx, `SELECT m.group_id::text,g.name FROM iam_group_members m JOIN iam_groups g ON g.id=m.group_id WHERE m.user_id=$1 AND m.source=$2`, userID, source)
+	if err != nil {
+		return
+	}
+	for rows.Next() {
+		var id, name string
+		if err = rows.Scan(&id, &name); err != nil {
+			rows.Close()
+			return
+		}
+		owned[id] = name
+	}
+	rows.Close()
+	for id := range want {
+		if _, ok := owned[id]; ok {
+			continue
+		}
+		var name string
+		if err = tx.QueryRow(ctx, `INSERT INTO iam_group_members(group_id,user_id,source,added_by) SELECT g.id,$2,$3,'role-mapping' FROM iam_groups g WHERE g.id::text=$1 AND NOT g.everyone
+ ON CONFLICT DO NOTHING RETURNING (SELECT name FROM iam_groups WHERE id::text=$1)`, id, userID, source).Scan(&name); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				err = nil
+				continue // a manual or SCIM membership exists, or the group is gone
+			}
+			return
+		}
+		added = append(added, "group "+name)
+	}
+	for id, name := range owned {
+		if want[id] {
+			continue
+		}
+		if _, err = tx.Exec(ctx, `DELETE FROM iam_group_members WHERE group_id::text=$1 AND user_id=$2 AND source=$3`, id, userID, source); err != nil {
+			return
+		}
+		removed = append(removed, "group "+name)
+	}
+	sort.Strings(added)
+	sort.Strings(removed)
+	return
 }
 
 // applyWorkspaceGrants brings the workspace memberships a provider owns in
@@ -594,13 +688,18 @@ func (in *MappingInput) validate() error {
 		in.Conditions = []Condition{}
 	}
 	workspace := strings.HasPrefix(in.Target, "workspace:")
+	group := strings.HasPrefix(in.Target, "group:")
+	if group {
+		// Membership has no role of its own; the group's role applies.
+		in.Role = "viewer"
+	}
 	switch {
 	case in.Group == "" && len(in.Conditions) == 0:
 		return errors.New("Enter the group's exact identifier (1–512 characters), or add a claim condition")
 	case len(in.Group) > 512:
 		return errors.New("Enter the group's exact identifier (1–512 characters)")
-	case in.Target != "instance" && !(workspace && uuidText.MatchString(strings.TrimPrefix(in.Target, "workspace:"))):
-		return errors.New("Map to the instance role or to a workspace")
+	case in.Target != "instance" && !(workspace && uuidText.MatchString(strings.TrimPrefix(in.Target, "workspace:"))) && !(group && uuidText.MatchString(strings.TrimPrefix(in.Target, "group:"))):
+		return errors.New("Map to the instance role, a workspace or a group")
 	case in.Effect != "allow" && in.Effect != "deny":
 		return errors.New("A rule allows or denies")
 	case in.Effect == "deny":
@@ -608,8 +707,8 @@ func (in *MappingInput) validate() error {
 	case !workspace && roleRank(in.Role) == 0:
 		return errors.New("Choose viewer, operator or admin")
 	case workspace && workspaceRank(in.Role) == 0:
-		return errors.New("Choose workspace viewer or admin")
-	case !workspace && in.Role == "admin" && !in.AllowAdmin:
+		return errors.New("Choose workspace viewer, operator, developer or admin")
+	case !workspace && !group && in.Role == "admin" && !in.AllowAdmin:
 		return errors.New("Granting administrator needs explicit confirmation (allowAdmin)")
 	}
 	if len(in.Note) > 500 {
@@ -640,9 +739,12 @@ func (in *MappingInput) validate() error {
 			return fmt.Errorf("Condition %d: give 1–50 values", i+1)
 		}
 	}
-	if workspace || in.Effect == "deny" {
+	switch {
+	case workspace || in.Effect == "deny":
 		in.AllowAdmin = false
-	} else {
+	case group:
+		// Kept: joining a group that grants administrator needs it.
+	default:
 		in.AllowAdmin = in.AllowAdmin && in.Role == "admin"
 	}
 	return nil
@@ -681,8 +783,8 @@ func (m *Module) saveMapping(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Set the provider's group claim or attribute first, so sign-ins report groups")
 		return
 	}
-	if len(in.Conditions) > 0 && p.Kind != "oidc" && p.Kind != "google" {
-		platform.Error(w, 400, "Claim conditions need an OIDC or Google provider")
+	if len(in.Conditions) > 0 && p.Kind != "oidc" && p.Kind != "google" && p.Kind != "saml" {
+		platform.Error(w, 400, "Claim conditions need an OIDC, Google or SAML provider")
 		return
 	}
 	if in.Target == "instance" && in.Effect == "allow" && p.Policy.MaxRole != "" && roleRank(in.Role) > roleRank(p.Policy.MaxRole) {
@@ -693,10 +795,30 @@ func (m *Module) saveMapping(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Workspace not found")
 		return
 	}
-	// Administrator grants wait for a second administrator.
+	// Administrator grants wait for a second administrator, including
+	// membership of a group that grants administrator.
 	status := "active"
 	if in.Target == "instance" && in.Effect == "allow" && in.Role == "admin" {
 		status = "pending"
+	}
+	if group, ok := strings.CutPrefix(in.Target, "group:"); ok {
+		var groupRole string
+		var everyone bool
+		if err := m.DB.QueryRow(r.Context(), `SELECT role,everyone FROM iam_groups WHERE id::text=$1`, group).Scan(&groupRole, &everyone); err != nil || everyone {
+			platform.Error(w, 400, "Group not found")
+			return
+		}
+		if in.Effect == "allow" && groupRole != "" && p.Policy.MaxRole != "" && roleRank(groupRole) > roleRank(p.Policy.MaxRole) {
+			platform.Error(w, 400, fmt.Sprintf("%s may grant at most %s; that group grants %s", p.Name, p.Policy.MaxRole, groupRole))
+			return
+		}
+		if in.Effect == "allow" && groupRole == "admin" {
+			if !in.AllowAdmin {
+				platform.Error(w, 400, "That group grants administrator: confirm it (allowAdmin)")
+				return
+			}
+			status = "pending"
+		}
 	}
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {
@@ -1216,6 +1338,13 @@ func (m *Module) setRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	if !m.guardAdministrators(w, r, id, in.Role == "admin") {
+		return
+	}
+	if m.IsGuest(r.Context(), id) {
+		platform.Error(w, 400, "Guests keep the viewer role")
+		return
+	}
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {
 		platform.Error(w, 500, "Could not change the role")
@@ -1278,19 +1407,21 @@ func Allows(role, access string) bool {
 
 // Access explains why a user has the access they have.
 type Access struct {
-	ID          string            `json:"id"`
-	Username    string            `json:"username"`
-	Role        string            `json:"role"`
-	RoleSource  string            `json:"roleSource"`
-	Status      string            `json:"status"`
-	Explanation []string          `json:"explanation"`
-	Identities  []IdentityInfo    `json:"identities"`
-	Workspaces  []WorkspaceAccess `json:"workspaces"`
-	Sessions    []SessionInfo     `json:"sessions"`
-	APIKeys     []KeyInfo         `json:"apiKeys"`
-	TOTP        bool              `json:"totp"`
-	Passkeys    int               `json:"passkeys"`
-	Allowed     int               `json:"allowed"`
+	ID         string `json:"id"`
+	Username   string `json:"username"`
+	Role       string `json:"role"`
+	RoleSource string `json:"roleSource"`
+	// RoleSourceName names the group a group-owned role comes from.
+	RoleSourceName string            `json:"roleSourceName"`
+	Status         string            `json:"status"`
+	Explanation    []string          `json:"explanation"`
+	Identities     []IdentityInfo    `json:"identities"`
+	Workspaces     []WorkspaceAccess `json:"workspaces"`
+	Sessions       []SessionInfo     `json:"sessions"`
+	APIKeys        []KeyInfo         `json:"apiKeys"`
+	TOTP           bool              `json:"totp"`
+	Passkeys       int               `json:"passkeys"`
+	Allowed        int               `json:"allowed"`
 	// Denied lists operations the role may not call, administrator-only
 	// ones first.
 	Denied []Operation `json:"denied"`
@@ -1405,6 +1536,9 @@ func (m *Module) userAccess(w http.ResponseWriter, r *http.Request) {
 		}
 		rows.Close()
 	}
+	if group, ok := strings.CutPrefix(a.RoleSource, "group:"); ok {
+		_ = m.DB.QueryRow(ctx, `SELECT name FROM iam_groups WHERE id::text=$1`, group).Scan(&a.RoleSourceName)
+	}
 	a.Explanation = explain(a)
 	a.Workspaces = []WorkspaceAccess{}
 	if rows, err := m.DB.Query(ctx, `SELECT w.id,w.name,m.role,CASE WHEN g.provider_id IS NULL THEN 'direct membership' ELSE 'role mapping of '||COALESCE(p.name,'a removed provider') END
@@ -1496,6 +1630,8 @@ func explain(a Access) []string {
 			line += " (" + strings.Join(matched, "; ") + ")"
 		}
 		out = append(out, line+". It is re-evaluated at each sign-in and directory sync, and removed when no mapping matches.")
+	case strings.HasPrefix(a.RoleSource, "group:"):
+		out = append(out, "The "+a.Role+" role comes from membership of the group "+orDefault(a.RoleSourceName, "(removed)")+". It falls back when the membership ends; groups never lower a role set by hand or by a provider.")
 	case strings.HasPrefix(a.RoleSource, "pangolin:"):
 		out = append(out, "The "+a.Role+" role is imported from Pangolin role membership by a role binding. Pangolin never grants administrator, and the role is removed when the membership ends.")
 	}

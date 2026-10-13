@@ -24,10 +24,13 @@ type Folder struct {
 	Name        string        `json:"name"`
 	Description string        `json:"description"`
 	Owners      []FolderOwner `json:"owners"`
-	Version     int           `json:"version"`
-	Items       int           `json:"items"`
-	CreatedAt   time.Time     `json:"createdAt"`
-	CreatedBy   string        `json:"createdBy"`
+	// Restricted hides the folder's items from members who are not
+	// workspace admins, its owners or named in its permissions.
+	Restricted bool      `json:"restricted"`
+	Version    int       `json:"version"`
+	Items      int       `json:"items"`
+	CreatedAt  time.Time `json:"createdAt"`
+	CreatedBy  string    `json:"createdBy"`
 	// CanManage reports whether the caller may change the folder.
 	CanManage bool `json:"canManage"`
 }
@@ -36,10 +39,11 @@ type FolderInput struct {
 	Name        string   `json:"name"`
 	Description string   `json:"description"`
 	Owners      []string `json:"owners"`
+	Restricted  bool     `json:"restricted"`
 	Version     int      `json:"version"`
 }
 
-const folderColumns = `f.id,f.workspace_id,f.name,f.description,f.version,f.created_at,f.created_by,
+const folderColumns = `f.id,f.workspace_id,f.name,f.description,f.restricted,f.version,f.created_at,f.created_by,
  (SELECT count(*) FROM actions WHERE folder_id=f.id)+(SELECT count(*) FROM flows WHERE folder_id=f.id)+(SELECT count(*) FROM apps WHERE folder_id=f.id)+(SELECT count(*) FROM procedures WHERE folder_id=f.id)+(SELECT count(*) FROM schedules WHERE folder_id=f.id),
  COALESCE((SELECT json_agg(json_build_object('id',u.id,'username',u.username) ORDER BY lower(u.username)) FROM users u WHERE u.id=ANY(f.owners)),'[]')`
 
@@ -58,7 +62,7 @@ func (m *Module) folders(w http.ResponseWriter, r *http.Request) {
 	out := []Folder{}
 	for rows.Next() {
 		var f Folder
-		if err = rows.Scan(&f.ID, &f.WorkspaceID, &f.Name, &f.Description, &f.Version, &f.CreatedAt, &f.CreatedBy, &f.Items, &f.Owners); err != nil {
+		if err = rows.Scan(&f.ID, &f.WorkspaceID, &f.Name, &f.Description, &f.Restricted, &f.Version, &f.CreatedAt, &f.CreatedBy, &f.Items, &f.Owners); err != nil {
 			platform.Error(w, 500, "Could not read folders")
 			return
 		}
@@ -117,12 +121,12 @@ func (m *Module) saveFolder(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if folder == "" {
 		folder = platform.ID()
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO workspace_folders(id,workspace_id,name,description,owners,created_by) VALUES($1,$2,$3,$4,$5::uuid[],$6)`,
-			folder, workspace, in.Name, in.Description, in.Owners, user)
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO workspace_folders(id,workspace_id,name,description,owners,created_by,restricted) VALUES($1,$2,$3,$4,$5::uuid[],$6,$7)`,
+			folder, workspace, in.Name, in.Description, in.Owners, user, in.Restricted)
 	} else {
 		var tag interface{ RowsAffected() int64 }
-		tag, err = m.DB.Exec(r.Context(), `UPDATE workspace_folders SET name=$3,description=$4,owners=$5::uuid[],version=version+1 WHERE id::text=$1 AND workspace_id::text=$2 AND version=$6`,
-			folder, workspace, in.Name, in.Description, in.Owners, in.Version)
+		tag, err = m.DB.Exec(r.Context(), `UPDATE workspace_folders SET name=$3,description=$4,owners=$5::uuid[],restricted=$7,version=version+1 WHERE id::text=$1 AND workspace_id::text=$2 AND version=$6`,
+			folder, workspace, in.Name, in.Description, in.Owners, in.Version, in.Restricted)
 		if err == nil && tag.RowsAffected() == 0 {
 			platform.Error(w, 409, "The folder is missing or changed since you opened it")
 			return
@@ -134,7 +138,7 @@ func (m *Module) saveFolder(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.Audit(m.DB, r, "workspace.folder.save", folder, "success")
 	var f Folder
-	if err = m.DB.QueryRow(r.Context(), `SELECT `+folderColumns+` FROM workspace_folders f WHERE f.id::text=$1`, folder).Scan(&f.ID, &f.WorkspaceID, &f.Name, &f.Description, &f.Version, &f.CreatedAt, &f.CreatedBy, &f.Items, &f.Owners); err != nil {
+	if err = m.DB.QueryRow(r.Context(), `SELECT `+folderColumns+` FROM workspace_folders f WHERE f.id::text=$1`, folder).Scan(&f.ID, &f.WorkspaceID, &f.Name, &f.Description, &f.Restricted, &f.Version, &f.CreatedAt, &f.CreatedBy, &f.Items, &f.Owners); err != nil {
 		platform.Error(w, 500, "Could not load the folder")
 		return
 	}

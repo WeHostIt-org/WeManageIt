@@ -180,6 +180,9 @@ func main() {
 	buildersDone := make(chan struct{})
 	go func() { defer close(buildersDone); app.Builders.Run(workerCtx) }()
 	app.Workspaces.Start(workerCtx)
+	// The audit trail is sealed, forwarded and pruned in the background.
+	auditDone := make(chan struct{})
+	go func() { defer close(auditDone); app.Audit.Run(workerCtx) }()
 	workerDone := make(chan struct{})
 	go func() {
 		defer close(workerDone)
@@ -235,4 +238,5 @@ func main() {
 	<-logsDone
 	<-resumesDone
 	<-monitoringDone
+	<-auditDone
 }

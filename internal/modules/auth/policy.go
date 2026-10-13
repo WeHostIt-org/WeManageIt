@@ -93,6 +93,9 @@ type ProviderPolicy struct {
 	// ReauthHours caps sessions from this provider, for providers that
 	// cannot send logout signals (0: the session policy alone).
 	ReauthHours int `json:"reauthHours"`
+	// Guests makes new sign-ins through this provider guest accounts that
+	// use only the apps admitting this provider's guests.
+	Guests bool `json:"guests"`
 }
 
 // ProviderHealth is what sign-ins and tests have shown.
@@ -159,7 +162,10 @@ func (p *ProviderPolicy) normalize(kind string) error {
 		return errors.New("Route at most 50 domains to one provider")
 	}
 	p.Domains = domains
-	sso := kind == "oidc" || kind == "google"
+	sso := kind == "oidc" || kind == "google" || kind == "saml"
+	if p.Guests && (kind == "ldap" || kind == "ad") {
+		return errors.New("Guests sign in through OIDC, Google, GitHub or SAML providers")
+	}
 	p.TenantClaim = strings.TrimSpace(p.TenantClaim)
 	tenants := []string{}
 	for _, t := range p.Tenants {
@@ -569,6 +575,10 @@ func (m *Module) testProvider(w http.ResponseWriter, r *http.Request) {
 		}
 		m.saveTest(r, p.ID, test)
 		platform.JSON(w, 200, test)
+		return
+	}
+	if p.Kind == "saml" {
+		m.startSAML(w, r, p, s, oauthFlow{ProviderID: p.ID, Version: p.Version, Test: true, Staged: in.Staged, Session: digest(cookieValue(r, "wmi_session"))}, platform.CurrentUser(r).ID)
 		return
 	}
 	cfg, _, client, err := m.oauthConfig(r.Context(), p, s)

@@ -63,6 +63,9 @@ func (m *Module) createUser(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Use a username of 3–64 characters, password of 12–72 bytes, and a valid role")
 		return
 	}
+	if !m.guardAdministrators(w, r, "", in.Role == "admin") {
+		return
+	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), 12)
 	if err != nil {
 		platform.Error(w, 500, "Could not secure password")
