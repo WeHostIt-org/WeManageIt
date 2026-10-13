@@ -30681,6 +30681,71 @@
           "rollback": {
             "type": "boolean"
           },
+          "saml": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "acsUrl": {
+                    "type": "string"
+                  },
+                  "certificates": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "notAfter": {
+                              "format": "date-time",
+                              "type": "string"
+                            },
+                            "subject": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "entityId": {
+                    "type": "string"
+                  },
+                  "fetchedAt": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "idpEntityId": {
+                    "type": "string"
+                  },
+                  "idpSsoUrl": {
+                    "type": "string"
+                  },
+                  "metadataFrom": {
+                    "type": "string"
+                  },
+                  "metadataUrl": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "staged": {
             "type": "boolean"
           },
@@ -31192,6 +31257,79 @@
           },
           "rollback": {
             "type": "boolean"
+          },
+          "saml": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "acsUrl": {
+                    "type": "string"
+                  },
+                  "certificates": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "notAfter": {
+                              "format": "date-time",
+                              "type": "string"
+                            },
+                            "subject": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "entityId": {
+                    "type": "string"
+                  },
+                  "fetchedAt": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "idpEntityId": {
+                    "type": "string"
+                  },
+                  "idpSsoUrl": {
+                    "type": "string"
+                  },
+                  "metadataFrom": {
+                    "type": "string"
+                  },
+                  "metadataUrl": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "samlMetadata": {
+            "description": "SAML: the identity provider's metadata XML.",
+            "type": "string"
+          },
+          "samlMetadataUrl": {
+            "description": "SAML: where to fetch the identity provider's metadata (https), again daily.",
+            "type": "string"
           },
           "staged": {
             "type": "boolean"
@@ -60482,7 +60620,7 @@
         "x-access": "session-admin"
       },
       "post": {
-        "description": "Recent sign-in required.",
+        "description": "Recent sign-in required. kind saml takes samlMetadata or samlMetadataUrl; issuer defaults to the metadata's entityID and clientId (the service provider's entity ID) to \u003cpublic address\u003e/auth/saml/\u003cid\u003e/metadata. directory.groups names the groups attribute and directory.idAttribute an attribute to use as the subject instead of the NameID. The service provider publishes its metadata at /auth/saml/\u003cid\u003e/metadata and receives responses at /auth/saml/\u003cid\u003e/acs.",
         "operationId": "post_api_authentication_providers",
         "parameters": [
           {
@@ -62048,6 +62186,145 @@
           }
         ],
         "summary": "Restore the previous provider credentials",
+        "tags": [
+          "authentication"
+        ],
+        "x-access": "session-admin"
+      }
+    },
+    "/api/authentication/providers/{id}/saml/refresh": {
+      "post": {
+        "description": "Fetches the identity provider's metadata from its URL now (it is also fetched daily), picking up rotated signing certificates; 502 when it cannot, keeping the current metadata.",
+        "operationId": "post_api_authentication_providers_id_saml_refresh",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Provider"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Refresh SAML metadata",
         "tags": [
           "authentication"
         ],

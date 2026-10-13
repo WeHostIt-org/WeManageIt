@@ -15,10 +15,10 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 94 | 0 |
 | Backup & recovery | 82 | 0 |
-| Security & access | 92 | 2 |
+| Security & access | 93 | 1 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **717** | **254** |
+| **Total** | **718** | **253** |
 
 Also: 61 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -1047,6 +1047,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-0939 — Trusted JWT issuers: signed tokens act as service accounts only for an exact issuer and audience, allowed algorithms, keys from a JWKS URL, OpenID discovery or a static set (with rotation by key ID), bounded lifetimes, subject and claim rules with role caps, and revocation by token or subject; sign-in ID tokens are refused by audience and nonce.
 - [x] WMI-0941 — CI/CD workload federation: GitHub Actions and GitLab CI tokens restricted by repository, refs, environments and protected refs, with pull-request and merge-request pipelines (fork code) refused unless allowed, exchanged once each for a key lasting at most 60 minutes of the service account's scope.
 - [x] WMI-0936 — SCIM 2.0 provisioning: per-connector bearer tokens that see only their own accounts and groups, stable externalIds, idempotent create (409 on reuse, never adopting accounts by name or email), atomic PUT and PATCH (Entra ID's string booleans), filters and paging, deactivation and deletion through the existing suspension or offboarding (never reactivating an offboarded account), groups with connector-owned memberships and roles, linking at first sign-in by a configured identity claim, drift reports and audit.
+- [x] WMI-0935 — SAML 2.0 sign-in through the maintained crewjam/saml library: signed or encrypted assertions validated for signature, issuer, audience, destination, InResponseTo and time conditions, one-time assertion IDs, no IdP-initiated sign-in, a same-site finish step binding the browser, metadata from a URL refreshed daily or on demand for certificate rotation with expiry warnings, and the shared provisioning, SCIM linking, mapping, enforcement and assurance policies; tested end to end against the library's identity provider.
 
 ### Websites
 
@@ -1444,7 +1445,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_
 
 #### Permissions and roles
 
-- [ ] WMI-0935 — Authenticate with SAML using maintained protocol libraries, validated signatures/issuer/audience/destination and bounded assertion replay protection, metadata/certificate rotation and compatibility tests; apply the shared provisioning, mapping and assurance policies. Source product labels this EE; no WeManageIt licensing gate is implied.
 - [ ] WMI-0940 — Support identity-provider-authenticated guest application users.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/roles_and_permissions); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/setup_oauth); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/saml_and_scim); [Windmill documentation 4](https://www.windmill.dev/docs/core_concepts/user_tokens); [Windmill documentation 5](https://www.windmill.dev/docs/advanced/external_auth_with_jwt); [Windmill documentation 6](https://www.windmill.dev/docs/core_concepts/oidc).

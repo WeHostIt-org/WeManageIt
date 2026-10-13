@@ -228,7 +228,8 @@ var catalog = []route{
 	{"GET", "/api/authentication/settings", "Read authentication settings", "", "AuthSettings", "session-admin", 200, ""},
 	{"PUT", "/api/authentication/settings", "Save authentication settings", "AuthSettings", "AuthSettings", "session-admin", 200, "Recent sign-in required."},
 	{"GET", "/api/authentication/providers", "List identity providers", "", "Provider[]", "session-admin", 200, "Stored credentials are omitted."},
-	{"POST", "/api/authentication/providers", "Create an identity provider", "ProviderInput", "Provider", "session-admin", 200, "Recent sign-in required."},
+	{"POST", "/api/authentication/providers", "Create an identity provider", "ProviderInput", "Provider", "session-admin", 200, "Recent sign-in required. kind saml takes samlMetadata or samlMetadataUrl; issuer defaults to the metadata's entityID and clientId (the service provider's entity ID) to <public address>/auth/saml/<id>/metadata. directory.groups names the groups attribute and directory.idAttribute an attribute to use as the subject instead of the NameID. The service provider publishes its metadata at /auth/saml/<id>/metadata and receives responses at /auth/saml/<id>/acs."},
+	{"POST", "/api/authentication/providers/{id}/saml/refresh", "Refresh SAML metadata", "", "Provider", "session-admin", 200, "Fetches the identity provider's metadata from its URL now (it is also fetched daily), picking up rotated signing certificates; 502 when it cannot, keeping the current metadata."},
 	{"PUT", "/api/authentication/providers/{id}", "Update an identity provider", "ProviderInput", "Provider", "session-admin", 200, "Recent sign-in and current version required."},
 	{"POST", "/api/authentication/providers/{id}/sync", "Synchronize directory users", "", "DirectorySync", "session-admin", 200, ""},
 	{"GET", "/api/authentication/users", "List account access status", "", "AuthUser[]", "session-admin", 200, ""},
@@ -1298,6 +1299,8 @@ func schemas() schema {
 		props[k] = schema{"type": "string", "writeOnly": true}
 	}
 	props["clearCA"] = schema{"type": "boolean"}
+	props["samlMetadata"] = schema{"type": "string", "description": "SAML: the identity provider's metadata XML."}
+	props["samlMetadataUrl"] = schema{"type": "string", "description": "SAML: where to fetch the identity provider's metadata (https), again daily."}
 	s["ProviderInput"] = p
 	for _, name := range []string{"Credentials", "Setup", "CreateUser", "Password"} {
 		for _, key := range []string{"password", "current", "setupToken"} {

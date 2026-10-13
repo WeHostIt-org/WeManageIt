@@ -23,6 +23,23 @@ Behind a reverse proxy such as [Pangolin](PANGOLIN.md#running-wemanageit-behind-
 
 To connect another login method to an existing account, sign in and use **Linked login methods**. Matching email addresses or usernames never merge accounts automatically. Unknown OAuth/OIDC identities can create accounts only when the provider's provisioning policy allows it (by default, when registration is enabled) or with an invitation, under the configured approval policy. Unlinking the last working primary login is rejected.
 
+## SAML 2.0
+
+SAML identity providers (Shibboleth, ADFS, Entra ID, Okta, Keycloak and others) are added like other providers, with the **SAML 2.0** template. Set the public address first: the service provider's identity is made from it.
+
+1. Give the identity provider's **metadata**: its URL (fetched again every day, and on **Refresh metadata**) or the XML. The identity provider entity ID comes from it.
+2. Save, then give the identity provider WeManageIt's **service provider metadata**, `https://<public address>/auth/saml/<id>/metadata`: its entity ID, its assertion consumer service `…/auth/saml/<id>/acs` (HTTP-POST) and its signing certificate. WeManageIt makes its own key and certificate for each provider (valid five years); assertions encrypted to it are decrypted.
+3. Optionally name the **groups attribute** for role mappings, and a **subject attribute** to use as the stable subject instead of the NameID (prefer a persistent NameID or an immutable ID attribute; never an email address).
+
+Validation uses the maintained crewjam/saml library: the response or assertion must be signed by a certificate in the metadata; the issuer, audience (the service provider entity ID), destination (the ACS), InResponseTo (a request this browser started), NotBefore/NotOnOrAfter and subject confirmation are checked. Beyond that:
+
+- **Replay**: each assertion ID is accepted once, remembered until its NotOnOrAfter.
+- **IdP-initiated sign-in is off**: a response must answer a request WeManageIt sent.
+- **Browser binding**: the identity provider posts across sites, which carries no SameSite cookies, so the ACS validates and holds the result for five minutes and redirects to a same-site finish step that checks the sign-in cookie of the browser that started it.
+- **Certificate rotation**: the identity provider publishes its new signing certificate in its metadata beside the old one, WeManageIt picks it up on the next daily fetch (or **Refresh metadata**), and the provider page warns 30 days before a signing certificate expires.
+
+After validation, a SAML sign-in is like any other provider sign-in: tenant restrictions (from an attribute), invitations and provisioning, [SCIM](#scim-provisioning) linking, [role mappings](#role-mappings) with claim conditions on attributes, SSO enforcement, and [assurance](#factor-policy-and-step-up): the AuthnContextClassRef is treated as `acr` and AuthnInstant as `auth_time`, trusted only as the provider's trust policy says. Attributes are available under their names and friendly names. **Test sign-in** works the same way.
+
 ## LDAP and Active Directory
 
 Configure an `ldaps://` server address, trusted CA if private, read-only search bind DN/password, base DN, user filter and attributes. LDAP defaults use `uid` and `entryUUID`; AD defaults use `sAMAccountName` and binary `objectGUID`. Use an immutable unique identity attribute. Search usernames are escaped before filtering, exactly one entry must match, and the supplied password is verified by binding as that entry. End-user passwords are never stored.

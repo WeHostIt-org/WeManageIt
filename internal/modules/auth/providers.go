@@ -37,9 +37,16 @@ type Provider struct {
 	Warnings []string       `json:"warnings"`
 	Staged   bool           `json:"staged"`
 	Rollback bool           `json:"rollback"`
+	// SAML describes a SAML provider's service provider and the identity
+	// provider's signing certificates.
+	SAML *SAMLInfo `json:"saml,omitempty"`
 }
 type providerSecret struct {
 	ClientSecret, CA, BindPassword string
+	// SAML: the service provider's key and certificate (PEM), and the
+	// identity provider's metadata, fetched from SAMLMetadataURL or pasted.
+	SAMLKey, SAMLCert, SAMLMetadata, SAMLMetadataURL string    `json:",omitempty"`
+	SAMLFetched                                      time.Time `json:",omitempty"`
 	// Staged credentials wait for a successful test before promotion;
 	// Previous keeps the last ones so a promotion can be undone.
 	StagedAt time.Time       `json:",omitempty"`
@@ -48,10 +55,14 @@ type providerSecret struct {
 }
 type providerInput struct {
 	Provider
-	ClientSecret string `json:"clientSecret"`
-	CA           string `json:"ca"`
-	BindPassword string `json:"bindPassword"`
-	ClearCA      bool   `json:"clearCA"`
+	// SAMLMetadata (XML) or SAMLMetadataURL sets a SAML provider's
+	// identity provider metadata.
+	SAMLMetadata    string `json:"samlMetadata"`
+	SAMLMetadataURL string `json:"samlMetadataUrl"`
+	ClientSecret    string `json:"clientSecret"`
+	CA              string `json:"ca"`
+	BindPassword    string `json:"bindPassword"`
+	ClearCA         bool   `json:"clearCA"`
 }
 
 func (m *Module) provider(ctx context.Context, id string) (p Provider, s providerSecret, err error) {
@@ -74,6 +85,10 @@ func (m *Module) provider(ctx context.Context, id string) (p Provider, s provide
 		if err == nil {
 			p.Staged, p.Rollback = s.Staged != nil, s.Previous != nil
 			p.Warnings = providerWarnings(p, s, time.Now())
+			if p.Kind == "saml" {
+				p.SAML = m.samlInfo(ctx, p, s)
+				p.Warnings = append(p.Warnings, samlWarnings(p.SAML, time.Now())...)
+			}
 		}
 	}()
 	var raw string
@@ -190,6 +205,11 @@ func (m *Module) saveProvider(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, "OIDC requires an HTTPS issuer")
 			return
 		}
+	case "saml":
+		if err := m.prepareSAML(r.Context(), &in, &secret); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
 	case "ldap", "ad":
 		if err := validateDirectory(in.Issuer, in.Directory); err != nil {
 			platform.Error(w, 400, err.Error())
@@ -200,12 +220,18 @@ func (m *Module) saveProvider(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	default:
-		platform.Error(w, 400, "Choose GitHub, Google, OIDC, LDAP or Active Directory")
+		platform.Error(w, 400, "Choose GitHub, Google, OIDC, SAML, LDAP or Active Directory")
 		return
 	}
 	if in.Kind != "ldap" && in.Kind != "ad" {
 		groups := in.Directory.Groups
-		in.Directory = DirectoryConfig{Groups: groups}
+		// SAML may name the attribute that carries the subject instead of
+		// NameID.
+		idAttribute := ""
+		if in.Kind == "saml" {
+			idAttribute = strings.TrimSpace(in.Directory.IDAttribute)
+		}
+		in.Directory = DirectoryConfig{Groups: groups, IDAttribute: idAttribute}
 		if in.Kind == "github" && groups != "" {
 			platform.Error(w, 400, "GitHub sign-in does not report groups")
 			return
@@ -240,6 +266,8 @@ func (m *Module) saveProvider(w http.ResponseWriter, r *http.Request) {
 				platform.Error(w, 400, "Directory search password is required")
 				return
 			}
+		} else if in.Kind == "saml" {
+			// prepareSAML required metadata and the public address.
 		} else {
 			s, err := m.settings(r.Context())
 			if err != nil || !validOrigin(s.PublicURL) || in.ClientID == "" || secret.ClientSecret == "" {
@@ -372,6 +400,14 @@ func (m *Module) providerFlow(w http.ResponseWriter, r *http.Request, user, invi
 		platform.Error(w, 404, "Provider unavailable")
 		return
 	}
+	if p.Kind == "saml" {
+		flow := oauthFlow{ProviderID: p.ID, Version: p.Version, Invite: invite}
+		if user != "" {
+			flow.Session = digest(cookieValue(r, "wmi_session"))
+		}
+		m.startSAML(w, r, p, s, flow, user)
+		return
+	}
 	cfg, _, client, err := m.oauthConfig(r.Context(), p, s)
 	if err != nil {
 		platform.Error(w, 400, "Provider discovery failed; check configuration and CA trust")
@@ -502,6 +538,112 @@ func (m *Module) providerCallback(w http.ResponseWriter, r *http.Request) {
 		subject = idToken.Subject
 		_ = idToken.Claims(&claims)
 	}
+	m.completeSSO(w, r, ctx, p, flow, linkedUser, subject, claims, fail, test)
+}
+
+type ssoClaims struct{}
+type viaProvider struct{}
+
+// sealClaims stores a sign-in's claims, minus per-request values, sealed:
+// mappings can be re-simulated against them, and they are shown redacted.
+func (m *Module) sealClaims(claims map[string]any) string {
+	raw, err := json.Marshal(keepClaims(claims))
+	if err != nil || len(raw) > 64<<10 {
+		return ""
+	}
+	return m.Vault.Seal(string(raw))
+}
+
+// provisionSSO creates an account for an unknown subject when the
+// provider's policy, or an invitation, allows it. Accounts start with the
+// invitation's role or viewer; mappings may then grant more.
+func (m *Module) provisionSSO(ctx context.Context, tx pgx.Tx, p Provider, flow oauthFlow, claims map[string]any) (string, string) {
+	var registration, approval bool
+	if err := tx.QueryRow(ctx, `SELECT registration,approval FROM auth_settings FOR SHARE`).Scan(&registration, &approval); err != nil {
+		return "", "failed"
+	}
+	var invite *Invitation
+	if flow.Invite != "" && p.Policy.Provisioning != "off" {
+		var i Invitation
+		err := tx.QueryRow(ctx, `SELECT id,email,COALESCE(provider_id::text,''),role,expires_at,workspaces,account_days FROM auth_invitations WHERE digest=$1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>now() FOR UPDATE`, flow.Invite).
+			Scan(&i.ID, &i.Email, &i.ProviderID, &i.Role, &i.ExpiresAt, &i.Workspaces, &i.AccountDays)
+		if err == nil && (i.ProviderID == "" || i.ProviderID == p.ID) {
+			invite = &i
+		}
+	}
+	allowed := invite != nil
+	switch p.Policy.Provisioning {
+	case "jit":
+		allowed = true
+	case "":
+		allowed = allowed || registration
+	}
+	if !allowed {
+		return "", "not-provisioned"
+	}
+	switch p.Policy.Approval {
+	case "required":
+		approval = true
+	case "none":
+		approval = false
+	}
+	id := platform.ID()
+	status, role, source := "active", "viewer", "default"
+	if approval && invite == nil {
+		status = "pending"
+	}
+	email := ""
+	if invite != nil {
+		role, source, email = invite.Role, "manual", invite.Email
+	}
+	name := p.Kind + "-" + strings.ReplaceAll(id, "-", "")[:16]
+	if _, err := tx.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,status,role_source,email) VALUES($1,$2,'',$3,$4,$5,$6)`, id, name, role, status, source, email); err != nil {
+		return "", "failed"
+	}
+	if invite != nil {
+		if err := m.consumeInvitation(ctx, tx, *invite, id); err != nil {
+			return "", "failed"
+		}
+	}
+	return id, ""
+}
+func (m *Module) unlinkProvider(w http.ResponseWriter, r *http.Request) {
+	if !m.recent(w, r) {
+		return
+	}
+	tx, err := m.factorTx(r)
+	if err != nil {
+		platform.Error(w, 500, "Could not unlink identity")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	id := platform.CurrentUser(r).ID
+	tag, err := tx.Exec(r.Context(), `DELETE FROM auth_identities WHERE id=$1 AND user_id=$2`, r.PathValue("id"), id)
+	if err != nil || tag.RowsAffected() == 0 {
+		platform.Error(w, 404, "Identity not found")
+		return
+	}
+	var remaining bool
+	if err = tx.QueryRow(r.Context(), `SELECT password_hash<>'' OR EXISTS(SELECT 1 FROM auth_identities i JOIN auth_providers p ON p.id=i.provider_id WHERE i.user_id=$1 AND p.enabled) FROM users WHERE id=$1`, id).Scan(&remaining); err != nil || !remaining {
+		platform.Error(w, 409, "Keep at least one working primary login method")
+		return
+	}
+	if err = invalidateFactors(r.Context(), tx, id, digest(cookieValue(r, "wmi_session"))); err != nil {
+		platform.Error(w, 500, "Could not revoke other sessions")
+		return
+	}
+	if err = tx.Commit(r.Context()); err != nil {
+		platform.Error(w, 500, "Could not unlink identity")
+		return
+	}
+	platform.Audit(m.DB, r, "auth.identity.unlink", r.PathValue("id"), "success")
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// completeSSO finishes a sign-in a provider proved (OIDC, GitHub or
+// SAML): tenant checks, test sign-ins, linking, SCIM matching,
+// provisioning, role mappings, enforcement and the session.
+func (m *Module) completeSSO(w http.ResponseWriter, r *http.Request, ctx context.Context, p Provider, flow oauthFlow, linkedUser, subject string, claims map[string]any, fail func(string, string), test func(string, map[string]any, string)) {
 	if subject == "" || len(subject) > 1024 {
 		fail("Missing subject", "")
 		return
@@ -618,103 +760,4 @@ func (m *Module) providerCallback(w http.ResponseWriter, r *http.Request) {
 		ctx = context.WithValue(ctx, ssoSID{}, sid)
 	}
 	m.primary(w, r.WithContext(withAMR(ctx, append([]string{"sso"}, providerAssurance(p.Policy, claims)...)...)), u, true)
-}
-
-type ssoClaims struct{}
-type viaProvider struct{}
-
-// sealClaims stores a sign-in's claims, minus per-request values, sealed:
-// mappings can be re-simulated against them, and they are shown redacted.
-func (m *Module) sealClaims(claims map[string]any) string {
-	raw, err := json.Marshal(keepClaims(claims))
-	if err != nil || len(raw) > 64<<10 {
-		return ""
-	}
-	return m.Vault.Seal(string(raw))
-}
-
-// provisionSSO creates an account for an unknown subject when the
-// provider's policy, or an invitation, allows it. Accounts start with the
-// invitation's role or viewer; mappings may then grant more.
-func (m *Module) provisionSSO(ctx context.Context, tx pgx.Tx, p Provider, flow oauthFlow, claims map[string]any) (string, string) {
-	var registration, approval bool
-	if err := tx.QueryRow(ctx, `SELECT registration,approval FROM auth_settings FOR SHARE`).Scan(&registration, &approval); err != nil {
-		return "", "failed"
-	}
-	var invite *Invitation
-	if flow.Invite != "" && p.Policy.Provisioning != "off" {
-		var i Invitation
-		err := tx.QueryRow(ctx, `SELECT id,email,COALESCE(provider_id::text,''),role,expires_at,workspaces,account_days FROM auth_invitations WHERE digest=$1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>now() FOR UPDATE`, flow.Invite).
-			Scan(&i.ID, &i.Email, &i.ProviderID, &i.Role, &i.ExpiresAt, &i.Workspaces, &i.AccountDays)
-		if err == nil && (i.ProviderID == "" || i.ProviderID == p.ID) {
-			invite = &i
-		}
-	}
-	allowed := invite != nil
-	switch p.Policy.Provisioning {
-	case "jit":
-		allowed = true
-	case "":
-		allowed = allowed || registration
-	}
-	if !allowed {
-		return "", "not-provisioned"
-	}
-	switch p.Policy.Approval {
-	case "required":
-		approval = true
-	case "none":
-		approval = false
-	}
-	id := platform.ID()
-	status, role, source := "active", "viewer", "default"
-	if approval && invite == nil {
-		status = "pending"
-	}
-	email := ""
-	if invite != nil {
-		role, source, email = invite.Role, "manual", invite.Email
-	}
-	name := p.Kind + "-" + strings.ReplaceAll(id, "-", "")[:16]
-	if _, err := tx.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,status,role_source,email) VALUES($1,$2,'',$3,$4,$5,$6)`, id, name, role, status, source, email); err != nil {
-		return "", "failed"
-	}
-	if invite != nil {
-		if err := m.consumeInvitation(ctx, tx, *invite, id); err != nil {
-			return "", "failed"
-		}
-	}
-	return id, ""
-}
-func (m *Module) unlinkProvider(w http.ResponseWriter, r *http.Request) {
-	if !m.recent(w, r) {
-		return
-	}
-	tx, err := m.factorTx(r)
-	if err != nil {
-		platform.Error(w, 500, "Could not unlink identity")
-		return
-	}
-	defer tx.Rollback(r.Context())
-	id := platform.CurrentUser(r).ID
-	tag, err := tx.Exec(r.Context(), `DELETE FROM auth_identities WHERE id=$1 AND user_id=$2`, r.PathValue("id"), id)
-	if err != nil || tag.RowsAffected() == 0 {
-		platform.Error(w, 404, "Identity not found")
-		return
-	}
-	var remaining bool
-	if err = tx.QueryRow(r.Context(), `SELECT password_hash<>'' OR EXISTS(SELECT 1 FROM auth_identities i JOIN auth_providers p ON p.id=i.provider_id WHERE i.user_id=$1 AND p.enabled) FROM users WHERE id=$1`, id).Scan(&remaining); err != nil || !remaining {
-		platform.Error(w, 409, "Keep at least one working primary login method")
-		return
-	}
-	if err = invalidateFactors(r.Context(), tx, id, digest(cookieValue(r, "wmi_session"))); err != nil {
-		platform.Error(w, 500, "Could not revoke other sessions")
-		return
-	}
-	if err = tx.Commit(r.Context()); err != nil {
-		platform.Error(w, 500, "Could not unlink identity")
-		return
-	}
-	platform.Audit(m.DB, r, "auth.identity.unlink", r.PathValue("id"), "success")
-	platform.JSON(w, 200, map[string]bool{"ok": true})
 }

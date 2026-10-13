@@ -159,7 +159,7 @@ func (p *ProviderPolicy) normalize(kind string) error {
 		return errors.New("Route at most 50 domains to one provider")
 	}
 	p.Domains = domains
-	sso := kind == "oidc" || kind == "google"
+	sso := kind == "oidc" || kind == "google" || kind == "saml"
 	p.TenantClaim = strings.TrimSpace(p.TenantClaim)
 	tenants := []string{}
 	for _, t := range p.Tenants {
@@ -569,6 +569,10 @@ func (m *Module) testProvider(w http.ResponseWriter, r *http.Request) {
 		}
 		m.saveTest(r, p.ID, test)
 		platform.JSON(w, 200, test)
+		return
+	}
+	if p.Kind == "saml" {
+		m.startSAML(w, r, p, s, oauthFlow{ProviderID: p.ID, Version: p.Version, Test: true, Staged: in.Staged, Session: digest(cookieValue(r, "wmi_session"))}, platform.CurrentUser(r).ID)
 		return
 	}
 	cfg, _, client, err := m.oauthConfig(r.Context(), p, s)

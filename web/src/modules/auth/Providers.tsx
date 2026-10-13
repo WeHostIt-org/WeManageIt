@@ -78,6 +78,7 @@ const templates: Record<
     kind: "ad",
     issuer: "ldaps://dc.example.org:636",
   },
+  saml: { name: "SAML 2.0", kind: "saml", issuer: "" },
 };
 export default function Providers() {
   const [settings, setSettings] = useState<Settings>({
@@ -154,6 +155,8 @@ export default function Providers() {
         {
           ...edit,
           clientSecret: f.get("clientSecret") || "",
+          samlMetadataUrl: f.get("samlMetadataUrl") || "",
+          samlMetadata: f.get("samlMetadata") || "",
           bindPassword: f.get("bindPassword") || "",
           ca: f.get("ca") || "",
           clearCA: f.get("clearCA") === "on",
@@ -347,11 +350,19 @@ export default function Providers() {
               />
             </Field>
             <Field
-              label={directory ? "Directory LDAPS address" : "Issuer address"}
+              label={
+                directory
+                  ? "Directory LDAPS address"
+                  : edit.kind === "saml"
+                    ? "Identity provider entity ID"
+                    : "Issuer address"
+              }
               hint={
                 edit.id
                   ? "Create another provider to change its identity namespace."
-                  : "Use your provider’s exact issuer. Replace example hostnames and tenant IDs."
+                  : edit.kind === "saml"
+                    ? "Leave empty to take it from the metadata."
+                    : "Use your provider’s exact issuer. Replace example hostnames and tenant IDs."
               }
             >
               <input
@@ -360,10 +371,63 @@ export default function Providers() {
                   !!edit.id || edit.kind === "github" || edit.kind === "google"
                 }
                 onChange={(e) => setEdit({ ...edit, issuer: e.target.value })}
-                required
+                required={edit.kind !== "saml"}
               />
             </Field>
-            {directory ? (
+            {edit.kind === "saml" ? (
+              <>
+                <Field
+                  label="Identity provider metadata URL"
+                  hint="Fetched again daily, so a new signing certificate is picked up. Or paste the metadata below."
+                >
+                  <input name="samlMetadataUrl" type="url" />
+                </Field>
+                <Field
+                  label="Identity provider metadata (XML)"
+                  hint={
+                    edit.id
+                      ? "Leave both empty to keep the current metadata."
+                      : undefined
+                  }
+                >
+                  <textarea name="samlMetadata" rows={4} />
+                </Field>
+                <Field
+                  label="Subject attribute (optional)"
+                  hint="An attribute to use as the stable subject instead of the NameID"
+                >
+                  <input
+                    value={(edit.directory.idAttribute as string) ?? ""}
+                    disabled={!!edit.id}
+                    onChange={(e) =>
+                      setEdit({
+                        ...edit,
+                        directory: {
+                          ...edit.directory,
+                          idAttribute: e.target.value.trim(),
+                        },
+                      })
+                    }
+                  />
+                </Field>
+                <Field
+                  label="Service provider metadata"
+                  hint="Save the provider, then give this URL (or its entity ID and ACS URL) to the identity provider."
+                >
+                  <input
+                    readOnly
+                    value={
+                      edit.id && settings.publicURL
+                        ? settings.publicURL +
+                          "/auth/saml/" +
+                          edit.id +
+                          "/metadata"
+                        : "Available after saving"
+                    }
+                  />
+                </Field>
+              </>
+            ) : directory ? (
               <>
                 <Field label="Search bind DN">
                   <input
@@ -551,7 +615,9 @@ export default function Providers() {
                 hint={
                   edit.kind === "ldap" || edit.kind === "ad"
                     ? "The attribute listing a user's groups, such as memberOf. Role mappings in Identity & access match its values exactly."
-                    : "The ID token claim listing a user's groups, such as groups. Role mappings in Identity & access match its values exactly; prefer stable group IDs."
+                    : edit.kind === "saml"
+                      ? "The attribute listing a user's groups. Role mappings in Identity & access match its values exactly; prefer stable group IDs."
+                      : "The ID token claim listing a user's groups, such as groups. Role mappings in Identity & access match its values exactly; prefer stable group IDs."
                 }
               >
                 <input

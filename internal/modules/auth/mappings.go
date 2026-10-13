@@ -777,8 +777,8 @@ func (m *Module) saveMapping(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Set the provider's group claim or attribute first, so sign-ins report groups")
 		return
 	}
-	if len(in.Conditions) > 0 && p.Kind != "oidc" && p.Kind != "google" {
-		platform.Error(w, 400, "Claim conditions need an OIDC or Google provider")
+	if len(in.Conditions) > 0 && p.Kind != "oidc" && p.Kind != "google" && p.Kind != "saml" {
+		platform.Error(w, 400, "Claim conditions need an OIDC, Google or SAML provider")
 		return
 	}
 	if in.Target == "instance" && in.Effect == "allow" && p.Policy.MaxRole != "" && roleRank(in.Role) > roleRank(p.Policy.MaxRole) {
