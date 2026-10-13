@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/jackc/pgx/v5"
 	"golang.org/x/oauth2"
 	"io"
 	"net"
@@ -30,8 +31,21 @@ type Provider struct {
 	Directory DirectoryConfig `json:"directory"`
 	LastSync  string          `json:"lastSync"`
 	SyncError string          `json:"syncError"`
+	Policy    ProviderPolicy  `json:"policy"`
+	// Health, Warnings, Staged and Rollback are reported, never saved.
+	Health   ProviderHealth `json:"health"`
+	Warnings []string       `json:"warnings"`
+	Staged   bool           `json:"staged"`
+	Rollback bool           `json:"rollback"`
 }
-type providerSecret struct{ ClientSecret, CA, BindPassword string }
+type providerSecret struct {
+	ClientSecret, CA, BindPassword string
+	// Staged credentials wait for a successful test before promotion;
+	// Previous keeps the last ones so a promotion can be undone.
+	StagedAt time.Time       `json:",omitempty"`
+	Staged   *providerSecret `json:",omitempty"`
+	Previous *providerSecret `json:",omitempty"`
+}
 type providerInput struct {
 	Provider
 	ClientSecret string `json:"clientSecret"`
@@ -42,15 +56,26 @@ type providerInput struct {
 
 func (m *Module) provider(ctx context.Context, id string) (p Provider, s providerSecret, err error) {
 	var secret string
-	var directory []byte
-	err = m.DB.QueryRow(ctx, `SELECT id,name,kind,issuer,client_id,enabled,version,secret,directory,COALESCE(last_sync::text,''),sync_error FROM auth_providers WHERE id=$1`, id).Scan(&p.ID, &p.Name, &p.Kind, &p.Issuer, &p.ClientID, &p.Enabled, &p.Version, &secret, &directory, &p.LastSync, &p.SyncError)
+	var directory, policy, health []byte
+	err = m.DB.QueryRow(ctx, `SELECT id,name,kind,issuer,client_id,enabled,version,secret,directory,COALESCE(last_sync::text,''),sync_error,policy,health FROM auth_providers WHERE id::text=$1`, id).Scan(&p.ID, &p.Name, &p.Kind, &p.Issuer, &p.ClientID, &p.Enabled, &p.Version, &secret, &directory, &p.LastSync, &p.SyncError, &policy, &health)
 	if err != nil {
 		return
 	}
-	err = json.Unmarshal(directory, &p.Directory)
-	if err != nil {
+	if err = json.Unmarshal(directory, &p.Directory); err != nil {
 		return
 	}
+	if err = json.Unmarshal(policy, &p.Policy); err != nil {
+		return
+	}
+	if err = json.Unmarshal(health, &p.Health); err != nil {
+		return
+	}
+	defer func() {
+		if err == nil {
+			p.Staged, p.Rollback = s.Staged != nil, s.Previous != nil
+			p.Warnings = providerWarnings(p, s, time.Now())
+		}
+	}()
 	var raw string
 	raw, err = m.Vault.Open(secret)
 	if err != nil {
@@ -61,19 +86,25 @@ func (m *Module) provider(ctx context.Context, id string) (p Provider, s provide
 	p.HasCA = s.CA != ""
 	return
 }
-func (m *Module) publicProviders(ctx context.Context) ([]map[string]string, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id,name,kind FROM auth_providers WHERE enabled ORDER BY name`)
+
+// publicProviders lists sign-in buttons in the administrator's order,
+// default first. Email domains are not listed: routing answers one address
+// at a time.
+func (m *Module) publicProviders(ctx context.Context) ([]map[string]any, error) {
+	rows, err := m.DB.Query(ctx, `SELECT id,name,kind,COALESCE(policy->>'icon',''),COALESCE((policy->>'default')::boolean,false) FROM auth_providers WHERE enabled
+ ORDER BY COALESCE((policy->>'default')::boolean,false) DESC,COALESCE((policy->>'order')::integer,0),name`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := []map[string]string{}
+	out := []map[string]any{}
 	for rows.Next() {
-		var id, name, kind string
-		if err = rows.Scan(&id, &name, &kind); err != nil {
+		var id, name, kind, icon string
+		var def bool
+		if err = rows.Scan(&id, &name, &kind, &icon, &def); err != nil {
 			return nil, err
 		}
-		out = append(out, map[string]string{"id": id, "name": name, "kind": kind})
+		out = append(out, map[string]any{"id": id, "name": name, "kind": kind, "icon": icon, "default": def})
 	}
 	return out, rows.Err()
 }
@@ -217,12 +248,40 @@ func (m *Module) saveProvider(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if err := in.Policy.normalize(in.Kind); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	if in.ID == "" {
 		in.ID = platform.ID()
 	}
 	raw, _ := json.Marshal(secret)
 	directory, _ := json.Marshal(in.Directory)
-	_, err := m.DB.Exec(r.Context(), `INSERT INTO auth_providers(id,name,kind,issuer,client_id,secret,enabled,directory) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO UPDATE SET name=$2,secret=$6,enabled=$7,directory=$8,version=auth_providers.version+1`, in.ID, in.Name, in.Kind, in.Issuer, in.ClientID, m.Vault.Seal(string(raw)), in.Enabled, directory)
+	policy, _ := json.Marshal(in.Policy)
+	tx, err := m.DB.Begin(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not save provider")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	if _, err = tx.Exec(r.Context(), `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.auth.providers'))`); err != nil {
+		platform.Error(w, 500, "Could not save provider")
+		return
+	}
+	if err = m.checkPolicy(r.Context(), tx, in.ID, in.Policy, in.Enabled); err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
+	if in.Policy.Default {
+		if _, err = tx.Exec(r.Context(), `UPDATE auth_providers SET policy=jsonb_set(policy,'{default}','false') WHERE id::text<>$1 AND policy ? 'default'`, in.ID); err != nil {
+			platform.Error(w, 500, "Could not save provider")
+			return
+		}
+	}
+	_, err = tx.Exec(r.Context(), `INSERT INTO auth_providers(id,name,kind,issuer,client_id,secret,enabled,directory,policy) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(id) DO UPDATE SET name=$2,secret=$6,enabled=$7,directory=$8,policy=$9,version=auth_providers.version+1`, in.ID, in.Name, in.Kind, in.Issuer, in.ClientID, m.Vault.Seal(string(raw)), in.Enabled, directory, policy)
+	if err == nil {
+		err = tx.Commit(r.Context())
+	}
 	if err != nil {
 		platform.Error(w, 500, "Could not save provider")
 		return
@@ -284,16 +343,25 @@ func (m *Module) oauthConfig(ctx context.Context, p Provider, s providerSecret) 
 type oauthFlow struct {
 	ProviderID, Verifier, Nonce, Session string
 	Version                              int
+	// Test marks an administrator's test sign-in: claims are recorded,
+	// nobody is signed in. Staged tests the staged credentials.
+	Test, Staged bool `json:",omitempty"`
+	// Invite is the digest of the invitation this sign-in accepts.
+	Invite string `json:",omitempty"`
 }
 
-func (m *Module) startProvider(w http.ResponseWriter, r *http.Request) { m.providerStart(w, r, "") }
+func authURL(cfg *oauth2.Config, state string, flow oauthFlow) string {
+	return cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(flow.Verifier), oauth2.SetAuthURLParam("nonce", flow.Nonce), oauth2.SetAuthURLParam("prompt", "select_account"))
+}
+
+func (m *Module) startProvider(w http.ResponseWriter, r *http.Request) { m.providerFlow(w, r, "", "") }
 func (m *Module) linkProvider(w http.ResponseWriter, r *http.Request) {
 	if !m.recent(w, r) {
 		return
 	}
-	m.providerStart(w, r, platform.CurrentUser(r).ID)
+	m.providerFlow(w, r, platform.CurrentUser(r).ID, "")
 }
-func (m *Module) providerStart(w http.ResponseWriter, r *http.Request, user string) {
+func (m *Module) providerFlow(w http.ResponseWriter, r *http.Request, user, invite string) {
 	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
 	if m.limited("oauth:" + ip) {
 		platform.Error(w, 429, "Too many sign-in attempts")
@@ -310,7 +378,7 @@ func (m *Module) providerStart(w http.ResponseWriter, r *http.Request, user stri
 		return
 	}
 	defer client.CloseIdleConnections()
-	flow := oauthFlow{ProviderID: p.ID, Version: p.Version, Verifier: oauth2.GenerateVerifier(), Nonce: randomToken()}
+	flow := oauthFlow{ProviderID: p.ID, Version: p.Version, Verifier: oauth2.GenerateVerifier(), Nonce: randomToken(), Invite: invite}
 	if user != "" {
 		flow.Session = digest(cookieValue(r, "wmi_session"))
 	}
@@ -320,109 +388,162 @@ func (m *Module) providerStart(w http.ResponseWriter, r *http.Request, user stri
 		return
 	}
 	m.cookie(w, "wmi_oauth", state, 300, true)
-	platform.JSON(w, 200, map[string]string{"url": cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(flow.Verifier), oauth2.SetAuthURLParam("nonce", flow.Nonce), oauth2.SetAuthURLParam("prompt", "select_account"))})
+	platform.JSON(w, 200, map[string]string{"url": authURL(cfg, state, flow)})
 }
 func (m *Module) providerCallback(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	fail := func() {
-		platform.Audit(m.DB, r, "auth.sso", r.PathValue("id"), "failed")
-		http.Redirect(w, r, "/?auth=failed", 303)
+	fail := func(reason, outcome string) {
+		if outcome == "" {
+			outcome = "failed"
+		}
+		if reason != "" {
+			m.recordHealth(r.Context(), r.PathValue("id"), false, reason)
+		}
+		platform.Audit(m.DB, r, "auth.sso", r.PathValue("id"), "failed: "+reason)
+		http.Redirect(w, r, "/?auth="+outcome, 303)
 	}
 	state := r.URL.Query().Get("state")
 	if state == "" || state != cookieValue(r, "wmi_oauth") {
-		fail()
+		fail("", "")
 		return
 	}
 	m.cookie(w, "wmi_oauth", "", -1, true)
 	var flow oauthFlow
 	linkedUser, err := m.readChallenge(r.Context(), state, "oauth", &flow, true)
 	if err != nil || flow.ProviderID != r.PathValue("id") {
-		fail()
+		fail("", "")
 		return
 	}
 	p, s, err := m.provider(r.Context(), flow.ProviderID)
-	if err != nil || !p.Enabled || p.Version != flow.Version {
-		fail()
+	if err != nil || (!p.Enabled && !flow.Test) || p.Version != flow.Version {
+		fail("", "")
+		return
+	}
+	if flow.Staged {
+		if s.Staged == nil {
+			fail("", "")
+			return
+		}
+		s = *s.Staged
+	}
+	test := func(subject string, claims map[string]any, failure string) {
+		t := m.finishTest(r, p, flow, subject, claims, failure)
+		outcome := "tested"
+		if !t.OK {
+			outcome = "test-failed"
+		}
+		http.Redirect(w, r, "/?auth="+outcome+"&provider="+p.ID+"#Identity%20%26%20access", 303)
+	}
+	if e := r.URL.Query().Get("error"); e != "" {
+		if flow.Test {
+			test("", nil, "The provider returned "+truncate(e, 64))
+			return
+		}
+		fail("The provider returned "+truncate(e, 64), "")
 		return
 	}
 	cfg, provider, client, err := m.oauthConfig(r.Context(), p, s)
 	if err != nil {
-		fail()
+		if flow.Test {
+			test("", nil, "Discovery failed")
+			return
+		}
+		fail("Discovery failed", "")
 		return
 	}
 	defer client.CloseIdleConnections()
 	ctx := oidc.ClientContext(r.Context(), client)
 	token, err := cfg.Exchange(ctx, r.URL.Query().Get("code"), oauth2.VerifierOption(flow.Verifier))
 	if err != nil {
-		fail()
+		if flow.Test {
+			test("", nil, "The token exchange failed: check the client ID and secret")
+			return
+		}
+		fail("Token exchange failed", "")
 		return
 	}
 	subject := ""
-	var groups []string
+	claims := map[string]any{}
 	if p.Kind == "github" {
 		req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.github.com/user", nil)
 		req.Header.Set("Authorization", "Bearer "+token.AccessToken)
 		req.Header.Set("Accept", "application/vnd.github+json")
 		res, err := client.Do(req)
 		if err != nil {
-			fail()
+			fail("GitHub user lookup failed", "")
 			return
 		}
 		defer res.Body.Close()
 		var info struct {
-			ID json.Number `json:"id"`
+			ID    json.Number `json:"id"`
+			Login string      `json:"login"`
 		}
 		if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&info) != nil {
-			fail()
+			fail("GitHub user lookup failed", "")
 			return
 		}
 		subject = info.ID.String()
+		claims = map[string]any{"sub": subject, "login": info.Login}
 	} else {
 		raw, ok := token.Extra("id_token").(string)
 		if !ok {
-			fail()
+			fail("No ID token", "")
 			return
 		}
 		idToken, err := provider.Verifier(&oidc.Config{ClientID: p.ClientID}).Verify(ctx, raw)
 		if err != nil || idToken.Nonce != flow.Nonce {
-			fail()
+			if flow.Test {
+				test("", nil, "The ID token did not verify")
+				return
+			}
+			fail("ID token verification failed", "")
 			return
 		}
 		subject = idToken.Subject
-		if p.Directory.Groups != "" {
-			var claims map[string]any
-			if idToken.Claims(&claims) == nil {
-				groups = claimGroups(claims, p.Directory.Groups)
-			}
-		}
+		_ = idToken.Claims(&claims)
 	}
 	if subject == "" || len(subject) > 1024 {
-		fail()
+		fail("Missing subject", "")
 		return
 	}
+	if flow.Test {
+		var valid bool
+		_ = m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.user_id::text=$2 AND u.role='admin' AND s.expires_at>now())`, flow.Session, linkedUser).Scan(&valid)
+		if !valid {
+			fail("", "")
+			return
+		}
+		test(subject, claims, "")
+		return
+	}
+	if _, ok := tenantOf(p.Policy, claims); !ok {
+		fail("Tenant not allowed", "tenant")
+		return
+	}
+	subj := subjectFromClaims(p, claims)
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
-		fail()
+		fail("", "")
 		return
 	}
 	defer tx.Rollback(ctx)
 	var version int
 	if err = tx.QueryRow(ctx, `SELECT version FROM auth_providers WHERE id=$1 AND enabled FOR SHARE`, p.ID).Scan(&version); err != nil || version != flow.Version {
-		fail()
+		fail("", "")
 		return
 	}
 	if linkedUser != "" {
 		var valid bool
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.user_id=$2 AND s.expires_at>now() AND u.status='active')`, flow.Session, linkedUser).Scan(&valid); err != nil || !valid {
-			fail()
+			fail("", "")
 			return
 		}
 		if _, err = tx.Exec(ctx, `INSERT INTO auth_identities VALUES($1,$2,$3,$4)`, platform.ID(), linkedUser, p.ID, subject); err != nil {
-			fail()
+			fail("", "")
 			return
 		}
 		if err = tx.Commit(ctx); err != nil {
-			fail()
+			fail("", "")
 			return
 		}
 		r = r.WithContext(platform.WithUser(r.Context(), platform.User{ID: linkedUser, Username: "linked-user:" + linkedUser}))
@@ -433,36 +554,42 @@ func (m *Module) providerCallback(w http.ResponseWriter, r *http.Request) {
 	var id string
 	err = tx.QueryRow(ctx, `SELECT user_id FROM auth_identities WHERE provider_id=$1 AND subject=$2`, p.ID, subject).Scan(&id)
 	if err != nil {
-		var registration, approval bool
-		if err = tx.QueryRow(ctx, `SELECT registration,approval FROM auth_settings FOR SHARE`).Scan(&registration, &approval); err != nil || !registration {
-			fail()
+		created, outcome := m.provisionSSO(ctx, tx, p, flow, claims)
+		if created == "" {
+			fail("", outcome)
 			return
 		}
-		id = platform.ID()
-		status := "active"
-		if approval {
-			status = "pending"
-		}
-		name := p.Kind + "-" + strings.ReplaceAll(id, "-", "")[:16]
-		if _, err = tx.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,status,role_source) VALUES($1,$2,'','viewer',$3,'default')`, id, name, status); err != nil {
-			fail()
-			return
-		}
+		id = created
 		if _, err = tx.Exec(ctx, `INSERT INTO auth_identities(id,user_id,provider_id,subject) VALUES($1,$2,$3,$4)`, platform.ID(), id, p.ID, subject); err != nil {
-			fail()
+			fail("", "")
 			return
 		}
 	}
-	if _, err = m.applyMappings(ctx, tx, id, p.ID, groups, p.Directory.Groups != ""); err != nil {
-		fail()
+	d, err := m.applyMappings(ctx, tx, id, p.ID, subj, p.Directory.Groups != "")
+	if err != nil {
+		fail("", "")
 		return
 	}
-	if _, err = tx.Exec(ctx, `UPDATE auth_identities SET last_login=now() WHERE user_id=$1 AND provider_id=$2`, id, p.ID); err != nil {
-		fail()
+	if d.Denied || d.NoAccess {
+		// Removing grants the provider owned is kept; the sign-in is not.
+		if err = tx.Commit(ctx); err == nil {
+			platform.Audit(m.DB, r, "auth.sso", p.ID, "refused: "+d.Reason)
+		}
+		http.Redirect(w, r, "/?auth=no-access", 303)
+		return
+	}
+	if _, err = tx.Exec(ctx, `UPDATE auth_identities SET last_login=now(),claims=$3 WHERE user_id=$1 AND provider_id=$2`, id, p.ID, m.sealClaims(claims)); err != nil {
+		fail("", "")
 		return
 	}
 	if err = tx.Commit(ctx); err != nil {
-		fail()
+		fail("", "")
+		return
+	}
+	m.recordHealth(r.Context(), p.ID, true, "")
+	if msg, err := m.enforced(ctx, id, p.ID); err != nil || msg != "" {
+		platform.Audit(m.DB, r, "auth.sso", p.ID, "refused: SSO enforcement")
+		http.Redirect(w, r, "/?auth=sso-required", 303)
 		return
 	}
 	u, err := m.currentUser(ctx, id)
@@ -470,7 +597,75 @@ func (m *Module) providerCallback(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/?auth=pending", 303)
 		return
 	}
-	m.primary(w, r, u, true)
+	r = r.WithContext(context.WithValue(r.Context(), ssoClaims{}, claims))
+	m.primary(w, r.WithContext(context.WithValue(r.Context(), viaProvider{}, p.ID)), u, true)
+}
+
+type ssoClaims struct{}
+type viaProvider struct{}
+
+// sealClaims stores a sign-in's claims, minus per-request values, sealed:
+// mappings can be re-simulated against them, and they are shown redacted.
+func (m *Module) sealClaims(claims map[string]any) string {
+	raw, err := json.Marshal(keepClaims(claims))
+	if err != nil || len(raw) > 64<<10 {
+		return ""
+	}
+	return m.Vault.Seal(string(raw))
+}
+
+// provisionSSO creates an account for an unknown subject when the
+// provider's policy, or an invitation, allows it. Accounts start with the
+// invitation's role or viewer; mappings may then grant more.
+func (m *Module) provisionSSO(ctx context.Context, tx pgx.Tx, p Provider, flow oauthFlow, claims map[string]any) (string, string) {
+	var registration, approval bool
+	if err := tx.QueryRow(ctx, `SELECT registration,approval FROM auth_settings FOR SHARE`).Scan(&registration, &approval); err != nil {
+		return "", "failed"
+	}
+	var invite *Invitation
+	if flow.Invite != "" && p.Policy.Provisioning != "off" {
+		var i Invitation
+		err := tx.QueryRow(ctx, `SELECT id,email,COALESCE(provider_id::text,''),role,expires_at,workspaces,account_days FROM auth_invitations WHERE digest=$1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>now() FOR UPDATE`, flow.Invite).
+			Scan(&i.ID, &i.Email, &i.ProviderID, &i.Role, &i.ExpiresAt, &i.Workspaces, &i.AccountDays)
+		if err == nil && (i.ProviderID == "" || i.ProviderID == p.ID) {
+			invite = &i
+		}
+	}
+	allowed := invite != nil
+	switch p.Policy.Provisioning {
+	case "jit":
+		allowed = true
+	case "":
+		allowed = allowed || registration
+	}
+	if !allowed {
+		return "", "not-provisioned"
+	}
+	switch p.Policy.Approval {
+	case "required":
+		approval = true
+	case "none":
+		approval = false
+	}
+	id := platform.ID()
+	status, role, source := "active", "viewer", "default"
+	if approval && invite == nil {
+		status = "pending"
+	}
+	email := ""
+	if invite != nil {
+		role, source, email = invite.Role, "manual", invite.Email
+	}
+	name := p.Kind + "-" + strings.ReplaceAll(id, "-", "")[:16]
+	if _, err := tx.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,status,role_source,email) VALUES($1,$2,'',$3,$4,$5,$6)`, id, name, role, status, source, email); err != nil {
+		return "", "failed"
+	}
+	if invite != nil {
+		if err := m.consumeInvitation(ctx, tx, *invite, id); err != nil {
+			return "", "failed"
+		}
+	}
+	return id, ""
 }
 func (m *Module) unlinkProvider(w http.ResponseWriter, r *http.Request) {
 	if !m.recent(w, r) {

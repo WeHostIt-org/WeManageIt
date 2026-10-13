@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { LogOut, Plus, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { LogOut } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal, SectionTitle } from "../../components/ui";
 import {
@@ -11,44 +11,12 @@ import {
   Tabs,
   type Tone,
 } from "../../components/workspace";
+import type { Account, IdentityProvider, WorkspaceRef } from "./identityTypes";
+import { ProviderDetail, ProviderList } from "./IdentityProviders";
+import { Mappings } from "./IdentityMappings";
+import { AccessInspector, Invitations } from "./IdentityAccessTools";
+type Provider = IdentityProvider;
 
-type Account = { id: string; username: string; role: string; status: string };
-type Provider = {
-  id: string;
-  name: string;
-  kind: string;
-  enabled: boolean;
-  directory: { groups?: string };
-};
-type Mapping = {
-  id: string;
-  providerId: string;
-  provider: string;
-  group: string;
-  role: string;
-  allowAdmin: boolean;
-  note: string;
-  createdBy: string;
-  createdAt: string;
-};
-type Decision = {
-  role: string;
-  source: string;
-  changed: boolean;
-  reason: string;
-};
-type Affected = {
-  userId: string;
-  username: string;
-  groups: string[];
-  before: string;
-  decision: Decision;
-};
-type Simulation = {
-  subject: { matched: Mapping[]; role: string };
-  affected: Affected[];
-  unread: number;
-};
 export type Session = {
   id: string;
   createdAt: string;
@@ -140,28 +108,53 @@ export function browser(agent: string) {
   return os ? `${name} on ${os}` : name;
 }
 
-/** Identity & access: users and why they have access, and role mappings. */
+/** Identity & access: providers and their policy, users and why they have
+ * access, role mappings, invitations and who can do what. */
 export default function Identity() {
-  const [tab, setTab] = useState("users"),
+  const [tab, setTab] = useState(() =>
+      new URLSearchParams(location.search).get("provider")
+        ? "providers"
+        : "users",
+    ),
     [users, setUsers] = useState<Account[] | null>(null),
-    [providers, setProviders] = useState<Provider[]>([]),
+    [providers, setProviders] = useState<IdentityProvider[]>([]),
+    [workspaces, setWorkspaces] = useState<WorkspaceRef[]>([]),
+    [me, setMe] = useState(""),
     [open, setOpen] = useState(""),
+    [provider, setProvider] = useState(
+      () => new URLSearchParams(location.search).get("provider") ?? "",
+    ),
+    [notice, setNotice] = useState(""),
     [error, setError] = useState("");
   async function load() {
     try {
-      const [u, p] = await Promise.all([
+      const [u, p, self] = await Promise.all([
         api<Account[]>("/authentication/users"),
-        api<Provider[]>("/authentication/providers"),
+        api<IdentityProvider[]>("/authentication/providers"),
+        api<{ username: string }>("/me"),
       ]);
       setUsers(u);
       setProviders(p);
+      setMe(self.username);
       setError("");
     } catch (e) {
       setError(message(e));
     }
+    // Workspaces are optional context: without them, workspace targets
+    // are simply not offered.
+    void api<WorkspaceRef[]>("/workspaces")
+      .then((w) => setWorkspaces(w.map(({ id, name }) => ({ id, name }))))
+      .catch(() => setWorkspaces([]));
   }
   useEffect(() => {
     void load();
+    const q = new URLSearchParams(location.search);
+    if (q.get("auth") === "tested")
+      setNotice("Test sign-in finished. The result is under Last test.");
+    if (q.get("auth") === "test-failed")
+      setNotice("The test sign-in failed. The reason is under Last test.");
+    if (q.get("auth"))
+      history.replaceState(null, "", location.pathname + location.hash);
   }, []);
   if (open)
     return (
@@ -174,12 +167,32 @@ export default function Identity() {
         }}
       />
     );
+  if (provider)
+    return (
+      <>
+        {notice && (
+          <p className="success" role="status">
+            {notice}
+          </p>
+        )}
+        <ProviderDetail
+          id={provider}
+          providers={providers}
+          workspaces={workspaces}
+          onBack={() => {
+            setProvider("");
+            setNotice("");
+          }}
+          onChanged={load}
+        />
+      </>
+    );
   return (
     <>
       <SectionTitle
         eyebrow="SECURITY & ACCESS"
         title="Identity & access"
-        description="Who can sign in, what each person can do and why, and how provider groups map to roles."
+        description="Who can sign in and how, what each person can do and why, and how provider groups map to access."
       />
       <ErrorBox error={error} />
       <Tabs
@@ -188,7 +201,16 @@ export default function Identity() {
         onChange={setTab}
         tabs={[
           { id: "users", label: "Users" },
+          {
+            id: "providers",
+            label: "Providers",
+            badge: providers.some((p) => (p.warnings?.length ?? 0) > 0)
+              ? providers.reduce((n, p) => n + (p.warnings?.length ?? 0), 0)
+              : undefined,
+          },
           { id: "mappings", label: "Role mappings" },
+          { id: "invitations", label: "Invitations" },
+          { id: "inspector", label: "Who can access" },
         ]}
       >
         {tab === "users" && (
@@ -240,8 +262,22 @@ export default function Identity() {
             )}
           </Panel>
         )}
+        {tab === "providers" && (
+          <ProviderList providers={providers} onOpen={setProvider} />
+        )}
         {tab === "mappings" && (
-          <Mappings providers={providers} onChanged={() => void load()} />
+          <Mappings
+            providers={providers}
+            workspaces={workspaces}
+            currentUser={me}
+            onChanged={() => void load()}
+          />
+        )}
+        {tab === "invitations" && (
+          <Invitations providers={providers} workspaces={workspaces} />
+        )}
+        {tab === "inspector" && (
+          <AccessInspector workspaces={workspaces} onOpenUser={setOpen} />
         )}
       </Tabs>
     </>
@@ -583,346 +619,6 @@ export function SessionList({
           ))}
         </tbody>
       </table>
-    </div>
-  );
-}
-
-function Mappings({
-  providers,
-  onChanged,
-}: {
-  providers: Provider[];
-  onChanged: () => void;
-}) {
-  const ready = providers.filter((p) => p.kind !== "github");
-  const [providerId, setProviderId] = useState(ready[0]?.id ?? ""),
-    [rules, setRules] = useState<Mapping[]>([]),
-    [form, setForm] = useState({
-      group: "",
-      role: "operator",
-      allowAdmin: false,
-      note: "",
-    }),
-    [groups, setGroups] = useState(""),
-    [sim, setSim] = useState<Simulation | null>(null),
-    [applied, setApplied] = useState<Affected[] | null>(null),
-    [removing, setRemoving] = useState<Mapping | null>(null),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
-  const provider = providers.find((p) => p.id === providerId);
-  async function load() {
-    if (!providerId) return;
-    try {
-      setRules(
-        await api<Mapping[]>("/authentication/mappings?provider=" + providerId),
-      );
-      setError("");
-    } catch (e) {
-      setError(message(e));
-    }
-  }
-  useEffect(() => {
-    setSim(null);
-    setApplied(null);
-    void load();
-  }, [providerId]);
-  async function act(work: () => Promise<void>) {
-    setBusy(true);
-    try {
-      await work();
-      setError("");
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  const simulate = () =>
-    act(async () => {
-      setApplied(null);
-      setSim(
-        await api<Simulation>("/authentication/mappings/simulate", "POST", {
-          providerId,
-          groups: groups
-            .split("\n")
-            .map((g) => g.trim())
-            .filter(Boolean),
-        }),
-      );
-    });
-  function add(e: FormEvent) {
-    e.preventDefault();
-    void act(async () => {
-      await api("/authentication/mappings", "POST", {
-        providerId,
-        ...form,
-        allowAdmin: form.role === "admin" && form.allowAdmin,
-      });
-      setForm({ group: "", role: "operator", allowAdmin: false, note: "" });
-      setSim(null);
-      await load();
-      onChanged();
-    });
-  }
-  const confirmRemove = removing && (
-    <Modal
-      title={`Remove the rule for ${removing.group}?`}
-      onClose={() => setRemoving(null)}
-    >
-      <p>
-        Roles this rule granted are removed at each user's next sign-in or
-        directory sync, or when you apply the rules. Roles set by hand stay.
-      </p>
-      <div className="form-actions">
-        <button type="button" onClick={() => setRemoving(null)}>
-          Cancel
-        </button>
-        <button
-          className="danger"
-          disabled={busy}
-          onClick={() =>
-            void act(async () => {
-              await api("/authentication/mappings/" + removing.id, "DELETE");
-              setRemoving(null);
-              setSim(null);
-              await load();
-            })
-          }
-        >
-          Remove rule
-        </button>
-      </div>
-    </Modal>
-  );
-  if (ready.length === 0)
-    return (
-      <Panel title="Role mappings">
-        <p className="muted">
-          Add an OIDC, Google, LDAP or Active Directory provider in Security
-          first. GitHub sign-in does not report groups.
-        </p>
-      </Panel>
-    );
-  return (
-    <div className="identity-mappings">
-      {confirmRemove}
-      <ErrorBox error={error} />
-      <Field label="Provider">
-        <select
-          value={providerId}
-          onChange={(e) => setProviderId(e.target.value)}
-        >
-          {ready.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </Field>
-      {!provider?.directory.groups ? (
-        <p className="notice" role="status">
-          {provider?.name} does not report groups yet. Set its groups claim
-          (OIDC) or group attribute (directory) in Security, then add rules
-          here.
-        </p>
-      ) : (
-        <p className="muted">
-          Groups come from the <code>{provider.directory.groups}</code>{" "}
-          {provider.kind === "ldap" || provider.kind === "ad"
-            ? "attribute"
-            : "claim"}
-          . Rules match the exact value, so use stable identifiers rather than
-          display names. A rule changes only roles it granted and never lowers
-          one set by hand. Rules apply at each sign-in and directory sync.
-        </p>
-      )}
-      <Panel title="Rules" meta={`${rules.length}`} flush>
-        {rules.length === 0 ? (
-          <p className="panel-note">
-            No rules: {provider?.name} grants no roles.
-          </p>
-        ) : (
-          <div className="table-scroll">
-            <table>
-              <caption className="sr-only">Role mappings</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Group</th>
-                  <th scope="col">Role</th>
-                  <th scope="col">Added</th>
-                  <th scope="col">
-                    <span className="sr-only">Remove</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rules.map((r) => (
-                  <tr key={r.id}>
-                    <th scope="row">
-                      <code>{r.group}</code>
-                      {r.note && <small className="muted"> · {r.note}</small>}
-                    </th>
-                    <td>{r.role}</td>
-                    <td>
-                      {r.createdBy}, <Ago at={r.createdAt} />
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        aria-label={`Remove the rule for ${r.group}`}
-                        onClick={() => setRemoving(r)}
-                      >
-                        <Trash2 size={16} aria-hidden="true" />
-                        Remove
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
-      {provider?.directory.groups && (
-        <Panel title="Add a rule">
-          <form className="identity-rule" onSubmit={add}>
-            <Field
-              label="Group identifier"
-              hint="The exact value the provider reports, such as a group ID or DN."
-            >
-              <input
-                value={form.group}
-                maxLength={512}
-                required
-                onChange={(e) => setForm({ ...form, group: e.target.value })}
-              />
-            </Field>
-            <Field label="Role">
-              <select
-                value={form.role}
-                onChange={(e) => setForm({ ...form, role: e.target.value })}
-              >
-                {roles.map((r) => (
-                  <option key={r}>{r}</option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Note (optional)">
-              <input
-                value={form.note}
-                maxLength={500}
-                onChange={(e) => setForm({ ...form, note: e.target.value })}
-              />
-            </Field>
-            {form.role === "admin" && (
-              <label className="check identity-admin">
-                <input
-                  type="checkbox"
-                  checked={form.allowAdmin}
-                  onChange={(e) =>
-                    setForm({ ...form, allowAdmin: e.target.checked })
-                  }
-                />
-                Members of this group become administrators, with full control
-                of every server and secret
-              </label>
-            )}
-            <button
-              disabled={busy || (form.role === "admin" && !form.allowAdmin)}
-            >
-              <Plus size={16} aria-hidden="true" />
-              Add rule
-            </button>
-          </form>
-        </Panel>
-      )}
-      <Panel title="Test and apply">
-        <div className="identity-sim">
-          <Field
-            label="Test groups"
-            hint="One group per line, as the provider would report them."
-          >
-            <textarea
-              rows={3}
-              value={groups}
-              onChange={(e) => setGroups(e.target.value)}
-            />
-          </Field>
-          <div className="button-row">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void simulate()}
-            >
-              Test the rules
-            </button>
-          </div>
-          {sim && (
-            <div className="identity-result" role="status">
-              <p>
-                {sim.subject.role ? (
-                  <Status tone="good">
-                    Grants {sim.subject.role} through{" "}
-                    {sim.subject.matched.map((m) => m.group).join(", ")}
-                  </Status>
-                ) : (
-                  <Status tone="neutral">No rule matches these groups</Status>
-                )}
-              </p>
-              <p>
-                {sim.affected.length === 0
-                  ? "Applying the rules now changes no one's role."
-                  : `Applying the rules now changes ${sim.affected.length} user${sim.affected.length === 1 ? "" : "s"}:`}
-                {sim.unread > 0 &&
-                  ` ${sim.unread} linked user${sim.unread === 1 ? " has" : "s have"} no recorded groups and will be evaluated at their next sign-in.`}
-              </p>
-              {sim.affected.length > 0 && (
-                <>
-                  <ul className="identity-list">
-                    {sim.affected.map((x) => (
-                      <li key={x.userId}>
-                        <strong>{x.username}</strong> {x.before} →{" "}
-                        {x.decision.role}
-                        <small className="muted"> · {x.decision.reason}</small>
-                      </li>
-                    ))}
-                  </ul>
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={busy}
-                    onClick={() =>
-                      void act(async () => {
-                        setApplied(
-                          await api<Affected[]>(
-                            `/authentication/providers/${providerId}/reconcile`,
-                            "POST",
-                          ),
-                        );
-                        setSim(null);
-                        onChanged();
-                      })
-                    }
-                  >
-                    Apply to {sim.affected.length} user
-                    {sim.affected.length === 1 ? "" : "s"}
-                  </button>
-                </>
-              )}
-            </div>
-          )}
-          {applied && (
-            <p className="success" role="status">
-              {applied.length === 0
-                ? "No roles changed."
-                : `Changed ${applied
-                    .map((x) => `${x.username} to ${x.decision.role}`)
-                    .join(", ")}.`}
-            </p>
-          )}
-        </div>
-      </Panel>
     </div>
   );
 }

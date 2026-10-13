@@ -48,7 +48,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, setupToke
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.auth.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema+policySchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -132,7 +132,7 @@ func cookieValue(r *http.Request, name string) string {
 	return c.Value
 }
 func (m *Module) currentUser(ctx context.Context, id string) (u platform.User, err error) {
-	err = m.DB.QueryRow(ctx, `SELECT id,username,role FROM users WHERE id=$1 AND status='active'`, id).Scan(&u.ID, &u.Username, &u.Role)
+	err = m.DB.QueryRow(ctx, `SELECT id,username,role FROM users WHERE id=$1 AND status='active' AND (expires_at IS NULL OR expires_at>now())`, id).Scan(&u.ID, &u.Username, &u.Role)
 	return
 }
 func (m *Module) factors(ctx context.Context, id string) (totp, passkey bool, err error) {
@@ -233,6 +233,27 @@ func (m *Module) RegisterSecurity(private, public *http.ServeMux) {
 	private.HandleFunc("DELETE /api/authentication/mappings/{id}", m.removeMapping)
 	private.HandleFunc("POST /api/authentication/mappings/simulate", m.simulateMappings)
 	private.HandleFunc("POST /api/authentication/providers/{id}/reconcile", m.reconcileMappings)
+	public.HandleFunc("POST /api/auth/route", m.routeProvider)
+	public.HandleFunc("GET /api/auth/invitations/{token}", m.invitationInfo)
+	public.HandleFunc("POST /api/auth/invitations/{token}/accept", m.acceptInvitation)
+	public.HandleFunc("POST /api/auth/invitations/{token}/start", m.startInvitation)
+	private.HandleFunc("POST /api/authentication/providers/{id}/check", m.checkProvider)
+	private.HandleFunc("POST /api/authentication/providers/{id}/test", m.testProvider)
+	private.HandleFunc("PUT /api/authentication/providers/{id}/rotation", m.stageSecret)
+	private.HandleFunc("DELETE /api/authentication/providers/{id}/rotation", m.discardSecret)
+	private.HandleFunc("POST /api/authentication/providers/{id}/rotation/promote", m.promoteSecret)
+	private.HandleFunc("POST /api/authentication/providers/{id}/rotation/rollback", m.rollbackSecret)
+	private.HandleFunc("POST /api/authentication/providers/{id}/migrations/preview", m.previewMigration)
+	private.HandleFunc("POST /api/authentication/providers/{id}/migrations", m.applyMigration)
+	private.HandleFunc("GET /api/authentication/providers/{id}/migrations", m.listMigrations)
+	private.HandleFunc("POST /api/authentication/migrations/{id}/rollback", m.rollbackMigration)
+	private.HandleFunc("POST /api/authentication/mappings/{id}/approve", m.approveMapping)
+	private.HandleFunc("GET /api/authentication/mappings/versions", m.mappingVersions)
+	private.HandleFunc("POST /api/authentication/mappings/versions/{id}/restore", m.restoreMappings)
+	private.HandleFunc("GET /api/authentication/invitations", m.listInvitations)
+	private.HandleFunc("POST /api/authentication/invitations", m.createInvitation)
+	private.HandleFunc("DELETE /api/authentication/invitations/{id}", m.revokeInvitation)
+	private.HandleFunc("GET /api/authentication/access", m.resourceAccess)
 	private.HandleFunc("GET /api/me/sessions", m.mySessions)
 	private.HandleFunc("DELETE /api/me/sessions/{id}", m.revokeMySession)
 }

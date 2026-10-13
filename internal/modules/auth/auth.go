@@ -159,7 +159,7 @@ func (m *Module) login(w http.ResponseWriter, r *http.Request) {
 	var u platform.User
 	var hash string
 	var epoch int64
-	err := m.DB.QueryRow(r.Context(), "SELECT id,username,password_hash,role,auth_epoch FROM users WHERE username=$1 AND status='active'", strings.TrimSpace(c.Username)).Scan(&u.ID, &u.Username, &hash, &u.Role, &epoch)
+	err := m.DB.QueryRow(r.Context(), "SELECT id,username,password_hash,role,auth_epoch FROM users WHERE username=$1 AND status='active' AND (expires_at IS NULL OR expires_at>now())", strings.TrimSpace(c.Username)).Scan(&u.ID, &u.Username, &hash, &u.Role, &epoch)
 	found := err == nil && hash != ""
 	if !found {
 		hash = "$2a$12$9klj1r1hQnKPXGLRUBQNweJZnIwwlc6fJSJKGiGlGEPmqlhbwfVj2"
@@ -167,6 +167,14 @@ func (m *Module) login(w http.ResponseWriter, r *http.Request) {
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(c.Password)) != nil || !found {
 		platform.Audit(m.DB, r, "auth.login", "local", "failed")
 		platform.Error(w, 401, "Invalid username or password")
+		return
+	}
+	if msg, err := m.enforced(r.Context(), u.ID, "password"); err != nil || msg != "" {
+		platform.Audit(m.DB, r, "auth.login", u.ID, "refused: SSO enforcement")
+		if msg == "" {
+			msg = "Sign-in unavailable"
+		}
+		platform.Error(w, 403, msg)
 		return
 	}
 	r = r.WithContext(platform.WithUser(r.Context(), u))
@@ -274,7 +282,7 @@ func (m *Module) Protect(next http.Handler) http.Handler {
 		}
 		var u platform.User
 		// Last activity is recorded at most once a minute.
-		err = m.DB.QueryRow(r.Context(), "WITH seen AS (UPDATE sessions SET last_seen=now() WHERE token_hash=$1 AND last_seen<now()-interval '1 minute') SELECT u.id,u.username,u.role FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.status='active'", digest(c.Value)).Scan(&u.ID, &u.Username, &u.Role)
+		err = m.DB.QueryRow(r.Context(), "WITH seen AS (UPDATE sessions SET last_seen=now() WHERE token_hash=$1 AND last_seen<now()-interval '1 minute') SELECT u.id,u.username,u.role FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())", digest(c.Value)).Scan(&u.ID, &u.Username, &u.Role)
 		if err != nil {
 			platform.Error(w, 401, "Session expired. Please sign in.")
 			return

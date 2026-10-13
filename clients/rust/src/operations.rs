@@ -269,6 +269,60 @@ impl Client {
         self.call("POST", "/api/authentication/mappings/simulate", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Check a provider's connection.
+    ///
+    /// Discovery, endpoints, callback address, client credentials or directory bind, and CA validity, without signing anyone in. staged=true checks staged credentials.
+    ///
+    /// `POST /api/authentication/providers/{id}/check` · requires administrator.
+    pub async fn check_provider_s_connection(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/authentication/providers/{id}/check", &[("id", id)]), &[], None).await
+    }
+
+    /// Preview moving people to another provider.
+    ///
+    /// Each person needs an explicit subject at the target; emails and names are never matched. Lists conflicts (already linked, not linked to the source, listed twice). Changes nothing.
+    ///
+    /// `POST /api/authentication/providers/{id}/migrations/preview` · requires administrator.
+    ///
+    /// Body schema: `ProviderMigration` in the OpenAPI contract.
+    pub async fn preview_moving_people_to_another_provider<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/authentication/providers/{id}/migrations/preview", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List provider migrations.
+    ///
+    /// `GET /api/authentication/providers/{id}/migrations` · requires administrator.
+    pub async fn list_provider_migrations(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/authentication/providers/{id}/migrations", &[("id", id)]), query, None).await
+    }
+
+    /// List role mapping history.
+    ///
+    /// provider selects the provider. Each version is the full rule set after one change, with who made it and why.
+    ///
+    /// `GET /api/authentication/mappings/versions` · requires administrator.
+    pub async fn list_role_mapping_history(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/authentication/mappings/versions", query, None).await
+    }
+
+    /// List invitations.
+    ///
+    /// Tokens are never returned.
+    ///
+    /// `GET /api/authentication/invitations` · requires administrator.
+    pub async fn list_invitations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/authentication/invitations", query, None).await
+    }
+
+    /// Inspect who can use a resource.
+    ///
+    /// method and path (a concrete path or the catalog template) name an operation; workspace names an automation workspace. Lists holders with where their access comes from, and accounts blocked by status or expiry. Without parameters, lists the operation catalog.
+    ///
+    /// `GET /api/authentication/access` · requires administrator.
+    pub async fn inspect_who_can_use_resource(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/authentication/access", query, None).await
+    }
+
     /// List environments.
     ///
     /// Never returns TLS credentials.

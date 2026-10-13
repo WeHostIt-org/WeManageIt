@@ -357,6 +357,84 @@
     "Status": 200
   },
   {
+    "Name": "checkProviderSConnection",
+    "Method": "POST",
+    "Path": "/api/authentication/providers/{id}/check",
+    "Title": "Check a provider's connection",
+    "Note": "Discovery, endpoints, callback address, client credentials or directory bind, and CA validity, without signing anyone in. staged=true checks staged credentials.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProviderCheck[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewMovingPeopleToAnotherProvider",
+    "Method": "POST",
+    "Path": "/api/authentication/providers/{id}/migrations/preview",
+    "Title": "Preview moving people to another provider",
+    "Note": "Each person needs an explicit subject at the target; emails and names are never matched. Lists conflicts (already linked, not linked to the source, listed twice). Changes nothing.",
+    "Access": "admin",
+    "Input": "ProviderMigration",
+    "Output": "ProviderMigrationPreview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProviderMigrations",
+    "Method": "GET",
+    "Path": "/api/authentication/providers/{id}/migrations",
+    "Title": "List provider migrations",
+    "Note": "",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProviderMigrationRecord[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listRoleMappingHistory",
+    "Method": "GET",
+    "Path": "/api/authentication/mappings/versions",
+    "Title": "List role mapping history",
+    "Note": "provider selects the provider. Each version is the full rule set after one change, with who made it and why.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "MappingVersion[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listInvitations",
+    "Method": "GET",
+    "Path": "/api/authentication/invitations",
+    "Title": "List invitations",
+    "Note": "Tokens are never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Invitation[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "inspectWhoCanUseResource",
+    "Method": "GET",
+    "Path": "/api/authentication/access",
+    "Title": "Inspect who can use a resource",
+    "Note": "method and path (a concrete path or the catalog template) name an operation; workspace names an automation workspace. Lists holders with where their access comes from, and accounts blocked by status or expiry. Without parameters, lists the operation catalog.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ResourceAccess",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listEnvironments",
     "Method": "GET",
     "Path": "/api/environments",

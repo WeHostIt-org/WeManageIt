@@ -256,6 +256,59 @@ class Operations:
         """
         return self.call("POST", "/api/authentication/mappings/simulate", None, body)
 
+    def check_provider_s_connection(self, id: str) -> Any:
+        """Check a provider's connection.
+
+        Discovery, endpoints, callback address, client credentials or directory bind, and CA validity, without signing anyone in. staged=true checks staged credentials.
+
+        ``POST /api/authentication/providers/{id}/check`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/authentication/providers/{id}/check", {"id": id}), None, None)
+
+    def preview_moving_people_to_another_provider(self, id: str, body: Any) -> Any:
+        """Preview moving people to another provider.
+
+        Each person needs an explicit subject at the target; emails and names are never matched. Lists conflicts (already linked, not linked to the source, listed twice). Changes nothing.
+
+        ``POST /api/authentication/providers/{id}/migrations/preview`` · requires administrator.
+        Body schema: ``ProviderMigration`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/authentication/providers/{id}/migrations/preview", {"id": id}), None, body)
+
+    def list_provider_migrations(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List provider migrations.
+
+        ``GET /api/authentication/providers/{id}/migrations`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/authentication/providers/{id}/migrations", {"id": id}), query, None)
+
+    def list_role_mapping_history(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List role mapping history.
+
+        provider selects the provider. Each version is the full rule set after one change, with who made it and why.
+
+        ``GET /api/authentication/mappings/versions`` · requires administrator.
+        """
+        return self.call("GET", "/api/authentication/mappings/versions", query, None)
+
+    def list_invitations(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List invitations.
+
+        Tokens are never returned.
+
+        ``GET /api/authentication/invitations`` · requires administrator.
+        """
+        return self.call("GET", "/api/authentication/invitations", query, None)
+
+    def inspect_who_can_use_resource(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Inspect who can use a resource.
+
+        method and path (a concrete path or the catalog template) name an operation; workspace names an automation workspace. Lists holders with where their access comes from, and accounts blocked by status or expiry. Without parameters, lists the operation catalog.
+
+        ``GET /api/authentication/access`` · requires administrator.
+        """
+        return self.call("GET", "/api/authentication/access", query, None)
+
     def list_environments(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List environments.
 

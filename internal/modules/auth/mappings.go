@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,12 +15,16 @@ import (
 	"wemanageit/internal/platform"
 )
 
-// Role mappings grant instance roles from the groups a provider reports.
-// A group matches only by its exact, stable identifier: never by a name
-// that resembles a role. A rule grants administrator only when it says so
-// explicitly. Users keep a role source: manual (set by an administrator),
-// default (the viewer role new accounts start with) or provider:<id>.
-// Mappings change only roles they own, and never lower a manual one.
+// Role mappings grant access from what a provider reports: the instance
+// role, and automation workspace roles. A rule matches a group by its
+// exact, stable identifier (never a name that resembles a role), and may
+// add bounded claim conditions. Deny rules win over every allow rule.
+// Users keep a role source: manual (set by an administrator), default (the
+// viewer role new accounts start with) or provider:<id>; workspace
+// memberships a mapping created are recorded in auth_grants. Mappings
+// change only what they own, never lower a manual grant, never grant
+// administrator without explicit confirmation and a second administrator's
+// approval, and never exceed the provider's ceiling.
 const identitySchema = `
 ALTER TABLE users ADD COLUMN IF NOT EXISTS role_source text NOT NULL DEFAULT 'manual';
 ALTER TABLE auth_identities ADD COLUMN IF NOT EXISTS groups text[] NOT NULL DEFAULT '{}';
@@ -35,53 +40,217 @@ ALTER TABLE sessions ADD COLUMN IF NOT EXISTS user_agent text NOT NULL DEFAULT '
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS address text NOT NULL DEFAULT '';
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS method text NOT NULL DEFAULT '';
 CREATE UNIQUE INDEX IF NOT EXISTS sessions_id ON sessions(id);
+ALTER TABLE auth_role_mappings ADD COLUMN IF NOT EXISTS target text NOT NULL DEFAULT 'instance';
+ALTER TABLE auth_role_mappings ADD COLUMN IF NOT EXISTS effect text NOT NULL DEFAULT 'allow';
+ALTER TABLE auth_role_mappings ADD COLUMN IF NOT EXISTS conditions jsonb NOT NULL DEFAULT '[]';
+ALTER TABLE auth_role_mappings ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active';
+ALTER TABLE auth_role_mappings ADD COLUMN IF NOT EXISTS approved_by text NOT NULL DEFAULT '';
+ALTER TABLE auth_role_mappings DROP CONSTRAINT IF EXISTS auth_role_mappings_provider_id_group_id_key;
+ALTER TABLE auth_role_mappings DROP CONSTRAINT IF EXISTS auth_role_mappings_check;
+ALTER TABLE auth_role_mappings DROP CONSTRAINT IF EXISTS auth_role_mappings_admin;
+ALTER TABLE auth_role_mappings ADD CONSTRAINT auth_role_mappings_admin CHECK(target<>'instance' OR role<>'admin' OR allow_admin);
+CREATE UNIQUE INDEX IF NOT EXISTS auth_role_mappings_rule ON auth_role_mappings(provider_id,group_id,target,effect,md5(conditions::text));
+CREATE TABLE IF NOT EXISTS auth_grants(user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,provider_id uuid NOT NULL REFERENCES auth_providers(id) ON DELETE CASCADE,
+ workspace_id uuid NOT NULL,role text NOT NULL,granted_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(user_id,workspace_id));
+CREATE TABLE IF NOT EXISTS auth_mapping_versions(id bigserial PRIMARY KEY,provider_id uuid NOT NULL REFERENCES auth_providers(id) ON DELETE CASCADE,
+ rules jsonb NOT NULL,reason text NOT NULL,actor text NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
 `
 
-// RoleMapping grants a role to members of one provider group.
+// RoleMapping grants a role (or, with effect deny, refuses access) to
+// subjects whose group and claims match.
 type RoleMapping struct {
-	ID         string    `json:"id"`
-	ProviderID string    `json:"providerId"`
-	Provider   string    `json:"provider"`
-	Group      string    `json:"group"`
-	Role       string    `json:"role"`
-	AllowAdmin bool      `json:"allowAdmin"`
-	Note       string    `json:"note"`
+	ID         string `json:"id"`
+	ProviderID string `json:"providerId"`
+	Provider   string `json:"provider"`
+	Group      string `json:"group"`
+	// Target is "instance" or "workspace:<id>".
+	Target     string      `json:"target"`
+	TargetName string      `json:"targetName"`
+	Effect     string      `json:"effect"`
+	Conditions []Condition `json:"conditions"`
+	Role       string      `json:"role"`
+	AllowAdmin bool        `json:"allowAdmin"`
+	Note       string      `json:"note"`
+	// Status is active, or pending until a second administrator approves
+	// a rule that grants administrator.
+	Status     string    `json:"status"`
+	ApprovedBy string    `json:"approvedBy"`
 	CreatedBy  string    `json:"createdBy"`
 	CreatedAt  time.Time `json:"createdAt"`
 }
 
-// Evaluation is what a provider's rules give a set of groups.
+// Condition is a bounded, declarative test of one claim: equals (a single
+// value is one of Values), contains (a list holds one of Values) or
+// present. There is no executable mapping code.
+type Condition struct {
+	Claim  string   `json:"claim"`
+	Op     string   `json:"op"`
+	Values []string `json:"values"`
+}
+
+// Subject is what a provider reported about someone: groups (complete or
+// not) and, for OIDC, the verified claims.
+type Subject struct {
+	Groups   []string
+	Claims   map[string]any
+	Complete bool
+}
+
+// Evaluation is what a provider's rules give a subject.
 type Evaluation struct {
 	Matched []RoleMapping `json:"matched"`
-	// Role is the highest role the matched rules grant; empty when none
-	// match.
+	// Role is the highest instance role the matched allow rules grant,
+	// within the ceiling; empty when none match or a deny rule matches.
 	Role string `json:"role"`
+	// Workspaces maps workspace IDs to the role granted there.
+	Workspaces map[string]string `json:"workspaces"`
+	Denied     bool              `json:"denied"`
+	// Capped is set when the ceiling lowered a grant.
+	Capped bool `json:"capped"`
+	// Problems lists conditions that could not be evaluated, such as a
+	// claim of the wrong type.
+	Problems []string `json:"problems"`
 }
 
 // Evaluate matches groups against a provider's rules exactly.
 func Evaluate(rules []RoleMapping, providerID string, groups []string) Evaluation {
-	ev := Evaluation{Matched: []RoleMapping{}}
+	return EvaluateSubject(rules, providerID, Subject{Groups: groups, Complete: true}, "")
+}
+
+// EvaluateSubject applies a provider's active rules. Precedence is fixed:
+// any matching deny rule wins; otherwise each target gets the highest
+// role its matching allow rules grant, capped at the ceiling.
+func EvaluateSubject(rules []RoleMapping, providerID string, s Subject, ceiling string) Evaluation {
+	ev := Evaluation{Matched: []RoleMapping{}, Workspaces: map[string]string{}, Problems: []string{}}
 	for _, rule := range rules {
-		if rule.ProviderID != providerID || !slices.Contains(groups, rule.Group) {
+		if rule.ProviderID != providerID || rule.Status == "pending" {
 			continue
 		}
-		if rule.Role == "admin" && !rule.AllowAdmin {
+		if rule.Group != "" && !slices.Contains(s.Groups, rule.Group) {
 			continue
 		}
+		ok, problem := matchConditions(rule.Conditions, s.Claims)
+		if problem != "" {
+			ev.Problems = append(ev.Problems, problem)
+		}
+		if !ok {
+			continue
+		}
+		if rule.Effect == "deny" {
+			ev.Denied = true
+			ev.Matched = append(ev.Matched, rule)
+			continue
+		}
+		role := rule.Role
+		if rule.Target == "" || rule.Target == "instance" {
+			if role == "admin" && !rule.AllowAdmin {
+				continue
+			}
+			if ceiling != "" && roleRank(role) > roleRank(ceiling) {
+				role, ev.Capped = ceiling, true
+			}
+			ev.Matched = append(ev.Matched, rule)
+			if roleRank(role) > roleRank(ev.Role) {
+				ev.Role = role
+			}
+			continue
+		}
+		ws := strings.TrimPrefix(rule.Target, "workspace:")
 		ev.Matched = append(ev.Matched, rule)
-		if roleRank(rule.Role) > roleRank(ev.Role) {
-			ev.Role = rule.Role
+		if workspaceRank(role) > workspaceRank(ev.Workspaces[ws]) {
+			ev.Workspaces[ws] = role
 		}
+	}
+	if ev.Denied {
+		ev.Role, ev.Workspaces = "", map[string]string{}
 	}
 	return ev
 }
 
-// Decision is a user's role after a provider's mappings are applied.
+func workspaceRank(role string) int {
+	switch role {
+	case "admin":
+		return 2
+	case "viewer":
+		return 1
+	}
+	return 0
+}
+
+// matchConditions reports whether every condition holds; a claim of the
+// wrong type fails the rule and is reported, never coerced.
+func matchConditions(conds []Condition, claims map[string]any) (bool, string) {
+	for _, c := range conds {
+		v := claimValue(claims, c.Claim)
+		switch c.Op {
+		case "present":
+			if v == nil {
+				return false, ""
+			}
+		case "equals":
+			if v == nil {
+				return false, ""
+			}
+			s, ok := scalar(v)
+			if !ok {
+				return false, fmt.Sprintf("Claim %s is a %s, not a single value", c.Claim, claimType(v))
+			}
+			if !slices.Contains(c.Values, s) {
+				return false, ""
+			}
+		case "contains":
+			if v == nil {
+				return false, ""
+			}
+			list, ok := v.([]any)
+			if !ok {
+				return false, fmt.Sprintf("Claim %s is a %s, not a list", c.Claim, claimType(v))
+			}
+			found := false
+			for _, e := range list {
+				if s, ok := scalar(e); ok && slices.Contains(c.Values, s) {
+					found = true
+				}
+			}
+			if !found {
+				return false, ""
+			}
+		default:
+			return false, "Unknown condition " + c.Op
+		}
+	}
+	return true, ""
+}
+
+func scalar(v any) (string, bool) {
+	switch x := v.(type) {
+	case string:
+		return x, true
+	case bool:
+		return fmt.Sprint(x), true
+	case float64:
+		return fmt.Sprint(x), true
+	case json.Number:
+		return x.String(), true
+	}
+	return "", false
+}
+
+// Decision is a user's access after a provider's mappings are applied.
 type Decision struct {
 	Role    string `json:"role"`
 	Source  string `json:"source"`
 	Changed bool   `json:"changed"`
 	Reason  string `json:"reason"`
+	// Added and Removed describe workspace grants that changed.
+	Added   []string `json:"added"`
+	Removed []string `json:"removed"`
+	// Denied is set when a deny rule matched; NoAccess when the provider
+	// requires a matching rule and none matched. Either refuses sign-in.
+	Denied   bool `json:"denied"`
+	NoAccess bool `json:"noAccess"`
+	// Stale is set when the evidence was incomplete and nothing changed.
+	Stale bool `json:"stale"`
 }
 
 // Decide applies ownership: a mapping takes a role when it owns the
@@ -89,11 +258,19 @@ type Decision struct {
 func Decide(role, source, providerID string, ev Evaluation) Decision {
 	owner := "provider:" + providerID
 	owned := source == owner
-	d := Decision{Role: role, Source: source}
+	d := Decision{Role: role, Source: source, Denied: ev.Denied, Added: []string{}, Removed: []string{}}
 	switch {
+	case ev.Denied && owned:
+		d.Role, d.Source = "viewer", "default"
+		d.Reason = "Denied by " + groupList(ev.Matched) + ", so the provider-granted " + role + " role was removed"
+	case ev.Denied:
+		d.Reason = "Denied by " + groupList(ev.Matched) + "; the " + sourceWord(source) + " " + role + " role is unchanged"
 	case ev.Role != "" && (owned || roleRank(ev.Role) > roleRank(role)):
 		d.Role, d.Source = ev.Role, owner
-		d.Reason = "Granted " + ev.Role + " by " + groupList(ev.Matched)
+		d.Reason = "Granted " + ev.Role + " by " + groupList(instanceRules(ev.Matched))
+		if ev.Capped {
+			d.Reason += " (capped at the provider's ceiling)"
+		}
 	case ev.Role != "":
 		d.Reason = fmt.Sprintf("Kept the %s %s role: the mapped %s is not higher", sourceWord(source), role, ev.Role)
 	case owned:
@@ -106,10 +283,30 @@ func Decide(role, source, providerID string, ev Evaluation) Decision {
 	return d
 }
 
+func instanceRules(rules []RoleMapping) []RoleMapping {
+	out := []RoleMapping{}
+	for _, r := range rules {
+		if r.Target == "" || r.Target == "instance" {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 func groupList(rules []RoleMapping) string {
 	groups := []string{}
 	for _, r := range rules {
-		groups = append(groups, r.Group)
+		label := r.Group
+		if label == "" {
+			label = "claim conditions"
+		}
+		if len(r.Conditions) > 0 && r.Group != "" {
+			label += " with conditions"
+		}
+		groups = append(groups, label)
+	}
+	if len(groups) == 0 {
+		return "a rule"
 	}
 	return "group " + strings.Join(groups, ", ")
 }
@@ -122,43 +319,104 @@ func sourceWord(source string) string {
 		return "default"
 	case strings.HasPrefix(source, "provider:"):
 		return "provider-granted"
+	case strings.HasPrefix(source, "elevation:"):
+		return "temporarily elevated"
 	}
 	return source
 }
 
-// mappings loads rules, all of them or one provider's.
-func (m *Module) mappings(ctx context.Context, q interface {
+type querier interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
-}, providerID string) ([]RoleMapping, error) {
-	rows, err := q.Query(ctx, `SELECT r.id,r.provider_id,p.name,r.group_id,r.role,r.allow_admin,r.note,r.created_by,r.created_at FROM auth_role_mappings r JOIN auth_providers p ON p.id=r.provider_id
- WHERE $1='' OR r.provider_id::text=$1 ORDER BY p.name,r.group_id`, providerID)
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+// mappings loads rules, all of them or one provider's.
+func (m *Module) mappings(ctx context.Context, q querier, providerID string) ([]RoleMapping, error) {
+	rows, err := q.Query(ctx, `SELECT r.id,r.provider_id,p.name,r.group_id,r.target,r.effect,r.conditions,r.role,r.allow_admin,r.note,r.status,r.approved_by,r.created_by,r.created_at FROM auth_role_mappings r JOIN auth_providers p ON p.id=r.provider_id
+ WHERE $1='' OR r.provider_id::text=$1 ORDER BY p.name,r.effect DESC,r.target,r.group_id`, providerID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := []RoleMapping{}
 	for rows.Next() {
 		var r RoleMapping
-		if err = rows.Scan(&r.ID, &r.ProviderID, &r.Provider, &r.Group, &r.Role, &r.AllowAdmin, &r.Note, &r.CreatedBy, &r.CreatedAt); err != nil {
+		if err = rows.Scan(&r.ID, &r.ProviderID, &r.Provider, &r.Group, &r.Target, &r.Effect, &r.Conditions, &r.Role, &r.AllowAdmin, &r.Note, &r.Status, &r.ApprovedBy, &r.CreatedBy, &r.CreatedAt); err != nil {
+			rows.Close()
 			return nil, err
 		}
 		out = append(out, r)
 	}
-	return out, rows.Err()
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	names := workspaceNames(ctx, q)
+	for i := range out {
+		switch {
+		case out[i].Target == "instance":
+			out[i].TargetName = "Instance role"
+		case names[strings.TrimPrefix(out[i].Target, "workspace:")] != "":
+			out[i].TargetName = "Workspace " + names[strings.TrimPrefix(out[i].Target, "workspace:")]
+		default:
+			out[i].TargetName = "Missing workspace"
+		}
+	}
+	return out, nil
 }
 
-// applyMappings records the groups a sign-in or sync reported and applies
-// the provider's mappings. It never removes the last active administrator.
-func (m *Module) applyMappings(ctx context.Context, tx pgx.Tx, userID, providerID string, groups []string, read bool) (Decision, error) {
-	if read {
-		if groups == nil {
-			groups = []string{}
+func workspaceNames(ctx context.Context, q querier) map[string]string {
+	out := map[string]string{}
+	if !hasTable(ctx, q, "workspaces") {
+		return out
+	}
+	rows, err := q.Query(ctx, `SELECT id::text,name FROM workspaces`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, name string
+		if rows.Scan(&id, &name) == nil {
+			out[id] = name
 		}
-		if _, err := tx.Exec(ctx, `UPDATE auth_identities SET groups=$3,groups_at=now() WHERE user_id=$1 AND provider_id=$2`, userID, providerID, groups); err != nil {
-			return Decision{}, err
+	}
+	return out
+}
+
+// providerPolicy reads a provider's policy inside a transaction.
+func providerPolicy(ctx context.Context, q querier, providerID string) (ProviderPolicy, error) {
+	var raw []byte
+	var p ProviderPolicy
+	if err := q.QueryRow(ctx, `SELECT policy FROM auth_providers WHERE id::text=$1`, providerID).Scan(&raw); err != nil {
+		return p, err
+	}
+	return p, json.Unmarshal(raw, &p)
+}
+
+// applyMappings records what a sign-in or sync reported and applies the
+// provider's mappings. Incomplete evidence (a missing or overflowing groups
+// claim) changes nothing: it is never taken as "no groups". It never
+// removes the last active administrator.
+func (m *Module) applyMappings(ctx context.Context, tx pgx.Tx, userID, providerID string, s Subject, read bool) (Decision, error) {
+	if read {
+		if !s.Complete {
+			if _, err := tx.Exec(ctx, `UPDATE auth_identities SET groups_state='incomplete' WHERE user_id=$1 AND provider_id=$2`, userID, providerID); err != nil {
+				return Decision{}, err
+			}
+		} else {
+			if s.Groups == nil {
+				s.Groups = []string{}
+			}
+			if _, err := tx.Exec(ctx, `UPDATE auth_identities SET groups=$3,groups_at=now(),groups_state='complete' WHERE user_id=$1 AND provider_id=$2`, userID, providerID, s.Groups); err != nil {
+				return Decision{}, err
+			}
 		}
 	}
 	rules, err := m.mappings(ctx, tx, providerID)
+	if err != nil {
+		return Decision{}, err
+	}
+	policy, err := providerPolicy(ctx, tx, providerID)
 	if err != nil {
 		return Decision{}, err
 	}
@@ -166,28 +424,136 @@ func (m *Module) applyMappings(ctx context.Context, tx pgx.Tx, userID, providerI
 	if err = tx.QueryRow(ctx, `SELECT role,role_source FROM users WHERE id=$1 FOR UPDATE`, userID).Scan(&role, &source); err != nil {
 		return Decision{}, err
 	}
+	if read && !s.Complete {
+		return Decision{Role: role, Source: source, Stale: true, Added: []string{}, Removed: []string{}, Reason: "The provider's group list was incomplete (missing or too many groups), so access was left unchanged"}, nil
+	}
 	// Without group data, rules cannot be evaluated: leave the role as is.
 	if !read && len(rules) == 0 && source != "provider:"+providerID {
-		return Decision{Role: role, Source: source, Reason: "No mappings for this provider"}, nil
+		var owned bool
+		_ = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM auth_grants WHERE user_id=$1 AND provider_id=$2)`, userID, providerID).Scan(&owned)
+		if !owned {
+			return Decision{Role: role, Source: source, Added: []string{}, Removed: []string{}, Reason: "No mappings for this provider", NoAccess: policy.RequireMapping}, nil
+		}
 	}
-	d := Decide(role, source, providerID, Evaluate(rules, providerID, groups))
-	if !d.Changed {
-		return d, nil
-	}
-	if role == "admin" && d.Role != "admin" {
+	ev := EvaluateSubject(rules, providerID, s, policy.MaxRole)
+	d := Decide(role, source, providerID, ev)
+	d.NoAccess = policy.RequireMapping && !ev.Denied && ev.Role == "" && len(ev.Workspaces) == 0
+	if d.Changed && role == "admin" && d.Role != "admin" {
 		var others bool
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE role='admin' AND status='active' AND id<>$1)`, userID).Scan(&others); err != nil {
 			return Decision{}, err
 		}
 		if !others {
-			return Decision{Role: role, Source: source, Reason: "Kept administrator: this is the last active administrator"}, nil
+			d.Role, d.Source, d.Changed = role, source, false
+			d.Reason = "Kept administrator: this is the last active administrator"
 		}
 	}
-	if _, err = tx.Exec(ctx, `UPDATE users SET role=$2,role_source=$3 WHERE id=$1`, userID, d.Role, d.Source); err != nil {
+	if d.Changed {
+		if _, err = tx.Exec(ctx, `UPDATE users SET role=$2,role_source=$3 WHERE id=$1`, userID, d.Role, d.Source); err != nil {
+			return Decision{}, err
+		}
+		if err = capKeys(ctx, tx, userID, d.Role); err != nil {
+			return Decision{}, err
+		}
+	}
+	if d.Added, d.Removed, err = applyWorkspaceGrants(ctx, tx, userID, providerID, ev.Workspaces); err != nil {
 		return Decision{}, err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO audit(actor,action,resource,outcome) VALUES('role-mapping','auth.mapping.apply',$1,$2)`, userID, d.Reason)
+	if d.Changed || len(d.Added) > 0 || len(d.Removed) > 0 {
+		d.Changed = true
+		_, err = tx.Exec(ctx, `INSERT INTO audit(actor,action,resource,outcome) VALUES('role-mapping','auth.mapping.apply',$1,$2)`, userID, decisionSummary(d))
+	}
 	return d, err
+}
+
+func decisionSummary(d Decision) string {
+	out := d.Reason
+	if len(d.Added) > 0 {
+		out += "; added " + strings.Join(d.Added, ", ")
+	}
+	if len(d.Removed) > 0 {
+		out += "; removed " + strings.Join(d.Removed, ", ")
+	}
+	return out
+}
+
+// capKeys lowers API keys above a role: they never exceed the account.
+func capKeys(ctx context.Context, tx pgx.Tx, userID, role string) error {
+	_, err := tx.Exec(ctx, `UPDATE auth_api_keys SET role=$2 WHERE user_id::text=$1 AND (CASE role WHEN 'admin' THEN 3 WHEN 'operator' THEN 2 ELSE 1 END)>$3`, userID, role, roleRank(role))
+	return err
+}
+
+// applyWorkspaceGrants brings the workspace memberships a provider owns in
+// line with what its rules grant. Memberships it did not create (manual
+// or invited) are left alone, and so are workspaces that no longer exist.
+func applyWorkspaceGrants(ctx context.Context, tx pgx.Tx, userID, providerID string, want map[string]string) (added, removed []string, err error) {
+	added, removed = []string{}, []string{}
+	if !hasTable(ctx, tx, "workspace_members") {
+		return
+	}
+	names := workspaceNames(ctx, tx)
+	owned := map[string]string{}
+	rows, err := tx.Query(ctx, `SELECT workspace_id::text,role FROM auth_grants WHERE user_id=$1 AND provider_id=$2`, userID, providerID)
+	if err != nil {
+		return
+	}
+	for rows.Next() {
+		var ws, role string
+		if err = rows.Scan(&ws, &role); err != nil {
+			rows.Close()
+			return
+		}
+		owned[ws] = role
+	}
+	rows.Close()
+	for ws, role := range want {
+		if names[ws] == "" {
+			continue
+		}
+		label := "workspace " + names[ws] + " " + role
+		if have, ok := owned[ws]; ok {
+			if have != role {
+				if _, err = tx.Exec(ctx, `UPDATE workspace_members SET role=$3 WHERE workspace_id::text=$1 AND user_id=$2`, ws, userID, role); err != nil {
+					return
+				}
+				if _, err = tx.Exec(ctx, `UPDATE auth_grants SET role=$3,granted_at=now() WHERE workspace_id::text=$1 AND user_id=$2`, ws, userID, role); err != nil {
+					return
+				}
+				added = append(added, label)
+			}
+			continue
+		}
+		var tag interface{ RowsAffected() int64 }
+		if tag, err = tx.Exec(ctx, `INSERT INTO workspace_members(workspace_id,user_id,role,added_by) VALUES($1::uuid,$2,$3,'role-mapping') ON CONFLICT DO NOTHING`, ws, userID, role); err != nil {
+			return
+		}
+		if tag.RowsAffected() == 0 {
+			continue // a manual membership exists: it stays as it is
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO auth_grants(user_id,provider_id,workspace_id,role) VALUES($1,$2,$3::uuid,$4) ON CONFLICT(user_id,workspace_id) DO UPDATE SET provider_id=$2,role=$4,granted_at=now()`, userID, providerID, ws, role); err != nil {
+			return
+		}
+		added = append(added, label)
+	}
+	for ws, role := range owned {
+		if _, keep := want[ws]; keep {
+			continue
+		}
+		if _, err = tx.Exec(ctx, `DELETE FROM workspace_members WHERE workspace_id::text=$1 AND user_id=$2`, ws, userID); err != nil {
+			return
+		}
+		if _, err = tx.Exec(ctx, `DELETE FROM auth_grants WHERE workspace_id::text=$1 AND user_id=$2`, ws, userID); err != nil {
+			return
+		}
+		name := names[ws]
+		if name == "" {
+			name = ws
+		}
+		removed = append(removed, "workspace "+name+" "+role)
+	}
+	sort.Strings(added)
+	sort.Strings(removed)
+	return
 }
 
 func (m *Module) listMappings(w http.ResponseWriter, r *http.Request) {
@@ -204,26 +570,92 @@ func (m *Module) listMappings(w http.ResponseWriter, r *http.Request) {
 
 // MappingInput is a new rule.
 type MappingInput struct {
-	ProviderID string `json:"providerId"`
-	Group      string `json:"group"`
-	Role       string `json:"role"`
-	AllowAdmin bool   `json:"allowAdmin"`
-	Note       string `json:"note"`
+	ProviderID string      `json:"providerId"`
+	Group      string      `json:"group"`
+	Target     string      `json:"target"`
+	Effect     string      `json:"effect"`
+	Conditions []Condition `json:"conditions"`
+	Role       string      `json:"role"`
+	AllowAdmin bool        `json:"allowAdmin"`
+	Note       string      `json:"note"`
 }
 
 func (in *MappingInput) validate() error {
 	in.Group = strings.TrimSpace(in.Group)
+	if in.Target == "" {
+		in.Target = "instance"
+	}
+	if in.Effect == "" {
+		in.Effect = "allow"
+	}
+	if in.Conditions == nil {
+		in.Conditions = []Condition{}
+	}
+	workspace := strings.HasPrefix(in.Target, "workspace:")
 	switch {
-	case in.Group == "" || len(in.Group) > 512:
+	case in.Group == "" && len(in.Conditions) == 0:
+		return errors.New("Enter the group's exact identifier (1–512 characters), or add a claim condition")
+	case len(in.Group) > 512:
 		return errors.New("Enter the group's exact identifier (1–512 characters)")
-	case roleRank(in.Role) == 0:
+	case in.Target != "instance" && !(workspace && uuidText.MatchString(strings.TrimPrefix(in.Target, "workspace:"))):
+		return errors.New("Map to the instance role or to a workspace")
+	case in.Effect != "allow" && in.Effect != "deny":
+		return errors.New("A rule allows or denies")
+	case in.Effect == "deny":
+		in.Role, in.AllowAdmin = "viewer", false
+	case !workspace && roleRank(in.Role) == 0:
 		return errors.New("Choose viewer, operator or admin")
-	case in.Role == "admin" && !in.AllowAdmin:
+	case workspace && workspaceRank(in.Role) == 0:
+		return errors.New("Choose workspace viewer or admin")
+	case !workspace && in.Role == "admin" && !in.AllowAdmin:
 		return errors.New("Granting administrator needs explicit confirmation (allowAdmin)")
-	case len(in.Note) > 500:
+	}
+	if len(in.Note) > 500 {
 		return errors.New("Keep the note to 500 characters")
 	}
+	if len(in.Conditions) > 5 {
+		return errors.New("Use at most 5 conditions")
+	}
+	for i := range in.Conditions {
+		c := &in.Conditions[i]
+		c.Claim = strings.TrimSpace(c.Claim)
+		if !claimPath.MatchString(c.Claim) {
+			return fmt.Errorf("Condition %d: name the claim, with dots for nested fields (at most 5 levels)", i+1)
+		}
+		values := []string{}
+		for _, v := range c.Values {
+			if v = strings.TrimSpace(v); v != "" && len(v) <= 512 {
+				values = append(values, v)
+			}
+		}
+		c.Values = values
+		switch {
+		case c.Op == "present":
+			c.Values = []string{}
+		case c.Op != "equals" && c.Op != "contains":
+			return fmt.Errorf("Condition %d: use equals, contains or present", i+1)
+		case len(c.Values) == 0 || len(c.Values) > 50:
+			return fmt.Errorf("Condition %d: give 1–50 values", i+1)
+		}
+	}
+	if workspace || in.Effect == "deny" {
+		in.AllowAdmin = false
+	} else {
+		in.AllowAdmin = in.AllowAdmin && in.Role == "admin"
+	}
 	return nil
+}
+
+// snapshot records a provider's rules after a change, for history and
+// rollback.
+func snapshot(ctx context.Context, tx pgx.Tx, m *Module, providerID, reason, actor string) error {
+	rules, err := m.mappings(ctx, tx, providerID)
+	if err != nil {
+		return err
+	}
+	raw, _ := json.Marshal(rules)
+	_, err = tx.Exec(ctx, `INSERT INTO auth_mapping_versions(provider_id,rules,reason,actor) VALUES($1,$2,$3,$4)`, providerID, raw, reason, actor)
+	return err
 }
 
 func (m *Module) saveMapping(w http.ResponseWriter, r *http.Request) {
@@ -243,52 +675,236 @@ func (m *Module) saveMapping(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Provider not found")
 		return
 	}
-	if p.Directory.Groups == "" {
+	if in.Group != "" && p.Directory.Groups == "" {
 		platform.Error(w, 409, "Set the provider's group claim or attribute first, so sign-ins report groups")
 		return
 	}
-	id := platform.ID()
-	if _, err = m.DB.Exec(r.Context(), `INSERT INTO auth_role_mappings(id,provider_id,group_id,role,allow_admin,note,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)`,
-		id, p.ID, in.Group, in.Role, in.AllowAdmin && in.Role == "admin", in.Note, platform.CurrentUser(r).Username); err != nil {
-		platform.Error(w, 409, "This provider already maps that group")
+	if len(in.Conditions) > 0 && p.Kind != "oidc" && p.Kind != "google" {
+		platform.Error(w, 400, "Claim conditions need an OIDC or Google provider")
 		return
 	}
-	platform.Audit(m.DB, r, "auth.mapping.save", id, fmt.Sprintf("%s %s → %s", p.Name, in.Group, in.Role))
-	platform.JSON(w, 200, map[string]string{"id": id})
+	if in.Target == "instance" && in.Effect == "allow" && p.Policy.MaxRole != "" && roleRank(in.Role) > roleRank(p.Policy.MaxRole) {
+		platform.Error(w, 400, fmt.Sprintf("%s may grant at most %s; raise its ceiling first", p.Name, p.Policy.MaxRole))
+		return
+	}
+	if strings.HasPrefix(in.Target, "workspace:") && workspaceNames(r.Context(), m.DB)[strings.TrimPrefix(in.Target, "workspace:")] == "" {
+		platform.Error(w, 400, "Workspace not found")
+		return
+	}
+	// Administrator grants wait for a second administrator.
+	status := "active"
+	if in.Target == "instance" && in.Effect == "allow" && in.Role == "admin" {
+		status = "pending"
+	}
+	tx, err := m.DB.Begin(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not save the rule")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	id := platform.ID()
+	if _, err = tx.Exec(r.Context(), `INSERT INTO auth_role_mappings(id,provider_id,group_id,target,effect,conditions,role,allow_admin,note,status,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+		id, p.ID, in.Group, in.Target, in.Effect, in.Conditions, in.Role, in.AllowAdmin, in.Note, status, platform.CurrentUser(r).Username); err != nil {
+		platform.Error(w, 409, "This provider already maps that group to that target")
+		return
+	}
+	if err = snapshot(r.Context(), tx, m, p.ID, "Added a rule for "+ruleLabel(in.Group, in.Conditions), platform.CurrentUser(r).Username); err != nil {
+		platform.Error(w, 500, "Could not save the rule")
+		return
+	}
+	if err = tx.Commit(r.Context()); err != nil {
+		platform.Error(w, 500, "Could not save the rule")
+		return
+	}
+	platform.Audit(m.DB, r, "auth.mapping.save", id, fmt.Sprintf("%s %s %s → %s %s (%s)", p.Name, in.Effect, ruleLabel(in.Group, in.Conditions), in.Target, in.Role, status))
+	platform.JSON(w, 200, map[string]string{"id": id, "status": status})
+}
+
+func ruleLabel(group string, conds []Condition) string {
+	if group == "" {
+		return "claim conditions"
+	}
+	if len(conds) > 0 {
+		return group + " with conditions"
+	}
+	return group
+}
+
+// approveMapping activates a pending administrator rule. The approver
+// must be a different administrator from its author.
+func (m *Module) approveMapping(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
+		return
+	}
+	tx, err := m.DB.Begin(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not approve the rule")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	var provider, author, status, group string
+	if err = tx.QueryRow(r.Context(), `SELECT provider_id,created_by,status,group_id FROM auth_role_mappings WHERE id::text=$1 FOR UPDATE`, r.PathValue("id")).Scan(&provider, &author, &status, &group); err != nil {
+		platform.Error(w, 404, "Mapping not found")
+		return
+	}
+	me := platform.CurrentUser(r).Username
+	switch {
+	case status != "pending":
+		platform.Error(w, 409, "This rule is already active")
+		return
+	case author == me:
+		platform.Error(w, 403, "Another administrator must approve a rule you wrote")
+		return
+	}
+	if _, err = tx.Exec(r.Context(), `UPDATE auth_role_mappings SET status='active',approved_by=$2 WHERE id::text=$1`, r.PathValue("id"), me); err != nil {
+		platform.Error(w, 500, "Could not approve the rule")
+		return
+	}
+	if err = snapshot(r.Context(), tx, m, provider, "Approved the administrator rule for "+group, me); err != nil || tx.Commit(r.Context()) != nil {
+		platform.Error(w, 500, "Could not approve the rule")
+		return
+	}
+	platform.Audit(m.DB, r, "auth.mapping.approve", r.PathValue("id"), "approved; written by "+author)
+	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
 func (m *Module) removeMapping(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
-	tag, err := m.DB.Exec(r.Context(), `DELETE FROM auth_role_mappings WHERE id::text=$1`, r.PathValue("id"))
-	if err != nil || tag.RowsAffected() == 0 {
+	tx, err := m.DB.Begin(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not remove the rule")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	var provider, group string
+	if err = tx.QueryRow(r.Context(), `DELETE FROM auth_role_mappings WHERE id::text=$1 RETURNING provider_id,group_id`, r.PathValue("id")).Scan(&provider, &group); err != nil {
 		platform.Error(w, 404, "Mapping not found")
+		return
+	}
+	if err = snapshot(r.Context(), tx, m, provider, "Removed the rule for "+ruleLabel(group, nil), platform.CurrentUser(r).Username); err != nil || tx.Commit(r.Context()) != nil {
+		platform.Error(w, 500, "Could not remove the rule")
 		return
 	}
 	platform.Audit(m.DB, r, "auth.mapping.remove", r.PathValue("id"), "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
+// MappingVersion is a provider's rules after one change.
+type MappingVersion struct {
+	ID        int64         `json:"id"`
+	Reason    string        `json:"reason"`
+	Actor     string        `json:"actor"`
+	CreatedAt time.Time     `json:"createdAt"`
+	Rules     []RoleMapping `json:"rules"`
+}
+
+func (m *Module) mappingVersions(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	rows, err := m.DB.Query(r.Context(), `SELECT id,reason,actor,created_at,rules FROM auth_mapping_versions WHERE provider_id::text=$1 ORDER BY id DESC LIMIT 50`, r.URL.Query().Get("provider"))
+	if err != nil {
+		platform.Error(w, 500, "Could not load mapping history")
+		return
+	}
+	defer rows.Close()
+	out := []MappingVersion{}
+	for rows.Next() {
+		var v MappingVersion
+		var raw []byte
+		if rows.Scan(&v.ID, &v.Reason, &v.Actor, &v.CreatedAt, &raw) == nil {
+			_ = json.Unmarshal(raw, &v.Rules)
+			out = append(out, v)
+		}
+	}
+	platform.JSON(w, 200, out)
+}
+
+// restoreMappings replaces a provider's rules with an earlier version.
+// Restored administrator rules need approval again; nothing is applied
+// until the next sign-in, sync or reconcile.
+func (m *Module) restoreMappings(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
+		return
+	}
+	tx, err := m.DB.Begin(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not restore")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	var provider string
+	var raw []byte
+	var at time.Time
+	if err = tx.QueryRow(r.Context(), `SELECT provider_id,rules,created_at FROM auth_mapping_versions WHERE id::text=$1`, r.PathValue("id")).Scan(&provider, &raw, &at); err != nil {
+		platform.Error(w, 404, "Version not found")
+		return
+	}
+	var rules []RoleMapping
+	if err = json.Unmarshal(raw, &rules); err != nil {
+		platform.Error(w, 500, "Could not read the version")
+		return
+	}
+	if _, err = tx.Exec(r.Context(), `DELETE FROM auth_role_mappings WHERE provider_id=$1`, provider); err != nil {
+		platform.Error(w, 500, "Could not restore")
+		return
+	}
+	me := platform.CurrentUser(r).Username
+	pending := 0
+	for _, rule := range rules {
+		status := rule.Status
+		if rule.Target == "instance" && rule.Effect == "allow" && rule.Role == "admin" {
+			status = "pending"
+			pending++
+		}
+		if rule.Conditions == nil {
+			rule.Conditions = []Condition{}
+		}
+		if _, err = tx.Exec(r.Context(), `INSERT INTO auth_role_mappings(id,provider_id,group_id,target,effect,conditions,role,allow_admin,note,status,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+			platform.ID(), provider, rule.Group, rule.Target, rule.Effect, rule.Conditions, rule.Role, rule.AllowAdmin, rule.Note, status, me); err != nil {
+			platform.Error(w, 409, "Could not restore that version")
+			return
+		}
+	}
+	if err = snapshot(r.Context(), tx, m, provider, "Restored the rules from "+at.Format("2006-01-02 15:04"), me); err != nil || tx.Commit(r.Context()) != nil {
+		platform.Error(w, 500, "Could not restore")
+		return
+	}
+	platform.Audit(m.DB, r, "auth.mapping.restore", provider, fmt.Sprintf("version %s; %d rules, %d awaiting approval", r.PathValue("id"), len(rules), pending))
+	platform.JSON(w, 200, map[string]int{"rules": len(rules), "pending": pending})
+}
+
 // SimulateInput tests rules: the saved ones, or a draft set, against a
-// test subject (groups) and every identity's recorded groups.
+// test subject (groups and claims, or a user's recorded sign-in) and every
+// identity's recorded evidence.
 type SimulateInput struct {
 	ProviderID string          `json:"providerId"`
 	Groups     []string        `json:"groups"`
+	Claims     map[string]any  `json:"claims,omitempty"`
+	UserID     string          `json:"userId,omitempty"`
 	Rules      *[]MappingInput `json:"rules,omitempty"`
 }
 
-// Simulation is the outcome for the test subject and the users whose role
-// would change.
+// Simulation is the outcome for the test subject and the users whose
+// access would change.
 type Simulation struct {
 	Subject  Evaluation `json:"subject"`
 	Affected []Affected `json:"affected"`
 	// Unread counts this provider's identities without recorded groups:
-	// they are evaluated at their next sign-in.
-	Unread int `json:"unread"`
+	// they are evaluated at their next sign-in. Incomplete counts those
+	// whose last group list was incomplete.
+	Unread     int `json:"unread"`
+	Incomplete int `json:"incomplete"`
+	// Missing lists rules whose workspace no longer exists.
+	Missing []string `json:"missing"`
+	// SubjectClaims are the test subject's claims, redacted, when a user's
+	// recorded sign-in was used.
+	SubjectClaims []ClaimInfo `json:"subjectClaims"`
 }
 
-// Affected is a user whose role a rule set would change.
+// Affected is a user whose access a rule set would change.
 type Affected struct {
 	UserID   string   `json:"userId"`
 	Username string   `json:"username"`
@@ -305,7 +921,8 @@ func (m *Module) simulateMappings(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if _, _, err := m.provider(r.Context(), in.ProviderID); err != nil {
+	p, _, err := m.provider(r.Context(), in.ProviderID)
+	if err != nil {
 		platform.Error(w, 404, "Provider not found")
 		return
 	}
@@ -316,51 +933,149 @@ func (m *Module) simulateMappings(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Rules != nil {
 		rules = []RoleMapping{}
+		names := workspaceNames(r.Context(), m.DB)
 		for i, x := range *in.Rules {
 			if err := x.validate(); err != nil {
 				platform.Error(w, 400, fmt.Sprintf("Rule %d: %s", i+1, err))
 				return
 			}
-			rules = append(rules, RoleMapping{ID: fmt.Sprint("draft-", i+1), ProviderID: in.ProviderID, Group: x.Group, Role: x.Role, AllowAdmin: x.AllowAdmin})
+			name := "Instance role"
+			if ws := strings.TrimPrefix(x.Target, "workspace:"); ws != x.Target {
+				name = "Missing workspace"
+				if names[ws] != "" {
+					name = "Workspace " + names[ws]
+				}
+			}
+			rules = append(rules, RoleMapping{ID: fmt.Sprint("draft-", i+1), ProviderID: in.ProviderID, Group: x.Group, Target: x.Target, TargetName: name, Effect: x.Effect, Conditions: x.Conditions, Role: x.Role, AllowAdmin: x.AllowAdmin, Status: "active"})
 		}
 	}
-	sim, err := m.simulate(r.Context(), in.ProviderID, rules, in.Groups)
+	subject := Subject{Groups: in.Groups, Claims: in.Claims, Complete: true}
+	var shown []ClaimInfo
+	if in.UserID != "" {
+		var sealed string
+		if err := m.DB.QueryRow(r.Context(), `SELECT groups,claims FROM auth_identities WHERE user_id::text=$1 AND provider_id=$2`, in.UserID, p.ID).Scan(&subject.Groups, &sealed); err != nil {
+			platform.Error(w, 404, "That user has no identity at this provider")
+			return
+		}
+		subject.Claims = m.openClaims(sealed)
+		shown = redactClaims(subject.Claims, p.Directory.Groups, p.Policy.TenantClaim)
+	}
+	sim, err := m.simulate(r.Context(), p, rules, subject)
 	if err != nil {
 		platform.Error(w, 500, "Could not simulate role mappings")
 		return
 	}
+	sim.SubjectClaims = shown
 	platform.JSON(w, 200, sim)
 }
 
-func (m *Module) simulate(ctx context.Context, providerID string, rules []RoleMapping, groups []string) (Simulation, error) {
-	sim := Simulation{Subject: Evaluate(rules, providerID, groups), Affected: []Affected{}}
-	rows, err := m.DB.Query(ctx, `SELECT u.id,u.username,u.role,u.role_source,i.groups,i.groups_at IS NOT NULL FROM auth_identities i JOIN users u ON u.id=i.user_id
- WHERE i.provider_id::text=$1 ORDER BY u.username`, providerID)
+// openClaims reads claims stored at sign-in; unreadable claims are empty.
+func (m *Module) openClaims(sealed string) map[string]any {
+	out := map[string]any{}
+	if sealed == "" {
+		return out
+	}
+	if plain, err := m.Vault.Open(sealed); err == nil {
+		_ = json.Unmarshal([]byte(plain), &out)
+	}
+	return out
+}
+
+func (m *Module) simulate(ctx context.Context, p Provider, rules []RoleMapping, s Subject) (Simulation, error) {
+	sim := Simulation{Subject: EvaluateSubject(rules, p.ID, s, p.Policy.MaxRole), Affected: []Affected{}, Missing: []string{}}
+	for _, rule := range rules {
+		if rule.TargetName == "Missing workspace" {
+			sim.Missing = append(sim.Missing, ruleLabel(rule.Group, rule.Conditions))
+		}
+	}
+	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		return sim, err
 	}
-	defer rows.Close()
+	// Each user's outcome is computed by applying the rules and rolling
+	// back, so the simulation and the real apply cannot disagree.
+	defer tx.Rollback(ctx)
+	rows, err := tx.Query(ctx, `SELECT u.id,u.username,u.role,i.groups,i.claims,i.groups_at IS NOT NULL,i.groups_state FROM auth_identities i JOIN users u ON u.id=i.user_id
+ WHERE i.provider_id::text=$1 ORDER BY u.username`, p.ID)
+	if err != nil {
+		return sim, err
+	}
+	type target struct {
+		a      Affected
+		claims string
+	}
+	targets := []target{}
 	for rows.Next() {
-		var a Affected
-		var source string
+		var t target
 		var read bool
-		if err = rows.Scan(&a.UserID, &a.Username, &a.Before, &source, &a.Groups, &read); err != nil {
+		var state string
+		if err = rows.Scan(&t.a.UserID, &t.a.Username, &t.a.Before, &t.a.Groups, &t.claims, &read, &state); err != nil {
+			rows.Close()
 			return sim, err
+		}
+		if state == "incomplete" {
+			sim.Incomplete++
 		}
 		if !read {
 			sim.Unread++
 			continue
 		}
-		a.Decision = Decide(a.Before, source, providerID, Evaluate(rules, providerID, a.Groups))
-		if a.Decision.Changed {
-			sim.Affected = append(sim.Affected, a)
+		targets = append(targets, t)
+	}
+	rows.Close()
+	for _, t := range targets {
+		if _, err = tx.Exec(ctx, `SAVEPOINT sim`); err != nil {
+			return sim, err
+		}
+		d, err := m.applyWith(ctx, tx, t.a.UserID, p, rules, Subject{Groups: t.a.Groups, Claims: m.openClaims(t.claims), Complete: true})
+		if err != nil {
+			return sim, err
+		}
+		if _, err = tx.Exec(ctx, `ROLLBACK TO SAVEPOINT sim`); err != nil {
+			return sim, err
+		}
+		if d.Changed {
+			t.a.Decision = d
+			sim.Affected = append(sim.Affected, t.a)
 		}
 	}
-	return sim, rows.Err()
+	return sim, nil
+}
+
+// applyWith applies a given rule set (saved or draft) to one user inside
+// tx; the caller decides whether to keep the result.
+func (m *Module) applyWith(ctx context.Context, tx pgx.Tx, userID string, p Provider, rules []RoleMapping, s Subject) (Decision, error) {
+	var role, source string
+	if err := tx.QueryRow(ctx, `SELECT role,role_source FROM users WHERE id=$1 FOR UPDATE`, userID).Scan(&role, &source); err != nil {
+		return Decision{}, err
+	}
+	ev := EvaluateSubject(rules, p.ID, s, p.Policy.MaxRole)
+	d := Decide(role, source, p.ID, ev)
+	if d.Changed && role == "admin" && d.Role != "admin" {
+		var others bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE role='admin' AND status='active' AND id<>$1)`, userID).Scan(&others); err != nil {
+			return Decision{}, err
+		}
+		if !others {
+			d.Role, d.Source, d.Changed = role, source, false
+			d.Reason = "Kept administrator: this is the last active administrator"
+		}
+	}
+	if d.Changed {
+		if _, err := tx.Exec(ctx, `UPDATE users SET role=$2,role_source=$3 WHERE id=$1`, userID, d.Role, d.Source); err != nil {
+			return Decision{}, err
+		}
+	}
+	var err error
+	if d.Added, d.Removed, err = applyWorkspaceGrants(ctx, tx, userID, p.ID, ev.Workspaces); err != nil {
+		return Decision{}, err
+	}
+	d.Changed = d.Changed || len(d.Added) > 0 || len(d.Removed) > 0
+	return d, nil
 }
 
 // reconcileMappings applies a provider's saved rules now to every identity
-// with recorded groups, and reports what changed.
+// with recorded, complete groups, and reports what changed.
 func (m *Module) reconcileMappings(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
@@ -376,19 +1091,19 @@ func (m *Module) reconcileMappings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
-	rows, err := tx.Query(r.Context(), `SELECT u.id,u.username,u.role,i.groups FROM auth_identities i JOIN users u ON u.id=i.user_id WHERE i.provider_id::text=$1 AND i.groups_at IS NOT NULL ORDER BY u.username`, providerID)
+	rows, err := tx.Query(r.Context(), `SELECT u.id,u.username,u.role,i.groups,i.claims FROM auth_identities i JOIN users u ON u.id=i.user_id WHERE i.provider_id::text=$1 AND i.groups_at IS NOT NULL ORDER BY u.username`, providerID)
 	if err != nil {
 		platform.Error(w, 500, "Could not apply role mappings")
 		return
 	}
 	type target struct {
-		id, name, role string
-		groups         []string
+		id, name, role, claims string
+		groups                 []string
 	}
 	targets := []target{}
 	for rows.Next() {
 		var t target
-		if err = rows.Scan(&t.id, &t.name, &t.role, &t.groups); err != nil {
+		if err = rows.Scan(&t.id, &t.name, &t.role, &t.groups, &t.claims); err != nil {
 			break
 		}
 		targets = append(targets, t)
@@ -400,7 +1115,7 @@ func (m *Module) reconcileMappings(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []Affected{}
 	for _, t := range targets {
-		d, err := m.applyMappings(r.Context(), tx, t.id, providerID, t.groups, false)
+		d, err := m.applyMappings(r.Context(), tx, t.id, providerID, Subject{Groups: t.groups, Claims: m.openClaims(t.claims), Complete: true}, false)
 		if err != nil {
 			platform.Error(w, 500, "Could not apply role mappings; nothing changed")
 			return
@@ -415,6 +1130,71 @@ func (m *Module) reconcileMappings(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.Audit(m.DB, r, "auth.mapping.reconcile", providerID, fmt.Sprintf("%d users changed", len(out)))
 	platform.JSON(w, 200, out)
+}
+
+// expireEntitlements withdraws provider-granted access whose group
+// evidence is older than the provider allows, so privilege granted by an
+// unreachable or silent provider cannot last indefinitely. Stale evidence
+// is recorded as stale, not as a verified removal.
+func (m *Module) expireEntitlements(ctx context.Context) (int, error) {
+	rows, err := m.DB.Query(ctx, `SELECT p.id,p.name,p.policy FROM auth_providers p WHERE EXISTS(SELECT 1 FROM users u WHERE u.role_source='provider:'||p.id::text) OR EXISTS(SELECT 1 FROM auth_grants g WHERE g.provider_id=p.id)`)
+	if err != nil {
+		return 0, err
+	}
+	type prov struct {
+		id, name string
+		age      time.Duration
+	}
+	provs := []prov{}
+	for rows.Next() {
+		var p prov
+		var raw []byte
+		var pol ProviderPolicy
+		if rows.Scan(&p.id, &p.name, &raw) == nil && json.Unmarshal(raw, &pol) == nil {
+			p.age = pol.entitlementAge()
+			provs = append(provs, p)
+		}
+	}
+	rows.Close()
+	expired := 0
+	for _, p := range provs {
+		tx, err := m.DB.Begin(ctx)
+		if err != nil {
+			return expired, err
+		}
+		users := []string{}
+		rows, err := tx.Query(ctx, `SELECT DISTINCT u.id FROM users u LEFT JOIN auth_identities i ON i.user_id=u.id AND i.provider_id::text=$1
+ WHERE (u.role_source='provider:'||$1 OR EXISTS(SELECT 1 FROM auth_grants g WHERE g.user_id=u.id AND g.provider_id::text=$1))
+ AND (i.groups_at IS NULL OR i.groups_at<now()-make_interval(secs=>$2))`, p.id, p.age.Seconds())
+		if err == nil {
+			for rows.Next() {
+				var id string
+				if rows.Scan(&id) == nil {
+					users = append(users, id)
+				}
+			}
+			rows.Close()
+		}
+		for _, id := range users {
+			d, err := m.applyWith(ctx, tx, id, Provider{ID: p.id}, nil, Subject{Complete: true})
+			if err != nil {
+				tx.Rollback(ctx)
+				return expired, err
+			}
+			if d.Changed {
+				expired++
+				reason := fmt.Sprintf("Group evidence from %s is older than %s, so its grants were withdrawn until the next sign-in or sync (stale, not a verified removal)", p.name, p.age)
+				if _, err = tx.Exec(ctx, `INSERT INTO audit(actor,action,resource,outcome) VALUES('role-mapping','auth.mapping.stale',$1,$2)`, id, reason); err != nil {
+					tx.Rollback(ctx)
+					return expired, err
+				}
+			}
+		}
+		if err = tx.Commit(ctx); err != nil {
+			return expired, err
+		}
+	}
+	return expired, nil
 }
 
 // setRole sets a role by hand. The role becomes manual: mappings never
@@ -521,6 +1301,12 @@ type IdentityInfo struct {
 	GroupsAt   *time.Time `json:"groupsAt"`
 	LastLogin  *time.Time `json:"lastLogin"`
 	Matched    []string   `json:"matched"`
+	// GroupsState is complete, incomplete (the last list could not be
+	// trusted) or unknown; Stale is set when the evidence is older than
+	// the provider allows, so its grants have been or will be withdrawn.
+	GroupsState string `json:"groupsState"`
+	Stale       bool   `json:"stale"`
+	Denied      bool   `json:"denied"`
 }
 
 // WorkspaceAccess is an automation workspace membership and its source.
@@ -555,15 +1341,28 @@ func (m *Module) userAccess(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.Identities = []IdentityInfo{}
-	rows, err := m.DB.Query(ctx, `SELECT p.id,p.name,p.kind,i.groups,i.groups_at,i.last_login FROM auth_identities i JOIN auth_providers p ON p.id=i.provider_id WHERE i.user_id=$1 ORDER BY p.name`, a.ID)
+	rows, err := m.DB.Query(ctx, `SELECT p.id,p.name,p.kind,p.policy,i.groups,i.groups_at,i.last_login,i.groups_state,i.claims FROM auth_identities i JOIN auth_providers p ON p.id=i.provider_id WHERE i.user_id=$1 ORDER BY p.name`, a.ID)
 	if err == nil {
 		for rows.Next() {
 			var x IdentityInfo
-			if rows.Scan(&x.ProviderID, &x.Provider, &x.Kind, &x.Groups, &x.GroupsAt, &x.LastLogin) == nil {
+			var raw []byte
+			var sealed string
+			if rows.Scan(&x.ProviderID, &x.Provider, &x.Kind, &raw, &x.Groups, &x.GroupsAt, &x.LastLogin, &x.GroupsState, &sealed) == nil {
+				var pol ProviderPolicy
+				_ = json.Unmarshal(raw, &pol)
 				x.Matched = []string{}
-				for _, rule := range Evaluate(rules, x.ProviderID, x.Groups).Matched {
-					x.Matched = append(x.Matched, rule.Group+" → "+rule.Role)
+				ev := EvaluateSubject(rules, x.ProviderID, Subject{Groups: x.Groups, Claims: m.openClaims(sealed), Complete: true}, pol.MaxRole)
+				for _, rule := range ev.Matched {
+					label := ruleLabel(rule.Group, rule.Conditions) + " → "
+					if rule.Effect == "deny" {
+						label += "deny"
+					} else {
+						label += strings.ToLower(rule.TargetName) + " " + rule.Role
+					}
+					x.Matched = append(x.Matched, label)
 				}
+				x.Denied = ev.Denied
+				x.Stale = x.GroupsAt == nil || time.Since(*x.GroupsAt) > pol.entitlementAge()
 				a.Identities = append(a.Identities, x)
 			}
 		}
@@ -571,7 +1370,8 @@ func (m *Module) userAccess(w http.ResponseWriter, r *http.Request) {
 	}
 	a.Explanation = explain(a)
 	a.Workspaces = []WorkspaceAccess{}
-	if rows, err := m.DB.Query(ctx, `SELECT w.id,w.name,m.role,'direct membership' FROM workspace_members m JOIN workspaces w ON w.id=m.workspace_id WHERE m.user_id=$1
+	if rows, err := m.DB.Query(ctx, `SELECT w.id,w.name,m.role,CASE WHEN g.provider_id IS NULL THEN 'direct membership' ELSE 'role mapping of '||COALESCE(p.name,'a removed provider') END
+ FROM workspace_members m JOIN workspaces w ON w.id=m.workspace_id LEFT JOIN auth_grants g ON g.user_id=m.user_id AND g.workspace_id=m.workspace_id LEFT JOIN auth_providers p ON p.id=g.provider_id WHERE m.user_id=$1
  UNION ALL SELECT w.id,w.name,'member','group '||g.name FROM workspace_groups g JOIN workspaces w ON w.id=g.workspace_id WHERE $1=ANY(g.members) ORDER BY 2,4`, a.ID); err == nil {
 		for rows.Next() {
 			var x WorkspaceAccess
@@ -704,21 +1504,33 @@ func (m *Module) revokeUserSessions(w http.ResponseWriter, r *http.Request) {
 
 // claimGroups reads a groups claim: a list of strings or one string.
 func claimGroups(claims map[string]any, name string) []string {
+	out, _ := claimGroupsChecked(claims, name)
+	return out
+}
+
+// claimGroupsChecked also says whether the list is complete: a missing
+// claim, a value of another type, or more than 1000 groups is not.
+func claimGroupsChecked(claims map[string]any, name string) ([]string, bool) {
 	out := []string{}
-	switch v := claims[name].(type) {
+	complete := true
+	switch v := claimValue(claims, name).(type) {
 	case []any:
 		for _, x := range v {
 			if s, ok := x.(string); ok && s != "" && len(s) <= 512 {
 				out = append(out, s)
+			} else {
+				complete = false
 			}
 		}
 	case string:
 		if v != "" && len(v) <= 512 {
 			out = append(out, v)
 		}
+	default:
+		complete = false
 	}
 	if len(out) > 1000 {
-		out = out[:1000]
+		out, complete = out[:1000], false
 	}
-	return out
+	return out, complete
 }

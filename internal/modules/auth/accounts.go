@@ -181,7 +181,7 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 	}
 	var u platform.User
 	var keyRole, id string
-	err := m.DB.QueryRow(r.Context(), `SELECT u.id,u.username,u.role,k.role,k.id FROM auth_api_keys k JOIN users u ON u.id=k.user_id WHERE k.digest=$1 AND k.expires_at>now() AND u.status='active'`, digest(token)).Scan(&u.ID, &u.Username, &u.Role, &keyRole, &id)
+	err := m.DB.QueryRow(r.Context(), `SELECT u.id,u.username,u.role,k.role,k.id FROM auth_api_keys k JOIN users u ON u.id=k.user_id WHERE k.digest=$1 AND k.expires_at>now() AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`, digest(token)).Scan(&u.ID, &u.Username, &u.Role, &keyRole, &id)
 	if err != nil {
 		platform.Error(w, 401, "API key is expired or revoked")
 		return
