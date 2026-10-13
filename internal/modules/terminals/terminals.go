@@ -541,3 +541,23 @@ func token() string {
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
 }
+
+// Owned counts the live terminal sessions a user started and, when close
+// is set, ends them: offboarding and suspension must not leave a shell
+// running for someone who can no longer sign in.
+func (m *Module) Owned(username string, close bool) int {
+	n := 0
+	m.mu.Lock()
+	for _, s := range m.sessions {
+		s.mu.Lock()
+		if s.info.Owner == username {
+			n++
+		}
+		s.mu.Unlock()
+	}
+	m.mu.Unlock()
+	if close && n > 0 {
+		m.closeWhere(func(i Info) bool { return i.Owner == username })
+	}
+	return n
+}

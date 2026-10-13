@@ -309,6 +309,53 @@ class Operations:
         """
         return self.call("GET", "/api/authentication/access", query, None)
 
+    def preview_offboarding(self, body: Any) -> Any:
+        """Preview offboarding.
+
+        Per account: sessions, API keys, pending sign-ins, live terminals, queued and running jobs, workspace memberships, open invitations they created, active elevations, linked identities and everything they own (found through owner columns), with why it cannot proceed (owned items without transferTo, yourself, the last administrator). providerId limits it to one linked sign-in.
+
+        ``POST /api/authentication/offboarding/preview`` · requires administrator.
+        Body schema: ``OffboardInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/authentication/offboarding/preview", None, body)
+
+    def report_account_lifecycle(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Report account lifecycle.
+
+        dormantDays (default 90): active accounts not seen for that long; accounts expiring within 14 days; pending, suspended and ownerless (non-administrator) accounts.
+
+        ``GET /api/authentication/lifecycle`` · requires administrator.
+        """
+        return self.call("GET", "/api/authentication/lifecycle", query, None)
+
+    def list_access_reviews(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List access reviews.
+
+        Open reviews first, with progress counts.
+
+        ``GET /api/authentication/reviews`` · requires administrator.
+        """
+        return self.call("GET", "/api/authentication/reviews", query, None)
+
+    def read_access_review(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an access review.
+
+        With every item, its snapshot at the start, decision, note and who decided.
+
+        ``GET /api/authentication/reviews/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/authentication/reviews/{id}", {"id": id}), query, None)
+
+    def decide_review_item(self, id: str, user: str, body: Any) -> Any:
+        """Decide a review item.
+
+        retain or revoke, with an optional note. The assigned reviewer or an administrator decides while the review is open; nobody decides about their own account (403). Takes effect when the review closes.
+
+        ``PUT /api/authentication/reviews/{id}/items/{user}`` · requires any role.
+        Body schema: ``ReviewDecision`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/authentication/reviews/{id}/items/{user}", {"id": id, "user": user}), None, body)
+
     def list_environments(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List environments.
 

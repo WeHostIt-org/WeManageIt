@@ -29,8 +29,11 @@ type Module struct {
 	// Operations lists the API's operations and the access each needs, to
 	// explain what a role can do.
 	Operations func() []Operation
-	mu         sync.Mutex
-	attempts   map[string][]time.Time
+	// Terminals counts the live terminal sessions a user started, and
+	// ends them when close is set.
+	Terminals func(username string, close bool) int
+	mu        sync.Mutex
+	attempts  map[string][]time.Time
 }
 type credentials struct {
 	Username   string `json:"username"`
@@ -258,6 +261,7 @@ func (m *Module) issueSession(w http.ResponseWriter, r *http.Request, u platform
 		platform.Error(w, 500, "Session creation failed")
 		return false
 	}
+	_, _ = m.DB.Exec(r.Context(), "UPDATE users SET last_seen_at=now() WHERE id=$1", u.ID)
 	_, _ = m.DB.Exec(r.Context(), "DELETE FROM sessions WHERE expires_at < now()")
 	http.SetCookie(w, &http.Cookie{Name: "wmi_session", Value: token, Path: "/", HttpOnly: true, Secure: m.SecureCookie, SameSite: http.SameSiteStrictMode, MaxAge: 43200})
 	return true
@@ -282,7 +286,7 @@ func (m *Module) Protect(next http.Handler) http.Handler {
 		}
 		var u platform.User
 		// Last activity is recorded at most once a minute.
-		err = m.DB.QueryRow(r.Context(), "WITH seen AS (UPDATE sessions SET last_seen=now() WHERE token_hash=$1 AND last_seen<now()-interval '1 minute') SELECT u.id,u.username,u.role FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())", digest(c.Value)).Scan(&u.ID, &u.Username, &u.Role)
+		err = m.DB.QueryRow(r.Context(), "WITH seen AS (UPDATE sessions SET last_seen=now() WHERE token_hash=$1 AND last_seen<now()-interval '1 minute' RETURNING user_id), active AS (UPDATE users SET last_seen_at=now() WHERE id IN (SELECT user_id FROM seen)) SELECT u.id,u.username,u.role FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())", digest(c.Value)).Scan(&u.ID, &u.Username, &u.Role)
 		if err != nil {
 			platform.Error(w, 401, "Session expired. Please sign in.")
 			return

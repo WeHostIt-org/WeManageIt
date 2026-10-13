@@ -11,7 +11,15 @@ import {
   Tabs,
   type Tone,
 } from "../../components/workspace";
-import type { Account, IdentityProvider, WorkspaceRef } from "./identityTypes";
+import type { IdentityProvider, WorkspaceRef } from "./identityTypes";
+import {
+  LifecycleReport,
+  Reviews,
+  UsersTable,
+  statusTone,
+  statusWords,
+  type AuthUser,
+} from "./IdentityLifecycle";
 import { ProviderDetail, ProviderList } from "./IdentityProviders";
 import { Mappings } from "./IdentityMappings";
 import { AccessInspector, Invitations } from "./IdentityAccessTools";
@@ -61,15 +69,35 @@ type Access = {
   passkeys: number;
   allowed: number;
   denied: Operation[];
+  statusReason: string;
+  email: string;
+  owner: string;
+  ownerId: string;
+  createdAt: string;
+  lastSeen: string | null;
+  expiresAt: string | null;
+  offboarded: string | null;
+  emergency: boolean;
+  history: {
+    at: string;
+    actor: string;
+    action: string;
+    resource: string;
+    outcome: string;
+  }[];
+  reviews: {
+    reviewId: string;
+    review: string;
+    decision: string;
+    decidedBy: string;
+    note: string;
+    appliedAt: string | null;
+  }[];
+  scope: "admin" | "owner";
 };
 
 const roles = ["viewer", "operator", "admin"];
 const article = (word: string) => (/^[aeiou]/i.test(word) ? "an" : "a");
-const statusTone: Record<string, Tone> = {
-  active: "good",
-  pending: "warn",
-  disabled: "neutral",
-};
 
 // source says in words where a role comes from.
 function source(s: string, providers: Provider[]) {
@@ -116,7 +144,7 @@ export default function Identity() {
         ? "providers"
         : "users",
     ),
-    [users, setUsers] = useState<Account[] | null>(null),
+    [users, setUsers] = useState<AuthUser[] | null>(null),
     [providers, setProviders] = useState<IdentityProvider[]>([]),
     [workspaces, setWorkspaces] = useState<WorkspaceRef[]>([]),
     [me, setMe] = useState(""),
@@ -129,7 +157,7 @@ export default function Identity() {
   async function load() {
     try {
       const [u, p, self] = await Promise.all([
-        api<Account[]>("/authentication/users"),
+        api<AuthUser[]>("/authentication/users"),
         api<IdentityProvider[]>("/authentication/providers"),
         api<{ username: string }>("/me"),
       ]);
@@ -161,6 +189,7 @@ export default function Identity() {
       <UserAccess
         id={open}
         providers={providers}
+        users={users ?? []}
         onBack={() => {
           setOpen("");
           void load();
@@ -210,57 +239,18 @@ export default function Identity() {
           },
           { id: "mappings", label: "Role mappings" },
           { id: "invitations", label: "Invitations" },
+          { id: "reviews", label: "Access reviews" },
+          { id: "lifecycle", label: "Lifecycle" },
           { id: "inspector", label: "Who can access" },
         ]}
       >
         {tab === "users" && (
-          <Panel
-            title="Users"
-            meta={users ? `${users.length} accounts` : ""}
-            flush
-          >
-            {!users ? (
-              <p className="panel-note">Loading…</p>
-            ) : (
-              <div className="table-scroll">
-                <table>
-                  <caption className="sr-only">Accounts</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">User</th>
-                      <th scope="col">Role</th>
-                      <th scope="col">Status</th>
-                      <th scope="col">
-                        <span className="sr-only">Open</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {users.map((u) => (
-                      <tr key={u.id}>
-                        <th scope="row">{u.username}</th>
-                        <td>{u.role}</td>
-                        <td>
-                          <Status tone={statusTone[u.status] ?? "unknown"}>
-                            {u.status}
-                          </Status>
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            className="text-button"
-                            onClick={() => setOpen(u.id)}
-                          >
-                            Why {u.username} has access
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Panel>
+          <UsersTable
+            users={users}
+            providers={providers}
+            onOpen={setOpen}
+            onChanged={load}
+          />
         )}
         {tab === "providers" && (
           <ProviderList providers={providers} onOpen={setProvider} />
@@ -276,6 +266,15 @@ export default function Identity() {
         {tab === "invitations" && (
           <Invitations providers={providers} workspaces={workspaces} />
         )}
+        {tab === "reviews" && (
+          <Reviews
+            providers={providers}
+            workspaces={workspaces}
+            me={me}
+            onChanged={load}
+          />
+        )}
+        {tab === "lifecycle" && <LifecycleReport onOpen={setOpen} />}
         {tab === "inspector" && (
           <AccessInspector workspaces={workspaces} onOpenUser={setOpen} />
         )}
@@ -284,18 +283,24 @@ export default function Identity() {
   );
 }
 
+type StateChange = "suspended" | "disabled" | "active" | "delete";
+
 function UserAccess({
   id,
   providers,
+  users,
   onBack,
 }: {
   id: string;
   providers: Provider[];
+  users: AuthUser[];
   onBack: () => void;
 }) {
   const [a, setA] = useState<Access | null>(null),
     [role, setRole] = useState(""),
     [confirm, setConfirm] = useState<"role" | "sessions" | null>(null),
+    [change, setChange] = useState<StateChange | null>(null),
+    [reason, setReason] = useState(""),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState(""),
     [error, setError] = useState("");
@@ -348,7 +353,7 @@ function UserAccess({
                 </div>
                 <p className="resource-meta">
                   <Status tone={statusTone[a.status] ?? "unknown"}>
-                    {a.status}
+                    {statusWords(a)}
                   </Status>{" "}
                   · {source(a.roleSource, providers)}
                 </p>
@@ -366,26 +371,48 @@ function UserAccess({
                 <li key={line}>{line}</li>
               ))}
             </ul>
-            <form
-              className="inline-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setConfirm("role");
-              }}
-            >
-              <Field
-                label="Role"
-                hint="Setting it by hand makes it manual: role mappings never lower it."
+            {a.scope === "admin" && (
+              <form
+                className="inline-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setConfirm("role");
+                }}
               >
-                <select value={role} onChange={(e) => setRole(e.target.value)}>
-                  {roles.map((r) => (
-                    <option key={r}>{r}</option>
-                  ))}
-                </select>
-              </Field>
-              <button disabled={busy || role === a.role}>Change role</button>
-            </form>
+                <Field
+                  label="Role"
+                  hint="Setting it by hand makes it manual: role mappings never lower it."
+                >
+                  <select
+                    value={role}
+                    onChange={(e) => setRole(e.target.value)}
+                  >
+                    {roles.map((r) => (
+                      <option key={r}>{r}</option>
+                    ))}
+                  </select>
+                </Field>
+                <button disabled={busy || role === a.role}>Change role</button>
+              </form>
+            )}
           </Panel>
+          <AccountPanel
+            a={a}
+            users={users}
+            busy={busy}
+            onOwner={(ownerId) =>
+              void act(async () => {
+                await api(`/authentication/users/${id}/owner`, "PUT", {
+                  ownerId,
+                });
+                return ownerId ? "Owner changed." : "Owner cleared.";
+              })
+            }
+            onChange={(c) => {
+              setReason("");
+              setChange(c);
+            }}
+          />
           <div className="identity-columns">
             <Panel title="Sign-in identities" meta={`${a.identities.length}`}>
               {a.identities.length === 0 ? (
@@ -457,7 +484,7 @@ function UserAccess({
             flush
             meta={`${a.sessions.length} signed in`}
             action={
-              a.sessions.length > 0 ? (
+              a.sessions.length > 0 && a.scope === "admin" ? (
                 <button type="button" onClick={() => setConfirm("sessions")}>
                   <LogOut size={16} aria-hidden="true" />
                   Sign out everywhere
@@ -512,7 +539,114 @@ function UserAccess({
               )}
             </Panel>
           </div>
+          <Panel
+            title="History"
+            meta={`${a.history.length} recent events`}
+            flush
+          >
+            {a.history.length === 0 ? (
+              <p className="panel-note">Nothing recorded yet.</p>
+            ) : (
+              <div className="table-scroll">
+                <table>
+                  <caption className="sr-only">Recent events</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">When</th>
+                      <th scope="col">Event</th>
+                      <th scope="col">By</th>
+                      <th scope="col">Outcome</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {a.history.map((h, i) => (
+                      <tr key={i}>
+                        <td>
+                          <Ago at={h.at} />
+                        </td>
+                        <th scope="row">
+                          <code>{h.action}</code>
+                        </th>
+                        <td>{h.actor}</td>
+                        <td className="identity-claim">{h.outcome}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Panel>
         </div>
+      )}
+      {change && a && (
+        <Modal
+          title={
+            change === "delete"
+              ? `Delete ${a.username}?`
+              : change === "active"
+                ? `Reactivate ${a.username}?`
+                : change === "suspended"
+                  ? `Suspend ${a.username}?`
+                  : `Disable ${a.username}?`
+          }
+          onClose={() => setChange(null)}
+        >
+          <p>
+            {change === "suspended"
+              ? "A reversible hold: sessions and pending sign-ins end and live terminals close. The role, memberships and API keys stay, but nothing works until the account is reactivated."
+              : change === "disabled"
+                ? "Sessions, pending sign-ins, live terminals and API keys end. The role and memberships stay."
+                : change === "delete"
+                  ? "Personal data, credentials, sessions and memberships are removed. The username, linked sign-ins and history stay, so the same sign-in can never create a new account. This cannot be undone. To hand over what they own, offboard them first."
+                  : a.offboarded || a.status === "deleted"
+                    ? "This account was offboarded. Reactivating it restores sign-in deliberately; memberships and keys removed at offboarding do not come back."
+                    : "They can sign in again with their existing role."}
+          </p>
+          {change !== "active" && change !== "delete" && (
+            <Field label="Reason (optional)">
+              <input
+                maxLength={300}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            </Field>
+          )}
+          <div className="form-actions">
+            <button type="button" onClick={() => setChange(null)}>
+              Cancel
+            </button>
+            <button
+              className={change === "active" ? "primary" : "danger"}
+              disabled={busy}
+              onClick={() =>
+                void act(async () => {
+                  if (change === "delete") {
+                    await api(`/authentication/users/${id}`, "DELETE");
+                    setChange(null);
+                    return `${a.username} was deleted.`;
+                  }
+                  await api(`/authentication/users/${id}`, "PUT", {
+                    status: change,
+                    reason,
+                    reactivate: change === "active",
+                  });
+                  setChange(null);
+                  return change === "active"
+                    ? `${a.username} is active again.`
+                    : `${a.username} is ${change}.`;
+                })
+              }
+            >
+              {change === "delete"
+                ? "Delete account"
+                : change === "active"
+                  ? "Reactivate"
+                  : change === "suspended"
+                    ? "Suspend"
+                    : "Disable"}
+            </button>
+          </div>
+        </Modal>
       )}
       {confirm && a && (
         <Modal
@@ -620,5 +754,135 @@ export function SessionList({
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** The account's state, owner and lifecycle dates, with the state
+ * changes an administrator can make. Owners see it read-only. */
+function AccountPanel({
+  a,
+  users,
+  busy,
+  onOwner,
+  onChange,
+}: {
+  a: Access;
+  users: AuthUser[];
+  busy: boolean;
+  onOwner: (ownerId: string) => void;
+  onChange: (c: StateChange) => void;
+}) {
+  const admin = a.scope === "admin";
+  const candidates = users.filter(
+    (u) => u.status === "active" && u.id !== a.id,
+  );
+  return (
+    <Panel
+      title="Account"
+      action={
+        admin && a.status !== "deleted" ? (
+          <div className="button-row">
+            {a.status === "active" ? (
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onChange("suspended")}
+                >
+                  Suspend
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onChange("disabled")}
+                >
+                  Disable
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onChange("active")}
+              >
+                Reactivate
+              </button>
+            )}
+            <button
+              type="button"
+              className="danger"
+              disabled={busy}
+              onClick={() => onChange("delete")}
+            >
+              Delete
+            </button>
+          </div>
+        ) : undefined
+      }
+    >
+      <Facts
+        items={[
+          [
+            "State",
+            <>
+              <Status tone={statusTone[a.status] ?? "unknown"}>
+                {statusWords(a)}
+              </Status>
+              {a.statusReason && (
+                <small className="muted session-method">{a.statusReason}</small>
+              )}
+            </>,
+          ],
+          ["Email", a.email || "Not set"],
+          ["Created", <Ago key="c" at={a.createdAt} />],
+          ["Last active", a.lastSeen ? <Ago at={a.lastSeen} /> : "Never"],
+          ["Expires", a.expiresAt ? <Ago at={a.expiresAt} /> : "Never"],
+          [
+            "Emergency access",
+            a.emergency ? "Yes: exempt from provider enforcement" : undefined,
+          ],
+          [
+            "Owner",
+            admin && a.status !== "deleted" ? (
+              <select
+                aria-label="Owner"
+                value={a.ownerId}
+                disabled={busy}
+                onChange={(e) => onOwner(e.target.value)}
+              >
+                <option value="">Nobody</option>
+                {candidates.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.username}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              a.owner || "Nobody"
+            ),
+          ],
+        ]}
+      />
+      {a.reviews.length > 0 && (
+        <ul className="identity-list identity-note" aria-label="Access reviews">
+          {a.reviews.map((r) => (
+            <li key={r.reviewId}>
+              <strong>{r.review}</strong>{" "}
+              <small className="muted">
+                {r.decision
+                  ? `${r.decision} by ${r.decidedBy}${r.note ? ` · ${r.note}` : ""}${r.appliedAt ? " · applied" : ""}`
+                  : "not decided yet"}
+              </small>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!admin && (
+        <p className="muted identity-note">
+          You are this account&apos;s owner: you can see its access and review
+          it, and an administrator makes changes.
+        </p>
+      )}
+    </Panel>
   );
 }

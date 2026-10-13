@@ -48,7 +48,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, setupToke
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.auth.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema+policySchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema+policySchema+lifecycleSchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -254,6 +254,17 @@ func (m *Module) RegisterSecurity(private, public *http.ServeMux) {
 	private.HandleFunc("POST /api/authentication/invitations", m.createInvitation)
 	private.HandleFunc("DELETE /api/authentication/invitations/{id}", m.revokeInvitation)
 	private.HandleFunc("GET /api/authentication/access", m.resourceAccess)
+	private.HandleFunc("PUT /api/authentication/users/{id}/owner", m.setOwner)
+	private.HandleFunc("DELETE /api/authentication/users/{id}", m.deleteUser)
+	private.HandleFunc("POST /api/authentication/offboarding/preview", m.previewOffboarding)
+	private.HandleFunc("POST /api/authentication/offboarding", m.offboard)
+	private.HandleFunc("GET /api/authentication/lifecycle", m.lifecycle)
+	private.HandleFunc("GET /api/authentication/reviews", m.reviews)
+	private.HandleFunc("POST /api/authentication/reviews", m.createReview)
+	private.HandleFunc("GET /api/authentication/reviews/{id}", m.review)
+	private.HandleFunc("POST /api/authentication/reviews/{id}/close", m.closeReview)
+	private.HandleFunc("PUT /api/authentication/reviews/{id}/items/{user}", m.decideReview)
+	private.HandleFunc("GET /api/me/reviews", m.myReviews)
 	private.HandleFunc("GET /api/me/sessions", m.mySessions)
 	private.HandleFunc("DELETE /api/me/sessions/{id}", m.revokeMySession)
 }

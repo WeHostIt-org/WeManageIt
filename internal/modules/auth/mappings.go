@@ -1290,6 +1290,31 @@ type Access struct {
 	// Denied lists operations the role may not call, administrator-only
 	// ones first.
 	Denied []Operation `json:"denied"`
+	// Lifecycle facts: why the account is in its state, who is
+	// accountable for it, when it expires and was last active.
+	StatusReason string         `json:"statusReason"`
+	Email        string         `json:"email"`
+	Owner        string         `json:"owner"`
+	OwnerID      string         `json:"ownerId"`
+	CreatedAt    time.Time      `json:"createdAt"`
+	LastSeen     *time.Time     `json:"lastSeen"`
+	ExpiresAt    *time.Time     `json:"expiresAt"`
+	Offboarded   *time.Time     `json:"offboarded"`
+	Emergency    bool           `json:"emergency"`
+	History      []HistoryEntry `json:"history"`
+	Reviews      []ReviewItem   `json:"reviews"`
+	// Scope is "admin" for administrators and "owner" for the account's
+	// owner, who sees it but changes nothing.
+	Scope string `json:"scope"`
+}
+
+// HistoryEntry is an audit record about, or by, the account.
+type HistoryEntry struct {
+	At       time.Time `json:"at"`
+	Actor    string    `json:"actor"`
+	Action   string    `json:"action"`
+	Resource string    `json:"resource"`
+	Outcome  string    `json:"outcome"`
 }
 
 // IdentityInfo is a linked sign-in and the groups it last reported.
@@ -1326,14 +1351,22 @@ type KeyInfo struct {
 }
 
 func (m *Module) userAccess(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
-		return
-	}
-	ctx, id := r.Context(), r.PathValue("id")
+	ctx, id, me := r.Context(), r.PathValue("id"), platform.CurrentUser(r)
 	var a Access
-	if err := m.DB.QueryRow(ctx, `SELECT id,username,role,role_source,status FROM users WHERE id::text=$1`, id).Scan(&a.ID, &a.Username, &a.Role, &a.RoleSource, &a.Status); err != nil {
+	if err := m.DB.QueryRow(ctx, `SELECT u.id,u.username,u.role,u.role_source,u.status,u.status_reason,u.email,COALESCE(o.username,''),COALESCE(u.owner_id::text,''),u.created_at,u.last_seen_at,u.expires_at,u.offboarded_at,u.emergency
+ FROM users u LEFT JOIN users o ON o.id=u.owner_id WHERE u.id::text=$1`, id).Scan(&a.ID, &a.Username, &a.Role, &a.RoleSource, &a.Status, &a.StatusReason, &a.Email, &a.Owner, &a.OwnerID, &a.CreatedAt, &a.LastSeen, &a.ExpiresAt, &a.Offboarded, &a.Emergency); err != nil || (me.Role != "admin" && a.OwnerID != me.ID) {
+		// Owners see the accounts they are accountable for; nobody else
+		// learns whether an account exists.
+		if me.Role != "admin" && err == nil {
+			platform.Error(w, 403, "You do not have permission for this operation")
+			return
+		}
 		platform.Error(w, 404, "User not found")
 		return
+	}
+	a.Scope = "admin"
+	if me.Role != "admin" {
+		a.Scope = "owner"
 	}
 	rules, err := m.mappings(ctx, m.DB, "")
 	if err != nil {
@@ -1396,6 +1429,22 @@ func (m *Module) userAccess(w http.ResponseWriter, r *http.Request) {
 		rows.Close()
 	}
 	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM auth_totp WHERE user_id=$1),(SELECT count(*) FROM auth_passkeys WHERE user_id=$1)`, a.ID).Scan(&a.TOTP, &a.Passkeys)
+	a.History = []HistoryEntry{}
+	if rows, err := m.DB.Query(ctx, `SELECT created_at,actor,action,resource,outcome FROM audit WHERE resource=$1 OR actor=$2 ORDER BY id DESC LIMIT 50`, a.ID, a.Username); err == nil {
+		for rows.Next() {
+			var h HistoryEntry
+			if rows.Scan(&h.At, &h.Actor, &h.Action, &h.Resource, &h.Outcome) == nil {
+				a.History = append(a.History, h)
+			}
+		}
+		rows.Close()
+	}
+	if a.Reviews, err = m.reviewItems(ctx, `i.user_id::text=$1`, a.ID); err != nil {
+		a.Reviews = []ReviewItem{}
+	}
+	if len(a.Reviews) > 5 {
+		a.Reviews = a.Reviews[:5]
+	}
 	a.Denied = []Operation{}
 	if m.Operations != nil {
 		for _, op := range m.Operations() {
@@ -1414,8 +1463,16 @@ func (m *Module) userAccess(w http.ResponseWriter, r *http.Request) {
 func explain(a Access) []string {
 	out := []string{}
 	switch {
+	case a.Status == "suspended":
+		out = append(out, "The account is suspended: it cannot sign in or use API keys until it is reactivated, but it keeps its role, memberships and keys.")
+	case a.Status == "deleted":
+		out = append(out, "The account was deleted. Its username, linked identities and history are kept so the same sign-in can never create a new account.")
+	case a.Offboarded != nil:
+		out = append(out, "The account was offboarded: it cannot sign in, and reactivating it is a deliberate step.")
 	case a.Status != "active":
 		out = append(out, "The account is "+a.Status+": it cannot sign in or use API keys, whatever its role.")
+	case a.ExpiresAt != nil:
+		out = append(out, "The account expires on "+a.ExpiresAt.Format("2 January 2006")+".")
 	}
 	switch {
 	case a.RoleSource == "manual":

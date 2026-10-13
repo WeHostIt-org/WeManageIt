@@ -435,6 +435,71 @@
     "Status": 200
   },
   {
+    "Name": "previewOffboarding",
+    "Method": "POST",
+    "Path": "/api/authentication/offboarding/preview",
+    "Title": "Preview offboarding",
+    "Note": "Per account: sessions, API keys, pending sign-ins, live terminals, queued and running jobs, workspace memberships, open invitations they created, active elevations, linked identities and everything they own (found through owner columns), with why it cannot proceed (owned items without transferTo, yourself, the last administrator). providerId limits it to one linked sign-in.",
+    "Access": "admin",
+    "Input": "OffboardInput",
+    "Output": "OffboardImpact[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "reportAccountLifecycle",
+    "Method": "GET",
+    "Path": "/api/authentication/lifecycle",
+    "Title": "Report account lifecycle",
+    "Note": "dormantDays (default 90): active accounts not seen for that long; accounts expiring within 14 days; pending, suspended and ownerless (non-administrator) accounts.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Lifecycle",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAccessReviews",
+    "Method": "GET",
+    "Path": "/api/authentication/reviews",
+    "Title": "List access reviews",
+    "Note": "Open reviews first, with progress counts.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AccessReview[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readAccessReview",
+    "Method": "GET",
+    "Path": "/api/authentication/reviews/{id}",
+    "Title": "Read an access review",
+    "Note": "With every item, its snapshot at the start, decision, note and who decided.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AccessReview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "decideReviewItem",
+    "Method": "PUT",
+    "Path": "/api/authentication/reviews/{id}/items/{user}",
+    "Title": "Decide a review item",
+    "Note": "retain or revoke, with an optional note. The assigned reviewer or an administrator decides while the review is open; nobody decides about their own account (403). Takes effect when the review closes.",
+    "Access": "user",
+    "Input": "ReviewDecision",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "user"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listEnvironments",
     "Method": "GET",
     "Path": "/api/environments",

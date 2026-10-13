@@ -10,6 +10,7 @@ import {
 import { passkey } from "./passkeys";
 import Providers from "./Providers";
 import { SessionList, browser, type Session } from "./Identity";
+import { MyReviews } from "./IdentityLifecycle";
 import { AccountEmail } from "./AccountEmail";
 import { QRCode } from "./QRCode";
 type Info = {
@@ -376,6 +377,7 @@ export default function Security({ user }: { user: User }) {
               <button disabled={busy}>Create API key</button>
             </form>
           </section>
+          <MyReviews />
           <section
             className="panel security-sessions"
             aria-labelledby="sessions-title"

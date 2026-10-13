@@ -15,10 +15,10 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 216 | 117 |
 | Git, GitOps and integrations | 94 | 0 |
 | Backup & recovery | 82 | 0 |
-| Security & access | 41 | 53 |
+| Security & access | 44 | 50 |
 | Websites | 17 | 5 |
 | Platform | 1 | 21 |
-| **Total** | **625** | **346** |
+| **Total** | **628** | **343** |
 
 Also: 52 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -892,6 +892,9 @@ Also: 52 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-1150 — Preview and simulate mappings against redacted real or synthetic claims, show matched rules and effective grants, validate missing targets and show the affected-user diff before apply. Version mapping policy with audit and rollback; a malformed or incomplete group result must not be mistaken for an authoritative empty membership set.
 - [x] WMI-1151 — Reevaluate provider-managed grants at login and supported synchronization/revocation events with bounded entitlement freshness. Remove only grants owned by the authoritative source, preserve explicitly authorized manual grants, distinguish stale/unavailable evidence from verified removal and prevent stale privilege from surviving indefinitely; apply session/credential invalidation through WMI-1155/WMI-1159.
 - [x] WMI-1152 — Add effective-access inspectors answering what a user can do and who can access a resource, with provider/team/rule/manual-grant provenance, scope, expiry and explicit restrictions. Reuse WMI-0235–0247 permissions and enforce the same decisions on HTTP, WebSocket, CLI and execution dispatch, not just hidden UI controls. Inspects the instance roles and workspace memberships that exist today; resource-level permissions follow with WMI-0235–0247.
+- [x] WMI-1153 — Provide a unified user detail view for account state, owner, linked identities, teams, effective grants, MFA enrollment, sessions, API/service credentials and access history; distinguish pending, active, suspended, disabled and deleted states, and enforce scoped administrative visibility. Teams appear as automation workspace memberships until WMI-0232 adds teams; scoped visibility is administrators plus the account's owner.
+- [x] WMI-1154 — Add expiring invitations with predefined scoped access, contractor expiry, dormant-account reporting and recurring owner/manager access reviews with auditable retain/revoke decisions. Reuse provider provisioning and SCIM instead of duplicating account creation.
+- [x] WMI-1155 — Implement reviewed bulk suspension/offboarding with an impact preview, ownership transfer for schedules/repositories/automations, session/API-key/pending-login revocation and removal of delegated access. Define provider authority over one linked login versus the whole account, address active terminals/streams and queued/running jobs explicitly, and do not let another provider silently recreate or reactivate an offboarded account.
 
 #### Vulnerabilities
 
@@ -1401,12 +1404,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/
 #### Identity and access management
 
 Extend the existing providers, linked identities, TOTP, WebAuthn and API keys rather than adding parallel systems. Deliver provider mapping and scoped authorization first, lifecycle and session enforcement second, then temporary elevation and workload federation. For Pangolin, prefer a shared upstream IdP with independently enforced application and network permissions; never grant WeManageIt administration from a Pangolin login or forwarded header.
-
-**User lifecycle and delegated administration**
-
-- [ ] WMI-1153 — Provide a unified user detail view for account state, owner, linked identities, teams, effective grants, MFA enrollment, sessions, API/service credentials and access history; distinguish pending, active, suspended, disabled and deleted states, and enforce scoped administrative visibility.
-- [ ] WMI-1154 — Add expiring invitations with predefined scoped access, contractor expiry, dormant-account reporting and recurring owner/manager access reviews with auditable retain/revoke decisions. Reuse provider provisioning and SCIM instead of duplicating account creation.
-- [ ] WMI-1155 — Implement reviewed bulk suspension/offboarding with an impact preview, ownership transfer for schedules/repositories/automations, session/API-key/pending-login revocation and removal of delegated access. Define provider authority over one linked login versus the whole account, address active terminals/streams and queued/running jobs explicitly, and do not let another provider silently recreate or reactivate an offboarded account.
 
 **Authentication assurance, sessions and recovery**
 

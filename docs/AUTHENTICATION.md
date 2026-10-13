@@ -75,6 +75,40 @@ Each provider records its last successful and last failed sign-in with the reaso
 
 Expired accounts cannot sign in or use API keys. Within a minute they are disabled, and their sessions and keys are removed; an administrator can enable them again.
 
+## Account lifecycle
+
+An account is **pending** (waiting for approval), **active**, **suspended**, **disabled** or **deleted**:
+
+- **Suspend** is a reversible hold, such as for leave: sessions, pending sign-ins and live terminals end, and the account cannot sign in or use its API keys, but its role, memberships and keys stay for when it is reactivated.
+- **Disable** also removes its API keys.
+- **Delete** leaves a tombstone. Personal data, credentials, sessions and memberships go, but the username, linked sign-ins and history stay, so the same provider subject can never sign in to a fresh account. An account that still owns automation or configuration is offboarded first, so its work is handed over.
+
+Every change can carry a reason, kept with the account and in Activity. **Identity & access → Users** lists accounts with their state, last activity (updated at most once a minute, from browser sessions and API keys), expiry and owner, and filters by state.
+
+**Owners.** Each account can have an **owner**: the person accountable for it, such as a manager or the contact for a contractor. Owners can open the access explanation of the accounts they own, read-only, and review them. They change nothing else; only administrators do. The account's page also shows its history: the latest audit events about it or by it.
+
+**Lifecycle** lists the accounts that need a decision: dormant ones (not seen for 30–365 days), accounts expiring within 14 days, accounts waiting for approval, suspended ones, and non-administrator accounts nobody is accountable for.
+
+## Access reviews
+
+**Identity & access → Access reviews** asks people to confirm who should keep access. A review covers active and suspended accounts, optionally only one role, workspace or provider, and is due in 1–90 days. Each account is reviewed by its **owner**, or by the administrator who started the review when it has none; nobody reviews their own access. Owners find their part under **Account & security → Access reviews and people you own**.
+
+Reviewers **retain** or **revoke** each account, with an optional note. Decisions take effect only when an administrator **closes** the review: revoked accounts are then suspended (with the review named as the reason) and their sessions and terminals end. Undecided accounts keep their access. A review that **repeats** every 7–366 days starts its next round when it closes. Every decision and closure is audited.
+
+## Offboarding
+
+Select accounts in **Users** and choose **Offboard** to remove access in one reviewed step. The preview shows, for each account, what ends: sessions, API keys, pending sign-ins, live terminals, workspace memberships, open invitations they created and temporary elevations; their queued and running jobs; and everything they **own** (schedules, Git repositories, procedures, webhooks, GitOps syncs, builds and other configuration, found through every owner column in the database).
+
+- **Transfer what they own** to another active account. Offboarding is refused while something would be left without an owner.
+- **Jobs** are cancelled, or left to finish.
+- A **reason** is required and kept with the record.
+
+Offboarding is all or nothing: if any account is blocked (owned items without a new owner, yourself, or the last active administrator), nothing changes. Offboarded accounts are disabled and marked as offboarded. Their linked sign-ins stay attached, so a provider or a directory sync cannot recreate or reactivate them; reactivating one is a deliberate step, confirmed separately.
+
+**Scope** can instead be a single linked sign-in: that provider identity is removed with the role and workspace grants it gave, and sessions end, while the account and its other sign-ins stay. If the person signs in through that provider again, they arrive as a new account, never back into the old one.
+
+Requests already in progress fail at their next check, because every request re-reads the account.
+
 ## Role mappings
 
 **Identity & access → Role mappings** grants access to people from what a provider reports about them: the **instance role** (viewer, operator, administrator) and **roles in automation workspaces** (viewer, admin).
@@ -119,7 +153,8 @@ Provider-granted access lasts only as long as the provider keeps confirming it. 
 - linked sign-in identities, with the groups each last reported and the rules they match;
 - automation workspace memberships, direct or through a group;
 - sessions, API keys (without secrets) and second factors;
-- the API operations their role cannot call.
+- the API operations their role cannot call;
+- the account itself: state and reason, email, owner, creation, last activity, expiry, recent access reviews and history.
 
 Changing the role there makes it **manual**, so role mappings never lower it. The person's API keys are lowered to the new role if they were higher. **Sign out everywhere** ends all their browser sessions except yours; it does not remove their API keys.
 
