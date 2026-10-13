@@ -214,7 +214,7 @@ var catalog = []route{
 	{"DELETE", "/api/me/passkeys/{id}", "Remove a passkey", "", "OK", "session", 200, "Recent sign-in required."},
 	{"POST", "/api/me/recovery", "Rotate recovery codes", "", "RecoveryCodes", "session", 200, "Recent sign-in required; invalidates previous recovery codes."},
 	{"GET", "/api/me/api-keys", "List personal API-key metadata", "", "APIKey[]", "session", 200, "Never returns stored key material."},
-	{"POST", "/api/me/api-keys", "Create an API key", "NewAPIKey", "NewKey", "session", 201, "Recent sign-in required. Expiry 1–365 days; role cannot exceed the owner's role. Key returned once."},
+	{"POST", "/api/me/api-keys", "Create an API key", "NewAPIKey", "NewKey", "session", 201, "Recent sign-in required. Expiry 1–365 days; role cannot exceed the owner's role. Key returned once. The key records the session's assurance: 403 (assurance, stepUp) when the security policy requires more for the key's role, and keys made before such a policy stop working for that role."},
 	{"DELETE", "/api/me/api-keys/{id}", "Revoke an API key", "", "OK", "session", 200, "Recent sign-in required."},
 	{"POST", "/api/me/identities/{id}/link", "Link an OIDC identity", "", "URL", "session", 200, "Recent sign-in required. Returns provider authorization URL."},
 	{"POST", "/api/me/directory/{id}/link", "Link a directory identity", "Credentials", "OK", "session", 200, "Recent sign-in required."},

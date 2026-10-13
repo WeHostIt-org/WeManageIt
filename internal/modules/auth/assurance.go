@@ -40,6 +40,7 @@ CREATE INDEX IF NOT EXISTS sessions_previous ON sessions(previous_hash) WHERE pr
 ALTER TABLE users ADD COLUMN IF NOT EXISTS privilege_epoch bigint NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS emergency_verified_at timestamptz;
 ALTER TABLE auth_passkeys ADD COLUMN IF NOT EXISTS passwordless boolean NOT NULL DEFAULT false;
+ALTER TABLE auth_api_keys ADD COLUMN IF NOT EXISTS assurance text NOT NULL DEFAULT 'single';
 ALTER TABLE auth_passkeys ADD COLUMN IF NOT EXISTS last_used timestamptz;
 CREATE TABLE IF NOT EXISTS auth_logout_tokens(jti text PRIMARY KEY,provider_id uuid NOT NULL,expires_at timestamptz NOT NULL);
 CREATE TABLE IF NOT EXISTS auth_devices(user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,fingerprint text NOT NULL,address text NOT NULL,

@@ -61,7 +61,8 @@ These were kept. The stage selector and workspace pairing beyond the existing pr
   - Each role records its source: manual, default or provider. Mappings change only roles they granted, never lower a manual one and never remove the last administrator.
 - **Built:** Identity & access, a subset of WMI-1152 and WMI-1153. Each user's access is explained: the role's source in words, identities with their reported groups and matched rules, workspace memberships, sessions, API keys, second factors, and the operations the role cannot call. Roles can be changed there, and a user can be signed out everywhere.
 - **Built:** sessions record when and how they started, their last activity, browser and address. Security lists your own sessions and can sign them out (a subset of WMI-1159).
-- **Proposed:** Pangolin role mapping (WMI-1163–1168), which needs Pangolin's role API; SAML, SCIM, workspace-scoped mappings, step-up authentication and privileged-access requests; and the full provider workspace with Connection & trust and Diagnostics sections.
+- **Built later (WMI-1145–1168, MR !74):** Identity & access gained the sections the screen contract separates. Providers have their own page (health and diagnostics with redacted test sign-ins, sign-in policy, staged credential rotation, migration). Role mappings target workspace roles, deny, take claim conditions and need a second administrator for administrator grants. Invitations, access reviews, lifecycle reports, offboarding, elevation, all sessions, the security policy with findings, the access inspector and Pangolin roles follow. Step-up is an in-app dialog instead of signing out and in.
+- **Proposed:** SAML and SCIM (WMI-0935, WMI-0936), teams (WMI-0232) and resource-level permissions (WMI-0235–0247).
 
 ## F — Evidence
 

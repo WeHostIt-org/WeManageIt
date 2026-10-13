@@ -140,14 +140,20 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 		return
 	}
 	var u platform.User
-	var keyRole, id string
-	err := m.DB.QueryRow(r.Context(), `SELECT u.id,u.username,u.role,k.role,k.id FROM auth_api_keys k JOIN users u ON u.id=k.user_id WHERE k.digest=$1 AND k.expires_at>now() AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`, digest(token)).Scan(&u.ID, &u.Username, &u.Role, &keyRole, &id)
+	var keyRole, id, keyAssurance string
+	err := m.DB.QueryRow(r.Context(), `SELECT u.id,u.username,u.role,k.role,k.id,k.assurance FROM auth_api_keys k JOIN users u ON u.id=k.user_id WHERE k.digest=$1 AND k.expires_at>now() AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`, digest(token)).Scan(&u.ID, &u.Username, &u.Role, &keyRole, &id, &keyAssurance)
 	if err != nil {
 		platform.Error(w, 401, "API key is expired or revoked")
 		return
 	}
 	if roleRank(keyRole) < roleRank(u.Role) {
 		u.Role = keyRole
+	}
+	// Keys made before a factor policy applied to their role stop working
+	// until replaced from a session that meets it.
+	if need := m.securityPolicy(r.Context()).required(u.Role); assuranceRank[keyAssurance] < assuranceRank[need] {
+		platform.Error(w, 403, "This API key was created without the factor its role now requires; create a new one")
+		return
 	}
 	_, _ = m.DB.Exec(r.Context(), `WITH k AS (UPDATE auth_api_keys SET last_used=now() WHERE id=$1 RETURNING user_id) UPDATE users SET last_seen_at=now() WHERE id IN (SELECT user_id FROM k) AND (last_seen_at IS NULL OR last_seen_at<now()-interval '1 minute')`, id)
 	next.ServeHTTP(w, r.WithContext(platform.WithUser(r.Context(), u)))
@@ -192,6 +198,16 @@ func (m *Module) createAPIKey(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Use a name, expiry of 1–365 days and a role no higher than your own")
 		return
 	}
+	// A key carries the assurance of the session that made it: a session
+	// below what the key's role requires cannot mint a key to get around
+	// the factor policy.
+	var amr []string
+	_ = m.DB.QueryRow(r.Context(), `SELECT amr FROM sessions WHERE token_hash=$1`, digest(cookieValue(r, "wmi_session"))).Scan(&amr)
+	assurance, need := Assurance(amr), m.securityPolicy(r.Context()).required(in.Role)
+	if assuranceRank[assurance] < assuranceRank[need] {
+		platform.JSON(w, 403, map[string]any{"error": "Keys with this role need a session confirmed with " + map[string]string{"mfa": "a second factor", "phishing-resistant": "a passkey"}[need], "assurance": need, "stepUp": true, "operation": ""})
+		return
+	}
 	token := "wmi_" + randomToken()
 	id := platform.ID()
 	tx, err := m.factorTx(r)
@@ -200,7 +216,7 @@ func (m *Module) createAPIKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
-	_, err = tx.Exec(r.Context(), `INSERT INTO auth_api_keys(id,user_id,name,digest,role,expires_at) VALUES($1,$2,$3,$4,$5,$6)`, id, u.ID, in.Name, digest(token), in.Role, time.Now().Add(time.Duration(in.Days)*24*time.Hour))
+	_, err = tx.Exec(r.Context(), `INSERT INTO auth_api_keys(id,user_id,name,digest,role,expires_at,assurance) VALUES($1,$2,$3,$4,$5,$6,$7)`, id, u.ID, in.Name, digest(token), in.Role, time.Now().Add(time.Duration(in.Days)*24*time.Hour), assurance)
 	if err != nil {
 		platform.Error(w, 500, "Could not create API key")
 		return

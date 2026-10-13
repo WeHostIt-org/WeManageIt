@@ -87299,7 +87299,7 @@
         "x-access": "session"
       },
       "post": {
-        "description": "Recent sign-in required. Expiry 1–365 days; role cannot exceed the owner's role. Key returned once.",
+        "description": "Recent sign-in required. Expiry 1–365 days; role cannot exceed the owner's role. Key returned once. The key records the session's assurance: 403 (assurance, stepUp) when the security policy requires more for the key's role, and keys made before such a policy stop working for that role.",
         "operationId": "post_api_me_api_keys",
         "parameters": [
           {

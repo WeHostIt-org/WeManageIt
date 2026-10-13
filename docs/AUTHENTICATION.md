@@ -230,7 +230,7 @@ Setting the new password signs out **every session** of the account and cancels 
 
 ## API keys
 
-Create a named key in Security with an expiry of 1–365 days and a role no higher than your own. Copy it once; only its hash is stored. Requests use `Authorization: Bearer wmi_...`. Mutating requests also require `X-WMI-Request: 1` and JSON content type. Effective permission is capped by both the key and account roles. Revocation and account disablement prevent subsequent requests.
+Create a named key in Security with an expiry of 1–365 days and a role no higher than your own. Copy it once; only its hash is stored. Requests use `Authorization: Bearer wmi_...`. Mutating requests also require `X-WMI-Request: 1` and JSON content type. Effective permission is capped by both the key and account roles. Revocation and account disablement prevent subsequent requests. A key records how strongly the session that created it was proven: when the [factor policy](#factor-policy-and-step-up) requires a second factor or a passkey for the key's role, it can only be created from a session that meets it, and keys created before the policy stop working for that role until replaced.
 
 API keys cannot manage authentication, users or account-security routes. Use a recent browser session for those operations. A supplied invalid Authorization header does not fall back to a browser cookie.
 

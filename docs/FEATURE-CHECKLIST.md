@@ -15,10 +15,10 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 216 | 117 |
 | Git, GitOps and integrations | 94 | 0 |
 | Backup & recovery | 82 | 0 |
-| Security & access | 56 | 38 |
+| Security & access | 57 | 37 |
 | Websites | 17 | 5 |
 | Platform | 1 | 21 |
-| **Total** | **640** | **331** |
+| **Total** | **641** | **330** |
 
 Also: 52 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -907,6 +907,9 @@ Also: 52 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-1165 — Preview IdP claim/group → Pangolin organization/role → resource access alongside the corresponding WeManageIt grants. Validate existing target roles and exact role names, handle rename/delete and unmatched results explicitly, and gate multiple-role assignments on actual edition support. Do not silently broaden access or select an arbitrary role when a single-role edition cannot represent the mapping; offer a reviewed supported alternative or block apply.
 - [x] WMI-1166 — Reconcile grants through existing jobs with before/after evidence, bounded retries and partial-failure reporting; distinguish Pangolin IdP mappings reevaluated at login from continuously refreshed entitlements. Coordinate membership removal, temporary elevation expiry and user suspension across systems, measure revocation delay and expose unsupported session/client revocation rather than claiming immediate termination. Removing one organization membership must not delete the global Pangolin user or unrelated memberships.
 - [x] WMI-1167 — Restrict Pangolin role/resource-policy administration to explicitly authorized WeManageIt scopes and connector permissions; validate organization boundaries, cross-provider collisions, role-union expansion and raw TCP/UDP limitations. Never grant WeManageIt administration from a Pangolin login, same-named role, unvalidated claim or forwarded header; reconcile emergency containment with the configured IdP/blueprint owner so login or GitOps cannot undo it.
+- [x] WMI-1168 — Extend authentication/authorization tests for multi-provider collisions/linking, privilege escalation, role precedence, nested/overage/missing claims, malformed mapping expressions, stale entitlement, SCIM replay/partial failure, offboarding, assurance bypass, step-up replay, session revocation, temporary-elevation expiry and emergency recovery. Add Pangolin contract tests for organization isolation, edition limits, missing/renamed roles, competing owners and partial cross-system revocation; reuse WMI-1144 connector fixtures. SCIM replay and partial-failure cases arrive with SCIM itself (WMI-0936); real providers and Pangolin editions remain under IAM-LIVE.
+
+Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-control/create-user), [Pangolin IdP provisioning and role mappings](https://docs.pangolin.net/manage/identity-providers/auto-provisioning), [Pangolin Integration API](https://docs.pangolin.net/manage/integration-api), [OIDC Core](https://openid.net/specs/openid-connect-core-1_0-18.html), [SCIM 2.0](https://www.rfc-editor.org/info/rfc7644/), [OWASP session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [OWASP MFA guidance](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html).
 
 #### Vulnerabilities
 
@@ -1412,16 +1415,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_
 - [ ] WMI-0941 — Support short-lived OIDC workload federation for CI/CD with exact issuer/audience/subject restrictions and provider-specific repository, branch and environment conditions; prevent untrusted fork workflows from receiving privileged access and reuse WMI-0938 service-account scopes.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/roles_and_permissions); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/setup_oauth); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/saml_and_scim); [Windmill documentation 4](https://www.windmill.dev/docs/core_concepts/user_tokens); [Windmill documentation 5](https://www.windmill.dev/docs/advanced/external_auth_with_jwt); [Windmill documentation 6](https://www.windmill.dev/docs/core_concepts/oidc).
-
-#### Identity and access management
-
-Extend the existing providers, linked identities, TOTP, WebAuthn and API keys rather than adding parallel systems. Deliver provider mapping and scoped authorization first, lifecycle and session enforcement second, then temporary elevation and workload federation. For Pangolin, prefer a shared upstream IdP with independently enforced application and network permissions; never grant WeManageIt administration from a Pangolin login or forwarded header.
-
-**Validation and deployment acceptance**
-
-- [ ] WMI-1168 — Extend authentication/authorization tests for multi-provider collisions/linking, privilege escalation, role precedence, nested/overage/missing claims, malformed mapping expressions, stale entitlement, SCIM replay/partial failure, offboarding, assurance bypass, step-up replay, session revocation, temporary-elevation expiry and emergency recovery. Add Pangolin contract tests for organization isolation, edition limits, missing/renamed roles, competing owners and partial cross-system revocation; reuse WMI-1144 connector fixtures.
-
-Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-control/create-user), [Pangolin IdP provisioning and role mappings](https://docs.pangolin.net/manage/identity-providers/auto-provisioning), [Pangolin Integration API](https://docs.pangolin.net/manage/integration-api), [OIDC Core](https://openid.net/specs/openid-connect-core-1_0-18.html), [SCIM 2.0](https://www.rfc-editor.org/info/rfc7644/), [OWASP session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [OWASP MFA guidance](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html).
 
 #### Docker security controls
 
