@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowRightLeft,
   Code2,
+  Copy,
+  Zap,
   Eye,
   Globe,
   MoreHorizontal,
@@ -95,6 +97,12 @@ export default function ContainerActions({
     [editing, setEditing] = useState<Definition | null>(null),
     [access, setAccess] = useState(false),
     [moving, setMoving] = useState(false),
+    [signal, setSignal] = useState<string | null>(null),
+    [copy, setCopy] = useState<{
+      name: string;
+      keepPorts: boolean;
+      start: boolean;
+    } | null>(null),
     [menu, setMenu] = useState<{
       top: number;
       right: number;
@@ -178,6 +186,40 @@ export default function ContainerActions({
       setError(message(e));
     }
   }
+  async function kill(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api(
+        base +
+          "/kill" +
+          (signal && signal !== "SIGKILL" ? "?signal=" + signal : ""),
+        "POST",
+      );
+      setSignal(null);
+      setError("");
+      onChanged();
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function duplicate(e: FormEvent) {
+    e.preventDefault();
+    if (!copy) return;
+    setBusy(true);
+    try {
+      const job = await api<Job>(base + "/duplicate", "POST", copy);
+      setCopy(null);
+      setError("");
+      setJobId(job.id);
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function runCommand(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -208,6 +250,11 @@ export default function ContainerActions({
     ...(operator && running
       ? [
           ["Pause", Pause, () => setConfirm("pause")] as [
+            string,
+            typeof Square,
+            () => void,
+          ],
+          ["Kill or send a signal", Zap, () => setSignal("SIGKILL")] as [
             string,
             typeof Square,
             () => void,
@@ -259,6 +306,16 @@ export default function ContainerActions({
             typeof Square,
             () => void,
           ],
+          [
+            "Duplicate",
+            Copy,
+            () =>
+              setCopy({
+                name: (target.name + "-copy").slice(0, 63),
+                keepPorts: false,
+                start: running,
+              }),
+          ] as [string, typeof Square, () => void],
         ]
       : []),
     ...(admin && settings.allowContainerRemoval
@@ -371,7 +428,7 @@ export default function ContainerActions({
           </ul>
         )}
       </div>
-      {error && !confirm && (
+      {error && !confirm && !signal && !copy && (
         <span className="action-error" role="alert">
           {error}
         </span>
@@ -478,6 +535,119 @@ export default function ContainerActions({
             setJobId(id);
           }}
         />
+      )}
+      {signal && (
+        <Modal
+          title={"Kill or signal " + target.name}
+          onClose={() => {
+            setSignal(null);
+            setError("");
+          }}
+        >
+          <form onSubmit={kill}>
+            <Field
+              label="Signal"
+              hint="SIGKILL stops the container at once, without a clean shutdown. Other signals are sent to its main process, which decides what to do, such as reloading its configuration on SIGHUP."
+            >
+              <select
+                value={signal}
+                onChange={(e) => setSignal(e.target.value)}
+              >
+                <option value="SIGKILL">SIGKILL · stop immediately</option>
+                <option value="SIGTERM">SIGTERM · ask to stop</option>
+                <option value="SIGINT">SIGINT · interrupt</option>
+                <option value="SIGHUP">
+                  SIGHUP · often reloads configuration
+                </option>
+                <option value="SIGQUIT">SIGQUIT · quit</option>
+                <option value="SIGUSR1">SIGUSR1</option>
+                <option value="SIGUSR2">SIGUSR2</option>
+              </select>
+            </Field>
+            {error && (
+              <p className="inline-error" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="form-actions">
+              <button type="button" onClick={() => setSignal(null)}>
+                Cancel
+              </button>
+              <button
+                className={signal === "SIGKILL" ? "danger" : "primary"}
+                disabled={busy}
+              >
+                {busy
+                  ? "Sending…"
+                  : signal === "SIGKILL"
+                    ? "Kill container"
+                    : "Send " + signal}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {copy && (
+        <Modal
+          title={"Duplicate " + target.name}
+          onClose={() => {
+            setCopy(null);
+            setError("");
+          }}
+        >
+          <form onSubmit={duplicate}>
+            <p className="muted">
+              Creates a new container with the same image and full
+              configuration, including settings the editor does not show. Named
+              volumes and bind mounts are shared with {target.name}; anonymous
+              volumes start empty.
+              {target.project &&
+                " The copy is not part of the " +
+                  target.project +
+                  " Compose project."}
+            </p>
+            <Field label="Name of the copy">
+              <input
+                required
+                pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]{0,62}"
+                value={copy.name}
+                onChange={(e) => setCopy({ ...copy, name: e.target.value })}
+              />
+            </Field>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={copy.keepPorts}
+                onChange={(e) =>
+                  setCopy({ ...copy, keepPorts: e.target.checked })
+                }
+              />
+              Publish the same host ports (they must be free, so usually stop
+              the original first)
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={copy.start}
+                onChange={(e) => setCopy({ ...copy, start: e.target.checked })}
+              />
+              Start the copy
+            </label>
+            {error && (
+              <p className="inline-error" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="form-actions">
+              <button type="button" onClick={() => setCopy(null)}>
+                Cancel
+              </button>
+              <button className="primary" disabled={busy}>
+                {busy ? "Queuing…" : "Duplicate container"}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
       {command && (
         <Modal

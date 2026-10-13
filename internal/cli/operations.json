@@ -16,7 +16,7 @@
     "Method": "POST",
     "Path": "/api/webhooks",
     "Title": "Create a Git webhook trigger",
-    "Note": "Generate a secret separately.",
+    "Note": "Generate a secret separately. action checkout.pull targets a checkout of the repository and pulls the pushed commit; on a Builder with a saved command it runs that command after a fresh clone.",
     "Access": "admin",
     "Input": "WebhookInput",
     "Output": "Webhook",
@@ -409,11 +409,25 @@
     "Status": 200
   },
   {
+    "Name": "setSecurityRestrictions",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/security",
+    "Title": "Set security restrictions",
+    "Note": "Docker environments only (404 otherwise). Each deny flag refuses, for everyone including administrators: bind mounts (named volumes stay allowed), privileged containers, host network/PID/IPC/UTS/user namespaces, host devices and GPUs, added capabilities with security options and sysctls, and container and server terminals and commands. Container creates and replacements answer 403; Compose deployments, Git deployments, Resource Syncs, Procedures and moves fail with the reason. Audited.",
+    "Access": "admin",
+    "Input": "EnvironmentSecurity",
+    "Output": "EnvironmentSecurity",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readDockerEngineHealth",
     "Method": "GET",
     "Path": "/api/environments/{id}/health",
     "Title": "Read Docker engine health",
-    "Note": "",
+    "Note": "engine is Docker or Podman (from the engine's version components) with its apiVersion.",
     "Access": "user",
     "Input": "",
     "Output": "Health",
@@ -421,6 +435,50 @@
       "id"
     ],
     "Status": 200
+  },
+  {
+    "Name": "readAllRunningContainersStatistics",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/stats",
+    "Title": "Read all running containers' statistics",
+    "Note": "One sample per running container, like docker stats: CPU (percent of one core), memory without reclaimable cache and its limit, cumulative network and block I/O, and processes. Sampled eight at a time; a container whose sample fails carries error instead of stats.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ContainerStats[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readContainerSStatistics",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/containers/{container}/stats",
+    "Title": "Read a container's statistics",
+    "Note": "One sample: CPU, memory, per-interface network counters (bytes, packets, errors, drops), block I/O and processes. Counters are cumulative since the container started; compare samples for rates.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Stats",
+    "Params": [
+      "id",
+      "container"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "duplicateContainer",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/containers/{container}/duplicate",
+    "Title": "Duplicate a container",
+    "Note": "Queues a container.create execution with a copy of the full configuration, including settings the editor does not show, under name. Named volumes and bind mounts are shared with the original and anonymous volumes start empty; the copy leaves its Compose project and gets its own hostname and addresses. keepPorts keeps the published host ports (which must be free); otherwise none are published. start starts it. Environment restrictions apply (403).",
+    "Access": "admin",
+    "Input": "DuplicateInput",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "container"
+    ],
+    "Status": 202
   },
   {
     "Name": "listDockerContainers",
@@ -499,7 +557,7 @@
     "Method": "POST",
     "Path": "/api/environments/{id}/containers/{container}/{action}",
     "Title": "Run a container lifecycle action",
-    "Note": "remove requires administrator role and workspace removal setting.",
+    "Note": "start, stop, restart, pause, unpause, kill or remove. kill sends SIGKILL, or ?signal= a name (SIGHUP, HUP) or number (1–64). remove requires administrator role and workspace removal setting.",
     "Access": "operator",
     "Input": "",
     "Output": "OK",
@@ -2613,11 +2671,171 @@
     "Method": "POST",
     "Path": "/api/git/repositories",
     "Title": "Create a Git repository",
-    "Note": "",
+    "Note": "repositoryFiles deploys with the commit's files in a project directory on the server, so relative bind mounts, env_file, configs, includes and build contexts resolve; it needs a server whose agent runs with -projects, or Core's local engine.",
     "Access": "admin",
     "Input": "Repository",
     "Output": "ID",
     "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAzureConnections",
+    "Method": "GET",
+    "Path": "/api/aci/connections",
+    "Title": "List Azure connections",
+    "Note": "Service principals for Azure Container Instances. Client secrets are never returned; hasSecret says one is saved.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AzureConnection[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createAzureConnection",
+    "Method": "POST",
+    "Path": "/api/aci/connections",
+    "Title": "Create an Azure connection",
+    "Note": "tenantId, clientId and subscriptionId (GUIDs), clientSecret (stored encrypted), and the default resourceGroup and location for new container groups. The service principal needs Contributor (or a custom role with Microsoft.ContainerInstance/*) on the resource groups used. Audited.",
+    "Access": "admin",
+    "Input": "AzureConnection",
+    "Output": "IDVersion",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateAzureConnection",
+    "Method": "PUT",
+    "Path": "/api/aci/connections/{id}",
+    "Title": "Update an Azure connection",
+    "Note": "Current version required. An empty clientSecret keeps the saved one.",
+    "Access": "admin",
+    "Input": "AzureConnection",
+    "Output": "IDVersion",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteAzureConnection",
+    "Method": "DELETE",
+    "Path": "/api/aci/connections/{id}",
+    "Title": "Delete an Azure connection",
+    "Note": "Container groups in Azure are left alone.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkAzureConnection",
+    "Method": "POST",
+    "Path": "/api/aci/connections/{id}/check",
+    "Title": "Check an Azure connection",
+    "Note": "Signs in and lists container groups; ok is false with Azure's error otherwise.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "BuilderCheck",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listContainerGroups",
+    "Method": "GET",
+    "Path": "/api/aci/connections/{id}/groups",
+    "Title": "List container groups",
+    "Note": "Every container group in the subscription, with state, address, ports and containers (image, CPU, memory, state, restarts).",
+    "Access": "user",
+    "Input": "",
+    "Output": "AzureGroup[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createContainerGroup",
+    "Method": "POST",
+    "Path": "/api/aci/connections/{id}/groups",
+    "Title": "Create a container group",
+    "Note": "name, resourceGroup and location (the connection's defaults when empty), restartPolicy (Always, OnFailure or Never), containers (name, image, cpu 0.1–4, memoryGb 0.1–16, ports, env, secrets as secure variables, command), public with an optional dnsLabel, and registry credentials. Tagged managed-by=wemanageit. 409 when the group exists; it is never replaced. Audited.",
+    "Access": "admin",
+    "Input": "AzureGroupInput",
+    "Output": "AzureGroup",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "readContainerGroup",
+    "Method": "GET",
+    "Path": "/api/aci/connections/{id}/groups/{rg}/{name}",
+    "Title": "Read a container group",
+    "Note": "With its events.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AzureGroup",
+    "Params": [
+      "id",
+      "rg",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteContainerGroup",
+    "Method": "DELETE",
+    "Path": "/api/aci/connections/{id}/groups/{rg}/{name}",
+    "Title": "Delete a container group",
+    "Note": "Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "rg",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "startStopOrRestartContainerGroup",
+    "Method": "POST",
+    "Path": "/api/aci/connections/{id}/groups/{rg}/{name}/{action}",
+    "Title": "Start, stop or restart a container group",
+    "Note": "start, stop or restart. Azure applies it asynchronously; read the group for its state. Audited.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "rg",
+      "name",
+      "action"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readContainerGroupSLogs",
+    "Method": "GET",
+    "Path": "/api/aci/connections/{id}/groups/{rg}/{name}/containers/{container}/logs",
+    "Title": "Read a container group's logs",
+    "Note": "tail lines (1–10000, default 200). Limited to the roles allowed to read logs in Settings.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AzureLogs",
+    "Params": [
+      "id",
+      "rg",
+      "name",
+      "container"
+    ],
     "Status": 200
   },
   {
@@ -2708,7 +2926,7 @@
     "Method": "POST",
     "Path": "/api/checkouts",
     "Title": "Create a checkout",
-    "Note": "name is the directory under the agent's -checkouts directory. environmentId must be a server running the agent. Scripts up to 64 KiB; up to 64 variables (not WMI_*). Saving does not clone.",
+    "Note": "name is the directory under the agent's -checkouts directory. environmentId must be a server running the agent; or set builderId to run on a Builder whose servers all run the agent. Scripts up to 64 KiB; up to 64 variables (not WMI_*). Saving does not clone.",
     "Access": "admin",
     "Input": "CheckoutInput",
     "Output": "IDVersion",
@@ -3162,7 +3380,7 @@
     "Method": "POST",
     "Path": "/api/checkouts/{id}/{action}",
     "Title": "Queue a checkout operation",
-    "Note": "pull fetches the repository's branch or pinned commit in Core, sends it to the server and runs the on-clone script the first time or the on-pull script after. run runs command (or the saved command) in the checkout. remove deletes the checkout from the server. Scripts run as the agent's user.",
+    "Note": "pull fetches the repository's branch or pinned commit in Core, sends it to the server and runs the on-clone script the first time or the on-pull script after. run runs command (or the saved command) in the checkout. remove deletes the checkout from the server. On a Builder, each pull or run takes a server, clones afresh (on-clone script), runs the command for run, then removes the directory; remove is refused. Scripts run as the agent's user.",
     "Access": "admin",
     "Input": "CheckoutRun",
     "Output": "Job",
@@ -3171,6 +3389,72 @@
       "action"
     ],
     "Status": 202
+  },
+  {
+    "Name": "listBuilders",
+    "Method": "GET",
+    "Path": "/api/builders",
+    "Title": "List Builders",
+    "Note": "Server pools with each server's running work and connection, and AWS Builders with their instances from the last 7 days. The AWS secret access key is never returned; hasSecret says whether one is saved.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Builder[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createBuilder",
+    "Method": "POST",
+    "Path": "/api/builders",
+    "Title": "Create a Builder",
+    "Note": "kind servers: environmentIds (1–50 Docker servers or engines) and slots (runs per server at once, 1–16); each run takes the least busy online server with a free slot and waits while all are busy. kind aws: aws.region, accessKeyId, secretAccessKey (write-only), imageId (an AMI; Docker is installed on first boot when missing), instanceType, optional subnetId, securityGroupIds, keyName and instanceProfile; spot with optional spotMaxPrice and onDemandFallback; maxInstances (1–50, default 2); coreUrl (https, default the public URL from Settings) and coreCa; agentImage; setup (a root shell script run before the agent, such as docker login); bootMinutes (2–60) and maxMinutes (10–1440, after which an instance shuts itself down). Each run launches one instance with a one-time onboarding key, waits for its agent, and terminates and forgets it afterwards. Audited.",
+    "Access": "admin",
+    "Input": "BuilderInput",
+    "Output": "IDVersion",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateBuilder",
+    "Method": "PUT",
+    "Path": "/api/builders/{id}",
+    "Title": "Update a Builder",
+    "Note": "Current version required. An empty secretAccessKey keeps the saved one.",
+    "Access": "admin",
+    "Input": "BuilderInput",
+    "Output": "IDVersion",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteBuilder",
+    "Method": "DELETE",
+    "Path": "/api/builders/{id}",
+    "Title": "Delete a Builder",
+    "Note": "409 while builds or checkouts use it, or its instances are not yet terminated.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkBuilder",
+    "Method": "POST",
+    "Path": "/api/builders/{id}/check",
+    "Title": "Check a Builder",
+    "Note": "For AWS, a dry-run launch with the saved settings, which AWS answers without starting anything; for server pools, how many servers can take work.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "BuilderCheck",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
   },
   {
     "Name": "listImageBuilds",
@@ -3189,7 +3473,7 @@
     "Method": "POST",
     "Path": "/api/builds",
     "Title": "Create an image build",
-    "Note": "source git (repositoryId, optional branch and full commit overrides, context and dockerfile in the repository), inline (dockerfileContent) or host (an absolute context on a server running the agent, or on Core with the local socket). builder buildx or docker. tags may use {number}, {commit}, {branch} and {date}. push uses matching registry credentials. Saving does not build.",
+    "Note": "source git (repositoryId, optional branch and full commit overrides, context and dockerfile in the repository), inline (dockerfileContent) or host (an absolute context on a server running the agent, or on Core with the local socket). builder buildx or docker. Set environmentId, or builderId to build on a Builder (Git or inline sources, with push). tags may use {number}, {commit}, {branch} and {date}. push uses matching registry credentials. Saving does not build.",
     "Access": "admin",
     "Input": "ImageBuildInput",
     "Output": "IDVersion",
@@ -6531,6 +6815,54 @@
     "Access": "user",
     "Input": "",
     "Output": "Settings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readCoreSHTTPSCertificate",
+    "Method": "GET",
+    "Path": "/api/tls",
+    "Title": "Read Core's HTTPS certificate",
+    "Note": "Whether Core serves HTTPS (started with TLS=on or TLS_CERT_FILE), where its certificate comes from (files, custom, generated or none), the certificate and the local certificate authority, with warnings such as expiry within 14 days or hostnames it does not cover. Private keys are never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TLSStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "uploadCertificate",
+    "Method": "PUT",
+    "Path": "/api/tls/certificate",
+    "Title": "Upload a certificate",
+    "Note": "PEM certificate (server certificate first, then intermediates in order) and its unencrypted PEM key: RSA of at least 2048 bits, ECDSA or Ed25519. Expired or not yet valid certificates are refused. Served to new connections at once. 409 when the version is stale or Core reads certificate files. Audited.",
+    "Access": "admin",
+    "Input": "TLSUpload",
+    "Output": "TLSStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "generateCertificate",
+    "Method": "POST",
+    "Path": "/api/tls/generate",
+    "Title": "Generate a certificate",
+    "Note": "Issues a certificate for hostnames (1–20 DNS names, wildcards or IP addresses) valid for days (1–825, default 365) from the local certificate authority, created on first use and kept, so devices that trust it keep trusting new certificates. Generated certificates renew themselves 30 days before expiry. 409 when the version is stale or Core reads certificate files. Audited.",
+    "Access": "admin",
+    "Input": "TLSGenerate",
+    "Output": "TLSStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "downloadLocalCertificateAuthority",
+    "Method": "GET",
+    "Path": "/api/tls/authority",
+    "Title": "Download the local certificate authority",
+    "Note": "The CA certificate (application/x-pem-file) to trust on devices. 404 before one exists.",
+    "Access": "user",
+    "Input": "",
+    "Output": "PEMFile",
     "Params": [],
     "Status": 200
   },

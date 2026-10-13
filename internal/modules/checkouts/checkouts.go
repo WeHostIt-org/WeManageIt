@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/modules/builders"
 	"wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/procedures"
@@ -34,23 +35,29 @@ type Module struct {
 	Git   *git.Module
 	// Agent runs a checkout task on a server (agents.Module.Checkout).
 	Agent func(ctx context.Context, id, action string, spec agentprotocol.Checkout, archive string, out io.Writer) error
+	// Builders runs checkouts that name a Builder instead of a server.
+	Builders *builders.Module
 }
 
 // Checkout is a repository checked out on a server.
 type Checkout struct {
-	ID            string            `json:"id"`
-	Name          string            `json:"name"`
-	RepositoryID  string            `json:"repositoryId"`
-	Repository    string            `json:"repository"`
-	EnvironmentID string            `json:"environmentId"`
-	Server        string            `json:"server"`
-	OnClone       string            `json:"onClone"`
-	OnPull        string            `json:"onPull"`
-	Command       string            `json:"command"`
-	Env           map[string]string `json:"env"`
-	Version       int               `json:"version"`
-	LastCommit    string            `json:"lastCommit"`
-	SyncedAt      *time.Time        `json:"syncedAt"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	RepositoryID  string `json:"repositoryId"`
+	Repository    string `json:"repository"`
+	EnvironmentID string `json:"environmentId"`
+	Server        string `json:"server"`
+	// BuilderID, instead of EnvironmentID, runs each pull or run on a server
+	// the Builder chooses, in a fresh directory that is removed afterwards.
+	BuilderID   string            `json:"builderId"`
+	BuilderName string            `json:"builderName"`
+	OnClone     string            `json:"onClone"`
+	OnPull      string            `json:"onPull"`
+	Command     string            `json:"command"`
+	Env         map[string]string `json:"env"`
+	Version     int               `json:"version"`
+	LastCommit  string            `json:"lastCommit"`
+	SyncedAt    *time.Time        `json:"syncedAt"`
 }
 
 // MaxArchive bounds the archive Core sends for one commit.
@@ -87,6 +94,18 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	// Version 2: checkouts may run on a Builder instead of one server.
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='checkouts' AND version=2)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, `ALTER TABLE checkouts ALTER COLUMN environment_id DROP NOT NULL;
+ALTER TABLE checkouts ADD COLUMN builder_id uuid REFERENCES builders(id) ON DELETE RESTRICT;
+ALTER TABLE checkouts ADD CONSTRAINT checkouts_target CHECK ((environment_id IS NULL) <> (builder_id IS NULL));
+INSERT INTO module_migrations VALUES('checkouts',2);`); err != nil {
+			return nil, err
+		}
+	}
 	return &Module{DB: db, Vault: vault, Jobs: queue, Git: g}, tx.Commit(ctx)
 }
 
@@ -101,13 +120,13 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/checkouts/{id}/{action}", m.run)
 }
 
-const columns = `c.id,c.name,c.repository_id,r.name,c.environment_id,e.name,c.on_clone,c.on_pull,c.command,c.env,c.version,c.last_commit,c.synced_at
- FROM checkouts c JOIN git_repositories r ON r.id=c.repository_id JOIN environments e ON e.id=c.environment_id`
+const columns = `c.id,c.name,c.repository_id,r.name,COALESCE(c.environment_id::text,''),COALESCE(e.name,''),COALESCE(c.builder_id::text,''),COALESCE(b.name,''),c.on_clone,c.on_pull,c.command,c.env,c.version,c.last_commit,c.synced_at
+ FROM checkouts c JOIN git_repositories r ON r.id=c.repository_id LEFT JOIN environments e ON e.id=c.environment_id LEFT JOIN builders b ON b.id=c.builder_id`
 
 func (m *Module) scan(row pgx.Row) (Checkout, error) {
 	var c Checkout
 	var env string
-	if err := row.Scan(&c.ID, &c.Name, &c.RepositoryID, &c.Repository, &c.EnvironmentID, &c.Server, &c.OnClone, &c.OnPull, &c.Command, &env, &c.Version, &c.LastCommit, &c.SyncedAt); err != nil {
+	if err := row.Scan(&c.ID, &c.Name, &c.RepositoryID, &c.Repository, &c.EnvironmentID, &c.Server, &c.BuilderID, &c.BuilderName, &c.OnClone, &c.OnPull, &c.Command, &env, &c.Version, &c.LastCommit, &c.SyncedAt); err != nil {
 		return c, err
 	}
 	c.Env = map[string]string{}
@@ -181,11 +200,23 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var endpoint, kind string
-	if m.DB.QueryRow(r.Context(), `SELECT endpoint,kind FROM environments WHERE id::text=$1`, in.EnvironmentID).Scan(&endpoint, &kind) != nil {
+	if in.BuilderID != "" {
+		if in.EnvironmentID != "" {
+			platform.Error(w, 400, "Run on a server or a Builder, not both")
+			return
+		}
+		if m.Builders == nil {
+			platform.Error(w, 400, "Choose a Builder")
+			return
+		}
+		if err := m.Builders.Exists(r.Context(), in.BuilderID, true); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+	} else if m.DB.QueryRow(r.Context(), `SELECT endpoint,kind FROM environments WHERE id::text=$1`, in.EnvironmentID).Scan(&endpoint, &kind) != nil {
 		platform.Error(w, 400, "Choose a server")
 		return
-	}
-	if !strings.HasPrefix(endpoint, "agent://") || kind != "docker" {
+	} else if !strings.HasPrefix(endpoint, "agent://") || kind != "docker" {
 		platform.Error(w, 400, "Checkouts need a Linux server running the WeManageIt agent")
 		return
 	}
@@ -196,6 +227,13 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if in.Env == nil {
 		in.Env = map[string]string{}
 	}
+	server, builder := any(nil), any(nil)
+	if in.EnvironmentID != "" {
+		server = in.EnvironmentID
+	}
+	if in.BuilderID != "" {
+		builder = in.BuilderID
+	}
 	env, _ := json.Marshal(in.Env)
 	sealed := m.Vault.Seal(string(env))
 	u := platform.CurrentUser(r)
@@ -205,14 +243,14 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if id == "" {
 		id = platform.ID()
 		version = 1
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO checkouts(id,name,repository_id,environment_id,on_clone,on_pull,command,env,owner_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-			id, in.Name, in.RepositoryID, in.EnvironmentID, in.OnClone, in.OnPull, in.Command, sealed, u.ID)
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO checkouts(id,name,repository_id,environment_id,on_clone,on_pull,command,env,owner_id,builder_id) VALUES($1,$2,$3,$4::uuid,$5,$6,$7,$8,$9,$10::uuid)`,
+			id, in.Name, in.RepositoryID, server, in.OnClone, in.OnPull, in.Command, sealed, u.ID, builder)
 	} else {
 		// Moving a checkout leaves the old copy behind, so the name and
 		// server change only together with a fresh directory.
-		err = m.DB.QueryRow(r.Context(), `UPDATE checkouts SET name=$3,repository_id=$4::uuid,environment_id=$5::uuid,on_clone=$6,on_pull=$7,command=$8,env=$9,owner_id=$10,version=version+1,
- last_commit=CASE WHEN name=$3 AND environment_id=$5::uuid THEN last_commit ELSE '' END,synced_at=CASE WHEN name=$3 AND environment_id=$5::uuid THEN synced_at END
- WHERE id::text=$1 AND version=$2 RETURNING version`, id, in.Version, in.Name, in.RepositoryID, in.EnvironmentID, in.OnClone, in.OnPull, in.Command, sealed, u.ID).Scan(&version)
+		err = m.DB.QueryRow(r.Context(), `UPDATE checkouts SET name=$3,repository_id=$4::uuid,environment_id=$5::uuid,on_clone=$6,on_pull=$7,command=$8,env=$9,owner_id=$10,builder_id=$11::uuid,version=version+1,
+ last_commit=CASE WHEN name=$3 AND environment_id IS NOT DISTINCT FROM $5::uuid THEN last_commit ELSE '' END,synced_at=CASE WHEN name=$3 AND environment_id IS NOT DISTINCT FROM $5::uuid THEN synced_at END
+ WHERE id::text=$1 AND version=$2 RETURNING version`, id, in.Version, in.Name, in.RepositoryID, server, in.OnClone, in.OnPull, in.Command, sealed, u.ID, builder).Scan(&version)
 		if errors.Is(err, pgx.ErrNoRows) {
 			platform.Error(w, 409, "This checkout changed or was deleted; reload it")
 			return
@@ -254,6 +292,8 @@ type execution struct {
 	Action  string
 	// Command overrides the saved command for run.
 	Command string
+	// Commit pins the commit to fetch (from a webhook).
+	Commit string `json:",omitempty"`
 }
 
 // Prepare builds a checkout operation for manual runs and Procedures: pull
@@ -262,6 +302,9 @@ func (m *Module) Prepare(ctx context.Context, id, action, command string) (jobs.
 	c, err := m.Get(ctx, id)
 	if err != nil {
 		return jobs.Prepared{}, errors.New("Checkout not found")
+	}
+	if c.BuilderID != "" && action == "remove" {
+		return jobs.Prepared{}, errors.New("Checkouts on a Builder leave nothing behind to remove")
 	}
 	switch action {
 	case "pull", "remove":
@@ -279,7 +322,38 @@ func (m *Module) Prepare(ctx context.Context, id, action, command string) (jobs.
 	default:
 		return jobs.Prepared{}, errors.New("Unsupported checkout operation")
 	}
-	return jobs.Prepare("checkout."+action, "checkout:"+c.ID, c.Name, execution{ID: c.ID, Version: c.Version, Action: action, Command: command})
+	return jobs.Prepare("checkout."+action, resource(c), c.Name, execution{ID: c.ID, Version: c.Version, Action: action, Command: command})
+}
+
+// resource is a checkout operation's job key. Operations on one server run
+// one at a time; on a Builder each has its own, so they spread across it.
+func resource(c Checkout) string {
+	if c.BuilderID != "" {
+		return "checkout:" + c.ID + ":" + platform.ID()
+	}
+	return "checkout:" + c.ID
+}
+
+// PrepareWebhook pulls a pushed commit, for Git webhook triggers. On a
+// Builder this is a fresh clone that runs the on-clone script and then the
+// saved command, such as a build.
+func (m *Module) PrepareWebhook(ctx context.Context, id, repositoryID, commit string) (jobs.Prepared, int, error) {
+	c, err := m.Get(ctx, id)
+	if err != nil || c.RepositoryID != repositoryID {
+		return jobs.Prepared{}, 0, errors.New("Choose a checkout of this repository")
+	}
+	action := "pull"
+	if c.BuilderID != "" && strings.TrimSpace(c.Command) != "" {
+		action = "run"
+	}
+	p, err := jobs.Prepare("checkout."+action, resource(c), c.Name, execution{ID: c.ID, Version: c.Version, Action: action, Command: c.Command, Commit: commit})
+	return p, c.Version, err
+}
+
+// ValidWebhookTarget reports whether a checkout reads from a repository.
+func (m *Module) ValidWebhookTarget(ctx context.Context, id, repositoryID string) bool {
+	c, err := m.Get(ctx, id)
+	return err == nil && c.RepositoryID == repositoryID
 }
 
 // PrepareProcedure prepares pull or run (with the saved command) for Procedures.
@@ -292,7 +366,8 @@ func (m *Module) PrepareProcedure(ctx context.Context, id, action string) (jobs.
 
 // Targets lists checkouts for Procedures, with their server's tags.
 func (m *Module) Targets(ctx context.Context) ([]procedures.Target, error) {
-	rows, err := m.DB.Query(ctx, `SELECT c.id::text,c.name || ' · ' || e.name,e.tags FROM checkouts c JOIN environments e ON e.id=c.environment_id ORDER BY c.name`)
+	rows, err := m.DB.Query(ctx, `SELECT c.id::text,c.name || ' · ' || COALESCE(e.name,'Builder ' || b.name),COALESCE(e.tags,'{}') FROM checkouts c
+ LEFT JOIN environments e ON e.id=c.environment_id LEFT JOIN builders b ON b.id=c.builder_id ORDER BY c.name`)
 	if err != nil {
 		return nil, err
 	}
@@ -346,6 +421,9 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		return errors.New("The checkout's repository was deleted")
 	}
 	spec := agentprotocol.Checkout{Name: c.Name, Repository: repo.Name, OnClone: c.OnClone, OnPull: c.OnPull, Env: c.Env}
+	if c.BuilderID != "" {
+		return m.onBuilder(ctx, c, repo, in, spec, out)
+	}
 	switch in.Action {
 	case "run":
 		spec.Script = in.Command
@@ -359,37 +437,13 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		_, err = m.DB.Exec(ctx, `UPDATE checkouts SET last_commit='',synced_at=NULL WHERE id=$1`, c.ID)
 		return err
 	}
-	source, err := m.Git.Resolve(ctx, repo)
+	archive, commit, err := m.fetch(ctx, repo, in.Commit, c.Server, out)
 	if err != nil {
 		return err
 	}
-	ref := repo.Branch
-	if repo.Commit != "" {
-		ref = "pinned commit " + repo.Commit[:min(12, len(repo.Commit))]
-	}
-	fmt.Fprintf(out, "Fetching %s (%s).\n", repo.Name, ref)
-	tree, err := git.OpenTree(ctx, source.Repo, source.Credential, "")
-	if err != nil {
-		return err
-	}
-	defer tree.Close()
-	file, err := os.CreateTemp("", "wmi-checkout-*.tar")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(file.Name())
-	err = tree.Archive(file, MaxArchive)
-	if closeErr := file.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	spec.Commit = tree.Commit()
-	if info, err := os.Stat(file.Name()); err == nil {
-		fmt.Fprintf(out, "Sending %s (%s) to %s.\n", spec.Commit[:12], size(info.Size()), c.Server)
-	}
-	if err = m.Agent(ctx, c.EnvironmentID, "sync", spec, file.Name(), out); err != nil {
+	defer os.Remove(archive)
+	spec.Commit = commit
+	if err = m.Agent(ctx, c.EnvironmentID, "sync", spec, archive, out); err != nil {
 		return err
 	}
 	_, err = m.DB.Exec(ctx, `UPDATE checkouts SET last_commit=$2,synced_at=now() WHERE id=$1 AND version=$3`, c.ID, spec.Commit, c.Version)

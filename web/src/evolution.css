@@ -1354,3 +1354,167 @@ span.status-text {
     align-items: start;
   }
 }
+
+/* Environment security restrictions */
+.restriction-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+  margin: 0.5rem 0 0;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.restriction-summary svg {
+  flex: none;
+  margin-top: 0.125rem;
+  color: var(--cyan);
+}
+.restriction-list {
+  display: grid;
+  gap: 0.25rem;
+  margin: 1rem 0;
+  padding: 0;
+  border: 0;
+}
+.restriction-list legend {
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+.restriction-list .check {
+  align-items: flex-start;
+  margin: 0;
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--divider);
+  font-size: var(--text-body);
+}
+.restriction-list .check input {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  min-height: 1rem;
+  margin: 0.3rem 0 0;
+}
+.restriction-list .check small {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+
+/* Core's HTTPS certificate */
+.https-panel .facts {
+  margin-block: 1rem;
+}
+.https-panel .fingerprint {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0 0 1rem;
+}
+.https-panel .fingerprint span {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.https-panel .fingerprint code {
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+.https-warnings {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+.https-panel details {
+  border-top: 1px solid var(--divider);
+  padding-block: 0.75rem;
+}
+.https-panel summary {
+  cursor: pointer;
+  color: var(--cyan);
+  font-weight: 600;
+}
+.https-panel details form {
+  margin-top: 0.75rem;
+}
+.https-panel a {
+  color: var(--cyan);
+}
+.https-panel a svg {
+  vertical-align: -0.125rem;
+}
+
+/* Builders: servers and instances with their state */
+.builder-servers {
+  display: grid;
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
+}
+.builder-servers li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--divider);
+  font-size: var(--text-data);
+}
+.builder-servers li:last-child {
+  border-bottom: 1px solid var(--divider);
+}
+.builder-detail {
+  flex-basis: 100%;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+/* An option that does not apply here stays visible but reads as off. */
+.segmented label:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Azure Container Instances */
+.aci-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  margin-bottom: var(--gap);
+}
+.aci-toolbar .field {
+  min-width: min(18rem, 100%);
+  margin: 0;
+}
+.aci-container {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+}
+.aci-container legend {
+  padding: 0 0.375rem;
+  font-weight: 600;
+}
+.inline-select {
+  display: inline-flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+td.numeric {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.aci-toolbar .button-row {
+  flex-wrap: wrap;
+}
+.workspace-stack {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}

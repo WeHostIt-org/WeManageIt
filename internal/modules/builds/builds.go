@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/imagebuild"
+	"wemanageit/internal/modules/builders"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/jobs"
@@ -42,6 +43,8 @@ type Module struct {
 	// Command starts docker for builds Core runs (exec.CommandContext when
 	// nil); tests replace it.
 	Command imagebuild.Command
+	// Builders runs builds that name a Builder instead of an environment.
+	Builders *builders.Module
 	// Gate, when set, checks the images a build produced against the
 	// vulnerability policy; a blocked build fails.
 	Gate func(ctx context.Context, env environments.Environment, build string, images []string, out io.Writer) error
@@ -53,6 +56,10 @@ type Build struct {
 	Name          string `json:"name"`
 	EnvironmentID string `json:"environmentId"`
 	Environment   string `json:"environment"`
+	// BuilderID, instead of EnvironmentID, runs each build on a server the
+	// Builder chooses; such builds push their images.
+	BuilderID   string `json:"builderId"`
+	BuilderName string `json:"builderName"`
 	// Source is git (a saved repository), inline (a Dockerfile written here)
 	// or host (a context already on the build server).
 	Source       string `json:"source"`
@@ -112,6 +119,18 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	// Version 2: builds may run on a Builder instead of one environment.
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='builds' AND version=2)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, `ALTER TABLE builds ALTER COLUMN environment_id DROP NOT NULL;
+ALTER TABLE builds ADD COLUMN builder_id uuid REFERENCES builders(id) ON DELETE RESTRICT;
+ALTER TABLE builds ADD CONSTRAINT builds_target CHECK ((environment_id IS NULL) <> (builder_id IS NULL));
+INSERT INTO module_migrations VALUES('builds',2);`); err != nil {
+			return nil, err
+		}
+	}
 	return &Module{DB: db, Vault: vault, Jobs: queue, Git: g, Environments: env}, tx.Commit(ctx)
 }
 
@@ -124,15 +143,15 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/builds/{id}/run", m.run)
 }
 
-const columns = `b.id,b.name,b.environment_id,e.name,b.source,COALESCE(b.repository_id::text,''),COALESCE(r.name,''),b.branch,b.commit_pin,b.context,b.dockerfile,
+const columns = `b.id,b.name,COALESCE(b.environment_id::text,''),COALESCE(e.name,''),COALESCE(b.builder_id::text,''),COALESCE(bl.name,''),b.source,COALESCE(b.repository_id::text,''),COALESCE(r.name,''),b.branch,b.commit_pin,b.context,b.dockerfile,
  b.dockerfile_content,b.builder,b.args,b.secrets,b.labels,b.flags,b.pre_build,b.image,b.tags,b.push,b.number,b.version,b.last_commit,b.last_built_at,b.last_images
- FROM builds b JOIN environments e ON e.id=b.environment_id LEFT JOIN git_repositories r ON r.id=b.repository_id`
+ FROM builds b LEFT JOIN environments e ON e.id=b.environment_id LEFT JOIN builders bl ON bl.id=b.builder_id LEFT JOIN git_repositories r ON r.id=b.repository_id`
 
 // get loads a build with its secret values.
 func (m *Module) get(ctx context.Context, row pgx.Row) (Build, error) {
 	var b Build
 	var sealed string
-	err := row.Scan(&b.ID, &b.Name, &b.EnvironmentID, &b.Environment, &b.Source, &b.RepositoryID, &b.Repository, &b.Branch, &b.Commit, &b.Context, &b.Dockerfile,
+	err := row.Scan(&b.ID, &b.Name, &b.EnvironmentID, &b.Environment, &b.BuilderID, &b.BuilderName, &b.Source, &b.RepositoryID, &b.Repository, &b.Branch, &b.Commit, &b.Context, &b.Dockerfile,
 		&b.DockerfileContent, &b.Builder, &b.Args, &sealed, &b.Labels, &b.Flags, &b.PreBuild, &b.Image, &b.Tags, &b.Push, &b.Number, &b.Version, &b.LastCommit, &b.LastBuiltAt, &b.LastImages)
 	if err != nil {
 		return b, err
@@ -321,7 +340,22 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var endpoint, kind string
-	if m.DB.QueryRow(r.Context(), `SELECT endpoint,kind FROM environments WHERE id::text=$1`, in.EnvironmentID).Scan(&endpoint, &kind) != nil || kind != "docker" {
+	if in.BuilderID != "" {
+		switch {
+		case in.EnvironmentID != "":
+			platform.Error(w, 400, "Build on an environment or a Builder, not both")
+			return
+		case m.Builders == nil || m.Builders.Exists(r.Context(), in.BuilderID, false) != nil:
+			platform.Error(w, 400, "Choose a Builder")
+			return
+		case in.Source == "host":
+			platform.Error(w, 400, "Builders choose the server for each build, so use a Git repository or a Dockerfile written here")
+			return
+		case !in.Push:
+			platform.Error(w, 400, "Builds on a Builder push their images, because the server that built them may be gone; turn on Push")
+			return
+		}
+	} else if m.DB.QueryRow(r.Context(), `SELECT endpoint,kind FROM environments WHERE id::text=$1`, in.EnvironmentID).Scan(&endpoint, &kind) != nil || kind != "docker" {
 		platform.Error(w, 400, "Choose a Docker environment or server to build on")
 		return
 	}
@@ -334,9 +368,15 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		raw, _ := json.Marshal(in.Secrets)
 		secrets = m.Vault.Seal(string(raw))
 	}
-	repo := any(nil)
+	repo, env, builder := any(nil), any(nil), any(nil)
 	if in.RepositoryID != "" {
 		repo = in.RepositoryID
+	}
+	if in.EnvironmentID != "" {
+		env = in.EnvironmentID
+	}
+	if in.BuilderID != "" {
+		builder = in.BuilderID
 	}
 	args, _ := json.Marshal(in.Args)
 	labels, _ := json.Marshal(in.Labels)
@@ -347,13 +387,13 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if id == "" {
 		id, version = platform.ID(), 1
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO builds(id,name,environment_id,source,repository_id,branch,commit_pin,context,dockerfile,dockerfile_content,builder,args,secrets,labels,flags,pre_build,image,tags,push,owner_id)
- VALUES($1,$2,$3::uuid,$4,$5::uuid,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
-			id, in.Name, in.EnvironmentID, in.Source, repo, in.Branch, in.Commit, in.Context, in.Dockerfile, in.DockerfileContent, in.Builder, args, secrets, labels, flags, in.PreBuild, in.Image, tags, in.Push, u.ID)
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO builds(id,name,environment_id,source,repository_id,branch,commit_pin,context,dockerfile,dockerfile_content,builder,args,secrets,labels,flags,pre_build,image,tags,push,owner_id,builder_id)
+ VALUES($1,$2,$3::uuid,$4,$5::uuid,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21::uuid)`,
+			id, in.Name, env, in.Source, repo, in.Branch, in.Commit, in.Context, in.Dockerfile, in.DockerfileContent, in.Builder, args, secrets, labels, flags, in.PreBuild, in.Image, tags, in.Push, u.ID, builder)
 	} else {
 		err = m.DB.QueryRow(r.Context(), `UPDATE builds SET name=$3,environment_id=$4::uuid,source=$5,repository_id=$6::uuid,branch=$7,commit_pin=$8,context=$9,dockerfile=$10,dockerfile_content=$11,
- builder=$12,args=$13,secrets=$14,labels=$15,flags=$16,pre_build=$17,image=$18,tags=$19,push=$20,owner_id=$21,version=version+1 WHERE id::text=$1 AND version=$2 RETURNING version`,
-			id, in.Version, in.Name, in.EnvironmentID, in.Source, repo, in.Branch, in.Commit, in.Context, in.Dockerfile, in.DockerfileContent, in.Builder, args, secrets, labels, flags, in.PreBuild, in.Image, tags, in.Push, u.ID).Scan(&version)
+ builder=$12,args=$13,secrets=$14,labels=$15,flags=$16,pre_build=$17,image=$18,tags=$19,push=$20,owner_id=$21,builder_id=$22::uuid,version=version+1 WHERE id::text=$1 AND version=$2 RETURNING version`,
+			id, in.Version, in.Name, env, in.Source, repo, in.Branch, in.Commit, in.Context, in.Dockerfile, in.DockerfileContent, in.Builder, args, secrets, labels, flags, in.PreBuild, in.Image, tags, in.Push, u.ID, builder).Scan(&version)
 		if errors.Is(err, pgx.ErrNoRows) {
 			platform.Error(w, 409, "This build changed or was deleted; reload it")
 			return

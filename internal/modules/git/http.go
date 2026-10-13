@@ -181,7 +181,7 @@ func (m *Module) deleteAccount(w http.ResponseWriter, r *http.Request) {
 }
 func scanRepo(row pgx.Row) (Repo, error) {
 	var v Repo
-	err := row.Scan(&v.ID, &v.Name, &v.URL, &v.Provider, &v.AccountID, &v.Branch, &v.Commit, &v.ComposePath, &v.EnvironmentID, &v.Project, &v.Webhook, &v.AutoDeploy, &v.Version, &v.LastCommit, &v.SyncedAt)
+	err := row.Scan(&v.ID, &v.Name, &v.URL, &v.Provider, &v.AccountID, &v.Branch, &v.Commit, &v.ComposePath, &v.EnvironmentID, &v.Project, &v.Webhook, &v.AutoDeploy, &v.Version, &v.LastCommit, &v.SyncedAt, &v.RepositoryFiles)
 	return v, err
 }
 func (m *Module) getRepo(ctx context.Context, id string) (Repo, error) {
@@ -266,10 +266,16 @@ func (m *Module) saveRepo(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	var kind string
-	if in.EnvironmentID != "" && m.DB.QueryRow(r.Context(), `SELECT kind FROM environments WHERE id::text=$1`, in.EnvironmentID).Scan(&kind) == nil && kind == "kubernetes" {
-		platform.Error(w, 400, "Compose deployments need a Docker environment, not a Kubernetes cluster")
-		return
+	var kind, endpoint string
+	if in.EnvironmentID != "" && m.DB.QueryRow(r.Context(), `SELECT kind,endpoint FROM environments WHERE id::text=$1`, in.EnvironmentID).Scan(&kind, &endpoint) == nil {
+		if kind == "kubernetes" {
+			platform.Error(w, 400, "Compose deployments need a Docker environment, not a Kubernetes cluster")
+			return
+		}
+		if in.RepositoryFiles && !strings.HasPrefix(endpoint, "agent://") && !strings.HasPrefix(endpoint, "unix://") {
+			platform.Error(w, 400, "Repository files need a server running the agent, or Core's local engine socket; a remote Docker connection cannot hold them")
+			return
+		}
 	}
 	id := r.PathValue("id")
 	insert := id == ""

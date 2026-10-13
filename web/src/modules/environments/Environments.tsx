@@ -1,5 +1,13 @@
 import { useState, type FormEvent } from "react";
-import { Plus, Server, ArrowUpRight, Pencil, Trash2 } from "lucide-react";
+import {
+  Plus,
+  Server,
+  ArrowUpRight,
+  Pencil,
+  Trash2,
+  ShieldCheck,
+} from "lucide-react";
+import { SecurityRestrictions, restrictionSummary } from "./Restrictions";
 import {
   api,
   message,
@@ -262,7 +270,7 @@ export function EnvironmentForm({
                 ? "Managed by an outbound agent. Connection identity cannot be changed."
                 : type === "kubernetes"
                   ? "HTTPS address of the API server, such as https://k8s.example.com:6443."
-                  : "Use the mounted local socket or an HTTPS Docker API secured with client certificates."
+                  : "Use a mounted local socket (Docker: unix:///var/run/docker.sock; Podman: unix:///run/podman/podman.sock, or a rootless one under /run/user/<uid>/) or an HTTPS Docker API secured with client certificates."
             }
           >
             <input
@@ -407,7 +415,8 @@ export default function Environments({
     [remove, setRemove] = useState<Environment | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
-    [describing, setDescribing] = useState<Resource | null>(null);
+    [describing, setDescribing] = useState<Resource | null>(null),
+    [securing, setSecuring] = useState<Environment | null>(null);
   const { details, reload } = useResourceDetails(
     "environment",
     environments.map((e) => e.id).join(),
@@ -462,7 +471,11 @@ export default function Environments({
             <h3>{e.name}</h3>
             <p className="mono endpoint">{e.endpoint}</p>
             <p className="environment-kind">
-              {e.kind === "kubernetes" ? "Kubernetes cluster" : "Docker engine"}
+              {e.kind === "kubernetes"
+                ? "Kubernetes cluster"
+                : health[e.id]?.engine === "Podman"
+                  ? `Podman ${health[e.id].version} (Docker API ${health[e.id].apiVersion})`
+                  : "Docker engine"}
               {e.connection &&
                 (e.connection.mode === "async"
                   ? ` · Async agent, checks in every ${every(e.connection.checkinSeconds)}`
@@ -475,6 +488,14 @@ export default function Environments({
                   ? new Date(e.connection.snapshotAt).toLocaleTimeString()
                   : "its next check-in"}
                 .
+              </p>
+            )}
+            {restrictionSummary(e.security) && (
+              <p className="restriction-summary">
+                <ShieldCheck size={16} aria-hidden="true" />
+                <span>
+                  Refuses {restrictionSummary(e.security).toLowerCase()}
+                </span>
               </p>
             )}
             <div className="tags">
@@ -524,6 +545,16 @@ export default function Environments({
               </button>
               {admin && (
                 <div className="button-row">
+                  {e.kind === "docker" && (
+                    <button
+                      className="icon-button"
+                      title="Security restrictions"
+                      aria-label={"Security restrictions for " + e.name}
+                      onClick={() => setSecuring(e)}
+                    >
+                      <ShieldCheck size={16} />
+                    </button>
+                  )}
                   <button
                     className="icon-button"
                     title="Edit environment"
@@ -569,6 +600,13 @@ export default function Environments({
         <EnvironmentForm
           existing={edit === true ? undefined : edit}
           onClose={() => setEdit(null)}
+          onSaved={onRefresh}
+        />
+      )}
+      {securing && (
+        <SecurityRestrictions
+          environment={securing}
+          onClose={() => setSecuring(null)}
           onSaved={onRefresh}
         />
       )}

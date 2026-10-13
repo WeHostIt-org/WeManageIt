@@ -16,8 +16,14 @@ services:
     environment:
       DATABASE_HOST: db:5432
       DATABASE_PASSWORD_FILE: /run/secrets/db_password
-      # Set to true behind an HTTPS reverse proxy.
-      SECURE_COOKIES: ${SECURE_COOKIES:-false}
+      # Set to true behind an HTTPS reverse proxy. Defaults to true when
+      # Core serves HTTPS itself.
+      SECURE_COOKIES: ${SECURE_COOKIES:-}
+      # TLS=on serves HTTPS on port 8080 with a certificate generated for
+      # TLS_HOSTNAMES (comma-separated), or one uploaded in Settings; see
+      # docs/TLS.md.
+      TLS: ${TLS:-off}
+      TLS_HOSTNAMES: ${TLS_HOSTNAMES:-}
     secrets:
       - db_password
     volumes:

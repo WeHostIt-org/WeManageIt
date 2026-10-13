@@ -1062,3 +1062,37 @@ Branch `feature/graphite-evolution`, merge request !70. Covers stages A–F of [
   DESIGN.md was then rewritten from the shipped code. After the fixes, action-authoring, actions, action-runtimes, delivery, backup-policies and operations pass again. resources.mjs still fails at the earlier area-navigation step, which predates this work.
 
 Not covered here: a real Proxmox Backup Server (PBS-LIVE), real identity providers reporting groups (IAM-LIVE), and Pangolin role mapping, which is proposed and not built.
+
+## TLS and environment restrictions — 2026-10-12
+
+Verified locally on Windows with Go 1.26.9, PostgreSQL in disposable schemas, Node.js and headless Microsoft Edge.
+
+- `internal/modules/certificates`: generated certificates from a persistent local authority served over a real TLS listener and trusted by a client holding only the authority; restart keeps the certificate; keys stored only sealed; uploads refused when expired, mismatched, out of order, weak (RSA 1024) or not PEM; stale versions refused; uploaded and wildcard certificates served to new connections without a restart; hostname warnings; renewal near expiry; certificate files reloaded on change, a broken file keeping the last good certificate; role checks and the authority download.
+- `internal/server` `TestHTTPSListeners`: the loopback-only listener, HTTP-to-HTTPS redirects (301/308, IPv6, ports) and HSTS.
+- `internal/modules/environments`: container create bodies and Compose files (overrides, short and long volume syntax, interpolation including defaults and `$$`) against each restriction.
+- `internal/server` `TestEnvironmentRestrictions`: administrator-only changes, 403s for each restricted container setting, an allowed named volume, an unrestricted second environment, refused exec and terminals, a Compose deployment failing before Compose runs, and lifting restrictions.
+- The complete `internal/server` suite passed (795 s) with these changes.
+- A built Core with `TLS=on` served HTTPS with a certificate issued by its local authority, answered health checks on the loopback listener and redirected plain HTTP. The Settings panel and the restrictions dialog were captured at 1440 px and 390 px without horizontal overflow; one batch of fixes (checkbox sizing, link colour, issuer name) was confirmed in a second capture.
+
+Not covered here (`TLS-LIVE`): browsers and phones trusting the authority, public-CA certificates, certbot renewals, and restrictions on real Docker engines and agents.
+
+## Builders — 2026-10-12
+
+- `internal/modules/builders`: server pools spreading simultaneous runs, waiting for and reusing a freed slot, freeing slots of ended executions, cancelled waits, slots per server and agent-only pools; EC2 against a fake endpoint that checks SigV4 signatures: Spot refused then on-demand, launch parameters and the first-boot script, the instance limit, teardown (terminate, forget, revoke), a boot timeout that still terminates, the reaper, the dry-run check and secrets kept out of listings.
+- `internal/server` `TestImageBuilds`: two builds at once on a pool of two engines ran on different engines and pushed; validation of Builder builds; Builders in Resources; deletion refused while in use.
+- `internal/server` `TestCheckouts`: a checkout on a Builder through a real enrolled agent (fresh clone, command, directory removed), validation of pools without agents, and a GitLab push webhook running the saved command at the pushed commit.
+- The Builders page, Builder form and build form with a Builder were captured at 1440 px and 390 px without horizontal overflow; disabled source options were restyled after the review.
+- The Image builds page was not rendered on main (its route was lost in a merge); it is restored.
+
+Not covered here (`BUILDER-LIVE`): real EC2 launches and Spot interruptions, first boot on real AMIs, and real build servers under load.
+
+## Docker and Podman — 2026-10-12
+
+- `internal/server` `TestContainerOperations` (fixture engine over mutual TLS): kill with and without signals, invalid signals and roles; statistics for one container (CPU, memory without cache, network, cgroup v2 block I/O, processes) and all running containers with a failing sample reported; duplicating with the full configuration (memory limit, user, environment, labels, restart policy, volumes) without Compose labels or host ports, with kept ports, and refused by environment restrictions; an engine answering as Podman 5.2 (health, predefined `podman` network), an old Podman refused, Podman and rootless sockets accepted and other socket paths refused; Git repositories with repository files refused on a remote engine and saved for a local one.
+- `internal/modules/stacks` `TestRepositoryFiles`: Compose runs in the project directory with the Compose file's directory as working directory, files rewritten in place (same inode), files deleted upstream removed, container files kept, and refusals (no projects directory, missing or escaping file, remote engine, restrictions read with the project's `.env`).
+- `internal/agent` `TestComposeTreeThroughAgent`: a real agent refuses without `-projects`, then syncs the commit into its projects directory; invalid project names and file paths are refused. Agent checkouts pass after moving their extraction into `internal/treesync`.
+- `internal/imagebuild` `TestLegacyBuild`: builds without BuildKit for Podman, pushing afterwards, and refusing secrets.
+- `internal/modules/aci` `TestContainerInstances`: fake Azure sign-in and Resource Manager (see [AZURE-CONTAINERS.md](AZURE-CONTAINERS.md#verification)).
+- Screens (server and container statistics, duplicate and kill dialogs, Azure containers, a Podman environment card) were captured at 1440 px and 390 px against a scratch Core with engine and Azure answers mocked in the browser, since no engine or subscription exists here; one batch of fixes (totals before rates, a full-width interface table, toolbar wrapping, the Podman header) was confirmed in a second capture.
+
+Not covered here: `PODMAN-LIVE`, `ACI-LIVE` and `PROJECTS-LIVE`.

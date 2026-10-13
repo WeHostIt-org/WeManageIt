@@ -20,7 +20,7 @@ class Operations:
     def create_git_webhook_trigger(self, body: Any) -> Any:
         """Create a Git webhook trigger.
 
-        Generate a secret separately.
+        Generate a secret separately. action checkout.pull targets a checkout of the repository and pulls the pushed commit; on a Builder with a saved command it runs that command after a fresh clone.
 
         ``POST /api/webhooks`` · requires administrator.
         Body schema: ``WebhookInput`` in the OpenAPI contract.
@@ -292,12 +292,53 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/environments/{id}", {"id": id}), None, None)
 
+    def set_security_restrictions(self, id: str, body: Any) -> Any:
+        """Set security restrictions.
+
+        Docker environments only (404 otherwise). Each deny flag refuses, for everyone including administrators: bind mounts (named volumes stay allowed), privileged containers, host network/PID/IPC/UTS/user namespaces, host devices and GPUs, added capabilities with security options and sysctls, and container and server terminals and commands. Container creates and replacements answer 403; Compose deployments, Git deployments, Resource Syncs, Procedures and moves fail with the reason. Audited.
+
+        ``PUT /api/environments/{id}/security`` · requires administrator.
+        Body schema: ``EnvironmentSecurity`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/environments/{id}/security", {"id": id}), None, body)
+
     def read_docker_engine_health(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Docker engine health.
+
+        engine is Docker or Podman (from the engine's version components) with its apiVersion.
 
         ``GET /api/environments/{id}/health`` · requires any role.
         """
         return self.call("GET", self._path("/api/environments/{id}/health", {"id": id}), query, None)
+
+    def read_all_running_containers_statistics(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read all running containers' statistics.
+
+        One sample per running container, like docker stats: CPU (percent of one core), memory without reclaimable cache and its limit, cumulative network and block I/O, and processes. Sampled eight at a time; a container whose sample fails carries error instead of stats.
+
+        ``GET /api/environments/{id}/stats`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/stats", {"id": id}), query, None)
+
+    def read_container_s_statistics(self, id: str, container: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a container's statistics.
+
+        One sample: CPU, memory, per-interface network counters (bytes, packets, errors, drops), block I/O and processes. Counters are cumulative since the container started; compare samples for rates.
+
+        ``GET /api/environments/{id}/containers/{container}/stats`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/containers/{container}/stats", {"id": id, "container": container}), query, None)
+
+    def duplicate_container(self, id: str, container: str, body: Any) -> Any:
+        """Duplicate a container.
+
+        Queues a container.create execution with a copy of the full configuration, including settings the editor does not show, under name. Named volumes and bind mounts are shared with the original and anonymous volumes start empty; the copy leaves its Compose project and gets its own hostname and addresses. keepPorts keeps the published host ports (which must be free); otherwise none are published. start starts it. Environment restrictions apply (403).
+
+        ``POST /api/environments/{id}/containers/{container}/duplicate`` · requires administrator.
+        Body schema: ``DuplicateInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/containers/{container}/duplicate", {"id": id, "container": container}), None, body)
 
     def list_docker_containers(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Docker containers.
@@ -351,7 +392,7 @@ class Operations:
     def run_container_lifecycle_action(self, id: str, container: str, action: str) -> Any:
         """Run a container lifecycle action.
 
-        remove requires administrator role and workspace removal setting.
+        start, stop, restart, pause, unpause, kill or remove. kill sends SIGKILL, or ?signal= a name (SIGHUP, HUP) or number (1–64). remove requires administrator role and workspace removal setting.
 
         ``POST /api/environments/{id}/containers/{container}/{action}`` · requires operator or administrator.
         """
@@ -1815,10 +1856,115 @@ class Operations:
     def create_git_repository(self, body: Any) -> Any:
         """Create a Git repository.
 
+        repositoryFiles deploys with the commit's files in a project directory on the server, so relative bind mounts, env_file, configs, includes and build contexts resolve; it needs a server whose agent runs with -projects, or Core's local engine.
+
         ``POST /api/git/repositories`` · requires administrator.
         Body schema: ``Repository`` in the OpenAPI contract.
         """
         return self.call("POST", "/api/git/repositories", None, body)
+
+    def list_azure_connections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Azure connections.
+
+        Service principals for Azure Container Instances. Client secrets are never returned; hasSecret says one is saved.
+
+        ``GET /api/aci/connections`` · requires any role.
+        """
+        return self.call("GET", "/api/aci/connections", query, None)
+
+    def create_azure_connection(self, body: Any) -> Any:
+        """Create an Azure connection.
+
+        tenantId, clientId and subscriptionId (GUIDs), clientSecret (stored encrypted), and the default resourceGroup and location for new container groups. The service principal needs Contributor (or a custom role with Microsoft.ContainerInstance/*) on the resource groups used. Audited.
+
+        ``POST /api/aci/connections`` · requires administrator.
+        Body schema: ``AzureConnection`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/aci/connections", None, body)
+
+    def update_azure_connection(self, id: str, body: Any) -> Any:
+        """Update an Azure connection.
+
+        Current version required. An empty clientSecret keeps the saved one.
+
+        ``PUT /api/aci/connections/{id}`` · requires administrator.
+        Body schema: ``AzureConnection`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/aci/connections/{id}", {"id": id}), None, body)
+
+    def delete_azure_connection(self, id: str) -> Any:
+        """Delete an Azure connection.
+
+        Container groups in Azure are left alone.
+
+        ``DELETE /api/aci/connections/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/aci/connections/{id}", {"id": id}), None, None)
+
+    def check_azure_connection(self, id: str) -> Any:
+        """Check an Azure connection.
+
+        Signs in and lists container groups; ok is false with Azure's error otherwise.
+
+        ``POST /api/aci/connections/{id}/check`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/aci/connections/{id}/check", {"id": id}), None, None)
+
+    def list_container_groups(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List container groups.
+
+        Every container group in the subscription, with state, address, ports and containers (image, CPU, memory, state, restarts).
+
+        ``GET /api/aci/connections/{id}/groups`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/aci/connections/{id}/groups", {"id": id}), query, None)
+
+    def create_container_group(self, id: str, body: Any) -> Any:
+        """Create a container group.
+
+        name, resourceGroup and location (the connection's defaults when empty), restartPolicy (Always, OnFailure or Never), containers (name, image, cpu 0.1–4, memoryGb 0.1–16, ports, env, secrets as secure variables, command), public with an optional dnsLabel, and registry credentials. Tagged managed-by=wemanageit. 409 when the group exists; it is never replaced. Audited.
+
+        ``POST /api/aci/connections/{id}/groups`` · requires administrator.
+        Body schema: ``AzureGroupInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/aci/connections/{id}/groups", {"id": id}), None, body)
+
+    def read_container_group(self, id: str, rg: str, name: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a container group.
+
+        With its events.
+
+        ``GET /api/aci/connections/{id}/groups/{rg}/{name}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/aci/connections/{id}/groups/{rg}/{name}", {"id": id, "rg": rg, "name": name}), query, None)
+
+    def delete_container_group(self, id: str, rg: str, name: str) -> Any:
+        """Delete a container group.
+
+        Audited.
+
+        ``DELETE /api/aci/connections/{id}/groups/{rg}/{name}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/aci/connections/{id}/groups/{rg}/{name}", {"id": id, "rg": rg, "name": name}), None, None)
+
+    def start_stop_or_restart_container_group(self, id: str, rg: str, name: str, action: str) -> Any:
+        """Start, stop or restart a container group.
+
+        start, stop or restart. Azure applies it asynchronously; read the group for its state. Audited.
+
+        ``POST /api/aci/connections/{id}/groups/{rg}/{name}/{action}`` · requires operator or administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/aci/connections/{id}/groups/{rg}/{name}/{action}", {"id": id, "rg": rg, "name": name, "action": action}), None, None)
+
+    def read_container_group_s_logs(self, id: str, rg: str, name: str, container: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a container group's logs.
+
+        tail lines (1–10000, default 200). Limited to the roles allowed to read logs in Settings.
+
+        ``GET /api/aci/connections/{id}/groups/{rg}/{name}/containers/{container}/logs`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/aci/connections/{id}/groups/{rg}/{name}/containers/{container}/logs", {"id": id, "rg": rg, "name": name, "container": container}), query, None)
 
     def update_git_repository(self, id: str, body: Any) -> Any:
         """Update a Git repository.
@@ -1877,7 +2023,7 @@ class Operations:
     def create_checkout(self, body: Any) -> Any:
         """Create a checkout.
 
-        name is the directory under the agent's -checkouts directory. environmentId must be a server running the agent. Scripts up to 64 KiB; up to 64 variables (not WMI_*). Saving does not clone.
+        name is the directory under the agent's -checkouts directory. environmentId must be a server running the agent; or set builderId to run on a Builder whose servers all run the agent. Scripts up to 64 KiB; up to 64 variables (not WMI_*). Saving does not clone.
 
         ``POST /api/checkouts`` · requires administrator.
         Body schema: ``CheckoutInput`` in the OpenAPI contract.
@@ -2189,13 +2335,60 @@ class Operations:
     def queue_checkout_operation(self, id: str, action: str, body: Any = None) -> Any:
         """Queue a checkout operation.
 
-        pull fetches the repository's branch or pinned commit in Core, sends it to the server and runs the on-clone script the first time or the on-pull script after. run runs command (or the saved command) in the checkout. remove deletes the checkout from the server. Scripts run as the agent's user.
+        pull fetches the repository's branch or pinned commit in Core, sends it to the server and runs the on-clone script the first time or the on-pull script after. run runs command (or the saved command) in the checkout. remove deletes the checkout from the server. On a Builder, each pull or run takes a server, clones afresh (on-clone script), runs the command for run, then removes the directory; remove is refused. Scripts run as the agent's user.
 
         ``POST /api/checkouts/{id}/{action}`` · requires administrator.
         Body schema: ``CheckoutRun`` in the OpenAPI contract.
         Returns the queued execution; see ``Client.wait_for_job``.
         """
         return self.call("POST", self._path("/api/checkouts/{id}/{action}", {"id": id, "action": action}), None, body)
+
+    def list_builders(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Builders.
+
+        Server pools with each server's running work and connection, and AWS Builders with their instances from the last 7 days. The AWS secret access key is never returned; hasSecret says whether one is saved.
+
+        ``GET /api/builders`` · requires administrator.
+        """
+        return self.call("GET", "/api/builders", query, None)
+
+    def create_builder(self, body: Any) -> Any:
+        """Create a Builder.
+
+        kind servers: environmentIds (1–50 Docker servers or engines) and slots (runs per server at once, 1–16); each run takes the least busy online server with a free slot and waits while all are busy. kind aws: aws.region, accessKeyId, secretAccessKey (write-only), imageId (an AMI; Docker is installed on first boot when missing), instanceType, optional subnetId, securityGroupIds, keyName and instanceProfile; spot with optional spotMaxPrice and onDemandFallback; maxInstances (1–50, default 2); coreUrl (https, default the public URL from Settings) and coreCa; agentImage; setup (a root shell script run before the agent, such as docker login); bootMinutes (2–60) and maxMinutes (10–1440, after which an instance shuts itself down). Each run launches one instance with a one-time onboarding key, waits for its agent, and terminates and forgets it afterwards. Audited.
+
+        ``POST /api/builders`` · requires administrator.
+        Body schema: ``BuilderInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/builders", None, body)
+
+    def update_builder(self, id: str, body: Any) -> Any:
+        """Update a Builder.
+
+        Current version required. An empty secretAccessKey keeps the saved one.
+
+        ``PUT /api/builders/{id}`` · requires administrator.
+        Body schema: ``BuilderInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/builders/{id}", {"id": id}), None, body)
+
+    def delete_builder(self, id: str) -> Any:
+        """Delete a Builder.
+
+        409 while builds or checkouts use it, or its instances are not yet terminated.
+
+        ``DELETE /api/builders/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/builders/{id}", {"id": id}), None, None)
+
+    def check_builder(self, id: str) -> Any:
+        """Check a Builder.
+
+        For AWS, a dry-run launch with the saved settings, which AWS answers without starting anything; for server pools, how many servers can take work.
+
+        ``POST /api/builders/{id}/check`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/builders/{id}/check", {"id": id}), None, None)
 
     def list_image_builds(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List image builds.
@@ -2209,7 +2402,7 @@ class Operations:
     def create_image_build(self, body: Any) -> Any:
         """Create an image build.
 
-        source git (repositoryId, optional branch and full commit overrides, context and dockerfile in the repository), inline (dockerfileContent) or host (an absolute context on a server running the agent, or on Core with the local socket). builder buildx or docker. tags may use {number}, {commit}, {branch} and {date}. push uses matching registry credentials. Saving does not build.
+        source git (repositoryId, optional branch and full commit overrides, context and dockerfile in the repository), inline (dockerfileContent) or host (an absolute context on a server running the agent, or on Core with the local socket). builder buildx or docker. Set environmentId, or builderId to build on a Builder (Git or inline sources, with push). tags may use {number}, {commit}, {branch} and {date}. push uses matching registry credentials. Saving does not build.
 
         ``POST /api/builds`` · requires administrator.
         Body schema: ``ImageBuildInput`` in the OpenAPI contract.
@@ -4556,6 +4749,44 @@ class Operations:
         ``GET /api/settings`` · requires any role.
         """
         return self.call("GET", "/api/settings", query, None)
+
+    def read_core_s_h_t_t_p_s_certificate(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Core's HTTPS certificate.
+
+        Whether Core serves HTTPS (started with TLS=on or TLS_CERT_FILE), where its certificate comes from (files, custom, generated or none), the certificate and the local certificate authority, with warnings such as expiry within 14 days or hostnames it does not cover. Private keys are never returned.
+
+        ``GET /api/tls`` · requires administrator.
+        """
+        return self.call("GET", "/api/tls", query, None)
+
+    def upload_certificate(self, body: Any) -> Any:
+        """Upload a certificate.
+
+        PEM certificate (server certificate first, then intermediates in order) and its unencrypted PEM key: RSA of at least 2048 bits, ECDSA or Ed25519. Expired or not yet valid certificates are refused. Served to new connections at once. 409 when the version is stale or Core reads certificate files. Audited.
+
+        ``PUT /api/tls/certificate`` · requires administrator.
+        Body schema: ``TLSUpload`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/tls/certificate", None, body)
+
+    def generate_certificate(self, body: Any) -> Any:
+        """Generate a certificate.
+
+        Issues a certificate for hostnames (1–20 DNS names, wildcards or IP addresses) valid for days (1–825, default 365) from the local certificate authority, created on first use and kept, so devices that trust it keep trusting new certificates. Generated certificates renew themselves 30 days before expiry. 409 when the version is stale or Core reads certificate files. Audited.
+
+        ``POST /api/tls/generate`` · requires administrator.
+        Body schema: ``TLSGenerate`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/tls/generate", None, body)
+
+    def download_local_certificate_authority(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Download the local certificate authority.
+
+        The CA certificate (application/x-pem-file) to trust on devices. 404 before one exists.
+
+        ``GET /api/tls/authority`` · requires any role.
+        """
+        return self.call("GET", "/api/tls/authority", query, None)
 
     def save_workspace_settings(self, body: Any) -> Any:
         """Save workspace settings.

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"wemanageit/internal/modules/aci"
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/agents"
 	"wemanageit/internal/modules/alerts"
@@ -24,7 +25,9 @@ import (
 	"wemanageit/internal/modules/automation"
 	"wemanageit/internal/modules/backuppolicies"
 	"wemanageit/internal/modules/backups"
+	"wemanageit/internal/modules/builders"
 	"wemanageit/internal/modules/builds"
+	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/delivery"
@@ -104,6 +107,10 @@ type App struct {
 	Triggers *triggers.Module
 	// Delivery versions, synchronizes, forks and promotes definitions.
 	Delivery *delivery.Module
+	// Builders cleans up temporary build instances.
+	Builders *builders.Module
+	// Certificates holds the certificate Core serves over HTTPS.
+	Certificates *certificates.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -131,6 +138,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	env.AgentTransport = agentModule
 	env.AgentCompose = agentModule.Compose
 	env.AgentComposeV2 = agentModule.ComposeV2
+	env.AgentComposeTree = agentModule.ComposeTree
 	env.AgentHost = agentModule.Host
 	env.AgentStats = agentModule.Stats
 	env.AgentAsleep = agentModule.Asleep
@@ -203,6 +211,12 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	terminalModule.Secure = secure
 	terminalModule.Register(private)
 	stackModule := &stacks.Module{DB: db, Vault: vault, Environments: env, Jobs: queue, RegistryConfig: registryModule.DockerConfig}
+	// Projects deployed with their repository's files on Core's own engine.
+	if dir := os.Getenv("DATA_DIR"); dir != "" {
+		stackModule.ProjectsDir = filepath.Join(dir, "projects")
+	} else {
+		stackModule.ProjectsDir = filepath.Join("data", "projects")
+	}
 	stackModule.Register(private)
 	gitModule, err := gitmodule.New(migrationCtx, db, vault, queue, env, stackModule)
 	if err != nil {
@@ -333,11 +347,26 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			alertModule.ImageUpdate(ctx, s.EnvironmentID, s.Environment, s.Image, s.RemoteDigest, s.Outdated)
 		}
 	}
+	// Builders run builds and checkouts on server pools or temporary EC2
+	// instances; their table must exist before the builds and checkouts
+	// migrations that reference it.
+	builderModule, err := builders.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	builderModule.IssueKey, builderModule.RevokeKey, builderModule.Online, builderModule.Forget = agentModule.IssueKey, agentModule.RevokeKey, agentModule.Online, agentModule.Forget
+	builderModule.PublicURL = func(ctx context.Context) string {
+		var public string
+		_ = db.QueryRow(ctx, `SELECT public_url FROM auth_settings`).Scan(&public)
+		return public
+	}
+	builderModule.Register(private)
 	checkoutModule, err := checkouts.New(migrationCtx, db, vault, queue, gitModule)
 	if err != nil {
 		return nil, err
 	}
 	checkoutModule.Agent = agentModule.Checkout
+	checkoutModule.Builders = builderModule
 	checkoutModule.Register(private)
 	websiteModule, err := websites.New(migrationCtx, db, gitModule)
 	if err != nil {
@@ -355,6 +384,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	buildModule.RegistryConfig = registryModule.DockerConfig
 	buildModule.Agent = agentModule.Build
+	buildModule.Builders = builderModule
 	containerModule.BuildImage = buildModule.Image
 	buildModule.Register(private)
 	dataDir := os.Getenv("DATA_DIR")
@@ -652,6 +682,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		case "build.run":
 			p, v, e := buildModule.PrepareWebhook(ctx, t.TargetID, t.RepositoryID, commit, actor)
 			return p, []webhooks.Guard{{Table: "builds", ID: t.TargetID, Version: v}}, e
+		case "checkout.pull":
+			p, v, e := checkoutModule.PrepareWebhook(ctx, t.TargetID, t.RepositoryID, commit)
+			return p, []webhooks.Guard{{Table: "checkouts", ID: t.TargetID, Version: v}}, e
 		case "procedure.run":
 			p, v, e := procedureModule.PrepareSchedule(ctx, t.TargetID)
 			return p, []webhooks.Guard{{Table: "procedures", ID: t.TargetID, Version: v}}, e
@@ -668,6 +701,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	hooks.Defer = automationModule.Defer
 	hooks.BuildTarget = buildModule.ValidWebhookTarget
+	hooks.CheckoutTarget = checkoutModule.ValidWebhookTarget
 	hooks.Register(private, public)
 	actionModule, err := actions.New(migrationCtx, db, vault, queue, sync.OnceValues(apimodule.TypeScript))
 	if err != nil {
@@ -882,6 +916,18 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	(&mcp.Module{API: guarded, Delivery: deliveryModule}).Register(private)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
+	certificateModule, err := certificates.New(migrationCtx, db, vault, certificates.Options{})
+	if err != nil {
+		return nil, err
+	}
+	certificateModule.Register(private)
+	// Azure Container Instances, reached as a service principal.
+	aciModule, err := aci.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	aciModule.Register(private)
+	resourceModule.CoreCertificate = certificateModule.Expiry
 	(&apimodule.Module{Handler: Security(a.Protect(guarded)), Secure: secure}).Register(private)
 	public.Handle("/api/", a.Protect(guarded))
 	probes(public, db, queue, scheduleModule)
@@ -919,7 +965,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Pangolin: pangolinModule, Kubernetes: kubernetesModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, Fleets: fleetModule, Templates: templateModule}, nil
+	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Pangolin: pangolinModule, Kubernetes: kubernetesModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

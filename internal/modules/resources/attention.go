@@ -121,6 +121,13 @@ func (m *Module) attention(w http.ResponseWriter, r *http.Request) {
 				Title:  fmt.Sprintf("%d server certificate%s expire within 14 days", expiring, map[bool]string{true: "", false: "s"}[expiring == 1]),
 				Detail: "Agents renew automatically while they are online", Reason: "Expiring credentials", Page: "Servers", At: out.GeneratedAt})
 		}
+		if m.CoreCertificate != nil {
+			if t := m.CoreCertificate(); t != nil && t.Before(out.GeneratedAt.Add(14*24*time.Hour)) {
+				out.Items = append(out.Items, AttentionItem{Source: "certificates", ID: "core-certificate", Level: "warning",
+					Title:  "Core's HTTPS certificate expires " + t.UTC().Format(time.DateOnly),
+					Detail: "Replace or regenerate it in Settings", Reason: "Expiring credentials", Page: "Settings", At: out.GeneratedAt})
+			}
+		}
 	}
 	rank := map[string]int{"critical": 0, "warning": 1}
 	sort.SliceStable(out.Items, func(i, j int) bool {

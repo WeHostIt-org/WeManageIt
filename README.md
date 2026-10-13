@@ -26,7 +26,7 @@ Windows PowerShell:
 
 The script generates a random database password locally, pulls the server image and starts the application and PostgreSQL from `compose.yaml`. Open **http://localhost:8080**. Get the first-run setup token from `docker compose logs app`, create your administrator account, then connect `unix:///var/run/docker.sock` in **Environments**. The setup token changes on restart until setup is complete.
 
-The app listens on localhost by default. To share it with other people, use an HTTPS reverse proxy, preserve the original Host header, and set `SECURE_COOKIES=true` in the application service. Publishing ports, mounting storage, and the initial database connection are installation concerns; supported day-to-day settings are in the UI.
+The app listens on localhost by default. To share it with other people, use an HTTPS reverse proxy, preserve the original Host header, and set `SECURE_COOKIES=true` in the application service. Core can also serve HTTPS itself with `TLS=on`, using a generated, uploaded or file-based certificate; see [TLS and environment security](docs/TLS.md). Publishing ports, mounting storage, and the initial database connection are installation concerns; supported day-to-day settings are in the UI.
 
 ### Install it as an app
 
@@ -89,6 +89,8 @@ GitLab CI publishes versioned server and agent images (`<registry>/<project>/ser
 - Docker volumes: list with the containers using them and sizes, inspect, create (driver options such as NFS, labels), remove and prune volumes, attach them to containers, and browse their files when host management is on. See [Volumes](docs/VOLUMES.md).
 - Docker networks: list, inspect, create (driver, subnets, options, labels), remove and prune networks, and connect or disconnect containers with aliases and fixed addresses. See [Networks](docs/NETWORKS.md).
 - Image builds: Docker images from Git (branch or pinned commit), a Dockerfile written in the UI or a context on a server, with Buildx or `docker build`, build arguments, write-only secrets, labels, flags, pre-build commands, tag templates and registry pushes; run manually, from Procedures or by Git webhooks that cancel superseded builds. See [Image builds](docs/BUILDS.md).
+- Podman engines through their Docker-compatible API (see [Podman](docs/PODMAN.md)), and Azure Container Instances container groups (see [Azure containers](docs/AZURE-CONTAINERS.md)).
+- Builders: run builds and checkouts on a pool of servers, spread by load, or on temporary AWS EC2 instances (on-demand or Spot) that are terminated after each run. See [Builders](docs/BUILDERS.md).
 - Client libraries and integrations: official TypeScript and Rust clients generated from the API catalog, a Terraform provider, an Ansible collection with an agent-installing role, and `wmi import` for migrating Komodo and Portainer configuration. See [Client libraries and integrations](docs/CLIENTS.md).
 - Image updates: a scheduled check (on by default) of the images containers run against their registries, a notification webhook, automatic container and Compose stack redeploys with excluded services, update now and a Procedure step. See [Image updates](docs/IMAGE-UPDATES.md).
 - Checkouts: Git repositories kept on agent-managed servers, with on-clone and on-pull scripts, saved and ad-hoc commands and Procedure steps; Core fetches each commit so servers need neither Git nor credentials. See [Checkouts](docs/CHECKOUTS.md).

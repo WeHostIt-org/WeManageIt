@@ -15,6 +15,7 @@ import {
   DetailsEditor,
   useResourceDetails,
 } from "../resources/Resources";
+import { RunsOn, useBuilders, type Builder } from "../builders/Builders";
 
 type Source = "git" | "inline" | "host";
 export type Build = {
@@ -22,6 +23,8 @@ export type Build = {
   name: string;
   environmentId: string;
   environment: string;
+  builderId: string;
+  builderName: string;
   source: Source;
   repositoryId: string;
   repository: string;
@@ -52,6 +55,8 @@ const blank = (): Build => ({
   name: "",
   environmentId: "",
   environment: "",
+  builderId: "",
+  builderName: "",
   source: "git",
   repositoryId: "",
   repository: "",
@@ -99,19 +104,23 @@ const list = (text: string, separator: RegExp) =>
 function BuildForm({
   build,
   environments,
+  builders,
   repositories,
   onClose,
   onSaved,
 }: {
   build: Build;
   environments: Environment[];
+  builders: Builder[];
   repositories: Repository[];
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [form, setForm] = useState({
       ...build,
-      environmentId: build.environmentId || environments[0]?.id || "",
+      environmentId: build.builderId
+        ? ""
+        : build.environmentId || environments[0]?.id || "",
       repositoryId: build.repositoryId || repositories[0]?.id || "",
     }),
     [args, setArgs] = useState(toLines(build.args)),
@@ -168,21 +177,30 @@ function BuildForm({
               onChange={(e) => set({ name: e.target.value })}
             />
           </Field>
-          <Field
+          <RunsOn
             label="Build on"
-            hint="A Docker engine, or a server whose agent runs with -builds."
-          >
-            <select
-              value={form.environmentId}
-              onChange={(e) => set({ environmentId: e.target.value })}
-            >
-              {environments.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name}
-                </option>
-              ))}
-            </select>
-          </Field>
+            hint={
+              form.builderId
+                ? "The Builder picks a server for each build. Builds on a Builder push their images."
+                : "A Docker engine, a server whose agent runs with -builds, or a Builder."
+            }
+            environments={environments}
+            builders={builders}
+            environmentId={form.environmentId}
+            builderId={form.builderId}
+            onChange={(environmentId, builderId) =>
+              set({
+                environmentId,
+                builderId,
+                ...(builderId
+                  ? {
+                      push: true,
+                      source: form.source === "host" ? "git" : form.source,
+                    }
+                  : {}),
+              })
+            }
+          />
         </div>
         <fieldset className="segmented">
           <legend>Source</legend>
@@ -198,6 +216,7 @@ function BuildForm({
                 type="radio"
                 name="source"
                 checked={form.source === value}
+                disabled={value === "host" && !!form.builderId}
                 onChange={() => set({ source: value })}
               />
               {label}
@@ -307,6 +326,7 @@ function BuildForm({
           <input
             type="checkbox"
             checked={form.push}
+            disabled={!!form.builderId}
             onChange={(e) => set({ push: e.target.checked })}
           />
           Push to the registry after building, with matching registry
@@ -423,6 +443,7 @@ export default function Builds({
     [job, setJob] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const builders = useBuilders();
   const { details, reload } = useResourceDetails(
     "build",
     builds.map((b) => b.id).join(),
@@ -500,7 +521,8 @@ export default function Builds({
                 <div>
                   <h2>{b.name}</h2>
                   <small>
-                    {sourceText(b)} → {b.environment}
+                    {sourceText(b)} →{" "}
+                    {b.builderId ? "Builder " + b.builderName : b.environment}
                   </small>
                 </div>
                 <Badge tone={b.lastBuiltAt ? "good" : "neutral"}>
@@ -555,6 +577,7 @@ export default function Builds({
         <BuildForm
           build={editing}
           environments={environments}
+          builders={builders}
           repositories={repositories}
           onClose={() => setEditing(null)}
           onSaved={() => void load()}

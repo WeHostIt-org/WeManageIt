@@ -28,6 +28,7 @@ import {
   type Crumb,
 } from "../../components/workspace";
 import LineChart from "../../components/LineChart";
+import { EngineStatistics } from "../containers/Statistics";
 import Containers from "../containers/Containers";
 import Networks from "../containers/Networks";
 import Volumes from "../containers/Volumes";
@@ -174,7 +175,8 @@ export default function ServerWorkspace({
     : health
       ? "connected"
       : "checking";
-  const kind = agent ? "Agent · Docker" : "Docker";
+  const engine = health?.engine === "Podman" ? "Podman" : "Docker";
+  const kind = agent ? "Agent · " + engine : engine;
   const metrics = [
     {
       label: "CPU",
@@ -218,6 +220,9 @@ export default function ServerWorkspace({
   const tabs = [
     { id: "overview", label: "Overview" },
     { id: "containers", label: "Containers", badge: containers?.length },
+    ...(environment.kind === "docker"
+      ? [{ id: "statistics", label: "Statistics" }]
+      : []),
     { id: "networks", label: "Networking" },
     { id: "volumes", label: "Storage" },
     { id: "images", label: "Images" },
@@ -582,6 +587,20 @@ export default function ServerWorkspace({
               user={user}
             />
           </div>
+        )}
+        {tab === "statistics" && environment.kind === "docker" && (
+          <EngineStatistics
+            environmentId={id}
+            refreshSeconds={refreshSeconds}
+            onOpen={(container) =>
+              onOpen({
+                kind: "container",
+                environment: id,
+                container,
+                tab: "statistics",
+              })
+            }
+          />
         )}
         {tab === "host" && (
           <div className="scoped-module">

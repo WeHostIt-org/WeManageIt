@@ -17,6 +17,7 @@ services:
       # - -ca=/etc/wemanageit/core-ca.pem  # for a private Core CA
       # - -builds                           # allow image builds
       # - -checkouts=/var/lib/wemanageit-agent/checkouts
+      # - -projects=/srv/wemanageit/projects  # Git deployments with repository files; mount below at the same path
       # - -backups           # backup policies (restic); mount what they read below
       # - -backup-commands   # also backup hooks and command sources
       # - -host-root=/host   # host management and package inventory; mount / below
@@ -28,6 +29,7 @@ services:
       # - /srv:/srv:ro
       # - /srv/backups:/srv/backups      # a local repository
       # - /:/host:ro                     # for -host-root (rw for -os-updates)
+      # - /srv/wemanageit/projects:/srv/wemanageit/projects  # for -projects: same path, so bind mounts resolve on the host
       - ./secrets:/etc/wemanageit:ro
       - agent-identity:/var/lib/wemanageit-agent
 volumes:

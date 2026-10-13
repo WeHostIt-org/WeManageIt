@@ -71,12 +71,15 @@ type Repo struct {
 	Project       string `json:"project"`
 	Webhook       bool   `json:"webhook"`
 	AutoDeploy    bool   `json:"autoDeploy"`
-	Version       int    `json:"version"`
-	LastCommit    string `json:"lastCommit"`
-	SyncedAt      string `json:"syncedAt"`
+	// RepositoryFiles deploys with the commit's files in a project
+	// directory on the server, so relative paths resolve.
+	RepositoryFiles bool   `json:"repositoryFiles"`
+	Version         int    `json:"version"`
+	LastCommit      string `json:"lastCommit"`
+	SyncedAt        string `json:"syncedAt"`
 }
 
-const repoColumns = `id,name,url,provider,COALESCE(account_id::text,''),branch,commit_pin,compose_path,COALESCE(environment_id::text,''),project,webhook,auto_deploy,version,last_commit,COALESCE(synced_at::text,'')`
+const repoColumns = `id,name,url,provider,COALESCE(account_id::text,''),branch,commit_pin,compose_path,COALESCE(environment_id::text,''),project,webhook,auto_deploy,version,last_commit,COALESCE(synced_at::text,''),repository_files`
 const schema = `CREATE TABLE git_accounts(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,address text NOT NULL,username text NOT NULL,secret text NOT NULL);
 CREATE TABLE git_repositories(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,url text NOT NULL,provider text NOT NULL,account_id uuid REFERENCES git_accounts(id),branch text NOT NULL,commit_pin text NOT NULL,compose_path text NOT NULL,environment_id uuid REFERENCES environments(id),project text NOT NULL,webhook boolean NOT NULL DEFAULT false,auto_deploy boolean NOT NULL DEFAULT false,webhook_secret text NOT NULL DEFAULT '',owner_id uuid NOT NULL REFERENCES users(id),version int NOT NULL DEFAULT 1,last_commit text NOT NULL DEFAULT '',snapshot text NOT NULL DEFAULT '',synced_at timestamptz);
 CREATE TABLE git_deliveries(repository_id uuid REFERENCES git_repositories(id) ON DELETE CASCADE,digest text NOT NULL,job_id uuid NOT NULL REFERENCES jobs(id),received_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(repository_id,digest));`
@@ -99,6 +102,16 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, q *jobs.M
 			return nil, err
 		}
 		if _, err = tx.Exec(ctx, `INSERT INTO module_migrations VALUES('git',1)`); err != nil {
+			return nil, err
+		}
+	}
+	// Version 2: deployments with the repository's files.
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='git' AND version=2)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, `ALTER TABLE git_repositories ADD COLUMN repository_files boolean NOT NULL DEFAULT false;
+INSERT INTO module_migrations VALUES('git',2);`); err != nil {
 			return nil, err
 		}
 	}
@@ -148,6 +161,9 @@ func validateRepo(r Repo) error {
 	}
 	if r.Project != "" && (!regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`).MatchString(r.Project) || r.ComposePath == "") {
 		return errors.New("Deployment requires a Compose path and lowercase project name")
+	}
+	if r.RepositoryFiles && r.Project == "" {
+		return errors.New("Deploying with the repository's files needs a Compose path, environment and project")
 	}
 	if r.AutoDeploy && (!r.Webhook || r.EnvironmentID == "") {
 		return errors.New("Automatic deployment requires a webhook and deployment target")

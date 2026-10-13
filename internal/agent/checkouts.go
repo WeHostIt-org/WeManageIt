@@ -1,18 +1,15 @@
 package agent
 
 import (
-	"archive/tar"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -21,6 +18,7 @@ import (
 
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/treesync"
 )
 
 // manifestFile records a checkout's commit and the files it came with, so a
@@ -28,18 +26,9 @@ import (
 // the scripts created.
 const manifestFile = ".wmi-checkout.json"
 
-type manifest struct {
-	Commit string
-	Files  []string
-}
+type manifest = treesync.Manifest
 
 var checkoutName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
-
-// Archive limits: total extracted bytes and entries.
-const (
-	maxCheckoutBytes   = 2 << 30
-	maxCheckoutEntries = 200000
-)
 
 // checkout handles checkout tasks inside the -checkouts directory.
 func (c *Client) checkout(ctx context.Context, task agentprotocol.Task, out io.Writer) error {
@@ -81,7 +70,7 @@ func (c *Client) checkout(ctx context.Context, task agentprotocol.Task, out io.W
 			return err
 		}
 		defer tree.Close()
-		old, files, err := extract(tree, archive)
+		old, files, err := treesync.Extract(tree, archive, manifestFile)
 		if err != nil {
 			return err
 		}
@@ -139,89 +128,6 @@ func (c *Client) checkout(ctx context.Context, task agentprotocol.Task, out io.W
 }
 
 func short(commit string) string { return commit[:min(12, len(commit))] }
-
-// extract writes a tar archive into tree, returning the previous manifest and
-// the regular files and links written. Paths are checked lexically and every
-// operation goes through os.Root, so neither ".." nor symbolic links can
-// write outside the checkout.
-func extract(tree *os.Root, archive io.Reader) (manifest, []string, error) {
-	var old manifest
-	if raw, err := tree.ReadFile(manifestFile); err == nil {
-		_ = json.Unmarshal(raw, &old)
-	}
-	files := []string{}
-	var total int64
-	reader := tar.NewReader(archive)
-	for entries := 0; ; entries++ {
-		header, err := reader.Next()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return old, nil, fmt.Errorf("Could not read the repository archive: %w", err)
-		}
-		if entries > maxCheckoutEntries {
-			return old, nil, errors.New("The repository has too many files")
-		}
-		if header.Typeflag == tar.TypeXGlobalHeader {
-			continue
-		}
-		name := path.Clean(strings.TrimPrefix(header.Name, "./"))
-		if name == "." || path.IsAbs(header.Name) || name == ".." || strings.HasPrefix(name, "../") || name == manifestFile {
-			continue
-		}
-		switch header.Typeflag {
-		case tar.TypeDir:
-			if err = tree.MkdirAll(name, 0750); err != nil {
-				return old, nil, err
-			}
-		case tar.TypeReg:
-			total += header.Size
-			if total > maxCheckoutBytes {
-				return old, nil, errors.New("The repository is larger than 2 GiB")
-			}
-			if err = tree.MkdirAll(path.Dir(name), 0750); err != nil {
-				return old, nil, err
-			}
-			// Replace rather than write through whatever is there now.
-			if info, err := tree.Lstat(name); err == nil && !info.Mode().IsRegular() {
-				_ = tree.RemoveAll(name)
-			}
-			mode := fs.FileMode(0640)
-			if header.Mode&0111 != 0 {
-				mode = 0750
-			}
-			f, err := tree.OpenFile(name, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
-			if err != nil {
-				return old, nil, err
-			}
-			_, err = io.Copy(f, io.LimitReader(reader, header.Size))
-			if closeErr := f.Close(); err == nil {
-				err = closeErr
-			}
-			if err != nil {
-				return old, nil, err
-			}
-			_ = tree.Chmod(name, mode)
-			files = append(files, name)
-		case tar.TypeSymlink:
-			target := header.Linkname
-			resolved := path.Clean(path.Join(path.Dir(name), target))
-			if path.IsAbs(target) || resolved == ".." || strings.HasPrefix(resolved, "../") {
-				return old, nil, fmt.Errorf("The repository links %s outside the checkout", name)
-			}
-			if err = tree.MkdirAll(path.Dir(name), 0750); err != nil {
-				return old, nil, err
-			}
-			_ = tree.RemoveAll(name)
-			if err = tree.Symlink(target, name); err != nil {
-				return old, nil, err
-			}
-			files = append(files, name)
-		}
-	}
-	return old, files, nil
-}
 
 // runScript runs a script with sh in the checkout directory.
 func runScript(ctx context.Context, dir, script string, spec agentprotocol.Checkout, out io.Writer) error {
