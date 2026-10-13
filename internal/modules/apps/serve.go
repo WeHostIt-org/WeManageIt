@@ -66,7 +66,19 @@ func (m *Module) access(w http.ResponseWriter, r *http.Request) (App, platform.U
 		return a, u, true
 	}
 	if u.ID == "" {
+		// An app that admits guests offers its providers' sign-in.
+		if a.Access == "guests" && m.GuestProviders != nil {
+			platform.JSON(w, 401, map[string]any{"error": "Sign in to use this app", "guestProviders": m.GuestProviders(r.Context(), a.Settings.GuestProviders)})
+			return a, u, false
+		}
 		platform.Error(w, 401, "Sign in to use this app")
+		return a, u, false
+	}
+	if m.IsGuest != nil && m.IsGuest(r.Context(), u.ID) {
+		if a.Access == "guests" && m.Guests != nil && m.Guests(r.Context(), u.ID, a.Settings.GuestProviders, a.Settings.GuestGroups) {
+			return a, u, true
+		}
+		platform.Error(w, 404, "No app here")
 		return a, u, false
 	}
 	if workspaces.Role(r.Context(), m.DB, a.WorkspaceID, u) == "" {
@@ -119,6 +131,20 @@ type Info struct {
 type Viewer struct {
 	Username  string `json:"username"`
 	Anonymous bool   `json:"anonymous"`
+	// Guest is set for guest accounts; DisplayName is the name their
+	// provider gave.
+	Guest       bool   `json:"guest,omitempty"`
+	DisplayName string `json:"displayName,omitempty"`
+}
+
+// viewerOf describes the viewer, with guest details.
+func (m *Module) viewerOf(ctx context.Context, u platform.User) Viewer {
+	v := viewer(u)
+	if u.ID != "" && m.IsGuest != nil && m.IsGuest(ctx, u.ID) {
+		v.Guest = true
+		_ = m.DB.QueryRow(ctx, `SELECT display_name FROM users WHERE id::text=$1`, u.ID).Scan(&v.DisplayName)
+	}
+	return v
 }
 
 func viewer(u platform.User) Viewer {
@@ -139,7 +165,7 @@ func (m *Module) info(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.JSON(w, 200, Info{ID: a.ID, Name: a.Name, Path: a.Path, Build: b.ID, Preview: b.Preview, Version: b.Version, Backends: b.Backends,
-		Tables: tableNames(a.Tables), User: viewer(u)})
+		Tables: tableNames(a.Tables), User: m.viewerOf(r.Context(), u)})
 }
 
 // file serves a build's files. Build IDs are unguessable, and the files run
@@ -227,6 +253,9 @@ func (m *Module) callBackend(w http.ResponseWriter, r *http.Request) {
 
 // runner is who an app's backends run as: its publisher, or the viewer.
 func (m *Module) runner(ctx context.Context, a App, u platform.User) (platform.User, error) {
+	if a.RunAs == "viewer" && m.IsGuest != nil && u.ID != "" && m.IsGuest(ctx, u.ID) {
+		return u, errors.New("This app runs its backends as you; guests cannot use them")
+	}
 	if a.RunAs == "viewer" {
 		if u.Role != "admin" {
 			return u, errors.New("This app runs its backends as you; only administrators can use them")

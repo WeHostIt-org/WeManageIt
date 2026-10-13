@@ -20,6 +20,7 @@ export type ProviderPolicy = {
   phishingResistantValues: string[] | null;
   maxAuthAgeMinutes: number;
   reauthHours: number;
+  guests?: boolean;
 };
 
 export type ClaimInfo = { name: string; type: string; value: string };

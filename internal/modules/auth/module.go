@@ -208,6 +208,11 @@ func (m *Module) complete(w http.ResponseWriter, r *http.Request, u platform.Use
 	}
 	platform.Audit(m.DB, r, "auth.login", u.ID, "success")
 	if redirect {
+		// A guest who signed in for an app goes back to it.
+		if app, ok := r.Context().Value(appReturn{}).(string); ok && app != "" {
+			http.Redirect(w, r, "/apps/"+app+"/", 303)
+			return
+		}
 		http.Redirect(w, r, "/?auth=success", 303)
 		return
 	}

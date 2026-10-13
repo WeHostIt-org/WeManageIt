@@ -510,9 +510,12 @@ func (m *Module) recomputeMembers(ctx context.Context, tx pgx.Tx, groupID string
 // Roles set by hand or by providers are never lowered here, and the last
 // active administrator is kept.
 func (m *Module) recomputeGroupRole(ctx context.Context, tx pgx.Tx, userID string) error {
-	var role, source string
-	if err := tx.QueryRow(ctx, `SELECT role,role_source FROM users WHERE id::text=$1 FOR UPDATE`, userID).Scan(&role, &source); err != nil {
+	var role, source, kind string
+	if err := tx.QueryRow(ctx, `SELECT role,role_source,kind FROM users WHERE id::text=$1 FOR UPDATE`, userID).Scan(&role, &source, &kind); err != nil {
 		return err
+	}
+	if kind == "guest" {
+		return nil // guests keep the viewer role
 	}
 	var groupRole, groupID string
 	_ = tx.QueryRow(ctx, `SELECT g.role,g.id::text FROM iam_group_members mem JOIN iam_groups g ON g.id=mem.group_id WHERE mem.user_id::text=$1 AND g.role<>''

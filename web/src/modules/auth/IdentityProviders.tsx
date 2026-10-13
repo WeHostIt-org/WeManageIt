@@ -881,6 +881,18 @@ function PolicyForm({
             onChange={(e) => set({ reauthHours: Number(e.target.value) })}
           />
         </Field>
+        {p.kind !== "ldap" && p.kind !== "ad" && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={!!policy.guests}
+              onChange={(e) => set({ guests: e.target.checked })}
+            />{" "}
+            Guests: new sign-ins become guest accounts that use only the apps
+            admitting {p.name}'s guests (people already linked or invited keep
+            their accounts)
+          </label>
+        )}
       </Panel>
       <div className="form-actions">
         <button className="primary" disabled={busy}>

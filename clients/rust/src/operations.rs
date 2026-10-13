@@ -3008,7 +3008,7 @@ impl Client {
 
     /// Update an app.
     ///
-    /// Current version required. Without files, the files stay. access members or anonymous; runAs publisher (whoever deployed it) or viewer (administrators only); tables are what the app may select, insert, update and delete, through connections in shared secrets.
+    /// Current version required. Without files, the files stay. access members, anonymous or guests (members, and guest accounts from settings.guestProviders, 1-10 provider IDs, optionally only those in settings.guestGroups; runAs must be publisher); runAs publisher (whoever deployed it) or viewer (administrators only); tables are what the app may select, insert, update and delete, through connections in shared secrets.
     ///
     /// `PUT /api/apps/{id}` · requires administrator.
     ///

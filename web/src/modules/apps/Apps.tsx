@@ -57,9 +57,14 @@ type App = {
   path: string;
   framework: string;
   version: number;
-  access: "members" | "anonymous";
+  access: "members" | "anonymous" | "guests";
   runAs: "publisher" | "viewer";
-  settings: { environmentId?: string; timeoutSeconds?: number };
+  settings: {
+    environmentId?: string;
+    timeoutSeconds?: number;
+    guestProviders?: string[];
+    guestGroups?: string[];
+  };
   tables: Table[];
   deployed?: Build;
   publisher: string;
@@ -191,6 +196,77 @@ function NewApp({
 }
 
 // Editor edits one app: its files, settings, tables and builds.
+// GuestAccess chooses the providers whose guests an app admits, and
+// optionally the groups they must be in.
+function GuestAccess({
+  settings,
+  onChange,
+}: {
+  settings: App["settings"];
+  onChange: (s: Partial<App["settings"]>) => void;
+}) {
+  const [providers, setProviders] = useState<{ id: string; name: string }[]>(
+      [],
+    ),
+    [loaded, setLoaded] = useState(false),
+    [groups, setGroups] = useState((settings.guestGroups ?? []).join("\n"));
+  useEffect(() => {
+    void api<{ providers: { id: string; name: string; guests?: boolean }[] }>(
+      "/auth/status",
+    )
+      .then((s) => setProviders(s.providers.filter((p) => p.guests)))
+      .finally(() => setLoaded(true));
+  }, []);
+  const chosen = settings.guestProviders ?? [];
+  return (
+    <>
+      <Field
+        label="Guest providers"
+        hint="Guests sign in on the app's page with these providers. Turn on Guests in a provider's sign-in policy to list it here."
+      >
+        {loaded && providers.length === 0 ? (
+          <p className="muted">No identity provider admits guests yet.</p>
+        ) : (
+          providers.map((p) => (
+            <label className="check" key={p.id}>
+              <input
+                type="checkbox"
+                checked={chosen.includes(p.id)}
+                onChange={(e) =>
+                  onChange({
+                    guestProviders: e.target.checked
+                      ? [...chosen, p.id]
+                      : chosen.filter((id) => id !== p.id),
+                  })
+                }
+              />{" "}
+              {p.name}
+            </label>
+          ))
+        )}
+      </Field>
+      <Field
+        label="Only guests in these groups"
+        hint="One group per line, exactly as the provider reports it. Empty admits every guest of the chosen providers."
+      >
+        <textarea
+          rows={3}
+          value={groups}
+          onChange={(e) => {
+            setGroups(e.target.value);
+            onChange({
+              guestGroups: e.target.value
+                .split("\n")
+                .map((g) => g.trim())
+                .filter(Boolean),
+            });
+          }}
+        />
+      </Field>
+    </>
+  );
+}
+
 function Editor({
   initial,
   servers,
@@ -472,8 +548,19 @@ function Editor({
               <option value="anonymous">
                 Anyone, without signing in (when anonymous apps are allowed)
               </option>
+              <option value="guests">
+                Members, and guests from chosen identity providers
+              </option>
             </select>
           </Field>
+          {app.access === "guests" && (
+            <GuestAccess
+              settings={app.settings}
+              onChange={(s) =>
+                setApp({ ...app, settings: { ...app.settings, ...s } })
+              }
+            />
+          )}
           <Field
             label="Backends run as"
             hint="The publisher is whoever deployed the app last; viewers must be administrators."

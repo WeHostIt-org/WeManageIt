@@ -781,6 +781,8 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	appModule.Protect = a.Protect
+	appModule.Guests, appModule.IsGuest = a.GuestAccess, a.IsGuest
+	appModule.GuestProviders = func(ctx context.Context, ids []string) any { return a.GuestProviders(ctx, ids) }
 	appModule.Register(private, public)
 	scheduleModule.PrepareFlow = func(ctx context.Context, id string, args map[string]any, loose bool) (schedules.Starter, int, error) {
 		start, v, err := flowModule.PrepareScheduled(ctx, id, args, loose)

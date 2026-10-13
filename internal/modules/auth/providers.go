@@ -106,7 +106,7 @@ func (m *Module) provider(ctx context.Context, id string) (p Provider, s provide
 // default first. Email domains are not listed: routing answers one address
 // at a time.
 func (m *Module) publicProviders(ctx context.Context) ([]map[string]any, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id,name,kind,COALESCE(policy->>'icon',''),COALESCE((policy->>'default')::boolean,false) FROM auth_providers WHERE enabled
+	rows, err := m.DB.Query(ctx, `SELECT id,name,kind,COALESCE(policy->>'icon',''),COALESCE((policy->>'default')::boolean,false),COALESCE((policy->>'guests')::boolean,false) FROM auth_providers WHERE enabled
  ORDER BY COALESCE((policy->>'default')::boolean,false) DESC,COALESCE((policy->>'order')::integer,0),name`)
 	if err != nil {
 		return nil, err
@@ -115,11 +115,11 @@ func (m *Module) publicProviders(ctx context.Context) ([]map[string]any, error) 
 	out := []map[string]any{}
 	for rows.Next() {
 		var id, name, kind, icon string
-		var def bool
-		if err = rows.Scan(&id, &name, &kind, &icon, &def); err != nil {
+		var def, guests bool
+		if err = rows.Scan(&id, &name, &kind, &icon, &def, &guests); err != nil {
 			return nil, err
 		}
-		out = append(out, map[string]any{"id": id, "name": name, "kind": kind, "icon": icon, "default": def})
+		out = append(out, map[string]any{"id": id, "name": name, "kind": kind, "icon": icon, "default": def, "guests": guests})
 	}
 	return out, rows.Err()
 }
@@ -376,6 +376,8 @@ type oauthFlow struct {
 	Test, Staged bool `json:",omitempty"`
 	// Invite is the digest of the invitation this sign-in accepts.
 	Invite string `json:",omitempty"`
+	// App is the app a guest signs in for, to return to it.
+	App string `json:",omitempty"`
 }
 
 func authURL(cfg *oauth2.Config, state string, flow oauthFlow) string {
@@ -400,8 +402,12 @@ func (m *Module) providerFlow(w http.ResponseWriter, r *http.Request, user, invi
 		platform.Error(w, 404, "Provider unavailable")
 		return
 	}
+	app := r.URL.Query().Get("app")
+	if !appPath.MatchString(app) {
+		app = ""
+	}
 	if p.Kind == "saml" {
-		flow := oauthFlow{ProviderID: p.ID, Version: p.Version, Invite: invite}
+		flow := oauthFlow{ProviderID: p.ID, Version: p.Version, Invite: invite, App: app}
 		if user != "" {
 			flow.Session = digest(cookieValue(r, "wmi_session"))
 		}
@@ -414,7 +420,7 @@ func (m *Module) providerFlow(w http.ResponseWriter, r *http.Request, user, invi
 		return
 	}
 	defer client.CloseIdleConnections()
-	flow := oauthFlow{ProviderID: p.ID, Version: p.Version, Verifier: oauth2.GenerateVerifier(), Nonce: randomToken(), Invite: invite}
+	flow := oauthFlow{ProviderID: p.ID, Version: p.Version, Verifier: oauth2.GenerateVerifier(), Nonce: randomToken(), Invite: invite, App: app}
 	if user != "" {
 		flow.Session = digest(cookieValue(r, "wmi_session"))
 	}
@@ -570,6 +576,14 @@ func (m *Module) provisionSSO(ctx context.Context, tx pgx.Tx, p Provider, flow o
 		if err == nil && (i.ProviderID == "" || i.ProviderID == p.ID) {
 			invite = &i
 		}
+	}
+	// A guests provider makes every new subject a guest.
+	if invite == nil && p.Policy.Guests {
+		id, err := guestAccount(ctx, tx, p, claims)
+		if err != nil {
+			return "", "failed"
+		}
+		return id, ""
 	}
 	allowed := invite != nil
 	switch p.Policy.Provisioning {
@@ -756,6 +770,9 @@ func (m *Module) completeSSO(w http.ResponseWriter, r *http.Request, ctx context
 		return
 	}
 	ctx = context.WithValue(context.WithValue(r.Context(), viaProvider{}, p.ID), ssoClaims{}, claims)
+	if flow.App != "" {
+		ctx = context.WithValue(ctx, appReturn{}, flow.App)
+	}
 	if sid, ok := claims["sid"].(string); ok {
 		ctx = context.WithValue(ctx, ssoSID{}, sid)
 	}

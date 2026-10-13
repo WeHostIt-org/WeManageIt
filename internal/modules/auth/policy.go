@@ -93,6 +93,9 @@ type ProviderPolicy struct {
 	// ReauthHours caps sessions from this provider, for providers that
 	// cannot send logout signals (0: the session policy alone).
 	ReauthHours int `json:"reauthHours"`
+	// Guests makes new sign-ins through this provider guest accounts that
+	// use only the apps admitting this provider's guests.
+	Guests bool `json:"guests"`
 }
 
 // ProviderHealth is what sign-ins and tests have shown.
@@ -160,6 +163,9 @@ func (p *ProviderPolicy) normalize(kind string) error {
 	}
 	p.Domains = domains
 	sso := kind == "oidc" || kind == "google" || kind == "saml"
+	if p.Guests && (kind == "ldap" || kind == "ad") {
+		return errors.New("Guests sign in through OIDC, Google, GitHub or SAML providers")
+	}
 	p.TenantClaim = strings.TrimSpace(p.TenantClaim)
 	tenants := []string{}
 	for _, t := range p.Tenants {

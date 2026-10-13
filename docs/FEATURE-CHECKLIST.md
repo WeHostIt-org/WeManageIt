@@ -15,10 +15,10 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 94 | 0 |
 | Backup & recovery | 82 | 0 |
-| Security & access | 93 | 1 |
+| Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **718** | **253** |
+| **Total** | **719** | **252** |
 
 Also: 61 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -1048,6 +1048,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-0941 — CI/CD workload federation: GitHub Actions and GitLab CI tokens restricted by repository, refs, environments and protected refs, with pull-request and merge-request pipelines (fork code) refused unless allowed, exchanged once each for a key lasting at most 60 minutes of the service account's scope.
 - [x] WMI-0936 — SCIM 2.0 provisioning: per-connector bearer tokens that see only their own accounts and groups, stable externalIds, idempotent create (409 on reuse, never adopting accounts by name or email), atomic PUT and PATCH (Entra ID's string booleans), filters and paging, deactivation and deletion through the existing suspension or offboarding (never reactivating an offboarded account), groups with connector-owned memberships and roles, linking at first sign-in by a configured identity claim, drift reports and audit.
 - [x] WMI-0935 — SAML 2.0 sign-in through the maintained crewjam/saml library: signed or encrypted assertions validated for signature, issuer, audience, destination, InResponseTo and time conditions, one-time assertion IDs, no IdP-initiated sign-in, a same-site finish step binding the browser, metadata from a URL refreshed daily or on demand for certificate rotation with expiry warnings, and the shared provisioning, SCIM linking, mapping, enforcement and assurance policies; tested end to end against the library's identity provider.
+- [x] WMI-0940 — Identity-provider guests for apps: a provider policy turns new sign-ins into guest accounts (viewer, no password, untouched by role mappings and groups) limited to app traffic and their own account; apps admit guests from chosen providers and optionally groups, offer their sign-in buttons and return guests to the app; guests cannot use apps whose backends run as the viewer.
 
 ### Websites
 
@@ -1440,14 +1441,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/
 - [ ] WMI-1043 — Operate a private catalog of approved internal components.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_hub); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/private_hub); [Edition comparison](https://www.windmill.dev/pricing).
-
-### Security & access
-
-#### Permissions and roles
-
-- [ ] WMI-0940 — Support identity-provider-authenticated guest application users.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/roles_and_permissions); [Windmill documentation 2](https://www.windmill.dev/docs/advanced/setup_oauth); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/saml_and_scim); [Windmill documentation 4](https://www.windmill.dev/docs/core_concepts/user_tokens); [Windmill documentation 5](https://www.windmill.dev/docs/advanced/external_auth_with_jwt); [Windmill documentation 6](https://www.windmill.dev/docs/core_concepts/oidc).
 
 ### Websites
 

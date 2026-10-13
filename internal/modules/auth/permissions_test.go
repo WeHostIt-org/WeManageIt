@@ -448,3 +448,41 @@ func TestProviderGroupsMapToInstanceGroups(t *testing.T) {
 		t.Fatal(members)
 	}
 }
+
+// Guests sign in through a guests provider for an app, return to it, and
+// reach apps and their own account only.
+func TestGuestAccounts(t *testing.T) {
+	f := fixture(t)
+	idp := newIdP(t, f)
+	p := idp.provider(t, "Partners", ProviderPolicy{Guests: true}, "groups")
+	f.call(t, "POST", "/api/authentication/mappings", MappingInput{ProviderID: p.ID, Group: "partners", Role: "operator"}, f.admin, 200)
+	start := f.call(t, "POST", "/api/auth/providers/"+p.ID+"/start?app=reports", nil, nil, 200)
+	w := idp.follow(t, p.ID, start, map[string]any{"sub": "partner-1", "name": "Pat Partner", "groups": []any{"partners"}})
+	if w.Header().Get("Location") != "/apps/reports/" {
+		t.Fatalf("guest returned to %s", w.Header().Get("Location"))
+	}
+	cookie := findCookie(t, w, "wmi_session")
+	me := f.me(t, cookie)
+	if me["role"] != "viewer" || !strings.HasPrefix(me["username"], "guest-") || me["displayName"] != "Pat Partner" {
+		t.Fatalf("role mappings must not reach guests: %v", me)
+	}
+	f.call(t, "GET", "/api/probe", nil, cookie, 403)
+	f.call(t, "GET", "/api/me/api-keys", nil, cookie, 403)
+	ctx := context.Background()
+	if !f.m.IsGuest(ctx, me["id"]) || !f.m.GuestAccess(ctx, me["id"], []string{p.ID}, nil) || !f.m.GuestAccess(ctx, me["id"], []string{p.ID}, []string{"partners"}) ||
+		f.m.GuestAccess(ctx, me["id"], []string{p.ID}, []string{"staff"}) || f.m.GuestAccess(ctx, me["id"], []string{platform.ID()}, nil) {
+		t.Fatal("guest access")
+	}
+	if list := f.m.GuestProviders(ctx, []string{p.ID, platform.ID()}); len(list) != 1 || list[0].Name != "Partners" {
+		t.Fatal(list)
+	}
+	// Guests keep the viewer role, whatever administrators try.
+	f.call(t, "PUT", "/api/authentication/users/"+me["id"]+"/role", map[string]string{"role": "operator"}, f.admin, 400)
+	g := decode[Group](t, f.call(t, "POST", "/api/iam/groups", map[string]any{"name": "Ops", "role": "operator"}, f.admin, 200))
+	f.call(t, "PUT", "/api/iam/groups/"+g.ID+"/members/"+me["id"], nil, f.admin, 200)
+	if me := f.me(t, cookie); me["role"] != "viewer" {
+		t.Fatal(me)
+	}
+	// Directory providers cannot have guests.
+	f.call(t, "POST", "/api/authentication/providers", providerInput{Provider: Provider{Name: "Dir", Kind: "ldap", Issuer: "ldaps://dc.example.org:636", Policy: ProviderPolicy{Guests: true}, Directory: DirectoryConfig{BaseDN: "dc=example,dc=org", BindDN: "cn=x", Filter: "(objectClass=person)", UserAttribute: "uid", IDAttribute: "entryUUID"}}}, f.admin, 400)
+}

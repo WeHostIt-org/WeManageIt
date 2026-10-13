@@ -209,4 +209,5 @@ These need a browser session (not an API key or token) and, for changes, a sign-
 
 - Resource kinds are those listed above. Workspace items (Actions, Flows, apps, Procedures and Schedules in workspaces) follow their [workspace roles and folder and item permissions](WORKSPACES.md#who-can-do-what); Procedures take the higher of both.
 - A raised request checks the servers its body names in `environmentId`, `environmentIds` and `serverId`; other references are checked by the module as for an administrator.
+- [Guest accounts](APPS.md#guests) are outside these permissions: they keep the viewer role and reach only the apps that admit them.
 - Background work that runs as a saved owner (Schedules, automation, fleets) still needs that owner to be an administrator.

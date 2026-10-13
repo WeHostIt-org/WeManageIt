@@ -10,7 +10,7 @@ export type AuthUser = {
   username: string;
   role: string;
   roleSource: string;
-  // kind is person or service.
+  // kind is person, service or guest.
   kind?: string;
   status: string;
   statusReason: string;
@@ -159,6 +159,9 @@ export function UsersTable({
                       </button>
                       {u.emergency && (
                         <span className="kind-tag">Emergency</span>
+                      )}
+                      {u.kind === "guest" && (
+                        <span className="kind-tag">Guest</span>
                       )}
                       {u.kind === "service" && (
                         <span className="kind-tag">Service account</span>
