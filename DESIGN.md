@@ -272,6 +272,23 @@ Line charts on divider gridlines with secondary tabular axis labels; series one 
 ### Code Editor
 Monaco uses the Graphite themes: the editor sits on the panel surface with a slightly lifted line highlight, secondary line numbers, the cyan cursor and a translucent cyan selection, and widgets on the raised tone with edge borders. High-contrast preference switches to Monaco's own high-contrast themes.
 
+### Marketplace
+Integrations → Marketplace is a storefront inside Graphite.
+- **Header:** the title and a wide search.
+- **Page rail** (13.5rem): Discover, Installed, Updates, Catalogs, categories and trust, each with a count pill. Below 900px it becomes rows of filter chips that scroll inside themselves.
+- **Spotlight:** a 12px panel. The description and the one cyan primary sit on the left; on the right, on the canvas tone, is the **Lands in** preview: a miniature of the Integrations page the plugin adds: its first tabs, then one line per tab naming what it holds, taken from the manifest. The preview never shows invented data.
+- **Category shelves:** three cards each, with **See all**. Categories with a single plugin share a **More plugins** shelf, and when no category has two, Discover shows one **All plugins** grid.
+- **Cards:** a two-letter monogram on a raised tile, the name as a stretched link, trust as icon plus words and the publisher, the summary, and a footer naming where the plugin lands and what it adds.
+- **Review dialog:** keeps its decision (the execution's state and the install button) in a sticky footer. Permissions are a divider-separated list with status text on the right.
+
+### Plugin pages
+Installed plugins' pages reuse the resource workspace: breadcrumbs, the header with a Plugin kind tag and connection state, and tabs. Core draws every section from the manifest:
+- **Tables:** flush panels, with filters and search on a divider row and row actions in the floating action menu.
+- **Facts:** facts panels.
+- **Forms:** panels whose output shows in an 8px canvas inset with Copy and Download.
+- **Setup panel:** shown until a connection test passes, with a single cyan Save and test.
+- **Unknown values:** shown as a dash.
+
 ## Do's and Don'ts
 
 ### Do:

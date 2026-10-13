@@ -1177,6 +1177,177 @@
     "Status": 200
   },
   {
+    "Name": "readMarketplace",
+    "Method": "GET",
+    "Path": "/api/marketplace",
+    "Title": "Read the Marketplace",
+    "Note": "Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest), installed plugins, catalogs, and notes about plugins a catalog offers under an ID another source already provides. Official plugins ship with WeManageIt; catalog plugins carry their catalog's tier (community or private).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Marketplace",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listPluginCatalogs",
+    "Method": "GET",
+    "Path": "/api/marketplace/catalogs",
+    "Title": "List plugin catalogs",
+    "Note": "Signed catalogs added by administrators, with when each was last fetched and the last error.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PluginCatalog[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addPluginCatalog",
+    "Method": "POST",
+    "Path": "/api/marketplace/catalogs",
+    "Title": "Add a plugin catalog",
+    "Note": "url is the index.json address (https, or http to this machine); its ed25519 signature is read from url + .sig and checked against publicKey (ed25519: and base64) before the catalog is saved. tier is community (default) or private for your organization's own catalog. Audited.",
+    "Access": "admin",
+    "Input": "PluginCatalogInput",
+    "Output": "ID",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "removePluginCatalog",
+    "Method": "DELETE",
+    "Path": "/api/marketplace/catalogs/{id}",
+    "Title": "Remove a plugin catalog",
+    "Note": "Installed plugins from it stay installed. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "refreshPluginCatalog",
+    "Method": "POST",
+    "Path": "/api/marketplace/catalogs/{id}/refresh",
+    "Title": "Refresh a plugin catalog",
+    "Note": "Fetches and verifies the index again. On failure the last verified index is kept and the error recorded.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "uploadPluginBundle",
+    "Method": "POST",
+    "Path": "/api/plugins/uploads",
+    "Title": "Upload a plugin bundle",
+    "Note": "The body is a .wmip bundle (gzipped tar, at most 5 MiB). It is checked and staged for review for a day; install it with source upload:\u003cid\u003e. Official plugin IDs are refused.",
+    "Access": "admin",
+    "Input": "PluginBundle",
+    "Output": "PluginUpload",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "installOrUpdatePlugin",
+    "Method": "POST",
+    "Path": "/api/plugins/install",
+    "Title": "Install or update a plugin",
+    "Note": "Queues plugin.install for the offer reviewed: source (builtin, a catalog ID, or upload:\u003cid\u003e), id, version and the manifest digest the review showed. 409 when the offer changed since. The execution downloads the bundle, checks its sha256 against the signed catalog and its manifest against the digest, then installs it; an update keeps the connection.",
+    "Access": "admin",
+    "Input": "PluginInstallInput",
+    "Output": "Job",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "listInstalledPlugins",
+    "Method": "GET",
+    "Path": "/api/plugins",
+    "Title": "List installed plugins",
+    "Note": "Each with its manifest (page, handlers, connection fields), source and tier. Secret connection values are never returned: saved names the secret fields with a value; configured says every required field has one.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Plugin[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readInstalledPlugin",
+    "Method": "GET",
+    "Path": "/api/plugins/{id}",
+    "Title": "Read an installed plugin",
+    "Note": "As in the list. 404 when it is not installed.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Plugin",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "uninstallPlugin",
+    "Method": "DELETE",
+    "Path": "/api/plugins/{id}",
+    "Title": "Uninstall a plugin",
+    "Note": "Removes the plugin, its page and its saved connection. Nothing it changed in other systems is undone. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "savePluginSConnection",
+    "Method": "PUT",
+    "Path": "/api/plugins/{id}/connection",
+    "Title": "Save a plugin's connection",
+    "Note": "values are the manifest's connection fields; a blank secret keeps the saved one. Encrypted at rest. revision must be current (409 otherwise). Clears the last test. Audited.",
+    "Access": "admin",
+    "Input": "PluginConnectionInput",
+    "Output": "PluginRevision",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "testPluginSConnection",
+    "Method": "POST",
+    "Path": "/api/plugins/{id}/connection/test",
+    "Title": "Test a plugin's connection",
+    "Note": "Runs the manifest's test handler and records the outcome.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PluginTest",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "callPluginHandler",
+    "Method": "POST",
+    "Path": "/api/plugins/{id}/call/{handler}",
+    "Title": "Call a plugin handler",
+    "Note": "Runs the handler in Deno with no environment, read access to the plugin's own files only and network access to the hosts its manifest declares. Reads time out after 30 seconds, writes after 2 minutes. A handler's own failure is returned as error with the end of its logs; 409 when the plugin is not connected. Write handlers are audited with their outcome.",
+    "Access": "admin",
+    "Input": "PluginCallInput",
+    "Output": "PluginResult",
+    "Params": [
+      "id",
+      "handler"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listPangolinConnections",
     "Method": "GET",
     "Path": "/api/pangolin/connections",

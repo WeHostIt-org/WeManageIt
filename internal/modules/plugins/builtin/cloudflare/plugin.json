@@ -1,0 +1,121 @@
+{
+  "id": "wemanageit.cloudflare",
+  "name": "Cloudflare",
+  "version": "1.0.0",
+  "publisher": "WeHostIt",
+  "summary": "Zones, DNS records and cache purges for the Cloudflare zones an API token can reach.",
+  "description": "Connects to Cloudflare's API with an API token and adds a Cloudflare page to Integrations. See your zones and their name servers, add and delete DNS records, and purge the cache for a whole zone or for chosen addresses. Changes are recorded in Activity.",
+  "category": "dns",
+  "license": "AGPL-3.0-only",
+  "homepage": "https://developers.cloudflare.com/api/",
+  "api": 1,
+  "connection": {
+    "fields": [
+      { "id": "apiToken", "label": "API token", "type": "secret", "required": true, "hint": "Create one at dash.cloudflare.com > My Profile > API Tokens with Zone:Read, DNS:Edit and Cache Purge:Purge." }
+    ],
+    "test": "verify"
+  },
+  "egress": ["api.cloudflare.com"],
+  "handlers": {
+    "verify": { "file": "handlers/cloudflare.ts", "export": "verify", "mode": "read" },
+    "zones": { "file": "handlers/cloudflare.ts", "export": "zones", "mode": "read" },
+    "records": { "file": "handlers/cloudflare.ts", "export": "records", "mode": "read" },
+    "addRecord": { "file": "handlers/cloudflare.ts", "export": "addRecord", "mode": "write", "label": "Add DNS record" },
+    "deleteRecord": { "file": "handlers/cloudflare.ts", "export": "deleteRecord", "mode": "write", "label": "Delete DNS record" },
+    "purgeZone": { "file": "handlers/cloudflare.ts", "export": "purgeZone", "mode": "write", "label": "Purge a zone's cache" },
+    "purgeUrls": { "file": "handlers/cloudflare.ts", "export": "purgeUrls", "mode": "write", "label": "Purge addresses" }
+  },
+  "page": {
+    "title": "Cloudflare",
+    "tabs": [
+      {
+        "id": "zones",
+        "label": "Zones",
+        "sections": [
+          {
+            "type": "facts",
+            "title": "API token",
+            "source": "verify",
+            "items": [
+              { "key": "token", "label": "Token", "format": "status", "tones": { "Active": "good" } },
+              { "key": "expires", "label": "Expires" }
+            ]
+          },
+          {
+            "type": "table",
+            "title": "Zones",
+            "source": "zones",
+            "key": "id",
+            "search": true,
+            "empty": "The token cannot see any zones.",
+            "columns": [
+              { "key": "name", "label": "Zone" },
+              { "key": "status", "label": "Status", "format": "status", "tones": { "Active": "good", "pending": "warn", "moved": "bad" } },
+              { "key": "plan", "label": "Plan" },
+              { "key": "nameServers", "label": "Name servers", "format": "list" }
+            ],
+            "actions": [
+              { "label": "Purge cache", "handler": "purgeZone", "bind": { "id": "id", "name": "name" }, "confirm": "Purge everything Cloudflare caches for this zone? The next visits will be slower while the cache refills." }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "dns",
+        "label": "DNS records",
+        "sections": [
+          {
+            "type": "table",
+            "title": "DNS records",
+            "source": "records",
+            "key": "id",
+            "search": true,
+            "filters": [{ "id": "zone", "label": "Zone", "type": "text", "required": true, "placeholder": "example.com" }],
+            "empty": "This zone has no records.",
+            "columns": [
+              { "key": "type", "label": "Type", "format": "mono" },
+              { "key": "name", "label": "Name" },
+              { "key": "content", "label": "Content", "format": "mono" },
+              { "key": "ttl", "label": "TTL" },
+              { "key": "proxied", "label": "Proxy" }
+            ],
+            "toolbar": [
+              {
+                "label": "Add record",
+                "handler": "addRecord",
+                "fields": [
+                  { "id": "zone", "label": "Zone", "type": "text", "required": true, "placeholder": "example.com" },
+                  { "id": "type", "label": "Type", "type": "select", "required": true, "default": "A", "options": [{ "value": "A", "label": "A" }, { "value": "AAAA", "label": "AAAA" }, { "value": "CNAME", "label": "CNAME" }, { "value": "TXT", "label": "TXT" }, { "value": "MX", "label": "MX" }] },
+                  { "id": "name", "label": "Name", "type": "text", "required": true, "placeholder": "www.example.com" },
+                  { "id": "content", "label": "Content", "type": "text", "required": true },
+                  { "id": "ttl", "label": "TTL in seconds (1 is automatic)", "type": "number", "default": 1 },
+                  { "id": "proxied", "label": "Proxy through Cloudflare", "type": "boolean" }
+                ]
+              }
+            ],
+            "actions": [
+              { "label": "Delete", "handler": "deleteRecord", "bind": { "zoneId": "zoneId", "id": "id" }, "confirm": "Delete this DNS record?", "danger": true }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "cache",
+        "label": "Cache",
+        "sections": [
+          {
+            "type": "form",
+            "title": "Purge addresses",
+            "handler": "purgeUrls",
+            "submit": "Purge",
+            "help": "Removes these addresses from Cloudflare's cache, so the next visit fetches them from your server.",
+            "fields": [
+              { "id": "zone", "label": "Zone", "type": "text", "required": true, "placeholder": "example.com" },
+              { "id": "urls", "label": "Addresses", "type": "textarea", "required": true, "placeholder": "https://www.example.com/style.css" }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

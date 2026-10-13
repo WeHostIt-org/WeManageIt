@@ -149,6 +149,17 @@ Any API operation:
   ops <operation>             Describe one operation
   call <operation> [path parameters...] [-d JSON|@file|-] [-q key=value]... [--wait]
 
+Plugins (build and sign locally; install on Core):
+  plugin init <dir> [--id ID] [--name NAME]   Start a plugin: plugin.json and a handler
+  plugin check <dir>          Validate plugin.json and the handler files
+  plugin pack <dir> [--out FILE]   Write a .wmip bundle and print its sha256
+  plugin keygen [--out FILE]  Make a catalog signing key; prints the public key
+  plugin index <dir> --key FILE [--name NAME]
+                              Write a signed index.json for the .wmip files in dir
+  plugin list
+  plugin install <file.wmip|id> [--yes] [--detach]   Shows the review; --yes installs
+  plugin uninstall <id> --yes
+
 Migration (writes Resource Sync TOML to review and apply; changes nothing):
   import komodo <file.toml>... [--map server=environment]... [--out FILE]
   import portainer --url URL [--ca FILE] [--map environment=environment]... [--out FILE]
@@ -238,6 +249,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.initDir(args[1:])
 	case "versions", "version-history":
 		err = c.versions(ctx, args[1:])
+	case "plugin", "plugins":
+		err = c.plugins(ctx, args[1:])
 	case "promote", "promotions":
 		err = c.promotions(ctx, args[1:])
 	default:

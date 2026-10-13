@@ -13,14 +13,14 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | --- | ---: | ---: |
 | Infrastructure | 174 | 150 |
 | Automation | 216 | 117 |
-| Git, GitOps and integrations | 94 | 0 |
+| Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 33 | 61 |
 | Websites | 17 | 5 |
 | Platform | 1 | 21 |
-| **Total** | **617** | **354** |
+| **Total** | **625** | **354** |
 
-Also: 52 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 53 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -746,6 +746,19 @@ Also: 52 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-1142 — Add a self-hosted Pangolin protection recipe using WMI-1049–1053 and WMI-1086: consistent database backups, required configuration/secrets/certificate state, version-aware restoration and backup-gated updates of Pangolin and associated components. Treat API inventory exports as configuration evidence, not complete disaster-recovery backups; retain a tested administrative recovery path when Pangolin or its tunnels are unavailable.
 - [x] WMI-1143 — Correlate Pangolin site/target health and supported access/admin events with existing monitoring, alerts and audit history. Use authenticated event ingestion where supported and permitted polling otherwise; detect duplicates, gaps and stale data, respect retention/redaction and expose edition limitations. Do not assume event streaming backfills historical logs or create a separate notification system.
 - [x] WMI-1144 — Add connector contract and workflow tests for supported API versions, denied permissions, capability differences, identity mappings, repeated applies, partial failures, stale exposure, configuration-owner conflicts, containment expiry and recovery rollback; reuse existing backup/CVE fixtures and job/security test infrastructure.
+
+#### Plugins and the Marketplace
+
+[Plugins](PLUGINS.md) · Live check: `PLUGIN-LIVE`
+
+- [x] WMI-1203 — Marketplace under Integrations: a spotlight and category shelves, search, Installed and Updates, trust filters, and plugin pages with an overview, a preview of the page a plugin adds, its permissions and what it adds.
+- [x] WMI-1204 — Plugin manifest (plugin API 1), checked strictly: connection fields and test, declared egress hosts, read and write handlers, and an Integrations page of tabs made of tables (columns, formats, status tones, search, filters, toolbar and row actions with bound, fixed and asked inputs, conditions and confirmations), facts and forms.
+- [x] WMI-1205 — Run plugin handlers in Deno with network access only to declared hosts, read access only to the plugin's own files, no environment, subprocesses or remote imports, time and output limits; keep each plugin's connection encrypted and never return secrets; record changes in Activity.
+- [x] WMI-1206 — Draw installed plugins' pages under Integrations from their manifests: navigation entries, linkable tabs, a setup panel with a connection test that stays open on failure, tables, facts, action menus and dialogs, and forms with copyable and downloadable output.
+- [x] WMI-1207 — Install, update and uninstall plugins as reviewed executions: official plugins shipped with Core, ed25519-signed catalogs (community or private) with SHA-256-checked bundles, uploaded bundles; refuse an install whose manifest differs from the one reviewed; keep connections across updates and show what an update adds; reserve official IDs.
+- [x] WMI-1208 — `wmi plugin init|check|pack|keygen|index|list|install|uninstall` to write, validate, bundle and sign plugins and catalogs, and to review and install them.
+- [x] WMI-1209 — Official Mailcow plugin: domains, DKIM keys, mailboxes, aliases, quarantine, mail queue, logs, Fail2ban and IMAP sync jobs, with CSV import and export and domain-wide quotas.
+- [x] WMI-1210 — Official Cloudflare plugin: zones, DNS records and cache purges.
 
 ### Backup & recovery
 
@@ -1533,6 +1546,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] NOTIFY-LIVE — Deliver backup and maintenance events to real Slack, Discord, n8n and Zapier endpoints from the documented recipes; ping hosted and self-hosted Healthchecks.io; send password-reset mail through real SMTP providers behind a public URL; and observe delivery retries against real outages.
 - [ ] OPS-LIVE — Run event triggers against real services: mail through a real MX relay and IMAP providers, RabbitMQ, Kafka, MQTT and NATS clusters, AWS SQS, Google Pub/Sub, Drive and Calendar, Azure Event Grid subscriptions and a Nextcloud server; workers on real Linux, macOS and Windows machines (GPU hosts, autoscaling through a cloud API, loss and reconnection); SSH hosts; Git sync with a real GitHub App and GitLab project access token rotation; promotion between instances over public TLS; the VS Code extension in VS Code; and MCP from Claude and other AI clients.
 - [ ] PANGOLIN-LIVE — Verify supported self-hosted editions and Cloud capabilities against real Pangolin deployments: site onboarding/adoption, HTTP and raw TCP/UDP exposure, private-resource access, blueprint reconciliation, proxy authentication, API/CLI/WebSocket operation, interrupted provisioning, target failover and approved CVE containment. Exercise application restoration and self-hosted Pangolin recovery while the proxy is unavailable, record edition/version limits, and cross-reference BK-LIVE, CVE-LIVE, TERM-LIVE and API-LIVE rather than duplicating their acceptance criteria.
+- [ ] PLUGIN-LIVE — Run the official Mailcow plugin against a real mailcow-dockerized installation (read-write key limited by allowed IPs, large domains, DKIM generation, quarantine release, queue actions, sync jobs) and the Cloudflare plugin against a real account with a scoped token; install from a signed catalog served over public HTTPS and from an uploaded bundle on the Linux Core image; update a plugin across WeManageIt upgrades.
 - [ ] PBS-LIVE — Against real Proxmox Backup Server 3.x and 4.x installations with a scoped API token: datastores, namespaces, large snapshot lists, verify, prune and sync job states, tokens without some privileges, fingerprint changes after certificate renewal, and garbage collection while it runs.
 - [ ] PR-LIVE — Verify multi-host Procedures against real Docker/Compose/Git workloads, stage failures, cancellation, restart recovery and deployed signed-webhook callers.
 - [ ] PROXMOX-LIVE — Against a real Proxmox VE cluster with a scoped API token: inventory of VMs and LXC containers, guest updates with a second approver, snapshot, upgrade, health checks and rollback, and vzdump backups to real storage verified and restored to a new guest ID.

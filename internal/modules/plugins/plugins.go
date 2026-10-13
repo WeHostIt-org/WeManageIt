@@ -1,0 +1,242 @@
+// Package plugins installs and runs plugins that add integrations: each
+// adds a page under Integrations, drawn by Core from its manifest, whose
+// data comes from sandboxed Deno handlers that reach only the hosts the
+// plugin declared. Plugins come from WeManageIt's own catalog, from signed
+// catalogs an administrator adds, or from an uploaded bundle.
+package plugins
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/platform"
+	"wemanageit/internal/pluginkit"
+)
+
+const schema = `CREATE TABLE IF NOT EXISTS plugin_catalogs(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,url text NOT NULL UNIQUE,public_key text NOT NULL,
+ tier text NOT NULL DEFAULT 'community',index_json jsonb,fetched_at timestamptz,last_error text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS plugins(id text PRIMARY KEY,version text NOT NULL,tier text NOT NULL,source text NOT NULL,source_name text NOT NULL,
+ manifest jsonb NOT NULL,digest text NOT NULL,bundle bytea NOT NULL,sha256 text NOT NULL,installed_by text NOT NULL,installed_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(),connection text NOT NULL DEFAULT '',tested_at timestamptz,test_ok boolean,test_error text NOT NULL DEFAULT '',
+ revision integer NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS plugin_uploads(id uuid PRIMARY KEY,bundle bytea NOT NULL,sha256 text NOT NULL,manifest jsonb NOT NULL,uploaded_by text NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now());`
+
+// Tiers say how far a plugin is trusted: official plugins ship with
+// WeManageIt; catalogs are community or, for an organization's own,
+// private; uploaded bundles are local.
+const (
+	TierOfficial  = "official"
+	TierCommunity = "community"
+	TierPrivate   = "private"
+	TierLocal     = "local"
+)
+
+// Module installs, configures and runs plugins.
+type Module struct {
+	DB    *pgxpool.Pool
+	Vault *platform.Vault
+	Jobs  *jobs.Module
+	// Deno returns the Deno executable handlers run with.
+	Deno func() string
+	// DenoDir is Deno's cache directory for handler runs.
+	DenoDir string
+	// HTTP fetches catalogs and bundles.
+	HTTP *http.Client
+	// Builtin is WeManageIt's own catalog; tests replace it.
+	Builtin []*pluginkit.Bundle
+	// ReadTimeout and WriteTimeout bound a handler run.
+	ReadTimeout, WriteTimeout time.Duration
+
+	builtinOnce sync.Once
+	builtinErr  error
+}
+
+func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module) (*Module, error) {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.plugins.schema'))`); err != nil {
+		return nil, err
+	}
+	if _, err = tx.Exec(ctx, schema); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &Module{DB: db, Vault: vault, Jobs: queue, Deno: func() string { return "deno" },
+		HTTP: &http.Client{Timeout: 30 * time.Second}, ReadTimeout: 30 * time.Second, WriteTimeout: 120 * time.Second}, nil
+}
+
+func (m *Module) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/marketplace", m.marketplace)
+	mux.HandleFunc("GET /api/marketplace/catalogs", m.listCatalogs)
+	mux.HandleFunc("POST /api/marketplace/catalogs", m.addCatalog)
+	mux.HandleFunc("DELETE /api/marketplace/catalogs/{id}", m.removeCatalog)
+	mux.HandleFunc("POST /api/marketplace/catalogs/{id}/refresh", m.refreshCatalog)
+	mux.HandleFunc("POST /api/plugins/uploads", m.upload)
+	mux.HandleFunc("POST /api/plugins/install", m.install)
+	mux.HandleFunc("GET /api/plugins", m.list)
+	mux.HandleFunc("GET /api/plugins/{id}", m.get)
+	mux.HandleFunc("DELETE /api/plugins/{id}", m.uninstall)
+	mux.HandleFunc("PUT /api/plugins/{id}/connection", m.saveConnection)
+	mux.HandleFunc("POST /api/plugins/{id}/connection/test", m.testConnection)
+	mux.HandleFunc("POST /api/plugins/{id}/call/{handler}", m.call)
+	if m.Jobs != nil {
+		m.Jobs.Handle("plugin.install", m.runInstall)
+	}
+}
+
+// Installed is a plugin as installed: its manifest, where it came from and
+// its connection. Secret values are never returned: Saved names the
+// secret fields that have one.
+type Installed struct {
+	ID          string             `json:"id"`
+	Version     string             `json:"version"`
+	Tier        string             `json:"tier"`
+	Source      string             `json:"source"`
+	SourceName  string             `json:"sourceName"`
+	Manifest    pluginkit.Manifest `json:"manifest"`
+	Digest      string             `json:"digest"`
+	SHA256      string             `json:"sha256"`
+	InstalledBy string             `json:"installedBy"`
+	InstalledAt time.Time          `json:"installedAt"`
+	UpdatedAt   time.Time          `json:"updatedAt"`
+	// Configured says every required connection field has a value.
+	Configured bool              `json:"configured"`
+	Values     map[string]string `json:"values"`
+	Saved      []string          `json:"saved"`
+	TestedAt   *time.Time        `json:"testedAt"`
+	TestOK     *bool             `json:"testOk"`
+	TestError  string            `json:"testError"`
+	Revision   int               `json:"revision"`
+}
+
+const installedColumns = `id,version,tier,source,source_name,manifest,digest,sha256,installed_by,installed_at,updated_at,connection,tested_at,test_ok,test_error,revision`
+
+func (m *Module) scan(row pgx.Row) (Installed, map[string]string, error) {
+	var p Installed
+	var manifest []byte
+	var sealed string
+	if err := row.Scan(&p.ID, &p.Version, &p.Tier, &p.Source, &p.SourceName, &manifest, &p.Digest, &p.SHA256, &p.InstalledBy, &p.InstalledAt, &p.UpdatedAt, &sealed, &p.TestedAt, &p.TestOK, &p.TestError, &p.Revision); err != nil {
+		return p, nil, err
+	}
+	if err := json.Unmarshal(manifest, &p.Manifest); err != nil {
+		return p, nil, err
+	}
+	values := map[string]string{}
+	if sealed != "" {
+		plain, err := m.Vault.Open(sealed)
+		if err != nil {
+			return p, nil, errors.New("The plugin's connection could not be decrypted")
+		}
+		_ = json.Unmarshal([]byte(plain), &values)
+	}
+	p.Values, p.Saved, p.Configured = map[string]string{}, []string{}, true
+	for _, f := range p.Manifest.Connection.Fields {
+		v := values[f.ID]
+		switch {
+		case f.Type == "secret" && v != "":
+			p.Saved = append(p.Saved, f.ID)
+		case f.Type != "secret":
+			p.Values[f.ID] = v
+		}
+		if f.Required && v == "" {
+			p.Configured = false
+		}
+	}
+	return p, values, nil
+}
+
+// Plugins lists installed plugins by name.
+func (m *Module) Plugins(ctx context.Context) ([]Installed, error) {
+	rows, err := m.DB.Query(ctx, `SELECT `+installedColumns+` FROM plugins`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Installed{}
+	for rows.Next() {
+		p, _, err := m.scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return strings.ToLower(out[i].Manifest.Name) < strings.ToLower(out[j].Manifest.Name)
+	})
+	return out, rows.Err()
+}
+
+// Plugin reads one installed plugin with its connection values.
+func (m *Module) Plugin(ctx context.Context, id string) (Installed, map[string]string, error) {
+	p, values, err := m.scan(m.DB.QueryRow(ctx, `SELECT `+installedColumns+` FROM plugins WHERE id=$1`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return p, nil, errNotInstalled
+	}
+	return p, values, err
+}
+
+var errNotInstalled = errors.New("This plugin is not installed")
+
+func (m *Module) list(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	out, err := m.Plugins(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not load plugins")
+		return
+	}
+	platform.JSON(w, 200, out)
+}
+
+func (m *Module) get(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	p, _, err := m.Plugin(r.Context(), r.PathValue("id"))
+	if err != nil {
+		status := 500
+		if errors.Is(err, errNotInstalled) {
+			status = 404
+		}
+		platform.Error(w, status, err.Error())
+		return
+	}
+	platform.JSON(w, 200, p)
+}
+
+// uninstall removes a plugin with its connection. Its page, handlers and
+// saved values go; nothing it changed in the systems it reached is undone.
+func (m *Module) uninstall(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	id := r.PathValue("id")
+	tag, err := m.DB.Exec(r.Context(), `DELETE FROM plugins WHERE id=$1`, id)
+	if err != nil {
+		platform.Error(w, 500, "Could not uninstall the plugin")
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		platform.Error(w, 404, errNotInstalled.Error())
+		return
+	}
+	platform.Audit(m.DB, r, "plugin.uninstall", id, "success")
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
