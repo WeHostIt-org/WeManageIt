@@ -145,6 +145,10 @@ Provider-granted access lasts only as long as the provider keeps confirming it. 
 
 **Identity & access → Who can access** answers the reverse question to a person's access: who can perform an operation (search by what it does or its API path), or who can reach an automation workspace, and why: a manual role, the default role, a provider's role mappings, a workspace membership or group, an invitation, or instance administration. It also lists accounts whose role would allow it but whose status or expiry blocks them, and how many of each person's API keys can call it. It uses the same decision the server enforces on every HTTP, WebSocket, CLI and API-key request, and notes operations that need a browser session (API keys refused).
 
+## Pangolin roles
+
+WeManageIt identities can be aligned with a Pangolin organization's members and roles: see [Pangolin identity and role alignment](PANGOLIN.md#identity-and-role-alignment). A Pangolin login or role never grants WeManageIt administration.
+
 ## Why someone has access
 
 **Identity & access → Users** opens a person's access:

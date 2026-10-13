@@ -321,6 +321,8 @@ func sourceWord(source string) string {
 		return "provider-granted"
 	case strings.HasPrefix(source, "elevation:"):
 		return "temporarily elevated"
+	case strings.HasPrefix(source, "pangolin:"):
+		return "Pangolin-imported"
 	}
 	return source
 }
@@ -1494,6 +1496,8 @@ func explain(a Access) []string {
 			line += " (" + strings.Join(matched, "; ") + ")"
 		}
 		out = append(out, line+". It is re-evaluated at each sign-in and directory sync, and removed when no mapping matches.")
+	case strings.HasPrefix(a.RoleSource, "pangolin:"):
+		out = append(out, "The "+a.Role+" role is imported from Pangolin role membership by a role binding. Pangolin never grants administrator, and the role is removed when the membership ends.")
 	}
 	return out
 }

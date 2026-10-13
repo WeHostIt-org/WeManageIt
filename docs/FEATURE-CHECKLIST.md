@@ -15,10 +15,10 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 216 | 117 |
 | Git, GitOps and integrations | 94 | 0 |
 | Backup & recovery | 82 | 0 |
-| Security & access | 51 | 43 |
+| Security & access | 56 | 38 |
 | Websites | 17 | 5 |
 | Platform | 1 | 21 |
-| **Total** | **635** | **336** |
+| **Total** | **640** | **331** |
 
 Also: 52 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -902,6 +902,11 @@ Also: 52 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-1160 — Extend existing notifications and audit with new-factor/recovery/linking/privilege-change alerts, suspicious sign-in events and actionable identity-security summaries for excessive privilege, dormant accounts, missing MFA, stale sync and unused credentials. Record before/after policy and approval evidence with redaction and retention; do not create another notification pipeline.
 - [x] WMI-1161 — Add scoped, time-limited privileged-access requests with justification, independent approval, step-up, automatic expiry and usage evidence; support two-person approval for configured critical operations, disallow self-approval and define expiry behavior for existing terminals, streams and queued/running work.
 - [x] WMI-1162 — Define audited emergency local-account policy and provider-outage recovery with alerts on emergency use, tested credentials/factors and safeguards against removing the last recoverable administrator. Test recovery independently of Pangolin and the IdP; outages must never automatically disable authentication requirements. Reuse WMI-1100/WMI-1128 for password and MFA recovery controls.
+- [x] WMI-1163 — Maintain reviewed, organization-scoped identity/role bindings between the upstream IdP, WeManageIt teams/scoped roles and Pangolin organization roles/resource grants. Prefer stable identifiers and explicitly verified subject correspondence; pairwise subjects may differ between clients, so require supported correlation or approved linking rather than email/name equality. Display network reachability separately from WeManageIt action permission.
+- [x] WMI-1164 — Support capability-gated mapping modes: shared-IdP alignment with read-only drift reporting, Pangolin-authoritative role import through authenticated server-side API lookup, or explicit WeManageIt-managed Pangolin assignment. Select one owner per grant, constrain imported privileges and managed objects, and reject circular/bidirectional reconciliation that can recreate revoked access; integrate WMI-1131/WMI-1137. Built on the WMI-1131 adapter (capabilities, editions, retries). Blueprints (WMI-1137) define resources and their roles, not who holds a role, so managed assignments do not compete with blueprint owners.
+- [x] WMI-1165 — Preview IdP claim/group → Pangolin organization/role → resource access alongside the corresponding WeManageIt grants. Validate existing target roles and exact role names, handle rename/delete and unmatched results explicitly, and gate multiple-role assignments on actual edition support. Do not silently broaden access or select an arbitrary role when a single-role edition cannot represent the mapping; offer a reviewed supported alternative or block apply.
+- [x] WMI-1166 — Reconcile grants through existing jobs with before/after evidence, bounded retries and partial-failure reporting; distinguish Pangolin IdP mappings reevaluated at login from continuously refreshed entitlements. Coordinate membership removal, temporary elevation expiry and user suspension across systems, measure revocation delay and expose unsupported session/client revocation rather than claiming immediate termination. Removing one organization membership must not delete the global Pangolin user or unrelated memberships.
+- [x] WMI-1167 — Restrict Pangolin role/resource-policy administration to explicitly authorized WeManageIt scopes and connector permissions; validate organization boundaries, cross-provider collisions, role-union expansion and raw TCP/UDP limitations. Never grant WeManageIt administration from a Pangolin login, same-named role, unvalidated claim or forwarded header; reconcile emergency containment with the configured IdP/blueprint owner so login or GitOps cannot undo it.
 
 #### Vulnerabilities
 
@@ -1411,14 +1416,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/
 #### Identity and access management
 
 Extend the existing providers, linked identities, TOTP, WebAuthn and API keys rather than adding parallel systems. Deliver provider mapping and scoped authorization first, lifecycle and session enforcement second, then temporary elevation and workload federation. For Pangolin, prefer a shared upstream IdP with independently enforced application and network permissions; never grant WeManageIt administration from a Pangolin login or forwarded header.
-
-**Pangolin organization and role alignment**
-
-- [ ] WMI-1163 — Maintain reviewed, organization-scoped identity/role bindings between the upstream IdP, WeManageIt teams/scoped roles and Pangolin organization roles/resource grants. Prefer stable identifiers and explicitly verified subject correspondence; pairwise subjects may differ between clients, so require supported correlation or approved linking rather than email/name equality. Display network reachability separately from WeManageIt action permission.
-- [ ] WMI-1164 — Support capability-gated mapping modes: shared-IdP alignment with read-only drift reporting, Pangolin-authoritative role import through authenticated server-side API lookup, or explicit WeManageIt-managed Pangolin assignment. Select one owner per grant, constrain imported privileges and managed objects, and reject circular/bidirectional reconciliation that can recreate revoked access; integrate WMI-1131/WMI-1137.
-- [ ] WMI-1165 — Preview IdP claim/group → Pangolin organization/role → resource access alongside the corresponding WeManageIt grants. Validate existing target roles and exact role names, handle rename/delete and unmatched results explicitly, and gate multiple-role assignments on actual edition support. Do not silently broaden access or select an arbitrary role when a single-role edition cannot represent the mapping; offer a reviewed supported alternative or block apply.
-- [ ] WMI-1166 — Reconcile grants through existing jobs with before/after evidence, bounded retries and partial-failure reporting; distinguish Pangolin IdP mappings reevaluated at login from continuously refreshed entitlements. Coordinate membership removal, temporary elevation expiry and user suspension across systems, measure revocation delay and expose unsupported session/client revocation rather than claiming immediate termination. Removing one organization membership must not delete the global Pangolin user or unrelated memberships.
-- [ ] WMI-1167 — Restrict Pangolin role/resource-policy administration to explicitly authorized WeManageIt scopes and connector permissions; validate organization boundaries, cross-provider collisions, role-union expansion and raw TCP/UDP limitations. Never grant WeManageIt administration from a Pangolin login, same-named role, unvalidated claim or forwarded header; reconcile emergency containment with the configured IdP/blueprint owner so login or GitOps cannot undo it.
 
 **Validation and deployment acceptance**
 

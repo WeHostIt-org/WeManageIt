@@ -560,6 +560,48 @@
     "Status": 200
   },
   {
+    "Name": "readPangolinIdentityAlignment",
+    "Method": "GET",
+    "Path": "/api/pangolin/connections/{id}/identity",
+    "Title": "Read Pangolin identity alignment",
+    "Note": "Verified provider links, approved person links, role bindings, whether the edition gives people several roles (learned at the first assignment) and recent reconcile runs.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PangolinIdentity",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "planPangolinRoleAlignment",
+    "Method": "POST",
+    "Path": "/api/pangolin/connections/{id}/identity/plan",
+    "Title": "Plan Pangolin role alignment",
+    "Note": "Reads both sides and changes nothing: changes (add or remove a role, remove an organization membership, import grants), drift, blocked items with reasons (missing or renamed roles, collisions, unlinked holders, single-role editions, active containments), corresponding and unlinked people, and what each role reaches, raw TCP/UDP resources apart.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PangolinRolePlan",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listRoleReconcileRuns",
+    "Method": "GET",
+    "Path": "/api/pangolin/connections/{id}/identity/runs",
+    "Title": "List role reconcile runs",
+    "Note": "",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PangolinRoleRun[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listEnvironments",
     "Method": "GET",
     "Path": "/api/environments",

@@ -27,6 +27,7 @@ import {
 } from "./IdentityLifecycle";
 import { ProviderDetail, ProviderList } from "./IdentityProviders";
 import { Mappings } from "./IdentityMappings";
+import { PangolinRoles } from "./IdentityPangolin";
 import { AccessInspector, Invitations } from "./IdentityAccessTools";
 type Provider = IdentityProvider;
 
@@ -251,6 +252,7 @@ export default function Identity() {
           { id: "elevation", label: "Elevation" },
           { id: "sessions", label: "Sessions" },
           { id: "policy", label: "Security policy" },
+          { id: "pangolin", label: "Pangolin roles" },
           { id: "inspector", label: "Who can access" },
         ]}
       >
@@ -290,6 +292,9 @@ export default function Identity() {
           <AllSessions browser={browser} onOpenUser={setOpen} />
         )}
         {tab === "policy" && <SecurityPolicyPanel />}
+        {tab === "pangolin" && (
+          <PangolinRoles providers={providers} users={users ?? []} />
+        )}
         {tab === "inspector" && (
           <AccessInspector workspaces={workspaces} onOpenUser={setOpen} />
         )}

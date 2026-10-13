@@ -417,6 +417,31 @@ impl Client {
         self.call("GET", "/api/authentication/elevations", query, None).await
     }
 
+    /// Read Pangolin identity alignment.
+    ///
+    /// Verified provider links, approved person links, role bindings, whether the edition gives people several roles (learned at the first assignment) and recent reconcile runs.
+    ///
+    /// `GET /api/pangolin/connections/{id}/identity` · requires administrator.
+    pub async fn read_pangolin_identity_alignment(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pangolin/connections/{id}/identity", &[("id", id)]), query, None).await
+    }
+
+    /// Plan Pangolin role alignment.
+    ///
+    /// Reads both sides and changes nothing: changes (add or remove a role, remove an organization membership, import grants), drift, blocked items with reasons (missing or renamed roles, collisions, unlinked holders, single-role editions, active containments), corresponding and unlinked people, and what each role reaches, raw TCP/UDP resources apart.
+    ///
+    /// `POST /api/pangolin/connections/{id}/identity/plan` · requires administrator.
+    pub async fn plan_pangolin_role_alignment(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pangolin/connections/{id}/identity/plan", &[("id", id)]), &[], None).await
+    }
+
+    /// List role reconcile runs.
+    ///
+    /// `GET /api/pangolin/connections/{id}/identity/runs` · requires administrator.
+    pub async fn list_role_reconcile_runs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pangolin/connections/{id}/identity/runs", &[("id", id)]), query, None).await
+    }
+
     /// List environments.
     ///
     /// Never returns TLS credentials.

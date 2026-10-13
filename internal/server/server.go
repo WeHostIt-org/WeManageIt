@@ -158,6 +158,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	pangolinModule.Environments = env
 	pangolinModule.Jobs = queue
+	pangolinModule.Recent = a.Recent
 	pangolinModule.Register(private)
 	pangolinModule.RegisterPublic(public)
 	containerModule := &containers.Module{DB: db, Environments: env, Jobs: queue, RegistryAuth: registryModule.EngineAuth, RemoteDigest: registryModule.RemoteDigest}

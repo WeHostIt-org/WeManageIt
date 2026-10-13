@@ -187,6 +187,37 @@ With the [backup gate](BACKUP-POLICIES.md) on, image updates of the Pangolin con
 
 Pangolin's evidence feeds [vulnerability priorities](VULNERABILITIES.md#prioritization) for the exact images behind each route. Containers public with no authentication (raw TCP and UDP always) count most, public behind authentication next, private access least. Stale evidence still counts. A server whose Pangolin evidence is stale, failed or ambiguous is marked unknown for workloads without a known route. Missing evidence never makes a workload look isolated. Disabled or blocked resources and disabled targets do not count. Priorities follow each import and link change.
 
+## Identity and role alignment
+
+**Identity & access → Pangolin roles** aligns WeManageIt people and roles with a Pangolin organization's members and roles. Pangolin decides who can **reach** a resource on the network; WeManageIt decides what someone may **do** in WeManageIt. The two are aligned, never merged: a Pangolin login, a Pangolin role (even one named like an administrator role) or a forwarded header never grants WeManageIt administration.
+
+**Who corresponds to whom.** People correspond only through stable identifiers:
+
+- **Same provider:** when Pangolin and WeManageIt sign people in with the same identity provider, link the Pangolin identity provider (by its ID) to the WeManageIt provider, confirming that both use the same issuer and that Pangolin takes usernames from the subject (`sub`) claim. Pangolin OIDC users from it then correspond to the WeManageIt identity with that subject. Pairwise subjects can differ between clients; when they do, do not link the providers.
+- **Approved links:** link a Pangolin user to a WeManageIt account by hand, after confirming who they are.
+
+Emails and names are never matched. A Pangolin user matched to two accounts, or the reverse, is a collision and changes nothing until you approve one link.
+
+**Role bindings** pair a Pangolin role with an identity-provider group. Each binding chooses who owns the grant:
+
+- **Report drift only** (aligned): shows where Pangolin role membership and group membership differ, and changes nothing.
+- **Pangolin decides** (import): holding the Pangolin role grants a WeManageIt viewer or operator role, read through the API on the server side; never administrator. The grant is removed when the membership ends, and only if this binding granted it.
+- **WeManageIt assigns** (managed): members of the group get the Pangolin role. WeManageIt removes only the role assignments it made; assignments made in Pangolin are reported, not touched. Assigning a Pangolin administrator role needs explicit confirmation.
+
+A role is never both imported and managed, since each direction would recreate what the other revoked. The role must exist in the organization; if it is renamed or deleted, its bindings stop until reviewed.
+
+**Review changes** reads both sides and lists, without changing anything: the changes, what cannot apply and why, the differences left as they are, who corresponds to whom (and who does not, with a **Link** action), and what each role **reaches**, from the last inventory sync. Raw TCP/UDP resources are listed apart: Pangolin cannot put them behind sign-in, so roles do not limit who reaches them.
+
+**Apply** queues a `pangolin.roles` job that applies exactly the reviewed plan, and fails if anything changed since. Each change is tried up to three times while Pangolin answers that a retry may help; one failure does not stop the others, and the run is marked partial. Each run keeps per-person evidence: roles before and after, attempts and errors.
+
+**Revocation.** When a WeManageIt account is suspended, disabled, offboarded or deleted, or leaves the group, the next plan removes the Pangolin roles WeManageIt assigned. If that was their only role in the organization, the plan removes them **from this organization**; their Pangolin account and other organizations stay. Evidence records how long Pangolin access outlived the WeManageIt change. Pangolin sessions already open are not ended through the Integration API; they last until Pangolin's own session expiry. Pangolin's own IdP role mappings are applied by Pangolin at sign-in, not continuously.
+
+**Editions.** Some Pangolin releases give each person one role. WeManageIt learns which at the first assignment and never replaces someone's role silently: a change that would is blocked with an explanation, so use a role that includes both, or assign it in Pangolin.
+
+**Containment.** While an emergency containment is active on the connection, role additions wait, so a sign-in or reconcile cannot undo it.
+
+Every link, binding, plan applied and run is audited. All of it needs an administrator, and changes need a step-up.
+
 ## Running WeManageIt behind Pangolin
 
 Pangolin can publish WeManageIt itself as an HTTP resource. Pangolin decides who reaches it; WeManageIt still signs people in and checks its own roles.

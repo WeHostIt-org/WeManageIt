@@ -401,6 +401,31 @@ class Operations:
         """
         return self.call("GET", "/api/authentication/elevations", query, None)
 
+    def read_pangolin_identity_alignment(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Pangolin identity alignment.
+
+        Verified provider links, approved person links, role bindings, whether the edition gives people several roles (learned at the first assignment) and recent reconcile runs.
+
+        ``GET /api/pangolin/connections/{id}/identity`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/pangolin/connections/{id}/identity", {"id": id}), query, None)
+
+    def plan_pangolin_role_alignment(self, id: str) -> Any:
+        """Plan Pangolin role alignment.
+
+        Reads both sides and changes nothing: changes (add or remove a role, remove an organization membership, import grants), drift, blocked items with reasons (missing or renamed roles, collisions, unlinked holders, single-role editions, active containments), corresponding and unlinked people, and what each role reaches, raw TCP/UDP resources apart.
+
+        ``POST /api/pangolin/connections/{id}/identity/plan`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/pangolin/connections/{id}/identity/plan", {"id": id}), None, None)
+
+    def list_role_reconcile_runs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List role reconcile runs.
+
+        ``GET /api/pangolin/connections/{id}/identity/runs`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/pangolin/connections/{id}/identity/runs", {"id": id}), query, None)
+
     def list_environments(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List environments.
 

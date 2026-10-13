@@ -3,7 +3,7 @@
  "info": {
   "version": "v1",
   "title": "Pangolin Integration API",
-  "x-source": "https://api.pangolin.net/v1/openapi.json (Pangolin 1.24.0), pruned to the routes WeManageIt uses"
+  "x-source": "https://api.pangolin.net/v1/openapi.json (Pangolin 1.24.0), pruned to the routes WeManageIt uses; org users and role membership routes added from https://api.pangolin.net/v1/openapi.json on 2026-10-12 (their responses are untyped there)"
  },
  "paths": {
   "/target/{targetId}": {
@@ -2777,6 +2777,190 @@
       }
      }
     }
+   }
+  },
+  "/org/{orgId}/users": {
+   "get": {
+    "summary": "List users in an organization.",
+    "parameters": [
+     {
+      "name": "orgId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "pageSize",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "query",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "sort_by",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "order",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "idp_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "role_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/org/{orgId}/user/{userId}": {
+   "get": {
+    "summary": "Get a user in an organization.",
+    "parameters": [
+     {
+      "name": "orgId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "userId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   },
+   "delete": {
+    "summary": "Remove a user from an organization.",
+    "parameters": [
+     {
+      "name": "orgId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "userId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/user/{userId}/add-role/{roleId}": {
+   "post": {
+    "summary": "Add a role to a user.",
+    "parameters": [
+     {
+      "name": "userId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "roleId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/user/{userId}/remove-role/{roleId}": {
+   "delete": {
+    "summary": "Remove a role from a user. The user must keep at least one role in the org.",
+    "parameters": [
+     {
+      "name": "userId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "roleId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/role/{roleId}/add/{userId}": {
+   "post": {
+    "summary": "Legacy: sets exactly one role for the user, replacing any other org roles.",
+    "parameters": [
+     {
+      "name": "roleId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "userId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
    }
   }
  }

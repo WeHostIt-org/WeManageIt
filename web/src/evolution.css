@@ -1564,3 +1564,8 @@ td > input[type="checkbox"] {
 .identity-inline-check {
   margin: 0;
 }
+.identity-subhead {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 650;
+}
