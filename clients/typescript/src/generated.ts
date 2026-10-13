@@ -300,27 +300,6 @@ export type MFAResetInput = { reason: string; };
 export type MailServer = { configured: boolean; from: string; hasPassword: boolean; host: string; password: string; port: number; security: string; username: string; version: number; };
 export type MailServerInput = { clearPassword?: boolean; from?: string; host?: string; password?: string; port?: number; security?: string; username?: string; version: number; };
 export type MailTest = { to: string; };
-export type MailcowAttributes = Record<string, unknown>;
-export type MailcowCallInput = { body?: unknown; path: string; };
-export type MailcowCallResult = { result: unknown; };
-export type MailcowCatalog = { kinds: ({ add: string; confirm: boolean; delete: string; edit: string; for: string; get: string; group: string; id: string; key: string; object: boolean; title: string; })[] | null; logs: string[] | null; };
-export type MailcowChange = { messages: ({ log: unknown; msg: unknown; type: string; })[] | null; };
-export type MailcowDNS = { checks: ({ expected: string; found: string[] | null; hint: string; name: string; status: string; type: string; })[] | null; domain: string; hostname: string; };
-export type MailcowDeleteInput = { confirm?: string; items: string[] | null; };
-export type MailcowEditInput = { attr: Record<string, unknown> | null; items?: string[] | null; };
-export type MailcowFolder = { name: string; rights: string[] | null; subscribed: boolean; };
-export type MailcowImportInput = { csv: string; dryRun?: boolean; };
-export type MailcowImportRow = { email: string; error: string; line: number; password: string; status: string; };
-export type MailcowLink = { createdAt: string; createdBy: string; error: string; folders: number; id: string; linked: string; master: string; reconciledAt: string | null; rights: string; sendAs: boolean; status: string; };
-export type MailcowLinkInput = { linked: string; master: string; rights?: string; sendAs?: boolean; };
-export type MailcowLinkResult = { job: { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; id: string; interrupted: boolean; kind: string; label: string; output: string; parentId: string; peakMemory: number | null; priority: number; progress: { data: Record<string, unknown> | null; events: number; message: string; percent: number | null; } | null; remote: boolean; resolution: string; resolvedAt: string | null; resolvedBy: string; resource: string; runAfter: string | null; scrubbed: boolean; sequence: number; stageIndex: number | null; startedAt: string | null; state: string; tag: string; }; link: { createdAt: string; createdBy: string; error: string; folders: number; id: string; linked: string; master: string; reconciledAt: string | null; rights: string; sendAs: boolean; status: string; }; queued: boolean; };
-export type MailcowOverview = { aliases: number; containers: (Record<string, unknown> | null)[] | null; domains: number; errors: string[] | null; linkErrors: number; links: number; mailboxes: number; nearQuota: (Record<string, unknown> | null)[] | null; quarantine: number; queue: number; version: string; vmail: unknown; };
-export type MailcowPasswordInput = { confirm: string; forceChange?: boolean; items: string[] | null; };
-export type MailcowPasswordResult = { error: string; password: string; username: string; };
-export type MailcowRecords = unknown;
-export type MailcowServer = { checkedAt: string | null; connectAddress: string; dovecotService: string; environmentId: string; error: string; id: string; links: number; mailcowVersion: string; name: string; reconcileHours: number; reconciledAt: string | null; url: string; version: number; };
-export type MailcowServerInput = { apiKey?: string; connectAddress?: string; dovecotService?: string; environmentId?: string; name: string; reconcileHours?: number; url: string; version?: number; };
-export type MailcowTest = { dovecot: string; error: string; mailcowVersion: string; ok: boolean; };
 export type MappingChange = { before: string; decision: { added: string[] | null; changed: boolean; denied: boolean; noAccess: boolean; reason: string; removed: string[] | null; role: string; source: string; stale: boolean; }; groups: string[] | null; userId: string; username: string; };
 export type MappingRestore = { pending: number; rules: number; };
 export type MappingSimulation = { claims?: Record<string, unknown> | null; groups?: string[] | null; providerId: string; rules?: ({ allowAdmin?: boolean; conditions?: ({ claim?: string; op?: string; values?: string[] | null; })[] | null; effect?: string; group?: string; note?: string; providerId?: string; role?: string; target?: string; })[] | null | null; userId?: string; };
@@ -1468,132 +1447,6 @@ export interface Operations {
    * `PUT /api/pangolin/connections/{id}/events/retention` · requires administrator.
    */
   setPangolinEventRetention(id: string, body: PangolinRetention): Promise<OK>;
-  /**
-   * List mailcow servers.
-   * mailcow installations managed through their API; API keys are never returned. links counts mailbox links; checkedAt is the last successful connection test.
-   * `GET /api/mailcow` · requires administrator.
-   */
-  listMailcowServers(query?: Query): Promise<MailcowServer[]>;
-  /**
-   * Add a mailcow server.
-   * url is mailcow's HTTPS address; apiKey a read-write API key (System → Configuration → Access → API) that allows WeManageIt's address. connectAddress (host or host:port, such as a private-network IP) is dialled instead of the address's host while TLS still checks its name. environmentId is the server that runs mailcow, whose dovecotService container (default dovecot-mailcow) runs doveadm for mailbox links. reconcileHours (0–168, default 24, 0 never) re-applies links.
-   * `POST /api/mailcow` · requires administrator.
-   */
-  addMailcowServer(body: MailcowServerInput): Promise<IDVersion>;
-  /**
-   * List mailcow object kinds.
-   * Every mailcow API object WeManageIt reads and changes, with its API paths, the field that names it (key) and the domain or mailbox it is read for (for), and the logs mailcow's API reads.
-   * `GET /api/mailcow/kinds` · requires administrator.
-   */
-  listMailcowObjectKinds(query?: Query): Promise<MailcowCatalog>;
-  /**
-   * Update a mailcow server.
-   * Current version required. An empty apiKey keeps the saved one.
-   * `PUT /api/mailcow/{id}` · requires administrator.
-   */
-  updateMailcowServer(id: string, body: MailcowServerInput): Promise<IDVersion>;
-  /**
-   * Remove a mailcow server.
-   * Removes it and its mailbox links from WeManageIt; nothing changes in mailcow or Dovecot.
-   * `DELETE /api/mailcow/{id}` · requires administrator.
-   */
-  removeMailcowServer(id: string): Promise<OK>;
-  /**
-   * Test a mailcow connection.
-   * Reads mailcow's version with the saved key, refuses read-only keys and, when a server is chosen for links, runs doveadm in its Dovecot container (dovecot is ok or why it failed).
-   * `POST /api/mailcow/{id}/test` · requires administrator.
-   */
-  testMailcowConnection(id: string): Promise<MailcowTest>;
-  /**
-   * Summarize a mailcow server.
-   * Version, containers, mail storage, counts of domains, mailboxes, aliases, queued and quarantined messages and links, and mailboxes at 90% of their quota. errors lists what could not be read.
-   * `GET /api/mailcow/{id}/overview` · requires administrator.
-   */
-  summarizeMailcowServer(id: string, query?: Query): Promise<MailcowOverview>;
-  /**
-   * List mailcow objects.
-   * kind is an id from /api/mailcow/kinds; for names the domain or mailbox for kinds read per domain or mailbox. Lists answer records; object kinds (settings and status) answer mailcow's object as it is. 502 when mailcow cannot be reached.
-   * `GET /api/mailcow/{id}/resources/{kind}` · requires administrator.
-   */
-  listMailcowObjects(id: string, kind: string, query?: Query): Promise<MailcowRecords>;
-  /**
-   * Add a mailcow object.
-   * The body is mailcow's attributes for the kind's add path, as in mailcow's API documentation. 422 with mailcow's messages when mailcow refuses.
-   * `POST /api/mailcow/{id}/resources/{kind}` · requires administrator.
-   */
-  addMailcowObject(id: string, kind: string, body: MailcowAttributes): Promise<MailcowChange>;
-  /**
-   * Change mailcow objects.
-   * items name the objects by the kind's key; attr holds the attributes to change (others keep their values). A mailbox's sender_acl replaces its list; addresses linked to it with send-as are kept.
-   * `POST /api/mailcow/{id}/resources/{kind}/edit` · requires administrator.
-   */
-  changeMailcowObjects(id: string, kind: string, body: MailcowEditInput): Promise<MailcowChange>;
-  /**
-   * Delete mailcow objects.
-   * Domains and mailboxes need confirm: the item, or the number of items. Deleting a mailbox removes its mail and its links.
-   * `POST /api/mailcow/{id}/resources/{kind}/delete` · requires administrator.
-   */
-  deleteMailcowObjects(id: string, kind: string, body: MailcowDeleteInput): Promise<MailcowChange>;
-  /**
-   * Read a mailcow log.
-   * log is one of /api/mailcow/kinds' logs; count 1–10000 lines (default 100), newest first.
-   * `GET /api/mailcow/{id}/logs/{log}` · requires administrator.
-   */
-  readMailcowLog(id: string, log: string, query?: Query): Promise<MailcowRecords>;
-  /**
-   * Call mailcow's API.
-   * Any path below /api/v1/: get/ paths read (no body); add/, edit/, delete/ and search/ paths send body, and are audited. For what the page has no form for.
-   * `POST /api/mailcow/{id}/call` · requires administrator.
-   */
-  callMailcowSAPI(id: string, body: MailcowCallInput): Promise<MailcowCallResult>;
-  /**
-   * Check a mail domain's DNS.
-   * MX, SPF (and whether it matches the domain's relayhost), mailcow's DKIM key, DMARC, autodiscover/autoconfig, the autodiscover SRV record and the mail host's reverse DNS, each ok, warn or bad with a hint.
-   * `GET /api/mailcow/{id}/dns/{domain}` · requires administrator.
-   */
-  checkMailDomainSDNS(id: string, domain: string, query?: Query): Promise<MailcowDNS>;
-  /**
-   * Import mailboxes from CSV.
-   * csv has a header naming email (required), name, quota (MiB), password, active and force_pw_update; up to 500 rows. Rows without a password get a generated one, returned only in this answer. dryRun checks without creating.
-   * `POST /api/mailcow/{id}/import/mailboxes` · requires administrator.
-   */
-  importMailboxesFromCSV(id: string, body: MailcowImportInput): Promise<MailcowImportRow[]>;
-  /**
-   * Reset mailbox passwords.
-   * Sets a new generated password on each of up to 200 mailboxes, returned only in this answer; confirm is their number. forceChange makes users change it at next login.
-   * `POST /api/mailcow/{id}/mailboxes/passwords` · requires administrator.
-   */
-  resetMailboxPasswords(id: string, body: MailcowPasswordInput): Promise<MailcowPasswordResult[]>;
-  /**
-   * List mailbox links.
-   * Mailboxes whose folders are shared with a master mailbox, with status pending, linked, failed or unlinking, the folders shared at the last apply and its error.
-   * `GET /api/mailcow/{id}/links` · requires administrator.
-   */
-  listMailboxLinks(id: string, query?: Query): Promise<MailcowLink[]>;
-  /**
-   * Link a mailbox to a master mailbox.
-   * Shares every folder of linked with master through Dovecot ACLs (rights full or read), subscribes master to them under Shared/<linked>/, and with sendAs adds linked to master's sender ACL. Both must be mailboxes. Saving again changes rights or sendAs. 202 with the execution; 200 with queued false when one is already pending or running, which applies it. 409 without a server for Dovecot.
-   * `POST /api/mailcow/{id}/links` · requires administrator.
-   */
-  linkMailboxToMasterMailbox(id: string, body: MailcowLinkInput): Promise<Job>;
-  /**
-   * Unlink a mailbox.
-   * Removes the link's ACLs, subscriptions and send-as through an execution, then the link. Mailboxes and mail are kept.
-   * `DELETE /api/mailcow/{id}/links/{link}` · requires administrator.
-   */
-  unlinkMailbox(id: string, link: string): Promise<Job>;
-  /**
-   * Reconcile mailbox links.
-   * Re-applies every link, sharing folders created since and restoring rights changed in SOGo, and retries failed ones.
-   * `POST /api/mailcow/{id}/links/reconcile` · requires administrator.
-   */
-  reconcileMailboxLinks(id: string): Promise<Job>;
-  /**
-   * Read a link's folders.
-   * Each folder of the linked mailbox (up to 200) with the rights Dovecot grants the master there and whether the master is subscribed to it.
-   * `GET /api/mailcow/{id}/links/{link}/folders` · requires administrator.
-   */
-  readLinkSFolders(id: string, link: string, query?: Query): Promise<MailcowFolder[]>;
   /**
    * List Proxmox Backup Servers.
    * Servers read with API tokens; token secrets are never returned. datastores counts the last discovery.
@@ -4580,8 +4433,6 @@ export interface Operations {
 export const routes: Record<keyof Operations, [string, string, string[], boolean]> = {
   acceptWorkspaceInvitation: ["POST","/api/invitations/{invitation}/accept",["invitation"],false],
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
-  addMailcowObject: ["POST","/api/mailcow/{id}/resources/{kind}",["id","kind"],true],
-  addMailcowServer: ["POST","/api/mailcow",[],true],
   addOrReplaceWebsiteImage: ["PUT","/api/websites/sites/{id}/assets/file",["id"],true],
   addPangolinConnection: ["POST","/api/pangolin/connections",[],true],
   addProposalToWebsiteDraft: ["POST","/api/websites/sites/{id}/extractions/{extraction}/apply",["id","extraction"],false],
@@ -4606,14 +4457,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   backUpProxmoxGuest: ["POST","/api/proxmox/{id}/backups",["id"],true],
   browseBackupSnapshot: ["GET","/api/backup-snapshots/{id}/browse",["id"],false],
   browseHostDirectory: ["GET","/api/environments/{id}/host/files",["id"],false],
-  callMailcowSAPI: ["POST","/api/mailcow/{id}/call",["id"],true],
   cancelEdgeJobRun: ["POST","/api/fleets/edge-runs/{id}/cancel",["id"],false],
   cancelExecution: ["POST","/api/jobs/{id}/cancel",["id"],false],
   cancelFlowRun: ["POST","/api/flow-runs/{job}/cancel",["job"],false],
   cancelScheduledPackageUpdate: ["POST","/api/host-update-runs/{id}/cancel",["id"],false],
   cancelScheduledRemediationRun: ["DELETE","/api/vulnerabilities/runs/{id}",["id"],false],
   cancelWorkflowRun: ["POST","/api/workflow-runs/{id}/cancel",["id"],false],
-  changeMailcowObjects: ["POST","/api/mailcow/{id}/resources/{kind}/edit",["id","kind"],true],
   changeMemberSRole: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
   changeVolumeProtectionPlan: ["PUT","/api/kubernetes-protection/{plan}",["plan"],true],
   changeWebsiteRepositoryFile: ["PUT","/api/websites/sites/{id}/code/file",["id"],true],
@@ -4625,7 +4474,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkForNewRelease: ["POST","/api/versions/check",[],false],
   checkGovernancePolicy: ["POST","/api/fleets/policies/{id}/check",["id"],false],
   checkImagesForUpdates: ["POST","/api/environments/{id}/images/updates",["id"],false],
-  checkMailDomainSDNS: ["GET","/api/mailcow/{id}/dns/{domain}",["id","domain"],false],
   checkPendingPackageUpdates: ["POST","/api/environments/{id}/host/updates/check",["id"],false],
   checkProviderSConnection: ["POST","/api/authentication/providers/{id}/check",["id"],false],
   closePromotion: ["POST","/api/promotions/{id}/close",["id"],false],
@@ -4708,7 +4556,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteImageBuild: ["DELETE","/api/builds/{id}",["id"],false],
   deleteImport: ["DELETE","/api/imports/{id}",["id"],false],
   deleteItemForGood: ["DELETE","/api/workspaces/{id}/trash/{entry}",["id","entry"],false],
-  deleteMailcowObjects: ["POST","/api/mailcow/{id}/resources/{kind}/delete",["id","kind"],true],
   deletePangolinChange: ["DELETE","/api/pangolin/changes/{id}",["id"],false],
   deleteProcedure: ["DELETE","/api/procedures/{id}",["id"],true],
   deleteRemediationPlan: ["DELETE","/api/vulnerabilities/plans/{id}",["id"],false],
@@ -4758,7 +4605,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   importCommunityTemplates: ["POST","/api/templates/import",[],true],
   importDefinitionsIntoWorkspace: ["POST","/api/workspaces/{id}/definitions",["id"],true],
   importKubeconfigContext: ["POST","/api/kubeconfig/import",[],true],
-  importMailboxesFromCSV: ["POST","/api/mailcow/{id}/import/mailboxes",["id"],true],
   importPangolinOrganizationSInventory: ["POST","/api/pangolin/connections/{id}/sync",["id"],false],
   importRepositorySSnapshots: ["POST","/api/backup-repositories/{id}/import",["id"],true],
   importSBOM: ["POST","/api/vulnerabilities/sboms",[],true],
@@ -4771,7 +4617,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   issueBackupDownloadTicket: ["POST","/api/backup-snapshots/{id}/download",["id"],true],
   issueWorkerGroupToken: ["POST","/api/worker-groups/{name}/token",["name"],false],
   keepWebsiteImageAsItIs: ["DELETE","/api/websites/sites/{id}/assets/file",["id"],false],
-  linkMailboxToMasterMailbox: ["POST","/api/mailcow/{id}/links",["id"],true],
   linkPangolinSiteToServer: ["PUT","/api/pangolin/connections/{id}/sites/{site}/link",["id","site"],true],
   linkPangolinTargetToWorkload: ["PUT","/api/pangolin/connections/{id}/targets/{target}/link",["id","target"],true],
   listAIDrafts: ["GET","/api/vulnerabilities/drafts",[],false],
@@ -4837,10 +4682,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listItemVersions: ["GET","/api/item-versions",[],false],
   listKubeconfigContexts: ["POST","/api/kubeconfig/contexts",[],true],
   listLocalImages: ["GET","/api/environments/{id}/images",["id"],false],
-  listMailboxLinks: ["GET","/api/mailcow/{id}/links",["id"],false],
-  listMailcowObjectKinds: ["GET","/api/mailcow/kinds",[],false],
-  listMailcowObjects: ["GET","/api/mailcow/{id}/resources/{kind}",["id","kind"],false],
-  listMailcowServers: ["GET","/api/mailcow",[],false],
   listManagedServers: ["GET","/api/agents",[],false],
   listObjectsWeManageItManagesInPangolin: ["GET","/api/pangolin/connections/{id}/managed",["id"],false],
   listOnboardingKeyMetadata: ["GET","/api/agent-keys",[],false],
@@ -5001,9 +4842,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readKubernetesPod: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}",["id","ns","pod"],false],
   readKubernetesWorkload: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}",["id","ns","kind","name"],false],
   readLastPackageUpdateCheck: ["GET","/api/environments/{id}/host/updates",["id"],false],
-  readLinkSFolders: ["GET","/api/mailcow/{id}/links/{link}/folders",["id","link"],false],
   readMailServer: ["GET","/api/authentication/mail",[],false],
-  readMailcowLog: ["GET","/api/mailcow/{id}/logs/{log}",["id","log"],false],
   readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
   readOpenFlowDocument: ["POST","/api/flows/openflow",[],true],
   readPackageUpdateSettings: ["GET","/api/host-updates/settings",[],false],
@@ -5056,7 +4895,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWorkspaceSettings: ["GET","/api/settings",[],false],
   readYourNotificationInbox: ["GET","/api/notifications",[],false],
   readYourNotificationSettings: ["GET","/api/notifications/settings",[],false],
-  reconcileMailboxLinks: ["POST","/api/mailcow/{id}/links/reconcile",["id"],false],
   redeployItemVersion: ["POST","/api/item-versions/{id}/redeploy",["id"],true],
   refreshAdvisoryDatabase: ["POST","/api/vulnerabilities/refresh",[],false],
   refreshExploitationData: ["POST","/api/vulnerabilities/intel/refresh",[],false],
@@ -5071,7 +4909,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
   removeDockerVolume: ["DELETE","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
   removeImage: ["DELETE","/api/environments/{id}/images/{image}",["id","image"],true],
-  removeMailcowServer: ["DELETE","/api/mailcow/{id}",["id"],false],
   removePangolinConnection: ["DELETE","/api/pangolin/connections/{id}",["id"],false],
   removeProxmoxBackupServer: ["DELETE","/api/pbs/{id}",["id"],false],
   removeProxmoxCluster: ["DELETE","/api/proxmox/{id}",["id"],false],
@@ -5086,7 +4923,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   reportAccountLifecycle: ["GET","/api/authentication/lifecycle",[],false],
   requestException: ["POST","/api/vulnerabilities/exceptions",[],true],
   requestPromotion: ["POST","/api/promotions",[],true],
-  resetMailboxPasswords: ["POST","/api/mailcow/{id}/mailboxes/passwords",["id"],true],
   resetPersonSSecondFactors: ["POST","/api/users/{id}/mfa/reset",["id"],true],
   resolveAlert: ["POST","/api/alerts/{id}/resolve",["id"],false],
   restartFlowRunFromStep: ["POST","/api/flow-runs/{job}/restart",["job"],true],
@@ -5178,14 +5014,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],
   streamPangolinEventsToWeManageIt: ["POST","/api/pangolin/connections/{id}/events/stream",["id"],true],
   summarizeIdentitySecurity: ["GET","/api/authentication/security-summary",[],false],
-  summarizeMailcowServer: ["GET","/api/mailcow/{id}/overview",["id"],false],
   synchronizeBackupRepositorySCatalog: ["POST","/api/backup-repositories/{id}/sync",["id"],true],
   synchronizeEveryCatalog: ["POST","/api/backup-repositories/sync",[],false],
   testBackupRepository: ["POST","/api/backup-repositories/test",[],true],
   testContainerRegistry: ["POST","/api/registries/{id}/test",["id"],false],
   testDraft: ["POST","/api/actions/{id}/test",["id"],true],
   testFlowDefinition: ["POST","/api/flows/test",[],true],
-  testMailcowConnection: ["POST","/api/mailcow/{id}/test",["id"],false],
   testPangolinConnection: ["POST","/api/pangolin/connections/{id}/test",["id"],false],
   testPolicyRules: ["POST","/api/fleets/policies/test",[],true],
   testRestoringBackupSnapshot: ["POST","/api/backup-snapshots/{id}/restore-test",["id"],true],
@@ -5193,7 +5027,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   turnOnAutomaticImageUpdates: ["PUT","/api/image-updates/policies",[],true],
   turnTelemetryOnOrOff: ["PUT","/api/telemetry",[],true],
   undoPangolinOperation: ["POST","/api/pangolin/operations/{id}/undo",["id"],false],
-  unlinkMailbox: ["DELETE","/api/mailcow/{id}/links/{link}",["id","link"],false],
   unpublishWorkloadFromPangolin: ["POST","/api/pangolin/connections/{id}/unpublish",["id"],true],
   updateAction: ["PUT","/api/actions/{id}",["id"],true],
   updateAlerter: ["PUT","/api/alerters/{id}",["id"],true],
@@ -5228,7 +5061,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateGuest: ["POST","/api/proxmox-update-plans/{id}/run",["id"],true],
   updateHTTPRoute: ["PUT","/api/http-routes/{id}",["id"],true],
   updateImageBuild: ["PUT","/api/builds/{id}",["id"],true],
-  updateMailcowServer: ["PUT","/api/mailcow/{id}",["id"],true],
   updatePangolinConnection: ["PUT","/api/pangolin/connections/{id}",["id"],true],
   updatePangolinConnector: ["POST","/api/pangolin/connections/{id}/sites/{site}/update",["id","site"],true],
   updateProcedure: ["PUT","/api/procedures/{id}",["id"],true],

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"wemanageit/internal/modules/environments"
@@ -171,110 +170,6 @@ func (m *Module) executeExec(ctx context.Context, raw json.RawMessage, out io.Wr
 	}
 	fmt.Fprintln(out, "The command exited with status 0.")
 	return nil
-}
-
-// ExecService runs a command without a shell in the running container of a
-// Compose service (by its com.docker.compose.service label), or else in the
-// running container of that name, and returns its output (up to 4 MiB). A
-// non-zero exit status is an error that carries the output's end. It is
-// for integrations that run fixed commands, such as doveadm in mailcow's
-// Dovecot container; the environment's container security rules apply.
-func (m *Module) ExecService(ctx context.Context, environmentID, service string, cmd []string) (string, error) {
-	if len(cmd) == 0 || len(cmd) > 4096 || strings.ContainsRune(service+strings.Join(cmd, ""), 0) {
-		return "", errors.New("Invalid command")
-	}
-	env, tls, err := m.Environments.Get(ctx, environmentID)
-	if err != nil {
-		return "", errors.New("The server is unavailable")
-	}
-	e, err := NewEngine(ctx, env, tls, m.agentTransport())
-	if err != nil {
-		return "", err
-	}
-	defer e.Close()
-	filters, _ := json.Marshal(map[string][]string{"label": {"com.docker.compose.service=" + service}, "status": {"running"}})
-	b, err := e.Call(ctx, "GET", "/containers/json?filters="+url.QueryEscape(string(filters)), nil)
-	if err != nil {
-		return "", err
-	}
-	var list []struct {
-		ID string `json:"Id"`
-	}
-	_ = json.Unmarshal(b, &list)
-	id := ""
-	if len(list) > 0 {
-		id = list[0].ID
-	} else if c, err := inspectContainer(ctx, e, service); err == nil && c.State.Running {
-		id = c.ID
-	}
-	if !containerID.MatchString(id) {
-		return "", fmt.Errorf("No running %s container on %s", service, env.Name)
-	}
-	if b, err = e.Call(ctx, "POST", "/containers/"+id+"/exec", map[string]any{"AttachStdout": true, "AttachStderr": true, "Tty": false, "Cmd": cmd}); err != nil {
-		return "", err
-	}
-	var created struct {
-		ID string `json:"Id"`
-	}
-	if json.Unmarshal(b, &created) != nil || !containerID.MatchString(created.ID) {
-		return "", errors.New("Invalid exec response")
-	}
-	body, _ := json.Marshal(map[string]any{"Detach": false, "Tty": false})
-	req, err := http.NewRequestWithContext(ctx, "POST", e.Base+e.Prefix+"/exec/"+created.ID+"/start", bytes.NewReader(body))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	e.HTTP.Timeout = 0
-	res, err := e.HTTP.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("Cannot connect to Docker: %w", err)
-	}
-	defer res.Body.Close()
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		msg, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
-		return "", fmt.Errorf("Docker: %s", strings.TrimSpace(string(msg)))
-	}
-	var out limitedBuffer
-	out.max = 4 << 20
-	if err = demultiplex(res.Body, &out); err != nil {
-		return out.String(), err
-	}
-	if b, err = e.Call(ctx, "GET", "/exec/"+created.ID+"/json", nil); err != nil {
-		return out.String(), err
-	}
-	var result struct{ ExitCode int }
-	if json.Unmarshal(b, &result) != nil {
-		return out.String(), errors.New("Invalid exec response")
-	}
-	if result.ExitCode != 0 {
-		tail := strings.TrimSpace(out.String())
-		if len(tail) > 500 {
-			tail = "…" + tail[len(tail)-500:]
-		}
-		if tail == "" {
-			return "", fmt.Errorf("exited with status %d", result.ExitCode)
-		}
-		return out.String(), fmt.Errorf("exited with status %d: %s", result.ExitCode, tail)
-	}
-	return out.String(), nil
-}
-
-// limitedBuffer keeps the first max bytes written to it.
-type limitedBuffer struct {
-	bytes.Buffer
-	max int
-}
-
-func (b *limitedBuffer) Write(p []byte) (int, error) {
-	if room := b.max - b.Len(); room > 0 {
-		if len(p) > room {
-			b.Buffer.Write(p[:room])
-		} else {
-			b.Buffer.Write(p)
-		}
-	}
-	return len(p), nil
 }
 
 // demultiplex copies Docker's stdout/stderr frames to out as they arrive.
