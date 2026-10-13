@@ -80,8 +80,12 @@ export function UsersTable({
   );
   const toggle = (id: string, on: boolean) =>
     setSelected((s) => (on ? [...s, id] : s.filter((x) => x !== id)));
+  const pending = (users ?? []).filter((u) => u.status === "pending");
   return (
     <>
+      {pending.length > 0 && (
+        <PendingApprovals pending={pending} onChanged={onChanged} />
+      )}
       <Panel
         title="Users"
         meta={users ? `${shown.length} of ${users.length} accounts` : ""}
@@ -1102,6 +1106,115 @@ export function MyReviews() {
             .join(", ")}
           .
         </p>
+      )}
+    </Panel>
+  );
+}
+
+/** Sign-ups waiting for an administrator: approve or decline each. */
+function PendingApprovals({
+  pending,
+  onChanged,
+}: {
+  pending: AuthUser[];
+  onChanged: () => Promise<void>;
+}) {
+  const [deciding, setDeciding] = useState<{
+      user: AuthUser;
+      approve: boolean;
+    } | null>(null),
+    [busy, setBusy] = useState(false),
+    [notice, setNotice] = useState(""),
+    [error, setError] = useState("");
+  return (
+    <Panel title="Waiting for approval" meta={`${pending.length}`}>
+      <ErrorBox error={error} />
+      {notice && (
+        <p className="success" role="status">
+          {notice}
+        </p>
+      )}
+      <ul className="identity-list pending-list">
+        {pending.map((u) => (
+          <li key={u.id}>
+            <span>
+              <strong>{u.username}</strong>
+              <small className="muted">
+                {" "}
+                {u.role}
+                {u.email && ` · ${u.email}`}
+              </small>
+            </span>
+            <span className="button-row">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setDeciding({ user: u, approve: true })}
+              >
+                Approve<span className="sr-only"> {u.username}</span>
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setDeciding({ user: u, approve: false })}
+              >
+                Decline<span className="sr-only"> {u.username}</span>
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="muted identity-note">
+        New accounts start as viewers. Declining disables the account; it can be
+        approved later from its page.
+      </p>
+      {deciding && (
+        <Modal
+          title={`${deciding.approve ? "Approve" : "Decline"} ${deciding.user.username}?`}
+          onClose={() => setDeciding(null)}
+        >
+          <p>
+            {deciding.approve
+              ? `They can sign in with the ${deciding.user.role} role. Confirm this person should have access.`
+              : "The account is disabled and cannot sign in."}
+          </p>
+          <div className="form-actions">
+            <button type="button" onClick={() => setDeciding(null)}>
+              Cancel
+            </button>
+            <button
+              className={deciding.approve ? "primary" : "danger"}
+              disabled={busy}
+              onClick={() =>
+                void (async () => {
+                  setBusy(true);
+                  try {
+                    await api(
+                      `/authentication/users/${deciding.user.id}`,
+                      "PUT",
+                      {
+                        status: deciding.approve ? "active" : "disabled",
+                        reason: deciding.approve ? "" : "Sign-up declined",
+                      },
+                    );
+                    setNotice(
+                      `${deciding.user.username} was ${deciding.approve ? "approved" : "declined"}.`,
+                    );
+                    setError("");
+                    await onChanged();
+                  } catch (e) {
+                    setError(message(e));
+                  } finally {
+                    setBusy(false);
+                    setDeciding(null);
+                  }
+                })()
+              }
+            >
+              {deciding.approve ? "Approve" : "Decline"}
+            </button>
+          </div>
+        </Modal>
       )}
     </Panel>
   );

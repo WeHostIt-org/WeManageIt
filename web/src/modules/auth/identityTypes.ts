@@ -115,11 +115,12 @@ export const kindNames: Record<string, string> = {
   github: "GitHub",
   ldap: "LDAP",
   ad: "Active Directory",
+  saml: "SAML",
 };
 
 export const isDirectory = (kind: string) => kind === "ldap" || kind === "ad";
 export const reportsClaims = (kind: string) =>
-  kind === "oidc" || kind === "google";
+  kind === "oidc" || kind === "google" || kind === "saml";
 
 // provisioningWords says how a provider admits people it does not know.
 export function provisioningWords(p: IdentityProvider) {
