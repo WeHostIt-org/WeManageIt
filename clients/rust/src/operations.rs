@@ -6324,11 +6324,103 @@ impl Client {
 
     /// Read activity history.
     ///
-    /// Newest first, 200 per page. before=<id> continues after the last entry shown.
+    /// Newest first, 200 per page (limit 1–500). before=<id> continues after the last entry shown. Filters: actor (exact), action (exact, or a prefix ending in . or *), resource (substring), outcome (exact, or failure for anything but success), category (change, identity, execution, request, access, authentication, authorization), q (text in any field or the details), from and to (RFC 3339 or YYYY-MM-DD).
     ///
     /// `GET /api/audit` · requires administrator.
     pub async fn read_activity_history(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/audit", query, None).await
+    }
+
+    /// List audit filter values.
+    ///
+    /// Actors and actions that appear in the trail, and the categories.
+    ///
+    /// `GET /api/audit/facets` · requires administrator.
+    pub async fn list_audit_filter_values(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/audit/facets", query, None).await
+    }
+
+    /// Export activity history.
+    ///
+    /// The entries matching the same filters as GET /api/audit, oldest first, up to 100000 (limit), as format=jsonl (default) or csv, with sequence numbers and digests. Audited.
+    ///
+    /// `GET /api/audit/export` · requires administrator.
+    pub async fn export_activity_history(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/audit/export", query, None).await
+    }
+
+    /// Verify the audit chain.
+    ///
+    /// Seals finished entries, then recomputes every digest from the anchor: removed entries show as missing sequence numbers, changed ones as digests that do not match. Audited.
+    ///
+    /// `GET /api/audit/verify` · requires administrator.
+    pub async fn verify_audit_chain(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/audit/verify", query, None).await
+    }
+
+    /// Read audit settings.
+    ///
+    /// `GET /api/audit/settings` · requires administrator.
+    pub async fn read_audit_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/audit/settings", query, None).await
+    }
+
+    /// Save audit settings.
+    ///
+    /// retentionDays 30–3650, or 0 to keep everything; entries are pruned only after every enabled destination forwarded them, and the chain continues from the last pruned digest. recordReads records reads of logs, inspections, sources, file contents, exports and terminals. Current version required.
+    ///
+    /// `PUT /api/audit/settings` · requires administrator.
+    ///
+    /// Body schema: `AuditSettings` in the OpenAPI contract.
+    pub async fn save_audit_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/audit/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List audit destinations.
+    ///
+    /// Syslog servers and HTTP collectors that receive the trail, with their position, lag and last error. Header values are never returned.
+    ///
+    /// `GET /api/audit/destinations` · requires administrator.
+    pub async fn list_audit_destinations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/audit/destinations", query, None).await
+    }
+
+    /// Create an audit destination.
+    ///
+    /// kind syslog (address host:port, transport udp, tcp or tls with RFC 6587 octet counting, format rfc5424, cef or json) or http (an http(s) URL, format json lines or splunk HEC, optional header such as Authorization, write-only). categories limits what is sent; sources are audit and service (Core and worker logs). New destinations start at the newest entry unless backfill is set. Delivery is at least once: the position moves only after the destination accepts a batch.
+    ///
+    /// `POST /api/audit/destinations` · requires administrator.
+    ///
+    /// Body schema: `AuditDestinationInput` in the OpenAPI contract.
+    pub async fn create_audit_destination<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/audit/destinations", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update an audit destination.
+    ///
+    /// Current version required. An empty headerValue keeps the saved one unless clearHeader is set.
+    ///
+    /// `PUT /api/audit/destinations/{id}` · requires administrator.
+    ///
+    /// Body schema: `AuditDestinationInput` in the OpenAPI contract.
+    pub async fn update_audit_destination<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/audit/destinations/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an audit destination.
+    ///
+    /// `DELETE /api/audit/destinations/{id}` · requires administrator.
+    pub async fn delete_audit_destination(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/audit/destinations/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Send a test entry.
+    ///
+    /// 502 with the destination's error when it does not accept it.
+    ///
+    /// `POST /api/audit/destinations/{id}/test` · requires administrator.
+    pub async fn send_test_entry(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/audit/destinations/{id}/test", &[("id", id)]), &[], None).await
     }
 
     /// List resources.

@@ -347,7 +347,8 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	var old string
-	if err = tx.QueryRow(r.Context(), `SELECT public_url FROM auth_settings FOR UPDATE`).Scan(&old); err != nil {
+	var previous AuthSettings
+	if err = tx.QueryRow(r.Context(), `SELECT public_url,registration,approval FROM auth_settings FOR UPDATE`).Scan(&old, &previous.Registration, &previous.Approval); err != nil {
 		platform.Error(w, 500, "Could not save settings")
 		return
 	}
@@ -366,10 +367,14 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save settings")
 		return
 	}
+	previous.PublicURL = old
+	if err = platform.AuditTx(r.Context(), tx, r, "auth.settings", "workspace", "success", previous, s); err != nil {
+		platform.Error(w, 500, "Could not save settings")
+		return
+	}
 	if err = tx.Commit(r.Context()); err != nil {
 		platform.Error(w, 500, "Could not save settings")
 		return
 	}
-	platform.Audit(m.DB, r, "auth.settings", "workspace", "success")
 	platform.JSON(w, 200, s)
 }

@@ -15,12 +15,12 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 94 | 0 |
 | Backup & recovery | 82 | 0 |
-| Security & access | 61 | 33 |
+| Security & access | 68 | 26 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **686** | **285** |
+| **Total** | **693** | **278** |
 
-Also: 60 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 61 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -1007,6 +1007,18 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-0415 — Restrict host namespaces, devices, added capabilities, security options and sysctls per environment. Delivered by WMI-0665.
 - [x] WMI-0417 — Environment-level security options. Delivered by WMI-0665.
 
+#### Audit
+
+[Audit trail](AUDIT.md) · Live check: `AUDIT-LIVE`
+
+- [x] WMI-0226 — Comprehensive, transactional configuration-change auditing: every API operation that can change something is recorded before it runs and refused if its entry cannot be written, with its route, parameters and redacted JSON body, then completed with its outcome and status; configuration changes written with `platform.AuditTx` commit their entry, with redacted before and after values, in the same transaction as the change.
+- [x] WMI-0227 — Execution auditing for all operations, not only jobs: direct container, stack, terminal and other operations get the same write-ahead entries, sensitive reads (logs, inspections, sources, file contents, downloads, exports, reveals) and WebSockets are recorded as access, and entries cut off by a restart become interrupted.
+- [x] WMI-0572 — Failed-authentication and rejected-authorization logging: every 401 and 403 (invalid sessions, API keys and tokens, wrong factors, missing permissions, missing request protection, cross-origin) is recorded with the person when known, address, path, error and user agent, once per request and at most 20 a minute per address and kind, counting the ones skipped.
+- [x] WMI-0574 — Comprehensive, tamper-evident administrative audit trail: entries are sealed in commit order into an HMAC-SHA-256 chain keyed from the master key; verification reports changed entries and missing sequence numbers, retention keeps an anchor, and exports and forwarded entries carry sequence numbers and digests for comparison with the head.
+- [x] WMI-0575 — Export logs externally: JSON lines and CSV exports of filtered history (oldest first, up to 100,000, formula-safe CSV), and forwarding of the audit trail and Core and worker logs to external destinations with at-least-once delivery, cursors, backoff, lag and a test entry.
+- [x] WMI-0576 — Syslog and SIEM integration: RFC 5424 syslog over UDP, TCP or TLS (RFC 6587 octet counting, custom CA) as JSON or CEF, and HTTP(S) collectors as JSON lines or Splunk HTTP Event Collector with a write-only header; per-destination categories and sources, and retention that waits for every destination.
+- [x] WMI-1022 — Audit filtering by person, event (exact or prefix), resource, result, category, free text in the details and time range, with filter suggestions, paging and the same filters on exports.
+
 ### Websites
 
 #### Websites
@@ -1401,16 +1413,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_
 
 ### Security & access
 
-#### Audit
-
-- [ ] WMI-0226 — Make configuration-change auditing comprehensive and transactional (best-effort activity history exists).
-- [ ] WMI-0227 — Extend transactional execution auditing beyond jobs to all operations.
-- [ ] WMI-0572 — Add comprehensive failed-authentication and rejected-authorization logging (successful sign-ins are recorded).
-- [ ] WMI-0574 — Make the administrative audit trail comprehensive and tamper-evident.
-- [ ] WMI-0575 — Export logs externally.
-- [ ] WMI-0576 — Syslog/SIEM integration.
-- [ ] WMI-1022 — Extend audit filtering with actor, resource, event and time-range filters beyond existing paginated activity history.
-
 #### Permissions and roles
 
 - [ ] WMI-0232 — Create user groups/teams, manage membership, and grant shared resource permissions; distinguish manual, IdP/directory and SCIM-managed memberships with provenance and delegated administration.
@@ -1501,6 +1503,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] ALERT-LIVE — Deliver alerts to real Slack, Mattermost, Discord, Telegram, ntfy, Gotify, Apprise and SMTP (STARTTLS and TLS) services; check container, stack and server alerts on real engines and with agents going offline.
 - [ ] API-LIVE — Verify HTTPS/WebSocket proxy upgrades, heartbeat/reconnect, a real external API-key client and live workload completion/cancellation.
 - [ ] APP-LIVE — Build and serve apps on Linux Core with real npm packages (including private registries) behind a reverse proxy and custom TLS; Python backends on real Docker servers and agents; MySQL tables; anonymous apps on a public URL; wmi apps dev on macOS and Linux with npm-installed node_modules; and large apps near the 5 MiB source limit.
+- [ ] AUDIT-LIVE — Forward the audit trail to real rsyslog/syslog-ng over TLS, Splunk HEC, Elastic and Graylog, and confirm CEF parsing in a real SIEM; verify the chain after a production-sized backup restore, and retention with a destination offline for days.
 - [ ] BACKUP-LIVE — Back up and restore a production-sized database with the Docker image (scheduled Procedure, retention, download, `docker compose run` restore and `copy` to a new PostgreSQL server), and restore on a second installation with its master.key.
 - [ ] BACKUP-POLICY-LIVE — Run backup policies on real agent-managed servers (binary and container installs with host mounts) to local, S3-compatible (AWS, MinIO, B2, R2), SFTP, REST-server and rclone repositories, with large volumes, real database dumps (PostgreSQL, MySQL), hooks that quiesce applications, partial repository failures and restores with the standalone restic CLI.
 - [ ] BK-LIVE — Verify encrypted backup/restore against real local, S3-compatible, SFTP, REST and representative Rclone repositories; exercise shared-repository retention, append-only restrictions, damaged packs, lost agents/Core, Windows paths and recoverability from the standalone backup CLI. Record RPO/RTO and application-level restore results.

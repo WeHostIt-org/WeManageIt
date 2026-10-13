@@ -64,7 +64,13 @@ export type Approval = { canRespond: boolean; createdAt: string; description: st
 export type ApproveInput = { payload?: Record<string, unknown> | null; };
 export type ArtifactDetail = { components: number; coverage: string; createdAt: string; digests: string[] | null; ecosystems: string[] | null; format: string; generator: string; id: string; identity: string; kind: string; lastScan: { adapter: string; at: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; error: string; findings: number; id: string; jobId: string; new: number; resolved: number; scanner: string; scannerVersion: string; status: string; } | null; name: string; notes: string[] | null; open: Record<string, number> | null; os: string; platform: string; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scans: ({ adapter: string; at: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; error: string; findings: number; id: string; jobId: string; new: number; resolved: number; scanner: string; scannerVersion: string; status: string; })[] | null; };
 export type Attention = { generatedAt: string; items: ({ at: string; detail: string; environmentId: string; id: string; level: string; page: string; reason: string; resourceId: string; resourceKind: string; resourceName: string; source: string; title: string; })[] | null; unavailable: string[] | null; };
-export type AuditEvent = { action: string; actor: string; at: string; id: number; outcome: string; resource: string; };
+export type AuditDestination = { address: string; auditCursor: number; ca: string; categories: string[] | null; createdBy: string; enabled: boolean; failures: number; format: string; hasHeader: boolean; headerName: string; id: string; kind: string; lag: number; lastError: string; lastSuccess: string | null; logCursor: number; name: string; sources: string[] | null; transport: string; version: number; };
+export type AuditDestinationInput = { address?: string; backfill?: boolean; ca?: string; categories?: string[] | null; clearHeader?: boolean; enabled?: boolean; format?: string; headerName?: string; headerValue?: string; kind?: string; name?: string; sources?: string[] | null; transport?: string; version?: number; };
+export type AuditEvent = { action: string; actor: string; actorId: string; address: string; at: string; category: string; details: unknown; digest: string; id: number; outcome: string; resource: string; seq: number | null; };
+export type AuditExport = string;
+export type AuditFacets = { actions: string[] | null; actors: string[] | null; categories: string[] | null; };
+export type AuditSettings = { anchorSeq?: number; recordReads?: boolean; retentionDays?: number; version?: number; };
+export type AuditVerification = { anchor: number; at: string; head: string; headSeq: number; ok: boolean; problems: ({ id: number; reason: string; seq: number; })[] | null; unsealed: number; verified: number; };
 export type AuthSettings = { approval?: boolean; publicURL?: string; registration?: boolean; };
 export type AuthStatus = { approval: boolean; passwordless: boolean; providers: ({ default: boolean; icon: string; id: string; kind: string; name: string; })[]; registration: boolean; setupRequired: boolean; };
 export type AuthUser = { email: string; emergency: boolean; expiresAt: string | null; id: string; lastSeen: string | null; mfa: boolean; offboarded: string | null; owner: string; ownerId: string; role: "viewer" | "operator" | "admin"; roleSource: string; status: string; statusReason: string; username: string; };
@@ -4387,10 +4393,68 @@ export interface Operations {
   sendTestNotification(id: string): Promise<OK>;
   /**
    * Read activity history.
-   * Newest first, 200 per page. before=<id> continues after the last entry shown.
+   * Newest first, 200 per page (limit 1–500). before=<id> continues after the last entry shown. Filters: actor (exact), action (exact, or a prefix ending in . or *), resource (substring), outcome (exact, or failure for anything but success), category (change, identity, execution, request, access, authentication, authorization), q (text in any field or the details), from and to (RFC 3339 or YYYY-MM-DD).
    * `GET /api/audit` · requires administrator.
    */
   readActivityHistory(query?: Query): Promise<AuditEvent[]>;
+  /**
+   * List audit filter values.
+   * Actors and actions that appear in the trail, and the categories.
+   * `GET /api/audit/facets` · requires administrator.
+   */
+  listAuditFilterValues(query?: Query): Promise<AuditFacets>;
+  /**
+   * Export activity history.
+   * The entries matching the same filters as GET /api/audit, oldest first, up to 100000 (limit), as format=jsonl (default) or csv, with sequence numbers and digests. Audited.
+   * `GET /api/audit/export` · requires administrator.
+   */
+  exportActivityHistory(query?: Query): Promise<AuditExport>;
+  /**
+   * Verify the audit chain.
+   * Seals finished entries, then recomputes every digest from the anchor: removed entries show as missing sequence numbers, changed ones as digests that do not match. Audited.
+   * `GET /api/audit/verify` · requires administrator.
+   */
+  verifyAuditChain(query?: Query): Promise<AuditVerification>;
+  /**
+   * Read audit settings.
+   * `GET /api/audit/settings` · requires administrator.
+   */
+  readAuditSettings(query?: Query): Promise<AuditSettings>;
+  /**
+   * Save audit settings.
+   * retentionDays 30–3650, or 0 to keep everything; entries are pruned only after every enabled destination forwarded them, and the chain continues from the last pruned digest. recordReads records reads of logs, inspections, sources, file contents, exports and terminals. Current version required.
+   * `PUT /api/audit/settings` · requires administrator.
+   */
+  saveAuditSettings(body: AuditSettings): Promise<AuditSettings>;
+  /**
+   * List audit destinations.
+   * Syslog servers and HTTP collectors that receive the trail, with their position, lag and last error. Header values are never returned.
+   * `GET /api/audit/destinations` · requires administrator.
+   */
+  listAuditDestinations(query?: Query): Promise<AuditDestination[]>;
+  /**
+   * Create an audit destination.
+   * kind syslog (address host:port, transport udp, tcp or tls with RFC 6587 octet counting, format rfc5424, cef or json) or http (an http(s) URL, format json lines or splunk HEC, optional header such as Authorization, write-only). categories limits what is sent; sources are audit and service (Core and worker logs). New destinations start at the newest entry unless backfill is set. Delivery is at least once: the position moves only after the destination accepts a batch.
+   * `POST /api/audit/destinations` · requires administrator.
+   */
+  createAuditDestination(body: AuditDestinationInput): Promise<AuditDestination>;
+  /**
+   * Update an audit destination.
+   * Current version required. An empty headerValue keeps the saved one unless clearHeader is set.
+   * `PUT /api/audit/destinations/{id}` · requires administrator.
+   */
+  updateAuditDestination(id: string, body: AuditDestinationInput): Promise<AuditDestination>;
+  /**
+   * Delete an audit destination.
+   * `DELETE /api/audit/destinations/{id}` · requires administrator.
+   */
+  deleteAuditDestination(id: string): Promise<OK>;
+  /**
+   * Send a test entry.
+   * 502 with the destination's error when it does not accept it.
+   * `POST /api/audit/destinations/{id}/test` · requires administrator.
+   */
+  sendTestEntry(id: string): Promise<OK>;
   /**
    * List resources.
    * The catalog of environments, stacks, repositories, resource syncs, GitOps automations, procedures, Actions, schedules, registries and Git webhooks with their tags, descriptions and quick links. Viewers and operators see environments only. Filter with kind, tag and q (name, context, description, tags, links); sort name, kind or context; order asc or desc; limit 1–500 (default 50); offset. kinds counts matches per kind; tags lists every tag in use.
@@ -4488,6 +4552,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createAlerter: ["POST","/api/alerters",[],true],
   createApp: ["POST","/api/apps",[],true],
   createApplicationTemplate: ["POST","/api/templates",[],true],
+  createAuditDestination: ["POST","/api/audit/destinations",[],true],
   createAzureConnection: ["POST","/api/aci/connections",[],true],
   createBackupPolicy: ["POST","/api/backup-policies",[],true],
   createBuilder: ["POST","/api/builders",[],true],
@@ -4530,6 +4595,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteAlerter: ["DELETE","/api/alerters/{id}",["id"],false],
   deleteApp: ["DELETE","/api/apps/{id}",["id"],true],
   deleteApplicationTemplate: ["DELETE","/api/templates/{id}",["id"],false],
+  deleteAuditDestination: ["DELETE","/api/audit/destinations/{id}",["id"],false],
   deleteAzureConnection: ["DELETE","/api/aci/connections/{id}",["id"],false],
   deleteBackupPolicy: ["DELETE","/api/backup-policies/{id}",["id"],false],
   deleteBackupRepository: ["DELETE","/api/backup-repositories/{id}",["id"],false],
@@ -4590,6 +4656,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   editPangolinChange: ["PUT","/api/pangolin/changes/{id}",["id"],true],
   enableOrDisableHostManagement: ["PUT","/api/environments/{id}/host/settings",["id"],true],
   explainUserSAccess: ["GET","/api/authentication/users/{id}/access",["id"],false],
+  exportActivityHistory: ["GET","/api/audit/export",[],false],
   exportDeclarativeConfiguration: ["GET","/api/gitops/export",[],false],
   exportFlow: ["GET","/api/flows/{id}/openflow",["id"],false],
   exportPangolinConfigurationEvidence: ["GET","/api/pangolin/connections/{id}/export",["id"],false],
@@ -4631,6 +4698,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listApplicationTemplates: ["GET","/api/templates",[],false],
   listApprovals: ["GET","/api/approvals",[],false],
   listApps: ["GET","/api/apps",[],false],
+  listAuditDestinations: ["GET","/api/audit/destinations",[],false],
+  listAuditFilterValues: ["GET","/api/audit/facets",[],false],
   listAzureConnections: ["GET","/api/aci/connections",[],false],
   listBackupPolicies: ["GET","/api/backup-policies",[],false],
   listBackupRepositories: ["GET","/api/backup-repositories",[],false],
@@ -4795,6 +4864,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readAppSettings: ["GET","/api/apps/settings",[],false],
   readAppTemplates: ["GET","/api/apps/templates",[],false],
   readApproval: ["GET","/api/approvals/{id}",["id"],false],
+  readAuditSettings: ["GET","/api/audit/settings",[],false],
   readBackupCoverage: ["GET","/api/backup-coverage",[],false],
   readBackupDashboard: ["GET","/api/backup-dashboard",[],false],
   readBackupGate: ["GET","/api/backup-gate",[],false],
@@ -4968,6 +5038,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runRestoreDrill: ["POST","/api/kubernetes-protection/{plan}/drill",["plan"],true],
   runReviewedBackupRestore: ["POST","/api/backup-restores/{id}/run",["id"],true],
   saveAppSettings: ["PUT","/api/apps/settings",[],true],
+  saveAuditSettings: ["PUT","/api/audit/settings",[],true],
   saveBackupSettings: ["PUT","/api/backups/settings",[],true],
   saveDraft: ["PUT","/api/actions/{id}/draft",["id"],true],
   saveExecutionSettings: ["PUT","/api/jobs/settings",[],true],
@@ -4995,6 +5066,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   searchWorkspaceContent: ["GET","/api/workspaces/search",[],false],
   sendReportToAlerters: ["POST","/api/vulnerabilities/reports/{kind}/send",["kind"],false],
   sendTelemetryReportNow: ["POST","/api/telemetry/send",[],false],
+  sendTestEntry: ["POST","/api/audit/destinations/{id}/test",["id"],false],
   sendTestMessage: ["POST","/api/authentication/mail/test",[],true],
   sendTestNotification: ["POST","/api/alerters/{id}/test",["id"],false],
   sendTestPing: ["POST","/api/backup-policies/{id}/healthcheck/test",["id"],false],
@@ -5032,6 +5104,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateAlerter: ["PUT","/api/alerters/{id}",["id"],true],
   updateApp: ["PUT","/api/apps/{id}",["id"],true],
   updateApplicationTemplate: ["PUT","/api/templates/{id}",["id"],true],
+  updateAuditDestination: ["PUT","/api/audit/destinations/{id}",["id"],true],
   updateAzureConnection: ["PUT","/api/aci/connections/{id}",["id"],true],
   updateBackupGate: ["PUT","/api/backup-gate",[],true],
   updateBackupPolicy: ["PUT","/api/backup-policies/{id}",["id"],true],
@@ -5077,6 +5150,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateWorkspace: ["PUT","/api/workspaces/{id}",["id"],true],
   uploadCertificate: ["PUT","/api/tls/certificate",[],true],
   uploadCodebase: ["POST","/api/action-codebases",[],true],
+  verifyAuditChain: ["GET","/api/audit/verify",[],false],
   verifyProxmoxBackup: ["POST","/api/proxmox/{id}/backups/verify",["id"],true],
   vulnerabilityOverview: ["GET","/api/vulnerabilities",[],false],
   wakeAsynchronousServer: ["POST","/api/agents/{id}/wake",["id"],false],

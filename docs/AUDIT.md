@@ -1,0 +1,103 @@
+# Audit trail
+
+WeManageIt records who did what in one audit trail: configuration changes, every API operation, executions, reads of sensitive data, failed sign-ins and refused requests. Entries are chained so a changed or removed entry shows up, and the trail can be filtered, exported and forwarded to syslog servers and SIEMs. Administrators read it under **Settings → Activity**.
+
+## What is recorded
+
+| Category | What | Written by |
+| --- | --- | --- |
+| `request` | Every API operation that can change something (any method but GET, HEAD and OPTIONS), by sessions, API keys, run tokens and the CLI alike | The audit trail, **before** the operation runs |
+| `access` | Reads of logs, inspections, Compose sources and container definitions, host file contents, snapshots, downloads, exports, secret reveals, and every WebSocket (terminals, co-editing, the WebSocket API) | The audit trail, before the read |
+| `change` | Configuration changes with their own wording (`stack.deploy`, `registry.update`, `settings.update` …) | Each module |
+| `identity` | Sign-ins, account, role, factor and policy changes (`auth.*`, `user.*`, `iam.*`) | The authentication module |
+| `execution` | Queued, started, finished and cancelled executions (`job.*`) | Jobs & Executions, in the same transaction as the job |
+| `authentication` | Refused sign-ins and credentials: invalid or expired sessions, API keys and tokens, wrong codes (`auth.failed`) | The audit trail, after the response |
+| `authorization` | Requests refused for permission, missing request protection or cross-origin (`access.denied`) | The audit trail, after the response |
+
+Each entry has the person (name and ID), the connecting address, the action, the resource, the outcome, a category, the time and details.
+
+### Operations are recorded before they run
+
+Before an API operation that can change something runs, an entry with outcome `started` is written with the operation's route and title, its query parameters and its JSON body (up to 64 KiB). **If that entry cannot be written, the operation is refused** (`503`) and nothing changes, so there is no change without a record. When the response is complete the entry gets its outcome and status:
+
+| Outcome | Status |
+| --- | --- |
+| `success` | 1xx–3xx (a WebSocket that closed normally is `success` with status 101) |
+| `accepted` | 202 (queued; the execution's own `job.*` entries follow) |
+| `denied` | 401 or 403 |
+| `rejected` | Other 4xx, with the error message |
+| `failed` | 5xx, with the error message |
+| `interrupted` | Core stopped before the response finished; set at the next start |
+
+Configuration changes made with `platform.AuditTx` (general settings, authentication settings, audit settings and destinations, and everything added since) write their entry in the same transaction as the change, with the values **before and after**. Values under secret-looking names (passwords, secrets, tokens, keys, credentials, certificates, cookies, recovery codes) and strings that look like WeManageIt keys or PEM blocks are replaced by `[redacted]` in every detail and body before they are stored or forwarded.
+
+### Refused requests
+
+Every 401 and 403 that nothing else recorded becomes an `authentication` or `authorization` entry with the method, path, error, user agent and, when known, the person. A handler that records its own refusal (such as a wrong password, `auth.login failed`) is not recorded twice. To keep a password-guessing script from flooding the trail, each address records at most 20 refusals of each kind a minute; the next entry after that minute says how many were skipped.
+
+## The chain
+
+Within a few seconds of finishing, each entry is **sealed**: it gets the next sequence number and a digest, an HMAC-SHA-256 over the previous entry's digest and every field of the entry. The HMAC key is derived from Core's master key, so someone who can write to the database but cannot read the master key cannot recompute digests to hide a change.
+
+- Changing a sealed entry makes its digest wrong.
+- Removing one leaves a gap in the sequence.
+- Entries are sealed in the order they finish, by one sealer at a time, so a transaction that commits late cannot be inserted behind sealed entries.
+- Entries still running (`started`) are sealed when they finish.
+
+**Verify chain** (`GET /api/audit/verify`) recomputes every digest and reports the problems by sequence number. It also gives the head (the last sequence number and digest). Removing the most recent entries cannot be detected from the database alone: compare the head with an exported copy or with a destination that receives the trail (each forwarded entry carries its sequence number and digest).
+
+## Filters and export
+
+`GET /api/audit` (newest first, 200 per page, `before=<id>` for the next page, `limit` up to 500) and the Activity page filter by:
+
+- `actor` — a username, exactly (case-insensitive);
+- `action` — an exact action, or a prefix ending in `.` or `*` (`auth.`, `stack*`);
+- `resource` — text the resource contains;
+- `outcome` — an exact outcome (`denied` also matches `denied: …`), or `failure` for anything but success;
+- `category` — one of the categories above;
+- `q` — text anywhere, including the details;
+- `from` and `to` — RFC 3339 times or dates (`to` includes the whole day).
+
+`GET /api/audit/export` returns the entries matching the same filters, oldest first, up to 100,000, as JSON lines (`format=jsonl`) or CSV (`format=csv`), with sequence numbers and digests. CSV values that a spreadsheet would run as formulas are prefixed with `'`. Exports and verifications are themselves audited.
+
+## Forwarding to syslog and SIEM
+
+Destinations receive new entries within seconds:
+
+| Kind | Address | Transport | Formats |
+| --- | --- | --- | --- |
+| Syslog | `host:port` | `udp`, `tcp` or `tls` (RFC 6587 octet counting on TCP and TLS) | `rfc5424` (RFC 5424 header with a `wmi@32473` structured-data element and the entry as JSON), `cef` (ArcSight Common Event Format), `json` |
+| HTTP | `http(s)://…` | HTTPS with the system's or a given certificate authority | `json` (newline-delimited) or `splunk` (HTTP Event Collector envelope) |
+
+- Audit entries use the `authpriv` facility; refusals and failures have severity *warning*, the rest *notice*. Core and worker logs (when **Core and worker logs** is chosen) use `daemon`.
+- An HTTP destination can send one header, such as `Authorization: Splunk <token>`. Its value is encrypted and never shown again.
+- **Categories** limits what is sent; none sends everything.
+- A new destination starts at the newest entry, or with the whole history when **Also send the existing history** is chosen.
+- Delivery is **at least once**: a destination's position moves only after it accepts a batch of up to 500. A destination that fails is retried with backoff (up to 15 minutes) and catches up when it returns; its last error and how far behind it is are shown.
+- **Send test** sends one `audit.destination.test` entry and shows the destination's error.
+
+## Retention
+
+By default the trail is kept forever. With **Keep entries for** set (30–3650 days), sealed entries older than that are deleted hourly, but only once every enabled destination has forwarded them. The digest of the last deleted entry becomes the chain's anchor, so verification continues from it, and the deletion is itself recorded (`audit.prune`).
+
+**Record reads** turns the `access` entries off when they are not wanted.
+
+## API
+
+| Operation | Purpose |
+| --- | --- |
+| `GET /api/audit` | Entries, filtered and paged |
+| `GET /api/audit/facets` | People and actions for the filters |
+| `GET /api/audit/export` | JSON lines or CSV |
+| `GET /api/audit/verify` | Verify the chain |
+| `GET`/`PUT /api/audit/settings` | Retention and read recording |
+| `GET`/`POST /api/audit/destinations`, `PUT`/`DELETE …/{id}`, `POST …/{id}/test` | Forwarding |
+
+All need an administrator.
+
+## Limits
+
+- The trail lives in Core's PostgreSQL database. Someone with the master key and write access to the database could rewrite history and recompute the chain; forward the trail to a system they do not control to protect against that.
+- Request bodies over 64 KiB and non-JSON bodies (uploads) are noted but not stored.
+- Reads are recorded for the operations listed above, not for every GET.
+- Public endpoints that authenticate on their own (agent check-ins, webhook deliveries, app traffic) keep their own records (agent state, delivery receipts, run history) rather than API request entries; their refusals are still recorded.

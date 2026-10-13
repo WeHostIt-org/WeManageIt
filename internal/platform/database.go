@@ -81,6 +81,16 @@ CREATE TABLE IF NOT EXISTS audit (
  outcome text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS audit_time ON audit(created_at DESC);
+ALTER TABLE audit ADD COLUMN IF NOT EXISTS actor_id text NOT NULL DEFAULT '';
+ALTER TABLE audit ADD COLUMN IF NOT EXISTS category text NOT NULL DEFAULT '';
+ALTER TABLE audit ADD COLUMN IF NOT EXISTS address text NOT NULL DEFAULT '';
+ALTER TABLE audit ADD COLUMN IF NOT EXISTS details jsonb;
+ALTER TABLE audit ADD COLUMN IF NOT EXISTS seq bigint;
+ALTER TABLE audit ADD COLUMN IF NOT EXISTS digest text;
+CREATE UNIQUE INDEX IF NOT EXISTS audit_seq ON audit(seq) WHERE seq IS NOT NULL;
+CREATE INDEX IF NOT EXISTS audit_unsealed ON audit(id) WHERE seq IS NULL;
+CREATE INDEX IF NOT EXISTS audit_actor ON audit(actor,id DESC);
+CREATE INDEX IF NOT EXISTS audit_action ON audit(action,id DESC);
 CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
 INSERT INTO settings(key,value) VALUES ('general','{"instanceName":"WeManageIt","refreshSeconds":15,"allowContainerRemoval":false}') ON CONFLICT DO NOTHING;
 `

@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"wemanageit/internal/modules/audit"
 
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/definitions"
@@ -907,7 +908,17 @@ var catalog = []route{
 	{"PUT", "/api/alerters/{id}", "Update an Alerter", "AlerterInput", "Alerter", "admin", 200, "Current version required. Empty secret fields keep their saved values while the kind is unchanged."},
 	{"DELETE", "/api/alerters/{id}", "Delete an Alerter", "", "OK", "admin", 200, "Also removes its delivery history."},
 	{"POST", "/api/alerters/{id}/test", "Send a test notification", "", "OK", "admin", 200, "Sends immediately; 502 reports the destination's error."},
-	{"GET", "/api/audit", "Read activity history", "", "AuditEvent[]", "admin", 200, "Newest first, 200 per page. before=<id> continues after the last entry shown."},
+	{"GET", "/api/audit", "Read activity history", "", "AuditEvent[]", "admin", 200, "Newest first, 200 per page (limit 1–500). before=<id> continues after the last entry shown. Filters: actor (exact), action (exact, or a prefix ending in . or *), resource (substring), outcome (exact, or failure for anything but success), category (change, identity, execution, request, access, authentication, authorization), q (text in any field or the details), from and to (RFC 3339 or YYYY-MM-DD)."},
+	{"GET", "/api/audit/facets", "List audit filter values", "", "AuditFacets", "admin", 200, "Actors and actions that appear in the trail, and the categories."},
+	{"GET", "/api/audit/export", "Export activity history", "", "AuditExport", "admin", 200, "The entries matching the same filters as GET /api/audit, oldest first, up to 100000 (limit), as format=jsonl (default) or csv, with sequence numbers and digests. Audited."},
+	{"GET", "/api/audit/verify", "Verify the audit chain", "", "AuditVerification", "admin", 200, "Seals finished entries, then recomputes every digest from the anchor: removed entries show as missing sequence numbers, changed ones as digests that do not match. Audited."},
+	{"GET", "/api/audit/settings", "Read audit settings", "", "AuditSettings", "admin", 200, ""},
+	{"PUT", "/api/audit/settings", "Save audit settings", "AuditSettings", "AuditSettings", "admin", 200, "retentionDays 30–3650, or 0 to keep everything; entries are pruned only after every enabled destination forwarded them, and the chain continues from the last pruned digest. recordReads records reads of logs, inspections, sources, file contents, exports and terminals. Current version required."},
+	{"GET", "/api/audit/destinations", "List audit destinations", "", "AuditDestination[]", "admin", 200, "Syslog servers and HTTP collectors that receive the trail, with their position, lag and last error. Header values are never returned."},
+	{"POST", "/api/audit/destinations", "Create an audit destination", "AuditDestinationInput", "AuditDestination", "admin", 200, "kind syslog (address host:port, transport udp, tcp or tls with RFC 6587 octet counting, format rfc5424, cef or json) or http (an http(s) URL, format json lines or splunk HEC, optional header such as Authorization, write-only). categories limits what is sent; sources are audit and service (Core and worker logs). New destinations start at the newest entry unless backfill is set. Delivery is at least once: the position moves only after the destination accepts a batch."},
+	{"PUT", "/api/audit/destinations/{id}", "Update an audit destination", "AuditDestinationInput", "AuditDestination", "admin", 200, "Current version required. An empty headerValue keeps the saved one unless clearHeader is set."},
+	{"DELETE", "/api/audit/destinations/{id}", "Delete an audit destination", "", "OK", "admin", 200, ""},
+	{"POST", "/api/audit/destinations/{id}/test", "Send a test entry", "", "OK", "admin", 200, "502 with the destination's error when it does not accept it."},
 	{"GET", "/api/resources", "List resources", "", "ResourcePage", "user", 200, "The catalog of environments, stacks, repositories, resource syncs, GitOps automations, procedures, Actions, schedules, registries and Git webhooks with their tags, descriptions and quick links. Viewers and operators see environments only. Filter with kind, tag and q (name, context, description, tags, links); sort name, kind or context; order asc or desc; limit 1–500 (default 50); offset. kinds counts matches per kind; tags lists every tag in use."},
 	{"PUT", "/api/resources/{kind}/{id}", "Update resource details", "ResourceDetails", "ResourceDetails", "admin", 200, "Replaces the description (500 characters), tags (20 of 40 characters) and quick links (10 http or https addresses). Environment tags are the same tags servers and onboarding keys use."},
 	{"GET", "/api/search", "Search the workspace", "", "SearchResults", "user", 200, "q of 2–100 characters. Matches resources by name, context, description, tags and links, Compose services by name or image (administrators), websites the caller can open by name, domain or repository (kind website), and containers by name or image across Docker environments (4 second deadline; slow engines are listed in unreachable). Up to 20 matches per group."},
@@ -985,8 +996,16 @@ func Specification() schema {
 				params = append(params, schema{"name": "draft", "in": "query", "schema": schema{"type": "string", "enum": []string{"1"}}, "description": "1 serves the draft's replacement when there is one."})
 			}
 		}
-		if r.path == "/api/audit" {
-			params = append(params, schema{"name": "before", "in": "query", "schema": schema{"type": "integer", "minimum": 1}})
+		if r.path == "/api/audit" || r.path == "/api/audit/export" {
+			params = append(params, schema{"name": "before", "in": "query", "schema": schema{"type": "integer", "minimum": 1}}, schema{"name": "limit", "in": "query", "schema": schema{"type": "integer", "minimum": 1}})
+			for _, p := range []string{"actor", "action", "resource", "outcome", "q"} {
+				params = append(params, schema{"name": p, "in": "query", "schema": schema{"type": "string", "maxLength": 200}})
+			}
+			params = append(params, schema{"name": "category", "in": "query", "schema": schema{"type": "string", "enum": audit.Categories}},
+				schema{"name": "from", "in": "query", "schema": schema{"type": "string"}, "description": "RFC 3339 time or YYYY-MM-DD."}, schema{"name": "to", "in": "query", "schema": schema{"type": "string"}, "description": "RFC 3339 time or YYYY-MM-DD (the whole day)."})
+			if r.path == "/api/audit/export" {
+				params = append(params, schema{"name": "format", "in": "query", "schema": schema{"type": "string", "enum": []string{"jsonl", "csv"}, "default": "jsonl"}})
+			}
 		}
 		if r.path == "/api/search" {
 			params = append(params, schema{"name": "q", "in": "query", "required": true, "schema": schema{"type": "string", "minLength": 2, "maxLength": 100}})
@@ -1189,7 +1208,7 @@ func schemas() schema {
 		"ActionDependencySettings": typed(actions.DependencySettingsView{}), "ActionDependencySettingsInput": typed(actions.DependencySettings{}),
 		"ActionDependencySet": typed(actions.DependencySet{}), "ActionDependencySetInput": required(fields("workspaceId name ecosystem content default:bool"), "name", "ecosystem", "content"),
 		"ActionDependencyCache": typed(actions.DependencyCache{}), "ActionCodebase": typed(actions.Codebase{}), "CodebaseArchive": schema{"type": "string", "contentMediaType": "application/gzip", "description": "A gzipped tar of the codebase's files."},
-		"Job": typed(jobs.Job{}), "JobPage": fields("items:object nextCursor:int searched:int"), "JobSettings": typed(jobs.Settings{}), "Settings": typed(settings.General{}), "AuditEvent": fields("id:int actor action resource outcome at"), "ContainerPage": fields("items:object total:int offset:int limit:int states:object"), "ResourcePage": typed(resources.Page{}), "ResourceDetails": typed(resources.Details{}), "SearchResults": typed(resources.Results{}), "Summary": typed(resources.Summary{}), "Attention": typed(resources.Attention{}), "OpenAPI": schema{"type": "object", "additionalProperties": true, "description": "An OpenAPI 3.1 document."},
+		"Job": typed(jobs.Job{}), "JobPage": fields("items:object nextCursor:int searched:int"), "JobSettings": typed(jobs.Settings{}), "Settings": typed(settings.General{}), "AuditEvent": typed(audit.Event{}), "AuditFacets": typed(audit.Facets{}), "AuditVerification": typed(audit.Verification{}), "AuditSettings": typed(audit.Settings{}), "AuditDestination": typed(audit.Destination{}), "AuditDestinationInput": typed(audit.DestinationInput{}), "AuditExport": schema{"type": "string", "description": "JSON lines or CSV."}, "ContainerPage": fields("items:object total:int offset:int limit:int states:object"), "ResourcePage": typed(resources.Page{}), "ResourceDetails": typed(resources.Details{}), "SearchResults": typed(resources.Results{}), "Summary": typed(resources.Summary{}), "Attention": typed(resources.Attention{}), "OpenAPI": schema{"type": "object", "additionalProperties": true, "description": "An OpenAPI 3.1 document."},
 		"WebSocketMessage": required(fields("id type method path body:object"), "id", "type"), "WebSocketReply": required(fields("id type status:int body:object location"), "id", "type", "status", "body"),
 	}
 	for k, v := range map[string]schema{

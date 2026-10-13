@@ -21,6 +21,7 @@ import (
 	apimodule "wemanageit/internal/modules/api"
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/apps"
+	"wemanageit/internal/modules/audit"
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/automation"
 	"wemanageit/internal/modules/backuppolicies"
@@ -71,6 +72,8 @@ import (
 
 type App struct {
 	http.Handler
+	// Audit seals, forwards and prunes the audit trail.
+	Audit      *audit.Module
 	Jobs       *jobs.Module
 	Auth       *auth.Module
 	Schedules  *schedules.Module
@@ -126,6 +129,18 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	if err != nil {
 		return nil, err
 	}
+	auditModule, err := audit.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	auditModule.Operations = func() []audit.Operation {
+		out := []audit.Operation{}
+		for _, op := range apimodule.AuthOperations() {
+			out = append(out, audit.Operation{Method: op.Method, Path: op.Path, Title: op.Title})
+		}
+		return out
+	}
+	auditModule.Register(private)
 	a.Register(public)
 	a.RegisterUsers(private)
 	a.RegisterSecurity(private, public)
@@ -933,8 +948,10 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	aciModule.Register(private)
 	resourceModule.CoreCertificate = certificateModule.Expiry
-	(&apimodule.Module{Handler: Security(a.Protect(guarded)), Secure: secure}).Register(private)
-	public.Handle("/api/", a.Protect(guarded))
+	// Every API operation is recorded before it runs (see the audit module).
+	recorded := auditModule.Inner(guarded)
+	(&apimodule.Module{Handler: Security(a.Protect(recorded)), Secure: secure}).Register(private)
+	public.Handle("/api/", a.Protect(recorded))
 	probes(public, db, queue, scheduleModule)
 	versionModule, err := versions.New(migrationCtx, db)
 	if err != nil {
@@ -970,7 +987,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: Security(public), Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Pangolin: pangolinModule, Kubernetes: kubernetesModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
+	return &App{Handler: auditModule.Outer(Security(public)), Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Pangolin: pangolinModule, Kubernetes: kubernetesModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

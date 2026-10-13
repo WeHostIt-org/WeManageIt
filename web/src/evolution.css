@@ -1733,3 +1733,46 @@ td.numeric {
   gap: var(--gap);
   min-width: 0;
 }
+
+/* Activity: filters, entry details and download links styled as buttons. */
+.audit-filters .button-row {
+  flex-wrap: wrap;
+}
+a.button {
+  border: 1px solid var(--border-dce2da);
+  background: var(--surface-ffffff);
+  border-radius: 7px;
+  min-height: 39px;
+  padding: 9px 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+a.button:hover {
+  background: var(--surface-edf3ec);
+}
+.audit-detail {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 0 0 8px;
+}
+.audit-detail dt {
+  font-weight: 600;
+}
+.audit-detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.audit-json {
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.panel.attention {
+  border-color: var(--danger, #b42318);
+}

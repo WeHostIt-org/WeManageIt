@@ -8603,11 +8603,137 @@
     "Method": "GET",
     "Path": "/api/audit",
     "Title": "Read activity history",
-    "Note": "Newest first, 200 per page. before=\u003cid\u003e continues after the last entry shown.",
+    "Note": "Newest first, 200 per page (limit 1–500). before=\u003cid\u003e continues after the last entry shown. Filters: actor (exact), action (exact, or a prefix ending in . or *), resource (substring), outcome (exact, or failure for anything but success), category (change, identity, execution, request, access, authentication, authorization), q (text in any field or the details), from and to (RFC 3339 or YYYY-MM-DD).",
     "Access": "admin",
     "Input": "",
     "Output": "AuditEvent[]",
     "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAuditFilterValues",
+    "Method": "GET",
+    "Path": "/api/audit/facets",
+    "Title": "List audit filter values",
+    "Note": "Actors and actions that appear in the trail, and the categories.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AuditFacets",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "exportActivityHistory",
+    "Method": "GET",
+    "Path": "/api/audit/export",
+    "Title": "Export activity history",
+    "Note": "The entries matching the same filters as GET /api/audit, oldest first, up to 100000 (limit), as format=jsonl (default) or csv, with sequence numbers and digests. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AuditExport",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "verifyAuditChain",
+    "Method": "GET",
+    "Path": "/api/audit/verify",
+    "Title": "Verify the audit chain",
+    "Note": "Seals finished entries, then recomputes every digest from the anchor: removed entries show as missing sequence numbers, changed ones as digests that do not match. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AuditVerification",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readAuditSettings",
+    "Method": "GET",
+    "Path": "/api/audit/settings",
+    "Title": "Read audit settings",
+    "Note": "",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AuditSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveAuditSettings",
+    "Method": "PUT",
+    "Path": "/api/audit/settings",
+    "Title": "Save audit settings",
+    "Note": "retentionDays 30–3650, or 0 to keep everything; entries are pruned only after every enabled destination forwarded them, and the chain continues from the last pruned digest. recordReads records reads of logs, inspections, sources, file contents, exports and terminals. Current version required.",
+    "Access": "admin",
+    "Input": "AuditSettings",
+    "Output": "AuditSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAuditDestinations",
+    "Method": "GET",
+    "Path": "/api/audit/destinations",
+    "Title": "List audit destinations",
+    "Note": "Syslog servers and HTTP collectors that receive the trail, with their position, lag and last error. Header values are never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AuditDestination[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createAuditDestination",
+    "Method": "POST",
+    "Path": "/api/audit/destinations",
+    "Title": "Create an audit destination",
+    "Note": "kind syslog (address host:port, transport udp, tcp or tls with RFC 6587 octet counting, format rfc5424, cef or json) or http (an http(s) URL, format json lines or splunk HEC, optional header such as Authorization, write-only). categories limits what is sent; sources are audit and service (Core and worker logs). New destinations start at the newest entry unless backfill is set. Delivery is at least once: the position moves only after the destination accepts a batch.",
+    "Access": "admin",
+    "Input": "AuditDestinationInput",
+    "Output": "AuditDestination",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateAuditDestination",
+    "Method": "PUT",
+    "Path": "/api/audit/destinations/{id}",
+    "Title": "Update an audit destination",
+    "Note": "Current version required. An empty headerValue keeps the saved one unless clearHeader is set.",
+    "Access": "admin",
+    "Input": "AuditDestinationInput",
+    "Output": "AuditDestination",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteAuditDestination",
+    "Method": "DELETE",
+    "Path": "/api/audit/destinations/{id}",
+    "Title": "Delete an audit destination",
+    "Note": "",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "sendTestEntry",
+    "Method": "POST",
+    "Path": "/api/audit/destinations/{id}/test",
+    "Title": "Send a test entry",
+    "Note": "502 with the destination's error when it does not accept it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
     "Status": 200
   },
   {

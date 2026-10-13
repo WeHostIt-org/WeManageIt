@@ -1,0 +1,361 @@
+package audit
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"wemanageit/internal/platform"
+)
+
+// Requests are recorded in two places. Outer wraps the whole application:
+// it sees every response, so it records refused sign-ins and requests
+// (401 and 403) that nothing else recorded. Inner runs after
+// authentication, so it knows who is calling: before an API operation that
+// changes anything runs, it writes an entry with outcome "started", and the
+// operation is refused if that entry cannot be written. When the response
+// is complete the entry gets its outcome. Entries a restart cut off become
+// "interrupted". Reads of sensitive data are recorded the same way.
+
+type state struct {
+	mu   sync.Mutex
+	user platform.User
+	id   int64
+}
+
+type stateKey struct{}
+
+// Outer records responses refused before or after authentication.
+func (m *Module) Outer(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/auth/") && !strings.HasPrefix(r.URL.Path, "/scim/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		s := &state{}
+		ctx, recorded := platform.TrackAudit(context.WithValue(r.Context(), stateKey{}, s))
+		rec := &recorder{ResponseWriter: w}
+		next.ServeHTTP(rec, r.WithContext(ctx))
+		s.mu.Lock()
+		id, u := s.id, s.user
+		s.mu.Unlock()
+		status := rec.code()
+		if id != 0 {
+			m.finish(id, status, rec)
+			return
+		}
+		if (status == 401 || status == 403) && !recorded() {
+			m.denied(r, u, status, rec.message())
+		}
+	})
+}
+
+// Inner records API operations by the authenticated user.
+func (m *Module) Inner(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s, _ := r.Context().Value(stateKey{}).(*state)
+		u := platform.CurrentUser(r)
+		if s != nil {
+			s.mu.Lock()
+			s.user = u
+			s.mu.Unlock()
+		}
+		category := m.classify(r)
+		if s == nil || category == "" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		details := map[string]any{}
+		template, title := m.operation(r.Method, r.URL.Path)
+		if template != "" {
+			details["route"] = r.Method + " " + template
+			details["operation"] = title
+		}
+		if len(r.URL.RawQuery) > 0 {
+			query := map[string]any{}
+			for k, v := range r.URL.Query() {
+				query[k] = strings.Join(v, ",")
+			}
+			details["query"] = query
+		}
+		if body, ok := captureBody(r); ok {
+			details["body"] = body
+		}
+		action := "api.request"
+		if category == "access" {
+			action = "api.access"
+		}
+		id, err := m.start(r, platform.AuditEntry{Actor: u.Username, ActorID: u.ID, Action: action, Resource: r.Method + " " + r.URL.Path, Outcome: "started", Category: category, Address: platform.ClientAddress(r), Details: details})
+		if err != nil {
+			platform.Error(w, 503, "The audit trail is unavailable, so the operation was not started")
+			return
+		}
+		s.mu.Lock()
+		s.id = id
+		s.mu.Unlock()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// sensitiveRead matches reads recorded as access: logs, inspections,
+// sources and definitions, file contents, downloads, exports and secret
+// reveals.
+var sensitiveRead = regexp.MustCompile(`/(logs|inspect|source|definition|snapshot|content|download|export|reveal|attach|processes|recovery-material)(/|$)`)
+
+// classify says how a request is recorded: request (it may change
+// something), access (it reads sensitive data or opens a stream) or not
+// at all.
+func (m *Module) classify(r *http.Request) string {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+	default:
+		return "request"
+	}
+	if r.Method != http.MethodGet {
+		return ""
+	}
+	if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") && !sensitiveRead.MatchString(r.URL.Path) {
+		return ""
+	}
+	var reads bool
+	if err := m.DB.QueryRow(r.Context(), `SELECT record_reads FROM audit_settings`).Scan(&reads); err != nil || reads {
+		return "access"
+	}
+	return ""
+}
+
+func (m *Module) operation(method, path string) (string, string) {
+	for _, op := range m.ops() {
+		if op.Method == method && templateMatch(op.Path, path) {
+			return op.Path, op.Title
+		}
+	}
+	return "", ""
+}
+
+func templateMatch(template, path string) bool {
+	if template == path {
+		return true
+	}
+	t, p := strings.Split(strings.Trim(template, "/"), "/"), strings.Split(strings.Trim(path, "/"), "/")
+	if len(t) != len(p) {
+		return false
+	}
+	for i := range t {
+		if !(strings.HasPrefix(t[i], "{") && strings.HasSuffix(t[i], "}")) && t[i] != p[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// captureBody reads a JSON body of up to 64 KiB for the record and puts it
+// back for the handler. Larger and non-JSON bodies are not recorded.
+func captureBody(r *http.Request) (any, bool) {
+	if r.Body == nil || r.Body == http.NoBody || !strings.Contains(r.Header.Get("Content-Type"), "json") && r.Header.Get("Content-Type") != "" {
+		return nil, false
+	}
+	const limit = 64 << 10
+	buf, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(buf), r.Body), r.Body}
+	if err != nil || len(buf) == 0 {
+		return nil, false
+	}
+	if len(buf) > limit {
+		return "(larger than 64 KiB; not recorded)", true
+	}
+	var v any
+	if json.Unmarshal(buf, &v) != nil {
+		return nil, false
+	}
+	return v, true
+}
+
+func (m *Module) start(r *http.Request, e platform.AuditEntry) (int64, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+	defer cancel()
+	b, err := json.Marshal(platform.Redact(e.Details))
+	if err != nil {
+		return 0, err
+	}
+	var id int64
+	err = m.DB.QueryRow(ctx, `INSERT INTO audit(actor,actor_id,action,resource,outcome,category,address,details) VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb) RETURNING id`,
+		e.Actor, e.ActorID, e.Action, keepShort(e.Resource, 500), e.Outcome, e.Category, e.Address, string(b)).Scan(&id)
+	return id, err
+}
+
+// outcomeOf names a response status.
+func outcomeOf(status int) string {
+	switch {
+	case status == 202:
+		return "accepted"
+	case status < 400:
+		return "success"
+	case status == 401 || status == 403:
+		return "denied"
+	case status < 500:
+		return "rejected"
+	}
+	return "failed"
+}
+
+func (m *Module) finish(id int64, status int, rec *recorder) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	patch := map[string]any{"status": status}
+	if msg := rec.message(); msg != "" {
+		patch["error"] = msg
+	}
+	b, _ := json.Marshal(patch)
+	_, _ = m.DB.Exec(ctx, `UPDATE audit SET outcome=$2,details=COALESCE(details,'{}'::jsonb)||$3::jsonb WHERE id=$1 AND outcome='started'`, id, outcomeOf(status), string(b))
+	m.nudge()
+}
+
+// denied records a refused request, at most 20 a minute for each address
+// and kind; the next entry after a quiet minute counts the ones skipped.
+func (m *Module) denied(r *http.Request, u platform.User, status int, msg string) {
+	category, action := "authorization", "access.denied"
+	if status == 401 {
+		category, action = "authentication", "auth.failed"
+	}
+	address := platform.ClientAddress(r)
+	skipped, ok := m.limits.allow(address+"|"+category, time.Now())
+	if !ok {
+		return
+	}
+	actor := u.Username
+	if actor == "" {
+		actor = "anonymous"
+	}
+	details := map[string]any{"status": status, "method": r.Method, "path": r.URL.Path}
+	if msg != "" {
+		details["error"] = msg
+	}
+	if skipped > 0 {
+		details["skipped"] = skipped
+	}
+	if ua := r.UserAgent(); ua != "" {
+		details["userAgent"] = keepShort(ua, 200)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: actor, ActorID: u.ID, Action: action, Resource: keepShort(r.Method+" "+r.URL.Path, 500), Outcome: "denied", Category: category, Address: address, Details: details})
+	m.nudge()
+}
+
+// limiter allows a burst of entries per key per minute.
+type limiter struct {
+	mu   sync.Mutex
+	keys map[string]*window
+}
+
+type window struct {
+	start   time.Time
+	count   int
+	skipped int
+}
+
+func (l *limiter) allow(key string, now time.Time) (int, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.keys == nil {
+		l.keys = map[string]*window{}
+	}
+	if len(l.keys) > 10000 {
+		for k, w := range l.keys {
+			if now.Sub(w.start) > time.Minute {
+				delete(l.keys, k)
+			}
+		}
+	}
+	w := l.keys[key]
+	if w == nil || now.Sub(w.start) > time.Minute {
+		skipped := 0
+		if w != nil {
+			skipped = w.skipped
+		}
+		l.keys[key] = &window{start: now, count: 1}
+		return skipped, true
+	}
+	if w.count >= 20 {
+		w.skipped++
+		return 0, false
+	}
+	w.count++
+	return 0, true
+}
+
+// recorder captures the status and the start of an error body.
+type recorder struct {
+	http.ResponseWriter
+	status   int
+	hijacked bool
+	body     []byte
+}
+
+func (r *recorder) WriteHeader(code int) {
+	if r.status == 0 {
+		r.status = code
+	}
+	r.ResponseWriter.WriteHeader(code)
+}
+
+func (r *recorder) Write(b []byte) (int, error) {
+	if r.status == 0 {
+		r.status = 200
+	}
+	if r.status >= 400 && len(r.body) < 512 {
+		r.body = append(r.body, b[:min(len(b), 512-len(r.body))]...)
+	}
+	return r.ResponseWriter.Write(b)
+}
+
+func (r *recorder) Flush() {
+	if f, ok := r.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (r *recorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	h, ok := r.ResponseWriter.(http.Hijacker)
+	if !ok {
+		return nil, nil, errors.New("hijacking is not supported")
+	}
+	r.hijacked = true
+	return h.Hijack()
+}
+
+func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
+func (r *recorder) code() int {
+	switch {
+	case r.hijacked && r.status == 0:
+		return 101
+	case r.status == 0:
+		return 200
+	}
+	return r.status
+}
+
+// message is the error of a JSON error response.
+func (r *recorder) message() string {
+	var e struct {
+		Error string `json:"error"`
+	}
+	if r.status < 400 || json.Unmarshal(r.body, &e) != nil {
+		return ""
+	}
+	return keepShort(e.Error, 300)
+}
