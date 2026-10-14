@@ -402,8 +402,8 @@ func TestOfficialCatalog(t *testing.T) {
 		t.Fatalf("official catalog without a key: %+v %v %v", cats, notes, err)
 	}
 	m.OfficialKey = pub
-	if _, _, notes, _ = m.Offers(ctx); len(notes) != 1 || !strings.Contains(notes[0], "access token") {
-		t.Fatalf("a token is asked for: %v", notes)
+	if _, _, notes, _ = m.Offers(ctx); len(notes) != 1 || !strings.Contains(notes[0], "not been loaded yet") {
+		t.Fatalf("an unread catalog says so: %v", notes)
 	}
 	// The Marketplace tries once without a token and records the refusal.
 	w := serve(t, m.marketplace, "GET", "/", nil, nil)

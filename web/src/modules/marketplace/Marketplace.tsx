@@ -471,8 +471,9 @@ function Listing({
             </button>
           }
         >
-          Official plugins appear once the WeManageIt catalog has an access
-          token. You can also add other catalogs or upload a plugin bundle.
+          Official plugins appear once the WeManageIt catalog has been read.
+          Open Catalogs to refresh it or see why it failed, add other catalogs,
+          or upload a plugin bundle.
         </Empty>
       );
     return (
@@ -1345,9 +1346,8 @@ function TokenDialog({
       <form className="catalog-form" onSubmit={save}>
         {catalog.official && (
           <p className="muted">
-            WeHostIt publishes the official catalog to its GitLab package
-            registry. Use a deploy token with read_package_registry for the
-            wemanageit-plugins project.
+            The official catalog is public and needs no token. Set one only when
+            this installation reads the catalog from a private mirror.
           </p>
         )}
         <TokenFields
@@ -1603,8 +1603,6 @@ function Catalogs({
                       <Status tone="good">
                         <Ago at={c.fetchedAt} />
                       </Status>
-                    ) : c.official && !c.tokenSaved ? (
-                      <Status tone="warn">Needs an access token</Status>
                     ) : (
                       <Status tone="unknown">Never</Status>
                     )}
