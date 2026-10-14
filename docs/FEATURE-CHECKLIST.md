@@ -11,16 +11,16 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 208 | 116 |
+| Infrastructure | 302 | 22 |
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 6 | 17 |
-| **Total** | **728** | **252** |
+| **Total** | **822** | **158** |
 
-Also: 62 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -348,6 +348,152 @@ Also: 62 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0446 — Published internal catalogs of templates with predefined values, limited to environment groups.
 - [x] WMI-0447 — Self-service deployment from published catalogs by operators of a group's environments, with their own deployments listed, followed and removed.
 - [x] WMI-0599 — Self-service guardrails from governance policies: disable, allowed catalogs, name prefix, per-person limit and administrator approval, plus enforced policy checks of rendered definitions.
+
+#### Kubernetes
+
+[Kubernetes](KUBERNETES.md) · Live check: `K8S-LIVE`
+
+**Kubernetes dashboard**
+
+- [x] WMI-0457 — Cluster-wide workload overview of Deployments, StatefulSets, DaemonSets, Jobs and CronJobs with a rollout state (healthy, progressing, failing, idle), health counts, CronJob runs and application rollout health grouped by app.kubernetes.io labels.
+- [x] WMI-0458 — Service overview across namespaces: type, ports, cluster and external addresses, and ready endpoints from EndpointSlices, with services lacking ready endpoints called out.
+- [x] WMI-0459 — Ingress overview: class, host and path routes to Services, TLS hosts and load balancer addresses.
+- [x] WMI-0460 — ConfigMap overview with key names, sizes, immutability and managing controller, never values.
+- [x] WMI-0461 — Secret overview with type, key names and sizes, never values.
+- [x] WMI-0462 — Volume overview: claims with bound and requested size, class, access modes and the pods mounting them, and PersistentVolumes with their claim and reclaim policy.
+
+**Kubernetes RBAC / tenancy**
+
+- [x] WMI-0538 — Kubernetes access model: instance administrators administer every cluster; others get a cluster role from access entries, server permissions on the cluster (read helpdesk, execute operator, write administrator) or, unless the cluster is restricted, their instance role.
+- [x] WMI-0540 — Environment-scoped cluster administrator role: namespaces, quotas, access, settings and Secret values in one cluster.
+- [x] WMI-0541 — Environment-scoped operator role: reading, logs, commands in containers and day-2 operations (restart, scale) in its namespaces.
+- [x] WMI-0542 — Environment-scoped user role: operator, plus deploying and changing applications, configuration, Services, claims and Ingresses in its namespaces.
+- [x] WMI-0543 — Helpdesk role: reads everything in its namespaces, with logs, and changes nothing.
+- [x] WMI-0544 — Roles mapped to cluster bindings: wemanageit:<role> ClusterRoles and bindings for groups impersonated requests carry (wemanageit:cluster:<role>, wemanageit:ns:<namespace>:<role>), previewed with stale bindings and applied on demand or whenever access changes.
+- [x] WMI-0545 — Per-cluster roles for each person or group, with expiry; several sources add up and the highest role per namespace counts.
+- [x] WMI-0547 — Cluster-level tenancy (a role across the whole cluster) and namespace-level tenancy (roles in chosen namespaces), with restricted clusters and lists, counts and namespaces filtered to what each person may read.
+
+**Kubernetes namespaces**
+
+- [x] WMI-0492 — Create namespaces with labels, a quota, container defaults and the people or groups who may use them.
+- [x] WMI-0494 — Delete namespaces after typing the name, refusing system namespaces and removing the namespace from access entries.
+- [x] WMI-0495 — Assign people and groups a helpdesk, operator or user role in a namespace, replaced as a whole from the namespace.
+- [x] WMI-0496 — Per-namespace CPU, memory, storage and object-count quotas (ResourceQuota) and container defaults and maxima (LimitRange), with quota use, a capacity view of what quotas promise against node allocatable resources and namespaces left unbounded, and an overcommit limit that refuses quotas past it.
+- [x] WMI-0498 — Keep the default namespace to cluster administrators: hidden from everyone else and left out of their role bindings.
+- [x] WMI-0499 — Namespace-level tenancy: namespace-limited roles that filter what people see and are bound per namespace in the cluster.
+
+**Kubernetes ConfigMaps**
+
+- [x] WMI-0514 — View ConfigMaps with their values, binary keys, managing controller and the workloads using them, and how.
+- [x] WMI-0515 — Filter ConfigMaps by namespace, or list every namespace the person may read.
+- [x] WMI-0516 — Create ConfigMaps from a form: keys and values, labels and immutability.
+- [x] WMI-0517 — Create ConfigMaps from YAML in the manifest editor, with a server-side dry run and per-object diff before applying.
+- [x] WMI-0518 — Edit ConfigMaps (add, replace and remove keys with conflict detection), edit their YAML and delete them, with overrides for controller-managed ones.
+- [x] WMI-0520 — Expose a ConfigMap to a workload's containers as environment variables: every key (with an optional prefix) or chosen keys as named variables.
+- [x] WMI-0521 — Mount a ConfigMap into a workload's containers as read-only files, optionally only chosen keys.
+
+**Kubernetes Secrets**
+
+- [x] WMI-0522 — View and manage Secrets: keys, type, managing controller and users; values for those allowed; change keys without reading them; edit YAML; delete.
+- [x] WMI-0523 — Create Secrets from forms: key-and-value, registry credentials, TLS certificate and key, basic authentication and SSH key types.
+- [x] WMI-0524 — Create and edit Secrets through YAML manifests, with values masked in previews for people who may not read them.
+- [x] WMI-0525 — Filter Secrets by namespace, or list every namespace the person may read, never with values.
+- [x] WMI-0527 — Expose a Secret to a workload's containers as environment variables: every key (with a prefix) or chosen keys as named variables.
+- [x] WMI-0528 — Mount a Secret into a workload's containers as read-only files, optionally only chosen keys.
+- [x] WMI-0529 — Hide Secret values from everyone but cluster administrators unless the cluster lets users and operators read them; audit reads of values and never record Secret request bodies.
+
+**Kubernetes networking**
+
+- [x] WMI-0500 — Manage Services from forms (ClusterIP, NodePort, LoadBalancer, ExternalName; pod selector from a workload; named ports, target ports, protocols and node ports), YAML, changes and deletion.
+- [x] WMI-0501 — Manage Ingresses from forms (class, host and path routes to Service ports, TLS with a namespace TLS Secret), YAML, changes and deletion.
+- [x] WMI-0502 — Configure the ingress classes people may use, from the cluster's IngressClasses, with an Ingress without a class checked as the default class.
+- [x] WMI-0503 — Permit or refuse external load balancers (and node ports) for people below cluster administrator.
+- [x] WMI-0504 — Restrict creating and changing Ingresses to cluster administrators.
+- [x] WMI-0505 — Configure Ingress availability per namespace: as the cluster allows, not available, or only chosen classes.
+
+**Kubernetes storage**
+
+- [x] WMI-0507 — View storage classes with provisioner, default, expansion, reclaim and binding behaviour, supported access modes (configured, annotated or known per provisioner) and the size their claims request.
+- [x] WMI-0508 — Enable or disable storage classes for people below cluster administrator, hiding disabled ones from them.
+- [x] WMI-0510 — Attach claims to workloads at a mount path (sub-path, read only, one container or all) and detach them, keeping the claim and its data.
+- [x] WMI-0511 — Configure volume sizes: claims created with a size, grown later, and a largest size per claim per class.
+- [x] WMI-0512 — Respect storage class capabilities: claims asking for unsupported access modes, growing without volume expansion and shrinking are refused, from forms, YAML and StatefulSet templates.
+- [x] WMI-0513 — Resource overcommit controls: one overcommit limit for namespace CPU and memory quotas against node capacity and for claims of a class against its declared capacity.
+- [x] WMI-0509 — Create persistent volume claims through application workflows: new volumes in the application form (claims, or StatefulSet claim templates) and claims from the Storage tab attached to workloads.
+
+**Kubernetes application/workload deployment**
+
+- [x] WMI-0464 — Create applications with a guided form: image, kind, replicas, stack, command, variables, ports, Service and Ingress, volumes, resources, health check and pull Secret, previewed as a dry run before applying.
+- [x] WMI-0465 — Deploy raw YAML manifests, checked against roles, cluster rules and governance policies and previewed with a server-side dry run.
+- [x] WMI-0466 — Web-based manifest editor with YAML highlighting, per-object diffs of a dry run and applying exactly what was previewed.
+- [x] WMI-0469 — Edit applications in the form they were made with (kept on the workload), removing objects the form no longer has while keeping volume claims, or through YAML.
+- [x] WMI-0470 — Inspect applications: state, kind, stack, image, addresses, how they were made, objects, pods, events and webhooks.
+- [x] WMI-0471 — Inspect Helm releases from their release Secrets: status, chart and app versions, revision history, notes, objects and manifest, with values only for people who may read Secret values.
+- [x] WMI-0472 — Remove applications with their Service, Ingress and webhooks, deleting volume claims only when chosen and confirmed.
+- [x] WMI-0473 — Group applications into stacks (app.kubernetes.io/part-of), listed together and removable as a whole.
+- [x] WMI-0474 — Configure environment variables as values or ConfigMap and Secret keys in the application form.
+- [x] WMI-0475 — Attach ConfigMaps to applications: keys as variables, every key with a prefix, or keys as files.
+- [x] WMI-0476 — Attach Secrets to applications: keys as variables, every key with a prefix, keys as files, or as an image pull Secret.
+- [x] WMI-0477 — Persist folders through volumes: a new claim (one per replica for StatefulSets), an existing claim, or scratch space.
+- [x] WMI-0478 — Webhook-triggered application operations: restart, or roll to a new image tag (any repository when allowed), with hashed tokens, the creator's re-checked role, audit and rate limiting.
+
+**Helm support**
+
+- [x] WMI-0479 — Browse configured Helm repositories: chart repositories over HTTPS (index.yaml, cached) and OCI registries, with sealed credentials and bearer-token registry sign-in.
+- [x] WMI-0480 — Search charts by name and description across repositories, naming repositories that could not be read.
+- [x] WMI-0481 — Select chart versions, newest first with app versions and deprecation, defaulting to the newest stable version.
+- [x] WMI-0482 — View a chart version's default values.yaml (and README) from its archive.
+- [x] WMI-0483 — Override Helm values in a YAML editor beside the chart's defaults, or keep the values a release was last deployed with.
+- [x] WMI-0484 — Preview the generated manifest (helm template), with every rendered object checked against roles, cluster rules and governance policies.
+- [x] WMI-0487 — Upgrade releases from the same form with their recorded source, and uninstall them.
+- [x] WMI-0488 — Deploy Helm charts directly from a folder of a saved Git repository, at the branch head or a pinned commit, for people allowed to read the repository.
+- [x] WMI-0489 — OCI-based Helm registries: chart versions from registry tags and charts from registry blobs, downloaded by WeManageIt so credentials never reach helm.
+- [x] WMI-0490 — GitOps updates for Helm: releases follow new chart versions or commits, checked every 5 minutes and through a release webhook (token, GitLab token or GitHub-style signature).
+- [x] WMI-0491 — Enforce Helm release compliance with source: drift against the rendered source and the cluster, re-applied automatically when kept in step.
+
+**GitOps deployment**
+
+- [x] WMI-0372 — Git-based Kubernetes manifests: a folder of a saved Git repository applied with server-side apply, checked like any manifest, following the branch (polling and webhooks), optionally re-applied at every check and pruning objects removed from Git, acting with the saver's re-checked role.
+- [x] WMI-0373 — Install Helm releases from configured repositories or Git sources, recorded with their source and listed on the GitOps tab with how they follow and keep in step with it.
+
+**Kubernetes metrics**
+
+- [x] WMI-0530 — CPU charts for the cluster, nodes, namespaces and (with Prometheus) pods over 1 hour to 7 days, as a share of allocatable resources or quota.
+- [x] WMI-0531 — Memory charts for the cluster, nodes, namespaces and (with Prometheus) pods, beside CPU on the same time axis.
+- [x] WMI-0532 — Cluster and node resource information: readiness, cordoning, pressure conditions, taints, allocatable CPU, memory and pods, what running pods request and limit, and usage, with namespace totals.
+- [x] WMI-0533 — Integration with the Kubernetes Metrics API (metrics-server): current usage and minute samples kept for 7 days, with unknown usage shown as unknown.
+- [x] WMI-0534 — Prometheus-aware metrics: a cluster's Prometheus (sealed token, CA, checked before saving) supplies charts from cAdvisor metrics, with a fallback to the samples.
+
+**Observability / day-2 operations**
+
+- [x] WMI-0647 — Pod logs per container with search, tail, since and timestamps, the previous instance after a restart, and the logs role and namespace access checked.
+- [x] WMI-0648 — Pod consoles: a shell in a running container from the pod page, behind a single-use ticket, the exec role in the namespace and the terminal settings, impersonating the person when the cluster keeps role bindings, with start and end audited.
+
+**kubectl access**
+
+- [x] WMI-0535 — A kubectl tab runs kubectl commands in the browser (with input for -f -), and an authenticated Kubernetes API proxy serves kubectl on people's own computers with a WeManageIt API key and a ready-made kubeconfig; both reach the cluster as the person.
+- [x] WMI-0537 — WeManageIt permissions enforced by the cluster's own authorization: proxied and shell requests impersonate the person with groups bound to WeManageIt's ClusterRoles per cluster and namespace, callers' own credentials and impersonation are dropped, and whole-object writes also pass the cluster's rules and governance policies, with writes audited.
+
+**Kubernetes admission/security policies**
+
+- [x] WMI-0592 — Pod Security Standards: enforce, warn and record levels per namespace, a level for namespaces WeManageIt creates, and which running pods the baseline and restricted levels would refuse and why.
+- [x] WMI-0593 — Admission controls on everything WeManageIt applies (forms, manifests, Helm, GitOps, kubectl): the namespace's enforced Pod Security level, required CPU and memory limits, pinned images and allowed registries, with the reason when refused.
+- [x] WMI-0594 — Install, upgrade and remove OPA Gatekeeper from its pinned release manifest, verified against its checksum, with its controller and audit state.
+- [x] WMI-0595 — Admission policy definitions from a rule catalog or custom YAML, enforced by the cluster as ValidatingAdmissionPolicies or Gatekeeper constraints (refuse, warn or record, per namespace), reconciled in the background: restored when changed in the cluster, removed when switched off or deleted, with Gatekeeper violation counts.
+
+**Code-based deployment enforcement**
+
+- [x] WMI-0600 — Code-only deployment for Kubernetes, for a cluster or chosen namespaces: GitOps deployments and Helm releases from Git folders keep working, while the application, Service, Ingress and claim forms, Helm charts from repositories and kubectl writes are refused, with an exemption for cluster administrators unless they are held to it too.
+- [x] WMI-0601 — Form-based application creation and changes are hidden where namespaces deploy from Git only, and the Helm install starts on a Git folder.
+- [x] WMI-0602 — An option keeps the YAML editor, with its preview, in code-only namespaces.
+- [x] WMI-0603 — An option lets the organisation's own (custom) templates deploy to code-only namespaces; built-in and community templates stay refused.
+- [x] WMI-0604 — Manifests can be applied from https URLs on the public internet (up to 1 MiB, audited with the URL), and an option permits them in code-only namespaces.
+
+**Kubernetes environment management**
+
+- [x] WMI-0451 — Management across managed-cloud and on-prem clusters: the platform detected from the nodes (EKS, AKS, GKE, Talos, k3s, RKE2, OpenShift), and cordoning, uncordoning and draining nodes through the Eviction API, respecting PodDisruptionBudgets, on any platform.
+- [x] WMI-0452 — EKS, AKS and GKE connected with the provider's credentials and short-lived tokens (presigned STS, Entra ID, Google OAuth from a service account JWT), the provider's cluster state, versions, upgrades and node pools, and control plane and node pool upgrades; real-provider acceptance stays in CONN-LIVE.
+- [x] WMI-0454 — Talos clusters provisioned through Sidero Omni: an Omni connection with a service account key, cluster templates from machine classes synced with omnictl, connection as a Kubernetes environment once Omni reports them ready, and deletion.
 
 ### Automation
 
@@ -1093,7 +1239,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 [Introduction](../README.md)
 
-- [x] WMI-1211 — A built-in Wiki, opened from the header beside the notifications bell: the operator documentation in `docs/` and the README, built into each release, with an index by workspace area, full-text search, page outlines, working links between pages, and the documentation of the current page offered first.
+- [x] WMI-1216 — A built-in Wiki, opened from the header beside the notifications bell: the operator documentation in `docs/` and the README, built into each release, with an index by workspace area, full-text search, page outlines, working links between pages, and the documentation of the current page offered first.
 
 #### Deployment
 
@@ -1138,150 +1284,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [ ] WMI-0425 — Manage Swarm overlay networks.
 - [ ] WMI-0426 — Manage Swarm volumes.
 - [ ] WMI-0430 — Manage Swarm service placement and resource configuration.
-
-#### Kubernetes
-
-**Kubernetes environment management**
-
-- [ ] WMI-0451 — Extend Kubernetes management operations across managed-cloud and on-prem environments; basic connections and read-only overview already exist.
-- [ ] WMI-0452 — Add EKS/AKS/GKE-specific authentication and lifecycle support beyond current generic token/client-certificate connections; retain real-provider acceptance in CONN-LIVE.
-- [ ] WMI-0454 — Provision Talos Kubernetes via Sidero Omni integration.
-
-**Kubernetes dashboard**
-
-- [ ] WMI-0457 — Extend the pod-phase overview to Deployment, StatefulSet, DaemonSet, Job and application rollout health.
-- [ ] WMI-0458 — Service overview.
-- [ ] WMI-0459 — Ingress overview.
-- [ ] WMI-0460 — ConfigMap overview.
-- [ ] WMI-0461 — Secret overview.
-- [ ] WMI-0462 — Volume overview.
-
-**Kubernetes application/workload deployment**
-
-- [ ] WMI-0464 — Create applications using guided forms.
-- [ ] WMI-0465 — Deploy raw YAML manifests.
-- [ ] WMI-0466 — Web-based manifest editor.
-- [ ] WMI-0469 — Edit applications.
-- [ ] WMI-0470 — Inspect applications.
-- [ ] WMI-0471 — Inspect Helm releases.
-- [ ] WMI-0472 — Remove applications.
-- [ ] WMI-0473 — Group multiple applications into a stack.
-- [ ] WMI-0474 — Configure environment variables.
-- [ ] WMI-0475 — Attach ConfigMaps.
-- [ ] WMI-0476 — Attach Secrets.
-- [ ] WMI-0477 — Persist folders through volumes.
-- [ ] WMI-0478 — Webhook-triggered application operations.
-
-**Helm support**
-
-- [ ] WMI-0479 — Browse configured Helm repositories.
-- [ ] WMI-0480 — Search charts.
-- [ ] WMI-0481 — Select chart versions.
-- [ ] WMI-0482 — View default `values.yaml`.
-- [ ] WMI-0483 — Override Helm values.
-- [ ] WMI-0484 — Preview generated manifest.
-- [ ] WMI-0487 — Upgrade/update releases.
-- [ ] WMI-0488 — Deploy Helm charts sourced directly from Git.
-- [ ] WMI-0489 — OCI-based Helm registries where configured.
-- [ ] WMI-0490 — GitOps polling/webhook updates for Helm.
-- [ ] WMI-0491 — Enforce Helm release compliance with source.
-
-**GitOps deployment**
-
-- [ ] WMI-0372 — Git-based Kubernetes manifests.
-- [ ] WMI-0373 — Install Helm releases from configured repositories or Git sources; chart browsing, values editing and upgrades remain the detailed Helm items.
-
-**Kubernetes namespaces**
-
-- [ ] WMI-0492 — Create namespaces.
-- [ ] WMI-0494 — Delete namespaces.
-- [ ] WMI-0495 — Assign user/team access.
-- [ ] WMI-0496 — Configure and enforce CPU, memory and other resource quotas per namespace/team, with clear capacity and overcommit limits.
-- [ ] WMI-0498 — Restrict access to default namespace.
-- [ ] WMI-0499 — Namespace-level tenancy/RBAC.
-
-**Kubernetes networking**
-
-- [ ] WMI-0500 — Manage Services.
-- [ ] WMI-0501 — Manage Ingress resources.
-- [ ] WMI-0502 — Configure allowed ingress controllers/classes.
-- [ ] WMI-0503 — Permit/block external load balancers.
-- [ ] WMI-0504 — Restrict ingress creation to administrators.
-- [ ] WMI-0505 — Configure ingress availability per namespace.
-
-**Kubernetes storage**
-
-- [ ] WMI-0507 — View storage classes.
-- [ ] WMI-0508 — Enable/disable available storage options.
-- [ ] WMI-0509 — Create persistent volumes/claims through application workflows.
-- [ ] WMI-0510 — Attach/detach storage.
-- [ ] WMI-0511 — Configure volume sizing.
-- [ ] WMI-0512 — Respect expansion/access-mode capabilities exposed by storage classes.
-- [ ] WMI-0513 — Resource overcommit controls.
-
-**Kubernetes ConfigMaps**
-
-- [ ] WMI-0514 — View ConfigMaps.
-- [ ] WMI-0515 — Filter by namespace.
-- [ ] WMI-0516 — Create ConfigMaps via forms.
-- [ ] WMI-0517 — Create via YAML manifests.
-- [ ] WMI-0518 — Edit/manage them.
-- [ ] WMI-0520 — Expose values as environment variables.
-- [ ] WMI-0521 — Mount values into the filesystem.
-
-**Kubernetes Secrets**
-
-- [ ] WMI-0522 — View/manage Secrets.
-- [ ] WMI-0523 — Create Kubernetes Secrets via forms.
-- [ ] WMI-0524 — Create through manifests.
-- [ ] WMI-0525 — Filter by namespace.
-- [ ] WMI-0527 — Expose as environment variables.
-- [ ] WMI-0528 — Mount as files.
-- [ ] WMI-0529 — Optionally hide Secret contents from non-administrators.
-
-**Kubernetes metrics**
-
-- [ ] WMI-0530 — CPU charts.
-- [ ] WMI-0531 — Memory charts.
-- [ ] WMI-0532 — Cluster/node resource information.
-- [ ] WMI-0533 — Integrates with Kubernetes Metrics API / metrics-server.
-- [ ] WMI-0534 — Prometheus-aware metrics functionality in supported configurations.
-
-**Observability / day-2 operations**
-
-- [ ] WMI-0647 — Kubernetes pod logs.
-- [ ] WMI-0648 — Kubernetes exec/console sessions.
-
-**kubectl access**
-
-- [ ] WMI-0535 — Provide a browser Kubernetes shell and authenticated Kubernetes API proxy; apply the cluster/namespace authorization rules in WMI-0537.
-- [ ] WMI-0537 — Apply WeManageIt permissions through the Kubernetes authorization layer.
-
-**Kubernetes RBAC / tenancy**
-
-- [ ] WMI-0538 — Basic administrator/user Kubernetes access model.
-- [ ] WMI-0540 — Add an environment-scoped administrator role.
-- [ ] WMI-0541 — Add environment-scoped operator permissions; the workspace operator role already exists.
-- [ ] WMI-0542 — Add environment-scoped user permissions; workspace-wide roles already exist.
-- [ ] WMI-0543 — Helpdesk role.
-- [ ] WMI-0544 — Roles mapped to appropriate Kubernetes cluster/namespace bindings.
-- [ ] WMI-0545 — Allow different per-environment roles for each user or team.
-- [ ] WMI-0547 — Cluster-level and environment-level tenancy.
-
-**Kubernetes admission/security policies**
-
-- [ ] WMI-0592 — Pod Security Standards.
-- [ ] WMI-0593 — Admission controls.
-- [ ] WMI-0594 — Deploy and manage OPA Gatekeeper for policy enforcement.
-- [ ] WMI-0595 — Manage admission policy definitions and their reconciliation.
-
-**Code-based deployment enforcement**
-
-- [ ] WMI-0600 — Extend Git-only deployment enforcement to Kubernetes manifests and Helm; Docker/Compose Git-only locks are implemented in WMI-0377.
-- [ ] WMI-0601 — Hide form-based application creation.
-- [ ] WMI-0602 — Optionally retain the web editor.
-- [ ] WMI-0603 — Optionally allow custom templates.
-- [ ] WMI-0604 — Optionally permit manifest URLs.
 
 ### Automation
 
@@ -1530,7 +1532,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] CHK-LIVE — Verify checkouts on real Linux servers with the systemd drop-in and its sandbox, large repositories near the archive limit, long-running builds, and agents reconnecting during a transfer.
 - [ ] CLI-LIVE — Verify `wmi` from the Core image (`docker compose exec app wmi admin …`), Linux/macOS/Windows release binaries, interactive no-echo prompts, a private CA through WMI_CA_FILE and long executions followed over a TLS reverse proxy.
 - [ ] CLIENT-LIVE — Publish and install the npm package, crate, Terraform provider and Ansible collection from their registries; run Terraform and Ansible against a production-like workspace with real engines and agent hosts; import real Komodo exports and Portainer instances and apply them through Resource Syncs.
-- [ ] CONN-LIVE — Verify async agents over real intermittent links, the Kubernetes agent image in real clusters (k3s, EKS, GKE, AKS) with rotating service account tokens, and kubeconfig files from managed providers.
+- [ ] CONN-LIVE — Verify async agents over real intermittent links, the Kubernetes agent image in real clusters (k3s, EKS, GKE, AKS) with rotating service account tokens, kubeconfig files from managed providers, managed clusters connected with EKS, AKS and GKE credentials, and Talos clusters provisioned through a real Sidero Omni.
 - [ ] CS-LIVE — Verify host-file and multi-file stacks on an upgraded Linux agent, shared bindings, service-only actions, import, cancellation/restart and volume preservation.
 - [ ] CVE-LIVE — Validate authorized scans and reviewed mitigation on real host/package and container ecosystems, including changed tags/digests, private registries, updates requiring reboot, restored application data and finding closure after rescanning.
 - [ ] DEP-LIVE — Resolve and install every ecosystem's packages inside the runtimes' default images on real local-socket, TLS and agent-managed Docker servers (including Cargo, NuGet, CRAN and Ansible Galaxy), from private registries of each kind with real credentials, and distribute caches through AWS S3 and another S3-compatible service between servers.
@@ -1546,6 +1548,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] IMGUP-LIVE — Verify scheduled checks against real registries (Docker Hub rate limits, GHCR, ECR) with multi-architecture images, automatic container and stack redeploys on real engines and upgraded agents, and notifications to real Slack, Mattermost and Discord webhooks; health-checked rollback to the previous image on real engines and agents, and held data decisions after a failed update.
 - [ ] IMPORT-LIVE — Import real Komodo (API and exported TOML) and Portainer CE/BE installations onto real Docker hosts and agent-managed servers, including Edge environments, private registries and Git accounts, large inventories, and deploying the imported workloads.
 - [ ] ISO-LIVE — Run sandboxed Actions on a Linux Core image with bubblewrap and on Linux workers (Debian, Alpine), with network off and allowlists, extra paths and memory limits; run container sandboxes with runsc and read-only roots on real Docker servers; and confirm older workers refuse sandboxed runs.
+- [ ] K8S-LIVE — In real clusters (k3s, EKS, GKE, AKS, Talos from Omni) with RBAC-limited and impersonating accounts: provider sign-in, upgrades and node drains, the cluster dashboard, namespace, ConfigMap, Secret, networking and storage management, application deployment and editing, Helm releases from repositories, OCI and Git, GitOps reconciliation, metrics-server and Prometheus charts, pod exec and the kubectl shell, access bindings and admission policies.
 - [ ] K8S-PROTECT-LIVE — In real clusters with CSI drivers (k3s with Longhorn, EKS EBS, GKE PD): snapshot plans, application quiescing, restore drills into isolated namespaces and restores of PVCs, with snapshot classes and retention.
 - [ ] LOGS-LIVE — Verify logs, Compose service logs, inspection masking, one-off commands, docker run options (limits, GPUs, devices, health checks) and build deployments on real Docker engines and agent-managed servers.
 - [ ] MON-LIVE — Compare monitoring readings with top/free/df on real Linux agents under load, and verify collection across agent and Core restarts, threshold alerts and long-term retention/pruning.

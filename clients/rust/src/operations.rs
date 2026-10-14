@@ -984,6 +984,736 @@ impl Client {
         self.call("GET", &crate::path("/api/environments/{id}/kubernetes", &[("id", id)]), query, None).await
     }
 
+    /// Read Kubernetes access.
+    ///
+    /// Your role in the cluster (helpdesk, operator, user or admin), where it comes from, and what you may do cluster-wide and in each namespace (read, logs, exec, operate, deploy, secrets, manage). Cluster administrators also get the settings and access entries. 403 without any access.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/access` · requires any role.
+    pub async fn read_kubernetes_access(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/access", &[("id", id)]), query, None).await
+    }
+
+    /// Give Kubernetes access.
+    ///
+    /// Cluster administrators only. principal is user:<id> or group:<id>; role helpdesk, operator, user or admin (admin is cluster-wide); namespaces limit the role (none: the whole cluster); expiresAt optional. problem is set when the cluster role bindings could not be updated.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/access` · requires any role.
+    ///
+    /// Body schema: `KubernetesAccessEntry` in the OpenAPI contract.
+    pub async fn give_kubernetes_access<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/access", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove Kubernetes access.
+    ///
+    /// Cluster administrators only.
+    ///
+    /// `DELETE /api/environments/{id}/kubernetes/access/{entry}` · requires any role.
+    pub async fn remove_kubernetes_access(&self, id: &str, entry: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/kubernetes/access/{entry}", &[("id", id), ("entry", entry)]), &[], None).await
+    }
+
+    /// Change Kubernetes cluster settings.
+    ///
+    /// Cluster administrators only. restricted (only access entries, server permissions and administrators reach the cluster), defaultNamespaceAdminOnly, showSecrets (users and operators may read Secret values) and bindings (keep wemanageit ClusterRoles and role bindings in the cluster). version must be the current one (409 otherwise).
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/settings` · requires any role.
+    ///
+    /// Body schema: `KubernetesSettings` in the OpenAPI contract.
+    pub async fn change_kubernetes_cluster_settings<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/settings", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Preview Kubernetes role bindings.
+    ///
+    /// Cluster administrators only. The wemanageit:<role> ClusterRoles, the bindings of the groups impersonated requests carry (wemanageit:cluster:<role>, wemanageit:ns:<namespace>:<role>) and stale managed bindings that a sync removes.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/access/bindings` · requires any role.
+    pub async fn preview_kubernetes_role_bindings(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/access/bindings", &[("id", id)]), query, None).await
+    }
+
+    /// Apply Kubernetes role bindings.
+    ///
+    /// Cluster administrators only. Applies the ClusterRoles and bindings with server-side apply and removes stale ones. Directly connected clusters only.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/access/sync` · requires any role.
+    pub async fn apply_kubernetes_role_bindings(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/access/sync", &[("id", id)]), &[], None).await
+    }
+
+    /// List Kubernetes namespaces.
+    ///
+    /// The namespaces you may read, with phase, labels, system flag, the WeManageIt quota and container defaults, every ResourceQuota's hard limits and use, the people and groups given access to each, and what you may do there (verbs). capacity (people with a cluster-wide role) compares node allocatable CPU and memory with what quotas promise, the namespaces without a CPU and memory quota, and the overcommit limit.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces` · requires any role.
+    pub async fn list_kubernetes_namespaces(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces", &[("id", id)]), query, None).await
+    }
+
+    /// Create a Kubernetes namespace.
+    ///
+    /// Cluster administrators only. name, labels, an optional quota (CPU, memory, CPU and memory limits, storage, pods, Services, claims) as ResourceQuota wemanageit-quota, container defaults (default requests and limits, largest per container) as LimitRange wemanageit-limits, and access for people or groups (helpdesk, operator or user) in the new namespace. 409 when it exists or its quota passes the overcommit limit.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces` · requires any role.
+    ///
+    /// Body schema: `KubernetesNamespaceInput` in the OpenAPI contract.
+    pub async fn create_kubernetes_namespace<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a Kubernetes namespace.
+    ///
+    /// Cluster administrators only, with confirm set to the namespace name. Deletes everything in it. System namespaces (default, kube-system, kube-public, kube-node-lease) are refused. Access entries lose the namespace.
+    ///
+    /// `DELETE /api/environments/{id}/kubernetes/namespaces/{ns}` · requires any role.
+    pub async fn delete_kubernetes_namespace(&self, id: &str, ns: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}", &[("id", id), ("ns", ns)]), &[], None).await
+    }
+
+    /// Set a namespace quota and container defaults.
+    ///
+    /// Cluster administrators only. Replaces the WeManageIt quota and container defaults; empty ones are removed. 409 when the quota passes the overcommit limit.
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/limits` · requires any role.
+    ///
+    /// Body schema: `KubernetesLimitsInput` in the OpenAPI contract.
+    pub async fn set_namespace_quota_and_container_defaults<B: Serialize + ?Sized>(&self, id: &str, ns: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/limits", &[("id", id), ("ns", ns)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Set who may use a namespace.
+    ///
+    /// Cluster administrators only. Replaces the namespace-limited access entries naming this namespace with one entry per person or group (helpdesk, operator or user). Cluster-wide entries are not affected.
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/access` · requires any role.
+    ///
+    /// Body schema: `KubernetesNamespaceAccess` in the OpenAPI contract.
+    pub async fn set_who_may_use_namespace<B: Serialize + ?Sized>(&self, id: &str, ns: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/access", &[("id", id), ("ns", ns)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Apply Kubernetes manifests.
+    ///
+    /// YAML or JSON documents (List kinds are flattened, at most 200 objects and 1 MiB), or url: an https address on the public internet to read them from; namespace fills in objects without one. Where the cluster deploys from Git only, the YAML editor and URLs are refused (409) unless its code-only settings allow them. Each object needs deploy in its namespace (user role), and cluster-scoped objects, Roles, RoleBindings, quotas and limit ranges need a cluster administrator (403). The cluster's rules and the governance policies of the environment's groups are checked first (409). Applied with server-side apply as field manager wemanageit; dryRun applies with dryRun=All and changes nothing. Each change has its action (create, update, unchanged) and the object before and after as YAML, with Secret values hidden unless you may read them.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/apply` · requires any role.
+    ///
+    /// Body schema: `KubernetesApplyInput` in the OpenAPI contract.
+    pub async fn apply_kubernetes_manifests<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/apply", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Kubernetes object.
+    ///
+    /// Any namespaced kind; apiVersion is required for kinds other than the common ones. The object without server-managed fields, as JSON and YAML, and the controller managing it. Secret values are hidden (hidden) unless you may read them.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}` · requires any role.
+    pub async fn read_kubernetes_object(&self, id: &str, ns: &str, kind: &str, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}", &[("id", id), ("ns", ns), ("kind", kind), ("name", name)]), query, None).await
+    }
+
+    /// Delete a Kubernetes object.
+    ///
+    /// Needs deploy in the namespace (cluster administrators for Roles, RoleBindings, quotas and limit ranges). Objects a controller manages (Helm, Argo CD, Flux) are refused with 409 unless override=true.
+    ///
+    /// `DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}` · requires any role.
+    pub async fn delete_kubernetes_object(&self, id: &str, ns: &str, kind: &str, name: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}", &[("id", id), ("ns", ns), ("kind", kind), ("name", name)]), &[], None).await
+    }
+
+    /// Create a ConfigMap.
+    ///
+    /// name, data (keys of letters, digits, '-', '_' and '.'), labels and immutable. Needs deploy in the namespace. 409 when it exists or a policy refuses it.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/configmaps` · requires any role.
+    ///
+    /// Body schema: `KubernetesConfigInput` in the OpenAPI contract.
+    pub async fn create_config_map<B: Serialize + ?Sized>(&self, id: &str, ns: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps", &[("id", id), ("ns", ns)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a ConfigMap.
+    ///
+    /// Values, binary keys, labels, immutability, manager, resourceVersion, YAML and the workloads using it (usedBy: env for all keys as variables, key for chosen keys, files for a volume).
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}` · requires any role.
+    pub async fn read_config_map(&self, id: &str, ns: &str, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}", &[("id", id), ("ns", ns), ("name", name)]), query, None).await
+    }
+
+    /// Change a ConfigMap.
+    ///
+    /// set adds or replaces keys, remove deletes them, labels replaces the labels; resourceVersion detects changes made meanwhile (409). Immutable ConfigMaps are refused, and controller-managed ones unless override=true.
+    ///
+    /// `PATCH /api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}` · requires any role.
+    ///
+    /// Body schema: `KubernetesConfigUpdate` in the OpenAPI contract.
+    pub async fn change_config_map<B: Serialize + ?Sized>(&self, id: &str, ns: &str, name: &str, body: &B) -> Result<Value> {
+        self.call("PATCH", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}", &[("id", id), ("ns", ns), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Use a ConfigMap or Secret in a workload.
+    ///
+    /// kind is Deployment, StatefulSet, DaemonSet, CronJob or Job. Adds source (ConfigMap or Secret) name to the pod template as env (every key as a variable, with an optional prefix), keys (chosen keys as named variables) or files (a read-only volume at mountPath, optionally only some keys), in one container or all, which rolls the workload out. Refused (409) for controller-managed workloads unless override, and when a variable or mount path is already used.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/attach` · requires any role.
+    ///
+    /// Body schema: `KubernetesAttachInput` in the OpenAPI contract.
+    pub async fn use_config_map_or_secret_in_workload<B: Serialize + ?Sized>(&self, id: &str, ns: &str, kind: &str, name: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/attach", &[("id", id), ("ns", ns), ("kind", kind), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Create a Secret.
+    ///
+    /// Needs deploy in the namespace. type Opaque (data keys and values), kubernetes.io/basic-auth (username, password), kubernetes.io/ssh-auth (ssh-privatekey), kubernetes.io/dockerconfigjson (registry: server, username, password, email) or kubernetes.io/tls (tls: PEM certificate and key); labels and immutable. Values are base64-encoded for the cluster and never logged.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/secrets` · requires any role.
+    ///
+    /// Body schema: `KubernetesConfigInput` in the OpenAPI contract.
+    pub async fn create_secret<B: Serialize + ?Sized>(&self, id: &str, ns: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/secrets", &[("id", id), ("ns", ns)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Secret.
+    ///
+    /// Keys, type, labels, manager, resourceVersion and the workloads using it (env, key, files, pull). Values are included only when your role may read Secret values (cluster administrators, or users and operators when the cluster allows it); otherwise hidden is set and values are empty. Reads that return values are audited.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}` · requires any role.
+    pub async fn read_secret(&self, id: &str, ns: &str, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}", &[("id", id), ("ns", ns), ("name", name)]), query, None).await
+    }
+
+    /// Change a Secret.
+    ///
+    /// Needs deploy in the namespace, not the right to read it: set adds or replaces keys, remove deletes them, other keys stay as they are. resourceVersion detects changes made meanwhile (409); immutable Secrets are refused, and controller-managed ones unless override=true.
+    ///
+    /// `PATCH /api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}` · requires any role.
+    ///
+    /// Body schema: `KubernetesConfigUpdate` in the OpenAPI contract.
+    pub async fn change_secret<B: Serialize + ?Sized>(&self, id: &str, ns: &str, name: &str, body: &B) -> Result<Value> {
+        self.call("PATCH", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}", &[("id", id), ("ns", ns), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List ingress classes.
+    ///
+    /// The cluster's IngressClasses with their controller, whether each is the default, and whether the cluster settings allow people below cluster administrator to use it.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/ingressclasses` · requires any role.
+    pub async fn list_ingress_classes(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/ingressclasses", &[("id", id)]), query, None).await
+    }
+
+    /// Create a Service.
+    ///
+    /// Needs deploy in the namespace. type ClusterIP, NodePort, LoadBalancer (selector and 1-50 ports: name, port, targetPort as a number or container port name, protocol TCP, UDP or SCTP, nodePort 30000-32767) or ExternalName (externalName). The cluster may refuse load balancers and node ports below cluster administrator, and governance policies may refuse Service types (409).
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/services` · requires any role.
+    ///
+    /// Body schema: `KubernetesServiceInput` in the OpenAPI contract.
+    pub async fn create_service<B: Serialize + ?Sized>(&self, id: &str, ns: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/services", &[("id", id), ("ns", ns)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Service form.
+    ///
+    /// The Service in the shape the create and change forms take, and the controller managing it.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}` · requires any role.
+    pub async fn read_service_form(&self, id: &str, ns: &str, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}", &[("id", id), ("ns", ns), ("name", name)]), query, None).await
+    }
+
+    /// Change a Service.
+    ///
+    /// As creating, for an existing Service; controller-managed Services need override=true.
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}` · requires any role.
+    ///
+    /// Body schema: `KubernetesServiceInput` in the OpenAPI contract.
+    pub async fn change_service<B: Serialize + ?Sized>(&self, id: &str, ns: &str, name: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}", &[("id", id), ("ns", ns), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Create an Ingress.
+    ///
+    /// Needs deploy in the namespace. class, routes (host, path, pathType Prefix, Exact or ImplementationSpecific, Service and port number or name), TLS (hosts and a TLS Secret), annotations and labels. Refused (409) when the cluster keeps Ingresses to administrators, does not allow the class (or the default class) in the namespace, or makes Ingress unavailable there.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/ingresses` · requires any role.
+    ///
+    /// Body schema: `KubernetesIngressInput` in the OpenAPI contract.
+    pub async fn create_ingress<B: Serialize + ?Sized>(&self, id: &str, ns: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses", &[("id", id), ("ns", ns)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an Ingress form.
+    ///
+    /// The Ingress in the shape the create and change forms take, and the controller managing it.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}` · requires any role.
+    pub async fn read_ingress_form(&self, id: &str, ns: &str, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}", &[("id", id), ("ns", ns), ("name", name)]), query, None).await
+    }
+
+    /// Change an Ingress.
+    ///
+    /// As creating, for an existing Ingress; controller-managed Ingresses need override=true.
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}` · requires any role.
+    ///
+    /// Body schema: `KubernetesIngressInput` in the OpenAPI contract.
+    pub async fn change_ingress<B: Serialize + ?Sized>(&self, id: &str, ns: &str, name: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}", &[("id", id), ("ns", ns), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List storage classes.
+    ///
+    /// Storage classes with provisioner, default, volume expansion, reclaim policy, binding mode, parameters, the access modes they support (from the cluster settings, a wemanageit.io/access-modes annotation or known provisioners; modesKnown is false for a guess), the cluster rules (enabled, maxSize, capacity) and the size every claim of the class requests. People below cluster administrator see only enabled classes.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/storageclasses` · requires any role.
+    pub async fn list_storage_classes(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/storageclasses", &[("id", id)]), query, None).await
+    }
+
+    /// Create a volume claim.
+    ///
+    /// Needs deploy in the namespace. name, storageClass (the default when empty), size, accessModes and volumeMode (Filesystem or Block). Refused (409) for disabled classes, access modes the class does not support, sizes over the class maximum and claims past the class capacity times the overcommit limit.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/claims` · requires any role.
+    ///
+    /// Body schema: `KubernetesClaimInput` in the OpenAPI contract.
+    pub async fn create_volume_claim<B: Serialize + ?Sized>(&self, id: &str, ns: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/claims", &[("id", id), ("ns", ns)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Resize a volume claim.
+    ///
+    /// Grows a claim to size. Refused (409) when the storage class does not allow volume expansion, for shrinking, over the class maximum or past its capacity.
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/claims/{name}/size` · requires any role.
+    ///
+    /// Body schema: `KubernetesClaimSize` in the OpenAPI contract.
+    pub async fn resize_volume_claim<B: Serialize + ?Sized>(&self, id: &str, ns: &str, name: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/claims/{name}/size", &[("id", id), ("ns", ns), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Attach a volume claim to a workload.
+    ///
+    /// Mounts claim at mountPath (optionally subPath and readOnly) in one container or all, adding the volume once; the workload rolls out. Mount paths in use are refused, as are controller-managed workloads unless override.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims` · requires any role.
+    ///
+    /// Body schema: `KubernetesMountInput` in the OpenAPI contract.
+    pub async fn attach_volume_claim_to_workload<B: Serialize + ?Sized>(&self, id: &str, ns: &str, kind: &str, name: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims", &[("id", id), ("ns", ns), ("kind", kind), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Detach a volume claim from a workload.
+    ///
+    /// Removes the claim's volume and its mounts from the workload; the claim and its data stay. override=true for controller-managed workloads.
+    ///
+    /// `DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims/{claim}` · requires any role.
+    pub async fn detach_volume_claim_from_workload(&self, id: &str, ns: &str, kind: &str, name: &str, claim: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims/{claim}", &[("id", id), ("ns", ns), ("kind", kind), ("name", name), ("claim", claim)]), &[], None).await
+    }
+
+    /// List Kubernetes applications.
+    ///
+    /// Deployments, StatefulSets and DaemonSets as applications, every namespace or one with namespace: stack (app.kubernetes.io/part-of), images, state and status words, ready and desired replicas, the Services selecting them, URLs from their Ingresses, the managing controller, and editable when made with the application form.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/applications` · requires any role.
+    pub async fn list_kubernetes_applications(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/applications", &[("id", id)]), query, None).await
+    }
+
+    /// Create a Kubernetes application.
+    ///
+    /// Needs deploy in the namespace. spec: name, kind (Deployment, StatefulSet or DaemonSet), image, replicas, stack, command and args, env (values or ConfigMap or Secret keys), envFrom (every key of a ConfigMap or Secret, with a prefix), ports, expose (ClusterIP, NodePort, LoadBalancer) as a Service, an Ingress (host, path, class, TLS), volumes (claim: a new claim of a size, class and access mode, one per replica for StatefulSets; existing claim; configmap; secret; scratch), resources, an HTTP health check, a pull Secret and labels. The objects are checked like any manifest; dryRun returns the changes without storing anything. 409 when a workload of that name exists.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/applications` · requires any role.
+    ///
+    /// Body schema: `KubernetesAppInput` in the OpenAPI contract.
+    pub async fn create_kubernetes_application<B: Serialize + ?Sized>(&self, id: &str, ns: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/applications", &[("id", id), ("ns", ns)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Kubernetes application.
+    ///
+    /// The application, its form (spec, when made with the form), its objects, the workload with pods and events, and its webhooks.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}` · requires any role.
+    pub async fn read_kubernetes_application(&self, id: &str, ns: &str, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}", &[("id", id), ("ns", ns), ("name", name)]), query, None).await
+    }
+
+    /// Change a Kubernetes application.
+    ///
+    /// Applications made with the form only (409 otherwise; edit their YAML). The kind cannot change. Objects the new form no longer has are removed (removed), except volume claims, which keep their data (kept). dryRun previews.
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}` · requires any role.
+    ///
+    /// Body schema: `KubernetesAppInput` in the OpenAPI contract.
+    pub async fn change_kubernetes_application<B: Serialize + ?Sized>(&self, id: &str, ns: &str, name: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}", &[("id", id), ("ns", ns), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Kubernetes application.
+    ///
+    /// Deletes the application's objects and webhooks; volume claims only with claims=true. Controller-managed workloads need override=true.
+    ///
+    /// `DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}` · requires any role.
+    pub async fn remove_kubernetes_application(&self, id: &str, ns: &str, name: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}", &[("id", id), ("ns", ns), ("name", name)]), &[], None).await
+    }
+
+    /// Create an application webhook.
+    ///
+    /// action restart (operate) or image (deploy; rolls the first container to the image a delivery names, a new tag of the same repository unless anyImage). The token is shown once; deliveries POST to /hooks/kubernetes/{id} with X-WMI-Token (or ?token=) and act with the creator's role, checked again each time. Deliveries are audited and at most one every 5 seconds.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}/webhooks` · requires any role.
+    ///
+    /// Body schema: `KubernetesWebhookInput` in the OpenAPI contract.
+    pub async fn create_application_webhook<B: Serialize + ?Sized>(&self, id: &str, ns: &str, name: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}/webhooks", &[("id", id), ("ns", ns), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an application webhook.
+    ///
+    /// Needs operate in the namespace.
+    ///
+    /// `DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}/webhooks/{hook}` · requires any role.
+    pub async fn delete_application_webhook(&self, id: &str, ns: &str, name: &str, hook: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}/webhooks/{hook}", &[("id", id), ("ns", ns), ("name", name), ("hook", hook)]), &[], None).await
+    }
+
+    /// Remove a Kubernetes stack.
+    ///
+    /// Removes every application of the stack made with the form in the namespace; volume claims only with claims=true.
+    ///
+    /// `DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/stacks/{stack}` · requires any role.
+    pub async fn remove_kubernetes_stack(&self, id: &str, ns: &str, stack: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/stacks/{stack}", &[("id", id), ("ns", ns), ("stack", stack)]), &[], None).await
+    }
+
+    /// Restart or scale a workload.
+    ///
+    /// Needs operate in the namespace. action restart rolls the pods out again; scale sets replicas (0-1000; not for DaemonSets).
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/{action}` · requires any role.
+    ///
+    /// Body schema: `KubernetesScale` in the OpenAPI contract.
+    pub async fn restart_or_scale_workload<B: Serialize + ?Sized>(&self, id: &str, ns: &str, kind: &str, name: &str, action: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/{action}", &[("id", id), ("ns", ns), ("kind", kind), ("name", name), ("action", action)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Helm releases.
+    ///
+    /// Every namespace, or one with namespace: each release's latest revision with status, chart, chart and app version and when it was deployed, read from Helm's release Secrets.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/helm/releases` · requires any role.
+    pub async fn list_helm_releases(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/helm/releases", &[("id", id)]), query, None).await
+    }
+
+    /// Read a Helm release.
+    ///
+    /// The release with its revision history, notes, the objects in its manifest and the manifest. Values (and Secret values in the manifest) are shown only to people who may read Secret values; reads that show values are audited.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}` · requires any role.
+    pub async fn read_helm_release(&self, id: &str, ns: &str, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}", &[("id", id), ("ns", ns), ("name", name)]), query, None).await
+    }
+
+    /// List Helm repositories.
+    ///
+    /// Classic chart repositories (https) and OCI registries (oci://), with their username and whether a password is stored; passwords are never returned.
+    ///
+    /// `GET /api/kubernetes/helm/repositories` · requires any role.
+    pub async fn list_helm_repositories(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/kubernetes/helm/repositories", query, None).await
+    }
+
+    /// Add a Helm repository.
+    ///
+    /// name, url (https://… with an index.yaml, or oci://registry/path), username and password (sealed). Plain http only for loopback addresses.
+    ///
+    /// `POST /api/kubernetes/helm/repositories` · requires administrator.
+    ///
+    /// Body schema: `KubernetesHelmRepoInput` in the OpenAPI contract.
+    pub async fn add_helm_repository<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/kubernetes/helm/repositories", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a Helm repository.
+    ///
+    /// An empty password keeps the stored one; version must be current (409). Clears the cached index.
+    ///
+    /// `PUT /api/kubernetes/helm/repositories/{repo}` · requires administrator.
+    ///
+    /// Body schema: `KubernetesHelmRepoInput` in the OpenAPI contract.
+    pub async fn change_helm_repository<B: Serialize + ?Sized>(&self, repo: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/kubernetes/helm/repositories/{repo}", &[("repo", repo)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Helm repository.
+    ///
+    /// Releases installed from it keep running; they can no longer be upgraded from it.
+    ///
+    /// `DELETE /api/kubernetes/helm/repositories/{repo}` · requires administrator.
+    pub async fn remove_helm_repository(&self, repo: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/kubernetes/helm/repositories/{repo}", &[("repo", repo)]), &[], None).await
+    }
+
+    /// Search Helm charts.
+    ///
+    /// q matches chart names and descriptions in classic repositories (indexes are cached for ten minutes; repository limits one). Each chart at its newest version; problems name repositories that could not be read. OCI registries cannot be searched; name the chart.
+    ///
+    /// `GET /api/kubernetes/helm/charts` · requires any role.
+    pub async fn search_helm_charts(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/kubernetes/helm/charts", query, None).await
+    }
+
+    /// List chart versions.
+    ///
+    /// repo is an ID or name. Versions newest first, with app version, creation and deprecation (classic) or registry tags (OCI).
+    ///
+    /// `GET /api/kubernetes/helm/repositories/{repo}/charts/{chart}` · requires any role.
+    pub async fn list_chart_versions(&self, repo: &str, chart: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/kubernetes/helm/repositories/{repo}/charts/{chart}", &[("repo", repo), ("chart", chart)]), query, None).await
+    }
+
+    /// Read a chart's default values.
+    ///
+    /// version is required. The chart's values.yaml and README.md, from its archive.
+    ///
+    /// `GET /api/kubernetes/helm/repositories/{repo}/charts/{chart}/values` · requires any role.
+    pub async fn read_chart_s_default_values(&self, repo: &str, chart: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/kubernetes/helm/repositories/{repo}/charts/{chart}/values", &[("repo", repo), ("chart", chart)]), query, None).await
+    }
+
+    /// Preview a Helm release.
+    ///
+    /// Needs deploy in the namespace. Renders the chart (helm template) with the values and checks every object like a manifest (403, 409). source is a repository and chart with an optional version (the newest stable when empty), or git (a saved repository you may read, a folder and an optional pinned commit). Secret values in the manifest are hidden unless you may read them.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/helm/preview` · requires any role.
+    ///
+    /// Body schema: `KubernetesReleaseInput` in the OpenAPI contract.
+    pub async fn preview_helm_release<B: Serialize + ?Sized>(&self, id: &str, ns: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/preview", &[("id", id), ("ns", ns)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Install a Helm release.
+    ///
+    /// As the preview, then helm upgrade --install with the chart archive (credentials never reach helm). The source and values (sealed) are recorded. 409 when the release exists.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases` · requires any role.
+    ///
+    /// Body schema: `KubernetesReleaseInput` in the OpenAPI contract.
+    pub async fn install_helm_release<B: Serialize + ?Sized>(&self, id: &str, ns: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases", &[("id", id), ("ns", ns)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Upgrade a Helm release.
+    ///
+    /// As installing, for an existing release; reuseValues keeps the values recorded at its last deployment from WeManageIt.
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}` · requires any role.
+    ///
+    /// Body schema: `KubernetesReleaseInput` in the OpenAPI contract.
+    pub async fn upgrade_helm_release<B: Serialize + ?Sized>(&self, id: &str, ns: &str, name: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}", &[("id", id), ("ns", ns), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Uninstall a Helm release.
+    ///
+    /// Needs deploy in the namespace. helm uninstall, and the recorded source is removed.
+    ///
+    /// `DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}` · requires any role.
+    pub async fn uninstall_helm_release(&self, id: &str, ns: &str, name: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}", &[("id", id), ("ns", ns), ("name", name)]), &[], None).await
+    }
+
+    /// Check a Helm release against its source.
+    ///
+    /// Releases WeManageIt installed only (404 otherwise). source lists objects whose rendering at the deployed version or commit differs from the deployed release; cluster lists objects changed in or missing from the cluster; newer is a newer chart version or commit for unpinned sources.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/drift` · requires any role.
+    pub async fn check_helm_release_against_its_source(&self, id: &str, ns: &str, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/drift", &[("id", id), ("ns", ns), ("name", name)]), query, None).await
+    }
+
+    /// Change how a Helm release follows its source.
+    ///
+    /// follow upgrades to newer chart versions or commits; enforce re-applies the deployed version when the release drifts. Checked every 5 minutes and on webhook calls, acting with your role (you become the release's owner).
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/source` · requires any role.
+    ///
+    /// Body schema: `KubernetesSourceUpdate` in the OpenAPI contract.
+    pub async fn change_how_helm_release_follows_its_source<B: Serialize + ?Sized>(&self, id: &str, ns: &str, name: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/source", &[("id", id), ("ns", ns), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Helm release webhook.
+    ///
+    /// Needs deploy in the namespace. The path and secret of the release's webhook: POST /hooks/kubernetes-helm/{id} with X-WMI-Token, X-Gitlab-Token or a GitHub-style X-Hub-Signature-256 checks the release at once. Audited.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/hook` · requires any role.
+    pub async fn read_helm_release_webhook(&self, id: &str, ns: &str, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/hook", &[("id", id), ("ns", ns), ("name", name)]), query, None).await
+    }
+
+    /// List GitOps deployments.
+    ///
+    /// deployments: manifests from Git folders synced into the cluster (in namespaces you may read), with their repository, folder, pin, default namespace, pruning, automatic sync and self-healing, owner, last commit, check, result, log and applied objects. releases: Helm releases WeManageIt installed, with their sources.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/gitops` · requires any role.
+    pub async fn list_git_ops_deployments(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/gitops", &[("id", id)]), query, None).await
+    }
+
+    /// Create a GitOps deployment.
+    ///
+    /// Needs deploy in namespace (where objects without a namespace go) and read on the Git repository. Every .yaml, .yml and .json manifest in the folder (Kustomize overlays are refused) is labelled wemanageit.io/gitops=<id>, checked like any manifest and applied at once; the result or problem is returned. auto syncs when the branch moves (checked every 5 minutes); heal re-applies at every check; prune deletes objects removed from Git that this deployment made. Syncs act with your role from now on.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/gitops` · requires any role.
+    ///
+    /// Body schema: `KubernetesGitSyncInput` in the OpenAPI contract.
+    pub async fn create_git_ops_deployment<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/gitops", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Preview a GitOps deployment.
+    ///
+    /// What a deployment would apply and prune, as a dry run, without saving it; sync names an existing deployment to compare with.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/gitops/preview` · requires any role.
+    ///
+    /// Body schema: `KubernetesGitSyncInput` in the OpenAPI contract.
+    pub async fn preview_git_ops_deployment<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/gitops/preview", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a GitOps deployment.
+    ///
+    /// As creating; also needs deploy where it deployed before. Syncs at once.
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/gitops/{sync}` · requires any role.
+    ///
+    /// Body schema: `KubernetesGitSyncInput` in the OpenAPI contract.
+    pub async fn change_git_ops_deployment<B: Serialize + ?Sized>(&self, id: &str, sync: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/gitops/{sync}", &[("id", id), ("sync", sync)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a GitOps deployment.
+    ///
+    /// Stops syncing. With prune=true also deletes the objects it applied that still carry its label.
+    ///
+    /// `DELETE /api/environments/{id}/kubernetes/gitops/{sync}` · requires any role.
+    pub async fn remove_git_ops_deployment(&self, id: &str, sync: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/kubernetes/gitops/{sync}", &[("id", id), ("sync", sync)]), &[], None).await
+    }
+
+    /// Sync a GitOps deployment.
+    ///
+    /// Needs operate in its namespace. Applies the folder now, as the deployment's owner.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/gitops/{sync}/sync` · requires any role.
+    pub async fn sync_git_ops_deployment(&self, id: &str, sync: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/gitops/{sync}/sync", &[("id", id), ("sync", sync)]), &[], None).await
+    }
+
+    /// Read a GitOps deployment webhook.
+    ///
+    /// Needs deploy in its namespace. POST /hooks/kubernetes-git/{id} with X-WMI-Token, X-Gitlab-Token or a GitHub-style X-Hub-Signature-256 syncs it at once. Audited.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/gitops/{sync}/hook` · requires any role.
+    pub async fn read_git_ops_deployment_webhook(&self, id: &str, sync: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/gitops/{sync}/hook", &[("id", id), ("sync", sync)]), query, None).await
+    }
+
+    /// Read Kubernetes node resources.
+    ///
+    /// Nodes with readiness, cordoning, roles, conditions under pressure, taints, allocatable CPU, memory and pods, what running pods request and limit, and current usage from the Kubernetes Metrics API (metrics is metrics-server when it answered); namespaces (those you may read) with pods, requests and usage; and the cluster's Prometheus server, without its token.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/resources` · requires any role.
+    pub async fn read_kubernetes_node_resources(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/resources", &[("id", id)]), query, None).await
+    }
+
+    /// Read Kubernetes CPU and memory history.
+    ///
+    /// scope cluster (a cluster-wide role), node (name), namespace (name) or pod (name as namespace/pod); range 1h, 6h, 24h or 7d. CPU in cores and memory in bytes, up to 240 points, with the capacity they are measured against (allocatable, or a namespace quota). From Prometheus when the cluster has one (source prometheus), otherwise from WeManageIt's minute samples of the Metrics API, kept for 7 days (pods need Prometheus). problems explains missing data.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/metrics` · requires any role.
+    pub async fn read_kubernetes_c_p_u_and_memory_history(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/metrics", &[("id", id)]), query, None).await
+    }
+
+    /// Connect Prometheus to a Kubernetes cluster.
+    ///
+    /// Cluster administrators only. url (http or https), an optional bearer token (sealed; empty keeps the stored one) and CA certificate. Checked with a query before saving (502 when it does not answer). An empty url removes it.
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/prometheus` · requires any role.
+    ///
+    /// Body schema: `KubernetesPrometheusInput` in the OpenAPI contract.
+    pub async fn connect_prometheus_to_kubernetes_cluster<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/prometheus", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Kubernetes workloads.
+    ///
+    /// Deployments, StatefulSets, DaemonSets, Jobs (except those a CronJob started) and CronJobs across every namespace, or one with namespace. Each has a state (healthy, progressing, failing or idle) counted in health, and the application or stack it belongs to (app.kubernetes.io part-of, instance or name) grouped in apps with its worst state. Kinds the connection cannot list are named in missing.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/workloads` · requires any role.
+    pub async fn list_kubernetes_workloads(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/workloads", &[("id", id)]), query, None).await
+    }
+
+    /// List Kubernetes Services.
+    ///
+    /// Every namespace, or one with namespace: type, cluster IP, ports, selector, external addresses (external IPs, load balancer, external name), the controller managing it and ready endpoints from EndpointSlices (null when they cannot be read).
+    ///
+    /// `GET /api/environments/{id}/kubernetes/services` · requires any role.
+    pub async fn list_kubernetes_services(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/services", &[("id", id)]), query, None).await
+    }
+
+    /// List Kubernetes Ingresses.
+    ///
+    /// Every namespace, or one with namespace: class, hosts, routes (host, path, Service and port), TLS hosts and load balancer addresses.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/ingresses` · requires any role.
+    pub async fn list_kubernetes_ingresses(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/ingresses", &[("id", id)]), query, None).await
+    }
+
+    /// List Kubernetes ConfigMaps.
+    ///
+    /// Every namespace, or one with namespace: key names, total size, immutability and manager. Never values.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/configmaps` · requires any role.
+    pub async fn list_kubernetes_config_maps(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/configmaps", &[("id", id)]), query, None).await
+    }
+
+    /// List Kubernetes Secrets.
+    ///
+    /// Every namespace, or one with namespace: type, key names, approximate decoded size, immutability and manager. Never values.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/secrets` · requires any role.
+    pub async fn list_kubernetes_secrets(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/secrets", &[("id", id)]), query, None).await
+    }
+
+    /// List Kubernetes volumes.
+    ///
+    /// Persistent volume claims (every namespace, or one with namespace) with phase, requested and bound capacity, class, access modes, bound volume and the pods mounting them; and PersistentVolumes (with a namespace, those bound to it). volumesHidden is set when the connection cannot list PersistentVolumes.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/storage` · requires any role.
+    pub async fn list_kubernetes_volumes(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/storage", &[("id", id)]), query, None).await
+    }
+
     /// Read a Kubernetes namespace.
     ///
     /// Deployments, StatefulSets and DaemonSets with desired, ready, updated and available replicas, rollout revision, images, selector, the controller managing the manifest (Helm, Argo CD, Flux) and failing conditions; pods with readiness, restarts, node, owner and waiting reason; services, ingresses and persistent volume claims. Read-only; ingresses and claims are left out when the cluster role does not grant them.
@@ -995,7 +1725,7 @@ impl Client {
 
     /// Read a Kubernetes workload.
     ///
-    /// kind is Deployment, StatefulSet or DaemonSet. The workload with the pods its selector matches and its 50 most recent events.
+    /// kind is Deployment, StatefulSet, DaemonSet, Job or CronJob. The workload with its rollout state, the pods its selector matches (a Job's pods; a CronJob's recent Jobs, newest first, in jobs, and their pods) and its 50 most recent events.
     ///
     /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}` · requires any role.
     pub async fn read_kubernetes_workload(&self, id: &str, ns: &str, kind: &str, name: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -1009,6 +1739,268 @@ impl Client {
     /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}` · requires any role.
     pub async fn read_kubernetes_pod(&self, id: &str, ns: &str, pod: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}", &[("id", id), ("ns", ns), ("pod", pod)]), query, None).await
+    }
+
+    /// Ask for a pod console.
+    ///
+    /// Needs exec in the namespace (operator role and above), container terminals enabled in the terminal settings and an environment that allows terminals; clusters connected through an agent are refused. container is required; shell is an absolute path (default bash, else sh); cols and rows size the terminal. Returns a single-use ticket, valid for one minute, for you on this cluster.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec` · requires any role.
+    ///
+    /// Body schema: `KubernetesExecInput` in the OpenAPI contract.
+    pub async fn ask_for_pod_console<B: Serialize + ?Sized>(&self, id: &str, ns: &str, pod: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec", &[("id", id), ("ns", ns), ("pod", pod)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read through the Kubernetes API proxy.
+    ///
+    /// The Kubernetes API for kubectl and other clients, as you: path is the API path (api/v1/…, apis/…, version). Authenticate with a WeManageIt API key as a bearer token (the request protection header is not needed then). Needs a role in the cluster, role bindings kept in the cluster (409 otherwise) and a direct connection. Requests impersonate you (user wemanageit:<username>, groups for your roles); your own Authorization and Impersonate-* headers are dropped. Creates, replacements and server-side apply pass the cluster's WeManageIt rules and governance policies (403); exec, attach and port forwarding follow the terminal settings. Writes are audited as kubernetes.proxy. Responses, including watches and upgrades, are the cluster's.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
+    pub async fn read_through_kubernetes_a_p_i_proxy(&self, id: &str, path...: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/proxy/{path...}", &[("id", id), ("path...", path...)]), query, None).await
+    }
+
+    /// Post through the Kubernetes API proxy.
+    ///
+    /// See GET; the same checks apply.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
+    pub async fn post_through_kubernetes_a_p_i_proxy(&self, id: &str, path...: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/proxy/{path...}", &[("id", id), ("path...", path...)]), &[], None).await
+    }
+
+    /// Put through the Kubernetes API proxy.
+    ///
+    /// See GET; the same checks apply.
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
+    pub async fn put_through_kubernetes_a_p_i_proxy(&self, id: &str, path...: &str) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/proxy/{path...}", &[("id", id), ("path...", path...)]), &[], None).await
+    }
+
+    /// Patch through the Kubernetes API proxy.
+    ///
+    /// See GET; the same checks apply.
+    ///
+    /// `PATCH /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
+    pub async fn patch_through_kubernetes_a_p_i_proxy(&self, id: &str, path...: &str) -> Result<Value> {
+        self.call("PATCH", &crate::path("/api/environments/{id}/kubernetes/proxy/{path...}", &[("id", id), ("path...", path...)]), &[], None).await
+    }
+
+    /// Delete through the Kubernetes API proxy.
+    ///
+    /// See GET; the same checks apply.
+    ///
+    /// `DELETE /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
+    pub async fn delete_through_kubernetes_a_p_i_proxy(&self, id: &str, path...: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/kubernetes/proxy/{path...}", &[("id", id), ("path...", path...)]), &[], None).await
+    }
+
+    /// Run a kubectl command.
+    ///
+    /// command without the leading kubectl, split like a shell (quotes, backslashes); input is what -f - reads. Runs kubectl on Core through the API proxy as you, with the same requirements, for at most 2 minutes, keeping 1 MiB of output. Available: get, describe, logs, top, explain, api-resources, api-versions, version, cluster-info, auth, events, create, apply, delete, replace, patch, label, annotate, scale, rollout, set, expose, run, autoscale, cordon, uncordon, drain, taint, exec, wait, diff, certificate. Refused (400): other credentials or servers (--kubeconfig, --context, --server, --token, --as…), local files (-f other than -, -k, --from-file, -o …-file), interactive flags (-i, -t, --attach) and following (-w, --watch, logs -f). Audited as kubernetes.kubectl.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/kubectl` · requires any role.
+    ///
+    /// Body schema: `KubernetesKubectlInput` in the OpenAPI contract.
+    pub async fn run_kubectl_command<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/kubectl", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read Pod Security levels.
+    ///
+    /// For each namespace you can read: its enforce, audit and warn levels (privileged, baseline, restricted or none), its running pods, how many of them the baseline and restricted levels would refuse, and why (up to 50 pods). default is the level namespaces WeManageIt creates get.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/podsecurity` · requires any role.
+    pub async fn read_pod_security_levels(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/podsecurity", &[("id", id)]), query, None).await
+    }
+
+    /// Set Pod Security levels.
+    ///
+    /// Needs manage in the namespace. Sets the pod-security.kubernetes.io labels (with -version latest); an empty level removes the label. Kubernetes keeps running pods; new ones must meet the enforce level.
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/podsecurity` · requires any role.
+    ///
+    /// Body schema: `KubernetesPodSecurityInput` in the OpenAPI contract.
+    pub async fn set_pod_security_levels<B: Serialize + ?Sized>(&self, id: &str, ns: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/podsecurity", &[("id", id), ("ns", ns)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read Gatekeeper's state.
+    ///
+    /// Whether Gatekeeper's ConstraintTemplate API is served, its controller and audit deployments, the running and offered version, and whether WeManageIt installed it.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/gatekeeper` · requires any role.
+    pub async fn read_gatekeeper_s_state(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/gatekeeper", &[("id", id)]), query, None).await
+    }
+
+    /// Install or upgrade Gatekeeper.
+    ///
+    /// Cluster administrators. Downloads the pinned Gatekeeper release manifest, refuses it unless its SHA-256 matches, and applies it with server-side apply, labelled as WeManageIt's. Audited.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/gatekeeper` · requires any role.
+    pub async fn install_or_upgrade_gatekeeper(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/gatekeeper", &[("id", id)]), &[], None).await
+    }
+
+    /// Remove Gatekeeper.
+    ///
+    /// Cluster administrators. Deletes the objects WeManageIt installed, which removes every constraint. 409 while policies use the gatekeeper engine, or when WeManageIt did not install it.
+    ///
+    /// `DELETE /api/environments/{id}/kubernetes/gatekeeper` · requires any role.
+    pub async fn remove_gatekeeper(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/kubernetes/gatekeeper", &[("id", id)]), &[], None).await
+    }
+
+    /// List admission policies.
+    ///
+    /// Policy definitions with their state in the cluster (pending, applied, waiting, error, disabled), message, Gatekeeper violations and last application; the rule catalog; which engines the cluster offers; when policies were last reconciled.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/policies` · requires any role.
+    pub async fn list_admission_policies(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/policies", &[("id", id)]), query, None).await
+    }
+
+    /// Create an admission policy.
+    ///
+    /// Cluster administrators. template is require-limits, allowed-registries (params.registries), no-latest, no-privileged, required-labels (params.labels) or custom (custom: YAML of ValidatingAdmissionPolicies and bindings, or Gatekeeper ConstraintTemplates and constraints). engine vap or gatekeeper (409 when the cluster lacks it); action deny, warn or audit; namespaces limits it (otherwise all but kube-system). dryRun returns {yaml} with the objects instead. Applied at once and kept in step by the background loop.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/policies` · requires any role.
+    ///
+    /// Body schema: `KubernetesPolicyInput` in the OpenAPI contract.
+    pub async fn create_admission_policy<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/policies", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an admission policy.
+    ///
+    /// As creating; the name stays. enabled false removes it from the cluster and keeps the definition.
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/policies/{policy}` · requires any role.
+    ///
+    /// Body schema: `KubernetesPolicyInput` in the OpenAPI contract.
+    pub async fn change_admission_policy<B: Serialize + ?Sized>(&self, id: &str, policy: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/policies/{policy}", &[("id", id), ("policy", policy)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an admission policy.
+    ///
+    /// Cluster administrators. Removes it from WeManageIt and the cluster.
+    ///
+    /// `DELETE /api/environments/{id}/kubernetes/policies/{policy}` · requires any role.
+    pub async fn delete_admission_policy(&self, id: &str, policy: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/kubernetes/policies/{policy}", &[("id", id), ("policy", policy)]), &[], None).await
+    }
+
+    /// Reconcile admission policies now.
+    ///
+    /// Cluster administrators. Applies every enabled policy, restores objects changed in the cluster (reported in the policy's message and audited as kubernetes.policy.restore), removes ones no policy wants and reads Gatekeeper violations. The background loop does the same at the check interval.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/policies/reconcile` · requires any role.
+    pub async fn reconcile_admission_policies_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/policies/reconcile", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a cluster's platform and lifecycle.
+    ///
+    /// platform is detected from the nodes (Amazon EKS, Azure AKS, Google GKE, Talos, k3s, RKE2, OpenShift or Kubernetes) with an OS image and kubelet version. For clusters connected with cloud credentials (managed), the provider's view: state, control plane version, offered upgrades and node pools; problem explains a provider error.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/lifecycle` · requires any role.
+    pub async fn read_cluster_s_platform_and_lifecycle(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/lifecycle", &[("id", id)]), query, None).await
+    }
+
+    /// Upgrade a managed cluster.
+    ///
+    /// Cluster administrators, for clusters connected with cloud credentials (409 otherwise). Starts a control plane upgrade, or a node pool's when nodePool is set, at the provider (EKS UpdateClusterVersion and UpdateNodegroupVersion, AKS managed cluster and agent pool versions, GKE updateMaster and node pool update). Audited.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/lifecycle/upgrade` · requires any role.
+    ///
+    /// Body schema: `KubernetesUpgradeInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn upgrade_managed_cluster<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/lifecycle/upgrade", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Cordon, uncordon or drain a node.
+    ///
+    /// Cluster administrators. action cordon or uncordon sets whether new pods are scheduled there ({ok}); drain cordons the node and evicts its pods through the Eviction API, so PodDisruptionBudgets are respected: evicted pods, blocked ones with the reason, and skipped DaemonSet and static pods.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/nodes/{node}/{action}` · requires any role.
+    pub async fn cordon_uncordon_or_drain_node(&self, id: &str, node: &str, action: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/nodes/{node}/{action}", &[("id", id), ("node", node), ("action", action)]), &[], None).await
+    }
+
+    /// Connect a managed cluster.
+    ///
+    /// auth.provider eks (region, accessKeyId, secretAccessKey), aks (tenantId, clientId, clientSecret of a service principal, subscriptionId, resourceGroup) or gke (project, location, serviceAccountJson); auth.cluster is its name at the provider. Core reads the API address and CA from the provider, stores the credentials sealed and signs in with short-lived tokens: a presigned STS request for EKS, an Entra ID token for AKS, a Google OAuth token for GKE. The connection is checked before it is kept (502 with the reason).
+    ///
+    /// `POST /api/kubernetes/cloud` · requires administrator.
+    ///
+    /// Body schema: `KubernetesCloudImport` in the OpenAPI contract.
+    pub async fn connect_managed_cluster<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/kubernetes/cloud", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the Sidero Omni connection.
+    ///
+    /// Whether Omni is connected, its address, its machine classes, and the Talos clusters WeManageIt provisioned with their state (provisioning, ready, error) and the environment each became.
+    ///
+    /// `GET /api/kubernetes/omni` · requires administrator.
+    pub async fn read_sidero_omni_connection(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/kubernetes/omni", query, None).await
+    }
+
+    /// Connect Sidero Omni.
+    ///
+    /// endpoint is Omni's https address; key a service account key (omnictl serviceaccount create). Checked by listing machine classes (502 when refused); the key is stored sealed. Audited.
+    ///
+    /// `PUT /api/kubernetes/omni` · requires administrator.
+    ///
+    /// Body schema: `KubernetesOmniConnection` in the OpenAPI contract.
+    pub async fn connect_sidero_omni<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/kubernetes/omni", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Disconnect Sidero Omni.
+    ///
+    /// Forgets the address and key. Clusters stay in Omni.
+    ///
+    /// `DELETE /api/kubernetes/omni` · requires administrator.
+    pub async fn disconnect_sidero_omni(&self) -> Result<Value> {
+        self.call("DELETE", "/api/kubernetes/omni", &[], None).await
+    }
+
+    /// Provision a Talos cluster with Omni.
+    ///
+    /// Builds an Omni cluster template (Kubernetes and Talos versions, 1, 3 or 5 control plane machines and up to 200 workers from machine classes), validates and syncs it with omnictl. The background loop watches it; when Omni reports it ready, WeManageIt fetches a service account kubeconfig and connects it as a Kubernetes environment tagged talos and omni.
+    ///
+    /// `POST /api/kubernetes/omni/clusters` · requires administrator.
+    ///
+    /// Body schema: `KubernetesOmniClusterInput` in the OpenAPI contract.
+    pub async fn provision_talos_cluster_with_omni<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/kubernetes/omni/clusters", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Check a Talos cluster now.
+    ///
+    /// Asks Omni for the cluster's state at once, and connects it when ready.
+    ///
+    /// `POST /api/kubernetes/omni/clusters/{cluster}/check` · requires administrator.
+    pub async fn check_talos_cluster_now(&self, cluster: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/kubernetes/omni/clusters/{cluster}/check", &[("cluster", cluster)]), &[], None).await
+    }
+
+    /// Delete a Talos cluster.
+    ///
+    /// Deletes the cluster template in Omni, which tears the cluster down and frees its machines, and removes its environment from WeManageIt. Audited.
+    ///
+    /// `DELETE /api/kubernetes/omni/clusters/{cluster}` · requires administrator.
+    pub async fn delete_talos_cluster(&self, cluster: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/kubernetes/omni/clusters/{cluster}", &[("cluster", cluster)]), &[], None).await
     }
 
     /// Read a pod container's logs.

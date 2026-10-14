@@ -6,14 +6,17 @@ import "@xterm/xterm/css/xterm.css";
 
 export type ConnectionState = "connecting" | "connected" | "ended" | "closed";
 
-// Loaded lazily by the Terminals page so xterm.js stays out of the main bundle.
+// Loaded lazily so xterm.js stays out of the main bundle. path, when set,
+// is the WebSocket to connect instead of the terminal session's own.
 export default function TerminalView({
   id,
   attempt,
+  path,
   onState,
 }: {
   id: string;
   attempt: number;
+  path?: string;
   onState: (state: ConnectionState, detail?: string) => void;
 }) {
   const host = useRef<HTMLDivElement>(null),
@@ -37,7 +40,7 @@ export default function TerminalView({
     term.open(host.current);
     const scheme = location.protocol === "https:" ? "wss" : "ws";
     const socket = new WebSocket(
-      `${scheme}://${location.host}/api/terminals/${encodeURIComponent(id)}/attach`,
+      `${scheme}://${location.host}${path ?? `/api/terminals/${encodeURIComponent(id)}/attach`}`,
       "wmi.terminal.v1",
     );
     socket.binaryType = "arraybuffer";
@@ -110,7 +113,7 @@ export default function TerminalView({
       socket.close();
       term.dispose();
     };
-  }, [id, attempt]);
+  }, [id, attempt, path]);
   return (
     <div
       className="terminal-host"
