@@ -1093,6 +1093,77 @@ impl Client {
         self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/access", &[("id", id), ("ns", ns)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Apply Kubernetes manifests.
+    ///
+    /// YAML or JSON documents (List kinds are flattened, at most 200 objects and 1 MiB); namespace fills in objects without one. Each object needs deploy in its namespace (user role), and cluster-scoped objects, Roles, RoleBindings, quotas and limit ranges need a cluster administrator (403). The cluster's rules and the governance policies of the environment's groups are checked first (409). Applied with server-side apply as field manager wemanageit; dryRun applies with dryRun=All and changes nothing. Each change has its action (create, update, unchanged) and the object before and after as YAML, with Secret values hidden unless you may read them.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/apply` · requires any role.
+    ///
+    /// Body schema: `KubernetesApplyInput` in the OpenAPI contract.
+    pub async fn apply_kubernetes_manifests<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/apply", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Kubernetes object.
+    ///
+    /// Any namespaced kind; apiVersion is required for kinds other than the common ones. The object without server-managed fields, as JSON and YAML, and the controller managing it. Secret values are hidden (hidden) unless you may read them.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}` · requires any role.
+    pub async fn read_kubernetes_object(&self, id: &str, ns: &str, kind: &str, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}", &[("id", id), ("ns", ns), ("kind", kind), ("name", name)]), query, None).await
+    }
+
+    /// Delete a Kubernetes object.
+    ///
+    /// Needs deploy in the namespace (cluster administrators for Roles, RoleBindings, quotas and limit ranges). Objects a controller manages (Helm, Argo CD, Flux) are refused with 409 unless override=true.
+    ///
+    /// `DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}` · requires any role.
+    pub async fn delete_kubernetes_object(&self, id: &str, ns: &str, kind: &str, name: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}", &[("id", id), ("ns", ns), ("kind", kind), ("name", name)]), &[], None).await
+    }
+
+    /// Create a ConfigMap.
+    ///
+    /// name, data (keys of letters, digits, '-', '_' and '.'), labels and immutable. Needs deploy in the namespace. 409 when it exists or a policy refuses it.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/configmaps` · requires any role.
+    ///
+    /// Body schema: `KubernetesConfigInput` in the OpenAPI contract.
+    pub async fn create_config_map<B: Serialize + ?Sized>(&self, id: &str, ns: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps", &[("id", id), ("ns", ns)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a ConfigMap.
+    ///
+    /// Values, binary keys, labels, immutability, manager, resourceVersion, YAML and the workloads using it (usedBy: env for all keys as variables, key for chosen keys, files for a volume).
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}` · requires any role.
+    pub async fn read_config_map(&self, id: &str, ns: &str, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}", &[("id", id), ("ns", ns), ("name", name)]), query, None).await
+    }
+
+    /// Change a ConfigMap.
+    ///
+    /// set adds or replaces keys, remove deletes them, labels replaces the labels; resourceVersion detects changes made meanwhile (409). Immutable ConfigMaps are refused, and controller-managed ones unless override=true.
+    ///
+    /// `PATCH /api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}` · requires any role.
+    ///
+    /// Body schema: `KubernetesConfigUpdate` in the OpenAPI contract.
+    pub async fn change_config_map<B: Serialize + ?Sized>(&self, id: &str, ns: &str, name: &str, body: &B) -> Result<Value> {
+        self.call("PATCH", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}", &[("id", id), ("ns", ns), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Use a ConfigMap or Secret in a workload.
+    ///
+    /// kind is Deployment, StatefulSet, DaemonSet, CronJob or Job. Adds source (ConfigMap or Secret) name to the pod template as env (every key as a variable, with an optional prefix), keys (chosen keys as named variables) or files (a read-only volume at mountPath, optionally only some keys), in one container or all, which rolls the workload out. Refused (409) for controller-managed workloads unless override, and when a variable or mount path is already used.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/attach` · requires any role.
+    ///
+    /// Body schema: `KubernetesAttachInput` in the OpenAPI contract.
+    pub async fn use_config_map_or_secret_in_workload<B: Serialize + ?Sized>(&self, id: &str, ns: &str, kind: &str, name: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/attach", &[("id", id), ("ns", ns), ("kind", kind), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List Kubernetes workloads.
     ///
     /// Deployments, StatefulSets, DaemonSets, Jobs (except those a CronJob started) and CronJobs across every namespace, or one with namespace. Each has a state (healthy, progressing, failing or idle) counted in health, and the application or stack it belongs to (app.kubernetes.io part-of, instance or name) grouped in apps with its worst state. Kinds the connection cannot list are named in missing.

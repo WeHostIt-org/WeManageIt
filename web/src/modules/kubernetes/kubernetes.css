@@ -157,3 +157,106 @@
 .kube-inline-form [role="alert"] {
   flex-basis: 100%;
 }
+
+/* The manifest editor and its preview. */
+.kube-editor .code-editor-host {
+  height: min(50vh, 28rem);
+}
+.kube-preview {
+  margin-top: var(--gap);
+  padding-top: var(--gap);
+  border-top: 1px solid var(--divider);
+}
+.kube-preview h3 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  margin: 0 0 0.75rem;
+  font-size: var(--text-body);
+}
+.kube-change-list {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.kube-change-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.kube-change-list .row-link[aria-pressed="true"] {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.kube-preview .code-editor-host {
+  height: min(40vh, 22rem);
+}
+
+/* Key and value rows in ConfigMap and Secret forms. */
+.kube-kv-row {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) minmax(0, 2fr) auto;
+  gap: 0.5rem;
+  align-items: start;
+  margin-bottom: 0.5rem;
+}
+.kube-kv-row.compact {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+}
+.kube-kv-row textarea,
+.kube-kv-row input {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-data);
+}
+.kube-kv-row .check {
+  margin: 0;
+}
+.kube-secret-value {
+  -webkit-text-security: disc;
+}
+.kube-secret-value:focus {
+  -webkit-text-security: none;
+}
+@media (max-width: 560px) {
+  .kube-kv-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .kube-kv-row textarea {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+/* Values in a detail dialog: key over value, divided by rules. */
+.kube-values {
+  margin: var(--gap) 0 0;
+}
+.kube-values > div {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--divider);
+}
+.kube-values dt {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+  color: var(--secondary);
+  margin-bottom: 0.25rem;
+}
+.kube-values dd {
+  margin: 0;
+}
+.kube-values pre {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  background: var(--canvas);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 16rem;
+  overflow-y: auto;
+  font-size: var(--text-data);
+}

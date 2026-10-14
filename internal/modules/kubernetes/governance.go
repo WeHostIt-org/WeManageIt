@@ -17,3 +17,9 @@ func validateGovernance(s *ClusterSettings) error {
 func (m *Module) checkGovernance(ctx context.Context, s ClusterSettings, name string, labels map[string]string) error {
 	return nil
 }
+
+// clusterRules applies the cluster's own rules to objects about to be
+// applied.
+func (m *Module) clusterRules(ctx context.Context, env string, a Access, objects []map[string]any) error {
+	return nil
+}

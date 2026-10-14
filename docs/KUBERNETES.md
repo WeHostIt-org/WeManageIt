@@ -37,6 +37,29 @@ Lists read with the connection's own credentials. When it may not list a workloa
 
 The agent's ClusterRole (`deploy/kubernetes-agent.yaml`) grants read access to everything on these tabs except Secrets, whose lists would carry their values; clusters connected through an agent show the Secret list as unavailable.
 
+## Manifests
+
+**From YAML** (on lists that create things, and **Edit YAML** on objects) opens the manifest editor: YAML with highlighting, **Preview changes**, then **Apply**. Several documents can be separated by `---`, and List kinds are read as their items (at most 200 objects, 1 MiB). Objects without a namespace go to the namespace shown.
+
+- **Preview** sends the objects to the cluster as a dry run (`dryRun=All`), so admission checks and defaults apply, and lists each one as created, changed or unchanged, with a side-by-side diff of the object before and after. Secret values in the diff are hidden unless your role may read them.
+- **Apply** sends exactly the previewed manifest, with server-side apply as field manager `wemanageit`; it is disabled again when you edit after previewing.
+
+Before anything is sent, every object is checked:
+
+- **Your role in its namespace:** creating and changing namespaced objects needs the user role there. Cluster-scoped objects (Namespaces, ClusterRoles and bindings, CRDs, StorageClasses, admission policies…) and Roles, RoleBindings, ResourceQuotas and LimitRanges need a cluster administrator.
+- **The cluster's rules** (below) and the enforced Kubernetes **governance policies** of the environment's groups ([Fleets](FLEETS.md)); a refusal names the object and the rule.
+
+Objects can also be read as YAML (`GET …/namespaces/{ns}/objects/{kind}/{name}`) and deleted. Deleting or changing an object a controller manages (Helm, Argo CD, Flux) asks you to confirm the override, since the controller may undo it and its source drifts.
+
+## ConfigMaps
+
+The **Configuration** tab lists ConfigMaps. Opening one shows its values, binary keys, who manages it and which workloads in its namespace use it, and how (every key as variables, chosen keys as variables, or as files). People with the user role in its namespace can:
+
+- **Create a ConfigMap** from a form (keys and values, labels, immutable) or from YAML.
+- **Change values:** add, replace and remove keys and change labels. The change is refused if someone changed the ConfigMap meanwhile, and immutable ConfigMaps cannot change. Variables pick up new values when their pods restart; mounted files update on their own after a short delay.
+- **Use it in a workload:** in one container or all of a Deployment, StatefulSet, DaemonSet or CronJob, as every key as environment variables (with an optional prefix), chosen keys as named variables, or as read-only files in a folder (optionally only some keys). The workload rolls out new pods. Variable names and folders already in use are refused.
+- **Edit YAML** and **delete** it; deleting warns when workloads use it.
+
 ## Namespaces
 
 The **Namespaces** tab lists the namespaces you may read with their quota and its use, container defaults and who may use them. Cluster administrators also:
@@ -119,6 +142,10 @@ so the cluster enforces the same roles and namespaces. When the default namespac
 | `GET …/kubernetes/namespaces/{ns}` | One namespace's workloads, pods, Services, Ingresses and claims |
 | `GET …/kubernetes/namespaces/{ns}/workloads/{kind}/{name}` | A workload with its pods, events and, for a CronJob, its recent Jobs |
 | `GET …/kubernetes/namespaces/{ns}/pods/{pod}` and `…/logs` | A pod and a container's logs |
+| `POST …/kubernetes/apply` | Apply YAML, or preview it with `dryRun` |
+| `GET`/`DELETE …/namespaces/{ns}/objects/{kind}/{name}` | Any namespaced object as YAML; delete it |
+| `POST …/namespaces/{ns}/configmaps`, `GET`/`PATCH …/configmaps/{name}` | ConfigMaps from a form; values and users; change keys |
+| `POST …/namespaces/{ns}/workloads/{kind}/{name}/attach` | Use a ConfigMap or Secret in a workload |
 | `GET`/`POST …/kubernetes/namespaces`, `DELETE …/namespaces/{ns}?confirm={ns}` | Namespaces with quotas, defaults, access and capacity; create; delete |
 | `PUT …/namespaces/{ns}/limits`, `PUT …/namespaces/{ns}/access` | A namespace's quota and defaults; who may use it |
 | `GET`/`POST …/kubernetes/access`, `DELETE …/access/{entry}` | Your access; entries (cluster administrators) |

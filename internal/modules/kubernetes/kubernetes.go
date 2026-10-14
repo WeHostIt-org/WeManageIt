@@ -38,6 +38,9 @@ type Module struct {
 	// principal names, and their level on a resource.
 	Principals func(ctx context.Context, userID string) []string
 	IAMLevel   func(ctx context.Context, userID, kind, id string) (string, []string)
+	// Policy checks objects against the governance policies of the
+	// environment's groups and returns what they refuse.
+	Policy func(ctx context.Context, environmentID string, objects []map[string]any) ([]string, error)
 }
 
 // New prepares the volume protection tables.
@@ -105,6 +108,13 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/namespaces/{ns}/limits", m.saveLimits)
 	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/namespaces/{ns}/access", m.saveNamespaceAccess)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}", m.namespace)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/apply", m.applyManifest)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}", m.getObject)
+	mux.HandleFunc("DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}", m.deleteObject)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/configmaps", m.createConfigMap)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}", m.configMapDetail)
+	mux.HandleFunc("PATCH /api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}", m.updateConfigMap)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/attach", m.attach)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}", m.workload)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}", m.pod)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs", m.podLogs)

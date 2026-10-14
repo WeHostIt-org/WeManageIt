@@ -507,14 +507,12 @@ func (s *Server) object(w http.ResponseWriter, r *http.Request, body []byte, res
 		}
 		var o map[string]any
 		if apply {
-			// Server-side apply: the applied fields replace the object's
-			// configuration; status and identity are kept.
+			// Server-side apply: the applied fields are merged into the
+			// object, keeping fields other managers set (this fake does
+			// not track field ownership, so it never removes fields).
 			o = clone(patch)
 			if ok {
-				if st, has := old["status"]; has {
-					o["status"] = st
-				}
-				meta(o)["uid"], meta(o)["creationTimestamp"] = meta(old)["uid"], meta(old)["creationTimestamp"]
+				o = merge(clone(old), patch).(map[string]any)
 			}
 		} else {
 			o = merge(clone(old), patch).(map[string]any)

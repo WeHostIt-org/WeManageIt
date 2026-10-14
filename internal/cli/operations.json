@@ -1523,6 +1523,118 @@
     "Status": 200
   },
   {
+    "Name": "applyKubernetesManifests",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/apply",
+    "Title": "Apply Kubernetes manifests",
+    "Note": "YAML or JSON documents (List kinds are flattened, at most 200 objects and 1 MiB); namespace fills in objects without one. Each object needs deploy in its namespace (user role), and cluster-scoped objects, Roles, RoleBindings, quotas and limit ranges need a cluster administrator (403). The cluster's rules and the governance policies of the environment's groups are checked first (409). Applied with server-side apply as field manager wemanageit; dryRun applies with dryRun=All and changes nothing. Each change has its action (create, update, unchanged) and the object before and after as YAML, with Secret values hidden unless you may read them.",
+    "Access": "user",
+    "Input": "KubernetesApplyInput",
+    "Output": "KubernetesApplyResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readKubernetesObject",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}",
+    "Title": "Read a Kubernetes object",
+    "Note": "Any namespaced kind; apiVersion is required for kinds other than the common ones. The object without server-managed fields, as JSON and YAML, and the controller managing it. Secret values are hidden (hidden) unless you may read them.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesObject",
+    "Params": [
+      "id",
+      "ns",
+      "kind",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteKubernetesObject",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}",
+    "Title": "Delete a Kubernetes object",
+    "Note": "Needs deploy in the namespace (cluster administrators for Roles, RoleBindings, quotas and limit ranges). Objects a controller manages (Helm, Argo CD, Flux) are refused with 409 unless override=true.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns",
+      "kind",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createConfigMap",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps",
+    "Title": "Create a ConfigMap",
+    "Note": "name, data (keys of letters, digits, '-', '_' and '.'), labels and immutable. Needs deploy in the namespace. 409 when it exists or a policy refuses it.",
+    "Access": "user",
+    "Input": "KubernetesConfigInput",
+    "Output": "KubernetesConfigCreated",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readConfigMap",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",
+    "Title": "Read a ConfigMap",
+    "Note": "Values, binary keys, labels, immutability, manager, resourceVersion, YAML and the workloads using it (usedBy: env for all keys as variables, key for chosen keys, files for a volume).",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesConfigDetail",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeConfigMap",
+    "Method": "PATCH",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",
+    "Title": "Change a ConfigMap",
+    "Note": "set adds or replaces keys, remove deletes them, labels replaces the labels; resourceVersion detects changes made meanwhile (409). Immutable ConfigMaps are refused, and controller-managed ones unless override=true.",
+    "Access": "user",
+    "Input": "KubernetesConfigUpdate",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "useConfigMapOrSecretInWorkload",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/attach",
+    "Title": "Use a ConfigMap or Secret in a workload",
+    "Note": "kind is Deployment, StatefulSet, DaemonSet, CronJob or Job. Adds source (ConfigMap or Secret) name to the pod template as env (every key as a variable, with an optional prefix), keys (chosen keys as named variables) or files (a read-only volume at mountPath, optionally only some keys), in one container or all, which rolls the workload out. Refused (409) for controller-managed workloads unless override, and when a variable or mount path is already used.",
+    "Access": "user",
+    "Input": "KubernetesAttachInput",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns",
+      "kind",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listKubernetesWorkloads",
     "Method": "GET",
     "Path": "/api/environments/{id}/kubernetes/workloads",

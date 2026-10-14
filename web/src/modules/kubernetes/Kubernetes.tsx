@@ -15,6 +15,8 @@ import {
 import { Protection } from "./Protection";
 import { AccessTab, type AccessView } from "./Access";
 import { NamespacesTab } from "./Namespaces";
+import { ConfigSection } from "./Config";
+import type { Me } from "./Access";
 import "./kubernetes.css";
 import {
   ClaimTable,
@@ -446,7 +448,10 @@ export default function Kubernetes({
             {scopeBar}
             <ConfigTab
               base={base}
+              cluster={current.id}
               namespace={namespace}
+              namespaces={overview.namespaces}
+              me={me}
               generation={generation}
             />
           </>
@@ -678,17 +683,19 @@ function NetworkingTab({
 
 function ConfigTab({
   base,
+  cluster,
   namespace,
+  namespaces,
+  me,
   generation,
 }: {
   base: string;
+  cluster: string;
   namespace: string;
+  namespaces: string[];
+  me: Me | undefined;
   generation: number;
 }) {
-  const maps = useKube<ConfigRow[]>(
-    withNamespace(`${base}/configmaps`, namespace),
-    [generation],
-  );
   const secrets = useKube<ConfigRow[]>(
     withNamespace(`${base}/secrets`, namespace),
     [generation],
@@ -696,16 +703,14 @@ function ConfigTab({
   const all = namespace === "";
   return (
     <>
-      <Section
-        title="ConfigMaps"
-        count={maps.data?.length ?? null}
-        at={maps.at}
-        empty="No ConfigMaps."
-      >
-        <Loading error={maps.error} ready={!!maps.data} what="ConfigMaps">
-          <ConfigTable rows={maps.data ?? []} all={all} secret={false} />
-        </Loading>
-      </Section>
+      <ConfigSection
+        cluster={cluster}
+        namespace={namespace}
+        namespaces={namespaces}
+        me={me}
+        secret={false}
+        generation={generation}
+      />
       <Section
         title="Secrets"
         count={secrets.data?.length ?? null}

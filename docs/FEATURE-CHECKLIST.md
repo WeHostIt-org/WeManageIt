@@ -11,14 +11,14 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 228 | 96 |
+| Infrastructure | 235 | 89 |
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **747** | **232** |
+| **Total** | **754** | **225** |
 
 Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -381,6 +381,16 @@ Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0496 — Per-namespace CPU, memory, storage and object-count quotas (ResourceQuota) and container defaults and maxima (LimitRange), with quota use, a capacity view of what quotas promise against node allocatable resources and namespaces left unbounded, and an overcommit limit that refuses quotas past it.
 - [x] WMI-0498 — Keep the default namespace to cluster administrators: hidden from everyone else and left out of their role bindings.
 - [x] WMI-0499 — Namespace-level tenancy: namespace-limited roles that filter what people see and are bound per namespace in the cluster.
+
+**Kubernetes ConfigMaps**
+
+- [x] WMI-0514 — View ConfigMaps with their values, binary keys, managing controller and the workloads using them, and how.
+- [x] WMI-0515 — Filter ConfigMaps by namespace, or list every namespace the person may read.
+- [x] WMI-0516 — Create ConfigMaps from a form: keys and values, labels and immutability.
+- [x] WMI-0517 — Create ConfigMaps from YAML in the manifest editor, with a server-side dry run and per-object diff before applying.
+- [x] WMI-0518 — Edit ConfigMaps (add, replace and remove keys with conflict detection), edit their YAML and delete them, with overrides for controller-managed ones.
+- [x] WMI-0520 — Expose a ConfigMap to a workload's containers as environment variables: every key (with an optional prefix) or chosen keys as named variables.
+- [x] WMI-0521 — Mount a ConfigMap into a workload's containers as read-only files, optionally only chosen keys.
 
 ### Automation
 
@@ -1227,16 +1237,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [ ] WMI-0511 — Configure volume sizing.
 - [ ] WMI-0512 — Respect expansion/access-mode capabilities exposed by storage classes.
 - [ ] WMI-0513 — Resource overcommit controls.
-
-**Kubernetes ConfigMaps**
-
-- [ ] WMI-0514 — View ConfigMaps.
-- [ ] WMI-0515 — Filter by namespace.
-- [ ] WMI-0516 — Create ConfigMaps via forms.
-- [ ] WMI-0517 — Create via YAML manifests.
-- [ ] WMI-0518 — Edit/manage them.
-- [ ] WMI-0520 — Expose values as environment variables.
-- [ ] WMI-0521 — Mount values into the filesystem.
 
 **Kubernetes Secrets**
 

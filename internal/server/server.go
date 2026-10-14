@@ -282,6 +282,22 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return out, nil
 	}
 	fleetModule.Register(private)
+	kubernetesModule.Policy = func(ctx context.Context, id string, objects []map[string]any) ([]string, error) {
+		manifests := make([]fleets.Manifest, 0, len(objects))
+		for _, o := range objects {
+			meta, _ := o["metadata"].(map[string]any)
+			name, _ := meta["name"].(string)
+			ns, _ := meta["namespace"].(string)
+			kind, _ := o["kind"].(string)
+			manifests = append(manifests, fleets.Manifest{Kind: kind, Name: name, Namespace: ns, Object: o})
+		}
+		findings, err := fleetModule.CheckManifests(ctx, id, manifests)
+		out := []string{}
+		for _, f := range findings {
+			out = append(out, strings.TrimPrefix(f.Resource+": "+f.Message, ": "))
+		}
+		return out, err
+	}
 	registryModule.Groups = fleetModule.GroupsOf
 	stackModule.Policy = fleetModule.ComposePolicy
 	fleetModule.Start(context.Background())
