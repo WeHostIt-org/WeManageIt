@@ -38,6 +38,7 @@ GitLab CI publishes versioned server and agent images (`<registry>/<project>/ser
 
 ## Implemented
 
+- Wiki: the book button beside the notifications bell opens this documentation inside the app, built from `docs/` with each release: an index by workspace area, full-text search, page outlines and links between pages, and the page about where you are one click away. Notes for the people building WeManageIt (the feature checklist, verification log, design plans and SAST triage) stay in the repository.
 - API: complete OpenAPI 3.1 management contract, interactive explorer, role-limited bearer-key integrations, WebSocket resource requests and live job snapshots. See [API integration](docs/API-INTEGRATION.md).
 
 - One-time protected setup, local login/logout, 12-hour sessions, password changes and session revocation.

@@ -5,6 +5,8 @@
 !cmd/
 !internal/
 !web/
+!README.md
+!docs/*.md
 web/node_modules
 web/dist
 web/tests

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   GitBranch,
   Workflow,
@@ -168,6 +168,9 @@ import WorkspaceFolders from "./modules/workspaces/Folders";
 import WorkspaceTrash from "./modules/workspaces/Trash";
 import WorkspaceSettings from "./modules/workspaces/Settings";
 import Triggers from "./modules/triggers/Triggers";
+import { wikiFromLocation, type WikiRoute } from "./lib/wiki";
+// The Wiki carries every page of the documentation, so it loads on first use.
+const Wiki = lazy(() => import("./modules/wiki/Wiki"));
 import Workers from "./modules/workers/Workers";
 import ServiceLogs from "./modules/workers/ServiceLogs";
 import Versions from "./modules/delivery/Versions";
@@ -187,6 +190,8 @@ export default function App() {
     [setup, setSetup] = useState(false),
     [ready, setReady] = useState(false),
     [detail, setDetail] = useState<Detail | null>(detailFromLocation),
+    // The Wiki opens over the current page, which stays as it was.
+    [wiki, setWiki] = useState<WikiRoute | null>(wikiFromLocation),
     [page, setPage] = useState<Page>(() => {
       const d = detailFromLocation();
       return d ? detailParents[d.kind] : pageFromLocation();
@@ -243,8 +248,11 @@ export default function App() {
   pageRef.current = page;
   useEffect(() => {
     const navigate = () => {
-      const d = detailFromLocation();
+      const w = wikiFromLocation();
+      setWiki(w);
       setMobile(false);
+      if (w) return;
+      const d = detailFromLocation();
       setPluginRoute(pluginFromLocation());
       if (d) {
         setDetail(d);
@@ -545,6 +553,7 @@ export default function App() {
   // openDetail opens a resource's page over its list, remembering where the
   // list was scrolled.
   function openDetail(d: Detail) {
+    setWiki(null);
     if (!detail) scrolls.current[page] = window.scrollY;
     const hash = detailHash(d);
     if (location.hash !== hash) history.pushState(null, "", hash);
@@ -565,6 +574,7 @@ export default function App() {
   }
   // openPlugin opens an installed plugin's page under Integrations.
   function openPlugin(id: string, tab = "") {
+    setWiki(null);
     setDetail(null);
     setPage("Plugin");
     setArea("Integrations");
@@ -575,6 +585,7 @@ export default function App() {
     window.scrollTo(0, 0);
   }
   function go(p: Page) {
+    setWiki(null);
     setDetail(null);
     setPage(p);
     if (p !== "Settings") {
@@ -584,6 +595,17 @@ export default function App() {
     if (location.hash !== "#" + encodeURIComponent(p))
       history.pushState(null, "", "#" + encodeURIComponent(p));
     setMobile(false);
+  }
+  // closeWiki returns to the page the Wiki was opened over.
+  function closeWiki() {
+    setWiki(null);
+    const hash = detail
+      ? detailHash(detail)
+      : page === "Plugin" && pluginRoute
+        ? pluginHash(pluginRoute.id, pluginRoute.tab)
+        : "#" + encodeURIComponent(page);
+    history.pushState(null, "", hash);
+    window.scrollTo(0, 0);
   }
   function openServer(id: string) {
     if (environments.find((e) => e.id === id)?.kind === "kubernetes")
@@ -1094,12 +1116,26 @@ export default function App() {
             onReading={() => go("Settings")}
             onAlerts={() => go("Alerts")}
             onLogout={logout}
+            wikiOpen={!!wiki}
           />
         </header>
         <main>
           <ErrorBox error={error} />
-          {detail && renderDetail(detail)}
-          <div className="page-layer" hidden={!!detail}>
+          {wiki && (
+            <Suspense fallback={<p className="muted">Loading the Wiki…</p>}>
+              <Wiki
+                route={wiki}
+                context={detail ? detailParents[detail.kind] : page}
+                onClose={closeWiki}
+              />
+            </Suspense>
+          )}
+          {detail && (
+            <div className="page-layer" hidden={!!wiki}>
+              {renderDetail(detail)}
+            </div>
+          )}
+          <div className="page-layer" hidden={!!detail || !!wiki}>
             {page === "Overview" && (
               <Overview
                 user={user}

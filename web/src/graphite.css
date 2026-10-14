@@ -219,6 +219,26 @@ button:disabled {
 .notification-button {
   position: relative;
 }
+/* The Wiki button, beside the notifications bell. */
+.wiki-button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  background: var(--panel-raised);
+  color: var(--foreground);
+}
+.wiki-button:hover {
+  border-color: var(--control-edge);
+}
+.wiki-button[aria-current="page"] {
+  border-color: var(--cyan);
+  background: var(--selected);
+  color: var(--cyan);
+}
+
 .notification-count {
   position: absolute;
   top: -3px;

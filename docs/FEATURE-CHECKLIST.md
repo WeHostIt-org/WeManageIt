@@ -17,8 +17,8 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
-| Platform | 5 | 17 |
-| **Total** | **727** | **252** |
+| Platform | 6 | 17 |
+| **Total** | **728** | **252** |
 
 Also: 62 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -1088,6 +1088,12 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1188 — Failures (no image, failed redeploy or health check, interrupted publish or deploy) are reported on the release, the draft is kept, and the previous image is restored.
 
 ### Platform
+
+#### Documentation
+
+[Introduction](../README.md)
+
+- [x] WMI-1211 — A built-in Wiki, opened from the header beside the notifications bell: the operator documentation in `docs/` and the README, built into each release, with an index by workspace area, full-text search, page outlines, working links between pages, and the documentation of the current page offered first.
 
 #### Deployment
 
