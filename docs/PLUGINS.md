@@ -66,7 +66,7 @@ When a catalog offers a newer version, the plugin appears under **Updates**. The
 
 ### The official catalog
 
-WeHostIt publishes the official catalog from the public [wemanageit-plugins](https://git.wehostit.org/wehostit_public/wemanageit-plugins) repository to that project's GitLab package registry. Installations read it without a token. It has two channels: this WeManageIt reads `v2`, which holds every official plugin and leaves out those that need a newer WeManageIt; `stable` holds only plugins on API 1, for versions before plugin API 2, which refuse a catalog listing anything newer. If it cannot be read, the Marketplace says why, and **Refresh** under Catalogs tries again.
+WeHostIt publishes the official catalog from the public [wemanageit-plugins](https://git.wehostit.org/wehostit_public/wemanageit-plugins) repository to that project's GitLab package registry. Installations read it without a token. If it cannot be read, the Marketplace says why, and **Refresh** under Catalogs tries again.
 
 - **A token** is only needed when an installation reads a private mirror of the catalog. Set it with the key icon (**Access token**). It is encrypted, never shown again, and only sent to the catalog's own host.
 - **The catalog's address and public key** are part of WeManageIt. `WMI_OFFICIAL_CATALOG_URL` and `WMI_OFFICIAL_CATALOG_KEY` override them, for testing a catalog or before a build carries the official key.
