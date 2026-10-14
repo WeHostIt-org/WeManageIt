@@ -944,6 +944,62 @@ class Operations:
         """
         return self.call("GET", self._path("/api/environments/{id}/kubernetes", {"id": id}), query, None)
 
+    def read_kubernetes_access(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Kubernetes access.
+
+        Your role in the cluster (helpdesk, operator, user or admin), where it comes from, and what you may do cluster-wide and in each namespace (read, logs, exec, operate, deploy, secrets, manage). Cluster administrators also get the settings and access entries. 403 without any access.
+
+        ``GET /api/environments/{id}/kubernetes/access`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/access", {"id": id}), query, None)
+
+    def give_kubernetes_access(self, id: str, body: Any) -> Any:
+        """Give Kubernetes access.
+
+        Cluster administrators only. principal is user:<id> or group:<id>; role helpdesk, operator, user or admin (admin is cluster-wide); namespaces limit the role (none: the whole cluster); expiresAt optional. problem is set when the cluster role bindings could not be updated.
+
+        ``POST /api/environments/{id}/kubernetes/access`` · requires any role.
+        Body schema: ``KubernetesAccessEntry`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/access", {"id": id}), None, body)
+
+    def remove_kubernetes_access(self, id: str, entry: str) -> Any:
+        """Remove Kubernetes access.
+
+        Cluster administrators only.
+
+        ``DELETE /api/environments/{id}/kubernetes/access/{entry}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/environments/{id}/kubernetes/access/{entry}", {"id": id, "entry": entry}), None, None)
+
+    def change_kubernetes_cluster_settings(self, id: str, body: Any) -> Any:
+        """Change Kubernetes cluster settings.
+
+        Cluster administrators only. restricted (only access entries, server permissions and administrators reach the cluster), defaultNamespaceAdminOnly, showSecrets (users and operators may read Secret values) and bindings (keep wemanageit ClusterRoles and role bindings in the cluster). version must be the current one (409 otherwise).
+
+        ``PUT /api/environments/{id}/kubernetes/settings`` · requires any role.
+        Body schema: ``KubernetesSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/environments/{id}/kubernetes/settings", {"id": id}), None, body)
+
+    def preview_kubernetes_role_bindings(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Preview Kubernetes role bindings.
+
+        Cluster administrators only. The wemanageit:<role> ClusterRoles, the bindings of the groups impersonated requests carry (wemanageit:cluster:<role>, wemanageit:ns:<namespace>:<role>) and stale managed bindings that a sync removes.
+
+        ``GET /api/environments/{id}/kubernetes/access/bindings`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/access/bindings", {"id": id}), query, None)
+
+    def apply_kubernetes_role_bindings(self, id: str) -> Any:
+        """Apply Kubernetes role bindings.
+
+        Cluster administrators only. Applies the ClusterRoles and bindings with server-side apply and removes stale ones. Directly connected clusters only.
+
+        ``POST /api/environments/{id}/kubernetes/access/sync`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/access/sync", {"id": id}), None, None)
+
     def list_kubernetes_workloads(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Kubernetes workloads.
 

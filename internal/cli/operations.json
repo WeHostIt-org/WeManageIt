@@ -1365,6 +1365,91 @@
     "Status": 200
   },
   {
+    "Name": "readKubernetesAccess",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/access",
+    "Title": "Read Kubernetes access",
+    "Note": "Your role in the cluster (helpdesk, operator, user or admin), where it comes from, and what you may do cluster-wide and in each namespace (read, logs, exec, operate, deploy, secrets, manage). Cluster administrators also get the settings and access entries. 403 without any access.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesAccess",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "giveKubernetesAccess",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/access",
+    "Title": "Give Kubernetes access",
+    "Note": "Cluster administrators only. principal is user:\u003cid\u003e or group:\u003cid\u003e; role helpdesk, operator, user or admin (admin is cluster-wide); namespaces limit the role (none: the whole cluster); expiresAt optional. problem is set when the cluster role bindings could not be updated.",
+    "Access": "user",
+    "Input": "KubernetesAccessEntry",
+    "Output": "KubernetesAccessResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeKubernetesAccess",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/access/{entry}",
+    "Title": "Remove Kubernetes access",
+    "Note": "Cluster administrators only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesAccessResult",
+    "Params": [
+      "id",
+      "entry"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeKubernetesClusterSettings",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/settings",
+    "Title": "Change Kubernetes cluster settings",
+    "Note": "Cluster administrators only. restricted (only access entries, server permissions and administrators reach the cluster), defaultNamespaceAdminOnly, showSecrets (users and operators may read Secret values) and bindings (keep wemanageit ClusterRoles and role bindings in the cluster). version must be the current one (409 otherwise).",
+    "Access": "user",
+    "Input": "KubernetesSettings",
+    "Output": "KubernetesSettingsResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewKubernetesRoleBindings",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/access/bindings",
+    "Title": "Preview Kubernetes role bindings",
+    "Note": "Cluster administrators only. The wemanageit:\u003crole\u003e ClusterRoles, the bindings of the groups impersonated requests carry (wemanageit:cluster:\u003crole\u003e, wemanageit:ns:\u003cnamespace\u003e:\u003crole\u003e) and stale managed bindings that a sync removes.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesBindingPlan",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "applyKubernetesRoleBindings",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/access/sync",
+    "Title": "Apply Kubernetes role bindings",
+    "Note": "Cluster administrators only. Applies the ClusterRoles and bindings with server-side apply and removes stale ones. Directly connected clusters only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesSyncResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listKubernetesWorkloads",
     "Method": "GET",
     "Path": "/api/environments/{id}/kubernetes/workloads",

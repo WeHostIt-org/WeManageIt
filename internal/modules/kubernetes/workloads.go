@@ -163,6 +163,13 @@ func (m *Module) cluster(w http.ResponseWriter, r *http.Request) (environments.E
 		platform.Error(w, 400, "Invalid namespace")
 		return e, nil, "", false
 	}
+	verb := VerbRead
+	if strings.HasSuffix(r.URL.Path, "/logs") {
+		verb = VerbLogs
+	}
+	if _, ok := m.allow(w, r, e.ID, verb, ns); !ok {
+		return e, nil, "", false
+	}
 	return e, c, ns, true
 }
 

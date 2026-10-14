@@ -37,6 +37,10 @@ type Module struct {
 	// Terminal finds an open terminal's server and owner, for terminal and
 	// attach permissions.
 	Terminal  func(id string) (environmentID, owner string, ok bool)
+	// ExtraLevel adds a level another module grants on one resource, such
+	// as read on a Kubernetes cluster for people given access to it there.
+	// It counts for requests and lists but not for ResourceLevel.
+	ExtraLevel func(ctx context.Context, userID, kind, id string) (level int, specific []string)
 	accessMu  sync.Mutex
 	accessAt  time.Time
 	accessVal AccessSettings

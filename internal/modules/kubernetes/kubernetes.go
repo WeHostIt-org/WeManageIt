@@ -34,6 +34,10 @@ type Module struct {
 	Jobs *jobs.Module
 	Now  func() time.Time
 	Poll time.Duration
+	// Principals and IAMLevel come from the permission layer: a person's
+	// principal names, and their level on a resource.
+	Principals func(ctx context.Context, userID string) []string
+	IAMLevel   func(ctx context.Context, userID, kind, id string) (string, []string)
 }
 
 // New prepares the volume protection tables.
@@ -47,6 +51,9 @@ func New(ctx context.Context, db *pgxpool.Pool, e *environments.Module, queue *j
 		return nil, err
 	}
 	if _, err = tx.Exec(ctx, protectionSchema); err != nil {
+		return nil, err
+	}
+	if _, err = tx.Exec(ctx, accessSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Environments: e, Jobs: queue}, tx.Commit(ctx)
@@ -73,10 +80,19 @@ type Overview struct {
 	PodTotal   int            `json:"podTotal"`
 	Truncated  bool           `json:"truncated"`
 	SnapshotAt *time.Time     `json:"snapshotAt"`
+	// byNamespace counts pod phases per namespace, for people who see
+	// only some namespaces.
+	byNamespace map[string]map[string]int
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes", m.overview)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/access", m.access)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/access", m.addEntry)
+	mux.HandleFunc("DELETE /api/environments/{id}/kubernetes/access/{entry}", m.removeEntry)
+	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/settings", m.saveSettings)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/access/bindings", m.bindings)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/access/sync", m.syncBindings)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/workloads", m.listWorkloads)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/services", m.listServices)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/ingresses", m.listIngresses)
@@ -282,14 +298,20 @@ func (m *Module) Read(ctx context.Context, e environments.Environment, c *enviro
 			Continue string `json:"continue"`
 		} `json:"metadata"`
 		Items []struct {
-			Status struct{ Phase string } `json:"status"`
+			Metadata struct{ Namespace string } `json:"metadata"`
+			Status   struct{ Phase string }     `json:"status"`
 		} `json:"items"`
 	}
 	if _, err = m.get(ctx, e, c, "/api/v1/pods?limit=2000", &pods); err != nil {
 		return o, err
 	}
+	o.byNamespace = map[string]map[string]int{}
 	for _, p := range pods.Items {
 		o.Pods[p.Status.Phase]++
+		if o.byNamespace[p.Metadata.Namespace] == nil {
+			o.byNamespace[p.Metadata.Namespace] = map[string]int{}
+		}
+		o.byNamespace[p.Metadata.Namespace][p.Status.Phase]++
 	}
 	o.PodTotal, o.Truncated = len(pods.Items), pods.Metadata.Continue != ""
 	return o, nil
@@ -321,10 +343,26 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "This environment is not a Kubernetes cluster")
 		return
 	}
+	a := m.AccessFor(r.Context(), platform.CurrentUser(r), e.ID)
+	if !a.Any() {
+		platform.Error(w, 403, "You have no access to this cluster")
+		return
+	}
 	o, err := m.Read(r.Context(), e, c)
 	if err != nil {
 		platform.Error(w, 502, err.Error())
 		return
+	}
+	if !a.Wide() {
+		// Only the namespaces the person may see, and their pods.
+		o.Namespaces = a.Visible(o.Namespaces)
+		o.Pods, o.PodTotal = map[string]int{}, 0
+		for _, ns := range o.Namespaces {
+			for phase, n := range o.byNamespace[ns] {
+				o.Pods[phase] += n
+				o.PodTotal += n
+			}
+		}
 	}
 	platform.JSON(w, 200, o)
 }

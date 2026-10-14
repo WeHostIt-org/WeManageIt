@@ -13,6 +13,7 @@ import {
   bytes,
 } from "../../components/workspace";
 import { Protection } from "./Protection";
+import { AccessTab, type AccessView } from "./Access";
 import "./kubernetes.css";
 import {
   ClaimTable,
@@ -161,6 +162,12 @@ export default function Kubernetes({
   }, [current?.id]);
   const base = current ? `/environments/${current.id}/kubernetes` : "";
   const deps = [generation];
+  const access = useKube<AccessView>(
+    current && overview ? `${base}/access` : null,
+    deps,
+  );
+  const me = access.data?.me;
+  void me;
   const workloads = useKube<WorkloadList>(
     current && overview ? withNamespace(`${base}/workloads`, namespace) : null,
     deps,
@@ -333,6 +340,7 @@ export default function Kubernetes({
           { id: "networking", label: "Networking" },
           { id: "config", label: "Configuration" },
           { id: "storage", label: "Storage" },
+          { id: "access", label: "Access" },
           { id: "protection", label: "Volume protection" },
         ]}
         active={tab}
@@ -451,6 +459,14 @@ export default function Kubernetes({
               generation={generation}
             />
           </>
+        )}
+        {tab === "access" && overview && (
+          <AccessTab
+            cluster={current.id}
+            namespaces={overview.namespaces}
+            direct={!agent}
+            onChanged={() => setGeneration((g) => g + 1)}
+          />
         )}
         {tab === "protection" && overview && (
           <Protection

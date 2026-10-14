@@ -117,8 +117,37 @@ func scope(ns string) string {
 	return "/namespaces/" + ns
 }
 
-// dashboard resolves the cluster and the optional namespace filter.
-func (m *Module) dashboard(w http.ResponseWriter, r *http.Request) (environments.Environment, *environments.TLSCredentials, string, bool) {
+// dashboard resolves the cluster, the optional namespace filter and the
+// person's access, refusing namespaces they may not read.
+func (m *Module) dashboard(w http.ResponseWriter, r *http.Request) (environments.Environment, *environments.TLSCredentials, string, Access, bool) {
+	e, c, ns, ok := m.dashboardScope(w, r)
+	if !ok {
+		return e, c, ns, Access{}, false
+	}
+	a := m.AccessFor(r.Context(), platform.CurrentUser(r), e.ID)
+	if ns == "" && a.Any() || a.Can(VerbRead, ns) {
+		// Cluster-wide lists are filtered to the person's namespaces.
+		return e, c, ns, a, true
+	}
+	_, ok = m.allow(w, r, e.ID, VerbRead, ns)
+	return e, c, ns, a, ok
+}
+
+// keep filters rows of a cluster-wide list to readable namespaces.
+func keep[T any](a Access, rows []T, ns func(T) string) []T {
+	if a.Wide() {
+		return rows
+	}
+	out := []T{}
+	for _, r := range rows {
+		if a.Can(VerbRead, ns(r)) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func (m *Module) dashboardScope(w http.ResponseWriter, r *http.Request) (environments.Environment, *environments.TLSCredentials, string, bool) {
 	e, c, err := m.Environments.Get(r.Context(), r.PathValue("id"))
 	if err != nil {
 		platform.Error(w, 404, "Environment not found")
@@ -668,7 +697,7 @@ func (m *Module) ReadStorage(ctx context.Context, e environments.Environment, c 
 }
 
 func (m *Module) listWorkloads(w http.ResponseWriter, r *http.Request) {
-	e, c, ns, ok := m.dashboard(w, r)
+	e, c, ns, a, ok := m.dashboard(w, r)
 	if !ok {
 		return
 	}
@@ -677,11 +706,14 @@ func (m *Module) listWorkloads(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 502, err.Error())
 		return
 	}
+	if !a.Wide() {
+		out = filterWorkloads(a, out)
+	}
 	platform.JSON(w, 200, out)
 }
 
 func (m *Module) listServices(w http.ResponseWriter, r *http.Request) {
-	e, c, ns, ok := m.dashboard(w, r)
+	e, c, ns, a, ok := m.dashboard(w, r)
 	if !ok {
 		return
 	}
@@ -690,11 +722,11 @@ func (m *Module) listServices(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 502, err.Error())
 		return
 	}
-	platform.JSON(w, 200, out)
+	platform.JSON(w, 200, keep(a, out, func(x ServiceRow) string { return x.Namespace }))
 }
 
 func (m *Module) listIngresses(w http.ResponseWriter, r *http.Request) {
-	e, c, ns, ok := m.dashboard(w, r)
+	e, c, ns, a, ok := m.dashboard(w, r)
 	if !ok {
 		return
 	}
@@ -703,11 +735,11 @@ func (m *Module) listIngresses(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 502, err.Error())
 		return
 	}
-	platform.JSON(w, 200, out)
+	platform.JSON(w, 200, keep(a, out, func(x IngressRow) string { return x.Namespace }))
 }
 
 func (m *Module) listConfigMaps(w http.ResponseWriter, r *http.Request) {
-	e, c, ns, ok := m.dashboard(w, r)
+	e, c, ns, a, ok := m.dashboard(w, r)
 	if !ok {
 		return
 	}
@@ -716,11 +748,11 @@ func (m *Module) listConfigMaps(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 502, err.Error())
 		return
 	}
-	platform.JSON(w, 200, out)
+	platform.JSON(w, 200, keep(a, out, func(x ConfigRow) string { return x.Namespace }))
 }
 
 func (m *Module) listSecrets(w http.ResponseWriter, r *http.Request) {
-	e, c, ns, ok := m.dashboard(w, r)
+	e, c, ns, a, ok := m.dashboard(w, r)
 	if !ok {
 		return
 	}
@@ -729,11 +761,11 @@ func (m *Module) listSecrets(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 502, err.Error())
 		return
 	}
-	platform.JSON(w, 200, out)
+	platform.JSON(w, 200, keep(a, out, func(x ConfigRow) string { return x.Namespace }))
 }
 
 func (m *Module) listStorage(w http.ResponseWriter, r *http.Request) {
-	e, c, ns, ok := m.dashboard(w, r)
+	e, c, ns, a, ok := m.dashboard(w, r)
 	if !ok {
 		return
 	}
@@ -741,6 +773,11 @@ func (m *Module) listStorage(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		platform.Error(w, 502, err.Error())
 		return
+	}
+	out.Claims = keep(a, out.Claims, func(x ClaimRow) string { return x.Namespace })
+	if !a.Can(VerbRead, "") {
+		// PersistentVolumes belong to the whole cluster.
+		out.Volumes, out.VolumesHidden = []VolumeRow{}, true
 	}
 	platform.JSON(w, 200, out)
 }
@@ -753,4 +790,26 @@ func labelSelector(sel map[string]string) string {
 	}
 	sort.Strings(parts)
 	return url.QueryEscape(strings.Join(parts, ","))
+}
+
+// filterWorkloads keeps the workloads and applications in readable
+// namespaces and recounts the health summary.
+func filterWorkloads(a Access, in WorkloadList) WorkloadList {
+	out := in
+	out.Workloads = keep(a, in.Workloads, func(w Workload) string { return w.Namespace })
+	out.Apps = keep(a, in.Apps, func(x App) string { return x.Namespace })
+	out.Health = Health{}
+	for _, w := range out.Workloads {
+		switch w.State {
+		case "healthy":
+			out.Health.Healthy++
+		case "progressing":
+			out.Health.Progressing++
+		case "failing":
+			out.Health.Failing++
+		default:
+			out.Health.Idle++
+		}
+	}
+	return out
 }

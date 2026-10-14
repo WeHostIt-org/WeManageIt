@@ -165,6 +165,8 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	kubernetesModule.Agent = agentModule.Kubernetes
+	kubernetesModule.Principals, kubernetesModule.IAMLevel = a.Principals, a.ResourceLevel
+	a.ExtraLevel = kubernetesModule.ExtraLevel
 	kubernetesModule.Register(private)
 	env.KubernetesHealth = kubernetesModule.Health
 	env.Register(private)

@@ -11,14 +11,14 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 214 | 110 |
+| Infrastructure | 222 | 102 |
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **733** | **246** |
+| **Total** | **741** | **238** |
 
 Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -361,6 +361,17 @@ Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0460 — ConfigMap overview with key names, sizes, immutability and managing controller, never values.
 - [x] WMI-0461 — Secret overview with type, key names and sizes, never values.
 - [x] WMI-0462 — Volume overview: claims with bound and requested size, class, access modes and the pods mounting them, and PersistentVolumes with their claim and reclaim policy.
+
+**Kubernetes RBAC / tenancy**
+
+- [x] WMI-0538 — Kubernetes access model: instance administrators administer every cluster; others get a cluster role from access entries, server permissions on the cluster (read helpdesk, execute operator, write administrator) or, unless the cluster is restricted, their instance role.
+- [x] WMI-0540 — Environment-scoped cluster administrator role: namespaces, quotas, access, settings and Secret values in one cluster.
+- [x] WMI-0541 — Environment-scoped operator role: reading, logs, commands in containers and day-2 operations (restart, scale) in its namespaces.
+- [x] WMI-0542 — Environment-scoped user role: operator, plus deploying and changing applications, configuration, Services, claims and Ingresses in its namespaces.
+- [x] WMI-0543 — Helpdesk role: reads everything in its namespaces, with logs, and changes nothing.
+- [x] WMI-0544 — Roles mapped to cluster bindings: wemanageit:<role> ClusterRoles and bindings for groups impersonated requests carry (wemanageit:cluster:<role>, wemanageit:ns:<namespace>:<role>), previewed with stale bindings and applied on demand or whenever access changes.
+- [x] WMI-0545 — Per-cluster roles for each person or group, with expiry; several sources add up and the highest role per namespace counts.
+- [x] WMI-0547 — Cluster-level tenancy (a role across the whole cluster) and namespace-level tenancy (roles in chosen namespaces), with restricted clusters and lists, counts and namespaces filtered to what each person may read.
 
 ### Automation
 
@@ -1254,17 +1265,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 - [ ] WMI-0535 — Provide a browser Kubernetes shell and authenticated Kubernetes API proxy; apply the cluster/namespace authorization rules in WMI-0537.
 - [ ] WMI-0537 — Apply WeManageIt permissions through the Kubernetes authorization layer.
-
-**Kubernetes RBAC / tenancy**
-
-- [ ] WMI-0538 — Basic administrator/user Kubernetes access model.
-- [ ] WMI-0540 — Add an environment-scoped administrator role.
-- [ ] WMI-0541 — Add environment-scoped operator permissions; the workspace operator role already exists.
-- [ ] WMI-0542 — Add environment-scoped user permissions; workspace-wide roles already exist.
-- [ ] WMI-0543 — Helpdesk role.
-- [ ] WMI-0544 — Roles mapped to appropriate Kubernetes cluster/namespace bindings.
-- [ ] WMI-0545 — Allow different per-environment roles for each user or team.
-- [ ] WMI-0547 — Cluster-level and environment-level tenancy.
 
 **Kubernetes admission/security policies**
 

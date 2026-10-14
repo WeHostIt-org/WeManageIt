@@ -52,3 +52,61 @@
     justify-self: start;
   }
 }
+
+/* Access: role descriptions as a divided list; settings as switches. */
+.kube-roles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.kube-roles li {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  padding: var(--row-pad) var(--panel-pad);
+  border-bottom: 1px solid var(--divider);
+}
+.kube-roles li:last-child {
+  border-bottom: 0;
+}
+.kube-roles span {
+  color: var(--secondary);
+}
+@media (max-width: 640px) {
+  .kube-roles li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.kube-switches,
+.kube-scope-choice {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.kube-switches .check,
+.kube-scope-choice .check {
+  margin: 0.75rem 0;
+  align-items: flex-start;
+}
+.kube-switches .check small,
+.kube-scope-choice .check small {
+  display: block;
+  color: var(--secondary);
+}
+.kube-scope-choice legend {
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+.kube-namespace-picks {
+  list-style: none;
+  margin: 0 0 0 1.75rem;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  max-height: 14rem;
+  overflow-y: auto;
+}
+.kube-namespace-picks .check {
+  margin: 0.25rem 0;
+}

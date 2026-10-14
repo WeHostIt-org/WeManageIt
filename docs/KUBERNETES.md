@@ -37,6 +37,56 @@ Lists read with the connection's own credentials. When it may not list a workloa
 
 The agent's ClusterRole (`deploy/kubernetes-agent.yaml`) grants read access to everything on these tabs except Secrets, whose lists would carry their values; clusters connected through an agent show the Secret list as unavailable.
 
+## Access and tenancy
+
+Who may do what in a cluster is decided per cluster, and per namespace. Every person has at most one role in each namespace:
+
+| Role | Can |
+| --- | --- |
+| **Helpdesk** | Read everything in its namespaces, including logs. Changes nothing. |
+| **Operator** | Helpdesk, plus commands in containers and day-2 operations: restart and scale. |
+| **User** | Operator, plus deploying and changing applications, ConfigMaps, Secrets, Services, claims and Ingresses. |
+| **Cluster administrator** | Everything in the cluster: namespaces, quotas, access, settings and Secret values. |
+
+A person gets a role from:
+
+- **Instance administrators** administer every cluster.
+- **Access entries** on the cluster's **Access** tab give a person or a group a role, either across the whole cluster or in chosen namespaces, optionally until an expiry. Entries for a group reach all its members. Cluster administrators are always cluster-wide.
+- **Server permissions** on the cluster ([Permissions](PERMISSIONS.md)): read gives helpdesk, execute operator, and write cluster administrator, across the whole cluster.
+- **Instance roles**, unless the cluster is restricted: operators are operators and viewers are helpdesk across the cluster.
+
+Several sources add up: in each namespace the highest role counts. So each person or team can hold a different role in each cluster, and a team can hold one cluster outright (cluster-level tenancy) or only its own namespaces (namespace-level tenancy).
+
+People with only namespace roles see only those namespaces: the namespace list, pod counts, dashboard lists, workloads and applications leave the others out, and nodes stay visible. PersistentVolumes belong to the whole cluster and need a cluster-wide role. In resource mode, an access entry is enough to reach the cluster.
+
+Logs also follow the logs role in **Settings**, and Volume protection stays with instance administrators.
+
+### Settings
+
+Cluster administrators change these on the **Access** tab:
+
+| Setting | Effect |
+| --- | --- |
+| **Restricted cluster** | Instance roles no longer carry over: only administrators, access entries and server permissions reach the cluster |
+| **Keep the default namespace to administrators** | Nobody below cluster administrator can see or use the default namespace |
+| **Let users and operators read Secret values** | Off by default: only cluster administrators read values; everyone else sees key names |
+| **Keep role bindings in the cluster in step** | Applies the role bindings below whenever access changes |
+
+Changes to entries and settings are audited with before and after values.
+
+### Roles in the cluster
+
+Each role is also a Kubernetes ClusterRole: `wemanageit:helpdesk`, `wemanageit:operator`, `wemanageit:user` and `wemanageit:admin`. Requests WeManageIt makes for a person (the API proxy and the kubectl shell) impersonate the user `wemanageit:<username>` with groups that name their roles:
+
+| Group | Bound by |
+| --- | --- |
+| `wemanageit:cluster:<role>` | A ClusterRoleBinding of the same name, cluster-wide |
+| `wemanageit:ns:<namespace>:<role>` | A RoleBinding `wemanageit:<role>` in that namespace |
+
+so the cluster enforces the same roles and namespaces. When the default namespace is kept to administrators, cluster-wide roles below administrator are bound namespace by namespace, leaving default out.
+
+**Preview** on the Access tab lists the bindings and the stale ones a sync would remove; **Apply to the cluster** applies them with server-side apply (field manager `wemanageit`), labelled `app.kubernetes.io/managed-by: wemanageit`. The connection needs permission to manage ClusterRoles and bindings, and clusters connected through an agent are read-only.
+
 ## API
 
 | Operation | Purpose |
@@ -47,5 +97,8 @@ The agent's ClusterRole (`deploy/kubernetes-agent.yaml`) grants read access to e
 | `GET …/kubernetes/namespaces/{ns}` | One namespace's workloads, pods, Services, Ingresses and claims |
 | `GET …/kubernetes/namespaces/{ns}/workloads/{kind}/{name}` | A workload with its pods, events and, for a CronJob, its recent Jobs |
 | `GET …/kubernetes/namespaces/{ns}/pods/{pod}` and `…/logs` | A pod and a container's logs |
+| `GET`/`POST …/kubernetes/access`, `DELETE …/access/{entry}` | Your access; entries (cluster administrators) |
+| `PUT …/kubernetes/settings` | Cluster settings, with the current version |
+| `GET …/kubernetes/access/bindings`, `POST …/access/sync` | Preview and apply the role bindings |
 
 The dashboard lists take `?namespace=`.
