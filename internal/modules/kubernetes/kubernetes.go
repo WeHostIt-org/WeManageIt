@@ -42,6 +42,8 @@ type Module struct {
 	// Policy checks objects against the governance policies of the
 	// environment's groups and returns what they refuse.
 	Policy func(ctx context.Context, environmentID string, objects []map[string]any) ([]string, error)
+	// Secure requires https WebSocket origins.
+	Secure bool
 	// Vault seals repository passwords, release values and webhook secrets.
 	Vault *platform.Vault
 	// HTTP fetches chart repositories; HelmBin is the helm program.
@@ -56,6 +58,7 @@ type Module struct {
 	// Interval, CheckEvery and SampleEvery pace the background loop.
 	Interval, CheckEvery, SampleEvery time.Duration
 	indexCache                        sync.Map
+	tickets                           sync.Map
 	sampled                           time.Time
 	running                           sync.WaitGroup
 }
@@ -191,6 +194,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}", m.workload)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}", m.pod)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs", m.podLogs)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec", m.openExec)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/exec/{ticket}", m.exec)
 	mux.HandleFunc("POST /api/kubeconfig/contexts", m.contexts)
 	mux.HandleFunc("POST /api/kubeconfig/import", m.importContext)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/protection", m.protection)

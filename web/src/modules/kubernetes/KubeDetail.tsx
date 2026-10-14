@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { RefreshCw, RotateCcw, SquareTerminal } from "lucide-react";
 import {
   allows,
   api,
@@ -20,6 +20,9 @@ import {
   type Crumb,
 } from "../../components/workspace";
 import LogViewer from "../containers/LogViewer";
+import type { ConnectionState } from "../terminals/TerminalView";
+
+const TerminalView = lazy(() => import("../terminals/TerminalView"));
 import {
   WorkloadTable,
   stateTone,
@@ -314,7 +317,127 @@ type Pod = KubePodRow & {
     init: boolean;
   }[];
   events: Event[];
+  console: boolean;
 };
+
+// PodConsole opens a shell in one of the pod's containers. It connects only
+// when asked: the request returns a single-use ticket, then the terminal
+// connects with it.
+function PodConsole({
+  base,
+  pod,
+  containers,
+}: {
+  base: string;
+  pod: string;
+  containers: string[];
+}) {
+  const [container, setContainer] = useState(containers[0] ?? ""),
+    [shell, setShell] = useState(""),
+    [path, setPath] = useState(""),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(""),
+    [connection, setConnection] = useState<{
+      state: ConnectionState;
+      detail?: string;
+    }>({ state: "closed" });
+  const connect = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const t = await api<{ path: string }>(`${base}/exec`, "POST", {
+        container,
+        shell: shell.trim(),
+        cols: 120,
+        rows: 32,
+      });
+      setPath(t.path);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const live =
+    path &&
+    (connection.state === "connecting" || connection.state === "connected");
+  return (
+    <Panel
+      title="Console"
+      meta={path ? `${pod} / ${container}` : "Not connected"}
+    >
+      <div className="toolbar">
+        <label className="inline-field">
+          Container
+          <select
+            value={container}
+            disabled={!!live}
+            onChange={(e) => setContainer(e.target.value)}
+          >
+            {containers.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <label className="inline-field">
+          Shell
+          <input
+            value={shell}
+            disabled={!!live}
+            placeholder="bash, else sh"
+            spellCheck={false}
+            onChange={(e) => setShell(e.target.value)}
+          />
+        </label>
+        {path && (
+          <span className="terminal-status" role="status">
+            {connection.state === "connected" && "Connected"}
+            {connection.state === "connecting" && "Connecting…"}
+            {connection.state === "ended" &&
+              `Session ended, exit code ${connection.detail}`}
+            {connection.state === "closed" &&
+              (connection.detail || "Disconnected")}
+          </span>
+        )}
+        {!live && (
+          <button
+            className="primary"
+            disabled={busy || !container}
+            onClick={() => void connect()}
+          >
+            {path ? <RotateCcw size={16} /> : <SquareTerminal size={16} />}
+            {path ? "Connect again" : "Open console"}
+          </button>
+        )}
+        {live && <button onClick={() => setPath("")}>Disconnect</button>}
+      </div>
+      {error && (
+        <p className="inline-error" role="alert">
+          {error}
+        </p>
+      )}
+      {path ? (
+        <Suspense
+          fallback={
+            <div className="terminal-host loading">Loading terminal…</div>
+          }
+        >
+          <TerminalView
+            id={pod}
+            attempt={0}
+            path={path}
+            onState={(state, detail) => setConnection({ state, detail })}
+          />
+        </Suspense>
+      ) : (
+        <p className="muted">
+          Commands run in the container as its own user. Sessions are audited
+          with their start, end and exit code, and end when you leave this page.
+        </p>
+      )}
+    </Panel>
+  );
+}
 
 export function PodWorkspace({
   environment,
@@ -364,6 +487,7 @@ export function PodWorkspace({
   const tabs = [
     { id: "overview", label: "Overview" },
     ...(canLogs ? [{ id: "logs", label: "Logs" }] : []),
+    ...(data?.console ? [{ id: "console", label: "Console" }] : []),
   ];
   const active = tabs.some((t) => t.id === tab) ? tab : "overview";
   return (
@@ -542,6 +666,15 @@ export function PodWorkspace({
                 />
               )}
             </Panel>
+          )}
+          {active === "console" && data.console && (
+            <PodConsole
+              base={base}
+              pod={pod}
+              containers={data.containers
+                .filter((c) => !c.init && c.state === "running")
+                .map((c) => c.name)}
+            />
           )}
         </Tabs>
       )}

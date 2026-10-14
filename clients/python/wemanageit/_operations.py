@@ -1669,6 +1669,16 @@ class Operations:
         """
         return self.call("GET", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}", {"id": id, "ns": ns, "pod": pod}), query, None)
 
+    def ask_for_pod_console(self, id: str, ns: str, pod: str, body: Any) -> Any:
+        """Ask for a pod console.
+
+        Needs exec in the namespace (user role and above), container terminals enabled in the terminal settings and an environment that allows terminals; clusters connected through an agent are refused. container is required; shell is an absolute path (default bash, else sh); cols and rows size the terminal. Returns a single-use ticket, valid for one minute, for you on this cluster.
+
+        ``POST /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec`` · requires any role.
+        Body schema: ``KubernetesExecInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec", {"id": id, "ns": ns, "pod": pod}), None, body)
+
     def read_pod_container_s_logs(self, id: str, ns: str, pod: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a pod container's logs.
 

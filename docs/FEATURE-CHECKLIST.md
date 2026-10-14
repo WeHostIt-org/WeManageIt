@@ -11,14 +11,14 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 286 | 38 |
+| Infrastructure | 288 | 36 |
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **805** | **174** |
+| **Total** | **807** | **172** |
 
 Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -463,6 +463,11 @@ Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0532 — Cluster and node resource information: readiness, cordoning, pressure conditions, taints, allocatable CPU, memory and pods, what running pods request and limit, and usage, with namespace totals.
 - [x] WMI-0533 — Integration with the Kubernetes Metrics API (metrics-server): current usage and minute samples kept for 7 days, with unknown usage shown as unknown.
 - [x] WMI-0534 — Prometheus-aware metrics: a cluster's Prometheus (sealed token, CA, checked before saving) supplies charts from cAdvisor metrics, with a fallback to the samples.
+
+**Observability / day-2 operations**
+
+- [x] WMI-0647 — Pod logs per container with search, tail, since and timestamps, the previous instance after a restart, and the logs role and namespace access checked.
+- [x] WMI-0648 — Pod consoles: a shell in a running container from the pod page, behind a single-use ticket, the exec role in the namespace and the terminal settings, impersonating the person when the cluster keeps role bindings, with start and end audited.
 
 ### Automation
 
@@ -1255,11 +1260,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [ ] WMI-0451 — Extend Kubernetes management operations across managed-cloud and on-prem environments; basic connections and read-only overview already exist.
 - [ ] WMI-0452 — Add EKS/AKS/GKE-specific authentication and lifecycle support beyond current generic token/client-certificate connections; retain real-provider acceptance in CONN-LIVE.
 - [ ] WMI-0454 — Provision Talos Kubernetes via Sidero Omni integration.
-
-**Observability / day-2 operations**
-
-- [ ] WMI-0647 — Kubernetes pod logs.
-- [ ] WMI-0648 — Kubernetes exec/console sessions.
 
 **kubectl access**
 

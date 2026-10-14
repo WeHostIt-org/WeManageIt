@@ -139,6 +139,8 @@ type Pod struct {
 	Conditions []Condition    `json:"conditions"`
 	Containers []PodContainer `json:"containers"`
 	Events     []Event        `json:"events"`
+	// Console reports whether the person may open consoles in the pod.
+	Console bool `json:"console"`
 }
 
 // WorkloadDetail is a workload with its pods and recent events.
@@ -641,6 +643,7 @@ func (m *Module) pod(w http.ResponseWriter, r *http.Request) {
 		add(ct.Name, ct.Image, ct.Resources.Requests, ct.Resources.Limits, false)
 	}
 	out.Events = m.events(r.Context(), e, c, ns, "Pod", name)
+	out.Console = m.AccessFor(r.Context(), platform.CurrentUser(r), e.ID).Can(VerbExec, ns) && m.containerTerminals(r.Context()) && e.Security.CheckTerminal(e.Name) == nil && !strings.HasPrefix(e.Endpoint, "agent://")
 	platform.JSON(w, 200, out)
 }
 

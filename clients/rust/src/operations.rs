@@ -1741,6 +1741,17 @@ impl Client {
         self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}", &[("id", id), ("ns", ns), ("pod", pod)]), query, None).await
     }
 
+    /// Ask for a pod console.
+    ///
+    /// Needs exec in the namespace (user role and above), container terminals enabled in the terminal settings and an environment that allows terminals; clusters connected through an agent are refused. container is required; shell is an absolute path (default bash, else sh); cols and rows size the terminal. Returns a single-use ticket, valid for one minute, for you on this cluster.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec` · requires any role.
+    ///
+    /// Body schema: `KubernetesExecInput` in the OpenAPI contract.
+    pub async fn ask_for_pod_console<B: Serialize + ?Sized>(&self, id: &str, ns: &str, pod: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec", &[("id", id), ("ns", ns), ("pod", pod)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read a pod container's logs.
     ///
     /// container is required. The same options as container logs: tail 1–10000 lines (default 500), since, timestamps, and q with regex, ignoreCase and invert; previous=true reads the instance before the last restart. Uses the logs role from Settings.

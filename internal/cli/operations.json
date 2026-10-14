@@ -2524,6 +2524,22 @@
     "Status": 200
   },
   {
+    "Name": "askForPodConsole",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec",
+    "Title": "Ask for a pod console",
+    "Note": "Needs exec in the namespace (user role and above), container terminals enabled in the terminal settings and an environment that allows terminals; clusters connected through an agent are refused. container is required; shell is an absolute path (default bash, else sh); cols and rows size the terminal. Returns a single-use ticket, valid for one minute, for you on this cluster.",
+    "Access": "user",
+    "Input": "KubernetesExecInput",
+    "Output": "KubernetesExecTicket",
+    "Params": [
+      "id",
+      "ns",
+      "pod"
+    ],
+    "Status": 201
+  },
+  {
     "Name": "readPodContainerSLogs",
     "Method": "GET",
     "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs",

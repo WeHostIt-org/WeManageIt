@@ -100,17 +100,20 @@ func clusterGroup(role string) string     { return "wemanageit:cluster:" + role 
 func nsGroup(ns, role string) string      { return "wemanageit:ns:" + ns + ":" + role }
 func impersonatedUser(name string) string { return "wemanageit:" + name }
 
-// ImpersonationGroups are the groups a person's requests carry.
+// ImpersonationGroups are the groups a person's requests carry: their
+// cluster-wide role, and their role in each namespace where it is higher.
 func ImpersonationGroups(a Access, namespaces []string) []string {
 	if a.Admin {
 		return []string{clusterGroup("admin")}
 	}
-	if a.Wide() {
-		return []string{clusterGroup(a.RoleIn(""))}
-	}
 	out := []string{}
+	wide := ""
+	if a.Wide() {
+		wide = a.RoleIn("")
+		out = append(out, clusterGroup(wide))
+	}
 	for _, ns := range namespaces {
-		if role := a.RoleIn(ns); role != "" {
+		if role := a.RoleIn(ns); role != "" && roleRank(role) > roleRank(wide) {
 			out = append(out, nsGroup(ns, role))
 		}
 	}
