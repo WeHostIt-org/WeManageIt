@@ -22,6 +22,7 @@ import { ApplicationsTab } from "./Applications";
 import { HelmTab } from "./Helm";
 import { GitOpsTab } from "./GitOps";
 import { MetricsTab } from "./Metrics";
+import { KubectlTab } from "./Kubectl";
 import type { Me } from "./Access";
 import "./kubernetes.css";
 import {
@@ -353,6 +354,7 @@ export default function Kubernetes({
           { id: "networking", label: "Networking" },
           { id: "config", label: "Configuration" },
           { id: "storage", label: "Storage" },
+          { id: "kubectl", label: "kubectl" },
           { id: "access", label: "Access" },
           { id: "protection", label: "Volume protection" },
         ]}
@@ -538,6 +540,16 @@ export default function Kubernetes({
               void load();
               setGeneration((g) => g + 1);
             }}
+          />
+        )}
+        {tab === "kubectl" && overview && (
+          <KubectlTab
+            cluster={current.id}
+            name={current.name}
+            me={me}
+            settings={access.data?.settings}
+            direct={!agent}
+            onAccess={() => setTab("access")}
           />
         )}
         {tab === "access" && overview && (

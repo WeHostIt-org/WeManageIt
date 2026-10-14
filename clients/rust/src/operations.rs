@@ -1743,13 +1743,69 @@ impl Client {
 
     /// Ask for a pod console.
     ///
-    /// Needs exec in the namespace (user role and above), container terminals enabled in the terminal settings and an environment that allows terminals; clusters connected through an agent are refused. container is required; shell is an absolute path (default bash, else sh); cols and rows size the terminal. Returns a single-use ticket, valid for one minute, for you on this cluster.
+    /// Needs exec in the namespace (operator role and above), container terminals enabled in the terminal settings and an environment that allows terminals; clusters connected through an agent are refused. container is required; shell is an absolute path (default bash, else sh); cols and rows size the terminal. Returns a single-use ticket, valid for one minute, for you on this cluster.
     ///
     /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec` · requires any role.
     ///
     /// Body schema: `KubernetesExecInput` in the OpenAPI contract.
     pub async fn ask_for_pod_console<B: Serialize + ?Sized>(&self, id: &str, ns: &str, pod: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec", &[("id", id), ("ns", ns), ("pod", pod)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read through the Kubernetes API proxy.
+    ///
+    /// The Kubernetes API for kubectl and other clients, as you: path is the API path (api/v1/…, apis/…, version). Authenticate with a WeManageIt API key as a bearer token (the request protection header is not needed then). Needs a role in the cluster, role bindings kept in the cluster (409 otherwise) and a direct connection. Requests impersonate you (user wemanageit:<username>, groups for your roles); your own Authorization and Impersonate-* headers are dropped. Creates, replacements and server-side apply pass the cluster's WeManageIt rules and governance policies (403); exec, attach and port forwarding follow the terminal settings. Writes are audited as kubernetes.proxy. Responses, including watches and upgrades, are the cluster's.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
+    pub async fn read_through_kubernetes_a_p_i_proxy(&self, id: &str, path...: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/proxy/{path...}", &[("id", id), ("path...", path...)]), query, None).await
+    }
+
+    /// Post through the Kubernetes API proxy.
+    ///
+    /// See GET; the same checks apply.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
+    pub async fn post_through_kubernetes_a_p_i_proxy(&self, id: &str, path...: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/proxy/{path...}", &[("id", id), ("path...", path...)]), &[], None).await
+    }
+
+    /// Put through the Kubernetes API proxy.
+    ///
+    /// See GET; the same checks apply.
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
+    pub async fn put_through_kubernetes_a_p_i_proxy(&self, id: &str, path...: &str) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/proxy/{path...}", &[("id", id), ("path...", path...)]), &[], None).await
+    }
+
+    /// Patch through the Kubernetes API proxy.
+    ///
+    /// See GET; the same checks apply.
+    ///
+    /// `PATCH /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
+    pub async fn patch_through_kubernetes_a_p_i_proxy(&self, id: &str, path...: &str) -> Result<Value> {
+        self.call("PATCH", &crate::path("/api/environments/{id}/kubernetes/proxy/{path...}", &[("id", id), ("path...", path...)]), &[], None).await
+    }
+
+    /// Delete through the Kubernetes API proxy.
+    ///
+    /// See GET; the same checks apply.
+    ///
+    /// `DELETE /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
+    pub async fn delete_through_kubernetes_a_p_i_proxy(&self, id: &str, path...: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/kubernetes/proxy/{path...}", &[("id", id), ("path...", path...)]), &[], None).await
+    }
+
+    /// Run a kubectl command.
+    ///
+    /// command without the leading kubectl, split like a shell (quotes, backslashes); input is what -f - reads. Runs kubectl on Core through the API proxy as you, with the same requirements, for at most 2 minutes, keeping 1 MiB of output. Available: get, describe, logs, top, explain, api-resources, api-versions, version, cluster-info, auth, events, create, apply, delete, replace, patch, label, annotate, scale, rollout, set, expose, run, autoscale, cordon, uncordon, drain, taint, exec, wait, diff, certificate. Refused (400): other credentials or servers (--kubeconfig, --context, --server, --token, --as…), local files (-f other than -, -k, --from-file, -o …-file), interactive flags (-i, -t, --attach) and following (-w, --watch, logs -f). Audited as kubernetes.kubectl.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/kubectl` · requires any role.
+    ///
+    /// Body schema: `KubernetesKubectlInput` in the OpenAPI contract.
+    pub async fn run_kubectl_command<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/kubectl", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Read a pod container's logs.

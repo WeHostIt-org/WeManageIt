@@ -429,3 +429,92 @@
   color: var(--cyan);
   min-height: 2rem;
 }
+
+/* kubectl: the transcript reads like log output; each command is a line
+   with its output and its result under it. The command line sits below,
+   flush with the panel, like a terminal prompt. */
+.kube-shell {
+  background: var(--surface-152b29);
+  color: var(--text-c8ddcc);
+  font-family: var(--mono, ui-monospace, "Cascadia Code", Consolas, monospace);
+  font-size: var(--text-data);
+  line-height: 1.6;
+  padding: var(--row-pad) var(--panel-pad);
+  max-height: 60vh;
+  min-height: 10rem;
+  overflow: auto;
+}
+.kube-shell code {
+  color: inherit;
+}
+.kube-shell-hint {
+  margin: 0;
+  opacity: 0.8;
+}
+.kube-shell-run + .kube-shell-run {
+  margin-top: 0.75rem;
+}
+.kube-shell-command {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.kube-shell-command small {
+  font-weight: 400;
+  opacity: 0.75;
+}
+.kube-shell pre {
+  margin: 0.25rem 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+.kube-shell-exit {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 0.25rem;
+  font-family: var(--font, inherit);
+  font-size: var(--text-detail);
+}
+.kube-shell .inline-error {
+  margin: 0.25rem 0 0;
+}
+.kube-shell-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  padding: var(--row-pad) var(--panel-pad);
+  border-top: 1px solid var(--divider);
+}
+.kube-shell-line {
+  display: flex;
+  flex: 1 1 18rem;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--mono, ui-monospace, "Cascadia Code", Consolas, monospace);
+}
+.kube-shell-line input {
+  flex: 1;
+  min-width: 0;
+  font-family: inherit;
+}
+.kube-shell-form textarea {
+  flex-basis: 100%;
+  font-family: var(--mono, ui-monospace, "Cascadia Code", Consolas, monospace);
+}
+.kube-steps {
+  margin: 0 0 1rem;
+  padding-left: 1.25rem;
+}
+.kube-steps li + li {
+  margin-top: 0.375rem;
+}
+.kube-config {
+  margin: 0;
+  padding: 0.75rem;
+  background: var(--canvas);
+  border-radius: 8px;
+  overflow: auto;
+  font-size: var(--text-detail);
+}

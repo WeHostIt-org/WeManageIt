@@ -302,11 +302,7 @@ func truncate(s string, n int) string {
 }
 
 func (m *Module) execAudit(r *http.Request, env, outcome string, details map[string]any) {
-	entry := platform.Entry(r, "kubernetes.exec", env, outcome, details)
-	entry.Category = "execution"
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	_ = platform.WriteAudit(ctx, m.DB, entry)
+	m.auditOutcome(r, "kubernetes.exec", env, outcome, details)
 }
 
 func (m *Module) execEnd(env string, a Access, details map[string]any, started time.Time, code int) {

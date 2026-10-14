@@ -11,14 +11,14 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 288 | 36 |
+| Infrastructure | 290 | 34 |
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **807** | **172** |
+| **Total** | **809** | **170** |
 
 Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -468,6 +468,11 @@ Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 - [x] WMI-0647 — Pod logs per container with search, tail, since and timestamps, the previous instance after a restart, and the logs role and namespace access checked.
 - [x] WMI-0648 — Pod consoles: a shell in a running container from the pod page, behind a single-use ticket, the exec role in the namespace and the terminal settings, impersonating the person when the cluster keeps role bindings, with start and end audited.
+
+**kubectl access**
+
+- [x] WMI-0535 — A kubectl tab runs kubectl commands in the browser (with input for -f -), and an authenticated Kubernetes API proxy serves kubectl on people's own computers with a WeManageIt API key and a ready-made kubeconfig; both reach the cluster as the person.
+- [x] WMI-0537 — WeManageIt permissions enforced by the cluster's own authorization: proxied and shell requests impersonate the person with groups bound to WeManageIt's ClusterRoles per cluster and namespace, callers' own credentials and impersonation are dropped, and whole-object writes also pass the cluster's rules and governance policies, with writes audited.
 
 ### Automation
 
@@ -1260,11 +1265,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [ ] WMI-0451 — Extend Kubernetes management operations across managed-cloud and on-prem environments; basic connections and read-only overview already exist.
 - [ ] WMI-0452 — Add EKS/AKS/GKE-specific authentication and lifecycle support beyond current generic token/client-certificate connections; retain real-provider acceptance in CONN-LIVE.
 - [ ] WMI-0454 — Provision Talos Kubernetes via Sidero Omni integration.
-
-**kubectl access**
-
-- [ ] WMI-0535 — Provide a browser Kubernetes shell and authenticated Kubernetes API proxy; apply the cluster/namespace authorization rules in WMI-0537.
-- [ ] WMI-0537 — Apply WeManageIt permissions through the Kubernetes authorization layer.
 
 **Kubernetes admission/security policies**
 

@@ -49,6 +49,8 @@ type Module struct {
 	// HTTP fetches chart repositories; HelmBin is the helm program.
 	HTTP    *http.Client
 	HelmBin string
+	// KubectlBin is the kubectl program for the browser kubectl shell.
+	KubectlBin string
 	// GitFiles reads a folder of a saved Git repository at a commit (the
 	// branch head when empty); GitHead is the branch head.
 	GitFiles func(ctx context.Context, repository, commit, dir string) (string, map[string][]byte, error)
@@ -196,6 +198,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs", m.podLogs)
 	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec", m.openExec)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/exec/{ticket}", m.exec)
+	for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
+		mux.HandleFunc(method+" /api/environments/{id}/kubernetes/proxy/{path...}", m.proxy)
+	}
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/kubectl", m.kubectl)
 	mux.HandleFunc("POST /api/kubeconfig/contexts", m.contexts)
 	mux.HandleFunc("POST /api/kubeconfig/import", m.importContext)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/protection", m.protection)

@@ -167,6 +167,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	kubernetesModule.Agent = agentModule.Kubernetes
 	kubernetesModule.Principals, kubernetesModule.IAMLevel = a.Principals, a.ResourceLevel
 	kubernetesModule.Vault, kubernetesModule.HelmBin, kubernetesModule.Secure = vault, os.Getenv("HELM_BIN"), secure
+	kubernetesModule.KubectlBin = os.Getenv("KUBECTL_BIN")
 	a.ExtraLevel = kubernetesModule.ExtraLevel
 	kubernetesModule.Register(private)
 	kubernetesModule.RegisterPublic(public)
@@ -1072,7 +1073,10 @@ func Security(next http.Handler) http.Handler {
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors "+ancestors+"; base-uri 'self'; form-action 'self'")
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("Cache-Control", "no-store")
-			if r.Method != "GET" && r.Method != "HEAD" && r.Method != "OPTIONS" {
+			// kubectl cannot send the header; with an API key in the
+			// Authorization header, other sites cannot forge its requests.
+			kubectl := strings.Contains(r.URL.Path, "/kubernetes/proxy/") && strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
+			if r.Method != "GET" && r.Method != "HEAD" && r.Method != "OPTIONS" && !kubectl {
 				if r.Header.Get("X-WMI-Request") != "1" {
 					platform.Error(w, 403, "Missing request protection header")
 					return

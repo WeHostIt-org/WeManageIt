@@ -54,7 +54,7 @@ People with only namespace roles see their namespaces' usage and charts; cluster
 A pod page has **Logs** and, for people allowed to use it, **Console**.
 
 - **Logs** read one container at a time with the same options as Docker logs: tail, since, timestamps and search. After a restart, **Previous instance** reads the log of the container that ended. Logs need the logs role from Settings and a role in the pod's namespace.
-- **Console** opens a shell in a running container: bash when the image has it, otherwise sh, or a shell you name. It needs the exec permission in the namespace (the user role and above), container terminals switched on in the terminal settings, and an environment whose security settings allow terminals. Clusters connected through an agent are read-only and have no consoles.
+- **Console** opens a shell in a running container: bash when the image has it, otherwise sh, or a shell you name. It needs the exec permission in the namespace (the operator role and above), container terminals switched on in the terminal settings, and an environment whose security settings allow terminals. Clusters connected through an agent are read-only and have no consoles.
 
 The console connects only when you press **Open console**. Core hands out a single-use ticket, valid for a minute and only for you, then the terminal connects with it and Core checks your access again. When the cluster keeps role bindings, the session runs as you in the cluster (impersonating your user and groups), so the cluster enforces the same rules. Each session is audited when it starts (`kubernetes.exec`, with the container and shell) and when it ends (`kubernetes.exec.end`, with its duration and exit code). Leaving the page ends the session.
 
@@ -310,6 +310,25 @@ so the cluster enforces the same roles and namespaces. When the default namespac
 
 **Preview** on the Access tab lists the bindings and the stale ones a sync would remove; **Apply to the cluster** applies them with server-side apply (field manager `wemanageit`), labelled `app.kubernetes.io/managed-by: wemanageit`. The connection needs permission to manage ClusterRoles and bindings, and clusters connected through an agent are read-only.
 
+## kubectl
+
+The **kubectl** tab runs kubectl commands in the browser, and gives a kubeconfig for kubectl on your own computer. Both go through Core's Kubernetes API proxy, which sends each request to the cluster **as you**: it impersonates the user `wemanageit:<username>` with groups for your roles (see [Roles in the cluster](#roles-in-the-cluster)), so the cluster's own authorization enforces your role and namespaces. Any `Authorization` and `Impersonate-*` headers a client sends are dropped. Because of that, kubectl needs **role bindings** switched on in Access; clusters connected through an agent have no kubectl.
+
+- **Writes** that send whole objects (create, replace, server-side apply) also pass the cluster's networking and storage rules and the governance policies of its environment groups, exactly like the forms; other patches (scale, label, restart) are left to the cluster's authorization. Every write through the proxy is audited as `kubernetes.proxy`, with the method, path and result.
+- **exec, attach and port forwarding** follow the terminal settings, like pod consoles.
+
+### In the browser
+
+Type a command without the leading `kubectl`. Each one runs on Core with a private kubeconfig that only points back at the proxy, for at most 2 minutes, keeping the first MiB of output, and is audited as `kubernetes.kubectl`. Tick **Input for -f -** to paste a manifest for `apply -f -`, `create -f -` or `diff -f -`. The arrow keys recall earlier commands.
+
+Commands are limited to the ones that make sense without a terminal or files: get, describe, logs, top, explain, api-resources, api-versions, version, cluster-info, auth, events, create, apply, delete, replace, patch, label, annotate, scale, rollout, set, expose, run, autoscale, cordon, uncordon, drain, taint, exec, wait, diff and certificate. Refused flags are other credentials or servers (`--kubeconfig`, `--context`, `--server`, `--token`, `--as` and the like), local files (`-f` other than `-`, `-k`, `--from-file`, `-o jsonpath-file`), interactive sessions (`-i`, `-t`, `--attach`; open a console from the pod page instead) and following output (`-w`, `logs -f`).
+
+### On your computer
+
+1. Create an API key under **Security**. Requests through it have your role in the cluster, never more.
+2. Copy or download the kubeconfig from the kubectl tab and put the key where it says `PASTE_YOUR_WEMANAGEIT_API_KEY`. The server is `https://<WeManageIt>/api/environments/<id>/kubernetes/proxy`.
+3. Use kubectl as usual: `kubectl --kubeconfig cluster.kubeconfig get pods -n shop`. Watches, logs, exec and port forwarding work through the proxy.
+
 ## API
 
 | Operation | Purpose |
@@ -321,6 +340,8 @@ so the cluster enforces the same roles and namespaces. When the default namespac
 | `GET …/kubernetes/namespaces/{ns}/workloads/{kind}/{name}` | A workload with its pods, events and, for a CronJob, its recent Jobs |
 | `GET …/kubernetes/namespaces/{ns}/pods/{pod}` and `…/logs` | A pod and a container's logs |
 | `POST …/pods/{pod}/exec`, `GET …/kubernetes/exec/{ticket}` | Ask for a console ticket; connect the console (WebSocket) |
+| `* …/kubernetes/proxy/{path}` | The Kubernetes API as you, for kubectl with an API key |
+| `POST …/kubernetes/kubectl` | Run a kubectl command in the browser |
 | `GET …/kubernetes/applications`, `POST …/namespaces/{ns}/applications` | Applications; create one from the form (`dryRun` previews) |
 | `GET`/`PUT`/`DELETE …/namespaces/{ns}/applications/{name}` | Inspect, change and remove an application (`claims=true` deletes its claims) |
 | `POST …/applications/{name}/webhooks`, `DELETE …/webhooks/{hook}`, `POST /hooks/kubernetes/{id}` | Application webhooks and their calls |
