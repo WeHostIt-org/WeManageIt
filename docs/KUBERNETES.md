@@ -94,6 +94,30 @@ Cluster administrators set rules for everyone below cluster administrator, under
 
 An Ingress without a class is checked as the cluster's default class. Class rules apply to cluster administrators too, so a namespace without Ingress has none.
 
+## Storage
+
+The **Storage** tab shows the cluster's storage classes, volume claims and PersistentVolumes.
+
+**Storage classes** list their provisioner, whether they are the default, whether they can grow claims (volume expansion), whether volumes are kept or deleted with their claim, the access modes they support and how much every claim of the class asks for. Kubernetes does not say which access modes a class supports, so WeManageIt uses, in order: the modes a cluster administrator chose for the class, a `wemanageit.io/access-modes` annotation on it (`ReadWriteOnce,ReadWriteMany`), or what it knows of common provisioners (local-path, EBS, GCE PD, Azure Disk and Files, EFS, Filestore, Longhorn, NFS, Ceph, vSphere, OpenEBS, TopoLVM). Other provisioners are assumed to support ReadWriteOnce only, and are marked so.
+
+Cluster administrators set **rules** per class:
+
+| Rule | Effect |
+| --- | --- |
+| **Offer this class** | Off: only cluster administrators can use it, and others do not see it |
+| **Access modes it supports** | Claims asking for other modes are refused |
+| **Largest claim** | One claim may ask for at most this, below cluster administrator |
+| **Capacity behind it** | With the cluster's overcommit limit (see Namespaces), claims of the class may add up to at most this capacity times the limit |
+
+Claims are checked against these rules and the class's capabilities wherever they come from (the forms, YAML, and StatefulSet volume claim templates): unsupported access modes, a class that cannot grow, and shrinking are refused for everyone.
+
+People with the user role in a namespace:
+
+- **Create a claim** with a class (or the default), a size, access modes (limited to what the class supports) and optionally as a raw block device. The form says whether the class can grow claims later and whether it creates the volume only when a pod first uses it.
+- **Resize** a claim, when its class allows expansion. Volumes only grow; some drivers grow the filesystem only when a pod restarts.
+- **Attach** a claim to a Deployment, StatefulSet, DaemonSet or CronJob at a mount path, optionally a sub-path and read only, in one container or all; and **detach** it, which removes the volume and its mounts but keeps the claim and its data.
+- **Delete** a claim, with a warning naming the pods that mount it and whether its volume's data is deleted with it.
+
 ## Namespaces
 
 The **Namespaces** tab lists the namespaces you may read with their quota and its use, container defaults and who may use them. Cluster administrators also:
@@ -182,6 +206,9 @@ so the cluster enforces the same roles and namespaces. When the default namespac
 | `POST …/namespaces/{ns}/secrets`, `GET`/`PATCH …/secrets/{name}` | Typed Secrets from a form; keys (values when allowed) and users; change keys without reading |
 | `POST …/namespaces/{ns}/services`, `GET`/`PUT …/services/{name}` | Services from a form |
 | `POST …/namespaces/{ns}/ingresses`, `GET`/`PUT …/ingresses/{name}`, `GET …/kubernetes/ingressclasses` | Ingresses from a form; the cluster's ingress classes |
+| `GET …/kubernetes/storageclasses` | Storage classes with capabilities, rules and claimed size |
+| `POST …/namespaces/{ns}/claims`, `PUT …/claims/{name}/size` | Create and resize volume claims |
+| `POST …/workloads/{kind}/{name}/claims`, `DELETE …/claims/{claim}` | Attach and detach a claim |
 | `POST …/namespaces/{ns}/workloads/{kind}/{name}/attach` | Use a ConfigMap or Secret in a workload |
 | `GET`/`POST …/kubernetes/namespaces`, `DELETE …/namespaces/{ns}?confirm={ns}` | Namespaces with quotas, defaults, access and capacity; create; delete |
 | `PUT …/namespaces/{ns}/limits`, `PUT …/namespaces/{ns}/access` | A namespace's quota and defaults; who may use it |

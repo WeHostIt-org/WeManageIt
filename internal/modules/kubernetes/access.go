@@ -90,10 +90,12 @@ type ClusterSettings struct {
 	IngressAdminOnly bool `json:"ingressAdminOnly"`
 	// BlockLoadBalancers and BlockNodePorts refuse those Service types
 	// from people below cluster administrator.
-	BlockLoadBalancers bool       `json:"blockLoadBalancers"`
-	BlockNodePorts     bool       `json:"blockNodePorts"`
-	Version            int        `json:"version"`
-	Updated            *time.Time `json:"updatedAt,omitempty"`
+	BlockLoadBalancers bool `json:"blockLoadBalancers"`
+	BlockNodePorts     bool `json:"blockNodePorts"`
+	// StorageClasses are the rules for each storage class, by name.
+	StorageClasses map[string]StorageRule `json:"storageClasses"`
+	Version        int                    `json:"version"`
+	Updated        *time.Time             `json:"updatedAt,omitempty"`
 }
 
 // Entry gives a person or group a role in a cluster, in some namespaces

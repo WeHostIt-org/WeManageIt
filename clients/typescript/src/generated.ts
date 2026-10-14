@@ -300,13 +300,15 @@ export type JobSettings = { concurrency?: number; coreTags?: string[] | null; pa
 export type KubeContext = { auth: string; cluster: string; current: boolean; name: string; namespace: string; problem: string; server: string; user: string; };
 export type KubeconfigImport = { context?: string; kubeconfig: string; name?: string; tags?: string[]; };
 export type KubeconfigInput = { kubeconfig: string; };
-export type KubernetesAccess = { entries: ({ createdAt: string; createdBy: string; expiresAt: string | null; id: string; name: string; namespaces: string[] | null; principal: string; role: string; })[] | null; me: { admin: boolean; cluster: string[] | null; grants: ({ namespaces: string[] | null; role: string; source: string; })[] | null; namespaces: Record<string, string[] | null> | null; role: string; }; roles: ({ name: string; verbs: string[] | null; })[] | null; settings: { bindings: boolean; blockLoadBalancers: boolean; blockNodePorts: boolean; defaultNamespaceAdminOnly: boolean; ingressAdminOnly: boolean; ingressClasses: string[] | null; ingressNamespaces: Record<string, string[] | null> | null; overcommitLimit: number; restricted: boolean; showSecrets: boolean; updatedAt: string | null; version: number; }; };
+export type KubernetesAccess = { entries: ({ createdAt: string; createdBy: string; expiresAt: string | null; id: string; name: string; namespaces: string[] | null; principal: string; role: string; })[] | null; me: { admin: boolean; cluster: string[] | null; grants: ({ namespaces: string[] | null; role: string; source: string; })[] | null; namespaces: Record<string, string[] | null> | null; role: string; }; roles: ({ name: string; verbs: string[] | null; })[] | null; settings: { bindings: boolean; blockLoadBalancers: boolean; blockNodePorts: boolean; defaultNamespaceAdminOnly: boolean; ingressAdminOnly: boolean; ingressClasses: string[] | null; ingressNamespaces: Record<string, string[] | null> | null; overcommitLimit: number; restricted: boolean; showSecrets: boolean; storageClasses: Record<string, { accessModes: string[] | null; capacity: string; disabled: boolean; maxSize: string; }> | null; updatedAt: string | null; version: number; }; };
 export type KubernetesAccessEntry = { expiresAt?: string | null; namespaces?: string[] | null; principal: string; role: string; };
 export type KubernetesAccessResult = { id: string; ok: boolean; problem: string; };
 export type KubernetesApplyInput = { dryRun?: boolean; namespace?: string; yaml: string; };
 export type KubernetesApplyResult = { changes: ({ action: string; after: string; before: string; kind: string; name: string; namespace: string; })[] | null; dryRun: boolean; };
 export type KubernetesAttachInput = { as: string; container?: string; keys?: Record<string, string> | null; mountPath?: string; name: string; override?: boolean; prefix?: string; source: string; };
 export type KubernetesBindingPlan = { bindings: (Record<string, unknown> | null)[] | null; clusterRoles: (Record<string, unknown> | null)[] | null; stale: string[] | null; };
+export type KubernetesClaimInput = { accessModes?: string[] | null; name: string; size: string; storageClass?: string; volumeMode?: string; };
+export type KubernetesClaimSize = { size: string; };
 export type KubernetesConfig = { created: string; immutable: boolean; keys: string[] | null; manager: string; name: string; namespace: string; size: number; type: string; };
 export type KubernetesConfigCreated = { name: string; };
 export type KubernetesConfigDetail = { binary: string[] | null; canEdit: boolean; canReveal: boolean; created: string; data: Record<string, string> | null; hidden: boolean; immutable: boolean; labels: Record<string, string> | null; manager: string; name: string; namespace: string; resourceVersion: string; type: string; usedBy: ({ how: string; kind: string; name: string; })[] | null; yaml: string; };
@@ -317,6 +319,7 @@ export type KubernetesIngress = { addresses: string[] | null; class: string; hos
 export type KubernetesIngressClass = { allowed: boolean; controller: string; default: boolean; name: string; };
 export type KubernetesIngressInput = { annotations?: Record<string, string> | null; class?: string; labels?: Record<string, string> | null; name?: string; rules?: ({ host?: string; path?: string; pathType?: string; port?: string; service?: string; })[] | null; tls?: ({ hosts?: string[] | null; secret?: string; })[] | null; };
 export type KubernetesLimitsInput = { defaults?: { limitCpu?: string; limitMemory?: string; maxCpu?: string; maxMemory?: string; requestCpu?: string; requestMemory?: string; }; quota?: { claims?: number; cpu?: string; limitsCpu?: string; limitsMemory?: string; memory?: string; pods?: number; services?: number; storage?: string; }; };
+export type KubernetesMountInput = { claim: string; container?: string; mountPath: string; override?: boolean; readOnly?: boolean; subPath?: string; };
 export type KubernetesNamespace = { claims: ({ capacity: string; name: string; phase: string; storageClass: string; })[] | null; ingresses: ({ class: string; hosts: string[] | null; name: string; })[] | null; name: string; pods: ({ created: string; name: string; node: string; owner: string; phase: string; ready: string; reason: string; restarts: number; })[] | null; readAt: string; services: ({ name: string; ports: string[] | null; selector: Record<string, string> | null; type: string; })[] | null; workloads: ({ active: number; app: string; available: number; created: string; desired: number; failed: number; images: string[] | null; kind: string; lastRun: string | null; lastSuccess: string | null; manager: string; name: string; namespace: string; owner: string; problems: string[] | null; ready: number; revision: string; schedule: string; selector: Record<string, string> | null; state: string; succeeded: number; suspended: boolean; updated: number; })[] | null; };
 export type KubernetesNamespaceAccess = { access?: ({ principal?: string; role?: string; })[] | null; };
 export type KubernetesNamespaceInput = { access?: ({ principal?: string; role?: string; })[] | null; defaults?: { limitCpu?: string; limitMemory?: string; maxCpu?: string; maxMemory?: string; requestCpu?: string; requestMemory?: string; }; labels?: Record<string, string> | null; name: string; quota?: { claims?: number; cpu?: string; limitsCpu?: string; limitsMemory?: string; memory?: string; pods?: number; services?: number; storage?: string; }; };
@@ -329,9 +332,10 @@ export type KubernetesProtectionPlan = { createdAt?: string; createdBy?: string;
 export type KubernetesRestoreRequest = { sourceRun?: string; targetNamespace?: string; };
 export type KubernetesService = { clusterIP: string; endpoints: number | null; external: string[] | null; manager: string; name: string; namespace: string; ports: string[] | null; selector: Record<string, string> | null; type: string; };
 export type KubernetesServiceInput = { externalName?: string; labels?: Record<string, string> | null; name?: string; ports?: ({ name?: string; nodePort?: number; port?: number; protocol?: string; targetPort?: string; })[] | null; selector?: Record<string, string> | null; type?: string; };
-export type KubernetesSettings = { bindings?: boolean; blockLoadBalancers?: boolean; blockNodePorts?: boolean; defaultNamespaceAdminOnly?: boolean; ingressAdminOnly?: boolean; ingressClasses?: string[] | null; ingressNamespaces?: Record<string, string[] | null> | null; overcommitLimit?: number; restricted?: boolean; showSecrets?: boolean; updatedAt?: string | null; version?: number; };
+export type KubernetesSettings = { bindings?: boolean; blockLoadBalancers?: boolean; blockNodePorts?: boolean; defaultNamespaceAdminOnly?: boolean; ingressAdminOnly?: boolean; ingressClasses?: string[] | null; ingressNamespaces?: Record<string, string[] | null> | null; overcommitLimit?: number; restricted?: boolean; showSecrets?: boolean; storageClasses?: Record<string, { accessModes?: string[] | null; capacity?: string; disabled?: boolean; maxSize?: string; }> | null; updatedAt?: string | null; version?: number; };
 export type KubernetesSettingsResult = { problem: string; settings: KubernetesSettings; };
 export type KubernetesStorage = { claims: ({ accessModes: string[] | null; capacity: string; name: string; namespace: string; phase: string; requested: string; storageClass: string; usedBy: string[] | null; volume: string; })[] | null; readAt: string; volumes: ({ accessModes: string[] | null; capacity: string; claim: string; name: string; phase: string; reclaimPolicy: string; storageClass: string; })[] | null; volumesHidden: boolean; };
+export type KubernetesStorageClass = { accessModes: string[] | null; bindingMode: string; capacity: string; claimed: number; default: boolean; enabled: boolean; expansion: boolean; maxSize: string; modesKnown: boolean; name: string; parameters: Record<string, string> | null; provisioner: string; reclaimPolicy: string; };
 export type KubernetesSyncResult = { applied: number; log: string[] | null; removed: number; };
 export type KubernetesWorkload = { events: ({ count: number; last: string; message: string; reason: string; type: string; })[] | null; jobs: ({ active: number; app: string; available: number; created: string; desired: number; failed: number; images: string[] | null; kind: string; lastRun: string | null; lastSuccess: string | null; manager: string; name: string; namespace: string; owner: string; problems: string[] | null; ready: number; revision: string; schedule: string; selector: Record<string, string> | null; state: string; succeeded: number; suspended: boolean; updated: number; })[] | null; pods: ({ created: string; name: string; node: string; owner: string; phase: string; ready: string; reason: string; restarts: number; })[] | null; workload: { active: number; app: string; available: number; created: string; desired: number; failed: number; images: string[] | null; kind: string; lastRun: string | null; lastSuccess: string | null; manager: string; name: string; namespace: string; owner: string; problems: string[] | null; ready: number; revision: string; schedule: string; selector: Record<string, string> | null; state: string; succeeded: number; suspended: boolean; updated: number; }; };
 export type KubernetesWorkloads = { apps: ({ name: string; namespace: string; state: string; workloads: string[] | null; })[] | null; health: { failing: number; healthy: number; idle: number; progressing: number; }; missing: string[] | null; readAt: string; workloads: ({ active: number; app: string; available: number; created: string; desired: number; failed: number; images: string[] | null; kind: string; lastRun: string | null; lastSuccess: string | null; manager: string; name: string; namespace: string; owner: string; problems: string[] | null; ready: number; revision: string; schedule: string; selector: Record<string, string> | null; state: string; succeeded: number; suspended: boolean; updated: number; })[] | null; };
@@ -1413,6 +1417,36 @@ export interface Operations {
    * `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}` · requires any role.
    */
   changeIngress(id: string, ns: string, name: string, body: KubernetesIngressInput): Promise<KubernetesConfigCreated>;
+  /**
+   * List storage classes.
+   * Storage classes with provisioner, default, volume expansion, reclaim policy, binding mode, parameters, the access modes they support (from the cluster settings, a wemanageit.io/access-modes annotation or known provisioners; modesKnown is false for a guess), the cluster rules (enabled, maxSize, capacity) and the size every claim of the class requests. People below cluster administrator see only enabled classes.
+   * `GET /api/environments/{id}/kubernetes/storageclasses` · requires any role.
+   */
+  listStorageClasses(id: string, query?: Query): Promise<KubernetesStorageClass[]>;
+  /**
+   * Create a volume claim.
+   * Needs deploy in the namespace. name, storageClass (the default when empty), size, accessModes and volumeMode (Filesystem or Block). Refused (409) for disabled classes, access modes the class does not support, sizes over the class maximum and claims past the class capacity times the overcommit limit.
+   * `POST /api/environments/{id}/kubernetes/namespaces/{ns}/claims` · requires any role.
+   */
+  createVolumeClaim(id: string, ns: string, body: KubernetesClaimInput): Promise<KubernetesConfigCreated>;
+  /**
+   * Resize a volume claim.
+   * Grows a claim to size. Refused (409) when the storage class does not allow volume expansion, for shrinking, over the class maximum or past its capacity.
+   * `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/claims/{name}/size` · requires any role.
+   */
+  resizeVolumeClaim(id: string, ns: string, name: string, body: KubernetesClaimSize): Promise<OK>;
+  /**
+   * Attach a volume claim to a workload.
+   * Mounts claim at mountPath (optionally subPath and readOnly) in one container or all, adding the volume once; the workload rolls out. Mount paths in use are refused, as are controller-managed workloads unless override.
+   * `POST /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims` · requires any role.
+   */
+  attachVolumeClaimToWorkload(id: string, ns: string, kind: string, name: string, body: KubernetesMountInput): Promise<OK>;
+  /**
+   * Detach a volume claim from a workload.
+   * Removes the claim's volume and its mounts from the workload; the claim and its data stay. override=true for controller-managed workloads.
+   * `DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims/{claim}` · requires any role.
+   */
+  detachVolumeClaimFromWorkload(id: string, ns: string, kind: string, name: string, claim: string): Promise<OK>;
   /**
    * List Kubernetes workloads.
    * Deployments, StatefulSets, DaemonSets, Jobs (except those a CronJob started) and CronJobs across every namespace, or one with namespace. Each has a state (healthy, progressing, failing or idle) counted in health, and the application or stack it belongs to (app.kubernetes.io part-of, instance or name) grouped in apps with its worst state. Kinds the connection cannot list are named in missing.
@@ -4904,6 +4938,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   approvePangolinRecovery: ["POST","/api/pangolin/recoveries/{id}/decision",["id"],true],
   askForAIDraft: ["POST","/api/vulnerabilities/drafts",[],true],
   associateCITest: ["PUT","/api/ci-tests",[],true],
+  attachVolumeClaimToWorkload: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims",["id","ns","kind","name"],true],
   attachVolumeToContainer: ["POST","/api/environments/{id}/volumes/{volume}/attach",["id","volume"],true],
   backUpDatabaseNow: ["POST","/api/backups",[],false],
   backUpNow: ["POST","/api/backup-policies/{id}/run",["id"],false],
@@ -4984,6 +5019,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createSchedule: ["POST","/api/schedules",[],true],
   createSecret: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets",["id","ns"],true],
   createService: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/services",["id","ns"],true],
+  createVolumeClaim: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/claims",["id","ns"],true],
   createVolumeProtectionPlan: ["POST","/api/environments/{id}/kubernetes/protection",["id"],true],
   createWebhookToken: ["POST","/api/webhook-tokens",[],true],
   createWorkerGroup: ["POST","/api/worker-groups",[],true],
@@ -5040,6 +5076,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deployFleetDeployment: ["POST","/api/fleets/deployments/{id}/deploy",["id"],true],
   deployWebsiteRelease: ["POST","/api/websites/sites/{id}/releases/{release}/deploy",["id","release"],false],
   deployWorkspaceFromGitNow: ["POST","/api/workspaces/{id}/git/pull",["id"],false],
+  detachVolumeClaimFromWorkload: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims/{claim}",["id","ns","kind","name","claim"],false],
   discardDraft: ["DELETE","/api/actions/{id}/draft",["id"],false],
   discardWebsiteDraft: ["DELETE","/api/websites/sites/{id}/draft",["id"],false],
   discardWebsiteFileChange: ["DELETE","/api/websites/sites/{id}/code/file",["id"],false],
@@ -5205,6 +5242,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSharedConfigurationValues: ["GET","/api/shared-values",[],false],
   listSharedStackValues: ["GET","/api/stack-values",[],false],
   listStaticRouteSFiles: ["GET","/api/http-routes/{id}/files",["id"],false],
+  listStorageClasses: ["GET","/api/environments/{id}/kubernetes/storageclasses",["id"],false],
   listTerminals: ["GET","/api/terminals",[],false],
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
@@ -5423,6 +5461,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   requestException: ["POST","/api/vulnerabilities/exceptions",[],true],
   requestPromotion: ["POST","/api/promotions",[],true],
   resetPersonSSecondFactors: ["POST","/api/users/{id}/mfa/reset",["id"],true],
+  resizeVolumeClaim: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/claims/{name}/size",["id","ns","name"],true],
   resolveAlert: ["POST","/api/alerts/{id}/resolve",["id"],false],
   restartFlowRunFromStep: ["POST","/api/flow-runs/{job}/restart",["job"],true],
   restoreDeletedItem: ["POST","/api/workspaces/{id}/trash/{entry}/restore",["id","entry"],false],

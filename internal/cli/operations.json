@@ -1790,6 +1790,86 @@
     "Status": 200
   },
   {
+    "Name": "listStorageClasses",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/storageclasses",
+    "Title": "List storage classes",
+    "Note": "Storage classes with provisioner, default, volume expansion, reclaim policy, binding mode, parameters, the access modes they support (from the cluster settings, a wemanageit.io/access-modes annotation or known provisioners; modesKnown is false for a guess), the cluster rules (enabled, maxSize, capacity) and the size every claim of the class requests. People below cluster administrator see only enabled classes.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesStorageClass[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createVolumeClaim",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/claims",
+    "Title": "Create a volume claim",
+    "Note": "Needs deploy in the namespace. name, storageClass (the default when empty), size, accessModes and volumeMode (Filesystem or Block). Refused (409) for disabled classes, access modes the class does not support, sizes over the class maximum and claims past the class capacity times the overcommit limit.",
+    "Access": "user",
+    "Input": "KubernetesClaimInput",
+    "Output": "KubernetesConfigCreated",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "resizeVolumeClaim",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/claims/{name}/size",
+    "Title": "Resize a volume claim",
+    "Note": "Grows a claim to size. Refused (409) when the storage class does not allow volume expansion, for shrinking, over the class maximum or past its capacity.",
+    "Access": "user",
+    "Input": "KubernetesClaimSize",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "attachVolumeClaimToWorkload",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims",
+    "Title": "Attach a volume claim to a workload",
+    "Note": "Mounts claim at mountPath (optionally subPath and readOnly) in one container or all, adding the volume once; the workload rolls out. Mount paths in use are refused, as are controller-managed workloads unless override.",
+    "Access": "user",
+    "Input": "KubernetesMountInput",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns",
+      "kind",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "detachVolumeClaimFromWorkload",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims/{claim}",
+    "Title": "Detach a volume claim from a workload",
+    "Note": "Removes the claim's volume and its mounts from the workload; the claim and its data stay. override=true for controller-managed workloads.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns",
+      "kind",
+      "name",
+      "claim"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listKubernetesWorkloads",
     "Method": "GET",
     "Path": "/api/environments/{id}/kubernetes/workloads",

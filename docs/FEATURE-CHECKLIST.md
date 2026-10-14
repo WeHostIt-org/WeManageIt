@@ -11,14 +11,14 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 248 | 76 |
+| Infrastructure | 254 | 70 |
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **767** | **212** |
+| **Total** | **773** | **206** |
 
 Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -410,6 +410,15 @@ Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0503 — Permit or refuse external load balancers (and node ports) for people below cluster administrator.
 - [x] WMI-0504 — Restrict creating and changing Ingresses to cluster administrators.
 - [x] WMI-0505 — Configure Ingress availability per namespace: as the cluster allows, not available, or only chosen classes.
+
+**Kubernetes storage**
+
+- [x] WMI-0507 — View storage classes with provisioner, default, expansion, reclaim and binding behaviour, supported access modes (configured, annotated or known per provisioner) and the size their claims request.
+- [x] WMI-0508 — Enable or disable storage classes for people below cluster administrator, hiding disabled ones from them.
+- [x] WMI-0510 — Attach claims to workloads at a mount path (sub-path, read only, one container or all) and detach them, keeping the claim and its data.
+- [x] WMI-0511 — Configure volume sizes: claims created with a size, grown later, and a largest size per claim per class.
+- [x] WMI-0512 — Respect storage class capabilities: claims asking for unsupported access modes, growing without volume expansion and shrinking are refused, from forms, YAML and StatefulSet templates.
+- [x] WMI-0513 — Resource overcommit controls: one overcommit limit for namespace CPU and memory quotas against node capacity and for claims of a class against its declared capacity.
 
 ### Automation
 
@@ -1240,13 +1249,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 **Kubernetes storage**
 
-- [ ] WMI-0507 — View storage classes.
-- [ ] WMI-0508 — Enable/disable available storage options.
 - [ ] WMI-0509 — Create persistent volumes/claims through application workflows.
-- [ ] WMI-0510 — Attach/detach storage.
-- [ ] WMI-0511 — Configure volume sizing.
-- [ ] WMI-0512 — Respect expansion/access-mode capabilities exposed by storage classes.
-- [ ] WMI-0513 — Resource overcommit controls.
 
 **Kubernetes metrics**
 

@@ -3,6 +3,7 @@ package kubernetes
 import (
 	"context"
 	"errors"
+	"slices"
 )
 
 // validateGovernance checks the governance fields of cluster settings.
@@ -31,6 +32,21 @@ func validateGovernance(s *ClusterSettings) error {
 			s.IngressNamespaces[ns] = []string{}
 		}
 	}
+	for name, rule := range s.StorageClasses {
+		if !dnsName.MatchString(name) {
+			return errors.New("Invalid storage class " + name)
+		}
+		for _, mode := range rule.AccessModes {
+			if !slices.Contains(accessModes, mode) {
+				return errors.New("Access modes are ReadWriteOnce, ReadOnlyMany, ReadWriteMany and ReadWriteOncePod")
+			}
+		}
+		for _, q := range []string{rule.MaxSize, rule.Capacity} {
+			if q != "" && !quantity.MatchString(q) {
+				return errors.New(q + " is not a size such as 100Gi")
+			}
+		}
+	}
 	return nil
 }
 
@@ -42,5 +58,8 @@ func (m *Module) checkGovernance(ctx context.Context, s ClusterSettings, name st
 // clusterRules applies the cluster's own rules to objects about to be
 // applied.
 func (m *Module) clusterRules(ctx context.Context, env string, a Access, objects []map[string]any) error {
-	return m.networkRules(ctx, env, a, objects)
+	if err := m.networkRules(ctx, env, a, objects); err != nil {
+		return err
+	}
+	return m.storageRules(ctx, env, a, objects)
 }

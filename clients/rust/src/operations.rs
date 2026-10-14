@@ -1266,6 +1266,57 @@ impl Client {
         self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}", &[("id", id), ("ns", ns), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List storage classes.
+    ///
+    /// Storage classes with provisioner, default, volume expansion, reclaim policy, binding mode, parameters, the access modes they support (from the cluster settings, a wemanageit.io/access-modes annotation or known provisioners; modesKnown is false for a guess), the cluster rules (enabled, maxSize, capacity) and the size every claim of the class requests. People below cluster administrator see only enabled classes.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/storageclasses` · requires any role.
+    pub async fn list_storage_classes(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/storageclasses", &[("id", id)]), query, None).await
+    }
+
+    /// Create a volume claim.
+    ///
+    /// Needs deploy in the namespace. name, storageClass (the default when empty), size, accessModes and volumeMode (Filesystem or Block). Refused (409) for disabled classes, access modes the class does not support, sizes over the class maximum and claims past the class capacity times the overcommit limit.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/claims` · requires any role.
+    ///
+    /// Body schema: `KubernetesClaimInput` in the OpenAPI contract.
+    pub async fn create_volume_claim<B: Serialize + ?Sized>(&self, id: &str, ns: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/claims", &[("id", id), ("ns", ns)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Resize a volume claim.
+    ///
+    /// Grows a claim to size. Refused (409) when the storage class does not allow volume expansion, for shrinking, over the class maximum or past its capacity.
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/claims/{name}/size` · requires any role.
+    ///
+    /// Body schema: `KubernetesClaimSize` in the OpenAPI contract.
+    pub async fn resize_volume_claim<B: Serialize + ?Sized>(&self, id: &str, ns: &str, name: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/claims/{name}/size", &[("id", id), ("ns", ns), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Attach a volume claim to a workload.
+    ///
+    /// Mounts claim at mountPath (optionally subPath and readOnly) in one container or all, adding the volume once; the workload rolls out. Mount paths in use are refused, as are controller-managed workloads unless override.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims` · requires any role.
+    ///
+    /// Body schema: `KubernetesMountInput` in the OpenAPI contract.
+    pub async fn attach_volume_claim_to_workload<B: Serialize + ?Sized>(&self, id: &str, ns: &str, kind: &str, name: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims", &[("id", id), ("ns", ns), ("kind", kind), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Detach a volume claim from a workload.
+    ///
+    /// Removes the claim's volume and its mounts from the workload; the claim and its data stay. override=true for controller-managed workloads.
+    ///
+    /// `DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims/{claim}` · requires any role.
+    pub async fn detach_volume_claim_from_workload(&self, id: &str, ns: &str, kind: &str, name: &str, claim: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims/{claim}", &[("id", id), ("ns", ns), ("kind", kind), ("name", name), ("claim", claim)]), &[], None).await
+    }
+
     /// List Kubernetes workloads.
     ///
     /// Deployments, StatefulSets, DaemonSets, Jobs (except those a CronJob started) and CronJobs across every namespace, or one with namespace. Each has a state (healthy, progressing, failing or idle) counted in health, and the application or stack it belongs to (app.kubernetes.io part-of, instance or name) grouped in apps with its worst state. Kinds the connection cannot list are named in missing.

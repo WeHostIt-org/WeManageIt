@@ -17,6 +17,7 @@ import { AccessTab, type AccessView } from "./Access";
 import { NamespacesTab } from "./Namespaces";
 import { ConfigSection } from "./Config";
 import { NetworkingTab } from "./Networking";
+import { StorageTab } from "./Storage";
 import type { Me } from "./Access";
 import "./kubernetes.css";
 import {
@@ -465,9 +466,13 @@ export default function Kubernetes({
           <>
             {scopeBar}
             <StorageTab
-              base={base}
+              cluster={current.id}
               namespace={namespace}
+              namespaces={overview.namespaces}
+              me={me}
+              settings={access.data?.settings}
               generation={generation}
+              onSettings={() => setGeneration((g) => g + 1)}
             />
           </>
         )}
@@ -672,55 +677,6 @@ function ConfigTab({
         generation={generation}
       />
     </>
-  );
-}
-
-function StorageTab({
-  base,
-  namespace,
-  generation,
-}: {
-  base: string;
-  namespace: string;
-  generation: number;
-}) {
-  const storage = useKube<Storage>(
-    withNamespace(`${base}/storage`, namespace),
-    [generation],
-  );
-  return (
-    <Loading error={storage.error} ready={!!storage.data} what="volumes">
-      {storage.data && (
-        <>
-          <Section
-            title="Volume claims"
-            count={storage.data.claims.length}
-            at={storage.at}
-            empty="No persistent volume claims."
-          >
-            <ClaimTable rows={storage.data.claims} all={namespace === ""} />
-          </Section>
-          {storage.data.volumesHidden ? (
-            <p className="notice" role="note">
-              This connection cannot list PersistentVolumes, which belong to the
-              whole cluster.
-            </p>
-          ) : (
-            <Section
-              title="Persistent volumes"
-              count={storage.data.volumes.length}
-              empty={
-                namespace
-                  ? `No volumes are bound to claims in ${namespace}.`
-                  : "No persistent volumes."
-              }
-            >
-              <VolumeTable rows={storage.data.volumes} />
-            </Section>
-          )}
-        </>
-      )}
-    </Loading>
   );
 }
 
