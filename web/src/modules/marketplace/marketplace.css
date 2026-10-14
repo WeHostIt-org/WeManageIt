@@ -925,3 +925,164 @@ th code,
     transition: none;
   }
 }
+
+/* Blocks a plugin's view handlers return, and what plugins add outside
+   their pages (Blocks.tsx, Contributions.tsx). */
+.plugin-blocks {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.plugin-blocks > p {
+  margin: 0;
+}
+.plugin-block-heading {
+  margin: 0;
+  font-size: var(--text-detail);
+  font-weight: 600;
+}
+.plugin-callout {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--divider);
+  border-left-width: 3px;
+  border-radius: 6px;
+  background: var(--panel-raised);
+}
+.plugin-callout p {
+  margin: 0;
+}
+.plugin-callout.tone-good {
+  border-left-color: var(--status-good);
+}
+.plugin-callout.tone-warn {
+  border-left-color: var(--status-warn);
+}
+.plugin-callout.tone-bad {
+  border-left-color: var(--status-bad);
+}
+.plugin-badges,
+.plugin-block-actions,
+.plugin-connections {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.plugin-list ul,
+.plugin-steps {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plugin-list li,
+.plugin-steps li {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--divider);
+  border-radius: 6px;
+}
+.plugin-list li p,
+.plugin-steps li p {
+  margin: 0;
+}
+.plugin-list-head,
+.plugin-steps li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+.plugin-steps {
+  counter-reset: step;
+}
+.plugin-steps li::before {
+  counter-increment: step;
+  content: counter(step) ".";
+  color: var(--secondary);
+}
+.plugin-steps li p {
+  flex-basis: 100%;
+}
+.plugin-code {
+  margin: 0;
+}
+.plugin-code figcaption {
+  margin-bottom: 0.25rem;
+  color: var(--secondary);
+}
+.plugin-code pre {
+  max-height: 24rem;
+  margin: 0;
+  overflow: auto;
+  padding: 0.75rem;
+  border: 1px solid var(--divider);
+  border-radius: 6px;
+  background: var(--canvas);
+  font-size: var(--text-data);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.plugin-group {
+  border: 1px solid var(--divider);
+  border-radius: 6px;
+}
+.plugin-group > summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.625rem 0.75rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+.plugin-group > .plugin-blocks {
+  padding: 0 0.75rem 0.75rem;
+}
+.plugin-table-block {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.plugin-table-block-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.plugin-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--cyan);
+}
+.plugin-pem {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: var(--text-data);
+}
+.plugin-containment {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--divider);
+  border-radius: 6px;
+}
+.plugin-containment legend {
+  padding: 0 0.25rem;
+  font-weight: 600;
+}
+.plugin-contributed {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .plugin-connections select {
+    flex: 1 1 100%;
+  }
+}

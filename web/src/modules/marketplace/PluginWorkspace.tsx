@@ -1,18 +1,28 @@
 // An installed plugin's page under Integrations. Core draws everything from
-// the plugin's manifest: the setup panel, tabs, tables, facts and forms. The
-// data comes from the plugin's sandboxed handlers.
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+// the plugin's manifest: the setup panel, tabs, tables, facts, forms and the
+// blocks view handlers return. The data comes from the plugin's sandboxed
+// handlers. A plugin with several connections has a connection picker, and
+// its sections show the chosen one.
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   Copy,
   Download,
   Plug,
+  Plus,
   RefreshCw,
   Search,
   Settings2,
+  Trash2,
 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Modal } from "../../components/ui";
-import RowMenu from "../../components/RowMenu";
 import {
   Ago,
   Facts,
@@ -20,62 +30,47 @@ import {
   ResourceHeader,
   Status,
   Tabs,
-  bytes,
   type Tone,
 } from "../../components/workspace";
+import RowMenu from "../../components/RowMenu";
+import { ViewBlocks } from "./Blocks";
 import { FieldInputs, initial, missing, toArgs, type Values } from "./Fields";
+import {
+  ActionDialog,
+  Failure,
+  call,
+  format,
+  text,
+  type Row,
+} from "./parts";
 import {
   reaches,
   tierLabel,
   type Action,
-  type Column,
   type Installed,
+  type NamedConnection,
   type View,
 } from "./types";
 import "./marketplace.css";
 
-type Row = Record<string, unknown>;
-type CallResult = { result?: unknown; error?: string; logs?: string };
+// ConnectionContext is the connection handlers run for, on a plugin with
+// several; "" otherwise.
+const ConnectionContext = createContext("");
 
-// call runs a handler; a handler's own failure becomes an error with its logs.
-async function call(
-  plugin: string,
-  handler: string,
-  args: Record<string, unknown> = {},
-) {
-  const r = await api<CallResult>(
-    `/plugins/${encodeURIComponent(plugin)}/call/${encodeURIComponent(handler)}`,
-    "POST",
-    { args },
-  );
-  if (r.error) {
-    const e = new Error(r.error) as Error & { logs?: string };
-    e.logs = r.logs;
-    throw e;
+const remembered = (plugin: string) => {
+  try {
+    return localStorage.getItem("wmi-plugin-connection:" + plugin) ?? "";
+  } catch {
+    return "";
   }
-  return r.result;
-}
-
-function Failure({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
-  const logs = (error as { logs?: string })?.logs;
-  return (
-    <div className="plugin-failure" role="alert">
-      <Status tone="bad">{message(error)}</Status>
-      {logs && (
-        <details>
-          <summary>Handler output</summary>
-          <pre>{logs}</pre>
-        </details>
-      )}
-      {onRetry && (
-        <button type="button" onClick={onRetry}>
-          <RefreshCw size={16} aria-hidden="true" />
-          Try again
-        </button>
-      )}
-    </div>
-  );
-}
+};
+const remember = (plugin: string, id: string) => {
+  try {
+    localStorage.setItem("wmi-plugin-connection:" + plugin, id);
+  } catch {
+    /* only a convenience */
+  }
+};
 
 export default function PluginWorkspace({
   id,
@@ -89,11 +84,27 @@ export default function PluginWorkspace({
   onMarketplace: () => void;
 }) {
   const [plugin, setPlugin] = useState<Installed | null>(null),
+    [connections, setConnections] = useState<NamedConnection[] | null>(null),
+    [selected, setSelected] = useState(""),
+    [editing, setEditing] = useState<NamedConnection | null | undefined>(
+      undefined,
+    ),
     [error, setError] = useState(""),
     [setup, setSetup] = useState(false);
   async function load() {
     try {
-      setPlugin(await api<Installed>(`/plugins/${encodeURIComponent(id)}`));
+      const p = await api<Installed>(`/plugins/${encodeURIComponent(id)}`);
+      if (p.manifest.connection.multiple) {
+        const list = await api<NamedConnection[]>(
+          `/plugins/${encodeURIComponent(id)}/connections`,
+        );
+        setConnections(list);
+        setSelected((current) => {
+          const keep = current || remembered(id);
+          return list.some((c) => c.id === keep) ? keep : (list[0]?.id ?? "");
+        });
+      }
+      setPlugin(p);
       setError("");
     } catch (e) {
       setError(message(e));
@@ -101,7 +112,10 @@ export default function PluginWorkspace({
   }
   useEffect(() => {
     setPlugin(null);
+    setConnections(null);
+    setSelected("");
     setSetup(false);
+    setEditing(undefined);
     void load();
   }, [id]);
   if (error)
@@ -123,8 +137,17 @@ export default function PluginWorkspace({
   const m = plugin.manifest,
     tabs = m.page?.tabs ?? [],
     active = tabs.find((t) => t.id === tab) ?? tabs[0],
-    host = plugin.configured ? reaches(m, plugin.values).join(", ") : "",
-    connected = plugin.configured && !setup && plugin.testOk !== false;
+    multiple = !!m.connection.multiple,
+    current = connections?.find((c) => c.id === selected),
+    state = multiple ? current : plugin,
+    host = state?.configured ? reaches(m, state.values).join(", ") : "",
+    connected = multiple
+      ? !!current?.configured && current.testOk !== false
+      : plugin.configured && !setup && plugin.testOk !== false;
+  const choose = (c: string) => {
+    setSelected(c);
+    remember(plugin.id, c);
+  };
   return (
     <div className="plugin-page">
       <ResourceHeader
@@ -139,11 +162,11 @@ export default function PluginWorkspace({
               <span>v{plugin.version}</span>
               {host && <span>{host}</span>}
             </span>
-            {plugin.testOk === true ? (
+            {state?.testOk === true ? (
               <Status tone="good">Connected</Status>
-            ) : plugin.testOk === false ? (
+            ) : state?.testOk === false ? (
               <Status tone="bad">Connection failed</Status>
-            ) : plugin.configured ? (
+            ) : state?.configured ? (
               <Status tone="unknown">Not tested</Status>
             ) : (
               <Status tone="warn">Not connected</Status>
@@ -151,15 +174,89 @@ export default function PluginWorkspace({
           </>
         }
         actions={
-          plugin.configured && (
-            <button type="button" onClick={() => setSetup(!setup)}>
-              <Settings2 size={16} aria-hidden="true" />
-              {setup ? "Close settings" : "Connection"}
-            </button>
+          multiple ? (
+            <div className="plugin-connections">
+              {connections && connections.length > 0 && (
+                <select
+                  aria-label="Connection"
+                  value={selected}
+                  onChange={(e) => choose(e.target.value)}
+                >
+                  {connections.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {current && (
+                <button type="button" onClick={() => setEditing(current)}>
+                  <Settings2 size={16} aria-hidden="true" />
+                  Connection
+                </button>
+              )}
+              <button type="button" onClick={() => setEditing(null)}>
+                <Plus size={16} aria-hidden="true" />
+                Add connection
+              </button>
+            </div>
+          ) : (
+            plugin.configured && (
+              <button type="button" onClick={() => setSetup(!setup)}>
+                <Settings2 size={16} aria-hidden="true" />
+                {setup ? "Close settings" : "Connection"}
+              </button>
+            )
           )
         }
       />
-      {!connected || !active ? (
+      {multiple && editing !== undefined && (
+        <NamedSetup
+          plugin={plugin}
+          connection={editing}
+          onClose={() => setEditing(undefined)}
+          onSaved={async (saved) => {
+            setEditing(undefined);
+            if (saved) choose(saved);
+            await load();
+          }}
+        />
+      )}
+      {multiple && connections && connections.length === 0 ? (
+        <Panel title={`Connect ${m.name}`} className="plugin-setup">
+          <p className="plugin-setup-intro">
+            {m.name} keeps several connections. Add one to start; secrets are
+            encrypted and never shown again.
+          </p>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => setEditing(null)}
+          >
+            <Plus size={16} aria-hidden="true" />
+            Add connection
+          </button>
+        </Panel>
+      ) : multiple && !connected && current ? (
+        <Panel
+          title={`${current.name} is not connected`}
+          className="plugin-setup"
+        >
+          {current.testError && (
+            <Status tone="bad">Last test: {current.testError}</Status>
+          )}
+          <p>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => setEditing(current)}
+            >
+              <Settings2 size={16} aria-hidden="true" />
+              Open its settings
+            </button>
+          </p>
+        </Panel>
+      ) : !multiple && (!connected || !active) ? (
         <Setup
           plugin={plugin}
           onSaved={async () => {
@@ -167,25 +264,39 @@ export default function PluginWorkspace({
             setSetup(false);
           }}
         />
-      ) : (
-        <Tabs
-          label={m.name + " sections"}
-          active={active.id}
-          onChange={onTab}
-          tabs={tabs.map((t) => ({ id: t.id, label: t.label }))}
-        >
-          <div className="plugin-sections" key={active.id}>
-            {active.sections.map((v, i) =>
-              v.type === "table" ? (
-                <TableView key={i} plugin={plugin} view={v} />
-              ) : v.type === "facts" ? (
-                <FactsView key={i} plugin={plugin} view={v} />
-              ) : (
-                <FormView key={i} plugin={plugin} view={v} />
-              ),
-            )}
-          </div>
-        </Tabs>
+      ) : !active ? null : (
+        <ConnectionContext.Provider value={selected}>
+          <Tabs
+            label={m.name + " sections"}
+            active={active.id}
+            onChange={onTab}
+            tabs={tabs.map((t) => ({ id: t.id, label: t.label }))}
+          >
+            <div className="plugin-sections" key={active.id}>
+              {active.sections.map((v, i) =>
+                v.type === "table" ? (
+                  <TableView key={i} plugin={plugin} view={v} />
+                ) : v.type === "facts" ? (
+                  <FactsView key={i} plugin={plugin} view={v} />
+                ) : v.type === "view" ? (
+                  <ViewBlocks
+                    key={i + selected}
+                    title={v.title}
+                    load={() =>
+                      call(plugin.id, v.source!, v.args ?? {}, selected)
+                    }
+                    run={(handler, args) =>
+                      call(plugin.id, handler, args, selected)
+                    }
+                    deps={[plugin.id, v.source, selected]}
+                  />
+                ) : (
+                  <FormView key={i} plugin={plugin} view={v} />
+                ),
+              )}
+            </div>
+          </Tabs>
+        </ConnectionContext.Provider>
       )}
     </div>
   );
@@ -271,6 +382,127 @@ function Setup({
   );
 }
 
+// NamedSetup adds or changes one of a plugin's named connections: its
+// name and fields, saved and then tested.
+function NamedSetup({
+  plugin,
+  connection,
+  onClose,
+  onSaved,
+}: {
+  plugin: Installed;
+  connection: NamedConnection | null;
+  onClose: () => void;
+  onSaved: (id: string) => Promise<void>;
+}) {
+  const m = plugin.manifest,
+    fields = m.connection.fields ?? [],
+    base = `/plugins/${encodeURIComponent(plugin.id)}/connections`;
+  const [name, setName] = useState(connection?.name ?? ""),
+    [values, setValues] = useState<Values>(() =>
+      initial(fields, connection?.values),
+    ),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState<unknown>(null);
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    const gap = missing(fields, values, connection?.saved);
+    if (!name.trim()) return setError(new Error("Name the connection"));
+    if (gap) return setError(new Error(`${gap.label} is required`));
+    setBusy(true);
+    setError(null);
+    try {
+      const saved = await api<{ id: string }>(
+        connection ? `${base}/${connection.id}` : base,
+        connection ? "PUT" : "POST",
+        { name, values, revision: connection?.revision ?? 0 },
+      );
+      const t = await api<{ ok: boolean; error?: string }>(
+        `${base}/${saved.id}/test`,
+        "POST",
+      );
+      if (!t.ok) {
+        setError(new Error(`Saved, but the test failed: ${t.error}`));
+        await onSaved(saved.id);
+        return;
+      }
+      await onSaved(saved.id);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function remove() {
+    if (!connection) return;
+    if (
+      !confirm(
+        `Remove ${connection.name}? Nothing changes in the service it reaches.`,
+      )
+    )
+      return;
+    try {
+      await api(`${base}/${connection.id}`, "DELETE");
+      await onSaved("");
+    } catch (err) {
+      setError(err);
+    }
+  }
+  return (
+    <Modal
+      title={
+        connection
+          ? `${connection.name}: connection`
+          : `Add a ${m.name} connection`
+      }
+      onClose={onClose}
+    >
+      <form className="plugin-setup" onSubmit={save}>
+        <p className="plugin-setup-intro">
+          {m.name} reaches {reaches(m).join("; ") || "no network hosts"} with
+          these settings. Secrets are encrypted and never shown again.
+        </p>
+        <div className="field">
+          <label htmlFor="plugin-connection-name">Name</label>
+          <input
+            id="plugin-connection-name"
+            value={name}
+            required
+            maxLength={80}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
+        <FieldInputs
+          fields={fields}
+          values={values}
+          onChange={setValues}
+          saved={connection?.saved}
+        />
+        {error !== null && <Failure error={error} />}
+        <div className="plugin-dialog-actions">
+          {connection && (
+            <button
+              type="button"
+              className="danger"
+              onClick={() => void remove()}
+            >
+              <Trash2 size={16} aria-hidden="true" />
+              Remove
+            </button>
+          )}
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="primary" disabled={busy}>
+            <Plug size={16} aria-hidden="true" />
+            {busy ? "Testing…" : "Save and test"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function useSource(
   plugin: Installed,
   source: string | undefined,
@@ -281,13 +513,14 @@ function useSource(
     [error, setError] = useState<unknown>(null),
     [loading, setLoading] = useState(false),
     [at, setAt] = useState<number>();
-  const key = JSON.stringify(args);
+  const key = JSON.stringify(args),
+    connection = useContext(ConnectionContext);
   async function load() {
     if (!source || !enabled) return;
     setLoading(true);
     setError(null);
     try {
-      setData(await call(plugin.id, source, args));
+      setData(await call(plugin.id, source, args, connection));
       setAt(Date.now());
     } catch (e) {
       setError(e);
@@ -297,52 +530,9 @@ function useSource(
   }
   useEffect(() => {
     void load();
-  }, [plugin.id, source, key, enabled]);
+  }, [plugin.id, source, key, enabled, connection]);
   return { data, error, loading, at, reload: load };
 }
-
-// format shows a value by its column's format. Unknown values are a dash,
-// never zero.
-function format(c: Column, v: unknown) {
-  if (v === null || v === undefined || v === "") return "—";
-  switch (c.format) {
-    case "bytes":
-      return bytes(Number(v));
-    case "number":
-      return Number.isFinite(Number(v))
-        ? Number(v).toLocaleString()
-        : String(v);
-    case "date": {
-      const d = new Date(String(v));
-      return isNaN(d.getTime()) ? String(v) : <Ago at={d} />;
-    }
-    case "bool":
-      return v === true || v === "true" || v === 1 ? "Yes" : "No";
-    case "list":
-      return Array.isArray(v) ? (v.length ? v.join(", ") : "—") : String(v);
-    case "mono":
-      return (
-        <code>{typeof v === "object" ? JSON.stringify(v) : String(v)}</code>
-      );
-    case "status": {
-      const s = String(v).replace(/^./, (x) => x.toUpperCase());
-      const tone: Tone =
-        ((c.tones?.[String(v)] ?? c.tones?.[s]) as Tone) ??
-        (s === "Unknown" ? "unknown" : "neutral");
-      return <Status tone={tone}>{s}</Status>;
-    }
-  }
-  return typeof v === "object" ? JSON.stringify(v) : String(v);
-}
-
-const text = (v: unknown) =>
-  v === null || v === undefined
-    ? ""
-    : Array.isArray(v)
-      ? v.join(" ")
-      : typeof v === "object"
-        ? JSON.stringify(v)
-        : String(v);
 
 function FactsView({ plugin, view }: { plugin: Installed; view: View }) {
   const s = useSource(plugin, view.source, view.args ?? {});
@@ -417,13 +607,19 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
         )
       : rows;
   }, [rows, query]);
-  const rowActions = view.actions ?? [];
+  const rowActions = view.actions ?? [],
+    connection = useContext(ConnectionContext);
   async function run(action: Action, row: Row | undefined, values: Values) {
     const args: Record<string, unknown> = { ...(action.args ?? {}) };
     for (const [field, key] of Object.entries(action.bind ?? {}))
       args[field] = row?.[key];
     Object.assign(args, toArgs(action.fields, values));
-    const result = (await call(plugin.id, action.handler, args)) as Row | null;
+    const result = (await call(
+      plugin.id,
+      action.handler,
+      args,
+      connection,
+    )) as Row | null;
     setNotice({
       tone: "good",
       text: String(result?.message ?? `${action.label}: done`),
@@ -606,67 +802,9 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
   );
 }
 
-function ActionDialog({
-  action,
-  subject,
-  onClose,
-  onRun,
-}: {
-  action: Action;
-  subject?: string;
-  onClose: () => void;
-  onRun: (values: Values) => Promise<void>;
-}) {
-  const [values, setValues] = useState<Values>(() => initial(action.fields)),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState<unknown>(null);
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    const gap = missing(action.fields, values);
-    if (gap) return setError(new Error(`${gap.label} is required`));
-    setBusy(true);
-    setError(null);
-    try {
-      await onRun(values);
-    } catch (err) {
-      setError(err);
-      setBusy(false);
-    }
-  }
-  return (
-    <Modal
-      title={subject ? `${action.label}: ${subject}` : action.label}
-      onClose={onClose}
-    >
-      <form className="plugin-action" onSubmit={submit}>
-        {action.confirm && <p>{action.confirm}</p>}
-        {action.fields && action.fields.length > 0 && (
-          <FieldInputs
-            fields={action.fields}
-            values={values}
-            onChange={setValues}
-          />
-        )}
-        {error !== null && <Failure error={error} />}
-        <div className="plugin-dialog-actions">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            type="submit"
-            className={action.danger ? "danger" : "primary"}
-            disabled={busy}
-          >
-            {busy ? "Working…" : action.label}
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
 function FormView({ plugin, view }: { plugin: Installed; view: View }) {
-  const fields = view.fields ?? [];
+  const fields = view.fields ?? [],
+    connection = useContext(ConnectionContext);
   const [values, setValues] = useState<Values>(() => initial(fields)),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<unknown>(null),
@@ -685,6 +823,7 @@ function FormView({ plugin, view }: { plugin: Installed; view: View }) {
           plugin.id,
           view.handler!,
           toArgs(fields, values),
+          connection,
         )) as Row) ?? {},
       );
     } catch (err) {

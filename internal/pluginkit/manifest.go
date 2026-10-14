@@ -93,6 +93,9 @@ type Field struct {
 	Placeholder string   `json:"placeholder,omitempty"`
 	Options     []Option `json:"options,omitempty"`
 	Default     any      `json:"default,omitempty"`
+	// OptionsFrom is a read handler returning a select's options as
+	// [{value, label}], for choices only the service knows (API 3).
+	OptionsFrom string `json:"optionsFrom,omitempty"`
 }
 
 // Option is one choice of a select field.
@@ -291,7 +294,13 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 			case !fieldTypes[f.Type] && f.Type != "agent" && !(where == "connection" && connectionFieldTypes[f.Type]):
 				bad("%s: type must be text, url, secret, number, select, textarea, boolean, email or agent", w)
 			}
-			if f.Type == "select" && len(f.Options) == 0 {
+			if f.OptionsFrom != "" {
+				handler(w+" optionsFrom", f.OptionsFrom, "read")
+				if f.Type != "select" || m.API < 3 {
+					bad("%s: optionsFrom is for select fields, with api 3", w)
+				}
+			}
+			if f.Type == "select" && len(f.Options) == 0 && f.OptionsFrom == "" {
 				bad("%s: a select needs options", w)
 			}
 		}

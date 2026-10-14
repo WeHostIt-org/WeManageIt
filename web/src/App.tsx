@@ -131,7 +131,6 @@ import ImageUpdates from "./modules/updates/ImageUpdates";
 import Servers from "./modules/agents/Servers";
 import Hosts from "./modules/hosts/Hosts";
 import Proxmox from "./modules/proxmox/Proxmox";
-import Pangolin from "./modules/pangolin/Pangolin";
 import Marketplace from "./modules/marketplace/Marketplace";
 import PluginWorkspace from "./modules/marketplace/PluginWorkspace";
 import type { Installed as InstalledPlugin } from "./modules/marketplace/types";
@@ -878,7 +877,6 @@ export default function App() {
           ["Compose stacks", Layers3] as [Page, typeof Server],
           ["Registries", Package] as [Page, typeof Server],
           ["Proxmox", Server] as [Page, typeof Server],
-          ["Pangolin", Waypoints] as [Page, typeof Server],
           ["Workspace home", LayoutGrid] as [Page, typeof Server],
           ["Executions", History] as [Page, typeof Server],
           ["Git repositories", GitBranch] as [Page, typeof Server],
@@ -1327,7 +1325,6 @@ export default function App() {
               <Alerts user={user} environments={environments} />
             )}
             {page === "Proxmox" && admin && <Proxmox />}
-            {page === "Pangolin" && admin && <Pangolin />}
             {page === "Marketplace" && admin && (
               <Marketplace onOpenPlugin={(id) => openPlugin(id)} />
             )}

@@ -38,7 +38,8 @@ const extended = `{
     "procedureSteps": [{"id": "change", "label": "Run an approved change", "targets": "targets", "run": "publish"}],
     "syncKinds": [{"kind": "edge_blueprint", "label": "Edge blueprint", "plan": "targets", "apply": "publish", "release": "release"}],
     "exposure": {"source": "exposure"},
-    "containment": {"label": "Restrict access", "fields": [{"id": "mode", "label": "Mode", "type": "select", "options": [{"value": "block", "label": "Block"}]}],
+    "containment": {"label": "Restrict access", "fields": [{"id": "mode", "label": "Mode", "type": "select", "options": [{"value": "block", "label": "Block"}]},
+      {"id": "resource", "label": "Resource", "type": "select", "optionsFrom": "targets"}],
       "validate": "targets", "apply": "release", "release": "release"}
   }
 }`
@@ -74,6 +75,8 @@ func TestExtensions(t *testing.T) {
 		"step run not a job":  func(m *Manifest) { m.Contributes.ProcedureSteps[0].Run = "release" },
 		"reserved sync kind":  func(m *Manifest) { m.Contributes.SyncKinds[0].Kind = "stack" },
 		"containment apply":   func(m *Manifest) { m.Contributes.Containment.Apply = "ping" },
+		"options from write":  func(m *Manifest) { m.Contributes.Containment.Fields[1].OptionsFrom = "release" },
+		"options on text":     func(m *Manifest) { m.Contributes.Containment.Fields[1].Type = "text" },
 		"page field type": func(m *Manifest) {
 			m.Page.Tabs[0].Sections = []View{{Type: "form", Handler: "release", Fields: []Field{{ID: "x", Label: "X", Type: "certificate"}}}}
 		},

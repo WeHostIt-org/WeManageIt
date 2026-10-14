@@ -52,6 +52,8 @@ import {
   type Operation,
   type Tier,
   type Upload,
+  contributionLabels,
+  hostLabels,
 } from "./types";
 import "./marketplace.css";
 
@@ -1024,6 +1026,47 @@ function AccessList({
           <Status tone="good">None</Status>
         </li>
       )}
+      {(m.host ?? []).length > 0 && (
+        <li className="access-ops">
+          <div>
+            <strong>Core</strong>
+            <span>Beyond its own storage, it may:</span>
+            <ul className="access-op-list">
+              {(m.host ?? []).map((h) => (
+                <li key={h}>
+                  <span>{hostLabels[h] ?? h}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <Status tone="warn">Wider access</Status>
+        </li>
+      )}
+      {((m.schedules ?? []).length > 0 ||
+        m.startup ||
+        (m.hooks ?? []).length > 0) && (
+        <li>
+          <div>
+            <strong>On its own</strong>
+            <span>
+              {[
+                ...(m.schedules ?? []).map(
+                  (s) =>
+                    `runs ${m.handlers[s.handler]?.label ?? s.handler} every ${s.every}`,
+                ),
+                ...(m.startup ? ["runs a handler when WeManageIt starts"] : []),
+                ...((m.hooks ?? []).length
+                  ? [
+                      `accepts requests from outside at ${(m.hooks ?? []).length} public address${(m.hooks ?? []).length === 1 ? "" : "es"}, which it checks itself`,
+                    ]
+                  : []),
+              ].join("; ")}
+              . Runs without a person act as the administrator who installed it.
+            </span>
+          </div>
+          <Status tone="warn">Background</Status>
+        </li>
+      )}
       <li>
         <div>
           <strong>Sandbox</strong>
@@ -1039,8 +1082,9 @@ function AccessList({
 }
 
 function AddsPanel({ manifest: m }: { manifest: Manifest }) {
+  const outside = contributionLabels(m);
   const actions = Object.values(m.handlers)
-    .filter((h) => h.mode === "write")
+    .filter((h) => h.mode !== "read")
     .map((h) => h.label ?? h.export)
     .sort();
   const fields = m.connection.fields ?? [];
@@ -1067,8 +1111,23 @@ function AddsPanel({ manifest: m }: { manifest: Manifest }) {
           </ul>
         </Panel>
       )}
+      {outside.length > 0 && (
+        <Panel title="Outside its page" meta={`${outside.length}`}>
+          <ul className="adds-items">
+            {outside.map((a) => (
+              <li key={a}>{a}</li>
+            ))}
+          </ul>
+        </Panel>
+      )}
       {fields.length > 0 && (
-        <Panel title="Setup asks for">
+        <Panel
+          title={
+            m.connection.multiple
+              ? "Each connection asks for"
+              : "Setup asks for"
+          }
+        >
           <ul className="adds-items">
             {fields.map((f) => (
               <li key={f.id}>
@@ -1102,8 +1161,21 @@ function changes(
     if (!hosts.has(h))
       out.push(`Reaches a new host: ${reaches({ ...next, egress: [h] })[0]}`);
   for (const [name, h] of Object.entries(next.handlers))
-    if (h.mode === "write" && prev.handlers[name]?.mode !== "write")
+    if (h.mode !== "read" && (prev.handlers[name]?.mode ?? "read") === "read")
       out.push(`New action: ${h.label ?? name}`);
+  const host = new Set(prev.host ?? []);
+  for (const h of next.host ?? [])
+    if (!host.has(h)) out.push(`May now: ${hostLabels[h] ?? h}`);
+  const places = new Set(contributionLabels(prev));
+  for (const p of contributionLabels(next))
+    if (!places.has(p)) out.push(`Adds to ${p}`);
+  const hooks = new Set((prev.hooks ?? []).map((h) => h.id));
+  for (const h of next.hooks ?? [])
+    if (!hooks.has(h.id)) out.push(`Accepts requests from outside (${h.id})`);
+  const schedules = new Set((prev.schedules ?? []).map((s) => s.handler));
+  for (const s of next.schedules ?? [])
+    if (!schedules.has(s.handler))
+      out.push(`Runs ${s.handler} every ${s.every}`);
   const fields = new Set((prev.connection.fields ?? []).map((f) => f.id));
   for (const f of next.connection.fields ?? [])
     if (!fields.has(f.id)) out.push(`Setup asks for ${f.label}`);
