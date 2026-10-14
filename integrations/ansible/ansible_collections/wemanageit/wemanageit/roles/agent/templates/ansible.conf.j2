@@ -1,7 +1,7 @@
 # Managed by Ansible (wemanageit.wemanageit.agent): agent options.
 [Service]
 ExecStart=
-ExecStart=/usr/local/bin/wemanageit-agent -core ${WMI_CORE} -name ${WMI_NAME} -socket {{ wemanageit_agent_socket }}{% if wemanageit_agent_core_ca %} -ca /etc/wemanageit/core-ca.pem{% endif %}{% if wemanageit_agent_terminal %} -terminal{% endif %}{% if wemanageit_agent_host_root %} -host-root {{ wemanageit_agent_host_root }}{% endif %}{% if wemanageit_agent_checkouts %} -checkouts {{ wemanageit_agent_checkouts }}{% endif %}{% if wemanageit_agent_projects %} -projects {{ wemanageit_agent_projects }}{% endif %}{% if wemanageit_agent_builds %} -builds{% endif %}{% if wemanageit_agent_async %} -async -checkin {{ wemanageit_agent_checkin }}{% endif %}
+ExecStart=/usr/local/bin/wemanageit-agent -core ${WMI_CORE} -name ${WMI_NAME} -socket {{ wemanageit_agent_socket }}{% if wemanageit_agent_core_ca %} -ca /etc/wemanageit/core-ca.pem{% endif %}{% if wemanageit_agent_terminal %} -terminal{% endif %}{% if wemanageit_agent_host_root %} -host-root {{ wemanageit_agent_host_root }}{% endif %}{% if wemanageit_agent_checkouts %} -checkouts {{ wemanageit_agent_checkouts }}{% endif %}{% if wemanageit_agent_projects %} -projects {{ wemanageit_agent_projects }}{% endif %}{% if wemanageit_agent_builds %} -builds{% endif %}{% if wemanageit_agent_plugin_relay %} -plugin-relay{% endif %}{% if wemanageit_agent_async %} -async -checkin {{ wemanageit_agent_checkin }}{% endif %}
 
 {% if wemanageit_agent_terminal %}
 # Host shells inherit the sandbox; lift it so they behave like SSH sessions.

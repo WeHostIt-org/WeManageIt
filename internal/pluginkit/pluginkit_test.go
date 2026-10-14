@@ -205,6 +205,14 @@ func TestSignVerify(t *testing.T) {
 	if _, err = Verify(tampered, sig, pub); err == nil {
 		t.Fatal("a changed index must fail verification")
 	}
+	// An entry for a newer plugin API is skipped, not fatal.
+	future := m
+	future.ID, future.API = "dev.example.future", API+1
+	index2, _ := json.Marshal(Index{Name: "Example", Plugins: []Entry{{Manifest: m, Bundle: "a.wmip", SHA256: strings.Repeat("a", 64)}, {Manifest: future, Bundle: "b.wmip", SHA256: strings.Repeat("b", 64)}}})
+	sig2, _ := Sign(index2, priv)
+	if x, err := Verify(index2, sig2, pub); err != nil || len(x.Plugins) != 1 || len(x.Skipped) != 1 || !strings.Contains(x.Skipped[0], "dev.example.future") {
+		t.Fatalf("future entry: %+v %v", x, err)
+	}
 	other, _, _ := GenerateKey(rand.Reader)
 	if _, err = Verify(index, sig, other); err == nil {
 		t.Fatal("another key must fail verification")

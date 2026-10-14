@@ -178,6 +178,9 @@ func (m *Module) Offers(ctx context.Context) ([]Offer, []Catalog, []string, erro
 			}
 			continue
 		}
+		for _, s := range c.index.Skipped {
+			notes = append(notes, fmt.Sprintf("%s offers %s; update WeManageIt to install it.", c.Name, s))
+		}
 		newest := map[string]*pluginkit.Entry{}
 		for i := range c.index.Plugins {
 			e := &c.index.Plugins[i]

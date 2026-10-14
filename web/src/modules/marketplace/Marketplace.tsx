@@ -39,6 +39,7 @@ import {
   monogram,
   pluginsChanged,
   reaches,
+  relays,
   tierLabel,
   tiers,
   writes,
@@ -48,6 +49,7 @@ import {
   type Manifest,
   type Market,
   type Offer,
+  type Operation,
   type Tier,
   type Upload,
 } from "./types";
@@ -246,6 +248,7 @@ export default function Marketplace({
                       source: u.source,
                       sourceName: "Uploaded file",
                       size: u.size,
+                      operations: u.operations,
                     },
                     installed: market.installed.find(
                       (i) => i.id === u.manifest.id,
@@ -899,7 +902,10 @@ function PluginDetail({
         )}
         {tab === "permissions" && (
           <Panel title="What it can reach">
-            <AccessList manifest={m} />
+            <AccessList
+              manifest={m}
+              operations={entry.offer?.operations ?? i?.operations}
+            />
           </Panel>
         )}
         {tab === "adds" && <AddsPanel manifest={m} />}
@@ -918,12 +924,20 @@ function PluginDetail({
   );
 }
 
-function AccessList({ manifest: m }: { manifest: Manifest }) {
+function AccessList({
+  manifest: m,
+  operations,
+}: {
+  manifest: Manifest;
+  operations?: Operation[] | null;
+}) {
   const secrets = (m.connection.fields ?? []).filter(
     (f) => f.type === "secret",
   );
   const hosts = reaches(m);
   const w = writes(m);
+  const ops = operations ?? [];
+  const unavailable = ops.filter((o) => o.access === "unavailable");
   return (
     <ul className="access-list">
       <li>
@@ -933,8 +947,12 @@ function AccessList({ manifest: m }: { manifest: Manifest }) {
             {hosts.length ? `Only ${hosts.join(", ")}` : "No network access"}
           </span>
         </div>
-        <Status tone="neutral">
-          {hosts.length ? "Declared hosts" : "None"}
+        <Status tone={relays(m) ? "warn" : "neutral"}>
+          {relays(m)
+            ? "Through a server"
+            : hosts.length
+              ? "Declared hosts"
+              : "None"}
         </Status>
       </li>
       <li>
@@ -961,15 +979,51 @@ function AccessList({ manifest: m }: { manifest: Manifest }) {
           {w ? "Can change things" : "Read only"}
         </Status>
       </li>
-      <li>
-        <div>
-          <strong>WeManageIt</strong>
-          <span>
-            No access to WeManageIt's API, servers, containers or other plugins.
-          </span>
-        </div>
-        <Status tone="good">None</Status>
-      </li>
+      {ops.length ? (
+        <li className="access-ops">
+          <div>
+            <strong>WeManageIt</strong>
+            <span>
+              It can call {ops.length} WeManageIt operation
+              {ops.length === 1 ? "" : "s"} as the administrator using it, with
+              that administrator's role. Nothing else in WeManageIt.
+            </span>
+            <ul className="access-op-list">
+              {ops.map((o) => (
+                <li key={o.name}>
+                  {o.access === "unavailable" ? (
+                    <>
+                      <code>{o.name}</code>
+                      <Status tone="bad">Not offered by this WeManageIt</Status>
+                    </>
+                  ) : (
+                    <>
+                      <span>{o.title}</span>
+                      <code>
+                        {o.method} {o.path}
+                      </code>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <Status tone={unavailable.length ? "bad" : "warn"}>
+            {unavailable.length ? "Cannot install" : "Acts as you"}
+          </Status>
+        </li>
+      ) : (
+        <li>
+          <div>
+            <strong>WeManageIt</strong>
+            <span>
+              No access to WeManageIt's API, servers, containers or other
+              plugins.
+            </span>
+          </div>
+          <Status tone="good">None</Status>
+        </li>
+      )}
       <li>
         <div>
           <strong>Sandbox</strong>
@@ -1030,9 +1084,19 @@ function AddsPanel({ manifest: m }: { manifest: Manifest }) {
 }
 
 // changes lists what an update adds to what an administrator already
-// allowed: hosts, actions and setup fields.
-function changes(next: Manifest, prev: Manifest) {
+// allowed: WeManageIt operations, hosts, actions and setup fields.
+function changes(
+  next: Manifest,
+  prev: Manifest,
+  operations?: Operation[] | null,
+) {
   const out: string[] = [];
+  const had = new Set(prev.permissions?.operations ?? []);
+  for (const o of operations ?? [])
+    if (!had.has(o.name))
+      out.push(
+        `Calls WeManageIt: ${o.access === "unavailable" ? o.name : o.title}`,
+      );
   const hosts = new Set(prev.egress ?? []);
   for (const h of next.egress ?? [])
     if (!hosts.has(h))
@@ -1063,7 +1127,12 @@ function Review({
   const [job, setJob] = useState<Job | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  const delta = installed ? changes(m, installed.manifest) : [];
+  const delta = installed
+    ? changes(m, installed.manifest, offer.operations)
+    : [];
+  const unavailable = (offer.operations ?? []).filter(
+    (o) => o.access === "unavailable",
+  );
   const finished =
     job?.state === "succeeded" ||
     job?.state === "failed" ||
@@ -1143,8 +1212,8 @@ function Review({
               </ul>
             ) : (
               <p>
-                It reaches the same hosts and asks for nothing new. Its
-                connection is kept.
+                It reaches the same hosts and WeManageIt operations and asks for
+                nothing new. Its connection is kept.
               </p>
             )}
           </section>
@@ -1162,7 +1231,7 @@ function Review({
         </section>
         <section aria-labelledby="review-reach">
           <h3 id="review-reach">It can reach</h3>
-          <AccessList manifest={m} />
+          <AccessList manifest={m} operations={offer.operations} />
         </section>
         <div className="review-foot">
           {job ? (
@@ -1180,6 +1249,13 @@ function Review({
                 <pre className="review-log">{job.output.trim()}</pre>
               )}
             </div>
+          ) : unavailable.length ? (
+            <p className="review-blocked" role="alert">
+              This WeManageIt does not offer{" "}
+              {unavailable.map((o) => o.name).join(", ")} to plugins. Update
+              WeManageIt, or ask {m.publisher} for a version that does not need{" "}
+              {unavailable.length === 1 ? "it" : "them"}.
+            </p>
           ) : (
             <p className="review-blocked">
               Installing runs as an execution: the bundle is checked against the
@@ -1203,7 +1279,7 @@ function Review({
               <button
                 type="button"
                 className="primary"
-                disabled={busy && !failed}
+                disabled={(busy && !failed) || unavailable.length > 0}
                 onClick={install}
               >
                 {installed ? `Update to ${m.version}` : `Install ${m.name}`}

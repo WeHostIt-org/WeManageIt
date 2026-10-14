@@ -1,6 +1,9 @@
 // Handlers for the browser suite's fixture plugin. They call the
 // in-process stand-in that web/tests/plugins.mjs serves.
-type Ctx = { connection: { url: string; apiKey: string } };
+type Ctx = {
+  connection: { url: string; apiKey: string };
+  wmi: { listEnvironments: () => Promise<unknown[]> };
+};
 type Row = Record<string, unknown>;
 
 async function call(ctx: Ctx, method: string, path: string, body?: unknown) {
@@ -17,7 +20,15 @@ async function call(ctx: Ctx, method: string, path: string, body?: unknown) {
   return await res.json();
 }
 
-export const status = async (_: Row, ctx: Ctx) => call(ctx, "GET", "status");
+// status also counts WeManageIt's servers through the operation the
+// manifest declares.
+export async function status(_: Row, ctx: Ctx) {
+  const servers = (await ctx.wmi.listEnvironments()).length;
+  return {
+    ...(await call(ctx, "GET", "status")),
+    servers: `${servers} server${servers === 1 ? "" : "s"}`,
+  };
+}
 
 export async function mailboxes(_: Row, ctx: Ctx) {
   return ((await call(ctx, "GET", "mailboxes")) as Row[]).map((m) => ({

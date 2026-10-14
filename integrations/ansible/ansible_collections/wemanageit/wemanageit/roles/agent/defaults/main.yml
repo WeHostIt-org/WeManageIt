@@ -20,6 +20,7 @@ wemanageit_agent_checkouts: "" # such as /var/lib/wemanageit-agent/checkouts
 wemanageit_agent_checkouts_writable_paths: [] # extra ReadWritePaths for checkout scripts
 wemanageit_agent_projects: "" # such as /var/lib/wemanageit-agent/projects, for Git deployments with repository files
 wemanageit_agent_builds: false # image builds and their pre-build commands
+wemanageit_agent_plugin_relay: false # plugins' requests to hosts this server reaches
 wemanageit_agent_async: false
 wemanageit_agent_checkin: 5m
 wemanageit_agent_socket: /var/run/docker.sock

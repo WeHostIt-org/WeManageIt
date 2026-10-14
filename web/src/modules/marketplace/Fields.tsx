@@ -1,6 +1,7 @@
 // Inputs for a plugin's manifest fields: its setup panel, the questions an
 // action asks, a form's fields and a table's filters.
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
+import { api, message, type Environment } from "../../lib/api";
 import type { Field } from "./types";
 
 export type Values = Record<string, string>;
@@ -100,6 +101,8 @@ function FieldInput({
         {f.hint && <small id={hint}>{f.hint}</small>}
       </div>
     );
+  if (f.type === "agent")
+    return <AgentInput field={f} value={value} onChange={onChange} id={id} />;
   const common = {
     id,
     "aria-describedby": hint,
@@ -152,6 +155,70 @@ function FieldInput({
         />
       )}
       {f.hint && <small id={hint}>{f.hint}</small>}
+    </div>
+  );
+}
+
+// AgentInput chooses an agent-managed server, whose agent relays the
+// plugin's requests to hosts only it can reach.
+function AgentInput({
+  field: f,
+  value,
+  onChange,
+  id,
+}: {
+  field: Field;
+  value: string;
+  onChange: (v: string) => void;
+  id: string;
+}) {
+  const hint = id + "-hint";
+  const [servers, setServers] = useState<Environment[] | null>(null),
+    [error, setError] = useState("");
+  useEffect(() => {
+    api<Environment[]>("/environments")
+      .then((all) =>
+        setServers(all.filter((e) => e.endpoint.startsWith("agent://"))),
+      )
+      .catch((e) => setError(message(e)));
+  }, []);
+  const known = !value || servers?.some((e) => e.id === value);
+  return (
+    <div className="field">
+      <label htmlFor={id}>
+        {f.label}
+        {f.required && <span className="plugin-required"> (required)</span>}
+      </label>
+      <select
+        id={id}
+        aria-describedby={hint}
+        required={f.required}
+        value={value}
+        disabled={!servers && !error}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        <option value="">
+          {f.required
+            ? "Choose a server"
+            : "None: reach hosts directly from Core"}
+        </option>
+        {!known && (
+          <option value={value}>A server that no longer exists</option>
+        )}
+        {(servers ?? []).map((e) => (
+          <option key={e.id} value={e.id}>
+            {e.name}
+          </option>
+        ))}
+      </select>
+      <small id={hint}>
+        {error
+          ? `Servers could not be listed: ${error}`
+          : servers && servers.length === 0
+            ? "No server is managed by an agent yet. Add one under Infrastructure."
+            : (f.hint ??
+              "Requests go through this server's agent, which must run with -plugin-relay.")}
+      </small>
     </div>
   );
 }

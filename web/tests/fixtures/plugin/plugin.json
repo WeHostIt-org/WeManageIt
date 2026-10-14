@@ -6,7 +6,7 @@
   "summary": "A test plugin for the browser suite: mailboxes on an in-process stand-in.",
   "category": "mail",
   "license": "AGPL-3.0-only",
-  "api": 1,
+  "api": 2,
   "connection": {
     "fields": [
       {
@@ -20,6 +20,7 @@
     "test": "status"
   },
   "egress": ["{url}"],
+  "permissions": { "operations": ["listEnvironments"] },
   "handlers": {
     "status": {
       "file": "handlers/mail.ts",
@@ -61,7 +62,8 @@
             "title": "Service",
             "source": "status",
             "items": [
-              { "key": "version", "label": "Version", "format": "mono" }
+              { "key": "version", "label": "Version", "format": "mono" },
+              { "key": "servers", "label": "WeManageIt servers" }
             ]
           }
         ]
