@@ -1,0 +1,250 @@
+package pluginkit
+
+import (
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Plugin API 3 lets a plugin extend Core: background schedules, a start-up
+// handler, public hooks, host functions beyond its own storage, and places
+// outside its page (contributions). See docs/design/plugin-api-3.md.
+
+// Schedule runs a read or job handler on an interval, per connection.
+type Schedule struct {
+	Handler string `json:"handler"`
+	// Every is a Go duration from 1m to 24h, such as 15m.
+	Every string `json:"every"`
+}
+
+// Interval is the schedule's interval, or zero when it is not valid.
+func (s Schedule) Interval() time.Duration {
+	d, err := time.ParseDuration(s.Every)
+	if err != nil || d < time.Minute || d > 24*time.Hour {
+		return 0
+	}
+	return d
+}
+
+// Hook is public ingress: POST /hooks/plugins/<plugin>/<hook>/<connection>
+// calls Handler with the request's body and headers. The handler decides
+// whether the caller is allowed.
+type Hook struct {
+	ID      string `json:"id"`
+	Handler string `json:"handler"`
+}
+
+// Contributes are the places outside its page a plugin adds to.
+type Contributes struct {
+	// Alerts are alert types the plugin raises through ctx.alerts.
+	Alerts []AlertType `json:"alerts,omitempty"`
+	// ContainerPanel is a panel on every container, and IdentityTab a tab
+	// under Identity & access; both are drawn from a view handler.
+	ContainerPanel *Panel `json:"containerPanel,omitempty"`
+	IdentityTab    *Panel `json:"identityTab,omitempty"`
+	// ProcedureSteps are step types Procedures can run.
+	ProcedureSteps []ProcedureStep `json:"procedureSteps,omitempty"`
+	// SyncKinds are tables a Resource Sync can declare, such as
+	// [[pangolin_blueprint]].
+	SyncKinds []SyncKind `json:"syncKinds,omitempty"`
+	// Exposure feeds vulnerability priorities with ingress evidence.
+	Exposure *Exposure `json:"exposure,omitempty"`
+	// Containment restricts access to a workload while a vulnerability
+	// mitigation lasts.
+	Containment *Containment `json:"containment,omitempty"`
+}
+
+// AlertType is an alert type a plugin raises.
+type AlertType struct {
+	Type  string `json:"type"`
+	Label string `json:"label"`
+}
+
+// Panel is a contributed screen drawn from a view handler's blocks.
+type Panel struct {
+	Label  string `json:"label"`
+	Source string `json:"source"`
+}
+
+// ProcedureStep is a step type: Targets lists what it can run on, and Run
+// (a job handler) runs it with {target}.
+type ProcedureStep struct {
+	ID      string `json:"id"`
+	Label   string `json:"label"`
+	Targets string `json:"targets"`
+	Run     string `json:"run"`
+}
+
+// SyncKind is a Resource Sync table. Plan reads a declaration and says
+// what applying would do; Apply applies it as a job; Release stops owning
+// what a removed declaration owned.
+type SyncKind struct {
+	Kind    string `json:"kind"`
+	Label   string `json:"label"`
+	Plan    string `json:"plan"`
+	Apply   string `json:"apply"`
+	Release string `json:"release"`
+}
+
+// Exposure is a read handler returning {workloads, incomplete}.
+type Exposure struct {
+	Source string `json:"source"`
+}
+
+// Containment is a network-access mitigation: Fields are asked for when
+// the mitigation is requested, Validate checks them, Apply restricts
+// access when the mitigation is approved and Release restores it.
+type Containment struct {
+	Label    string  `json:"label"`
+	Fields   []Field `json:"fields"`
+	Validate string  `json:"validate"`
+	Apply    string  `json:"apply"`
+	Release  string  `json:"release"`
+}
+
+// HostFunctions are what a plugin may ask for in "host", with how the
+// install review describes each.
+var HostFunctions = map[string]string{
+	"alerts":         "Raise and resolve its alerts through your Alerters",
+	"audit":          "Write entries to the audit log",
+	"exposure":       "Tell vulnerability priorities how workloads are reached",
+	"identity.read":  "Read people, their status, identity-provider subjects and groups",
+	"identity.roles": "Grant and revoke viewer or operator roles (never administrator)",
+	"legacy":         "Read its settings from an earlier WeManageIt that had it built in",
+}
+
+// connectionFieldTypes are setup-only field types (API 3): a CA
+// certificate the handlers trust, and the name of a shared value Core
+// resolves.
+var connectionFieldTypes = map[string]bool{"certificate": true, "sharedValue": true}
+
+// HostAllowed says whether the plugin declared a host function.
+func (m *Manifest) HostAllowed(name string) bool {
+	return contains(m.Host, name)
+}
+
+// extensionProblems checks what API 3 adds.
+func (m *Manifest) extensionProblems(conn map[string]Field, handler func(where, name, mode string), fields func(where string, list []Field) map[string]Field, bad func(string, ...any)) {
+	extended := m.Connection.Multiple || len(m.Host) > 0 || len(m.Schedules) > 0 || m.Startup != "" || len(m.Hooks) > 0 || m.Contributes != nil
+	for _, f := range conn {
+		extended = extended || connectionFieldTypes[f.Type]
+	}
+	for name, h := range m.Handlers {
+		extended = extended || h.Mode == "job" || h.StepUp || h.Timeout != 0
+		if h.Timeout != 0 && (h.Mode != "job" || h.Timeout < 1 || h.Timeout > 3600) {
+			bad("handler %q: timeout is for job handlers, 1-3600 seconds", name)
+		}
+	}
+	if !extended {
+		return
+	}
+	if m.API < 3 {
+		bad("multiple connections, certificate and sharedValue fields, job handlers, host, schedules, startup, hooks and contributes need api 3")
+	}
+	seen := map[string]bool{}
+	for _, h := range m.Host {
+		if _, ok := HostFunctions[h]; !ok || seen[h] {
+			bad("host %q: use each of %s once", h, strings.Join(sortedKeys(HostFunctions), ", "))
+		}
+		seen[h] = true
+	}
+	if len(m.Schedules) > 10 {
+		bad("schedules: up to 10")
+	}
+	for i, s := range m.Schedules {
+		w := fmt.Sprintf("schedule %d", i+1)
+		if h, ok := m.Handlers[s.Handler]; ok && h.Mode == "write" {
+			bad("%s: handler %q must be a read or job handler", w, s.Handler)
+		} else {
+			handler(w, s.Handler, "")
+		}
+		if s.Interval() == 0 {
+			bad("%s: every must be a duration from 1m to 24h, such as 15m", w)
+		}
+	}
+	if m.Startup != "" {
+		handler("startup", m.Startup, "")
+	}
+	hooks := map[string]bool{}
+	for _, h := range m.Hooks {
+		w := "hook " + strconv.Quote(h.ID)
+		if !tabPattern.MatchString(h.ID) || hooks[h.ID] {
+			bad("%s: ids are unique lowercase letters, digits and hyphens", w)
+		}
+		hooks[h.ID] = true
+		handler(w, h.Handler, "")
+	}
+	c := m.Contributes
+	if c == nil {
+		return
+	}
+	types := map[string]bool{}
+	for _, a := range c.Alerts {
+		if !namePattern.MatchString(a.Type) || types[a.Type] || strings.TrimSpace(a.Label) == "" {
+			bad("alert type %q: types are unique names with a label", a.Type)
+		}
+		types[a.Type] = true
+	}
+	if len(c.Alerts) > 0 && !m.HostAllowed("alerts") {
+		bad("contributes.alerts: add \"alerts\" to host")
+	}
+	for name, p := range map[string]*Panel{"containerPanel": c.ContainerPanel, "identityTab": c.IdentityTab} {
+		if p == nil {
+			continue
+		}
+		if strings.TrimSpace(p.Label) == "" || len(p.Label) > 40 {
+			bad("contributes.%s: label is required, up to 40 characters", name)
+		}
+		handler("contributes."+name, p.Source, "read")
+	}
+	steps := map[string]bool{}
+	for _, s := range c.ProcedureSteps {
+		w := "procedure step " + strconv.Quote(s.ID)
+		if !tabPattern.MatchString(s.ID) || steps[s.ID] || strings.TrimSpace(s.Label) == "" {
+			bad("%s: ids are unique lowercase letters, digits and hyphens, with a label", w)
+		}
+		steps[s.ID] = true
+		handler(w+" targets", s.Targets, "read")
+		handler(w+" run", s.Run, "job")
+	}
+	kinds := map[string]bool{}
+	for _, k := range c.SyncKinds {
+		w := "sync kind " + strconv.Quote(k.Kind)
+		if !namePattern.MatchString(k.Kind) || kinds[k.Kind] || reservedSyncKinds[k.Kind] || strings.TrimSpace(k.Label) == "" {
+			bad("%s: kinds are unique names, not one WeManageIt uses, with a label", w)
+		}
+		kinds[k.Kind] = true
+		handler(w+" plan", k.Plan, "read")
+		handler(w+" apply", k.Apply, "job")
+		handler(w+" release", k.Release, "write")
+	}
+	if c.Exposure != nil {
+		handler("contributes.exposure", c.Exposure.Source, "read")
+		if !m.HostAllowed("exposure") {
+			bad("contributes.exposure: add \"exposure\" to host")
+		}
+	}
+	if x := c.Containment; x != nil {
+		if strings.TrimSpace(x.Label) == "" {
+			bad("contributes.containment: label is required")
+		}
+		fields("contributes.containment", x.Fields)
+		handler("contributes.containment validate", x.Validate, "read")
+		handler("contributes.containment apply", x.Apply, "write")
+		handler("contributes.containment release", x.Release, "write")
+	}
+}
+
+// reservedSyncKinds are Resource Sync tables WeManageIt defines itself.
+var reservedSyncKinds = map[string]bool{"repository": true, "deployment": true, "stack": true, "procedure": true, "action": true, "schedule": true, "variable": true, "secret": true, "template": true, "fleet": true}
+
+func sortedKeys(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
