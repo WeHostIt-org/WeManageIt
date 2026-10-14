@@ -99,6 +99,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.registerServices(mux)
 	m.registerStacks(mux)
 	m.registerObjects(mux)
+	m.registerNetworks(mux)
 }
 
 // Manager is a manager node Core uses to reach a Swarm.

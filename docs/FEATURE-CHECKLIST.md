@@ -11,14 +11,14 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 228 | 96 |
+| Infrastructure | 230 | 94 |
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **747** | **232** |
+| **Total** | **749** | **230** |
 
 Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -222,6 +222,8 @@ Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0082 — Alert when Swarm health becomes unhealthy/down.
 - [x] WMI-0421 — Create, update and remove Swarm services.
 - [x] WMI-0422 — Scale Swarm service replica counts.
+- [x] WMI-0425 — Manage Swarm overlay networks.
+- [x] WMI-0426 — Manage Swarm volumes.
 - [x] WMI-0430 — Manage Swarm service placement and resource configuration.
 
 #### Registries
@@ -1132,11 +1134,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 ## Remaining
 
 ### Infrastructure
-
-#### Docker Swarm
-
-- [ ] WMI-0425 — Manage Swarm overlay networks.
-- [ ] WMI-0426 — Manage Swarm volumes.
 
 #### Kubernetes
 

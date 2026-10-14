@@ -149,3 +149,12 @@
   grid-template-columns: auto minmax(0, 1fr);
   padding: 0.5rem 0;
 }
+.swarm-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  white-space: nowrap;
+}
+.swarm-row-actions select {
+  width: auto;
+}

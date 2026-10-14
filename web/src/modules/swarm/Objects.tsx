@@ -198,7 +198,7 @@ export function ObjectsTab({
                     </td>
                     {access.admin && (
                       <td>
-                        <div className="button-row">
+                        <div className="swarm-row-actions">
                           {!o.driver && (
                             <button
                               type="button"

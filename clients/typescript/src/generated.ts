@@ -533,6 +533,8 @@ export type SwarmHealth = { checkedAt: string; clusterId: string; engineVersion:
 export type SwarmInput = { description?: string; managers: string[] | null; name: string; version?: number; };
 export type SwarmJoin = { address: string; manager: string; worker: string; };
 export type SwarmLabels = { labels?: Record<string, string> | null; version?: number; };
+export type SwarmNetwork = { attachable: boolean; created: string; driver: string; encrypted: boolean; id: string; ingress: boolean; internal: boolean; labels: Record<string, string> | null; name: string; options: Record<string, string> | null; services: string[] | null; stack: string; subnets: ({ gateway: string; subnet: string; })[] | null; };
+export type SwarmNetworkInput = { attachable?: boolean; driver?: string; encrypted?: boolean; internal?: boolean; labels?: Record<string, string> | null; name: string; options?: Record<string, string> | null; subnets?: ({ gateway?: string; subnet?: string; })[] | null; };
 export type SwarmNode = { addr: string; architecture: string; availability: string; cpus: number; createdAt: string; engineLabels: Record<string, string> | null; engineVersion: string; hostname: string; id: string; labels: Record<string, string> | null; leader: boolean; managerAddr: string; memory: number; message: string; os: string; reachability: string; role: string; state: string; updatedAt: string; version: number; via: boolean; };
 export type SwarmNodeInput = { availability?: string; labels?: Record<string, string> | null | null; role?: string; };
 export type SwarmRotate = { data: string; labels?: Record<string, string> | null; removeOld?: boolean; };
@@ -550,6 +552,9 @@ export type SwarmStackDetail = { configList: ({ detail: string; id: string; name
 export type SwarmStackInput = { compose: string; name: string; prune?: boolean; resolveImage?: string; variables?: Record<string, string> | null; };
 export type SwarmStackRemoved = { failed: string[]; removed: string[]; };
 export type SwarmTasks = { desired: Record<string, number> | null; states: Record<string, number> | null; tasks: ({ containerId: string; desiredState: string; error: string; exitCode: number | null; id: string; image: string; message: string; node: string; nodeId: string; service: string; serviceId: string; slot: number; state: string; timestamp: string; })[] | null; };
+export type SwarmVolumeAvailability = { availability: string; };
+export type SwarmVolumeInput = { availability?: string; driver: string; group?: string; labels?: Record<string, string> | null; limitBytes?: number; name: string; options?: Record<string, string> | null; requiredBytes?: number; scope?: string; sharing?: string; };
+export type SwarmVolumes = { cluster: ({ availability: string; capacityBytes: number; createdAt: string; driver: string; group: string; id: string; labels: Record<string, string> | null; limitBytes: number; name: string; published: ({ node: string; state: string; })[] | null; requiredBytes: number; scope: string; services: string[] | null; sharing: string; version: number; })[] | null; local: ({ name: string; services: string[] | null; })[] | null; supported: boolean; };
 export type SyncResult = { changed: boolean; changes: ({ after: { folder: string; kind: string; name: string; spec: Record<string, unknown> | null; } | null; before: { folder: string; kind: string; name: string; spec: Record<string, unknown> | null; } | null; diff: string; error: string; kind: string; name: string; notes: string[] | null; op: string; })[] | null; commit: string; };
 export type TLSGenerate = { days?: number; hostnames: string[] | null; version: number; };
 export type TLSStatus = { authority: { chain: number; dnsNames: string[] | null; fingerprint: string; ipAddresses: string[] | null; issuer: string; notAfter: string; notBefore: string; selfSigned: boolean; subject: string; } | null; certFile: string; certificate: { chain: number; dnsNames: string[] | null; fingerprint: string; ipAddresses: string[] | null; issuer: string; notAfter: string; notBefore: string; selfSigned: boolean; subject: string; } | null; enabled: boolean; error: string; hostnames: string[] | null; keyFile: string; serving: boolean; source: string; updatedAt: string | null; updatedBy: string; version: number; warnings: string[] | null; };
@@ -1500,6 +1505,54 @@ export interface Operations {
    * `POST /api/swarms/{id}/secrets/{object}/rotate` · requires administrator.
    */
   rotateSwarmSecret(id: string, object: string, body: SwarmRotate): Promise<SwarmRotation>;
+  /**
+   * List Swarm networks.
+   * Swarm-scoped networks (overlay networks and the ingress network first) with driver, attachable, internal and encrypted flags, subnets, labels, options, stack and the services attached; services publishing through the routing mesh count as using ingress.
+   * `GET /api/swarms/{id}/networks` · requires any role.
+   */
+  listSwarmNetworks(id: string, query?: Query): Promise<SwarmNetwork[]>;
+  /**
+   * Create an overlay network.
+   * driver defaults to overlay. attachable lets standalone containers join; internal cuts it off from outside; encrypted encrypts traffic between nodes (IPsec). subnets take CIDR subnets with an optional gateway inside them.
+   * `POST /api/swarms/{id}/networks` · requires administrator.
+   */
+  createOverlayNetwork(id: string, body: SwarmNetworkInput): Promise<NetworkCreated>;
+  /**
+   * Inspect a Swarm network.
+   * Docker's raw network inspection, by ID or name.
+   * `GET /api/swarms/{id}/networks/{network}` · requires any role.
+   */
+  inspectSwarmNetwork(id: string, network: string, query?: Query): Promise<DockerObject>;
+  /**
+   * Remove a Swarm network.
+   * 409 while services use it. The ingress network and the manager's local networks are not removed from here (400).
+   * `DELETE /api/swarms/{id}/networks/{network}` · requires administrator.
+   */
+  removeSwarmNetwork(id: string, network: string): Promise<OK>;
+  /**
+   * List Swarm volumes.
+   * cluster: CSI cluster volumes with driver, group, access mode (scope single or multi; sharing none, readonly, onewriter or all), availability, capacity range and capacity, the nodes they are published to with state, labels and the services that mount them. local: named local volumes services mount, which exist separately on each node running a task. supported is false when the manager's Docker is older than API 1.42 (Docker 23).
+   * `GET /api/swarms/{id}/volumes` · requires any role.
+   */
+  listSwarmVolumes(id: string, query?: Query): Promise<SwarmVolumes>;
+  /**
+   * Create a cluster volume.
+   * A CSI cluster volume: name, driver (the CSI plugin installed on the nodes), group, scope, sharing, availability, requiredBytes and limitBytes, driver options and labels. 409 on managers older than Docker 23.
+   * `POST /api/swarms/{id}/volumes` · requires administrator.
+   */
+  createClusterVolume(id: string, body: SwarmVolumeInput): Promise<Name>;
+  /**
+   * Change a cluster volume's availability.
+   * active, pause (no new tasks) or drain (tasks moved off, so it can be removed); the only setting Docker lets change.
+   * `PUT /api/swarms/{id}/volumes/{volume}` · requires administrator.
+   */
+  changeClusterVolumeSAvailability(id: string, volume: string, body: SwarmVolumeAvailability): Promise<OK>;
+  /**
+   * Remove a cluster volume.
+   * Drain it first; force=1 removes it anyway. Local volumes are managed on their servers.
+   * `DELETE /api/swarms/{id}/volumes/{volume}` · requires administrator.
+   */
+  removeClusterVolume(id: string, volume: string): Promise<OK>;
   /**
    * List kubeconfig contexts.
    * Parses a kubeconfig and reports each context's cluster, server and authentication, with the reason a context cannot be imported (exec plugins, file paths, disabled verification).
@@ -4942,6 +4995,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   cancelScheduledPackageUpdate: ["POST","/api/host-update-runs/{id}/cancel",["id"],false],
   cancelScheduledRemediationRun: ["DELETE","/api/vulnerabilities/runs/{id}",["id"],false],
   cancelWorkflowRun: ["POST","/api/workflow-runs/{id}/cancel",["id"],false],
+  changeClusterVolumeSAvailability: ["PUT","/api/swarms/{id}/volumes/{volume}",["id","volume"],true],
   changeDockerSwarm: ["PUT","/api/swarms/{id}",["id"],true],
   changeMemberSRole: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
   changeSwarmConfigSLabels: ["PUT","/api/swarms/{id}/configs/{object}",["id","object"],true],
@@ -4980,6 +5034,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createBuilder: ["POST","/api/builders",[],true],
   createCatalog: ["POST","/api/templates/catalogs",[],true],
   createCheckout: ["POST","/api/checkouts",[],true],
+  createClusterVolume: ["POST","/api/swarms/{id}/volumes",["id"],true],
   createContainerGroup: ["POST","/api/aci/connections/{id}/groups",["id"],true],
   createContainerRegistry: ["POST","/api/registries",[],true],
   createDependencySet: ["POST","/api/action-dependency-sets",[],true],
@@ -5002,6 +5057,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createOnboardingKey: ["POST","/api/agent-keys",[],true],
   createOrImportStack: ["POST","/api/stacks",[],true],
   createOrUpdateSharedValue: ["PUT","/api/stack-values/{name}",["name"],true],
+  createOverlayNetwork: ["POST","/api/swarms/{id}/networks",["id"],true],
   createPangolinSiteWithConnector: ["POST","/api/pangolin/connections/{id}/sites",["id"],true],
   createProcedure: ["POST","/api/procedures",[],true],
   createResourceSync: ["POST","/api/gitops/syncs",[],true],
@@ -5107,6 +5163,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   inspectDockerNetwork: ["GET","/api/environments/{id}/networks/{network}",["id","network"],false],
   inspectDockerVolume: ["GET","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
   inspectImage: ["GET","/api/environments/{id}/images/{image}/inspect",["id","image"],false],
+  inspectSwarmNetwork: ["GET","/api/swarms/{id}/networks/{network}",["id","network"],false],
   inspectSwarmNode: ["GET","/api/swarms/{id}/nodes/{node}",["id","node"],false],
   inspectSwarmService: ["GET","/api/swarms/{id}/services/{service}/inspect",["id","service"],false],
   inspectWhoCanUseResource: ["GET","/api/authentication/access",[],false],
@@ -5226,11 +5283,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSharedStackValues: ["GET","/api/stack-values",[],false],
   listStaticRouteSFiles: ["GET","/api/http-routes/{id}/files",["id"],false],
   listSwarmConfigs: ["GET","/api/swarms/{id}/configs",["id"],false],
+  listSwarmNetworks: ["GET","/api/swarms/{id}/networks",["id"],false],
   listSwarmNodes: ["GET","/api/swarms/{id}/nodes",["id"],false],
   listSwarmSecrets: ["GET","/api/swarms/{id}/secrets",["id"],false],
   listSwarmServices: ["GET","/api/swarms/{id}/services",["id"],false],
   listSwarmStacks: ["GET","/api/swarms/{id}/stacks",["id"],false],
   listSwarmTasks: ["GET","/api/swarms/{id}/tasks",["id"],false],
+  listSwarmVolumes: ["GET","/api/swarms/{id}/volumes",["id"],false],
   listTerminals: ["GET","/api/terminals",[],false],
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
@@ -5427,6 +5486,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   remediateDrift: ["POST","/api/fleets/policies/{id}/remediate",["id"],false],
   removeApplication: ["DELETE","/api/templates/deployments/{id}",["id"],false],
   removeCITest: ["DELETE","/api/ci-tests",[],true],
+  removeClusterVolume: ["DELETE","/api/swarms/{id}/volumes/{volume}",["id","volume"],false],
   removeDependencyCache: ["DELETE","/api/action-dependencies/caches/{environment}/{key}",["environment","key"],false],
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
   removeDockerVolume: ["DELETE","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
@@ -5439,6 +5499,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeRemoteInstance: ["DELETE","/api/remote-instances/{id}",["id"],false],
   removeSnapshotSCatalogRecord: ["DELETE","/api/backup-snapshots/{id}",["id"],true],
   removeSwarmConfig: ["DELETE","/api/swarms/{id}/configs/{object}",["id","object"],false],
+  removeSwarmNetwork: ["DELETE","/api/swarms/{id}/networks/{network}",["id","network"],false],
   removeSwarmNode: ["DELETE","/api/swarms/{id}/nodes/{node}",["id","node"],false],
   removeSwarmSecret: ["DELETE","/api/swarms/{id}/secrets/{object}",["id","object"],false],
   removeSwarmService: ["DELETE","/api/swarms/{id}/services/{service}",["id","service"],false],

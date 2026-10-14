@@ -1992,6 +1992,122 @@
     "Status": 200
   },
   {
+    "Name": "listSwarmNetworks",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/networks",
+    "Title": "List Swarm networks",
+    "Note": "Swarm-scoped networks (overlay networks and the ingress network first) with driver, attachable, internal and encrypted flags, subnets, labels, options, stack and the services attached; services publishing through the routing mesh count as using ingress.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmNetwork[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createOverlayNetwork",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/networks",
+    "Title": "Create an overlay network",
+    "Note": "driver defaults to overlay. attachable lets standalone containers join; internal cuts it off from outside; encrypted encrypts traffic between nodes (IPsec). subnets take CIDR subnets with an optional gateway inside them.",
+    "Access": "admin",
+    "Input": "SwarmNetworkInput",
+    "Output": "NetworkCreated",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "inspectSwarmNetwork",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/networks/{network}",
+    "Title": "Inspect a Swarm network",
+    "Note": "Docker's raw network inspection, by ID or name.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DockerObject",
+    "Params": [
+      "id",
+      "network"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeSwarmNetwork",
+    "Method": "DELETE",
+    "Path": "/api/swarms/{id}/networks/{network}",
+    "Title": "Remove a Swarm network",
+    "Note": "409 while services use it. The ingress network and the manager's local networks are not removed from here (400).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "network"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSwarmVolumes",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/volumes",
+    "Title": "List Swarm volumes",
+    "Note": "cluster: CSI cluster volumes with driver, group, access mode (scope single or multi; sharing none, readonly, onewriter or all), availability, capacity range and capacity, the nodes they are published to with state, labels and the services that mount them. local: named local volumes services mount, which exist separately on each node running a task. supported is false when the manager's Docker is older than API 1.42 (Docker 23).",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmVolumes",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createClusterVolume",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/volumes",
+    "Title": "Create a cluster volume",
+    "Note": "A CSI cluster volume: name, driver (the CSI plugin installed on the nodes), group, scope, sharing, availability, requiredBytes and limitBytes, driver options and labels. 409 on managers older than Docker 23.",
+    "Access": "admin",
+    "Input": "SwarmVolumeInput",
+    "Output": "Name",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "changeClusterVolumeSAvailability",
+    "Method": "PUT",
+    "Path": "/api/swarms/{id}/volumes/{volume}",
+    "Title": "Change a cluster volume's availability",
+    "Note": "active, pause (no new tasks) or drain (tasks moved off, so it can be removed); the only setting Docker lets change.",
+    "Access": "admin",
+    "Input": "SwarmVolumeAvailability",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "volume"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeClusterVolume",
+    "Method": "DELETE",
+    "Path": "/api/swarms/{id}/volumes/{volume}",
+    "Title": "Remove a cluster volume",
+    "Note": "Drain it first; force=1 removes it anyway. Local volumes are managed on their servers.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "volume"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listKubeconfigContexts",
     "Method": "POST",
     "Path": "/api/kubeconfig/contexts",

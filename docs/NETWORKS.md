@@ -30,7 +30,7 @@ Docker's own errors (an unknown container, a duplicate name, an address outside 
 
 ## Not included
 
-- Overlay networks and Swarm (WMI-0425).
+- Overlay networks, which belong to a Swarm: see [Docker Swarm](SWARM.md#networks).
 - Kubernetes networking.
 - Changing a network after creation. Docker cannot change one in place, so remove it and create it again.
 

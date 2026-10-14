@@ -1400,6 +1400,84 @@ impl Client {
         self.call("POST", &crate::path("/api/swarms/{id}/secrets/{object}/rotate", &[("id", id), ("object", object)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List Swarm networks.
+    ///
+    /// Swarm-scoped networks (overlay networks and the ingress network first) with driver, attachable, internal and encrypted flags, subnets, labels, options, stack and the services attached; services publishing through the routing mesh count as using ingress.
+    ///
+    /// `GET /api/swarms/{id}/networks` · requires any role.
+    pub async fn list_swarm_networks(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/swarms/{id}/networks", &[("id", id)]), query, None).await
+    }
+
+    /// Create an overlay network.
+    ///
+    /// driver defaults to overlay. attachable lets standalone containers join; internal cuts it off from outside; encrypted encrypts traffic between nodes (IPsec). subnets take CIDR subnets with an optional gateway inside them.
+    ///
+    /// `POST /api/swarms/{id}/networks` · requires administrator.
+    ///
+    /// Body schema: `SwarmNetworkInput` in the OpenAPI contract.
+    pub async fn create_overlay_network<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/swarms/{id}/networks", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Inspect a Swarm network.
+    ///
+    /// Docker's raw network inspection, by ID or name.
+    ///
+    /// `GET /api/swarms/{id}/networks/{network}` · requires any role.
+    pub async fn inspect_swarm_network(&self, id: &str, network: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/swarms/{id}/networks/{network}", &[("id", id), ("network", network)]), query, None).await
+    }
+
+    /// Remove a Swarm network.
+    ///
+    /// 409 while services use it. The ingress network and the manager's local networks are not removed from here (400).
+    ///
+    /// `DELETE /api/swarms/{id}/networks/{network}` · requires administrator.
+    pub async fn remove_swarm_network(&self, id: &str, network: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/swarms/{id}/networks/{network}", &[("id", id), ("network", network)]), &[], None).await
+    }
+
+    /// List Swarm volumes.
+    ///
+    /// cluster: CSI cluster volumes with driver, group, access mode (scope single or multi; sharing none, readonly, onewriter or all), availability, capacity range and capacity, the nodes they are published to with state, labels and the services that mount them. local: named local volumes services mount, which exist separately on each node running a task. supported is false when the manager's Docker is older than API 1.42 (Docker 23).
+    ///
+    /// `GET /api/swarms/{id}/volumes` · requires any role.
+    pub async fn list_swarm_volumes(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/swarms/{id}/volumes", &[("id", id)]), query, None).await
+    }
+
+    /// Create a cluster volume.
+    ///
+    /// A CSI cluster volume: name, driver (the CSI plugin installed on the nodes), group, scope, sharing, availability, requiredBytes and limitBytes, driver options and labels. 409 on managers older than Docker 23.
+    ///
+    /// `POST /api/swarms/{id}/volumes` · requires administrator.
+    ///
+    /// Body schema: `SwarmVolumeInput` in the OpenAPI contract.
+    pub async fn create_cluster_volume<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/swarms/{id}/volumes", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a cluster volume's availability.
+    ///
+    /// active, pause (no new tasks) or drain (tasks moved off, so it can be removed); the only setting Docker lets change.
+    ///
+    /// `PUT /api/swarms/{id}/volumes/{volume}` · requires administrator.
+    ///
+    /// Body schema: `SwarmVolumeAvailability` in the OpenAPI contract.
+    pub async fn change_cluster_volume_s_availability<B: Serialize + ?Sized>(&self, id: &str, volume: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/swarms/{id}/volumes/{volume}", &[("id", id), ("volume", volume)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a cluster volume.
+    ///
+    /// Drain it first; force=1 removes it anyway. Local volumes are managed on their servers.
+    ///
+    /// `DELETE /api/swarms/{id}/volumes/{volume}` · requires administrator.
+    pub async fn remove_cluster_volume(&self, id: &str, volume: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/swarms/{id}/volumes/{volume}", &[("id", id), ("volume", volume)]), &[], None).await
+    }
+
     /// List kubeconfig contexts.
     ///
     /// Parses a kubeconfig and reports each context's cluster, server and authentication, with the reason a context cannot be imported (exec plugins, file paths, disabled verification).

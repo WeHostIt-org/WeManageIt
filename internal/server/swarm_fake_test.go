@@ -333,6 +333,49 @@ func (m *swarmManager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		write(n)
+	case path == "/volumes" && r.Method == "GET":
+		list := []any{}
+		for _, v := range s.volumes {
+			list = append(list, v)
+		}
+		write(map[string]any{"Volumes": list})
+	case path == "/volumes/create":
+		var in map[string]any
+		json.Unmarshal(body, &in)
+		name := in["Name"].(string)
+		if s.volumes[name] != nil {
+			fail(409, "volume "+name+" already exists")
+			return
+		}
+		spec, _ := in["ClusterVolumeSpec"].(map[string]any)
+		s.volumes[name] = map[string]any{"Name": name, "Driver": in["Driver"], "Labels": in["Labels"], "CreatedAt": "2026-10-14T10:00:00Z",
+			"ClusterVolume": map[string]any{"ID": s.id(), "Version": map[string]any{"Index": 1}, "Spec": spec,
+				"PublishStatus": []any{map[string]any{"NodeID": "w1", "State": "published"}}}}
+		w.WriteHeader(201)
+		write(s.volumes[name])
+	case parts[0] == "volumes" && len(parts) == 2:
+		v := s.volumes[parts[1]]
+		if v == nil {
+			fail(404, "get "+parts[1]+": no such volume")
+			return
+		}
+		switch r.Method {
+		case "GET":
+			write(v)
+		case "PUT":
+			cv := v["ClusterVolume"].(map[string]any)
+			if q.Get("version") != strconv.Itoa(cv["Version"].(map[string]any)["Index"].(int)) {
+				fail(500, "update out of sequence")
+				return
+			}
+			var in struct{ Spec map[string]any }
+			json.Unmarshal(body, &in)
+			cv["Spec"] = in.Spec
+			cv["Version"] = map[string]any{"Index": cv["Version"].(map[string]any)["Index"].(int) + 1}
+		case "DELETE":
+			delete(s.volumes, parts[1])
+			w.WriteHeader(204)
+		}
 	case parts[0] == "containers" && len(parts) == 3 && parts[2] == "json":
 		if parts[1] != "legacy" {
 			fail(404, "No such container: "+parts[1])

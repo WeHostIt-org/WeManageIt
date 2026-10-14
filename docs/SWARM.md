@@ -124,13 +124,34 @@ Administrators:
 
 Services attach them in the editor's **Configs and secrets** section: by name, with the file's path in the container (configs default to `/name`, secrets to `/run/secrets/name`), mode (octal, `0444` by default) and owner.
 
+## Networks
+
+**Networks** lists the Swarm-scoped networks: the ingress network that carries the routing mesh first, then overlay networks, with their subnets, settings (attachable, internal, encrypted), stack and the services attached. Services that publish ports through the routing mesh count as using ingress.
+
+Administrators **Create overlay network** with a name, an optional subnet and gateway, and:
+
+- **Attachable:** standalone containers can join, not only services.
+- **Internal:** no traffic to or from outside the network.
+- **Encrypted:** traffic between nodes is encrypted with IPsec.
+
+They **Remove** networks no service uses. The ingress network is not removed from here, and the manager's local networks (bridge and others) are managed on their server's **Networks** page.
+
+## Volumes
+
+**Volumes** has two parts:
+
+- **Cluster volumes:** CSI volumes the Swarm schedules with its tasks (Docker 23 or later on the manager). Each shows its plugin and group, availability, access (one node or many; one task, read-only by many, one writer with many readers, or read-write by many), size, the nodes it is published to and the services that mount it. Administrators create them (plugin, group, access, size range, driver options and labels), set their availability (active, pause: no new tasks, drain: tasks moved off) and remove them; a volume that is not drained is only removed by force.
+- **Local volumes in services:** named volumes services mount. Each node running a task has its own copy, managed on that server's **Volumes** page.
+
+Services mount cluster volumes with the **Cluster volume** mount type in the editor's **Storage** section.
+
 ## Tasks
 
 **Tasks** shows every task in the Swarm, by default those not being shut down, with counts of running, failed or rejected, completed and shut-down tasks, and a filter by state. The metric strip on **Overview** sums running against desired tasks across services.
 
 ## Access
 
-Viewers and operators read Swarms, health, nodes, services and tasks; operators also read service logs and scale, restart and roll back services. Connecting, changing and disconnecting Swarms, managing nodes, reading join tokens, creating, changing and removing services, deploying and removing stacks, and managing configs and secrets need an administrator. Docker Swarms are their own resource kind for permissions, with the `logs` and `inspect` specific permissions, and the **Infrastructure administration** right covers them. Every change is recorded in **Activity**.
+Viewers and operators read Swarms, health, nodes, services and tasks; operators also read service logs and scale, restart and roll back services. Connecting, changing and disconnecting Swarms, managing nodes, reading join tokens, creating, changing and removing services, deploying and removing stacks, and managing configs, secrets, overlay networks and cluster volumes need an administrator. Docker Swarms are their own resource kind for permissions, with the `logs` and `inspect` specific permissions, and the **Infrastructure administration** right covers them. Every change is recorded in **Activity**.
 
 ## API
 
@@ -144,8 +165,10 @@ Routes are under `/api/swarms`. See the [OpenAPI contract](openapi.json).
 - `GET /api/swarms/{id}/tasks` (`?service=`, `?state=`, `state=current`).
 - `POST /api/swarms/{id}/services/from-container` with `environmentId` and `container` (or `deployment`), `name`, `replicas`, `networks` and `preview`.
 - `GET` and `POST /api/swarms/{id}/configs` (or `secrets`) with `name`, `data`, `labels`, `templating` and, for secrets, `driver` and `driverOptions`; `GET`, `PUT` (labels) and `DELETE …/{object}`; `POST …/{object}/rotate` with `data`, `labels` and `removeOld`.
+- `GET` and `POST /api/swarms/{id}/networks` with `name`, `driver`, `attachable`, `internal`, `encrypted`, `subnets` (`subnet`, `gateway`), `labels` and `options`; `GET` and `DELETE …/networks/{network}`.
+- `GET` and `POST /api/swarms/{id}/volumes` with `name`, `driver`, `group`, `scope`, `sharing`, `availability`, `requiredBytes`, `limitBytes`, `options` and `labels`; `PUT …/volumes/{volume}` with `availability`; `DELETE …/volumes/{volume}` (`?force=1`).
 - `GET /api/swarms/{id}/stacks`, `POST /api/swarms/{id}/stacks` with `name`, `compose`, `variables`, `prune` and `resolveImage` (202 with the execution), `GET` and `DELETE /api/swarms/{id}/stacks/{stack}`.
 
 ## Testing
 
-`TestSwarmConnectionsHealthAndNodes` runs Core against fake manager engines sharing one Swarm: connection checks (workers, a manager of another Swarm, duplicates), failover to the second manager, degraded, quorum-loss and no-manager health with the alert levels and their resolution, node changes and removal, and audited join tokens. `TestSwarmServicesAndTasks` checks validation, the service spec Docker receives (placement, resources, policies, ports, networks), masking, edits that keep unknown settings and masked values, stale versions, scaling, restarts, rollbacks, task counts, searched logs named after their tasks, and manager restrictions. `TestSwarmStacksAndDeployments` runs stack deployments with a stand-in docker CLI (arguments, TLS environment, variables, masked redeploys, failures), reads stacks by their labels, removes them in order with refusals reported, and converts a server's container and a saved definition into services. `TestEngineProxy` and `TestConvertContainer` cover the agent proxy and the conversion. `TestSwarmConfigsAndSecrets` checks template drivers, external secret drivers, files attached to services, secret data never returned, label changes that keep the stack label, removal while in use, and rotations that move services onto `name.v2` and `name.v3`, removing or keeping the old version. Live acceptance against real Swarms is tracked by `SWARM-LIVE` in the [feature checklist](FEATURE-CHECKLIST.md#live-acceptance).
+`TestSwarmConnectionsHealthAndNodes` runs Core against fake manager engines sharing one Swarm: connection checks (workers, a manager of another Swarm, duplicates), failover to the second manager, degraded, quorum-loss and no-manager health with the alert levels and their resolution, node changes and removal, and audited join tokens. `TestSwarmServicesAndTasks` checks validation, the service spec Docker receives (placement, resources, policies, ports, networks), masking, edits that keep unknown settings and masked values, stale versions, scaling, restarts, rollbacks, task counts, searched logs named after their tasks, and manager restrictions. `TestSwarmStacksAndDeployments` runs stack deployments with a stand-in docker CLI (arguments, TLS environment, variables, masked redeploys, failures), reads stacks by their labels, removes them in order with refusals reported, and converts a server's container and a saved definition into services. `TestEngineProxy` and `TestConvertContainer` cover the agent proxy and the conversion. `TestSwarmConfigsAndSecrets` checks template drivers, external secret drivers, files attached to services, secret data never returned, label changes that keep the stack label, removal while in use, and rotations that move services onto `name.v2` and `name.v3`, removing or keeping the old version. `TestSwarmNetworksAndVolumes` checks overlay network creation (encryption, subnets), the services attached (ingress through published ports), refusals for ingress, local networks and networks in use, and cluster volumes with access modes, capacity, publish status, availability and removal, beside local volumes services mount. Live acceptance against real Swarms is tracked by `SWARM-LIVE` in the [feature checklist](FEATURE-CHECKLIST.md#live-acceptance).
