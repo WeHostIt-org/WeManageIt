@@ -66,12 +66,12 @@ func TestKubernetesConfigMaps(t *testing.T) {
 
 	// Detail with values and users; editing keeps other keys.
 	var detail struct {
-		Data     map[string]string
-		Version  string `json:"resourceVersion"`
-		YAML     string
-		UsedBy   []struct{ Kind, Name, How string }
-		CanEdit  bool
-		Hidden   bool
+		Data      map[string]string
+		Version   string `json:"resourceVersion"`
+		YAML      string
+		UsedBy    []struct{ Kind, Name, How string }
+		CanEdit   bool
+		Hidden    bool
 		Immutable bool
 	}
 	f.decode(f.call(viewer, "GET", base+"/namespaces/shop/configmaps/web-config", nil, 200), &detail)

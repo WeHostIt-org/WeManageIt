@@ -185,6 +185,10 @@ func (m *Module) configDetail(w http.ResponseWriter, r *http.Request, secret boo
 	}
 	d.ObjectYAML = toYAML(view)
 	d.UsedBy = m.usedBy(r.Context(), e, c, ns, name, secret)
+	if secret && !d.Hidden {
+		// Reading Secret values is recorded like other sensitive reads.
+		m.auditDetails(r, "kubernetes.secret.read", e.ID, map[string]string{"namespace": ns, "name": name})
+	}
 	platform.JSON(w, 200, d)
 }
 
@@ -629,4 +633,7 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) createConfigMap(w http.ResponseWriter, r *http.Request) { m.createConfig(w, r, false) }
+func (m *Module) createSecret(w http.ResponseWriter, r *http.Request)    { m.createConfig(w, r, true) }
+func (m *Module) secretDetail(w http.ResponseWriter, r *http.Request)    { m.configDetail(w, r, true) }
+func (m *Module) updateSecret(w http.ResponseWriter, r *http.Request)    { m.updateConfig(w, r, true) }
 func (m *Module) updateConfigMap(w http.ResponseWriter, r *http.Request) { m.updateConfig(w, r, false) }

@@ -44,7 +44,7 @@ func TestKubernetesAccess(t *testing.T) {
 		}
 		Settings struct {
 			Restricted, Bindings, DefaultNamespaceAdminOnly, ShowSecrets bool
-			Version                                                       int
+			Version                                                      int
 		}
 		Entries []struct{ ID, Principal, Name, Role string }
 	}

@@ -696,11 +696,6 @@ function ConfigTab({
   me: Me | undefined;
   generation: number;
 }) {
-  const secrets = useKube<ConfigRow[]>(
-    withNamespace(`${base}/secrets`, namespace),
-    [generation],
-  );
-  const all = namespace === "";
   return (
     <>
       <ConfigSection
@@ -711,19 +706,14 @@ function ConfigTab({
         secret={false}
         generation={generation}
       />
-      <Section
-        title="Secrets"
-        count={secrets.data?.length ?? null}
-        at={secrets.at}
-        empty="No Secrets."
-      >
-        <Loading error={secrets.error} ready={!!secrets.data} what="Secrets">
-          <p className="panel-note">
-            Lists show key names and sizes only, never values.
-          </p>
-          <ConfigTable rows={secrets.data ?? []} all={all} secret />
-        </Loading>
-      </Section>
+      <ConfigSection
+        cluster={cluster}
+        namespace={namespace}
+        namespaces={namespaces}
+        me={me}
+        secret
+        generation={generation}
+      />
     </>
   );
 }

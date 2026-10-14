@@ -96,8 +96,8 @@ func ClusterRoles() []map[string]any {
 	return out
 }
 
-func clusterGroup(role string) string   { return "wemanageit:cluster:" + role }
-func nsGroup(ns, role string) string     { return "wemanageit:ns:" + ns + ":" + role }
+func clusterGroup(role string) string     { return "wemanageit:cluster:" + role }
+func nsGroup(ns, role string) string      { return "wemanageit:ns:" + ns + ":" + role }
 func impersonatedUser(name string) string { return "wemanageit:" + name }
 
 // ImpersonationGroups are the groups a person's requests carry.

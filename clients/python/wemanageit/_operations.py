@@ -1115,6 +1115,35 @@ class Operations:
         """
         return self.call("POST", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/attach", {"id": id, "ns": ns, "kind": kind, "name": name}), None, body)
 
+    def create_secret(self, id: str, ns: str, body: Any) -> Any:
+        """Create a Secret.
+
+        Needs deploy in the namespace. type Opaque (data keys and values), kubernetes.io/basic-auth (username, password), kubernetes.io/ssh-auth (ssh-privatekey), kubernetes.io/dockerconfigjson (registry: server, username, password, email) or kubernetes.io/tls (tls: PEM certificate and key); labels and immutable. Values are base64-encoded for the cluster and never logged.
+
+        ``POST /api/environments/{id}/kubernetes/namespaces/{ns}/secrets`` · requires any role.
+        Body schema: ``KubernetesConfigInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/secrets", {"id": id, "ns": ns}), None, body)
+
+    def read_secret(self, id: str, ns: str, name: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Secret.
+
+        Keys, type, labels, manager, resourceVersion and the workloads using it (env, key, files, pull). Values are included only when your role may read Secret values (cluster administrators, or users and operators when the cluster allows it); otherwise hidden is set and values are empty. Reads that return values are audited.
+
+        ``GET /api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}", {"id": id, "ns": ns, "name": name}), query, None)
+
+    def change_secret(self, id: str, ns: str, name: str, body: Any) -> Any:
+        """Change a Secret.
+
+        Needs deploy in the namespace, not the right to read it: set adds or replaces keys, remove deletes them, other keys stay as they are. resourceVersion detects changes made meanwhile (409); immutable Secrets are refused, and controller-managed ones unless override=true.
+
+        ``PATCH /api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}`` · requires any role.
+        Body schema: ``KubernetesConfigUpdate`` in the OpenAPI contract.
+        """
+        return self.call("PATCH", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}", {"id": id, "ns": ns, "name": name}), None, body)
+
     def list_kubernetes_workloads(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Kubernetes workloads.
 

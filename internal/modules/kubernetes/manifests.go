@@ -454,8 +454,12 @@ func (m *Module) getObject(w http.ResponseWriter, r *http.Request) {
 	}
 	view := ObjectView{Manager: manager(metaOf(o))}
 	o = clean(o)
-	if kind == "Secret" && !a.Can(VerbSecrets, ns) {
-		o, view.Hidden = maskSecret(o), true
+	if kind == "Secret" {
+		if a.Can(VerbSecrets, ns) {
+			m.auditDetails(r, "kubernetes.secret.read", e.ID, map[string]string{"namespace": ns, "name": name})
+		} else {
+			o, view.Hidden = maskSecret(o), true
+		}
 	}
 	view.Object, view.YAML = o, toYAML(o)
 	platform.JSON(w, 200, view)

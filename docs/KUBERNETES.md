@@ -60,6 +60,18 @@ The **Configuration** tab lists ConfigMaps. Opening one shows its values, binary
 - **Use it in a workload:** in one container or all of a Deployment, StatefulSet, DaemonSet or CronJob, as every key as environment variables (with an optional prefix), chosen keys as named variables, or as read-only files in a folder (optionally only some keys). The workload rolls out new pods. Variable names and folders already in use are refused.
 - **Edit YAML** and **delete** it; deleting warns when workloads use it.
 
+## Secrets
+
+Secrets sit beside ConfigMaps on the **Configuration** tab, with the same namespace filter, and work the same way, with these differences:
+
+- **Types:** the form creates key-and-value Secrets (`Opaque`), registry credentials (`kubernetes.io/dockerconfigjson`, built from the registry, username, password or token, and optional email), TLS certificates (`kubernetes.io/tls`, PEM certificate and key), basic authentication (`kubernetes.io/basic-auth`) and SSH keys (`kubernetes.io/ssh-auth`). They can also come from YAML.
+- **Values are hidden** from everyone except cluster administrators, unless the cluster lets users and operators read them (**Access** settings). Others see key names, sizes and where the Secret is used. Hidden values are also masked in YAML views and manifest previews.
+- **Changing a Secret does not need reading it:** people with the user role add, replace and remove keys; values left empty keep what is stored.
+- **Audit:** reading values (opening a Secret, or its YAML) is recorded. Request bodies of Secret forms, Secret changes and manifest applies are never recorded, not even redacted; the record names the keys and objects instead.
+- **Use in a workload:** as variables (every key, or chosen keys) or as read-only files, like ConfigMaps. Registry Secrets used to pull images show as such under **Used by**.
+
+Lists never carry values. Clusters connected through an agent cannot list Secrets, because the agent's role leaves them out.
+
 ## Namespaces
 
 The **Namespaces** tab lists the namespaces you may read with their quota and its use, container defaults and who may use them. Cluster administrators also:
@@ -145,6 +157,7 @@ so the cluster enforces the same roles and namespaces. When the default namespac
 | `POST …/kubernetes/apply` | Apply YAML, or preview it with `dryRun` |
 | `GET`/`DELETE …/namespaces/{ns}/objects/{kind}/{name}` | Any namespaced object as YAML; delete it |
 | `POST …/namespaces/{ns}/configmaps`, `GET`/`PATCH …/configmaps/{name}` | ConfigMaps from a form; values and users; change keys |
+| `POST …/namespaces/{ns}/secrets`, `GET`/`PATCH …/secrets/{name}` | Typed Secrets from a form; keys (values when allowed) and users; change keys without reading |
 | `POST …/namespaces/{ns}/workloads/{kind}/{name}/attach` | Use a ConfigMap or Secret in a workload |
 | `GET`/`POST …/kubernetes/namespaces`, `DELETE …/namespaces/{ns}?confirm={ns}` | Namespaces with quotas, defaults, access and capacity; create; delete |
 | `PUT …/namespaces/{ns}/limits`, `PUT …/namespaces/{ns}/access` | A namespace's quota and defaults; who may use it |

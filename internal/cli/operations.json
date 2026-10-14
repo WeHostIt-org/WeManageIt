@@ -1635,6 +1635,53 @@
     "Status": 200
   },
   {
+    "Name": "createSecret",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/secrets",
+    "Title": "Create a Secret",
+    "Note": "Needs deploy in the namespace. type Opaque (data keys and values), kubernetes.io/basic-auth (username, password), kubernetes.io/ssh-auth (ssh-privatekey), kubernetes.io/dockerconfigjson (registry: server, username, password, email) or kubernetes.io/tls (tls: PEM certificate and key); labels and immutable. Values are base64-encoded for the cluster and never logged.",
+    "Access": "user",
+    "Input": "KubernetesConfigInput",
+    "Output": "KubernetesConfigCreated",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readSecret",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",
+    "Title": "Read a Secret",
+    "Note": "Keys, type, labels, manager, resourceVersion and the workloads using it (env, key, files, pull). Values are included only when your role may read Secret values (cluster administrators, or users and operators when the cluster allows it); otherwise hidden is set and values are empty. Reads that return values are audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesConfigDetail",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeSecret",
+    "Method": "PATCH",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",
+    "Title": "Change a Secret",
+    "Note": "Needs deploy in the namespace, not the right to read it: set adds or replaces keys, remove deletes them, other keys stay as they are. resourceVersion detects changes made meanwhile (409); immutable Secrets are refused, and controller-managed ones unless override=true.",
+    "Access": "user",
+    "Input": "KubernetesConfigUpdate",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listKubernetesWorkloads",
     "Method": "GET",
     "Path": "/api/environments/{id}/kubernetes/workloads",

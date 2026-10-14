@@ -1164,6 +1164,37 @@ impl Client {
         self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/attach", &[("id", id), ("ns", ns), ("kind", kind), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Create a Secret.
+    ///
+    /// Needs deploy in the namespace. type Opaque (data keys and values), kubernetes.io/basic-auth (username, password), kubernetes.io/ssh-auth (ssh-privatekey), kubernetes.io/dockerconfigjson (registry: server, username, password, email) or kubernetes.io/tls (tls: PEM certificate and key); labels and immutable. Values are base64-encoded for the cluster and never logged.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/secrets` · requires any role.
+    ///
+    /// Body schema: `KubernetesConfigInput` in the OpenAPI contract.
+    pub async fn create_secret<B: Serialize + ?Sized>(&self, id: &str, ns: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/secrets", &[("id", id), ("ns", ns)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Secret.
+    ///
+    /// Keys, type, labels, manager, resourceVersion and the workloads using it (env, key, files, pull). Values are included only when your role may read Secret values (cluster administrators, or users and operators when the cluster allows it); otherwise hidden is set and values are empty. Reads that return values are audited.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}` · requires any role.
+    pub async fn read_secret(&self, id: &str, ns: &str, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}", &[("id", id), ("ns", ns), ("name", name)]), query, None).await
+    }
+
+    /// Change a Secret.
+    ///
+    /// Needs deploy in the namespace, not the right to read it: set adds or replaces keys, remove deletes them, other keys stay as they are. resourceVersion detects changes made meanwhile (409); immutable Secrets are refused, and controller-managed ones unless override=true.
+    ///
+    /// `PATCH /api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}` · requires any role.
+    ///
+    /// Body schema: `KubernetesConfigUpdate` in the OpenAPI contract.
+    pub async fn change_secret<B: Serialize + ?Sized>(&self, id: &str, ns: &str, name: &str, body: &B) -> Result<Value> {
+        self.call("PATCH", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}", &[("id", id), ("ns", ns), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List Kubernetes workloads.
     ///
     /// Deployments, StatefulSets, DaemonSets, Jobs (except those a CronJob started) and CronJobs across every namespace, or one with namespace. Each has a state (healthy, progressing, failing or idle) counted in health, and the application or stack it belongs to (app.kubernetes.io part-of, instance or name) grouped in apps with its worst state. Kinds the connection cannot list are named in missing.

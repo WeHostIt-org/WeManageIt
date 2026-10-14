@@ -11,14 +11,14 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 235 | 89 |
+| Infrastructure | 242 | 82 |
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **754** | **225** |
+| **Total** | **761** | **218** |
 
 Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -391,6 +391,16 @@ Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0518 — Edit ConfigMaps (add, replace and remove keys with conflict detection), edit their YAML and delete them, with overrides for controller-managed ones.
 - [x] WMI-0520 — Expose a ConfigMap to a workload's containers as environment variables: every key (with an optional prefix) or chosen keys as named variables.
 - [x] WMI-0521 — Mount a ConfigMap into a workload's containers as read-only files, optionally only chosen keys.
+
+**Kubernetes Secrets**
+
+- [x] WMI-0522 — View and manage Secrets: keys, type, managing controller and users; values for those allowed; change keys without reading them; edit YAML; delete.
+- [x] WMI-0523 — Create Secrets from forms: key-and-value, registry credentials, TLS certificate and key, basic authentication and SSH key types.
+- [x] WMI-0524 — Create and edit Secrets through YAML manifests, with values masked in previews for people who may not read them.
+- [x] WMI-0525 — Filter Secrets by namespace, or list every namespace the person may read, never with values.
+- [x] WMI-0527 — Expose a Secret to a workload's containers as environment variables: every key (with a prefix) or chosen keys as named variables.
+- [x] WMI-0528 — Mount a Secret into a workload's containers as read-only files, optionally only chosen keys.
+- [x] WMI-0529 — Hide Secret values from everyone but cluster administrators unless the cluster lets users and operators read them; audit reads of values and never record Secret request bodies.
 
 ### Automation
 
@@ -1237,16 +1247,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [ ] WMI-0511 — Configure volume sizing.
 - [ ] WMI-0512 — Respect expansion/access-mode capabilities exposed by storage classes.
 - [ ] WMI-0513 — Resource overcommit controls.
-
-**Kubernetes Secrets**
-
-- [ ] WMI-0522 — View/manage Secrets.
-- [ ] WMI-0523 — Create Kubernetes Secrets via forms.
-- [ ] WMI-0524 — Create through manifests.
-- [ ] WMI-0525 — Filter by namespace.
-- [ ] WMI-0527 — Expose as environment variables.
-- [ ] WMI-0528 — Mount as files.
-- [ ] WMI-0529 — Optionally hide Secret contents from non-administrators.
 
 **Kubernetes metrics**
 
