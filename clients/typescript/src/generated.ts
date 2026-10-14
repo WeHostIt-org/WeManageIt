@@ -337,6 +337,7 @@ export type KubernetesIngress = { addresses: string[] | null; class: string; hos
 export type KubernetesIngressClass = { allowed: boolean; controller: string; default: boolean; name: string; };
 export type KubernetesIngressInput = { annotations?: Record<string, string> | null; class?: string; labels?: Record<string, string> | null; name?: string; rules?: ({ host?: string; path?: string; pathType?: string; port?: string; service?: string; })[] | null; tls?: ({ hosts?: string[] | null; secret?: string; })[] | null; };
 export type KubernetesLimitsInput = { defaults?: { limitCpu?: string; limitMemory?: string; maxCpu?: string; maxMemory?: string; requestCpu?: string; requestMemory?: string; }; quota?: { claims?: number; cpu?: string; limitsCpu?: string; limitsMemory?: string; memory?: string; pods?: number; services?: number; storage?: string; }; };
+export type KubernetesMetricSeries = { cpu: ({ at: string; value: number | null; })[] | null; cpuMax: number; memory: ({ at: string; value: number | null; })[] | null; memoryMax: number; problems: string[] | null; source: string; };
 export type KubernetesMountInput = { claim: string; container?: string; mountPath: string; override?: boolean; readOnly?: boolean; subPath?: string; };
 export type KubernetesNamespace = { claims: ({ capacity: string; name: string; phase: string; storageClass: string; })[] | null; ingresses: ({ class: string; hosts: string[] | null; name: string; })[] | null; name: string; pods: ({ created: string; name: string; node: string; owner: string; phase: string; ready: string; reason: string; restarts: number; })[] | null; readAt: string; services: ({ name: string; ports: string[] | null; selector: Record<string, string> | null; type: string; })[] | null; workloads: ({ active: number; app: string; available: number; created: string; desired: number; failed: number; images: string[] | null; kind: string; lastRun: string | null; lastSuccess: string | null; manager: string; name: string; namespace: string; owner: string; problems: string[] | null; ready: number; revision: string; schedule: string; selector: Record<string, string> | null; stack: string; state: string; succeeded: number; suspended: boolean; updated: number; })[] | null; };
 export type KubernetesNamespaceAccess = { access?: ({ principal?: string; role?: string; })[] | null; };
@@ -346,10 +347,12 @@ export type KubernetesNamespaces = { capacity: { cpu: number; limit: number; mem
 export type KubernetesObject = { hidden: boolean; manager: string; object: Record<string, unknown> | null; yaml: string; };
 export type KubernetesOverview = { namespaces: string[] | null; nodes: ({ architecture: string; cpus: number; kubeletVersion: string; memory: number; name: string; osImage: string; ready: boolean; roles: string[] | null; runtime: string; })[] | null; platform: string; podTotal: number; pods: Record<string, number> | null; snapshotAt: string | null; truncated: boolean; version: string; };
 export type KubernetesPod = { conditions: ({ message: string; reason: string; status: string; type: string; })[] | null; containers: ({ image: string; imageId: string; init: boolean; lastExitCode: number | null; lastReason: string; lastState: string; limits: Record<string, string> | null; name: string; ready: boolean; reason: string; requests: Record<string, string> | null; restartCount: number; state: string; })[] | null; created: string; events: ({ count: number; last: string; message: string; reason: string; type: string; })[] | null; ip: string; name: string; namespace: string; node: string; owner: string; phase: string; qos: string; ready: string; reason: string; restarts: number; };
+export type KubernetesPrometheusInput = { ca?: string; token?: string; url?: string; };
 export type KubernetesProtectionPlan = { createdAt?: string; createdBy?: string; environmentId?: string; id?: string; keep: number; mode: string; name: string; namespace: string; pvcs: string[] | null; runs?: ({ consistency?: string; createdAt?: string; evidence?: string; finishedAt?: string | null; id?: string; jobId?: string; kind?: string; requestedBy?: string; snapshots?: ({ pvc?: string; ready?: boolean; restoreSize?: string; snapshot?: string; storageClass?: string; })[] | null; sourceRun?: string; status?: string; targetNamespace?: string; })[] | null; snapshotClass?: string; verified?: boolean; verify?: { command?: string[] | null; image?: string; timeoutSeconds?: number; } | null; version?: number; workloads?: string[] | null; };
 export type KubernetesReleaseHook = { path: string; secret: string; };
 export type KubernetesReleaseInput = { name?: string; reuseValues?: boolean; source?: { chart?: string; deployedCommit?: string; deployedVersion?: string; enforce?: boolean; follow?: boolean; git?: { commit?: string; path?: string; repository?: string; } | null; hookPath?: string; id?: string; lastCheck?: string | null; lastResult?: string; owner?: string; repository?: string; version?: string; }; values?: string; };
 export type KubernetesReleaseResult = { commit: string; manifest: string; objects: ({ kind: string; name: string; })[] | null; output: string; version: string; };
+export type KubernetesResources = { metrics: string; namespaces: ({ name: string; pods: number; requestCpu: number; requestMemory: number; usageCpu: number | null; usageMemory: number | null; })[] | null; nodes: ({ conditions: string[] | null; cpu: number; created: string; kubeletVersion: string; limitCpu: number; limitMemory: number; memory: number; name: string; podLimit: number; pods: number; ready: boolean; requestCpu: number; requestMemory: number; roles: string[] | null; taints: string[] | null; unschedulable: boolean; usageCpu: number | null; usageMemory: number | null; })[] | null; prometheus: { hasCA: boolean; hasToken: boolean; url: string; } | null; readAt: string; };
 export type KubernetesRestoreRequest = { sourceRun?: string; targetNamespace?: string; };
 export type KubernetesScale = { replicas?: number; };
 export type KubernetesService = { clusterIP: string; endpoints: number | null; external: string[] | null; manager: string; name: string; namespace: string; ports: string[] | null; selector: Record<string, string> | null; type: string; };
@@ -1664,6 +1667,24 @@ export interface Operations {
    * `GET /api/environments/{id}/kubernetes/gitops/{sync}/hook` · requires any role.
    */
   readGitOpsDeploymentWebhook(id: string, sync: string, query?: Query): Promise<KubernetesReleaseHook>;
+  /**
+   * Read Kubernetes node resources.
+   * Nodes with readiness, cordoning, roles, conditions under pressure, taints, allocatable CPU, memory and pods, what running pods request and limit, and current usage from the Kubernetes Metrics API (metrics is metrics-server when it answered); namespaces (those you may read) with pods, requests and usage; and the cluster's Prometheus server, without its token.
+   * `GET /api/environments/{id}/kubernetes/resources` · requires any role.
+   */
+  readKubernetesNodeResources(id: string, query?: Query): Promise<KubernetesResources>;
+  /**
+   * Read Kubernetes CPU and memory history.
+   * scope cluster (a cluster-wide role), node (name), namespace (name) or pod (name as namespace/pod); range 1h, 6h, 24h or 7d. CPU in cores and memory in bytes, up to 240 points, with the capacity they are measured against (allocatable, or a namespace quota). From Prometheus when the cluster has one (source prometheus), otherwise from WeManageIt's minute samples of the Metrics API, kept for 7 days (pods need Prometheus). problems explains missing data.
+   * `GET /api/environments/{id}/kubernetes/metrics` · requires any role.
+   */
+  readKubernetesCPUAndMemoryHistory(id: string, query?: Query): Promise<KubernetesMetricSeries>;
+  /**
+   * Connect Prometheus to a Kubernetes cluster.
+   * Cluster administrators only. url (http or https), an optional bearer token (sealed; empty keeps the stored one) and CA certificate. Checked with a query before saving (502 when it does not answer). An empty url removes it.
+   * `PUT /api/environments/{id}/kubernetes/prometheus` · requires any role.
+   */
+  connectPrometheusToKubernetesCluster(id: string, body: KubernetesPrometheusInput): Promise<OK>;
   /**
    * List Kubernetes workloads.
    * Deployments, StatefulSets, DaemonSets, Jobs (except those a CronJob started) and CronJobs across every namespace, or one with namespace. Each has a state (healthy, progressing, failing or idle) counted in health, and the application or stack it belongs to (app.kubernetes.io part-of, instance or name) grouped in apps with its worst state. Kinds the connection cannot list are named in missing.
@@ -5199,6 +5220,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   compareForkWithItsParent: ["GET","/api/workspaces/{id}/fork",["id"],false],
   compareItemVersion: ["GET","/api/item-versions/{id}/diff",["id"],false],
   connectOrDisconnectContainer: ["POST","/api/environments/{id}/networks/{network}/{action}",["id","network","action"],true],
+  connectPrometheusToKubernetesCluster: ["PUT","/api/environments/{id}/kubernetes/prometheus",["id"],true],
   connectWebsite: ["POST","/api/websites/sites",[],true],
   copySnapshotsIntoRepositoryNow: ["POST","/api/backup-repositories/{id}/copy",["id"],true],
   createAction: ["POST","/api/actions",[],true],
@@ -5606,8 +5628,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readItemVersion: ["GET","/api/item-versions/{id}",["id"],false],
   readKubernetesAccess: ["GET","/api/environments/{id}/kubernetes/access",["id"],false],
   readKubernetesApplication: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",["id","ns","name"],false],
+  readKubernetesCPUAndMemoryHistory: ["GET","/api/environments/{id}/kubernetes/metrics",["id"],false],
   readKubernetesClusterOverview: ["GET","/api/environments/{id}/kubernetes",["id"],false],
   readKubernetesNamespace: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}",["id","ns"],false],
+  readKubernetesNodeResources: ["GET","/api/environments/{id}/kubernetes/resources",["id"],false],
   readKubernetesObject: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}",["id","ns","kind","name"],false],
   readKubernetesPod: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}",["id","ns","pod"],false],
   readKubernetesWorkload: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}",["id","ns","kind","name"],false],

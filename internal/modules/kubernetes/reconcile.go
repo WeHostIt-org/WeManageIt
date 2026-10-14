@@ -74,4 +74,12 @@ func (m *Module) reconcileDue(ctx context.Context) {
 		_, _ = m.reconcileRelease(ctx, id)
 	}
 	m.reconcileSyncs(ctx)
+	every := m.SampleEvery
+	if every <= 0 {
+		every = time.Minute - time.Second
+	}
+	if m.now().Sub(m.sampled) >= every {
+		m.sampled = m.now()
+		m.sampleMetrics(ctx)
+	}
 }

@@ -21,6 +21,7 @@ import { StorageTab } from "./Storage";
 import { ApplicationsTab } from "./Applications";
 import { HelmTab } from "./Helm";
 import { GitOpsTab } from "./GitOps";
+import { MetricsTab } from "./Metrics";
 import type { Me } from "./Access";
 import "./kubernetes.css";
 import {
@@ -339,6 +340,7 @@ export default function Kubernetes({
         label={`${current.name} sections`}
         tabs={[
           { id: "overview", label: "Cluster" },
+          { id: "metrics", label: "Metrics" },
           { id: "namespaces", label: "Namespaces" },
           { id: "applications", label: "Applications" },
           { id: "helm", label: "Helm" },
@@ -408,6 +410,9 @@ export default function Kubernetes({
               generation={generation}
             />
           </>
+        )}
+        {tab === "metrics" && overview && (
+          <MetricsTab cluster={current.id} me={me} generation={generation} />
         )}
         {tab === "workloads" && overview && (
           <>

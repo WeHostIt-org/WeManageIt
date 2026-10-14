@@ -2350,6 +2350,48 @@
     "Status": 200
   },
   {
+    "Name": "readKubernetesNodeResources",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/resources",
+    "Title": "Read Kubernetes node resources",
+    "Note": "Nodes with readiness, cordoning, roles, conditions under pressure, taints, allocatable CPU, memory and pods, what running pods request and limit, and current usage from the Kubernetes Metrics API (metrics is metrics-server when it answered); namespaces (those you may read) with pods, requests and usage; and the cluster's Prometheus server, without its token.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesResources",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readKubernetesCPUAndMemoryHistory",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/metrics",
+    "Title": "Read Kubernetes CPU and memory history",
+    "Note": "scope cluster (a cluster-wide role), node (name), namespace (name) or pod (name as namespace/pod); range 1h, 6h, 24h or 7d. CPU in cores and memory in bytes, up to 240 points, with the capacity they are measured against (allocatable, or a namespace quota). From Prometheus when the cluster has one (source prometheus), otherwise from WeManageIt's minute samples of the Metrics API, kept for 7 days (pods need Prometheus). problems explains missing data.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesMetricSeries",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "connectPrometheusToKubernetesCluster",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/prometheus",
+    "Title": "Connect Prometheus to a Kubernetes cluster",
+    "Note": "Cluster administrators only. url (http or https), an optional bearer token (sealed; empty keeps the stored one) and CA certificate. Checked with a query before saving (502 when it does not answer). An empty url removes it.",
+    "Access": "user",
+    "Input": "KubernetesPrometheusInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listKubernetesWorkloads",
     "Method": "GET",
     "Path": "/api/environments/{id}/kubernetes/workloads",

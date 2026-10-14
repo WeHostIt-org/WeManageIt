@@ -53,10 +53,11 @@ type Module struct {
 	GitHead  func(ctx context.Context, repository string) (string, error)
 	// GitID resolves a repository name or ID to its ID.
 	GitID func(ctx context.Context, repository string) (string, error)
-	// Interval and CheckEvery pace the background loop.
-	Interval, CheckEvery time.Duration
-	indexCache           sync.Map
-	running              sync.WaitGroup
+	// Interval, CheckEvery and SampleEvery pace the background loop.
+	Interval, CheckEvery, SampleEvery time.Duration
+	indexCache                        sync.Map
+	sampled                           time.Time
+	running                           sync.WaitGroup
 }
 
 // New prepares the volume protection tables.
@@ -78,7 +79,7 @@ func New(ctx context.Context, db *pgxpool.Pool, e *environments.Module, queue *j
 	if _, err = tx.Exec(ctx, webhookSchema); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, helmRepoSchema+helmSourceSchema+gitopsSchema); err != nil {
+	if _, err = tx.Exec(ctx, helmRepoSchema+helmSourceSchema+gitopsSchema+metricsSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Environments: e, Jobs: queue}, tx.Commit(ctx)
@@ -152,6 +153,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/helm/releases", m.listReleases)
 	mux.HandleFunc("GET /api/kubernetes/helm/repositories", m.listHelmRepos)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/gitops", m.listGitSyncs)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/resources", m.resources)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/metrics", m.metricSeries)
+	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/prometheus", m.savePrometheus)
 	mux.HandleFunc("POST /api/environments/{id}/kubernetes/gitops", m.saveGitSync)
 	mux.HandleFunc("POST /api/environments/{id}/kubernetes/gitops/preview", m.previewGitSync)
 	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/gitops/{sync}", m.saveGitSync)

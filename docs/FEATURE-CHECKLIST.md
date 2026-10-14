@@ -11,14 +11,14 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 281 | 43 |
+| Infrastructure | 286 | 38 |
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **800** | **179** |
+| **Total** | **805** | **174** |
 
 Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -455,6 +455,14 @@ Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 - [x] WMI-0372 — Git-based Kubernetes manifests: a folder of a saved Git repository applied with server-side apply, checked like any manifest, following the branch (polling and webhooks), optionally re-applied at every check and pruning objects removed from Git, acting with the saver's re-checked role.
 - [x] WMI-0373 — Install Helm releases from configured repositories or Git sources, recorded with their source and listed on the GitOps tab with how they follow and keep in step with it.
+
+**Kubernetes metrics**
+
+- [x] WMI-0530 — CPU charts for the cluster, nodes, namespaces and (with Prometheus) pods over 1 hour to 7 days, as a share of allocatable resources or quota.
+- [x] WMI-0531 — Memory charts for the cluster, nodes, namespaces and (with Prometheus) pods, beside CPU on the same time axis.
+- [x] WMI-0532 — Cluster and node resource information: readiness, cordoning, pressure conditions, taints, allocatable CPU, memory and pods, what running pods request and limit, and usage, with namespace totals.
+- [x] WMI-0533 — Integration with the Kubernetes Metrics API (metrics-server): current usage and minute samples kept for 7 days, with unknown usage shown as unknown.
+- [x] WMI-0534 — Prometheus-aware metrics: a cluster's Prometheus (sealed token, CA, checked before saving) supplies charts from cAdvisor metrics, with a fallback to the samples.
 
 ### Automation
 
@@ -1247,14 +1255,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [ ] WMI-0451 — Extend Kubernetes management operations across managed-cloud and on-prem environments; basic connections and read-only overview already exist.
 - [ ] WMI-0452 — Add EKS/AKS/GKE-specific authentication and lifecycle support beyond current generic token/client-certificate connections; retain real-provider acceptance in CONN-LIVE.
 - [ ] WMI-0454 — Provision Talos Kubernetes via Sidero Omni integration.
-
-**Kubernetes metrics**
-
-- [ ] WMI-0530 — CPU charts.
-- [ ] WMI-0531 — Memory charts.
-- [ ] WMI-0532 — Cluster/node resource information.
-- [ ] WMI-0533 — Integrates with Kubernetes Metrics API / metrics-server.
-- [ ] WMI-0534 — Prometheus-aware metrics functionality in supported configurations.
 
 **Observability / day-2 operations**
 

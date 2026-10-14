@@ -1631,6 +1631,35 @@ impl Client {
         self.call("GET", &crate::path("/api/environments/{id}/kubernetes/gitops/{sync}/hook", &[("id", id), ("sync", sync)]), query, None).await
     }
 
+    /// Read Kubernetes node resources.
+    ///
+    /// Nodes with readiness, cordoning, roles, conditions under pressure, taints, allocatable CPU, memory and pods, what running pods request and limit, and current usage from the Kubernetes Metrics API (metrics is metrics-server when it answered); namespaces (those you may read) with pods, requests and usage; and the cluster's Prometheus server, without its token.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/resources` · requires any role.
+    pub async fn read_kubernetes_node_resources(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/resources", &[("id", id)]), query, None).await
+    }
+
+    /// Read Kubernetes CPU and memory history.
+    ///
+    /// scope cluster (a cluster-wide role), node (name), namespace (name) or pod (name as namespace/pod); range 1h, 6h, 24h or 7d. CPU in cores and memory in bytes, up to 240 points, with the capacity they are measured against (allocatable, or a namespace quota). From Prometheus when the cluster has one (source prometheus), otherwise from WeManageIt's minute samples of the Metrics API, kept for 7 days (pods need Prometheus). problems explains missing data.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/metrics` · requires any role.
+    pub async fn read_kubernetes_c_p_u_and_memory_history(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/metrics", &[("id", id)]), query, None).await
+    }
+
+    /// Connect Prometheus to a Kubernetes cluster.
+    ///
+    /// Cluster administrators only. url (http or https), an optional bearer token (sealed; empty keeps the stored one) and CA certificate. Checked with a query before saving (502 when it does not answer). An empty url removes it.
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/prometheus` · requires any role.
+    ///
+    /// Body schema: `KubernetesPrometheusInput` in the OpenAPI contract.
+    pub async fn connect_prometheus_to_kubernetes_cluster<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/prometheus", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List Kubernetes workloads.
     ///
     /// Deployments, StatefulSets, DaemonSets, Jobs (except those a CronJob started) and CronJobs across every namespace, or one with namespace. Each has a state (healthy, progressing, failing or idle) counted in health, and the application or stack it belongs to (app.kubernetes.io part-of, instance or name) grouped in apps with its worst state. Kinds the connection cannot list are named in missing.

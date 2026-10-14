@@ -37,6 +37,18 @@ Lists read with the connection's own credentials. When it may not list a workloa
 
 The agent's ClusterRole (`deploy/kubernetes-agent.yaml`) grants read access to everything on these tabs except Secrets, whose lists would carry their values; clusters connected through an agent show the Secret list as unavailable.
 
+## Metrics
+
+The **Metrics** tab shows CPU and memory for the cluster, a node or a namespace, and the resources of every node.
+
+- **Usage now** comes from the Kubernetes Metrics API (metrics-server). Without it, usage shows as unknown, never zero, and the tab says how to fix it.
+- **Charts** come from WeManageIt's own samples of the Metrics API, taken every minute (one Core at a time) and kept for 7 days, for the cluster, each node and each namespace, over the last hour, 6 hours, 24 hours or 7 days. The cluster and nodes are charted as a share of their allocatable CPU and memory, a namespace as a share of its quota when it has one (otherwise in cores and MiB).
+- **Prometheus:** cluster administrators can connect the cluster's Prometheus (an address, an optional bearer token, sealed, and CA certificate; checked before saving). Charts then come from its cAdvisor metrics (`container_cpu_usage_seconds_total`, `container_memory_working_set_bytes`), which also covers pods and history beyond a week. If Prometheus fails, charts fall back to the samples and say why.
+
+**Nodes** list readiness, cordoning and conditions under pressure (memory, disk, PID), roles and taints, CPU and memory used, requested and limited by running pods against allocatable, and pods against the node's pod limit. **Namespaces** list their pods, requests and usage. The cluster summary adds up CPU and memory used and requested across nodes.
+
+People with only namespace roles see their namespaces' usage and charts; cluster and node charts need a cluster-wide role.
+
 ## Applications
 
 The **Applications** tab lists Deployments, StatefulSets and DaemonSets as applications, grouped by stack (`app.kubernetes.io/part-of`), with their state, image and where they are reachable: the Services that select them and the addresses of their Ingresses. Helm releases are listed below them.
@@ -311,6 +323,8 @@ so the cluster enforces the same roles and namespaces. When the default namespac
 | `GET …/helm/releases/{name}/drift`, `PUT …/source`, `GET …/hook`, `POST /hooks/kubernetes-helm/{id}` | Drift, following and keeping in step, webhook |
 | `GET`/`POST …/kubernetes/gitops`, `POST …/gitops/preview`, `PUT`/`DELETE …/gitops/{sync}` | GitOps deployments |
 | `POST …/gitops/{sync}/sync`, `GET …/gitops/{sync}/hook`, `POST /hooks/kubernetes-git/{id}` | Sync now; webhook |
+| `GET …/kubernetes/resources`, `GET …/kubernetes/metrics?scope=&name=&range=` | Node resources and usage; CPU and memory history |
+| `PUT …/kubernetes/prometheus` | Connect or disconnect Prometheus |
 | `POST …/kubernetes/apply` | Apply YAML, or preview it with `dryRun` |
 | `GET`/`DELETE …/namespaces/{ns}/objects/{kind}/{name}` | Any namespaced object as YAML; delete it |
 | `POST …/namespaces/{ns}/configmaps`, `GET`/`PATCH …/configmaps/{name}` | ConfigMaps from a form; values and users; change keys |
