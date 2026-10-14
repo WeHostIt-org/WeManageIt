@@ -70,6 +70,7 @@ WeHostIt publishes the official catalog from the public [wemanageit-plugins](htt
 
 - **A token** is only needed when an installation reads a private mirror of the catalog. Set it with the key icon (**Access token**). It is encrypted, never shown again, and only sent to the catalog's own host.
 - **The catalog's address and public key** are part of WeManageIt. `WMI_OFFICIAL_CATALOG_URL` and `WMI_OFFICIAL_CATALOG_KEY` override them, for testing a catalog or before a build carries the official key.
+- **Channels**: WeManageIt reads the `v2` channel, which lists every version of each official plugin, and offers the newest one it can run. WeManageIt before plugin API 2 reads `stable`, which lists only plugin API 1 versions, such as Mailcow 1.1.0 and Cloudflare 1.0.0.
 - **The official catalog cannot be removed.**
 
 ### Other catalogs
@@ -118,7 +119,7 @@ Their source, tests and release notes are in [wemanageit-plugins](https://git.we
 
 Manages a [mailcow](https://mailcow.email) installation through its API.
 
-**Setup.** In mailcow, open **System → Configuration → Access → API**. Enable a **read-write** key, and add Core's address to the key's allowed IPs. In WeManageIt, enter mailcow's web address and the key.
+**Setup.** In mailcow, open **System → Configuration → Access → API**. Enable a **read-write** key, and add Core's address to the key's allowed IPs. In WeManageIt, enter mailcow's web address and the key. When only one of your servers can reach mailcow, such as mailcow on that server's private network, choose it under **Reach mailcow through**; its agent must run with `-plugin-relay`. Mailbox links need a direct IMAP connection, so they are off then.
 
 **Tabs:**
 
@@ -136,7 +137,7 @@ Manages a [mailcow](https://mailcow.email) installation through its API.
 
 ### Cloudflare
 
-Uses an API token with Zone:Read, DNS:Edit and Cache Purge:Purge. Its tabs:
+Uses an API token with Zone:Read, DNS:Edit and Cache Purge:Purge. When Core cannot reach api.cloudflare.com itself, choose a server under **Reach Cloudflare through**; requests then leave from that server, whose agent must run with `-plugin-relay`. Its tabs:
 
 - **Zones**: zones and their name servers, and purging a zone's cache.
 - **DNS records**: list, add and delete the records of a zone you enter.
