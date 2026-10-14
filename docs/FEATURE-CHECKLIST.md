@@ -11,14 +11,14 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 279 | 45 |
+| Infrastructure | 281 | 43 |
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **798** | **181** |
+| **Total** | **800** | **179** |
 
 Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -450,6 +450,11 @@ Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0489 — OCI-based Helm registries: chart versions from registry tags and charts from registry blobs, downloaded by WeManageIt so credentials never reach helm.
 - [x] WMI-0490 — GitOps updates for Helm: releases follow new chart versions or commits, checked every 5 minutes and through a release webhook (token, GitLab token or GitHub-style signature).
 - [x] WMI-0491 — Enforce Helm release compliance with source: drift against the rendered source and the cluster, re-applied automatically when kept in step.
+
+**GitOps deployment**
+
+- [x] WMI-0372 — Git-based Kubernetes manifests: a folder of a saved Git repository applied with server-side apply, checked like any manifest, following the branch (polling and webhooks), optionally re-applied at every check and pruning objects removed from Git, acting with the saver's re-checked role.
+- [x] WMI-0373 — Install Helm releases from configured repositories or Git sources, recorded with their source and listed on the GitOps tab with how they follow and keep in step with it.
 
 ### Automation
 
@@ -1242,11 +1247,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [ ] WMI-0451 — Extend Kubernetes management operations across managed-cloud and on-prem environments; basic connections and read-only overview already exist.
 - [ ] WMI-0452 — Add EKS/AKS/GKE-specific authentication and lifecycle support beyond current generic token/client-certificate connections; retain real-provider acceptance in CONN-LIVE.
 - [ ] WMI-0454 — Provision Talos Kubernetes via Sidero Omni integration.
-
-**GitOps deployment**
-
-- [ ] WMI-0372 — Git-based Kubernetes manifests.
-- [ ] WMI-0373 — Install Helm releases from configured repositories or Git sources; chart browsing, values editing and upgrades remain the detailed Helm items.
 
 **Kubernetes metrics**
 

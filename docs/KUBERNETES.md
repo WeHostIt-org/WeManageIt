@@ -117,6 +117,25 @@ WeManageIt records the source and values (sealed) of releases it installs. For t
 
 Followed and kept releases are checked every 5 minutes, and at once when the release's **webhook** is called: `POST /hooks/kubernetes-helm/<id>` with the secret in `X-WMI-Token` or `X-Gitlab-Token`, or a GitHub, Gitea or Forgejo `X-Hub-Signature-256` over the body, so a push to the chart's repository or a CI job can trigger it. Checks act with the role of the person who last set these switches, checked every time; if they lose the role, checks stop with that reason. Each check records its result, and upgrades it makes are audited as the system with that person named. One Core does this work at a time.
 
+## GitOps
+
+The **GitOps** tab keeps a cluster in step with Git in two ways:
+
+- **Deployments from Git:** the manifests in a folder of a saved Git repository.
+- **Helm releases with a source:** charts from a repository or a Git folder, installed from the Helm tab, following new versions or commits and kept in step (see Helm).
+
+### Deployments from Git
+
+**Deploy from Git** (the user role in the namespace, and permission to read the Git repository) takes a name, the repository, a folder, an optional pinned commit, and the namespace for objects that name none. Every `.yaml`, `.yml` and `.json` file in the folder is read (Kustomize overlays are refused: commit the rendered manifests or use a Helm chart), each object is labelled `wemanageit.io/gitops: <id>`, checked like any manifest and applied with server-side apply. **Preview** shows the dry run first; saving syncs at once and reports a failed first sync.
+
+| Setting | Effect |
+| --- | --- |
+| **Sync when the branch moves** | Checked every 5 minutes (one Core at a time) and when the webhook is called; a pinned commit never moves |
+| **Re-apply at every check** | Applies even when Git did not change, undoing changes made in the cluster |
+| **Delete objects removed from Git** | Prunes objects this deployment applied that are gone from the folder, only while they still carry its label |
+
+Syncs act with the role of the person who last saved the deployment, checked every time; each records its commit, result (changed, unchanged and pruned counts) and the changes, and is audited. **Sync now** (operator role) forces a sync; the **webhook** (`POST /hooks/kubernetes-git/<id>` with `X-WMI-Token`, `X-Gitlab-Token` or a GitHub-style signature) syncs at once from a push. **Remove** stops syncing, and optionally deletes the objects it applied.
+
 ## Manifests
 
 **From YAML** (on lists that create things, and **Edit YAML** on objects) opens the manifest editor: YAML with highlighting, **Preview changes**, then **Apply**. Several documents can be separated by `---`, and List kinds are read as their items (at most 200 objects, 1 MiB). Objects without a namespace go to the namespace shown.
@@ -290,6 +309,8 @@ so the cluster enforces the same roles and namespaces. When the default namespac
 | `GET /api/kubernetes/helm/charts?q=`, `…/repositories/{repo}/charts/{chart}`, `…/values?version=` | Search charts, versions, default values |
 | `POST …/namespaces/{ns}/helm/preview`, `POST …/helm/releases`, `PUT`/`DELETE …/helm/releases/{name}` | Preview, install, upgrade, uninstall |
 | `GET …/helm/releases/{name}/drift`, `PUT …/source`, `GET …/hook`, `POST /hooks/kubernetes-helm/{id}` | Drift, following and keeping in step, webhook |
+| `GET`/`POST …/kubernetes/gitops`, `POST …/gitops/preview`, `PUT`/`DELETE …/gitops/{sync}` | GitOps deployments |
+| `POST …/gitops/{sync}/sync`, `GET …/gitops/{sync}/hook`, `POST /hooks/kubernetes-git/{id}` | Sync now; webhook |
 | `POST …/kubernetes/apply` | Apply YAML, or preview it with `dryRun` |
 | `GET`/`DELETE …/namespaces/{ns}/objects/{kind}/{name}` | Any namespaced object as YAML; delete it |
 | `POST …/namespaces/{ns}/configmaps`, `GET`/`PATCH …/configmaps/{name}` | ConfigMaps from a form; values and users; change keys |

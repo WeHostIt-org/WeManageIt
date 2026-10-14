@@ -78,7 +78,7 @@ func New(ctx context.Context, db *pgxpool.Pool, e *environments.Module, queue *j
 	if _, err = tx.Exec(ctx, webhookSchema); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, helmRepoSchema+helmSourceSchema); err != nil {
+	if _, err = tx.Exec(ctx, helmRepoSchema+helmSourceSchema+gitopsSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Environments: e, Jobs: queue}, tx.Commit(ctx)
@@ -151,6 +151,13 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/{action}", m.workloadAction)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/helm/releases", m.listReleases)
 	mux.HandleFunc("GET /api/kubernetes/helm/repositories", m.listHelmRepos)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/gitops", m.listGitSyncs)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/gitops", m.saveGitSync)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/gitops/preview", m.previewGitSync)
+	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/gitops/{sync}", m.saveGitSync)
+	mux.HandleFunc("DELETE /api/environments/{id}/kubernetes/gitops/{sync}", m.deleteGitSync)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/gitops/{sync}/sync", m.syncNow)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/gitops/{sync}/hook", m.gitSyncHook)
 	mux.HandleFunc("POST /api/kubernetes/helm/repositories", m.saveHelmRepo)
 	mux.HandleFunc("PUT /api/kubernetes/helm/repositories/{repo}", m.saveHelmRepo)
 	mux.HandleFunc("DELETE /api/kubernetes/helm/repositories/{repo}", m.deleteHelmRepo)
@@ -201,6 +208,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 func (m *Module) RegisterPublic(mux *http.ServeMux) {
 	mux.HandleFunc("POST /hooks/kubernetes/{id}", m.deliver)
 	mux.HandleFunc("POST /hooks/kubernetes-helm/{id}", m.deliverRelease)
+	mux.HandleFunc("POST /hooks/kubernetes-git/{id}", m.deliverGitSync)
 }
 
 // TLSConfig verifies the API server with the stored CA, or system roots.

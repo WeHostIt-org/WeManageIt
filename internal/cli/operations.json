@@ -2248,6 +2248,108 @@
     "Status": 200
   },
   {
+    "Name": "listGitOpsDeployments",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/gitops",
+    "Title": "List GitOps deployments",
+    "Note": "deployments: manifests from Git folders synced into the cluster (in namespaces you may read), with their repository, folder, pin, default namespace, pruning, automatic sync and self-healing, owner, last commit, check, result, log and applied objects. releases: Helm releases WeManageIt installed, with their sources.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesGitOps",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createGitOpsDeployment",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/gitops",
+    "Title": "Create a GitOps deployment",
+    "Note": "Needs deploy in namespace (where objects without a namespace go) and read on the Git repository. Every .yaml, .yml and .json manifest in the folder (Kustomize overlays are refused) is labelled wemanageit.io/gitops=\u003cid\u003e, checked like any manifest and applied at once; the result or problem is returned. auto syncs when the branch moves (checked every 5 minutes); heal re-applies at every check; prune deletes objects removed from Git that this deployment made. Syncs act with your role from now on.",
+    "Access": "user",
+    "Input": "KubernetesGitSyncInput",
+    "Output": "KubernetesGitSyncSaved",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewGitOpsDeployment",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/gitops/preview",
+    "Title": "Preview a GitOps deployment",
+    "Note": "What a deployment would apply and prune, as a dry run, without saving it; sync names an existing deployment to compare with.",
+    "Access": "user",
+    "Input": "KubernetesGitSyncInput",
+    "Output": "KubernetesGitSyncResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeGitOpsDeployment",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/gitops/{sync}",
+    "Title": "Change a GitOps deployment",
+    "Note": "As creating; also needs deploy where it deployed before. Syncs at once.",
+    "Access": "user",
+    "Input": "KubernetesGitSyncInput",
+    "Output": "KubernetesGitSyncSaved",
+    "Params": [
+      "id",
+      "sync"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeGitOpsDeployment",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/gitops/{sync}",
+    "Title": "Remove a GitOps deployment",
+    "Note": "Stops syncing. With prune=true also deletes the objects it applied that still carry its label.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesGitSyncRemoved",
+    "Params": [
+      "id",
+      "sync"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "syncGitOpsDeployment",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/gitops/{sync}/sync",
+    "Title": "Sync a GitOps deployment",
+    "Note": "Needs operate in its namespace. Applies the folder now, as the deployment's owner.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesGitSyncResult",
+    "Params": [
+      "id",
+      "sync"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readGitOpsDeploymentWebhook",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/gitops/{sync}/hook",
+    "Title": "Read a GitOps deployment webhook",
+    "Note": "Needs deploy in its namespace. POST /hooks/kubernetes-git/{id} with X-WMI-Token, X-Gitlab-Token or a GitHub-style X-Hub-Signature-256 syncs it at once. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesReleaseHook",
+    "Params": [
+      "id",
+      "sync"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listKubernetesWorkloads",
     "Method": "GET",
     "Path": "/api/environments/{id}/kubernetes/workloads",

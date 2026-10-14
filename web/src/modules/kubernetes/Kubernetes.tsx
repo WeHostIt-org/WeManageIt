@@ -20,6 +20,7 @@ import { NetworkingTab } from "./Networking";
 import { StorageTab } from "./Storage";
 import { ApplicationsTab } from "./Applications";
 import { HelmTab } from "./Helm";
+import { GitOpsTab } from "./GitOps";
 import type { Me } from "./Access";
 import "./kubernetes.css";
 import {
@@ -341,6 +342,7 @@ export default function Kubernetes({
           { id: "namespaces", label: "Namespaces" },
           { id: "applications", label: "Applications" },
           { id: "helm", label: "Helm" },
+          { id: "gitops", label: "GitOps" },
           {
             id: "workloads",
             label: "Workloads",
@@ -387,6 +389,18 @@ export default function Kubernetes({
           <>
             {scopeBar}
             <HelmTab
+              cluster={current.id}
+              namespace={namespace}
+              namespaces={overview.namespaces}
+              me={me}
+              generation={generation}
+            />
+          </>
+        )}
+        {tab === "gitops" && overview && (
+          <>
+            {scopeBar}
+            <GitOpsTab
               cluster={current.id}
               namespace={namespace}
               namespaces={overview.namespaces}

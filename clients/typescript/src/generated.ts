@@ -324,6 +324,11 @@ export type KubernetesConfigInput = { data?: Record<string, string> | null; immu
 export type KubernetesConfigUpdate = { labels?: Record<string, string> | null; remove?: string[] | null; resourceVersion?: string; set?: Record<string, string> | null; };
 export type KubernetesDrift = { checked: string; cluster: ({ kind: string; name: string; reason: string; })[] | null; inSync: boolean; newer: string; source: ({ kind: string; name: string; reason: string; })[] | null; };
 export type KubernetesForm = { ingress: { annotations: Record<string, string> | null; class: string; labels: Record<string, string> | null; name: string; rules: ({ host: string; path: string; pathType: string; port: string; service: string; })[] | null; tls: ({ hosts: string[] | null; secret: string; })[] | null; }; manager: string; service: { externalName: string; labels: Record<string, string> | null; name: string; ports: ({ name: string; nodePort: number; port: number; protocol: string; targetPort: string; })[] | null; selector: Record<string, string> | null; type: string; }; };
+export type KubernetesGitOps = { deployments: ({ auto: boolean; commit: string; heal: boolean; hookPath: string; id: string; lastCheck: string | null; lastCommit: string; lastLog: string; lastResult: string; name: string; namespace: string; objects: ({ apiVersion: string; kind: string; name: string; namespace: string; })[] | null; owner: string; path: string; prune: boolean; repository: string; })[] | null; releases: ({ namespace: string; release: string; source: { chart: string; deployedCommit: string; deployedVersion: string; enforce: boolean; follow: boolean; git: { commit: string; path: string; repository: string; } | null; hookPath: string; id: string; lastCheck: string | null; lastResult: string; owner: string; repository: string; version: string; }; })[] | null; };
+export type KubernetesGitSyncInput = { auto?: boolean; commit?: string; heal?: boolean; name: string; namespace: string; path?: string; prune?: boolean; repository: string; };
+export type KubernetesGitSyncRemoved = { removed: ({ apiVersion: string; kind: string; name: string; namespace: string; })[]; };
+export type KubernetesGitSyncResult = { changes: ({ action: string; after: string; before: string; kind: string; name: string; namespace: string; })[] | null; commit: string; dryRun: boolean; pruned: ({ apiVersion: string; kind: string; name: string; namespace: string; })[] | null; };
+export type KubernetesGitSyncSaved = { id: string; problem: string; result: { changes: ({ action: string; after: string; before: string; kind: string; name: string; namespace: string; })[] | null; commit: string; dryRun: boolean; pruned: ({ apiVersion: string; kind: string; name: string; namespace: string; })[] | null; }; };
 export type KubernetesHelmDetail = { appVersion: string; chart: string; chartVersion: string; description: string; history: ({ appVersion: string; chartVersion: string; description: string; revision: number; status: string; updated: string; })[] | null; manifest: string; name: string; namespace: string; notes: string; objects: ({ kind: string; name: string; })[] | null; revision: number; source: { chart: string; deployedCommit: string; deployedVersion: string; enforce: boolean; follow: boolean; git: { commit: string; path: string; repository: string; } | null; hookPath: string; id: string; lastCheck: string | null; lastResult: string; owner: string; repository: string; version: string; } | null; status: string; updated: string; values: string; valuesHidden: boolean; };
 export type KubernetesHelmRelease = { appVersion: string; chart: string; chartVersion: string; description: string; name: string; namespace: string; revision: number; status: string; updated: string; };
 export type KubernetesHelmRepo = { hasPassword: boolean; id: string; name: string; oci: boolean; url: string; username: string; version: number; };
@@ -1617,6 +1622,48 @@ export interface Operations {
    * `GET /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/hook` · requires any role.
    */
   readHelmReleaseWebhook(id: string, ns: string, name: string, query?: Query): Promise<KubernetesReleaseHook>;
+  /**
+   * List GitOps deployments.
+   * deployments: manifests from Git folders synced into the cluster (in namespaces you may read), with their repository, folder, pin, default namespace, pruning, automatic sync and self-healing, owner, last commit, check, result, log and applied objects. releases: Helm releases WeManageIt installed, with their sources.
+   * `GET /api/environments/{id}/kubernetes/gitops` · requires any role.
+   */
+  listGitOpsDeployments(id: string, query?: Query): Promise<KubernetesGitOps>;
+  /**
+   * Create a GitOps deployment.
+   * Needs deploy in namespace (where objects without a namespace go) and read on the Git repository. Every .yaml, .yml and .json manifest in the folder (Kustomize overlays are refused) is labelled wemanageit.io/gitops=<id>, checked like any manifest and applied at once; the result or problem is returned. auto syncs when the branch moves (checked every 5 minutes); heal re-applies at every check; prune deletes objects removed from Git that this deployment made. Syncs act with your role from now on.
+   * `POST /api/environments/{id}/kubernetes/gitops` · requires any role.
+   */
+  createGitOpsDeployment(id: string, body: KubernetesGitSyncInput): Promise<KubernetesGitSyncSaved>;
+  /**
+   * Preview a GitOps deployment.
+   * What a deployment would apply and prune, as a dry run, without saving it; sync names an existing deployment to compare with.
+   * `POST /api/environments/{id}/kubernetes/gitops/preview` · requires any role.
+   */
+  previewGitOpsDeployment(id: string, body: KubernetesGitSyncInput): Promise<KubernetesGitSyncResult>;
+  /**
+   * Change a GitOps deployment.
+   * As creating; also needs deploy where it deployed before. Syncs at once.
+   * `PUT /api/environments/{id}/kubernetes/gitops/{sync}` · requires any role.
+   */
+  changeGitOpsDeployment(id: string, sync: string, body: KubernetesGitSyncInput): Promise<KubernetesGitSyncSaved>;
+  /**
+   * Remove a GitOps deployment.
+   * Stops syncing. With prune=true also deletes the objects it applied that still carry its label.
+   * `DELETE /api/environments/{id}/kubernetes/gitops/{sync}` · requires any role.
+   */
+  removeGitOpsDeployment(id: string, sync: string): Promise<KubernetesGitSyncRemoved>;
+  /**
+   * Sync a GitOps deployment.
+   * Needs operate in its namespace. Applies the folder now, as the deployment's owner.
+   * `POST /api/environments/{id}/kubernetes/gitops/{sync}/sync` · requires any role.
+   */
+  syncGitOpsDeployment(id: string, sync: string): Promise<KubernetesGitSyncResult>;
+  /**
+   * Read a GitOps deployment webhook.
+   * Needs deploy in its namespace. POST /hooks/kubernetes-git/{id} with X-WMI-Token, X-Gitlab-Token or a GitHub-style X-Hub-Signature-256 syncs it at once. Audited.
+   * `GET /api/environments/{id}/kubernetes/gitops/{sync}/hook` · requires any role.
+   */
+  readGitOpsDeploymentWebhook(id: string, sync: string, query?: Query): Promise<KubernetesReleaseHook>;
   /**
    * List Kubernetes workloads.
    * Deployments, StatefulSets, DaemonSets, Jobs (except those a CronJob started) and CronJobs across every namespace, or one with namespace. Each has a state (healthy, progressing, failing or idle) counted in health, and the application or stack it belongs to (app.kubernetes.io part-of, instance or name) grouped in apps with its worst state. Kinds the connection cannot list are named in missing.
@@ -5124,6 +5171,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   cancelScheduledRemediationRun: ["DELETE","/api/vulnerabilities/runs/{id}",["id"],false],
   cancelWorkflowRun: ["POST","/api/workflow-runs/{id}/cancel",["id"],false],
   changeConfigMap: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",["id","ns","name"],true],
+  changeGitOpsDeployment: ["PUT","/api/environments/{id}/kubernetes/gitops/{sync}",["id","sync"],true],
   changeHelmRepository: ["PUT","/api/kubernetes/helm/repositories/{repo}",["repo"],true],
   changeHowHelmReleaseFollowsItsSource: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/source",["id","ns","name"],true],
   changeIngress: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}",["id","ns","name"],true],
@@ -5178,6 +5226,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createFlow: ["POST","/api/flows",[],true],
   createFolder: ["POST","/api/workspaces/{id}/folders",["id"],true],
   createGitAccount: ["POST","/api/git/accounts",[],true],
+  createGitOpsDeployment: ["POST","/api/environments/{id}/kubernetes/gitops",["id"],true],
   createGitRepository: ["POST","/api/git/repositories",[],true],
   createGitWebhookTrigger: ["POST","/api/webhooks",[],true],
   createGovernancePolicy: ["POST","/api/fleets/policies",[],true],
@@ -5360,6 +5409,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listGateDecisions: ["GET","/api/vulnerabilities/gate",[],false],
   listGitAccounts: ["GET","/api/git/accounts",[],false],
   listGitOpsAutomation: ["GET","/api/gitops/automations",[],false],
+  listGitOpsDeployments: ["GET","/api/environments/{id}/kubernetes/gitops",["id"],false],
   listGitRepositories: ["GET","/api/git/repositories",[],false],
   listGitWebhookTriggers: ["GET","/api/webhooks",[],false],
   listGovernancePolicies: ["GET","/api/fleets/policies",[],false],
@@ -5464,6 +5514,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   planPublishingWorkloadThroughPangolin: ["POST","/api/pangolin/connections/{id}/publish/plan",["id"],true],
   previewApp: ["POST","/api/apps/{id}/preview",["id"],true],
   previewBackupPolicySSources: ["POST","/api/backup-policies/preview",[],true],
+  previewGitOpsDeployment: ["POST","/api/environments/{id}/kubernetes/gitops/preview",["id"],true],
   previewGitPull: ["GET","/api/workspaces/{id}/git/plan",["id"],false],
   previewGroupMembers: ["POST","/api/fleets/preview",[],true],
   previewHelmRelease: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/preview",["id","ns"],true],
@@ -5540,6 +5591,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readFinding: ["GET","/api/vulnerabilities/findings/{id}",["id"],false],
   readFlow: ["GET","/api/flows/{id}",["id"],false],
   readFlowRun: ["GET","/api/flow-runs/{job}",["job"],false],
+  readGitOpsDeploymentWebhook: ["GET","/api/environments/{id}/kubernetes/gitops/{sync}/hook",["id","sync"],false],
   readGuestUpdateRules: ["GET","/api/proxmox-updates/settings",[],false],
   readHTTPRoute: ["GET","/api/http-routes/{id}",["id"],false],
   readHelmRelease: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",["id","ns","name"],false],
@@ -5631,6 +5683,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
   removeDockerVolume: ["DELETE","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
   removeFolderOrItemPermission: ["DELETE","/api/workspaces/{id}/permissions/{permission}",["id","permission"],false],
+  removeGitOpsDeployment: ["DELETE","/api/environments/{id}/kubernetes/gitops/{sync}",["id","sync"],false],
   removeHelmRepository: ["DELETE","/api/kubernetes/helm/repositories/{repo}",["repo"],false],
   removeImage: ["DELETE","/api/environments/{id}/images/{image}",["id","image"],true],
   removeKubernetesAccess: ["DELETE","/api/environments/{id}/kubernetes/access/{entry}",["id","entry"],false],
@@ -5752,6 +5805,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],
   streamPangolinEventsToWeManageIt: ["POST","/api/pangolin/connections/{id}/events/stream",["id"],true],
   summarizeIdentitySecurity: ["GET","/api/authentication/security-summary",[],false],
+  syncGitOpsDeployment: ["POST","/api/environments/{id}/kubernetes/gitops/{sync}/sync",["id","sync"],false],
   synchronizeBackupRepositorySCatalog: ["POST","/api/backup-repositories/{id}/sync",["id"],true],
   synchronizeEveryCatalog: ["POST","/api/backup-repositories/sync",[],false],
   testBackupRepository: ["POST","/api/backup-repositories/test",[],true],

@@ -1562,6 +1562,75 @@ impl Client {
         self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/hook", &[("id", id), ("ns", ns), ("name", name)]), query, None).await
     }
 
+    /// List GitOps deployments.
+    ///
+    /// deployments: manifests from Git folders synced into the cluster (in namespaces you may read), with their repository, folder, pin, default namespace, pruning, automatic sync and self-healing, owner, last commit, check, result, log and applied objects. releases: Helm releases WeManageIt installed, with their sources.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/gitops` · requires any role.
+    pub async fn list_git_ops_deployments(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/gitops", &[("id", id)]), query, None).await
+    }
+
+    /// Create a GitOps deployment.
+    ///
+    /// Needs deploy in namespace (where objects without a namespace go) and read on the Git repository. Every .yaml, .yml and .json manifest in the folder (Kustomize overlays are refused) is labelled wemanageit.io/gitops=<id>, checked like any manifest and applied at once; the result or problem is returned. auto syncs when the branch moves (checked every 5 minutes); heal re-applies at every check; prune deletes objects removed from Git that this deployment made. Syncs act with your role from now on.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/gitops` · requires any role.
+    ///
+    /// Body schema: `KubernetesGitSyncInput` in the OpenAPI contract.
+    pub async fn create_git_ops_deployment<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/gitops", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Preview a GitOps deployment.
+    ///
+    /// What a deployment would apply and prune, as a dry run, without saving it; sync names an existing deployment to compare with.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/gitops/preview` · requires any role.
+    ///
+    /// Body schema: `KubernetesGitSyncInput` in the OpenAPI contract.
+    pub async fn preview_git_ops_deployment<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/gitops/preview", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a GitOps deployment.
+    ///
+    /// As creating; also needs deploy where it deployed before. Syncs at once.
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/gitops/{sync}` · requires any role.
+    ///
+    /// Body schema: `KubernetesGitSyncInput` in the OpenAPI contract.
+    pub async fn change_git_ops_deployment<B: Serialize + ?Sized>(&self, id: &str, sync: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/gitops/{sync}", &[("id", id), ("sync", sync)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a GitOps deployment.
+    ///
+    /// Stops syncing. With prune=true also deletes the objects it applied that still carry its label.
+    ///
+    /// `DELETE /api/environments/{id}/kubernetes/gitops/{sync}` · requires any role.
+    pub async fn remove_git_ops_deployment(&self, id: &str, sync: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/kubernetes/gitops/{sync}", &[("id", id), ("sync", sync)]), &[], None).await
+    }
+
+    /// Sync a GitOps deployment.
+    ///
+    /// Needs operate in its namespace. Applies the folder now, as the deployment's owner.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/gitops/{sync}/sync` · requires any role.
+    pub async fn sync_git_ops_deployment(&self, id: &str, sync: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/gitops/{sync}/sync", &[("id", id), ("sync", sync)]), &[], None).await
+    }
+
+    /// Read a GitOps deployment webhook.
+    ///
+    /// Needs deploy in its namespace. POST /hooks/kubernetes-git/{id} with X-WMI-Token, X-Gitlab-Token or a GitHub-style X-Hub-Signature-256 syncs it at once. Audited.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/gitops/{sync}/hook` · requires any role.
+    pub async fn read_git_ops_deployment_webhook(&self, id: &str, sync: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/gitops/{sync}/hook", &[("id", id), ("sync", sync)]), query, None).await
+    }
+
     /// List Kubernetes workloads.
     ///
     /// Deployments, StatefulSets, DaemonSets, Jobs (except those a CronJob started) and CronJobs across every namespace, or one with namespace. Each has a state (healthy, progressing, failing or idle) counted in health, and the application or stack it belongs to (app.kubernetes.io part-of, instance or name) grouped in apps with its worst state. Kinds the connection cannot list are named in missing.

@@ -6,8 +6,8 @@ import (
 )
 
 // The background loop checks Helm releases that follow their source or
-// are kept to it. One Core at a time does this work, holding a Postgres
-// advisory lock.
+// are kept to it, and GitOps deployments that sync automatically. One
+// Core at a time does this work, holding a Postgres advisory lock.
 
 // Start runs the loop until ctx ends.
 func (m *Module) Start(ctx context.Context) {
@@ -73,4 +73,5 @@ func (m *Module) reconcileDue(ctx context.Context) {
 		}
 		_, _ = m.reconcileRelease(ctx, id)
 	}
+	m.reconcileSyncs(ctx)
 }

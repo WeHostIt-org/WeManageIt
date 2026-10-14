@@ -1494,6 +1494,72 @@ class Operations:
         """
         return self.call("GET", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/hook", {"id": id, "ns": ns, "name": name}), query, None)
 
+    def list_git_ops_deployments(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List GitOps deployments.
+
+        deployments: manifests from Git folders synced into the cluster (in namespaces you may read), with their repository, folder, pin, default namespace, pruning, automatic sync and self-healing, owner, last commit, check, result, log and applied objects. releases: Helm releases WeManageIt installed, with their sources.
+
+        ``GET /api/environments/{id}/kubernetes/gitops`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/gitops", {"id": id}), query, None)
+
+    def create_git_ops_deployment(self, id: str, body: Any) -> Any:
+        """Create a GitOps deployment.
+
+        Needs deploy in namespace (where objects without a namespace go) and read on the Git repository. Every .yaml, .yml and .json manifest in the folder (Kustomize overlays are refused) is labelled wemanageit.io/gitops=<id>, checked like any manifest and applied at once; the result or problem is returned. auto syncs when the branch moves (checked every 5 minutes); heal re-applies at every check; prune deletes objects removed from Git that this deployment made. Syncs act with your role from now on.
+
+        ``POST /api/environments/{id}/kubernetes/gitops`` · requires any role.
+        Body schema: ``KubernetesGitSyncInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/gitops", {"id": id}), None, body)
+
+    def preview_git_ops_deployment(self, id: str, body: Any) -> Any:
+        """Preview a GitOps deployment.
+
+        What a deployment would apply and prune, as a dry run, without saving it; sync names an existing deployment to compare with.
+
+        ``POST /api/environments/{id}/kubernetes/gitops/preview`` · requires any role.
+        Body schema: ``KubernetesGitSyncInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/gitops/preview", {"id": id}), None, body)
+
+    def change_git_ops_deployment(self, id: str, sync: str, body: Any) -> Any:
+        """Change a GitOps deployment.
+
+        As creating; also needs deploy where it deployed before. Syncs at once.
+
+        ``PUT /api/environments/{id}/kubernetes/gitops/{sync}`` · requires any role.
+        Body schema: ``KubernetesGitSyncInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/environments/{id}/kubernetes/gitops/{sync}", {"id": id, "sync": sync}), None, body)
+
+    def remove_git_ops_deployment(self, id: str, sync: str) -> Any:
+        """Remove a GitOps deployment.
+
+        Stops syncing. With prune=true also deletes the objects it applied that still carry its label.
+
+        ``DELETE /api/environments/{id}/kubernetes/gitops/{sync}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/environments/{id}/kubernetes/gitops/{sync}", {"id": id, "sync": sync}), None, None)
+
+    def sync_git_ops_deployment(self, id: str, sync: str) -> Any:
+        """Sync a GitOps deployment.
+
+        Needs operate in its namespace. Applies the folder now, as the deployment's owner.
+
+        ``POST /api/environments/{id}/kubernetes/gitops/{sync}/sync`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/gitops/{sync}/sync", {"id": id, "sync": sync}), None, None)
+
+    def read_git_ops_deployment_webhook(self, id: str, sync: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a GitOps deployment webhook.
+
+        Needs deploy in its namespace. POST /hooks/kubernetes-git/{id} with X-WMI-Token, X-Gitlab-Token or a GitHub-style X-Hub-Signature-256 syncs it at once. Audited.
+
+        ``GET /api/environments/{id}/kubernetes/gitops/{sync}/hook`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/gitops/{sync}/hook", {"id": id, "sync": sync}), query, None)
+
     def list_kubernetes_workloads(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Kubernetes workloads.
 
