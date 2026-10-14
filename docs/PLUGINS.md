@@ -4,7 +4,7 @@ Plugins add integrations to WeManageIt. An installed plugin gets its own page un
 
 Plugins come from three places:
 
-- **WeManageIt's official catalog**: plugins maintained by WeHostIt in the [wemanageit-plugins](https://git.wehostit.org/wehostit_staff/wemanageit-plugins) repository (Mailcow and Cloudflare). Every installation lists it under Catalogs; it needs an access token.
+- **WeManageIt's official catalog**: plugins maintained by WeHostIt in the [wemanageit-plugins](https://git.wehostit.org/wehostit_public/wemanageit-plugins) repository (Mailcow and Cloudflare). Every installation lists it under Catalogs.
 - **Signed catalogs** an administrator adds.
 - **Bundle files** an administrator uploads.
 
@@ -66,16 +66,11 @@ When a catalog offers a newer version, the plugin appears under **Updates**. The
 
 ### The official catalog
 
-WeHostIt publishes the official catalog from the [wemanageit-plugins](https://git.wehostit.org/wehostit_staff/wemanageit-plugins) repository to that project's GitLab package registry. The registry is private, so the catalog needs a token:
+WeHostIt publishes the official catalog from the public [wemanageit-plugins](https://git.wehostit.org/wehostit_public/wemanageit-plugins) repository to that project's GitLab package registry. Installations read it without a token. If it cannot be read, the Marketplace says why, and **Refresh** under Catalogs tries again.
 
-1. Ask WeHostIt for a deploy token with `read_package_registry` for wemanageit-plugins.
-2. Open **Catalogs → WeManageIt**, choose the key icon (**Access token**), select **GitLab deploy token** and enter it.
-
-Until then, the Marketplace explains that official plugins need a token.
-
-- **The token** is encrypted, never shown again, and only sent to the catalog's own host.
+- **A token** is only needed when an installation reads a private mirror of the catalog. Set it with the key icon (**Access token**). It is encrypted, never shown again, and only sent to the catalog's own host.
 - **The catalog's address and public key** are part of WeManageIt. `WMI_OFFICIAL_CATALOG_URL` and `WMI_OFFICIAL_CATALOG_KEY` override them, for testing a catalog or before a build carries the official key.
-- **The official catalog cannot be removed.** Clear its token to stop using it.
+- **The official catalog cannot be removed.**
 
 ### Other catalogs
 
@@ -117,7 +112,7 @@ Every call to a handler that changes things is recorded in Activity as `plugin.c
 
 ## Official plugins
 
-Their source, tests and release notes are in [wemanageit-plugins](https://git.wehostit.org/wehostit_staff/wemanageit-plugins).
+Their source, tests and release notes are in [wemanageit-plugins](https://git.wehostit.org/wehostit_public/wemanageit-plugins).
 
 ### Mailcow
 
