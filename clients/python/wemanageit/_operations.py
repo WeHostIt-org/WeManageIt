@@ -6888,7 +6888,7 @@ class Operations:
     def list_findings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List findings.
 
-        Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from Pangolin evidence for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM. image (repeatable) keeps findings in those image references.
+        Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from the evidence of installed plugins that report exposure (such as Pangolin) for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM. image (repeatable) keeps findings in those image references.
 
         ``GET /api/vulnerabilities/findings`` · requires any role.
         """
@@ -7002,7 +7002,7 @@ class Operations:
     def request_exception(self, body: Any) -> Any:
         """Request an exception.
 
-        kind accept (risk accepted) or suppress (not applicable) needs an advisory, optionally a package, scoped to all, an environment or an artifact (scopeId). kind gate lets deployments to an environment or of an image (artifact) through the gate. justification up to 2000 characters; expiresAt within a year. Takes effect once an administrator approves it. A restrict-network mitigation may add containment {connectionId, resourceId, restriction block or sign-in, roleIds}: that Pangolin resource is restricted from approval until the mitigation ends or, with restoreWhen fixed, until rescans resolve its findings, and WeManageIt's publishing, blueprints and changes leave it alone meanwhile. Resources configured by Compose labels cannot be contained.
+        kind accept (risk accepted) or suppress (not applicable) needs an advisory, optionally a package, scoped to all, an environment or an artifact (scopeId). kind gate lets deployments to an environment or of an image (artifact) through the gate. justification up to 2000 characters; expiresAt within a year. Takes effect once an administrator approves it. A restrict-network mitigation may add containment {plugin, connection, values}: an installed plugin that contributes containment (such as Pangolin) checks the values and restricts access from approval until the mitigation ends or, with restoreWhen fixed, until rescans resolve its findings.
 
         ``POST /api/vulnerabilities/exceptions`` · requires operator or administrator.
         Body schema: ``ExceptionRequest`` in the OpenAPI contract.
@@ -7012,7 +7012,7 @@ class Operations:
     def approve_or_reject_exception(self, id: str, body: Any) -> Any:
         """Approve or reject an exception.
 
-        Approving records the matching findings' versions, fixed versions, highest severity and exploitation as the exception's snapshot; findings that later differ are no longer covered. With secondApprover in the policy, nobody approves their own request. 400 when no finding matches. Approving a mitigation with a Pangolin containment applies it first (recording the policy it replaces); 502 leaves the mitigation pending when Pangolin refuses.
+        Approving records the matching findings' versions, fixed versions, highest severity and exploitation as the exception's snapshot; findings that later differ are no longer covered. With secondApprover in the policy, nobody approves their own request. 400 when no finding matches. Approving a mitigation with a containment has its plugin apply it first; 502 leaves the mitigation pending when the plugin cannot.
 
         ``PUT /api/vulnerabilities/exceptions/{id}/decision`` · requires administrator.
         Body schema: ``ExceptionDecision`` in the OpenAPI contract.

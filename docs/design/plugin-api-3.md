@@ -1,6 +1,6 @@
 # Plugin API 3: plugins that extend Core
 
-Status: in progress (branch `claude/pangolin-plugin-migration-7b3d7f`, built on `claude/plugin-core-access`).
+Status: implemented. The reference is [PLUGINS.md](../PLUGINS.md#extending-wemanageit-api-3); this records the design.
 
 Plugin API 2 lets handlers call WeManageIt's API (`ctx.wmi`) and reach services through an agent. API 3 adds what an
 integration as deep as Pangolin needs to live entirely in a plugin, so Core keeps no Pangolin code. Everything here is
@@ -100,7 +100,9 @@ is offered as a file.
 
 ## Pangolin
 
-`wemanageit.pangolin` in wemanageit-plugins carries every feature in the former `docs/PANGOLIN.md`. Core's
-`internal/modules/pangolin`, its routes, jobs, web pages, tests and docs are removed. Core's former Pangolin tables are
-left in the database, not dropped; the plugin's **Import from WeManageIt 1.x** reads them through a one-time host
-function so existing connections, links and history carry over.
+`wemanageit.pangolin` in wemanageit-plugins carries every feature of the former built-in integration. Core's
+`internal/modules/pangolin`, its routes, jobs, web pages and tests are removed; `docs/PANGOLIN.md` keeps only running
+WeManageIt behind Pangolin. Core's former Pangolin tables are left in the database, not dropped. The plugin's `install`
+handler reads them through the `legacy` host function and recreates each connection under its old ID, so Procedure
+steps (migrated to `plugin:wemanageit.pangolin:change|recovery` with `<connection>|<id>` targets), alerts, role
+sources and mitigations, which Core's migrations rename, keep pointing at them.
